@@ -1,4 +1,8 @@
 import {
+  getPropertyMemberRoleColor,
+  getPropertyMemberRoleLabel,
+} from '@/features/dashboard/team/lib/propertyMemberRoleDisplay';
+import {
   CUSTOM_ROLE_COLOR,
   getRoleColorForScope,
   getRoleLabelForScope,
@@ -18,11 +22,27 @@ type Props = {
   roleId: PropertyRoleId;
   customRoles: CustomPropertyRole[];
   muted?: boolean;
+  /**
+   * The member's permission set. When present at property scope, the badge resolves the
+   * effective template role instead of printing the stored `ADMIN` bucket.
+   */
+  permissions?: readonly string[];
 };
 
-export function RoleBadge({ scope = 'property', roleId, customRoles, muted = false }: Props) {
-  const label = getRoleLabelForScope(scope, roleId, customRoles);
-  const color = getRoleColorForScope(scope, roleId, customRoles);
+export function RoleBadge({
+  scope = 'property',
+  roleId,
+  customRoles,
+  muted = false,
+  permissions,
+}: Props) {
+  const usePermissionMatch = scope === 'property' && permissions != null;
+  const label = usePermissionMatch
+    ? getPropertyMemberRoleLabel(roleId, permissions, customRoles)
+    : getRoleLabelForScope(scope, roleId, customRoles);
+  const color = usePermissionMatch
+    ? getPropertyMemberRoleColor(roleId, permissions, customRoles)
+    : getRoleColorForScope(scope, roleId, customRoles);
 
   return (
     <Badge

@@ -20,11 +20,12 @@ import type {
 } from '@/features/dashboard/team/types/propertyTeam';
 
 import { AdminDialogShell } from '@/components/AdminDialogShell';
+import { FieldLabel } from '@/components/forms/FieldLabel';
 import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useFieldTouched } from '@/hooks/useFieldTouched';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { FORM_PLACEHOLDERS } from '@/lib/constants/formPlaceholders';
 import { cn } from '@/lib/utils';
@@ -67,6 +68,10 @@ export function InviteMemberDialog({
   const emailInvalid = teamInviteEmailLooksInvalid(email);
   const phoneError = contactPhone.trim() ? teamInvitePhoneError(contactPhone) : null;
   const canSubmit = canSubmitTeamInvite({ email, contactPhone }, submitPending);
+  // Validate on blur, not on every keystroke.
+  const { isTouched, markTouched } = useFieldTouched<'email' | 'phone'>(open);
+  const showEmailError = emailInvalid && isTouched('email');
+  const showPhoneError = Boolean(phoneError) && isTouched('phone');
   const isDirty = useOpenDraftDirty(open, { email, contactPhone, roleId });
   const {
     onOpenChange: guardedOpenChange,
@@ -102,7 +107,7 @@ export function InviteMemberDialog({
       >
         <div className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="invite-email">Email</Label>
+            <FieldLabel htmlFor="invite-email" label="Email" required />
             <Input
               id="invite-email"
               type="email"
@@ -111,11 +116,12 @@ export function InviteMemberDialog({
               placeholder={FORM_PLACEHOLDERS.email}
               value={email}
               onChange={(e) => onEmailChange(e.target.value)}
-              className={cn('h-10', emailInvalid && 'border-destructive')}
-              aria-invalid={emailInvalid}
-              aria-describedby={emailInvalid ? 'invite-email-error' : undefined}
+              onBlur={() => markTouched('email')}
+              className={cn('h-10', showEmailError && 'border-destructive')}
+              aria-invalid={showEmailError}
+              aria-describedby={showEmailError ? 'invite-email-error' : undefined}
             />
-            {emailInvalid ? (
+            {showEmailError ? (
               <p id="invite-email-error" className="text-destructive text-sm" role="alert">
                 {TEAM_INVITE_GMAIL_ONLY_MESSAGE}
               </p>
@@ -123,7 +129,7 @@ export function InviteMemberDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="invite-contact-phone">Phone</Label>
+            <FieldLabel htmlFor="invite-contact-phone" label="Phone" required />
             <Input
               id="invite-contact-phone"
               type="tel"
@@ -131,19 +137,21 @@ export function InviteMemberDialog({
               autoComplete="tel"
               value={contactPhone}
               onChange={(e) => onContactPhoneChange(e.target.value)}
+              onBlur={() => markTouched('phone')}
               placeholder={FORM_PLACEHOLDERS.phone}
-              className={cn('h-10 tabular-nums', phoneError && 'border-destructive')}
-              aria-invalid={Boolean(phoneError)}
+              className={cn('h-10 tabular-nums', showPhoneError && 'border-destructive')}
+              aria-invalid={showPhoneError}
+              aria-describedby={showPhoneError ? 'invite-phone-error' : undefined}
             />
-            {phoneError ? (
-              <p className="text-destructive text-sm" role="alert">
+            {showPhoneError ? (
+              <p id="invite-phone-error" className="text-destructive text-sm" role="alert">
                 {phoneError}
               </p>
             ) : null}
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="invite-role">Role</Label>
+            <FieldLabel htmlFor="invite-role" label="Role" required />
             <Select
               value={roleId}
               onValueChange={(value) =>
