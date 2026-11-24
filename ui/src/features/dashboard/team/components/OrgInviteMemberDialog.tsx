@@ -25,10 +25,10 @@ import {
 import { getRoleLabelForScope } from '@/features/dashboard/team/lib/teamRoleHelpers';
 import type { CustomOrgRole, OrgRoleId } from '@/features/dashboard/team/types/orgTeam';
 
+import { FieldLabel } from '@/components/forms/FieldLabel';
 import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   ResponsiveModal,
   ResponsiveModalContent,
@@ -37,6 +37,7 @@ import {
   ResponsiveModalTitle,
 } from '@/components/ui/responsive-modal';
 import { Select, SelectContent, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useFieldTouched } from '@/hooks/useFieldTouched';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { FORM_PLACEHOLDERS } from '@/lib/constants/formPlaceholders';
 import { cn } from '@/lib/utils';
@@ -87,6 +88,13 @@ export function OrgInviteMemberDialog({
     canSubmitTeamInvite({ email: form.email, contactPhone: form.contactPhone }, submitPending) &&
     listingSelectionValid &&
     form.permissions.length > 0;
+  // Show field errors only after the visitor leaves the field: mid-typing red text told
+  // them "not Gmail" while they were still writing the local part.
+  const { isTouched, markTouched } = useFieldTouched<'email' | 'phone'>(open);
+  const showEmailError = emailInvalid && isTouched('email');
+  const showPhoneError = Boolean(phoneError) && isTouched('phone');
+  // The submit button is disabled until a listing is picked; say so instead of going quiet.
+  const showListingHint = !listingSelectionValid && form.email.trim().length > 0;
 
   const isDirty = useOpenDraftDirty(open, {
     email: form.email,
@@ -133,7 +141,7 @@ export function OrgInviteMemberDialog({
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
             <div className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="org-invite-email">Email</Label>
+                <FieldLabel htmlFor="org-invite-email" label="Email" required />
                 <Input
                   id="org-invite-email"
                   type="email"
@@ -142,18 +150,20 @@ export function OrgInviteMemberDialog({
                   placeholder={FORM_PLACEHOLDERS.email}
                   value={form.email}
                   onChange={(e) => onFormChange({ email: e.target.value })}
-                  className={cn('h-10', emailInvalid && 'border-destructive')}
-                  aria-invalid={emailInvalid}
+                  onBlur={() => markTouched('email')}
+                  className={cn('h-10', showEmailError && 'border-destructive')}
+                  aria-invalid={showEmailError}
+                  aria-describedby={showEmailError ? 'org-invite-email-error' : undefined}
                 />
-                {emailInvalid ? (
-                  <p className="text-destructive text-sm" role="alert">
+                {showEmailError ? (
+                  <p id="org-invite-email-error" className="text-destructive text-sm" role="alert">
                     {TEAM_INVITE_GMAIL_ONLY_MESSAGE}
                   </p>
                 ) : null}
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="org-invite-contact-phone">Phone</Label>
+                <FieldLabel htmlFor="org-invite-contact-phone" label="Phone" required />
                 <Input
                   id="org-invite-contact-phone"
                   type="tel"
@@ -161,19 +171,21 @@ export function OrgInviteMemberDialog({
                   autoComplete="tel"
                   value={form.contactPhone}
                   onChange={(e) => onFormChange({ contactPhone: e.target.value })}
+                  onBlur={() => markTouched('phone')}
                   placeholder={FORM_PLACEHOLDERS.phone}
-                  className={cn('h-10 tabular-nums', phoneError && 'border-destructive')}
-                  aria-invalid={Boolean(phoneError)}
+                  className={cn('h-10 tabular-nums', showPhoneError && 'border-destructive')}
+                  aria-invalid={showPhoneError}
+                  aria-describedby={showPhoneError ? 'org-invite-phone-error' : undefined}
                 />
-                {phoneError ? (
-                  <p className="text-destructive text-sm" role="alert">
+                {showPhoneError ? (
+                  <p id="org-invite-phone-error" className="text-destructive text-sm" role="alert">
                     {phoneError}
                   </p>
                 ) : null}
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="org-invite-role">Role</Label>
+                <FieldLabel htmlFor="org-invite-role" label="Role" required />
                 <Select
                   value={form.roleId}
                   onValueChange={(value) => {
@@ -216,6 +228,11 @@ export function OrgInviteMemberDialog({
                 onAllListingsChange={(allListings) => onFormChange({ allListings })}
                 onAssignmentsChange={(listingAssignments) => onFormChange({ listingAssignments })}
               />
+              {showListingHint ? (
+                <p className="text-muted-foreground text-sm">
+                  Select at least one property or parking.
+                </p>
+              ) : null}
             </div>
           </div>
 

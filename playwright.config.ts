@@ -69,6 +69,9 @@ export default defineConfig({
   globalTimeout: process.env.CI ? 45 * 60 * 1000 : undefined,
   reporter: process.env.CI ? [['html'], ['list']] : [['list']],
   outputDir: 'test-results/playwright',
+  // Tour specs record video for review; Playwright otherwise deletes the output dir of
+  // every passing test, which threw away the recordings. Only widen it when recording.
+  ...(recordVideo ? { preserveOutput: 'always' as const } : {}),
   use: {
     baseURL: BASE_URL,
     // Returning users have already answered the cookie banner. Seed the choice so

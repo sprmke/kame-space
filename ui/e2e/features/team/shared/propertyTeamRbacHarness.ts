@@ -50,6 +50,11 @@ export type PropertyTeamRbacMockOpts = {
   featureAvailabilityOff?: string[];
   /** Seed one operating transaction and one stay so the finance ledger has rows. */
   financeSeeded?: boolean;
+  /**
+   * Seed the property team payload with members, role templates and one invitation.
+   * Opt-in so the nav/RBAC specs keep asserting against an empty list.
+   */
+  teamFixtures?: boolean;
 };
 
 /** Last dashboard mode PATCHed to user-ui-preferences in this test (mock server state). */
@@ -130,7 +135,13 @@ export const FULL_ACCESS_PERMISSIONS = [
   'settings.listingStatus:edit',
   'team:view',
   'team.invitations:add',
+  'team.invitations:edit',
+  'team.invitations:delete',
   'team.members:edit',
+  'team.members:delete',
+  'team.customRoles:add',
+  'team.customRoles:edit',
+  'team.customRoles:delete',
   'inbox:view',
   'inbox.messages:edit',
   'inbox.channels:add',
@@ -225,6 +236,82 @@ function permissionsForTemplate(template: TeamRbacTemplate): readonly string[] {
   if (template === 'operations') return OPERATIONS_PERMISSIONS;
   return READ_ONLY_PERMISSIONS;
 }
+
+/**
+ * Role templates and members for `teamFixtures`. Mirrors the seeded shapes: every member
+ * stores `role: 'ADMIN'` (the explicit-permission bucket) and is identified by their
+ * permission set, which is exactly the case the badge has to resolve.
+ */
+const TEAM_FIXTURE_ROLES = [
+  { id: 'role-full-access', name: 'Full Access', permissions: [...FULL_ACCESS_PERMISSIONS] },
+  { id: 'role-operations', name: 'Operations', permissions: [...OPERATIONS_PERMISSIONS] },
+  { id: 'role-read-only', name: 'Read Only', permissions: [...READ_ONLY_PERMISSIONS] },
+];
+
+function teamFixtureMember(overrides: Record<string, unknown>) {
+  return {
+    id: 'member-default',
+    name: 'Team Member',
+    email: 'member@example.com',
+    avatar: null,
+    displayName: 'Team Member',
+    contactPhone: '',
+    role: 'ADMIN',
+    permissions: [...OPERATIONS_PERMISSIONS],
+    status: 'active',
+    planLimited: false,
+    assignedAt: '2026-11-01T00:00:00.000Z',
+    lastActive: null,
+    assignedBy: 'Owner',
+    fromOrg: false,
+    ...overrides,
+  };
+}
+
+const TEAM_FIXTURE_MEMBERS = [
+  teamFixtureMember({
+    id: 'member-org-owner',
+    name: 'Ida Owner',
+    email: 'team-member@example.com',
+    displayName: 'Ida Owner',
+    permissions: [...FULL_ACCESS_PERMISSIONS],
+    fromOrg: true,
+  }),
+  teamFixtureMember({
+    id: 'member-full-access',
+    name: 'Faye Access',
+    email: 'faye.access@example.com',
+    displayName: 'Faye Access',
+    permissions: [...FULL_ACCESS_PERMISSIONS],
+  }),
+  teamFixtureMember({
+    id: 'member-operations',
+    name: 'Ollie Ops',
+    email: 'ollie.ops@example.com',
+    displayName: 'Ollie Ops',
+    permissions: [...OPERATIONS_PERMISSIONS],
+  }),
+  teamFixtureMember({
+    id: 'member-inactive',
+    name: 'Ivy Inactive',
+    email: 'ivy.inactive@example.com',
+    displayName: 'Ivy Inactive',
+    permissions: [...READ_ONLY_PERMISSIONS],
+    status: 'inactive',
+  }),
+];
+
+const TEAM_FIXTURE_INVITATIONS = [
+  {
+    id: 'invite-0001',
+    email: 'pending.host@gmail.com',
+    role: 'ADMIN',
+    permissions: [...READ_ONLY_PERMISSIONS],
+    sentAt: '2026-11-20T00:00:00.000Z',
+    expiresAt: '2026-12-04T00:00:00.000Z',
+    sentBy: 'Ida Owner',
+  },
+];
 
 function e2eSupabaseAuthSession() {
   const nowSeconds = Math.floor(Date.now() / 1000);
@@ -527,6 +614,17 @@ function entitlementsPayload(
     calendarSync: true,
     smartPricing: true,
     analyticsInsights: !freePlan,
+    copyPropertySettings: true,
+    activityLogExport: !freePlan,
+    reviewAutomation: true,
+    propertyShowcase: true,
+    marketingMediaLibrary: {
+      maxImageMb: 25,
+      maxVideoMb: 50,
+      maxVideoSec: 30,
+      maxAudioMb: 15,
+      dailyUploads: 20,
+    },
     planId: PLAN_PRO,
     planCode: 'pro',
     planName: 'Business',
@@ -1798,14 +1896,23 @@ export async function installPropertyTeamRbacMocks(
       case 'property-team-members':
         await fulfillJson(route, {
           success: true,
-          data: { members: [], teamInviteCapacity: { used: 1, max: null } },
+          data: {
+            members: opts?.teamFixtures ? TEAM_FIXTURE_MEMBERS : [],
+            teamInviteCapacity: { used: 1, max: null, canInvite: !freePlan },
+          },
         });
         return;
       case 'property-team-custom-roles':
-        await fulfillJson(route, { success: true, data: { customRoles: [] } });
+        await fulfillJson(route, {
+          success: true,
+          data: { customRoles: opts?.teamFixtures ? TEAM_FIXTURE_ROLES : [] },
+        });
         return;
       case 'property-team-invitations':
-        await fulfillJson(route, { success: true, data: { invitations: [] } });
+        await fulfillJson(route, {
+          success: true,
+          data: { invitations: opts?.teamFixtures ? TEAM_FIXTURE_INVITATIONS : [] },
+        });
         return;
       case 'telegram-global-settings':
         await fulfillJson(route, { success: true, data: telegramGlobalSettingsPayload() });
