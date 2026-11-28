@@ -1,0 +1,10 @@
+Automation
+
+Manage AI response
+
+Add extra context or tone guidance for guest replies.
+
+Manage
+Send automatically
+
+Sends AI replies without review. Off by default.

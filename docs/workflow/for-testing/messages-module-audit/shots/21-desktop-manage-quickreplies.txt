@@ -1,0 +1,69 @@
+Quick replies
+
+10 replies
+
+All
+Chat
+Facebook
+Instagram
+New reply
+
+Availability
+
+All
+
+You can check our available dates here: {{calendar_link}}. Let me know your preferred check-in and check-out and I’ll confirm for you.
+
+Rates
+
+All
+
+Our nightly rate depends on dates and number of guests. Share your travel dates and pax and I’ll send the exact quote.
+
+Check-in
+
+All
+
+Check-in is from 2:00 PM and check-out is by 12:00 PM (Asia/Manila). Early check-in may be possible if the unit is ready. Just ask.
+
+Parking
+
+All
+
+Parking is available on a paid basis. Let me know if you need a slot and for how many nights so we can reserve one for you.
+
+Pets
+
+All
+
+Pets may be allowed with prior approval and an additional pet fee. Please share your pet details (type, size, count) and we’ll confirm.
+
+Location
+
+All
+
+We’re in Azure North, San Fernando, Pampanga. Map pin: {{map_link}}. I can send the exact unit address once your dates are confirmed.
+
+Amenities
+
+All
+
+The unit includes Wi‑Fi, air conditioning, kitchen basics, and linens. Tell me what you need and I’ll confirm what’s in your unit.
+
+How to book
+
+All
+
+To book: pick your dates on our calendar ({{calendar_link}}), fill out the guest form ({{form_link}}), and send your down payment receipt. I’ll guide you through each step.
+
+Payment
+
+All
+
+We accept GCash for down payment and balance. I’ll send payment details and the amount breakdown after we confirm your dates.
+
+Follow-up
+
+All
+
+Thanks for reaching out, {{guest_name}}! Let me know if you have any other questions. Happy to help with your stay.

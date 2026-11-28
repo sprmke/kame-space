@@ -1,0 +1,4 @@
+FAIL http://127.0.0.1:54321/functions/v1/list-public-properties?pageSize=8 net::ERR_ABORTED
+FAIL http://127.0.0.1:54321/functions/v1/list-public-parkings?pageSize=8 net::ERR_ABORTED
+FAIL http://127.0.0.1:54321/functions/v1/list-public-developments?pageSize=8 net::ERR_ABORTED
+FAIL http://127.0.0.1:54321/functions/v1/list-public-place-groups?family=properties&groupOffset=0&groupLimit=12&previewSize=1 net::ERR_ABORTED

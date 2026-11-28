@@ -1,0 +1,18 @@
+REQ POST http://127.0.0.1:54321/auth/v1/token?grant_type=password
+RES 200 http://127.0.0.1:54321/auth/v1/token
+REQ GET http://127.0.0.1:54321/functions/v1/guest-profile
+REQ GET http://127.0.0.1:54321/auth/v1/user
+RES 200 http://127.0.0.1:54321/auth/v1/user
+--- hard reload to /account/messages ---
+REQ GET http://127.0.0.1:54321/functions/v1/guest-profile
+REQ GET http://127.0.0.1:54321/functions/v1/guest-messages
+RES 200 http://127.0.0.1:54321/functions/v1/guest-messages
+REQ GET http://127.0.0.1:54321/functions/v1/guest-web-chat-messages?conversation_id=5eed5100-0000-4000-8000-000000000003
+REQ GET http://127.0.0.1:54321/functions/v1/guest-web-chat-resume?property_slug=kame-home
+RES 200 http://127.0.0.1:54321/functions/v1/guest-web-chat-messages
+REQ POST http://127.0.0.1:54321/functions/v1/guest-web-chat-messages
+RES 200 http://127.0.0.1:54321/functions/v1/guest-web-chat-resume
+RES 200 http://127.0.0.1:54321/functions/v1/guest-web-chat-messages
+REQ GET http://127.0.0.1:54321/functions/v1/guest-messages
+RES 200 http://127.0.0.1:54321/functions/v1/guest-messages
+STORAGE {"keys":["kh-cookie-consent","sb-127-auth-token"],"hasSession":true,"expiresAt":1795500973,"now":1795497392,"hasRefresh":true}

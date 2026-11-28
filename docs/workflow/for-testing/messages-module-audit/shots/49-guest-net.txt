@@ -1,0 +1,17 @@
+REQ get-public-platform-status
+REQ guest-trips
+REQ guest-profile
+REQ get-public-platform-status
+REQ guest-trips
+REQ guest-profile
+REQ guest-messages
+REQ guest-web-chat-messages?conversation_id=5eed5100-0000-4000-8000-000000000003
+REQ guest-web-chat-resume?property_slug=kame-home
+RES 200 guest-messages :: {"success":true,"data":{"threads":[{"conversationId":"5eed5100-0000-4000-8000-000000000003","propertySlug":"kame-home","propertyName":"Monaco 2604","propertyImageUrl":null,"parkingSlug":null,"parkingName":null,"parkingImageUrl":null,"hostNa
+REQ guest-web-chat-messages
+RES 200 guest-web-chat-messages?conversation_id=5eed5100-0000-4000-8000-000000000003 :: {"success":true,"data":{"conversation":{"id":"5eed5100-0000-4000-8000-000000000003","organization_id":"405ea07f-cc21-4bcc-b540-28729be79f0d","connection_id":"5eed5000-0000-4000-8000-000000000003","platform":"web","conversation_type":"dm","e
+RES 200 guest-web-chat-resume?property_slug=kame-home :: {"success":true,"data":{"hasMessages":false,"conversationId":null,"bookingId":null,"inquiryCheckIn":null,"inquiryCheckOut":null,"replyStatus":null,"property":null,"parking":null,"host":null,"voiceReceptionistEnabled":false,"stayGuideUrl":"h
+REQ guest-messages
+RES 200 guest-web-chat-messages :: {"success":true,"data":{"read":true}}
+RES 200 guest-messages :: {"success":true,"data":{"threads":[{"conversationId":"5eed5100-0000-4000-8000-000000000003","propertySlug":"kame-home","propertyName":"Monaco 2604","propertyImageUrl":null,"parkingSlug":null,"parkingName":null,"parkingImageUrl":null,"hostNa
+FINAL URL http://127.0.0.1:5186/account/messages
