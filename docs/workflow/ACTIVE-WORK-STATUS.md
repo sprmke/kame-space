@@ -5,220 +5,218 @@ tags: [workflow, status, branches, prs, agents]
 updated: 2026-11-29
 kind: reference
 baseline_sha: '353fa31d1'
-baseline_note: 'origin/develop tip — fix(ui): default create bookings on when connecting a calendar feed (#608)'
+baseline_note: 'origin/develop tip — #608 calendar feed default'
 ---
 
 # Active work status board
 
-**Snapshot:** 2026-11-29 (cleanup pass). Verified against `origin/develop` `353fa31d1`.
-`origin/main` already contains this develop tip via [#609](https://github.com/sprmke/kame-space/pull/609)
-(main-only commits are merge commits).
+**Updated:** 2026-11-29. Checked against `develop` at `353fa31d1`.
+Production (`main`) already includes that tip via [#609](https://github.com/sprmke/kame-space/pull/609).
 
-**WIP hygiene (same day):** every dirty worktree was committed onto `wip/20261129-*`
-(pushed to origin except `wip/20261129-072603-payment-plans-billing-snapshot`, blocked by
-GitHub workflow OAuth scope). The 35 live stashes were cleared; recover from
-`archive/stash-*` only. ~22 merged/done worktrees and their local branches were removed.
-Tip SHAs: [`../archive/operations/branch-cleanup-audit.md`](../archive/operations/branch-cleanup-audit.md).
-
-**Agents:** read this page first when resuming work after a gap. Pair with
-[`in-progress/production-readiness/qa/MODULE-DISPOSITION.md`](./in-progress/production-readiness/qa/MODULE-DISPOSITION.md)
-for the long-lived module disposition, and with
-[`in-progress/full-app-ux-audit/`](./in-progress/full-app-ux-audit/README.md) for the Nov 2026 UX audit
-(181 issues; remediation lives in the open UX PRs below).
-
-**Do not** mass-rebase or delete worktrees from this doc alone. Preserve dirty trees with
-`bun run wip:save <name>` first. Owner decides merges.
+**How to use this page:** each row answers three things: what the work is, where it stands, and what to do next. Agents read this first after a gap. Full plan lists stay in [`in-progress/`](./in-progress/README.md) and [`for-testing/`](./for-testing/README.md).
 
 ---
 
-## Priority order (owner)
+## The short version
 
-| Priority | What                                                                   | Why                                                          | Owner action                                                            |
-| -------- | ---------------------------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| **P0**   | Merge green UX audit PRs into `develop` (batch A below)                | Closes guest/host P0–P1 findings; CI green; ~1 commit behind | Approve merges one by one (or squash in priority order)                 |
-| **P0**   | Fix red CI on #604, #602, #597, #596, #588 then merge                  | Same audit wave; blocked only by `e2e-ci` / `static-guards`  | Rebase onto develop, re-run CI, merge                                   |
-| **P1**   | Retarget #600 (notifications) from `main` → `develop`                  | Wrong base; will skip the multi-tenant lane                  | Change base, rebase, merge                                              |
-| **P1**   | Open PRs for local-only ready work: team (# lungfish-team), finance-ux | Code exists, no PR or wrong PR pairing                       | Push + `gh pr create --base develop`                                    |
-| **P1**   | Preserve dirty worktrees (table below)                                 | Uncommitted work can vanish across Orca worktrees            | `bun run wip:save` or commit on each dirty tree                         |
-| **P2**   | Conflict pass on #554 (mobile v3) and decide #488 (AI Studio)          | Stale: 159 / 3670 commits behind; CONFLICTING                | Explicit revive, split, or close                                        |
-| **P2**   | Operator / product blockers (table at bottom)                          | Code waiting on keys, listings, lawyer, `kamewave`           | Supply inputs or unlock                                                 |
-| **P3**   | QA batches in `for-testing/`                                           | Implementation done; only verification left                  | Walk [`QA-BATCH.md`](./in-progress/production-readiness/qa/QA-BATCH.md) |
-| **P3**   | Dependabot into `main` (#504–#512, #570)                               | Separate from feature work                                   | Decide bump-by-bump later                                               |
-| **Park** | #354 multi-residence, #495 landing, #353 talking mascot                | Draft / DO NOT MERGE                                         | Leave parked                                                            |
+| Status                 | Meaning here                                                      | Count / call                                                            |
+| ---------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| **Done recently**      | Already on `develop` / production                                 | See § Done. No action.                                                  |
+| **Ready to merge**     | Code finished, CI green, waiting on your approve                  | **12 PRs.** Merge these first.                                          |
+| **Almost ready**       | Same audit wave, CI red                                           | **5 PRs.** Fix CI, then merge.                                          |
+| **In progress (code)** | Still being built, or code exists without a proper PR             | Open/fix PRs, or keep coding.                                           |
+| **Waiting on QA**      | Built; only a human walkthrough left                              | Run [`QA-BATCH.md`](./in-progress/production-readiness/qa/QA-BATCH.md). |
+| **Waiting on you**     | Blocked on keys, feeds, lawyer, or `kamewave`                     | You supply the input.                                                   |
+| **Parked**             | Draft or stale; do not merge                                      | Decide revive / split / close later.                                    |
+| **Saved WIP**          | Uncommitted work was moved to `wip/20261129-*` so nothing is lost | Resume from those branches when you pick the topic up.                  |
 
----
-
-## Batch A — merge-ready UX audit PRs (`develop`)
-
-All **MERGEABLE**, review required. Behind develop by **1 commit** (#608) unless noted.
-Safe to merge with GitHub squash/merge (GitHub will include #608).
-
-| PR                                                    | Module                                  | CI    | Ahead | Notes                                              |
-| ----------------------------------------------------- | --------------------------------------- | ----- | ----- | -------------------------------------------------- |
-| [#606](https://github.com/sprmke/kame-space/pull/606) | OWASP guest data / SSRF / secrets       | green | 1     | Security; merge early                              |
-| [#607](https://github.com/sprmke/kame-space/pull/607) | Guest journey P0/P1                     | green | 2     | Closes audit P0s (auth gate, payment cost)         |
-| [#605](https://github.com/sprmke/kame-space/pull/605) | New listing flow honesty                | green | 7     |                                                    |
-| [#603](https://github.com/sprmke/kame-space/pull/603) | Reviews UX                              | green | 11    |                                                    |
-| [#601](https://github.com/sprmke/kame-space/pull/601) | Messages / guest inbox UX               | green | 6     |                                                    |
-| [#599](https://github.com/sprmke/kame-space/pull/599) | Super admin UX audit                    | green | 10    |                                                    |
-| [#598](https://github.com/sprmke/kame-space/pull/598) | Templates UX                            | green | 14    |                                                    |
-| [#593](https://github.com/sprmke/kame-space/pull/593) | AI receptionist phase 1–2               | green | 20    | Large; merge after smaller UX PRs if conflict risk |
-| [#580](https://github.com/sprmke/kame-space/pull/580) | Finance module UX review                | green | 9     | 4 behind develop; rebase recommended               |
-| [#566](https://github.com/sprmke/kame-space/pull/566) | Cancellation / refund / lifecycle edges | green | 19    | 38 behind; rebase before merge                     |
-| [#576](https://github.com/sprmke/kame-space/pull/576) | Mascot waiting loop                     | green | 2     | 41 behind; low risk polish                         |
-| [#579](https://github.com/sprmke/kame-space/pull/579) | AI receptionist UI audit + booth        | green | 9     | 38 behind; may overlap #593                        |
+**Repo hygiene already done today:** dirty worktrees saved, 35 stashes archived+cleared, ~22 finished worktrees removed. Details: [`archive/operations/branch-cleanup-audit.md`](../archive/operations/branch-cleanup-audit.md).
 
 ---
 
-## Batch B — same wave, CI red (fix then merge)
+## What you should do next (priority)
 
-| PR                                                    | Module                    | Failures                         | Behind | Next                                          |
-| ----------------------------------------------------- | ------------------------- | -------------------------------- | ------ | --------------------------------------------- |
-| [#604](https://github.com/sprmke/kame-space/pull/604) | Help / support UX         | `static-guards`                  | 1      | Fix guard; dirty wt has 1 untracked audit dir |
-| [#602](https://github.com/sprmke/kame-space/pull/602) | Settings UX complete      | `e2e-ci (2/4)`                   | 1      | Re-run / fix flake or real e2e                |
-| [#597](https://github.com/sprmke/kame-space/pull/597) | Bookings UX review        | `e2e-ci (2/4)`                   | 1      | Same                                          |
-| [#596](https://github.com/sprmke/kame-space/pull/596) | Maintenance reminder + UX | `e2e-ci (2/4)`                   | 1      | Same                                          |
-| [#588](https://github.com/sprmke/kame-space/pull/588) | Analytics UX review       | `e2e-ci (1/4)` + `static-guards` | 1      | Fix guards + e2e                              |
+1. **Merge Batch A** (green UX / security PRs into `develop`). Biggest bang for guest and host fixes.
+2. **Fix CI on Batch B**, then merge those too.
+3. **Retarget notifications #600** from `main` to `develop`.
+4. **Open PRs** for team UX and finance UX (code exists locally, no develop PR yet).
+5. **Decide** stale PRs #554 (mobile v3) and #488 (AI Studio): revive, split, or close.
+6. When ready: supply Agoda/Booking.com feeds, Gemini/Veo billing, lawyer review, and say **`kamewave`** for prod migrations.
 
----
-
-## Wrong base / no PR / local-only
-
-| Work                       | Branch / worktree                                          | State                                                 | Next                                                   |
-| -------------------------- | ---------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------ |
-| Notifications UX           | `fix/notifications-ux-audit` → **#600 into `main`**        | MERGEABLE but wrong target                            | Retarget to `develop`                                  |
-| Team module UX             | `feat/team-module-ux-fixes` @ `lungfish-team`              | 1 commit ahead, **no PR**, 5 dirty files              | Commit, push, open PR                                  |
-| Finance UX fixes           | `fix/finance-ux-fixes` @ `lungfish-finance`                | 16 ahead local, **no PR** (pairs with #580?)          | Diff vs #580; open PR or fold into #580                |
-| Pricing availability UIUX  | `fix/pricing-availability-uiux`                            | At develop tip, **21 dirty files**, no unique commits | Commit or `wip:save`, then PR                          |
-| Telegram notifications     | `sprmke/improve-telegram-notification` @ `polyp`           | At develop tip, **23 dirty files**                    | Commit against `telegram-delivery-and-history` plan    |
-| Turtle mascot              | `sprmke/feat-turtle-mascot-integration` @ `tang`           | 4 ahead / 64 behind, 10 dirty                         | Rebase or close if superseded by #587/#594             |
-| Close-button / chrome      | `sprmke/add-close-button` @ `proteus`                      | 0 unique commits, **74 dirty**, 37 behind             | `wip:save` then rebase or discard after review         |
-| Payment plans billing      | `sprmke/refine-payment-plans-billing` @ `sockeye`          | 0 unique, **158 dirty**, 285 behind                   | Treat as stale snapshot; `wip:save` before any cleanup |
-| Marketing planner leftover | `feat/marketing-planner-job-loop` @ `ghostshark`           | Merged via #583; 4 untracked screenshots              | Save shots or delete wt                                |
-| Host parking pricing       | `feat/host-set-parking-pricing`                            | Merged; wt still open                                 | Safe to retire after confirm                           |
-| Public landing             | `feat/public-landing-redesign` → #495 (draft, base = #488) | 24 dirty (mostly Obsidian)                            | Park until #488 decision                               |
+Do **not** merge parked drafts (#354, #495, #353).
 
 ---
 
-## Stale / conflicting — do not merge as-is
+## Done recently (already shipped)
 
-| PR                                                                                 | Behind | Mergeable         | Verdict                                                                                 |
-| ---------------------------------------------------------------------------------- | ------ | ----------------- | --------------------------------------------------------------------------------------- |
-| [#554](https://github.com/sprmke/kame-space/pull/554) mobile-native v3             | 159    | CONFLICTING       | Conflict pass + UI re-verify at 375/768/1024, or close if v2 in `for-testing` is enough |
-| [#488](https://github.com/sprmke/kame-space/pull/488) Marketing AI Studio overhaul | 3670   | CONFLICTING       | Revive, split, or close                                                                 |
-| [#354](https://github.com/sprmke/kame-space/pull/354) multi-residence phase 0      | 3802   | CONFLICTING draft | **DO NOT MERGE** until owner clears                                                     |
-| [#353](https://github.com/sprmke/kame-space/pull/353) talking mascot preview       | 641    | MERGEABLE draft   | Prototype only                                                                          |
-| [#495](https://github.com/sprmke/kame-space/pull/495) landing below hero           | n/a    | draft on #488     | Parked with #488                                                                        |
+These landed on `develop` in the last week or so. Nothing left for you on these items.
 
----
+| What shipped                       | PR                                                                                                                                                                  | In plain words                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Calendar feed default              | [#608](https://github.com/sprmke/kame-space/pull/608)                                                                                                               | New calendar connections turn “create bookings” on by default      |
+| For-hosts landing with mascot      | [#594](https://github.com/sprmke/kame-space/pull/594)                                                                                                               | Host marketing landing uses the real mascot; old previews retired  |
+| Host dashboard polish              | [#589](https://github.com/sprmke/kame-space/pull/589), [#581](https://github.com/sprmke/kame-space/pull/581), [#577](https://github.com/sprmke/kame-space/pull/577) | Ops-first property board, booking chat links, guest account polish |
+| Mascot asset library               | [#587](https://github.com/sprmke/kame-space/pull/587)                                                                                                               | More official mascot poses in the product                          |
+| Marketing planner job loop         | [#583](https://github.com/sprmke/kame-space/pull/583)                                                                                                               | Suggest → make → share loop in Marketing Planner                   |
+| Trending music picker              | [#582](https://github.com/sprmke/kame-space/pull/582)                                                                                                               | Jamendo / Audius / Instagram songs in video                        |
+| Phone video editor                 | [#574](https://github.com/sprmke/kame-space/pull/574)                                                                                                               | Voiceover, captions, trending music on phone                       |
+| Local owner test login             | [#575](https://github.com/sprmke/kame-space/pull/575)                                                                                                               | Seeded owner login for local QA                                    |
+| WIP preservation guard             | [#565](https://github.com/sprmke/kame-space/pull/565)                                                                                                               | Hooks stop agents from wiping uncommitted work                     |
+| Auth logo + profile card restore   | [#564](https://github.com/sprmke/kame-space/pull/564)                                                                                                               | Auth brand bar and “On this device” card back                      |
+| Booking chat deep-link plan closed | [#531](https://github.com/sprmke/kame-space/pull/531)                                                                                                               | Docs moved to done                                                 |
 
-## Workflow stage counts (repo docs)
-
-| Stage       | Count (top-level plan files) | Folder                       |
-| ----------- | ---------------------------- | ---------------------------- |
-| Done        | 131                          | `docs/workflow/done/`        |
-| For testing | 43                           | `docs/workflow/for-testing/` |
-| In progress | 30                           | `docs/workflow/in-progress/` |
-| Planned     | 21                           | `docs/workflow/planned/`     |
-| Intake      | 6                            | `docs/workflow/intake/`      |
-
-`main` ↔ `develop`: develop tip is on production path (`main` has develop; 5 main-only merge commits).
+Also today: status board + WIP/worktree cleanup on [#610](https://github.com/sprmke/kame-space/pull/610).
 
 ---
 
-## Module snapshot (what matters right now)
+## Ready to merge (Batch A)
 
-### Done recently (landed on develop since ~2026-11-21)
+**Status:** code done, CI green, GitHub says mergeable. Most are only **1 commit** behind `develop` (#608). Squash-merge is fine.
 
-- Calendar feed default "create bookings" (#608)
-- For-hosts mascot landing (#594)
-- Host dashboard UX polish / ops board (#589, #581, #577)
-- Mascot asset library (#587)
-- Marketing planner job loop (#583), trending music (#582), phone video editor (#574)
-- Local owner test login (#575), WIP preservation (#565), auth/profile restore (#564)
-- Booking chat deep-link plan closed (#531 merged)
+**Your call:** review and merge into `develop`, smaller ones first, then the large AI receptionist PRs.
 
-### In progress (code still open)
-
-See [`in-progress/README.md`](./in-progress/README.md). Highest leverage leftovers:
-
-| Module                        | Remaining                     | Blocker                                    |
-| ----------------------------- | ----------------------------- | ------------------------------------------ |
-| Guest Inbox Meta sync         | Phases 2–8                    | Engineering                                |
-| Multi-channel calendar        | Phase 0 live feeds + Phase 1b | **Host:** Agoda + Booking.com listing URLs |
-| Telegram delivery             | Migration apply               | **`kamewave`**                             |
-| Settings cleanup Phase 6      | Schema drop                   | Release soak + **`kamewave`**              |
-| AI Studio sample assets       | Paid key                      | **Operator:** Gemini/Veo billing           |
-| App speed overhaul            | Phases 1–10                   | Hosted measure / token                     |
-| Production readiness umbrella | Launch gates 21/22 residuals  | Operator + tests                           |
-| Full-app UX audit remediation | Open PRs in Batch A/B         | Merge queue above                          |
-
-### For testing (QA only)
-
-Start at [`QA-BATCH.md`](./in-progress/production-readiness/qa/QA-BATCH.md). Notable waits:
-
-- Activity log + OTP + team permissions (batches #6–#8) need signed-in walks
-- Calendar sync live verification needs real OTA feeds
-- Marketing AI video needs Veo billing
-- Legal coverage needs lawyer review (product)
-- PWA device QA on real phones
-
-### Planned (not started)
-
-[`planned/README.md`](./planned/README.md) — calendar conflict resolution, guest form recovery,
-guest trust/safety, dashboard mobile v2, multi-residence, AI credits top-up, etc.
+| PR                                                    | What this is                          | What it fixes / adds                                                                         | Call                               |
+| ----------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------- |
+| [#606](https://github.com/sprmke/kame-space/pull/606) | **OWASP security pass**               | Guest data exposure, SSRF, secrets, request-body gaps from the security audit                | Merge early (security)             |
+| [#607](https://github.com/sprmke/kame-space/pull/607) | **Guest journey fixes**               | Top guest P0/P1 from the full-app UX audit (dead auth gate, payment step missing cost, etc.) | Merge early (guest trust)          |
+| [#605](https://github.com/sprmke/kame-space/pull/605) | **New listing flow**                  | Create-listing UI tells the truth about state (no fake “saved” / progress lies)              | Merge                              |
+| [#603](https://github.com/sprmke/kame-space/pull/603) | **Reviews module UX**                 | Org and property reviews screens: layout, a11y, broken flows from the audit                  | Merge                              |
+| [#601](https://github.com/sprmke/kame-space/pull/601) | **Messages / Inbox UX**               | Guest inbox and chat findings (list, handoff, empty states, a11y)                            | Merge                              |
+| [#599](https://github.com/sprmke/kame-space/pull/599) | **Super admin console UX**            | Tables, filters, modal stack, contrast, routing from the admin audit                         | Merge                              |
+| [#598](https://github.com/sprmke/kame-space/pull/598) | **Templates module UX**               | Property email/message templates: rail, pills, clarity                                       | Merge                              |
+| [#593](https://github.com/sprmke/kame-space/pull/593) | **AI receptionist phase 1–2**         | Discovery flow, immersive call UI, safer booking confirms                                    | Merge after smaller UX PRs (large) |
+| [#580](https://github.com/sprmke/kame-space/pull/580) | **Finance module UX**                 | Finance pages review + e2e + slow-mo tour                                                    | Rebase (4 behind), then merge      |
+| [#566](https://github.com/sprmke/kame-space/pull/566) | **Cancellation / refund / lifecycle** | Edge cases for cancel, refund, billing, parking, guest safety                                | Rebase (38 behind), then merge     |
+| [#576](https://github.com/sprmke/kame-space/pull/576) | **Mascot waiting loop**               | Playful loading / waiting poses                                                              | Optional polish; rebase if needed  |
+| [#579](https://github.com/sprmke/kame-space/pull/579) | **Receptionist UI audit + booth**     | Booth fallback and UI fixes; may overlap #593                                                | Merge carefully after or with #593 |
 
 ---
 
-## Preserved WIP branches (was dirty / stash)
+## Almost ready (Batch B: CI red)
 
-| Branch                                               | What it holds                           |
-| ---------------------------------------------------- | --------------------------------------- |
-| `wip/20261129-072502-public-landing-redesign-dirty`  | Landing + Obsidian + e2e leftovers      |
-| `wip/20261129-072537-pricing-availability-uiux`      | Pricing calendar / channel sync UX      |
-| `wip/20261129-072542-marketing-planner-screenshots`  | Planner QA screenshots                  |
-| `wip/20261129-072545-help-support-messages-audit`    | Messages audit dir                      |
-| `wip/20261129-072549-team-module-ux-fixes`           | Team invite / RBAC edits                |
-| `wip/20261129-072552-telegram-notification-improve`  | Telegram delivery WIP                   |
-| `wip/20261129-072557-add-close-button-chrome`        | Modal chrome / close control pass       |
-| `wip/20261129-072603-payment-plans-billing-snapshot` | Plans/billing snapshot (**local only**) |
-| `wip/20261129-072608-desktop-mobile-attach-admin`    | attach-local-admin tweak                |
-| `wip/20261129-072612-turtle-mascot-integration`      | Mascot guest empties leftovers          |
-| `wip/20261129-072616-ai-receptionist-before-matrix`  | Before-matrix Playwright harness        |
-| `wip/20261129-072621-release-2026-11-19-backups`     | Pre-ship schema dump                    |
+**Status:** same UX-audit wave as Batch A, but CI failed. Usually `e2e-ci` shard or `static-guards`.
 
-Live stash stack: **empty** (recover from `archive/stash-*` only). Dirty worktrees: **none**.
+**Your call:** fix CI (or have an agent fix it), then merge like Batch A.
+
+| PR                                                    | What this is                                           | What’s wrong               | Call                                                                                          |
+| ----------------------------------------------------- | ------------------------------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------- |
+| [#604](https://github.com/sprmke/kame-space/pull/604) | **Help & Support UX** across org / property / parking  | `static-guards` fail       | Fix guard, merge. Extra audit notes live on `wip/20261129-072545-help-support-messages-audit` |
+| [#602](https://github.com/sprmke/kame-space/pull/602) | **Settings UX** finish pass (org / property / parking) | `e2e-ci` shard fail        | Fix or re-run e2e, merge                                                                      |
+| [#597](https://github.com/sprmke/kame-space/pull/597) | **Bookings UX** (rail, viewer gates, table semantics)  | `e2e-ci` shard fail        | Fix or re-run e2e, merge                                                                      |
+| [#596](https://github.com/sprmke/kame-space/pull/596) | **Maintenance** reminder loop + UX/a11y follow-up      | `e2e-ci` shard fail        | Fix or re-run e2e, merge                                                                      |
+| [#588](https://github.com/sprmke/kame-space/pull/588) | **Analytics UX** review + e2e + tour                   | `e2e-ci` + `static-guards` | Fix both, merge                                                                               |
 
 ---
 
-## Blockers on the owner
+## In progress (code still open or not on a develop PR)
 
-1. **Merge approvals** for Batch A (and Batch B after CI).
-2. **Retarget #600** to `develop` (or close and re-open).
-3. **Decide #554 and #488** (conflict pass vs close).
-4. **Push** `wip/20261129-072603-payment-plans-billing-snapshot` with a token that has `workflow` scope (or strip the workflow file and push).
-5. **Agoda + Booking.com** calendar feed URLs for live multi-channel verification.
-6. **`kamewave`** when ready for Telegram migration / settings Phase 6 / activity-log prod leftovers.
-7. **Gemini/Veo paid key** for AI Studio samples and live video QA.
-8. **Lawyer review** for legal/privacy (for-testing).
+**Status:** not finished as a shippable PR into `develop`, or the PR is aimed at the wrong base.
+
+| Topic                                                                      | What this is                                         | Status                                                                                                       | Call                                                                                 |
+| -------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| **Notifications UX** [#600](https://github.com/sprmke/kame-space/pull/600) | Permissions, a11y, paging on notifications           | PR open but targets **`main`** (wrong)                                                                       | Change base to `develop`, rebase, merge                                              |
+| **Team module UX**                                                         | Invite dialog, listing access, RBAC findings         | Code on `feat/team-module-ux-fixes` + saved on `wip/20261129-072549-team-module-ux-fixes`. **No develop PR** | Push branch, open PR into `develop`                                                  |
+| **Finance UX (extra)**                                                     | Phone calendar day sheet and more finance fixes      | Local `fix/finance-ux-fixes` (may overlap [#580](https://github.com/sprmke/kame-space/pull/580))             | Diff vs #580; fold in or open a second PR                                            |
+| **Pricing availability UX**                                                | Pricing calendar, channel sync dialog, range summary | Work saved on `wip/20261129-072537-pricing-availability-uiux`. No PR yet                                     | Resume from WIP branch → PR                                                          |
+| **Telegram notifications**                                                 | Delivery, credentials, parking/property broadcast    | Work saved on `wip/20261129-072552-telegram-notification-improve`. Plan still needs prod migration           | Continue coding; prod apply needs **`kamewave`**                                     |
+| **Modal close / chrome**                                                   | Shared close button and modal padding rules          | Work saved on `wip/20261129-072557-add-close-button-chrome`                                                  | Resume from WIP → PR, or drop if superseded                                          |
+| **Plans / billing snapshot**                                               | Large unfinished plans-billing tree                  | Local only: `wip/20261129-072603-payment-plans-billing-snapshot` (push blocked by workflow file)             | Push with workflow-scoped token, or strip workflow file then push                    |
+| **Guest Inbox Meta sync**                                                  | Stop Meta data loss; durable outbox still open       | Phase 1 shipped; phases 2–8 remain                                                                           | Engineering continue ([plan](./in-progress/guest-inbox-meta-sync-overhaul.md))       |
+| **Multi-channel calendar**                                                 | Airbnb / Agoda / Booking.com iCal hub                | Released dark; live feeds not connected                                                                      | You supply real Agoda + Booking.com listing URLs                                     |
+| **App speed overhaul**                                                     | Boot marks shipped; deeper latency work open         | Needs hosted measurement                                                                                     | Schedule a measure session                                                           |
+| **Production readiness**                                                   | Launch checklist / OWASP / QA umbrella               | Residuals on gates 21/22 and operator items                                                                  | Continue via [`production-readiness/`](./in-progress/production-readiness/README.md) |
+
+---
+
+## Waiting on QA (built; human check only)
+
+Implementation is done. These sit in `docs/workflow/for-testing/`. Start with [`QA-BATCH.md`](./in-progress/production-readiness/qa/QA-BATCH.md).
+
+| Area                                            | What you’re checking          | Blocker if any                |
+| ----------------------------------------------- | ----------------------------- | ----------------------------- |
+| Superhost, onboarding, host verification        | Batches #1–#3 signed-in walks | None                          |
+| CAPTCHA / anti-spam                             | Batch #4                      | Turnstile keys                |
+| PWA install / offline / push                    | Device QA                     | Real phones + deploy config   |
+| Org team permissions, step-up OTP, activity log | Batches #6–#8                 | Signed-in local or staging    |
+| Calendar sync live                              | Real OTA two-way              | Agoda + Booking.com feeds     |
+| Smart Pricing, analytics, parking parity        | Product walkthroughs          | Pro account for Smart Pricing |
+| Marketing AI video / image                      | Live render quality           | Gemini/Veo billing            |
+| Legal / privacy                                 | Policy + consent pass         | Lawyer review                 |
+| Help center, chat templates, reviews, etc.      | Click-through per plan        | None beyond time              |
 
 ---
 
-## Sync protocol for agents (per branch)
+## Parked (do not merge until you decide)
 
-When continuing a module:
-
-1. `git fetch origin --prune`
-2. If the worktree is dirty → `bun run wip:save <short-name>` or commit; never stash-and-forget
-3. Rebase or merge `origin/develop` into the feature branch
-4. Fix conflicts; run `bun run test:fast` (or targeted e2e) before push
-5. Update this board's row + the module's workflow doc `updated:` frontmatter
-6. Open or refresh the PR into **`develop`** (never push straight to `develop`/`main`)
-
-Mass-updating every open PR in one session is optional and must be owner-approved because of
-dirty trees and conflict risk on #554 / #488 / #566 / #579.
+| PR                                                    | What this is                            | Why parked                        | Call                                                                 |
+| ----------------------------------------------------- | --------------------------------------- | --------------------------------- | -------------------------------------------------------------------- |
+| [#554](https://github.com/sprmke/kame-space/pull/554) | Mobile-native v3 shell for phone/tablet | **159 commits behind**, conflicts | Conflict pass + UI re-check, or close if v2 in for-testing is enough |
+| [#488](https://github.com/sprmke/kame-space/pull/488) | Marketing AI Studio quality overhaul    | **~3670 behind**, conflicts       | Revive, split into smaller PRs, or close                             |
+| [#495](https://github.com/sprmke/kame-space/pull/495) | Public landing below the hero           | Draft; depends on #488            | Stay parked with #488                                                |
+| [#354](https://github.com/sprmke/kame-space/pull/354) | Multi-residence config foundation       | Draft labeled **DO NOT MERGE**    | Leave until you explicitly clear it                                  |
+| [#353](https://github.com/sprmke/kame-space/pull/353) | Talking mascot preview                  | Prototype, not product routes     | Leave or close                                                       |
+| Dependabot #504–#512, #570                            | Dependency bumps into `main`            | Not feature work                  | Handle later, one bump at a time                                     |
 
 ---
+
+## Waiting on you (blockers)
+
+| Need                          | Why it matters                                                                   | Unlock                                                                |
+| ----------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Merge Batch A / B             | Unblocks the UX audit from reaching production                                   | Approve merges                                                        |
+| Retarget #600                 | Notifications PR would land on the wrong branch                                  | Change base to `develop`                                              |
+| Decide #554 and #488          | Stops huge stale PRs from rotting                                                | Revive / split / close                                                |
+| Push payment-plans WIP        | Only WIP branch not on origin                                                    | Token with `workflow` scope, or remove workflow file from that commit |
+| Agoda + Booking.com feed URLs | Calendar multi-channel live QA                                                   | Paste listing URLs                                                    |
+| Gemini/Veo paid key           | AI Studio samples + live video QA                                                | Enable billing on the key                                             |
+| Lawyer review                 | Legal/privacy for-testing item                                                   | External review                                                       |
+| **`kamewave`**                | Prod apply for Telegram migration, settings Phase 6, some activity-log leftovers | Type unlock when you want prod DB writes                              |
+
+---
+
+## Saved WIP branches (nothing lost)
+
+Uncommitted work from dirty Orca worktrees was committed onto these branches on 2026-11-29. Feature worktrees are clean. Resume by checking out the WIP branch (or cherry-picking from it).
+
+| Branch                                               | Plain description                                                    | Next when you resume            |
+| ---------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------- |
+| `wip/20261129-072502-public-landing-redesign-dirty`  | Leftover landing / Obsidian / e2e files from the public landing work | Keep with parked #495           |
+| `wip/20261129-072537-pricing-availability-uiux`      | Pricing calendar + channel sync UX edits                             | Turn into a develop PR          |
+| `wip/20261129-072542-marketing-planner-screenshots`  | QA screenshots for planner (feature already merged)                  | Keep for docs or delete later   |
+| `wip/20261129-072545-help-support-messages-audit`    | Extra messages audit notes for help/support                          | Attach to #604 if useful        |
+| `wip/20261129-072549-team-module-ux-fixes`           | Team invite / listing access edits                                   | Open develop PR                 |
+| `wip/20261129-072552-telegram-notification-improve`  | Telegram delivery / seed / broadcast edits                           | Continue telegram plan          |
+| `wip/20261129-072557-add-close-button-chrome`        | Modal close + chrome pass (~74 files)                                | Review → PR or drop             |
+| `wip/20261129-072603-payment-plans-billing-snapshot` | Large plans/billing snapshot (**local only**)                        | Push when workflow scope allows |
+| `wip/20261129-072608-desktop-mobile-attach-admin`    | Small local-admin attach script tweak                                | Fold into #554 or drop          |
+| `wip/20261129-072612-turtle-mascot-integration`      | Extra mascot empty-state edits after library ship                    | Review vs shipped mascot PRs    |
+| `wip/20261129-072616-ai-receptionist-before-matrix`  | “Before” Playwright harness for receptionist                         | Keep for comparison with #593   |
+| `wip/20261129-072621-release-2026-11-19-backups`     | Pre-ship schema dump                                                 | Archive only; do not merge      |
+
+Live `git stash` list is **empty**. Older stashes live only as `archive/stash-*` branches ([stash archive](../archive/operations/stash-archive.md)).
+
+---
+
+## Longer backlog (not the merge queue)
+
+| Stage       | How many plans | What it means         |
+| ----------- | -------------- | --------------------- |
+| Done        | 131            | Closed plans          |
+| For testing | 43             | Built; QA only        |
+| In progress | 30             | Code still open       |
+| Planned     | 21             | Approved, not started |
+| Intake      | 6              | Ideas / designs       |
+
+Examples still open in `in-progress/`: Inbox Meta phases 2–8, parking hardening, contextual help P2–P10, property archive lifecycle, marketing themes/poster/video leftover tasks. Full table: [`in-progress/README.md`](./in-progress/README.md).
+
+---
+
+## Notes for agents
+
+1. Prefer this board over stale worktree guesses.
+2. Never mass-rebase or delete worktrees without preserving dirty work (`bun run wip:save`).
+3. Owner approves merges; do not merge Batch A/B unprompted.
+4. After finishing a module, update this file’s row in the same change.
 
 Back to [`workflow/README.md`](./README.md) · disposition
 [`MODULE-DISPOSITION.md`](./in-progress/production-readiness/qa/MODULE-DISPOSITION.md).
