@@ -37,7 +37,7 @@ const FINANCE_REMINDER_PLACEHOLDERS = [
 ] as const;
 
 const FINANCE_DEFAULT_REMINDER_TEMPLATE =
-  '💰 Finance Reminder\n\n{{label}}\nDue: {{due_date}} ({{days_until_due}} day(s) left)\nAmount: {{amount}} · {{category}}\n\n{{notes}}';
+  '💰 Payment due\n\n{{label}}\n{{amount}} · {{category}}\nDue {{due_date}} ({{days_until_due}} days left)\n{{notes}}';
 
 const MANILA_TZ = 'Asia/Manila';
 

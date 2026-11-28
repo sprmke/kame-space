@@ -33,18 +33,11 @@ export const CHAT_NEW_MESSAGE_PLACEHOLDERS = [
   'sent_at',
 ] as const;
 
-export const CHAT_DEFAULT_NEW_MESSAGE_TEMPLATE = `💬 New guest chat
+export const CHAT_DEFAULT_NEW_MESSAGE_TEMPLATE = `💬 New guest message
 
-Property: {{property_name}}
-Source: {{chat_source}}
-
-Guest: {{guest_name}}
-Message:
-{{chat_content}}
-{{attachment_line}}
-
-Reply now:
-{{conversation_link}}`;
+{{property_name}} · {{chat_source}}
+{{guest_name}}
+{{chat_content}}{{attachment_line}}`;
 
 const MANILA_TZ = 'Asia/Manila';
 
@@ -392,14 +385,21 @@ export async function sendChatDraftPreview(text: string, scope?: TelegramAssetSc
       messageCharCount: 0,
     };
   }
+  const { stripTrailingMatchingUrl } = await import('./telegramInlineKeyboard.ts');
+  const conversationLink = String(rendered.placeholders?.conversation_link ?? '').trim();
+  let message = rendered.renderedText;
+  if (conversationLink) message = stripTrailingMatchingUrl(message, conversationLink);
   const { sendPropertyTelegramMessage } = await import('./propertyTelegramCredentials.ts');
-  const r = await sendPropertyTelegramMessage('chat', rendered.renderedText, scope ?? null, {
+  const r = await sendPropertyTelegramMessage('chat', message, scope ?? null, {
     bypassMasterSwitch: true,
+    inlineButtons: conversationLink
+      ? [{ text: 'Reply in Inbox', url: conversationLink }]
+      : undefined,
   });
   return {
     sent: r.ok,
     error: r.error,
-    messageCharCount: rendered.renderedText.length,
+    messageCharCount: message.length,
   };
 }
 
@@ -473,14 +473,22 @@ export async function notifyTelegramChatInbound(input: {
     sentAt: input.sentAt,
   });
 
-  const message = applyPlaceholders(template, placeholders);
+  const { stripTrailingMatchingUrl } = await import('./telegramInlineKeyboard.ts');
+  let message = applyPlaceholders(template, placeholders);
+  if (conversationLink) {
+    message = stripTrailingMatchingUrl(message, conversationLink);
+  }
   if (!message) {
     return { sent: false, skipped: 'empty_message' };
   }
 
   try {
     const { sendPropertyTelegramMessage } = await import('./propertyTelegramCredentials.ts');
-    const r = await sendPropertyTelegramMessage('chat', message, notifyScope);
+    const r = await sendPropertyTelegramMessage('chat', message, notifyScope, {
+      inlineButtons: conversationLink
+        ? [{ text: 'Reply in Inbox', url: conversationLink }]
+        : undefined,
+    });
     if (!r.ok) {
       if (isTelegramFeatureUnavailableError(r.error)) {
         return { sent: false, skipped: 'feature_unavailable' };

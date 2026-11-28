@@ -73,31 +73,40 @@ const DEFAULT_PRICING_HOLIDAY_RULES = [
 ];
 
 const STAFF_DAILY_TEMPLATE =
-  "📋 Today's Booking\n\nBooking Details\n{{check_in_date}} - {{check_out_date}}\n{{check_in_time}} - {{check_out_time}}\n{{nights}} night/s, {{pax}} pax\n\nGuest Details\n{{primary_guest_name}}, {{guest_phone}}\n\nAdditional Details\n{{decor_status}}, {{pet_status}}\nSpecial Requests: {{special_requests}}\nTotal guest balance: {{total_guest_balance}}\n\nNext Bookings\n{{next_bookings}}";
+  "📋 Today's stay\n\n{{check_in_date}} - {{check_out_date}}\n{{check_in_time}} - {{check_out_time}}\n{{nights}} nights · {{pax}} guests\n\n{{primary_guest_name}} · {{guest_phone}}\n\nDecor: {{decor_status}}\nPets: {{pet_status}}\nRequests: {{special_requests}}\n\nNext stays\n{{next_bookings}}";
+
+const STAFF_NO_BOOKINGS_TEMPLATE =
+  '📋 No stays today\n\nDeep clean checklist:\n• Air filters and fans\n• Soft surfaces and floors\n• Bathroom fixtures\n• Balcony and outdoor areas\n• High surfaces and cobwebs\n\nNext stays\n{{next_bookings}}';
+
+const STAFF_SAME_DAY_CHECKIN_TEMPLATE =
+  '🚨 Same-day check-in\n\n{{primary_guest_name}} · {{guest_phone}}\n{{check_in_date}} at {{check_in_time}}\n{{nights}} nights · {{pax}} guests\n\nDecor: {{decor_status}}\nPets: {{pet_status}}\nRequests: {{special_requests}}';
 
 const ADMIN_NEW_BOOKING_TEMPLATE =
-  '🆕 New Booking Request\n\nGuest: {{primary_guest_name}}\nPhone: {{guest_phone}}\nDates: {{check_in_date}} → {{check_out_date}}\n\n{{booking_link}}';
+  '🆕 New booking\n\n{{primary_guest_name}} · {{guest_phone}}\n{{check_in_date}} - {{check_out_date}}\n{{nights}} nights · {{pax}} guests\nSource: {{booking_source}}';
 
 const ADMIN_PENDING_DOCS_TEMPLATE =
-  '⚠️ Pending Documents - Check-in Today\n\nGuest: {{primary_guest_name}}\nCheck-in: {{check_in_date}} at {{check_in_time}}\nStill needed: {{pending_docs_list}}\nStatus: {{status_label}}\n\n{{booking_link}}';
+  '⚠️ Docs due today\n\n{{primary_guest_name}}\nCheck-in {{check_in_date}} at {{check_in_time}}\nStill needed: {{pending_docs_list}}';
 
 const ADMIN_BALANCE_RECEIPT_TEMPLATE =
-  '💳 Balance Receipt Needed\n\nGuest: {{primary_guest_name}}\nBalance due: {{total_guest_balance}}\n\nUpload payment receipt now:\n{{booking_link}}';
+  '💳 Balance receipt needed\n\n{{primary_guest_name}}\nDue: {{total_guest_balance}}';
+
+const ADMIN_BALANCE_RECEIPT_UPLOADED_TEMPLATE =
+  '💳 Balance receipt uploaded\n\n{{primary_guest_name}}\nDue: {{total_guest_balance}}\nAI: {{balance_receipt_ai_verdict}}\n{{balance_receipt_ai_summary}}';
 
 const ADMIN_SD_FORM_SUBMITTED_TEMPLATE =
-  '📝 SD Refund Form Submitted\n\nGuest: {{primary_guest_name}}\nMethod: {{sd_refund_method}}\nCheck-out: {{check_out_date}}\n\nRefund details:\n{{sd_refund_details}}\n\nProcess the refund now:\n{{booking_link}}';
+  '📝 SD refund form in\n\n{{primary_guest_name}}\nMethod: {{sd_refund_method}}\nCheck-out: {{check_out_date}}\n{{sd_refund_details}}';
 
 const ADMIN_SD_REFUND_PENDING_TEMPLATE =
-  '💰 SD Refund Pending Processing\n\nGuest: {{primary_guest_name}}\nMethod: {{sd_refund_method}}\n\nRefund details:\n{{sd_refund_details}}\n\nProcess the refund now:\n{{booking_link}}';
+  '💰 SD refund pending\n\n{{primary_guest_name}}\nMethod: {{sd_refund_method}}\n{{sd_refund_details}}';
 
 const FINANCE_DEFAULT_REMINDER_TEMPLATE =
-  '💰 Finance Reminder\n\n{{label}}\nDue: {{due_date}} ({{days_until_due}} day(s) left)\nAmount: {{amount}} · {{category}}\n\n{{notes}}';
+  '💰 Payment due\n\n{{label}}\n{{amount}} · {{category}}\nDue {{due_date}} ({{days_until_due}} days left)\n{{notes}}';
 
 const MAINTENANCE_DEFAULT_REMINDER_TEMPLATE =
-  '🔧 Maintenance reminder\n\n{{label}}\nDue: {{due_date}} ({{days_until_due}} day(s) left)\nCategory: {{category}}\n\n{{notes}}';
+  '🔧 Maintenance due\n\n{{label}}\n{{category}}\nDue {{due_date}} ({{days_until_due}} days left)\n{{notes}}';
 
 const CHAT_DEFAULT_NEW_MESSAGE_TEMPLATE =
-  '💬 New guest chat\n\nProperty: {{property_name}}\nSource: {{chat_source}}\n\nGuest: {{guest_name}}\nMessage:\n{{chat_content}}\n{{attachment_line}}\n\nReply now:\n{{conversation_link}}';
+  '💬 New guest message\n\n{{property_name}} · {{chat_source}}\n{{guest_name}}\n{{chat_content}}{{attachment_line}}';
 
 async function upsertIfMissing(
   table: string,
@@ -144,13 +153,13 @@ export async function ensureTelegramMarketingSettingsRow(propertyId: string): Pr
     urgency_days_threshold: 5,
     new_booking_dates_limit: 8,
     daily_reminder_times_manila: DEFAULT_MANILA_REMINDER_SLOTS,
-    daily_default_template: 'Pa up and share po ka-uppers! Salamuch!',
+    daily_default_template:
+      'Open dates this month: {{month_name}} {{dates_list}}. Message to book.',
     daily_urgency_template:
-      'Available {{urgency_text}} {{month_name}} {{dates_list}}. Book now and get huge last minute discount!',
-    new_booking_template:
-      'Available next dates: {{month_name}} {{dates_list}}. Book now and get huge discount for this month!',
+      'Open {{urgency_text}} {{month_name}} {{dates_list}}. Last-minute rate available.',
+    new_booking_template: 'Next open dates: {{month_name}} {{dates_list}}. Message to book.',
     cancellation_template:
-      'Available this {{cancellation_dates}} due to guest cancellation! Book now and get huge discount for this specific date/s!',
+      'Open again {{cancellation_dates}} (guest cancelled). Message to book.',
   });
 }
 
@@ -177,6 +186,8 @@ export async function seedPropertySettings(
     notify_on_daily_summary: true,
     notify_on_daily_summary_no_bookings: true,
     daily_summary_template: STAFF_DAILY_TEMPLATE,
+    daily_summary_no_bookings_template: STAFF_NO_BOOKINGS_TEMPLATE,
+    same_day_checkin_template: STAFF_SAME_DAY_CHECKIN_TEMPLATE,
     daily_summary_time_manila: { hour: 8, minute: 0 },
   });
 
@@ -185,6 +196,7 @@ export async function seedPropertySettings(
     new_booking_template: ADMIN_NEW_BOOKING_TEMPLATE,
     pending_docs_template: ADMIN_PENDING_DOCS_TEMPLATE,
     balance_receipt_template: ADMIN_BALANCE_RECEIPT_TEMPLATE,
+    balance_receipt_uploaded_template: ADMIN_BALANCE_RECEIPT_UPLOADED_TEMPLATE,
     sd_form_submitted_template: ADMIN_SD_FORM_SUBMITTED_TEMPLATE,
     sd_refund_pending_template: ADMIN_SD_REFUND_PENDING_TEMPLATE,
   });

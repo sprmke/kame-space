@@ -96,6 +96,7 @@ const PARKING_SAMPLES: Record<string, string> = {
   check_in_date: '07-20-2026',
   guest_name: 'Juan Dela Cruz',
   amount: '₱1,200',
+  residence_name: 'One Palm Residences',
 };
 
 const CHAT_SAMPLES: Record<string, string> = {

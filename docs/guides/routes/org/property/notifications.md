@@ -118,10 +118,10 @@ If the shared token field is empty but a module already has a saved token (e.g. 
 
 3. **Manage cards** — after connect, shown inside a bordered group (Chat: **New message**; Marketing/Staff: **Notification controls**; Operations: **Workflow alerts**; Finance/Maintenance: **Reminder message**), same card pattern as **Telegram connection**:
 
-- **Chat:** New message template for every inbound guest message (placeholders include `{{chat_source}}`, `{{chat_content}}`, attachment helpers, and `{{conversation_link}}` → `/org/:orgSlug/property/:propertySlug/messages?conversationId=…&platform=web|facebook|instagram`)
-- **Marketing:** Schedule alerts (daily times + calendar rules) · Message templates
-- **Staff:** Schedule alerts · Message templates
-- **Operations:** Message templates (6 scenarios)
+- **Chat:** New message template for every inbound guest message (placeholders include `{{chat_source}}`, `{{chat_content}}`, attachment helpers). Live sends attach a **Reply in Inbox** Telegram button (deep link to Messages). `{{conversation_link}}` remains available for custom templates.
+- **Marketing:** Schedule alerts (daily times + calendar rules) · Message templates (no deep-link button; broadcast copy only)
+- **Staff:** Schedule alerts · Message templates (no admin booking button; cleaner-facing)
+- **Operations:** Message templates (6 scenarios). Live sends attach an **Open booking** Telegram button; factory defaults keep the URL out of the body.
 - **Finance / Maintenance:** Reminder message (single template; module enable toggle only — no per-template switch)
 
 ### Saving behavior

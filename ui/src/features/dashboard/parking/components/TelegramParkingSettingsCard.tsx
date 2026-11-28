@@ -14,6 +14,7 @@ import {
 import { TelegramTemplateTabPanel } from '@/features/dashboard/bookings/components/telegram-notifications/TelegramTemplateTabPanel';
 import { TelegramTemplateEditor } from '@/features/dashboard/bookings/components/TelegramTemplateEditor';
 import { useTelegramNotificationModuleBase } from '@/features/dashboard/bookings/hooks/useTelegramNotificationModuleBase';
+import { PARKING_TEMPLATE_DEFAULTS } from '@/features/dashboard/bookings/lib/telegramNotificationDefaults';
 import {
   buildValidPlaceholderKeySet,
   placeholderLinesFromKeys,
@@ -29,16 +30,7 @@ import { PARKING_TELEGRAM_PLACEHOLDER_KEYS } from '@/features/dashboard/parking/
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { friendlyToastError } from '@/lib/feedback/toastMessages';
 
-const TEMPLATE_DEFAULTS = {
-  reservationRequestTemplate: 'New parking reservation request for {{slot_label}}.',
-  checkInReminderTemplate: 'Parking check-in reminder: {{slot_label}} on {{check_in_date}}.',
-  paymentReceivedTemplate: 'Payment received for parking {{slot_label}}.',
-  requestCancelledTemplate: 'Guest cancelled parking {{slot_label}} for {{check_in_date}}.',
-  paymentExpiredTemplate:
-    'Payment window expired for parking {{slot_label}}. The request is searching again.',
-  endorsementFailedTemplate:
-    'Endorsement failed for {{slot_label}} at {{residence_name}}. Add the PMO email and resend.',
-} as const;
+const TEMPLATE_DEFAULTS = PARKING_TEMPLATE_DEFAULTS;
 
 type TemplateKey = keyof typeof TEMPLATE_DEFAULTS;
 

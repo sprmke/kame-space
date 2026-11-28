@@ -35,7 +35,7 @@ const MAINTENANCE_REMINDER_PLACEHOLDERS = [
 ] as const;
 
 const MAINTENANCE_DEFAULT_REMINDER_TEMPLATE =
-  '🔧 Maintenance reminder\n\n{{label}}\nDue: {{due_date}} ({{days_until_due}} day(s) left)\nCategory: {{category}}\n\n{{notes}}';
+  '🔧 Maintenance due\n\n{{label}}\n{{category}}\nDue {{due_date}} ({{days_until_due}} days left)\n{{notes}}';
 
 const MANILA_TZ = 'Asia/Manila';
 

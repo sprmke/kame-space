@@ -1,6 +1,6 @@
 /** Keep in sync with `supabase/functions/_shared/telegramMaintenance.ts#MAINTENANCE_DEFAULT_REMINDER_TEMPLATE`. */
 export const MAINTENANCE_DEFAULT_REMINDER_TEMPLATE =
-  '🔧 Maintenance reminder\n\n{{label}}\nDue: {{due_date}} ({{days_until_due}} day(s) left)\nCategory: {{category}}\n\n{{notes}}';
+  '🔧 Maintenance due\n\n{{label}}\n{{category}}\nDue {{due_date}} ({{days_until_due}} days left)\n{{notes}}';
 
 export function maintenanceMessageTemplateForForm(
   stored: string | null | undefined,

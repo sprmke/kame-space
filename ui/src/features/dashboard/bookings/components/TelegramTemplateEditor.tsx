@@ -5,6 +5,7 @@ import { Braces, Eye, Pencil, RotateCcw, Send } from 'lucide-react';
 import { useTelegramTemplateDialogActions } from '@/features/dashboard/bookings/components/telegram-notifications/TelegramTemplateDialogContext';
 import { useTelegramTemplateLivePreview } from '@/features/dashboard/bookings/hooks/useTelegramTemplateLivePreview';
 import type { TelegramPreviewContext } from '@/features/dashboard/bookings/lib/telegramDraftPreviewApi';
+import { telegramModuleActionButtons } from '@/features/dashboard/bookings/lib/telegramModuleActions';
 import {
   getTelegramPreviewSamples,
   type TelegramPreviewSampleSet,
@@ -118,6 +119,7 @@ export function TelegramTemplateEditor({
     !!livePreview.data?.renderedText;
 
   const previewText = useLivePreview ? livePreview.data!.renderedText : samplePreviewText;
+  const actionButtons = telegramModuleActionButtons(previewSampleSet);
 
   const previewFooter = React.useMemo(() => {
     if (tab !== 'preview' || !value.trim()) return null;
@@ -340,6 +342,18 @@ export function TelegramTemplateEditor({
                 )
               )}
             </div>
+            {actionButtons.length > 0 && value.trim() && !(livePreview.isLoading && previewContext) ? (
+              <div className="flex flex-wrap gap-2" aria-label="Telegram action buttons">
+                {actionButtons.map((button) => (
+                  <span
+                    key={button.label}
+                    className="border-primary/40 text-primary bg-background inline-flex min-h-9 items-center rounded-lg border px-3 text-xs font-semibold"
+                  >
+                    {button.label}
+                  </span>
+                ))}
+              </div>
+            ) : null}
             {previewFooter ? (
               <p
                 className={cn(

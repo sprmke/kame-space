@@ -56,14 +56,17 @@ const TEMPLATE_TOGGLE_COLUMN: Record<ParkingTemplateKey, keyof TelegramParkingSe
 };
 
 const DEFAULT_TEMPLATES: Record<ParkingTemplateKey, string> = {
-  reservation_request: 'New parking reservation request for {{slot_label}}.',
-  check_in_reminder: 'Parking check-in reminder: {{slot_label}} on {{check_in_date}}.',
-  payment_received: 'Payment received for parking {{slot_label}}.',
-  request_cancelled: 'Guest cancelled parking {{slot_label}} for {{check_in_date}}.',
+  reservation_request:
+    '🅿️ Parking request\n\n{{slot_label}} · {{residence_name}}\n{{guest_name}}\nCheck-in {{check_in_date}}',
+  check_in_reminder:
+    '🅿️ Check-in tomorrow\n\n{{slot_label}}\n{{guest_name}} · {{check_in_date}}',
+  payment_received: '✅ Parking paid\n\n{{slot_label}}\n{{guest_name}} · {{amount}}',
+  request_cancelled:
+    '🚫 Parking cancelled\n\n{{slot_label}}\n{{guest_name}} · {{check_in_date}}',
   payment_expired:
-    'Payment window expired for parking {{slot_label}}. The request is searching again.',
+    '⏳ Payment window ended\n\n{{slot_label}} · {{check_in_date}}\nRequest is searching again.',
   endorsement_failed:
-    'Endorsement failed for {{slot_label}} at {{residence_name}}. Add the PMO email and resend.',
+    '⚠️ Endorsement failed\n\n{{slot_label}} · {{residence_name}}\nAdd the PMO email and resend.',
 };
 
 const SAMPLE_VALUES: Record<string, string> = {
@@ -365,7 +368,14 @@ export async function sendParkingTelegramNotice(input: {
 
     const template = templateTextForKey(settingsRow, input.key);
     let text = renderParkingTemplate(template, input.values);
-    if (input.deepLink) text = `${text}\n\n${input.deepLink}`;
+    const deepLink = input.deepLink?.trim() || '';
+    const { telegramReplyMarkup, stripTrailingMatchingUrl } = await import(
+      './telegramInlineKeyboard.ts'
+    );
+    if (deepLink) text = stripTrailingMatchingUrl(text, deepLink);
+    const replyMarkup = deepLink
+      ? telegramReplyMarkup([{ text: 'Open booking', url: deepLink }])
+      : undefined;
 
     const url = `https://api.telegram.org/bot${creds.token}/sendMessage`;
     const res = await fetch(url, {
@@ -375,6 +385,7 @@ export async function sendParkingTelegramNotice(input: {
         chat_id: creds.chatId,
         text: text.slice(0, 4096),
         disable_web_page_preview: true,
+        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
       }),
     });
     const json = (await res.json().catch(() => ({}))) as { ok?: boolean; description?: string };

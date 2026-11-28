@@ -1,60 +1,43 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  DEFAULT_MARKETING_URGENCY_DAYS,
-  DEFAULT_MARKETING_NEW_BOOKING_DATES_LIMIT,
-  STAFF_TEMPLATE_DEFAULTS,
-  MARKETING_TEMPLATE_DEFAULTS,
   ADMIN_TEMPLATE_DEFAULTS,
-  FINANCE_TEMPLATE_DEFAULTS,
-  MAINTENANCE_TEMPLATE_DEFAULTS,
   CHAT_TEMPLATE_DEFAULTS,
+  MARKETING_TEMPLATE_DEFAULTS,
+  PARKING_TEMPLATE_DEFAULTS,
+  STAFF_TEMPLATE_DEFAULTS,
 } from '@/features/dashboard/bookings/lib/telegramNotificationDefaults';
 
-describe('DEFAULT_MARKETING_URGENCY_DAYS', () => {
-  it('is defined', () => {
-    expect(DEFAULT_MARKETING_URGENCY_DAYS).toBeDefined();
+describe('telegram notification defaults', () => {
+  it('operations templates omit bare booking links', () => {
+    for (const template of Object.values(ADMIN_TEMPLATE_DEFAULTS)) {
+      expect(template).not.toContain('{{booking_link}}');
+      expect(template.length).toBeGreaterThan(20);
+    }
   });
-});
 
-describe('DEFAULT_MARKETING_NEW_BOOKING_DATES_LIMIT', () => {
-  it('is defined', () => {
-    expect(DEFAULT_MARKETING_NEW_BOOKING_DATES_LIMIT).toBeDefined();
+  it('chat default omits conversation link (button handles CTA)', () => {
+    expect(CHAT_TEMPLATE_DEFAULTS.newMessageTemplate).not.toContain('{{conversation_link}}');
+    expect(CHAT_TEMPLATE_DEFAULTS.newMessageTemplate).toContain('{{chat_content}}');
   });
-});
 
-describe('STAFF_TEMPLATE_DEFAULTS', () => {
-  it('is defined', () => {
-    expect(STAFF_TEMPLATE_DEFAULTS).toBeDefined();
+  it('staff defaults drop guest balance and use nights/guests wording', () => {
+    expect(STAFF_TEMPLATE_DEFAULTS.dailySummaryTemplate).not.toContain('{{total_guest_balance}}');
+    expect(STAFF_TEMPLATE_DEFAULTS.dailySummaryTemplate).toContain('nights ·');
+    expect(STAFF_TEMPLATE_DEFAULTS.dailySummaryNoBookingsTemplate).toContain('Deep clean checklist');
   });
-});
 
-describe('MARKETING_TEMPLATE_DEFAULTS', () => {
-  it('is defined', () => {
-    expect(MARKETING_TEMPLATE_DEFAULTS).toBeDefined();
+  it('marketing defaults avoid hype discount copy', () => {
+    for (const template of Object.values(MARKETING_TEMPLATE_DEFAULTS)) {
+      expect(template.toLowerCase()).not.toContain('huge');
+      expect(template.toLowerCase()).not.toContain('salamuch');
+    }
   });
-});
 
-describe('ADMIN_TEMPLATE_DEFAULTS', () => {
-  it('is defined', () => {
-    expect(ADMIN_TEMPLATE_DEFAULTS).toBeDefined();
-  });
-});
-
-describe('FINANCE_TEMPLATE_DEFAULTS', () => {
-  it('is defined', () => {
-    expect(FINANCE_TEMPLATE_DEFAULTS).toBeDefined();
-  });
-});
-
-describe('MAINTENANCE_TEMPLATE_DEFAULTS', () => {
-  it('is defined', () => {
-    expect(MAINTENANCE_TEMPLATE_DEFAULTS).toBeDefined();
-  });
-});
-
-describe('CHAT_TEMPLATE_DEFAULTS', () => {
-  it('is defined', () => {
-    expect(CHAT_TEMPLATE_DEFAULTS).toBeDefined();
+  it('parking defaults include guest and structured sections', () => {
+    expect(PARKING_TEMPLATE_DEFAULTS.reservationRequestTemplate).toContain('{{guest_name}}');
+    expect(PARKING_TEMPLATE_DEFAULTS.reservationRequestTemplate).toContain('{{residence_name}}');
+    expect(PARKING_TEMPLATE_DEFAULTS.paymentReceivedTemplate).toContain('{{amount}}');
+    expect(PARKING_TEMPLATE_DEFAULTS.endorsementFailedTemplate).toContain('{{residence_name}}');
   });
 });

@@ -28,18 +28,24 @@ import { computeTotalGuestBalanceFromBooking } from './totalGuestBalance.ts';
 import { filterLifecycleAllowedProperties } from './propertyLifecycle.ts';
 
 const DEFAULT_STAFF_NO_BOOKINGS_TEMPLATE =
-  '📋 No bookings for today.\n\n' +
-  'Kindly do a general cleaning, especially the following items:\n\n' +
-  '* Clean the aircon filter\n' +
-  '* Clean the tower fan\n' +
-  '* Clean behind the sofa\n' +
-  '* Clean the exhaust fan\n' +
-  '* Remove dust and cobwebs from the ceiling\n' +
-  '* Clean the balcony (including underneath the grass)\n' +
-  '* Clean the bathroom tiles & shower head\n' +
-  '* Clean the walls and cabinets\n\n' +
-  'Next Bookings\n' +
+  '📋 No stays today\n\n' +
+  'Deep clean checklist:\n' +
+  '• Air filters and fans\n' +
+  '• Soft surfaces and floors\n' +
+  '• Bathroom fixtures\n' +
+  '• Balcony and outdoor areas\n' +
+  '• High surfaces and cobwebs\n\n' +
+  'Next stays\n' +
   '{{next_bookings}}';
+
+const DEFAULT_STAFF_SAME_DAY_CHECKIN_TEMPLATE =
+  '🚨 Same-day check-in\n\n' +
+  '{{primary_guest_name}} · {{guest_phone}}\n' +
+  '{{check_in_date}} at {{check_in_time}}\n' +
+  '{{nights}} nights · {{pax}} guests\n\n' +
+  'Decor: {{decor_status}}\n' +
+  'Pets: {{pet_status}}\n' +
+  'Requests: {{special_requests}}';
 
 export type TelegramStaffSettings = {
   id: number;
@@ -343,8 +349,10 @@ export async function notifyTelegramStaffSameDayCheckIn(
   }
 
   const aiReview = await getBookingAiReviewForTelegram(bookingId);
+  const sameDayTemplate =
+    settings.same_day_checkin_template?.trim() || DEFAULT_STAFF_SAME_DAY_CHECKIN_TEMPLATE;
   const text = applyPlaceholders(
-    sanitizeStaffDailySummaryTemplate(settings.same_day_checkin_template),
+    sanitizeStaffDailySummaryTemplate(sameDayTemplate),
     await buildBookingPlaceholders(booking, aiReview)
   );
   const r = await sendStaffTelegramMessage(text.slice(0, 4096), propertyIdFromRow(booking));
@@ -917,7 +925,9 @@ export function serializeStaffSettings(row: TelegramStaffSettings) {
     dailySummaryNoBookingsTemplate: sanitizeStaffDailySummaryTemplate(
       row.daily_summary_no_bookings_template || DEFAULT_STAFF_NO_BOOKINGS_TEMPLATE
     ),
-    sameDayCheckinTemplate: sanitizeStaffDailySummaryTemplate(row.same_day_checkin_template),
+    sameDayCheckinTemplate: sanitizeStaffDailySummaryTemplate(
+      row.same_day_checkin_template || DEFAULT_STAFF_SAME_DAY_CHECKIN_TEMPLATE
+    ),
     dailySummaryTimeManila: slot,
     dailySummaryUtcCronPreview: `${utcM} ${utcH} * * *`,
     placeholdersReference: [
@@ -982,11 +992,11 @@ export async function ensureStaffSettingsRow(): Promise<void> {
   }
   if (data) return;
   const defaultTemplate =
-    "📋 Today's Booking\n\n" +
-    'Booking Details\n{{check_in_date}} - {{check_out_date}}\n{{check_in_time}} - {{check_out_time}}\n{{nights}} night/s, {{pax}} pax\n\n' +
-    'Guest Details\n{{primary_guest_name}}, {{guest_phone}}\n\n' +
-    'Additional Details\nHas decor: {{decor_status}}\nHas pets: {{pet_status}}\nSpecial Requests: {{special_requests}}\nTotal guest balance: {{total_guest_balance}}\n\n' +
-    'Next Bookings\n{{next_bookings}}';
+    "📋 Today's stay\n\n" +
+    '{{check_in_date}} - {{check_out_date}}\n{{check_in_time}} - {{check_out_time}}\n{{nights}} nights · {{pax}} guests\n\n' +
+    '{{primary_guest_name}} · {{guest_phone}}\n\n' +
+    'Decor: {{decor_status}}\nPets: {{pet_status}}\nRequests: {{special_requests}}\n\n' +
+    'Next stays\n{{next_bookings}}';
 
   const { error: insertError } = await supabase.from('telegram_staff_settings').insert({
     id: 1,

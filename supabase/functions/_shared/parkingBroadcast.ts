@@ -520,13 +520,20 @@ async function sendParkingReservationRequestTelegram(
   });
   const text = template
     .replaceAll('{{slot_label}}', parkingSlotLabel(candidate))
+    .replaceAll('{{residence_name}}', String(candidate.residence_name ?? '').trim() || 'Parking')
     .replaceAll('{{check_in_date}}', booking.checkInDate)
     .replaceAll('{{guest_name}}', booking.guestName)
     .replaceAll('{{expires_at}}', expiresLabel)
     .replaceAll('{{booking_id}}', booking.id.slice(0, 8));
 
-  const deepLink = await buildParkingBookingDeepLink(candidate, booking.id);
-  const fullText = deepLink ? `${text}\n\n${deepLink}` : text;
+  const deepLink = (await buildParkingBookingDeepLink(candidate, booking.id))?.trim() || '';
+  const { telegramReplyMarkup, stripTrailingMatchingUrl } = await import(
+    './telegramInlineKeyboard.ts'
+  );
+  const fullText = deepLink ? stripTrailingMatchingUrl(text, deepLink) : text;
+  const replyMarkup = deepLink
+    ? telegramReplyMarkup([{ text: 'Open booking', url: deepLink }])
+    : undefined;
 
   const { telegramDeliveryUnavailable } = await import('./featureAvailability.ts');
   if (await telegramDeliveryUnavailable()) {
@@ -542,6 +549,7 @@ async function sendParkingReservationRequestTelegram(
       chat_id: creds.chatId,
       text: fullText.slice(0, 4096),
       disable_web_page_preview: true,
+      ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
     }),
   });
   const json = (await res.json().catch(() => ({}))) as { ok?: boolean; description?: string };

@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Telegram defaults — after</title>
+    <style>
+      :root {
+        --bg: #f4f6f8;
+        --card: #fff;
+        --ink: #1a1f2e;
+        --muted: #6b7280;
+        --border: #e5e7eb;
+        --teal: #2daa97;
+        --chip: #e8f7f4;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        padding: 24px;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 8px;
+      }
+      .sub {
+        color: var(--muted);
+        font-size: 13px;
+        margin-bottom: 24px;
+      }
+      .module {
+        margin-bottom: 28px;
+      }
+      .module h2 {
+        font-size: 14px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+        margin: 0 0 12px;
+      }
+      .grid {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: 1fr 1fr;
+      }
+      @media (max-width: 900px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 12px;
+      }
+      .label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+        margin-bottom: 8px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .mode {
+        font-size: 10px;
+        background: var(--chip);
+        color: var(--teal);
+        padding: 2px 8px;
+        border-radius: 999px;
+      }
+      .bubble {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px 14px;
+        white-space: pre-wrap;
+        font-size: 13px;
+        line-height: 1.5;
+        min-height: 88px;
+        background: #fafbfc;
+      }
+      .token {
+        color: var(--teal);
+        font-weight: 600;
+      }
+      .btn-row {
+        margin-top: 10px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      .tg-btn {
+        border: 1px solid var(--teal);
+        color: var(--teal);
+        background: #fff;
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .missing {
+        color: #6b7280;
+        font-size: 12px;
+        margin-top: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Telegram notification defaults — AFTER</h1>
+    <p class="sub">
+      Tighter copy, no bare deep links in body, module CTAs as Telegram buttons where a deep link
+      exists.
+    </p>
+    <div id="root"></div>
+    <script>
+      const samples = {
+        admin: {
+          primary_guest_name: 'Juan Dela Cruz',
+          guest_phone: '09171234567',
+          check_in_date: 'June 18, 2026',
+          check_out_date: 'June 20, 2026',
+          check_in_time: '2:00 PM',
+          nights: '2',
+          pax: '2',
+          booking_source: 'Airbnb',
+          pending_docs_list: 'GAF, Parking',
+          total_guest_balance: '₱3,599',
+          balance_receipt_ai_verdict: 'Valid',
+          balance_receipt_ai_summary: 'Balance receipt shows ₱3,599 paid to host GCash.',
+          sd_refund_method: 'Same phone (GCash)',
+          sd_refund_details: 'GCash (on-file phone): 09171234567',
+        },
+        staff: {
+          check_in_date: 'June 18, 2026',
+          check_out_date: 'June 20, 2026',
+          check_in_time: '2:00 PM',
+          check_out_time: '11:00 AM',
+          nights: '2',
+          pax: '2',
+          primary_guest_name: 'Juan Dela Cruz',
+          guest_phone: '09171234567',
+          decor_status: '🎉 Yes',
+          pet_status: 'No',
+          special_requests: 'Late check-in around 8 PM',
+          next_bookings:
+            'Jun 19: 2:00 PM-11:00 AM, 2pax, 🎉 Has decor\nJun 20: 2:00 PM-11:00 AM, 4pax',
+        },
+        marketing: {
+          urgency_text: 'this',
+          month_name: 'June',
+          dates_list: '18, 19, 20, 21',
+          cancellation_dates: 'June 18–19',
+        },
+        chat: {
+          property_name: 'Sample Property',
+          chat_source: 'Web chat',
+          guest_name: 'Juan Dela Cruz',
+          chat_content: 'Hi! Is June 18–20 still available for 2 guests?',
+          attachment_line: '\n📎 Photo',
+        },
+        finance: {
+          label: 'Monthly HOA dues',
+          due_date: '06/20/2026',
+          days_until_due: '3',
+          amount: '₱4,500.00',
+          category: 'HOA',
+          notes: 'Pay via BPI transfer',
+        },
+        maintenance: {
+          label: 'AC filter replacement',
+          due_date: '06/20/2026',
+          days_until_due: '3',
+          category: 'Appliance',
+          notes: 'Replace filters in both units',
+        },
+        parking: {
+          slot_label: 'ML2S26',
+          check_in_date: '07-20-2026',
+          guest_name: 'Juan Dela Cruz',
+          amount: '₱1,200',
+          residence_name: 'One Palm Residences',
+        },
+      };
+
+      const modules = [
+        {
+          name: 'Operations',
+          sample: 'admin',
+          button: 'Open booking',
+          templates: [
+            {
+              label: 'New booking',
+              text:
+                '🆕 New booking\n\n{{primary_guest_name}} · {{guest_phone}}\n{{check_in_date}} - {{check_out_date}}\n{{nights}} nights · {{pax}} guests\nSource: {{booking_source}}',
+            },
+            {
+              label: 'Pending docs',
+              text:
+                '⚠️ Docs due today\n\n{{primary_guest_name}}\nCheck-in {{check_in_date}} at {{check_in_time}}\nStill needed: {{pending_docs_list}}',
+            },
+            {
+              label: 'Balance receipt needed',
+              text:
+                '💳 Balance receipt needed\n\n{{primary_guest_name}}\nDue: {{total_guest_balance}}',
+            },
+            {
+              label: 'Balance receipt uploaded',
+              text:
+                '💳 Balance receipt uploaded\n\n{{primary_guest_name}}\nDue: {{total_guest_balance}}\nAI: {{balance_receipt_ai_verdict}}\n{{balance_receipt_ai_summary}}',
+            },
+            {
+              label: 'SD form submitted',
+              text:
+                '📝 SD refund form in\n\n{{primary_guest_name}}\nMethod: {{sd_refund_method}}\nCheck-out: {{check_out_date}}\n{{sd_refund_details}}',
+            },
+            {
+              label: 'SD refund pending',
+              text:
+                '💰 SD refund pending\n\n{{primary_guest_name}}\nMethod: {{sd_refund_method}}\n{{sd_refund_details}}',
+            },
+          ],
+        },
+        {
+          name: 'Staff',
+          sample: 'staff',
+          button: null,
+          templates: [
+            {
+              label: 'Daily summary',
+              text:
+                "📋 Today's stay\n\n{{check_in_date}} - {{check_out_date}}\n{{check_in_time}} - {{check_out_time}}\n{{nights}} nights · {{pax}} guests\n\n{{primary_guest_name}} · {{guest_phone}}\n\nDecor: {{decor_status}}\nPets: {{pet_status}}\nRequests: {{special_requests}}\n\nNext stays\n{{next_bookings}}",
+            },
+            {
+              label: 'No bookings',
+              text:
+                '📋 No stays today\n\nDeep clean checklist:\n• Air filters and fans\n• Soft surfaces and floors\n• Bathroom fixtures\n• Balcony and outdoor areas\n• High surfaces and cobwebs\n\nNext stays\n{{next_bookings}}',
+            },
+            {
+              label: 'Same-day check-in',
+              text:
+                '🚨 Same-day check-in\n\n{{primary_guest_name}} · {{guest_phone}}\n{{check_in_date}} at {{check_in_time}}\n{{nights}} nights · {{pax}} guests\n\nDecor: {{decor_status}}\nPets: {{pet_status}}\nRequests: {{special_requests}}',
+            },
+          ],
+        },
+        {
+          name: 'Marketing',
+          sample: 'marketing',
+          button: null,
+          templates: [
+            {
+              label: 'Daily default',
+              text: 'Open dates this month: {{month_name}} {{dates_list}}. Message to book.',
+            },
+            {
+              label: 'Daily urgency',
+              text:
+                'Open {{urgency_text}} {{month_name}} {{dates_list}}. Last-minute rate available.',
+            },
+            {
+              label: 'New booking',
+              text: 'Next open dates: {{month_name}} {{dates_list}}. Message to book.',
+            },
+            {
+              label: 'Cancellation',
+              text:
+                'Open again {{cancellation_dates}} (guest cancelled). Message to book.',
+            },
+          ],
+        },
+        {
+          name: 'Chat',
+          sample: 'chat',
+          button: 'Reply in Inbox',
+          templates: [
+            {
+              label: 'New message',
+              text:
+                '💬 New guest message\n\n{{property_name}} · {{chat_source}}\n{{guest_name}}\n{{chat_content}}{{attachment_line}}',
+            },
+          ],
+        },
+        {
+          name: 'Finance',
+          sample: 'finance',
+          button: null,
+          templates: [
+            {
+              label: 'Reminder',
+              text:
+                '💰 Payment due\n\n{{label}}\n{{amount}} · {{category}}\nDue {{due_date}} ({{days_until_due}} days left)\n{{notes}}',
+            },
+          ],
+        },
+        {
+          name: 'Maintenance',
+          sample: 'maintenance',
+          button: null,
+          templates: [
+            {
+              label: 'Reminder',
+              text:
+                '🔧 Maintenance due\n\n{{label}}\n{{category}}\nDue {{due_date}} ({{days_until_due}} days left)\n{{notes}}',
+            },
+          ],
+        },
+        {
+          name: 'Parking',
+          sample: 'parking',
+          button: 'Open booking',
+          templates: [
+            {
+              label: 'Reservation request',
+              text:
+                '🅿️ Parking request\n\n{{slot_label}} · {{residence_name}}\n{{guest_name}}\nCheck-in {{check_in_date}}',
+            },
+            {
+              label: 'Check-in reminder',
+              text:
+                '🅿️ Check-in tomorrow\n\n{{slot_label}}\n{{guest_name}} · {{check_in_date}}',
+            },
+            {
+              label: 'Payment received',
+              text: '✅ Parking paid\n\n{{slot_label}}\n{{guest_name}} · {{amount}}',
+            },
+            {
+              label: 'Guest cancelled',
+              text:
+                '🚫 Parking cancelled\n\n{{slot_label}}\n{{guest_name}} · {{check_in_date}}',
+            },
+            {
+              label: 'Payment expired',
+              text:
+                '⏳ Payment window ended\n\n{{slot_label}} · {{check_in_date}}\nRequest is searching again.',
+            },
+            {
+              label: 'Endorsement failed',
+              text:
+                '⚠️ Endorsement failed\n\n{{slot_label}} · {{residence_name}}\nAdd the PMO email and resend.',
+            },
+          ],
+        },
+      ];
+
+      function fill(template, vars) {
+        return template.replace(/\{\{(\w+)\}\}/g, (_, k) =>
+          vars[k] !== undefined ? vars[k] : `{{${k}}}`
+        );
+      }
+
+      function highlight(text) {
+        return text.replace(/\{\{(\w+)\}\}/g, '<span class="token">{{$1}}</span>');
+      }
+
+      const root = document.getElementById('root');
+      for (const mod of modules) {
+        const section = document.createElement('section');
+        section.className = 'module';
+        section.id = mod.name.toLowerCase();
+        section.innerHTML = `<h2>${mod.name}</h2>`;
+        const grid = document.createElement('div');
+        grid.className = 'grid';
+        for (const tpl of mod.templates) {
+          const card = document.createElement('div');
+          card.className = 'card';
+          card.innerHTML = `
+            <div class="label"><span>${tpl.label}</span><span class="mode">Edit</span></div>
+            <div class="bubble">${highlight(tpl.text)}</div>
+            <div class="label" style="margin-top:12px"><span>${tpl.label}</span><span class="mode">Preview</span></div>
+            <div class="bubble">${fill(tpl.text, samples[mod.sample]).replace(/</g, '&lt;')}</div>
+            ${
+              mod.button
+                ? `<div class="btn-row"><div class="tg-btn">${mod.button}</div></div>`
+                : `<p class="missing">No deep-link button (module has no booking/inbox URL)</p>`
+            }
+          `;
+          grid.appendChild(card);
+        }
+        section.appendChild(grid);
+        root.appendChild(section);
+      }
+    </script>
+  </body>
+</html>

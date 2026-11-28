@@ -129,7 +129,7 @@ DB: `telegram_chat_settings.parking_id` (one row per parking slot). Seeded on fi
 
 POST actions: `verify_parking_telegram_env`, `send_draft_preview`, `render_draft_preview`
 
-Templates/toggles: reservation request, check-in reminder, payment received, guest cancelled, payment window expired, endorsement failed. Each toggle defaults on; the master **Telegram delivery** switch and the Parking section enable switch still gate all sends.
+Templates/toggles: reservation request, check-in reminder, payment received, guest cancelled, payment window expired, endorsement failed. Each toggle defaults on; the master **Telegram delivery** switch and the Parking section enable switch still gate all sends. Live sends for reservation request and payment received attach an **Open booking** Telegram button when a guest booking link is available; factory defaults keep the URL out of the message body.
 
 DB: `telegram_parking_settings` (one row per parking slot). Seeded on first GET. New alert columns added by `20261328000000_parking_telegram_alert_templates.sql`.
 

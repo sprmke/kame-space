@@ -78,24 +78,17 @@ async function resolveAdminBookingPathBase(
   return base;
 }
 
-const DEFAULT_BALANCE_RECEIPT_NEEDED_TEMPLATE = `💳 Balance Receipt Needed
+const DEFAULT_BALANCE_RECEIPT_NEEDED_TEMPLATE = `💳 Balance receipt needed
 
-Guest: {{primary_guest_name}}
-Balance due: {{total_guest_balance}}
+{{primary_guest_name}}
+Due: {{total_guest_balance}}`;
 
-Upload payment receipt now:
-{{booking_link}}`;
+const DEFAULT_BALANCE_RECEIPT_UPLOADED_TEMPLATE = `💳 Balance receipt uploaded
 
-const DEFAULT_BALANCE_RECEIPT_UPLOADED_TEMPLATE = `💳 Balance Receipt Uploaded
-
-Guest: {{primary_guest_name}}
-Balance due: {{total_guest_balance}}
-
-Balance receipt AI
-Verdict: {{balance_receipt_ai_verdict}}
-{{balance_receipt_ai_summary}}
-
-{{booking_link}}`;
+{{primary_guest_name}}
+Due: {{total_guest_balance}}
+AI: {{balance_receipt_ai_verdict}}
+{{balance_receipt_ai_summary}}`;
 
 /** Hourly reminders must never use the instant "uploaded" copy (migration 20260717120000 regression). */
 function resolveBalanceReceiptHourlyTemplate(raw: string): string {
@@ -553,7 +546,8 @@ async function resolveAdminTelegramCredentials(
 
 async function sendAdminTelegramMessage(
   text: string,
-  scope?: TelegramAssetScopeRef | string | null
+  scope?: TelegramAssetScopeRef | string | null,
+  options?: { inlineButtons?: Array<{ text: string; url: string }> }
 ): Promise<{ ok: boolean; error?: string }> {
   const { telegramDeliveryUnavailable } = await import('./featureAvailability.ts');
   if (await telegramDeliveryUnavailable()) {
@@ -570,6 +564,9 @@ async function sendAdminTelegramMessage(
     return { ok: false, error: creds.error };
   }
 
+  const { telegramReplyMarkup } = await import('./telegramInlineKeyboard.ts');
+  const replyMarkup = telegramReplyMarkup(options?.inlineButtons);
+
   const logPayload = text.slice(0, 4096);
   const logSend = async (ok: boolean, error?: string) => {
     const { logTelegramMessage } = await import('./telegramMessageLog.ts');
@@ -585,6 +582,7 @@ async function sendAdminTelegramMessage(
         chat_id: chatId,
         text: text.slice(0, 4096),
         disable_web_page_preview: false,
+        ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
       }),
     });
 
@@ -694,16 +692,21 @@ async function sendAdminTemplateForBooking(
   template: string,
   booking: BookingRow
 ): Promise<{ ok: boolean; error?: string }> {
+  const { stripTrailingMatchingUrl } = await import('./telegramInlineKeyboard.ts');
   const adminBookingBase = await resolveAdminBookingPathBase(propertyIdFromRow(booking));
-  const text = applyPlaceholders(
-    template,
-    buildAdminBookingPlaceholders(booking, adminBookingBase)
-  );
+  const placeholders = buildAdminBookingPlaceholders(booking, adminBookingBase);
+  const bookingUrl = placeholders.booking_link?.trim() ?? '';
+  let text = applyPlaceholders(template, placeholders);
+  if (bookingUrl) {
+    text = stripTrailingMatchingUrl(text, bookingUrl);
+  }
   const unresolved = text.match(/\{\{[^}]+\}\}/g);
   if (unresolved?.length) {
     console.warn('[telegram-admin] unresolved placeholders:', unresolved.join(', '));
   }
-  return sendAdminTelegramMessage(text, propertyIdFromRow(booking));
+  return sendAdminTelegramMessage(text, propertyIdFromRow(booking), {
+    inlineButtons: bookingUrl ? [{ text: 'Open booking', url: bookingUrl }] : undefined,
+  });
 }
 
 export type AdminNotifySkip =
@@ -1124,7 +1127,14 @@ export async function sendAdminDraftPreview(
     return { sent: false, error: rendered.error ?? 'empty_message' };
   }
 
-  const r = await sendAdminTelegramMessage(rendered.renderedText, credentialScope ?? propertyId);
+  const { stripTrailingMatchingUrl } = await import('./telegramInlineKeyboard.ts');
+  const bookingUrl = String(rendered.placeholders?.booking_link ?? '').trim();
+  let text = rendered.renderedText;
+  if (bookingUrl) text = stripTrailingMatchingUrl(text, bookingUrl);
+
+  const r = await sendAdminTelegramMessage(text, credentialScope ?? propertyId, {
+    inlineButtons: bookingUrl ? [{ text: 'Open booking', url: bookingUrl }] : undefined,
+  });
   if (!r.ok) return { sent: false, error: r.error ?? 'send_failed' };
 
   return {

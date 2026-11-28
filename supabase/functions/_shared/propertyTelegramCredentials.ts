@@ -300,6 +300,8 @@ export type SendTelegramOptions = {
    * off, so a host can confirm a group without re-enabling delivery.
    */
   bypassMasterSwitch?: boolean;
+  /** Optional URL buttons under the message (Telegram inline keyboard). */
+  inlineButtons?: Array<{ text: string; url: string }>;
 };
 
 /** `admin` is the Operations module in the product language. */
@@ -332,7 +334,9 @@ export async function sendPropertyTelegramMessage(
   }
 
   const { logTelegramMessage } = await import('./telegramMessageLog.ts');
+  const { telegramReplyMarkup } = await import('./telegramInlineKeyboard.ts');
   const payload = text.slice(0, 4096);
+  const replyMarkup = telegramReplyMarkup(options?.inlineButtons);
   const url = `https://api.telegram.org/bot${creds.token}/sendMessage`;
   const res = await fetch(url, {
     method: 'POST',
@@ -341,6 +345,7 @@ export async function sendPropertyTelegramMessage(
       chat_id: creds.chatId,
       text: payload,
       disable_web_page_preview: true,
+      ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
     }),
   });
   const json = await res.json().catch(() => ({}));
