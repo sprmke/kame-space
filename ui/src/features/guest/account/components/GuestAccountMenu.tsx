@@ -103,9 +103,12 @@ export function GuestAccountMenu() {
         ))}
 
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => void handleSignOut()}>
+        <DropdownMenuItem
+          onClick={() => void handleSignOut()}
+          className="text-destructive focus:bg-destructive/10 focus:text-destructive [&>svg]:text-destructive"
+        >
           <LogOut aria-hidden />
-          Log out
+          Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

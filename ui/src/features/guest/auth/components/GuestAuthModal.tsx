@@ -20,7 +20,6 @@ import { Label } from '@/components/ui/label';
 import {
   ResponsiveModal,
   ResponsiveModalContent,
-  ResponsiveModalHeader,
   ResponsiveModalTitle,
 } from '@/components/ui/responsive-modal';
 import { FORM_PLACEHOLDERS } from '@/lib/constants/formPlaceholders';
@@ -133,23 +132,32 @@ export function GuestAuthModal({
     <ResponsiveModal open={open} onOpenChange={handleOpenChange}>
       <ResponsiveModalContent
         sheetLayout="split"
-        showCloseButton={dismissible}
+        /*
+         * No absolute X: DialogHeader's close gutter (pr-12) shifts a centered
+         * brand header left. Dismissible sessions close via overlay / Escape /
+         * sheet drag instead.
+         */
+        showCloseButton={false}
         disableDrag={!dismissible}
-        onInteractOutside={blockDismiss}
-        onPointerDownOutside={blockDismiss}
-        onEscapeKeyDown={blockDismiss}
+        onInteractOutside={dismissible ? undefined : blockDismiss}
+        onPointerDownOutside={dismissible ? undefined : blockDismiss}
+        onEscapeKeyDown={dismissible ? undefined : blockDismiss}
         className="gap-0 p-0 sm:max-w-[min(calc(100vw-1.5rem),26rem)]"
       >
-        <ResponsiveModalHeader className="border-border/60 border-b px-4 pb-4 pt-5 text-center sm:px-5">
-          <div className="flex flex-col items-center gap-2">
-            <KameSpaceBrandIcon className="h-11 w-11" />
-            <ResponsiveModalTitle className="text-center text-lg font-bold sm:text-xl">
+        {/*
+          Plain header (not ResponsiveModalHeader / DialogHeader) so the
+          absolute-close gutter never unbalances the centered brand stack.
+        */}
+        <div className="border-border/60 shrink-0 border-b px-5 pb-5 pt-6 text-center sm:px-7 sm:pb-6 sm:pt-7">
+          <div className="mx-auto flex w-full flex-col items-center gap-3">
+            <KameSpaceBrandIcon className="size-12" />
+            <ResponsiveModalTitle className="text-center text-lg font-bold tracking-tight sm:text-xl">
               {step === 'email' ? 'Log in or sign up' : 'Confirm your email'}
             </ResponsiveModalTitle>
           </div>
-        </ResponsiveModalHeader>
+        </div>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7 sm:py-6">
           {step === 'otp' && (
             <button
               type="button"
@@ -182,7 +190,7 @@ export function GuestAuthModal({
                   if (error) setError(null);
                 }}
                 disabled={busy}
-                className="rounded-xl text-base"
+                className="h-12 rounded-xl text-base sm:h-11"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.nativeEvent.isComposing) void handleContinueEmail();
                 }}
@@ -206,7 +214,7 @@ export function GuestAuthModal({
                   if (error) setError(null);
                 }}
                 disabled={busy}
-                className="rounded-xl text-center text-base tracking-widest"
+                className="h-12 rounded-xl text-center text-base tracking-widest sm:h-11"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.nativeEvent.isComposing) void handleVerifyCode();
                 }}
@@ -218,7 +226,7 @@ export function GuestAuthModal({
           {captcha.widget}
 
           {error ? (
-            <p className="text-destructive text-center text-sm" role="alert">
+            <p className="text-destructive -mt-2 text-center text-sm" role="alert">
               {error}
             </p>
           ) : null}
@@ -240,13 +248,13 @@ export function GuestAuthModal({
 
           {step === 'email' ? (
             <>
-              <AuthDivider text="or" />
+              <AuthDivider text="or" className="my-0" />
               <GoogleSignInButton
                 onClick={() => void handleGoogleSignIn()}
                 disabled={busy}
                 loading={isSigningInWithGoogle}
               />
-              <SignInLegalNotice className="pt-2" />
+              <SignInLegalNotice />
             </>
           ) : (
             <button

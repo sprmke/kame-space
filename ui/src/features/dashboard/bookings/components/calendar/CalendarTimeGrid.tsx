@@ -45,6 +45,8 @@ type Props<T> = {
   renderBlockTitle?: (item: T) => string;
   /** Pricing-style rich tooltip body (preferred). */
   renderTooltipContent?: (item: T) => ReactNode;
+  /** Status color dot — hide in price mode so amounts stay uniform. */
+  showBlockStatusDot?: boolean;
   onItemClick?: (item: T) => void;
   navigationAccessory?: ReactNode;
   className?: string;
@@ -88,6 +90,7 @@ function StayBlock<T>({
   renderBlockLabel,
   renderBlockTitle,
   renderTooltipContent,
+  showStatusDot = true,
   onItemClick,
   isClash,
   isHighlighted,
@@ -99,6 +102,7 @@ function StayBlock<T>({
   renderBlockLabel: (item: T) => string;
   renderBlockTitle?: (item: T) => string;
   renderTooltipContent?: (item: T) => ReactNode;
+  showStatusDot?: boolean;
   onItemClick?: (item: T) => void;
   isClash: boolean;
   isHighlighted: boolean;
@@ -160,11 +164,25 @@ function StayBlock<T>({
       aria-label={title}
     >
       <span className="flex min-w-0 items-start gap-1">
-        <span aria-hidden className={cn('mt-0.5 size-1.5 shrink-0 rounded-full', tone.dot)} />
-        <span className="min-w-0 truncate text-[10px] font-semibold leading-tight">{label}</span>
+        {showStatusDot ? (
+          <span aria-hidden className={cn('mt-0.5 size-1.5 shrink-0 rounded-full', tone.dot)} />
+        ) : null}
+        <span
+          className={cn(
+            'min-w-0 truncate text-[10px] font-semibold leading-tight',
+            !showStatusDot && 'tabular-nums'
+          )}
+        >
+          {label}
+        </span>
       </span>
       {height >= 40 ? (
-        <span className="mt-0.5 block truncate pl-2.5 text-[9px] font-medium tabular-nums opacity-75">
+        <span
+          className={cn(
+            'mt-0.5 block truncate text-[9px] font-medium tabular-nums opacity-75',
+            showStatusDot && 'pl-2.5'
+          )}
+        >
           {formatHourLabel(Math.floor(slice.startMin / 60))}
           {' – '}
           {formatHourLabel(Math.min(23, Math.floor((slice.endMin - 1) / 60)))}
@@ -200,6 +218,7 @@ export function CalendarTimeGrid<T>({
   renderBlockLabel,
   renderBlockTitle,
   renderTooltipContent,
+  showBlockStatusDot = true,
   onItemClick,
   navigationAccessory,
   className,
@@ -412,6 +431,7 @@ export function CalendarTimeGrid<T>({
                         renderBlockLabel={renderBlockLabel}
                         renderBlockTitle={renderBlockTitle}
                         renderTooltipContent={renderTooltipContent}
+                        showStatusDot={showBlockStatusDot}
                         onItemClick={onItemClick}
                         isClash={clashKeys.has(key)}
                         isHighlighted={highlightedKey === key}

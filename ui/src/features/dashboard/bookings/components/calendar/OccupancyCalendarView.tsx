@@ -219,6 +219,7 @@ export function CalendarOccupancyPill({
   labelClassName,
   spanPosition = 'single',
   showLabel = true,
+  showStatusDot = true,
   compact = false,
   className,
 }: {
@@ -228,6 +229,8 @@ export function CalendarOccupancyPill({
   labelClassName?: string;
   spanPosition?: import('@/features/dashboard/bookings/components/calendar/calendarDateUtils').CalendarOccupancySpanPosition;
   showLabel?: boolean;
+  /** Status color dot — hide in price mode so amounts stay uniform. */
+  showStatusDot?: boolean;
   /** Dashboard mini calendar — denser stay band under the date strip. */
   compact?: boolean;
   className?: string;
@@ -254,15 +257,17 @@ export function CalendarOccupancyPill({
     >
       {showLabel ? (
         <>
-          <span
-            aria-hidden
-            className={cn(
-              'shrink-0 rounded-full',
-              compact ? 'size-1' : 'size-1.5',
-              tone.dot,
-              tone.pulse && 'motion-safe:animate-pulse'
-            )}
-          />
+          {showStatusDot ? (
+            <span
+              aria-hidden
+              className={cn(
+                'shrink-0 rounded-full',
+                compact ? 'size-1' : 'size-1.5',
+                tone.dot,
+                tone.pulse && 'motion-safe:animate-pulse'
+              )}
+            />
+          ) : null}
           <span className={cn('min-w-0 truncate', labelClassName)}>{label}</span>
         </>
       ) : (

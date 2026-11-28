@@ -27,3 +27,20 @@ export function formatMoneyCompact(value: number | string | null | undefined): s
   if (Number.isNaN(n)) return '-';
   return PESO_COMPACT.format(n);
 }
+
+/**
+ * Shortest calendar price label — no ₱, no separators.
+ * `5600` → `5.6k`, `10000` → `10k`, `950` → `950`, `0` → `0`.
+ */
+export function formatMoneyPill(value: number | string | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '-';
+  const n = typeof value === 'string' ? Number(value) : value;
+  if (Number.isNaN(n)) return '-';
+  const abs = Math.abs(n);
+  if (abs >= 1000) {
+    const k = abs / 1000;
+    const body = k >= 10 ? String(Math.round(k)) : k.toFixed(1).replace(/\.0$/, '');
+    return `${n < 0 ? '-' : ''}${body}k`;
+  }
+  return String(Math.round(n));
+}

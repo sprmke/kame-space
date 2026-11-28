@@ -75,6 +75,7 @@ export function ParkingFormPage() {
     const to = `${location.pathname}${location.search}`;
     requireGuestAuth(() => undefined, {
       resume: { type: 'navigate', to },
+      dismissible: false,
     });
   }, [guestAuthStatus, requireGuestAuth, location.pathname, location.search]);
 

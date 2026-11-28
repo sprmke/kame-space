@@ -346,6 +346,7 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
     const to = `${location.pathname}${location.search}`;
     requireGuestAuth(() => undefined, {
       resume: { type: 'navigate', to },
+      dismissible: false,
     });
   }, [skipAuthGate, guestAuthStatus, requireGuestAuth, location.pathname, location.search]);
   const {

@@ -17,9 +17,10 @@ import {
 import type { NotificationRecord } from '@/features/dashboard/notifications/lib/notificationsApi';
 import { collapseInboxNotifications } from '@/features/dashboard/notifications/lib/notificationsCollapse';
 import {
+  formatNotificationChatReceivedAt,
   formatNotificationDisplayTitle,
   formatNotificationInboxPlatformLabel,
-  formatNotificationStayLabel,
+  formatNotificationStayContextLine,
   notificationIconFor,
   notificationInboxPlatform,
 } from '@/features/dashboard/notifications/lib/notificationsDisplay';
@@ -168,10 +169,15 @@ export function InAppNotificationsPanel({
         <ul aria-label="Notifications" className="divide-border divide-y">
           {notifications.map((notification) => {
             const Icon = notificationIconFor(notification.type);
-            const stayLabel = formatNotificationStayLabel(notification.metadata);
+            const stayContext = formatNotificationStayContextLine(notification.metadata);
             const inboxPlatform = notificationInboxPlatform(notification.metadata);
             const platformLabel = formatNotificationInboxPlatformLabel(notification.metadata);
+            const chatReceivedAt = formatNotificationChatReceivedAt(
+              notification.type,
+              notification.created_at
+            );
             const unread = !notification.isRead;
+            const isInbox = notification.type === 'inbox_new_message';
             return (
               <li key={notification.id}>
                 <button
@@ -185,7 +191,7 @@ export function InAppNotificationsPanel({
                     variant === 'feed' && 'sm:py-3'
                   )}
                 >
-                  {notification.type === 'inbox_new_message' && inboxPlatform ? (
+                  {isInbox && inboxPlatform ? (
                     <PlatformLogo
                       platform={inboxPlatform}
                       size="xs"
@@ -205,7 +211,7 @@ export function InAppNotificationsPanel({
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 flex-1 items-start justify-between gap-2">
-                      {notification.type === 'inbox_new_message' && platformLabel ? (
+                      {isInbox && platformLabel ? (
                         <NotificationInboxTitle
                           name={formatNotificationDisplayTitle(notification)}
                           platformLabel={platformLabel}
@@ -224,25 +230,37 @@ export function InAppNotificationsPanel({
                           {formatNotificationDisplayTitle(notification)}
                         </span>
                       )}
-                      {unread ? (
-                        <span className="bg-primary mt-1 size-2 shrink-0 rounded-full" aria-hidden />
-                      ) : null}
-                    </span>
-                    {stayLabel ? (
-                      <span className="text-muted-foreground mt-0.5 block text-[11px] tabular-nums sm:text-xs">
-                        {stayLabel}
+                      <span className="flex shrink-0 items-start gap-1.5">
+                        {chatReceivedAt ? (
+                          <span className="text-muted-foreground pt-0.5 text-[10px] tabular-nums sm:text-[11px]">
+                            {chatReceivedAt}
+                          </span>
+                        ) : null}
+                        {unread ? (
+                          <span
+                            className="bg-primary mt-1 size-2 shrink-0 rounded-full"
+                            aria-hidden
+                          />
+                        ) : null}
                       </span>
-                    ) : null}
+                    </span>
                     {notification.body ? (
                       <span className="text-muted-foreground mt-0.5 line-clamp-1 block text-[11px] sm:line-clamp-2 sm:text-xs">
                         {notification.body}
                       </span>
                     ) : null}
-                    <span className="text-muted-foreground mt-0.5 block text-[10px] sm:mt-1 sm:text-[11px]">
-                      {formatDistanceToNow(new Date(notification.created_at), {
-                        addSuffix: true,
-                      })}
-                    </span>
+                    {stayContext ? (
+                      <span className="text-muted-foreground mt-0.5 block text-[11px] tabular-nums sm:text-xs">
+                        {stayContext}
+                      </span>
+                    ) : null}
+                    {!chatReceivedAt ? (
+                      <span className="text-muted-foreground mt-0.5 block text-[10px] tabular-nums sm:mt-1 sm:text-[11px]">
+                        {formatDistanceToNow(new Date(notification.created_at), {
+                          addSuffix: true,
+                        })}
+                      </span>
+                    ) : null}
                   </span>
                 </button>
               </li>

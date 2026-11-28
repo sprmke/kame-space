@@ -11,10 +11,11 @@ import {
 import { invalidateAppSettingsCache, validateOptionalUrl } from '../_shared/appSettings.ts';
 import { jsonError, jsonSuccess, readJsonBody } from '../_shared/httpResponse.ts';
 import { resolveOrgAccessContext } from '../_shared/propertyScope.ts';
-import { serveAdmin } from '../_shared/serveEdge.ts';
+import { serveAuthenticated } from '../_shared/serveEdge.ts';
 import { buildActorContext, logActivity } from '../_shared/activityLog.ts';
 
-serveAdmin('org-settings', async (req) => {
+/** Authenticated org members with settings leaves — not legacy ADMIN_ALLOWED_EMAILS. */
+serveAuthenticated('org-settings', async (req) => {
   if (req.method === 'GET') {
     const ctx = await resolveOrgAccessContext(req, 'org:settings:view');
     await ensureOrgSettingsRow(ctx.org.id);

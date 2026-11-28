@@ -19,6 +19,7 @@ import { IdentityVerificationFlow } from './IdentityVerificationFlow';
 import { VerificationResultBadge } from './VerificationResultBadge';
 import { myIdentityQueryKey, useMyIdentity } from '../hooks/useIdentitySession';
 import { deleteIdentityVerification } from '../lib/identityApi';
+import { IDENTITY_VERIFY_MODAL_CLASSNAME } from '../lib/identityModal';
 
 function formatDate(value: string | null): string {
   if (!value) return '';
@@ -155,11 +156,11 @@ export function GuestIdentityCard({ className }: GuestIdentityCardProps) {
       ) : null}
 
       <ResponsiveModal open={open} onOpenChange={setOpen}>
-        <ResponsiveModalContent sheetLayout="split" className="sm:max-w-md">
-          <div className="px-4 pt-4">
+        <ResponsiveModalContent sheetLayout="split" className={IDENTITY_VERIFY_MODAL_CLASSNAME}>
+          <div className="px-5 pt-5 sm:px-6 sm:pt-6">
             <ResponsiveModalTitle>Verify your ID</ResponsiveModalTitle>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
             {open ? (
               <IdentityVerificationFlow
                 subjectKind="guest"

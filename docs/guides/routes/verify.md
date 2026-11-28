@@ -80,15 +80,16 @@ result badge and any warnings on the booking, not the ID number.
 
 ## Implementation map
 
-| Layer | File                                                                     |
-| ----- | ------------------------------------------------------------------------ |
-| Page  | `ui/src/features/verification/pages/MobileCaptureHandoffPage.tsx`        |
-| Flow  | `ui/src/features/verification/components/IdentityCaptureFlow.tsx`        |
-| Steps | `ui/src/features/verification/components/steps/*`                        |
-| Hooks | `ui/src/features/verification/hooks/*`                                   |
-| Edge  | `supabase/functions/identity-session-{create,get,upload,submit,cancel}/` |
-| Model | `supabase/functions/_shared/identityVerification.ts`                     |
-| Spec  | `docs/architecture/identity-verification.md`                             |
+| Layer | File                                                                                                         |
+| ----- | ------------------------------------------------------------------------------------------------------------ |
+| Page  | `ui/src/features/verification/pages/MobileCaptureHandoffPage.tsx`                                            |
+| Flow  | `ui/src/features/verification/components/IdentityCaptureFlow.tsx`                                            |
+| Modal | Shared `IDENTITY_VERIFY_MODAL_CLASSNAME` (`sm:max-w-lg`) on guest form, account card, and host verify button |
+| Steps | `ui/src/features/verification/components/steps/*`                                                            |
+| Hooks | `ui/src/features/verification/hooks/*`                                                                       |
+| Edge  | `supabase/functions/identity-session-{create,get,upload,submit,cancel}/`                                     |
+| Model | `supabase/functions/_shared/identityVerification.ts`                                                         |
+| Spec  | `docs/architecture/identity-verification.md`                                                                 |
 
 ## Testing
 

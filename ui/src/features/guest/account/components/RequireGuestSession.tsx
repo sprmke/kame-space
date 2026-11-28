@@ -10,7 +10,7 @@ export function RequireGuestSession({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (status !== 'anonymous') return;
-    requireGuestAuth(() => undefined);
+    requireGuestAuth(() => undefined, { dismissible: false });
   }, [status, requireGuestAuth]);
 
   if (authRequested) {

@@ -4,7 +4,7 @@
 
 import { corsHeaders } from '../_shared/cors.ts';
 import { handleEdgeError } from '../_shared/httpResponse.ts';
-import { verifyAdminJwt } from '../_shared/auth.ts';
+import { verifyAuthenticatedUser } from '../_shared/orgAuth.ts';
 import { resolveOrgAccessContext } from '../_shared/propertyScope.ts';
 import { applyOrgTeamLogoFromBytes } from '../_shared/orgTeamLogoUpload.ts';
 import { serveHandler } from '../_shared/serveEdge.ts';
@@ -15,7 +15,8 @@ serveHandler('upload-org-settings-asset', async (req) => {
   }
 
   try {
-    await verifyAdminJwt(req);
+    // Org RBAC via resolveOrgAccessContext — not legacy ADMIN_ALLOWED_EMAILS.
+    await verifyAuthenticatedUser(req);
     const ctx = await resolveOrgAccessContext(req, 'org.settings.basic:edit');
     const organizationId = ctx.org.id;
 

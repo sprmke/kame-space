@@ -8,6 +8,7 @@ import { IdentityVerificationFlow } from '@/features/verification/components/Ide
 import { VerificationResultBadge } from '@/features/verification/components/VerificationResultBadge';
 import { useMyIdentity } from '@/features/verification/hooks/useIdentitySession';
 import type { IdentitySubmitResponse } from '@/features/verification/lib/identityApi';
+import { IDENTITY_VERIFY_MODAL_CLASSNAME } from '@/features/verification/lib/identityModal';
 import type { IdentityVerdict } from '@/features/verification/lib/identityVerdict';
 
 import { FormControl, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -207,11 +208,11 @@ export function GuestIdentityCapture({
       <FormMessage />
 
       <ResponsiveModal open={open} onOpenChange={setOpen}>
-        <ResponsiveModalContent sheetLayout="split" className="sm:max-w-md">
-          <div className="flex items-center justify-between px-4 pt-4">
+        <ResponsiveModalContent sheetLayout="split" className={IDENTITY_VERIFY_MODAL_CLASSNAME}>
+          <div className="flex items-center justify-between px-5 pt-5 sm:px-6 sm:pt-6">
             <ResponsiveModalTitle>Verify your ID</ResponsiveModalTitle>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
             {open && (
               <IdentityVerificationFlow
                 subjectKind="guest"

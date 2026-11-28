@@ -8,7 +8,6 @@ import { ADMIN_MODULE_INBOX_LABEL } from '@/features/dashboard/bookings/lib/admi
 import { useAdminLayoutFillMain } from '@/features/dashboard/bookings/lib/adminLayoutFillMain';
 import { InboxConversationView } from '@/features/dashboard/inbox/components/InboxConversationView';
 import { InboxHowItWorksSheet } from '@/features/dashboard/inbox/components/InboxHowItWorksSheet';
-import { InboxImportBanner } from '@/features/dashboard/inbox/components/InboxImportBanner';
 import {
   InboxManageModals,
   InboxManageToolbar,
@@ -520,9 +519,6 @@ export function InboxPage({
                 mobileShowConversation ? '@2xl:flex hidden' : 'flex'
               )}
             >
-              {metaSyncInProgress && conversations.length > 0 ? (
-                <InboxImportBanner loadedCount={conversations.length} className="mx-3 mb-2" />
-              ) : null}
               <InboxThreadList
                 conversations={conversations}
                 isLoading={(threadsLoading || metaSyncInProgress) && conversations.length === 0}

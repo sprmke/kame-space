@@ -66,6 +66,7 @@ import { adminPageTransitionKey } from '@/features/dashboard/bookings/lib/adminP
 import {
   resolveQuickAccessPaths,
   resolveQuickAccessScope,
+  resolveQuickAccessUnreadBadges,
 } from '@/features/dashboard/bookings/lib/adminQuickAccess';
 import {
   buildOrgNavSections,
@@ -477,7 +478,17 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
   const { data: notificationsPreview } = useNotificationsList('preview', {
     enabled: afterFirstPaint,
   });
-  const unreadNotificationCount = notificationsPreview?.pages[0]?.unreadCount ?? 0;
+  const notificationsFirstPage = notificationsPreview?.pages[0];
+  const quickAccessUnread = useMemo(
+    () =>
+      resolveQuickAccessUnreadBadges({
+        unreadCount: notificationsFirstPage?.unreadCount ?? 0,
+        unreadInbox: notificationsFirstPage?.unreadSummary?.inbox,
+        unreadBookings: notificationsFirstPage?.unreadSummary?.bookings,
+        unreadReviews: notificationsFirstPage?.unreadSummary?.reviews,
+      }),
+    [notificationsFirstPage]
+  );
   const hostAnnouncementsHaveUnread = useHostAnnouncementHasUnread({ enabled: afterFirstPaint });
   const showAssistantFab = isAiAssistantFabVisible(
     assistantAccessible,
@@ -923,8 +934,11 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
                   setToolsOpen(open);
                 }}
                 showFab={!aiMode}
-                unreadCount={unreadNotificationCount}
+                unreadCount={quickAccessUnread.collapsedCount}
+                messagesUnreadCount={quickAccessUnread.messagesUnreadCount}
+                notificationsUnreadCount={quickAccessUnread.notificationsUnreadCount}
                 showAssistant={!aiMode && showAssistantFab}
+                teamHref={quickAccessPaths.teamHref}
                 messagesHref={quickAccessPaths.messagesHref}
                 helpHref={quickAccessPaths.helpHref}
                 onOpenNotifications={openNotificationsFromHub}

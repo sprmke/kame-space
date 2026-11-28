@@ -33,7 +33,7 @@ import type {
 } from '@/features/dashboard/notifications/lib/notificationsApi';
 
 import { supabase } from '@/lib/supabase/client';
-import { formatStayDateRange } from '@/utils/format/dates';
+import { formatManilaDateTime, formatStayDateRange } from '@/utils/format/dates';
 
 export const LEGACY_INBOX_NOTIFICATION_TITLE = 'New guest message';
 
@@ -132,7 +132,7 @@ export function formatNotificationDisplayTitle(
   return formatNotificationGuestName(notification);
 }
 
-/** Inquiry dates (web chat) or booked stay dates when present. */
+/** Bare inquiry or stay date range (`Dec 12 – Dec 15`) when present. */
 export function formatNotificationStayLabel(
   metadata: Record<string, unknown> | undefined
 ): string | null {
@@ -149,6 +149,43 @@ export function formatNotificationStayLabel(
   }
 
   return null;
+}
+
+/**
+ * Labeled guest dates so they do not read as the message timestamp.
+ * Inquiry dates → `Inquiry · Dec 12 – Dec 15`; booked stay → `Stay · Dec 12 – Dec 15`.
+ */
+export function formatNotificationStayContextLine(
+  metadata: Record<string, unknown> | undefined
+): string | null {
+  const inquiryIn = readMetaString(metadata, 'inquiry_check_in');
+  const inquiryOut = readMetaString(metadata, 'inquiry_check_out');
+  if (inquiryIn && inquiryOut) {
+    const range = formatStayDateRange(inquiryIn, inquiryOut);
+    return range ? `Inquiry · ${range}` : null;
+  }
+
+  const checkIn = readMetaString(metadata, 'check_in_date');
+  const checkOut = readMetaString(metadata, 'check_out_date');
+  if (checkIn && checkOut) {
+    const range = formatStayDateRange(checkIn, checkOut);
+    return range ? `Stay · ${range}` : null;
+  }
+
+  return null;
+}
+
+/**
+ * Absolute date + time for chat notifications (`Nov 24, 3:45 PM`, Asia/Manila).
+ * Booking and other types keep relative timestamps in the list UI.
+ */
+export function formatNotificationChatReceivedAt(
+  type: NotificationType | string,
+  createdAt: string | null | undefined
+): string | null {
+  if (type !== 'inbox_new_message') return null;
+  const label = formatManilaDateTime(createdAt);
+  return label || null;
 }
 
 type DisplayNotification = Pick<NotificationRecord, 'type' | 'title' | 'body' | 'metadata'>;

@@ -145,45 +145,45 @@ export function IdentityCaptureFlow({
       )}
 
       {step === 'consent' && (
-        <div className="space-y-4">
-          <div className="flex items-start gap-3">
-            <ShieldCheck className="text-primary mt-0.5 h-5 w-5 shrink-0" aria-hidden />
-            <div className="space-y-1">
-              <p className="text-sm font-semibold">Check your identity</p>
-              <p className="text-muted-foreground text-sm">
-                We read your ID to confirm it is genuine and belongs to you.
-              </p>
+        <div className="flex flex-col gap-5">
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <span className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-xl">
+                <ShieldCheck className="size-5" aria-hidden />
+              </span>
+              <p className="text-foreground text-sm font-semibold">Check your identity</p>
             </div>
+            <p className="text-muted-foreground text-pretty text-sm leading-relaxed">
+              We read your ID to confirm it is genuine and belongs to you.
+            </p>
+            <ul className="text-muted-foreground list-disc space-y-1.5 pl-4 text-xs leading-relaxed">
+              <li>Photos are stored privately and deleted after 7 days.</li>
+              <li>Only the verification result and your name are kept.</li>
+              <li>The host sees that you are verified, not your ID number.</li>
+            </ul>
+            <LegalNotice>
+              How we handle ID checks: <LegalLink doc="privacy" section="identity" />
+            </LegalNotice>
           </div>
 
-          <ul className="text-muted-foreground space-y-1 text-xs">
-            <li>Photos are stored privately and deleted after 7 days.</li>
-            <li>Only the verification result and your name are kept.</li>
-            <li>The host sees that you are verified, not your ID number.</li>
-          </ul>
-
-          <LegalNotice>
-            How we handle ID checks: <LegalLink doc="privacy" section="identity" />
-          </LegalNotice>
-
-          <label className="flex items-start gap-3 text-sm">
+          <label className="flex min-h-[44px] cursor-pointer items-start gap-3 text-sm">
             <Checkbox
               checked={consent}
               onCheckedChange={(value) => setConsent(value === true)}
               className="mt-0.5"
             />
-            <span>I agree to this check.</span>
+            <span className="leading-snug">I agree to this check.</span>
           </label>
 
-          <div className="flex gap-2">
-            {onCancel && (
-              <Button type="button" variant="ghost" onClick={onCancel}>
+          <div className="border-border/60 flex items-center gap-2 border-t pt-4">
+            {onCancel ? (
+              <Button type="button" variant="ghost" className="min-h-[44px]" onClick={onCancel}>
                 Cancel
               </Button>
-            )}
+            ) : null}
             <Button
               type="button"
-              className="flex-1"
+              className="min-h-[44px] flex-1"
               disabled={!consent}
               onClick={() => setStep('method')}
             >

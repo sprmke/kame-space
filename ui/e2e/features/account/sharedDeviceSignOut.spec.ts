@@ -79,7 +79,7 @@ test.describe('@ci @critical shared-device sign-out', () => {
     );
 
     await page.goto('/account/settings');
-    await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible({ timeout: 20_000 });
 
     // Seed the same stores the PWA owns. The auth session comes from the harness. Seeding
     // after mount is deliberate: the purge only runs on sign-out, and the initial restore has
@@ -121,7 +121,7 @@ test.describe('@ci @critical shared-device sign-out', () => {
     expect(before.queryKeys).toContain(SEEDED_VIEWER_KEY);
     expect(before.queryValues.join(' ')).toContain('tenant-secret');
 
-    await page.getByRole('button', { name: 'Log out' }).click();
+    await page.getByRole('button', { name: 'Sign out' }).click();
 
     // Sign-out leaves the account route immediately, before the network call resolves.
     await expect(page).toHaveURL('/');

@@ -120,10 +120,10 @@ export function GuestAccountSidebar({ pathname, onNavigate, className }: GuestAc
         <button
           type="button"
           onClick={() => void handleSignOut()}
-          className="text-sidebar-foreground hover:bg-muted/60 flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors"
+          className="text-destructive hover:bg-destructive/10 focus-visible:ring-ring flex min-h-[44px] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2"
         >
-          <LogOut className="text-sidebar-muted size-5 shrink-0" aria-hidden />
-          Log out
+          <LogOut className="size-5 shrink-0" aria-hidden />
+          Sign out
         </button>
       </div>
     </div>

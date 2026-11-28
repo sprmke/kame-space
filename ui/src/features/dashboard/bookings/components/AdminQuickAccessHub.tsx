@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Bell, HelpCircle, LayoutGrid, MessageSquare, Sparkles } from 'lucide-react';
+import { Bell, HelpCircle, LayoutGrid, MessageSquare, Sparkles, Users } from 'lucide-react';
 
 import { aboveBottomTabBarOverlayClassName } from '@/components/mobile/BottomTabBar';
 import { cn } from '@/lib/utils';
@@ -11,8 +11,14 @@ export type AdminQuickAccessHubProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   showFab?: boolean;
+  /** Combined unread for the collapsed FAB (inbox + other activity). */
   unreadCount?: number;
+  /** Unread inbox conversations — Messages action only. */
+  messagesUnreadCount?: number;
+  /** Unread non-inbox notifications — Bell action only. */
+  notificationsUnreadCount?: number;
   showAssistant?: boolean;
+  teamHref?: string | null;
   messagesHref?: string | null;
   helpHref?: string | null;
   onOpenNotifications: () => void;
@@ -35,16 +41,24 @@ const ACTION_GAP = 6;
 const expandSpring = { type: 'spring' as const, stiffness: 420, damping: 32, mass: 0.85 };
 const itemSpring = { type: 'spring' as const, stiffness: 480, damping: 34, mass: 0.7 };
 
+function formatBadgeCount(count: number): string {
+  return count > 99 ? '99+' : String(count);
+}
+
 /**
  * Quick Access FAB. Click expands bottom→top into a vertical pill of actions.
- * Same launcher icon when open or closed; outside click / Esc / an action closes it.
+ * Visual order (top→bottom): Team, Messages, Notifications, AI (when on), Help, then the
+ * launcher. Collapsed FAB shows one combined unread count; expanded splits inbox vs other.
  */
 export function AdminQuickAccessHub({
   open,
   onOpenChange,
   showFab = true,
   unreadCount = 0,
+  messagesUnreadCount = 0,
+  notificationsUnreadCount = 0,
   showAssistant = false,
+  teamHref = null,
   messagesHref = null,
   helpHref = null,
   onOpenNotifications,
@@ -54,8 +68,9 @@ export function AdminQuickAccessHub({
   const navigate = useNavigate();
   const rootRef = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
-  const hasUnread = unreadCount > 0;
-  const ariaLabel = hasUnread ? `Quick access, ${unreadCount} unread` : 'Quick access';
+  const collapsedUnread = unreadCount > 0 ? unreadCount : 0;
+  const ariaLabel =
+    collapsedUnread > 0 ? `Quick access, ${collapsedUnread} unread` : 'Quick access';
 
   useEffect(() => {
     if (!open) return;
@@ -76,43 +91,9 @@ export function AdminQuickAccessHub({
     };
   }, [open, onOpenChange]);
 
+  // flex-col-reverse: first item sits next to the FAB (visual bottom). Build bottom→top.
   const actions = useMemo((): HubAction[] => {
-    const items: HubAction[] = [
-      {
-        key: 'notifications',
-        label: 'Notifications',
-        Icon: Bell,
-        badge: hasUnread ? unreadCount : undefined,
-        onSelect: () => {
-          onOpenChange(false);
-          onOpenNotifications();
-        },
-      },
-    ];
-
-    if (showAssistant) {
-      items.push({
-        key: 'assistant',
-        label: 'AI assistant',
-        Icon: Sparkles,
-        onSelect: () => {
-          onOpenChange(false);
-          onOpenAssistant();
-        },
-      });
-    }
-
-    if (messagesHref) {
-      items.push({
-        key: 'messages',
-        label: 'Messages',
-        Icon: MessageSquare,
-        onSelect: () => {
-          onOpenChange(false);
-          navigate(messagesHref);
-        },
-      });
-    }
+    const items: HubAction[] = [];
 
     if (helpHref) {
       items.push({
@@ -126,11 +107,66 @@ export function AdminQuickAccessHub({
       });
     }
 
+    if (showAssistant) {
+      items.push({
+        key: 'assistant',
+        label: 'AI assistant',
+        Icon: Sparkles,
+        onSelect: () => {
+          onOpenChange(false);
+          onOpenAssistant();
+        },
+      });
+    }
+
+    items.push({
+      key: 'notifications',
+      label:
+        notificationsUnreadCount > 0
+          ? `Notifications, ${notificationsUnreadCount} unread`
+          : 'Notifications',
+      Icon: Bell,
+      badge: notificationsUnreadCount > 0 ? notificationsUnreadCount : undefined,
+      onSelect: () => {
+        onOpenChange(false);
+        onOpenNotifications();
+      },
+    });
+
+    if (messagesHref) {
+      items.push({
+        key: 'messages',
+        label:
+          messagesUnreadCount > 0
+            ? `Messages, ${messagesUnreadCount} unread`
+            : 'Messages',
+        Icon: MessageSquare,
+        badge: messagesUnreadCount > 0 ? messagesUnreadCount : undefined,
+        onSelect: () => {
+          onOpenChange(false);
+          navigate(messagesHref);
+        },
+      });
+    }
+
+    if (teamHref) {
+      items.push({
+        key: 'team',
+        label: 'Team',
+        Icon: Users,
+        onSelect: () => {
+          onOpenChange(false);
+          navigate(teamHref);
+        },
+      });
+    }
+
     return items;
   }, [
-    hasUnread,
-    unreadCount,
+    notificationsUnreadCount,
+    messagesUnreadCount,
     showAssistant,
+    teamHref,
     messagesHref,
     helpHref,
     navigate,
@@ -186,7 +222,7 @@ export function AdminQuickAccessHub({
           style={{ width: FAB_SIZE, height: FAB_SIZE }}
         >
           <LayoutGrid className="size-5" aria-hidden strokeWidth={1.75} />
-          {hasUnread && !open ? (
+          {collapsedUnread > 0 && !open ? (
             <span
               className={cn(
                 'bg-destructive text-destructive-foreground ring-background absolute right-0.5 top-0.5',
@@ -195,7 +231,7 @@ export function AdminQuickAccessHub({
               )}
               aria-hidden
             >
-              {unreadCount > 99 ? '99+' : unreadCount}
+              {formatBadgeCount(collapsedUnread)}
             </span>
           ) : null}
         </button>
@@ -250,7 +286,7 @@ export function AdminQuickAccessHub({
                         )}
                         aria-hidden
                       >
-                        {badge > 99 ? '99+' : badge}
+                        {formatBadgeCount(badge)}
                       </span>
                     ) : null}
                   </motion.button>

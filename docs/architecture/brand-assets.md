@@ -23,7 +23,7 @@ Working outside the app bundle:
 
 - `marketing/social` renders the same four paths through `KameSpaceMark` in `src/primitives.tsx` (wordmarks and mock phone app icons). Re-render the stills and videos after a mark change: `bun run render:all`.
 - `docs/brand/logo-drafts/` keeps rejected explorations. It lives outside `ui/public/` so drafts never ship with the build.
-- `docs/screenshots/` holds the README portfolio images. Regenerate with `bun scripts/dev/capture-readme-screenshots.mjs`, `capture-readme-extra.mjs` and `capture-readme-tour-chapters.mjs`; they capture production, so run them after the mark is live.
+- `docs/screenshots/` holds the README portfolio images. Regenerate the full set from a running local stack (seeded data, dev-only test sign-in) with `node scripts/dev/capture-readme-local.mjs http://127.0.0.1:<vite port>`; see `docs/screenshots/README.md`. The older `capture-readme-screenshots.mjs`, `capture-readme-extra.mjs` and `capture-readme-tour-chapters.mjs` scripts still capture the public production pages after a deploy.
 
 `ui/index.html` contains Open Graph and Twitter large-image metadata without requiring JavaScript. Its default image uses the canonical production asset URL. Listing crawler middleware keeps listing titles and photos; listings without photos use the brand card on their own origin. `usePageMeta` uses the same fallback for client navigation and removes default card dimensions when a listing photo is selected.
 

@@ -6,7 +6,7 @@
 
 **A multi-tenant short-term rental platform for guests and hosts: listings, booking workflow, inbox, marketing, pricing, finance, and parking in one workspace.**
 
-Guests search stays and parkings across the Philippines, book on a calendar, and complete forms with IDs, receipts, and building documents. Hosts run each stay through a status workflow with email, AI checks, calendar sync, Meta inbox, Marketing Studio, and org-level plans. Built as a **Vite + React** SPA with **Supabase Edge Functions** (Deno), **Postgres**, and **PWA** install for the host dashboard.
+Guests search stays and parking slots across the Philippines, book from an availability calendar, and submit documents in a guided form. Hosts run every stay through a status workflow with email, AI checks, calendar sync, guest messages, Marketing Studio, and org-level plans. Built as a **Vite + React** SPA with **Supabase Edge Functions** (Deno), **Postgres**, and a host dashboard that installs as a **PWA**.
 
 Live: **[kamespace.com](https://kamespace.com)**
 
@@ -17,9 +17,7 @@ Live: **[kamespace.com](https://kamespace.com)**
 <p align="center">
   <a href="#features">Features</a> ·
   <a href="#screenshots">Screenshots</a> ·
-  <a href="#tech-stack">Tech Stack</a> ·
-  <a href="#getting-started">Getting Started</a> ·
-  <a href="#documentation">Documentation</a>
+  <a href="#tech-stack">Tech Stack</a>
 </p>
 
 <p align="center">
@@ -41,205 +39,145 @@ Live: **[kamespace.com](https://kamespace.com)**
 
 ### Guest marketplace
 
-- Search **properties**, **parkings**, and **developments** with destination, dates, guests, and filters
-- Public listing pages with media, host contact, and nightly price
-- Availability **calendar** → guest form → confirmation (IDs, receipts, pets, parking when required)
-- Stay guide, showcase pages, security-deposit form, and guest review flows
-- Authenticated **guest portal** (`/account`): trips, chat, profile, vouchers, tickets
+- Search **properties**, **parkings**, and **developments** by destination, dates, guests, and filters
+- Public listing pages with gallery, amenities, host profile, house rules, and nightly price
+- Availability **calendar** into the guest form: IDs, receipts, pets, and parking when the stay needs them
+- Stay guide, showcase pages, security deposit form, guest reviews, and a submission success page
+- Authenticated **guest portal** (`/account`): trips, stay chat, vouchers, favorites, tickets, and help
 
 ### Booking workflow
 
-- Status machine: `PENDING_REVIEW` → documents → check-in → check-out → SD refund → `COMPLETED` (plus `CANCELLED`)
-- Guest Advice Form (GAF) / pet PDFs, Azure inbound approval email, and guest acknowledgement mail
-- AI receipt checks, voucher reveal, and same-day urgent ops subjects (Asia/Manila)
-- Every transition goes through a shared workflow orchestrator (email, calendar, sheets, activity log)
+- Status machine: `PENDING_REVIEW` → documents → check-in → check-out → SD refund → `COMPLETED`, plus `CANCELLED`
+- Guest Advice Form (GAF) and pet PDFs with AI receipt checks and inbound approval email
+- Every transition goes through one **workflow orchestrator** that drives email, calendar, sheets, and the activity log
+- Per-property email and stay-guide templates, with automated guest sends at each step
 
-### Host dashboard
+### Host workspace
 
-- Property overview: revenue, occupancy, calendar, and “needs attention”
-- Bookings table and board with filters, status moves, and document review
-- Org, property, and **parking** as peer verticals with separate RBAC
-- Team invites, permission leaves, and seeded role templates
-- Activity log, notifications, Web Push, and offline-friendly PWA shell
+- Property **dashboard**: revenue, bookings, occupancy, nightly rate, calendar, and needs-attention queue
+- **Bookings** as table, card, kanban board, or calendar, plus a six-step review workflow on each booking
+- **Messages** inbox for in-app chat, Facebook, Instagram, and Messenger, with quick replies and automation
+- **Pricing and availability** calendar with smart pricing suggestions and optional autopilot
+- **Finance** and **maintenance** modules with recurring items, exports, and Telegram reminders
+- Reviews, analytics with AI review drafts, templates, public pages, team, and settings
 
-### Inbox & messaging
+### Organization and plans
 
-- Guest Inbox for Meta (Messenger / Instagram) plus in-app web chat
-- AI-assisted replies with host control
-- Per-property Telegram bots for ops, staff, finance, and maintenance
+- Org-level overview, bookings, properties, parkings, team, plans, announcements, and verification
+- One owner plus invited org and property members, each with scoped permissions
+- Plans from Free to Business with feature gates and a public pricing page
+- Activity log on every mutating action, plus in-app notifications and Web Push
+
+### Inbox and messaging
+
+- Unified guest threads with channel filters, unread and pending states, and reply windows
+- AI-assisted reply suggestions with host control
+- Per-property **Telegram** bots for operations, staff, finance, and maintenance
 
 ### Marketing Studio
 
-- Theme-first creative workspace: AI Studio, Posts, Videos, Calendar
-- Polotno editors, Remotion video, Gemini / Veo generation, AI poster studio
-- Meta publish when the plan allows
+- Theme-first workspace: AI Studio, posts, reels, and a publishing plan
+- AI copy and poster generation, video from property media, and Meta publish on supported plans
+- Marketing planner that suggests the next post or share job from the property calendar
 
-### Pricing, calendars & analytics
+### Pricing, calendars and analytics
 
-- Nightly rate calendar with AI **smart pricing** and optional autopilot
-- Two-way **iCal** sync (Airbnb, Booking.com, Vrbo) on Pro+
-- Host analytics: occupancy / ADR, export, and AI review drafts
-- Review automation after checkout
+- Nightly rate calendar with weekday and weekend rates, custom dates, fees, and date blocks
+- Two-way **iCal** sync for Airbnb, Booking.com, and Vrbo on Pro and above
+- Host analytics: occupancy, ADR, revenue per night, guest mix, listing visits, export, and AI review drafts
 
-### Finance, maintenance & parking
+### Parking
 
-- Finance line items, recurrence, and Telegram reminders
-- Maintenance tracking alongside stay operations
-- Parking marketplace: guest broadcast → host claim → PayMongo checkout → endorsement
+- Guest parking requests broadcast to hosts, then claim, PayMongo checkout, and endorsement
+- Parking workspace with its own bookings, pricing, finance, team, messages, and settings
 
-### AI assistant & plans
+### AI and platform admin
 
-- Dashboard AI assistant with tools (sheet or full-page AI mode) and credit wallet
-- Org-level **plans** (Free → Business) with feature gates and public pricing
-- Super-admin console for platform health, feature availability, and step-up OTP writes
+- Dashboard **AI assistant** with tools, a credit wallet, and a full-page AI mode
+- **Super admin** console: platform health, hosts, approvals, AI usage and limits, plan catalog, subscriptions, payouts, support, and audit log
+
+### Built for phones
+
+- Installable PWA shell with offline drafts, Web Push, and native-feeling bottom sheets and bars
+- Every host screen works at 375px, 768px, and desktop
 
 ---
 
 ## Screenshots
 
-### Guest
+### Guest experience
 
-|                       Landing                        |                    Properties                    |
-| :--------------------------------------------------: | :----------------------------------------------: |
-| ![Landing page](./docs/screenshots/landing-hero.png) | ![Properties](./docs/screenshots/properties.png) |
+|                     Landing                     |                       Listing                       |
+| :---------------------------------------------: | :-------------------------------------------------: |
+| ![Landing](./docs/screenshots/landing-hero.png) | ![Listing](./docs/screenshots/property-listing.png) |
 
-|                           Listing                            |                       Calendar                        |
-| :----------------------------------------------------------: | :---------------------------------------------------: |
-| ![Property listing](./docs/screenshots/property-listing.png) | ![Calendar](./docs/screenshots/property-calendar.png) |
+|                       Calendar                        |                    Guest form                    |
+| :---------------------------------------------------: | :----------------------------------------------: |
+| ![Calendar](./docs/screenshots/property-calendar.png) | ![Guest form](./docs/screenshots/guest-form.png) |
 
-### For hosts
+|                     Guest portal                     |                  Sign in                   |
+| :--------------------------------------------------: | :----------------------------------------: |
+| ![Guest portal](./docs/screenshots/guest-portal.png) | ![Sign in](./docs/screenshots/sign-in.png) |
 
-|                   For hosts                    |                      Product tour                      |
-| :--------------------------------------------: | :----------------------------------------------------: |
-| ![For hosts](./docs/screenshots/for-hosts.png) | ![Product tour](./docs/screenshots/for-hosts-tour.png) |
+|                   For hosts                    |                  Plans                   |
+| :--------------------------------------------: | :--------------------------------------: |
+| ![For hosts](./docs/screenshots/for-hosts.png) | ![Plans](./docs/screenshots/pricing.png) |
 
-|                  Pricing                   |                  Sign in                   |
-| :----------------------------------------: | :----------------------------------------: |
-| ![Pricing](./docs/screenshots/pricing.png) | ![Sign in](./docs/screenshots/sign-in.png) |
-
-### Host app
+### Host workspace
 
 |                      Dashboard                      |                     Bookings                      |
 | :-------------------------------------------------: | :-----------------------------------------------: |
 | ![Dashboard](./docs/screenshots/host-dashboard.png) | ![Bookings](./docs/screenshots/host-bookings.png) |
 
-|                    Board                    |                    Inbox                    |
-| :-----------------------------------------: | :-----------------------------------------: |
-| ![Board](./docs/screenshots/host-board.png) | ![Inbox](./docs/screenshots/host-inbox.png) |
+|                    Board                    |                        Booking detail                         |
+| :-----------------------------------------: | :-----------------------------------------------------------: |
+| ![Board](./docs/screenshots/host-board.png) | ![Booking detail](./docs/screenshots/host-booking-detail.png) |
 
 |                     Pricing                     |                     Finance                     |
 | :---------------------------------------------: | :---------------------------------------------: |
 | ![Pricing](./docs/screenshots/host-pricing.png) | ![Finance](./docs/screenshots/host-finance.png) |
 
-More captures and regenerate notes: [`docs/screenshots/README.md`](./docs/screenshots/README.md).
+|                      Analytics                      |                      Marketing                      |
+| :-------------------------------------------------: | :-------------------------------------------------: |
+| ![Analytics](./docs/screenshots/host-analytics.png) | ![Marketing](./docs/screenshots/host-marketing.png) |
+
+|                        Organization                        |
+| :--------------------------------------------------------: |
+| ![Organization](./docs/screenshots/host-org-dashboard.png) |
+
+### Platform admin
+
+|                 Super admin console                  |
+| :--------------------------------------------------: |
+| ![Super admin](./docs/screenshots/admin-console.png) |
+
+Capture notes and file list: [`docs/screenshots/README.md`](./docs/screenshots/README.md).
 
 ---
 
 ## Tech Stack
 
-| Layer        | Technology                                                                    |
-| ------------ | ----------------------------------------------------------------------------- |
-| Package mgr  | [Bun](https://bun.sh)                                                         |
-| Frontend     | [Vite](https://vitejs.dev/) + [React 19](https://react.dev/) + React Router 7 |
-| UI           | Tailwind 3, Radix / shadcn, RHF + Zod, TanStack Query 5, Recharts, Lucide     |
-| PWA          | `vite-plugin-pwa`, Web Push, offline drafts / outbox                          |
-| **API**      | [Supabase Edge Functions](https://supabase.com/docs/guides/functions) (Deno)  |
-| **Database** | Postgres (plain SQL migrations), Storage, Auth, Realtime                      |
-| Jobs         | Hosted `pg_cron` + `pg_net` → edge cron handlers                              |
-| Email        | [Resend](https://resend.com/) (outbound + inbound approvals)                  |
-| Payments     | [PayMongo](https://www.paymongo.com/) (plans + parking checkout)              |
-| AI           | Gemini / Groq / Veo via shared edge AI gateway                                |
-| Messaging    | Meta Graph, Telegram                                                          |
-| Auth         | Supabase Auth + Google OAuth (hosts); separate guest Auth for `/account`      |
-| Hosting      | [Vercel](https://vercel.com/) (`kame-homes`) + Supabase                       |
-| Tests        | Vitest, Deno tests, Playwright (`@smoke` / `@ci`)                             |
-
-Full picture: [`docs/architecture/overview.md`](./docs/architecture/overview.md). Topic index: [`docs/PROJECT.md`](./docs/PROJECT.md).
-
----
-
-## Getting Started
-
-### Prerequisites
-
-- [Bun](https://bun.sh)
-- [Docker](https://www.docker.com/) (local Supabase)
-- Google OAuth credentials for host sign-in (optional for UI-only against a remote project)
-
-### 1. Clone and install
-
-```bash
-git clone https://github.com/sprmke/kame-space.git
-cd kame-homes
-bun install
-bun run setup:ai-tooling   # once; Cursor / Claude / OpenCode links
-```
-
-### 2. Run locally
-
-```bash
-./dev.sh              # Docker + local Supabase + UI
-./dev.sh --ui-only    # UI only (remote Supabase in ui/.env.development)
-```
-
-Open the Vite URL printed by the script (typically [http://localhost:5173](http://localhost:5173)).
-
-**VS Code / Cursor:** Terminal → Run Task for full stack, Supabase, quality, and deploy. Default build task: **Dev: Full stack**.
-
-### 3. Quality
-
-```bash
-bun run lint
-bun run type-check
-bun run build
-bun run ci:quality    # PR parity: lint, types, filenames, tests, build
-```
-
----
-
-## Scripts
-
-| Command                                                 | Description                   |
-| ------------------------------------------------------- | ----------------------------- |
-| `./dev.sh` / `./dev.sh --ui-only`                       | Full stack or UI only         |
-| `bun run start:supabase` / `stop:supabase` / `db:reset` | Local Supabase                |
-| `bun run db:migrate`                                    | Apply local migrations        |
-| `bun run lint` / `type-check` / `build`                 | Quality                       |
-| `bun run test` / `test:edge` / `test:e2e:smoke`         | Vitest, Deno, Playwright      |
-| `bun run ci:quality`                                    | Full CI gate                  |
-| `bun scripts/dev/capture-readme-screenshots.mjs`        | Regenerate README screenshots |
-
-Production Supabase deploys need the unlock word **`kamewave`** in-session. See [`.cursor/rules/no-prod-deploy.mdc`](./.cursor/rules/no-prod-deploy.mdc).
-
----
-
-## Documentation
-
-| Doc                                                                                        | Purpose                |
-| ------------------------------------------------------------------------------------------ | ---------------------- |
-| [`docs/README.md`](./docs/README.md)                                                       | Documentation index    |
-| [`docs/architecture/overview.md`](./docs/architecture/overview.md)                         | Full-app architecture  |
-| [`docs/PROJECT.md`](./docs/PROJECT.md)                                                     | API, env, topic index  |
-| [`docs/guides/routes/`](./docs/guides/routes/)                                             | Per-route behavior     |
-| [`docs/architecture/plans-feature-matrix.md`](./docs/architecture/plans-feature-matrix.md) | Plan / feature gates   |
-| [`scripts/README.md`](./scripts/README.md)                                                 | Automation scripts     |
-| [`.cursor/rules/README.md`](./.cursor/rules/README.md)                                     | Agent rules and skills |
-
----
-
-## Project structure
-
-```text
-ui/                      # Vite React SPA (guest + host dashboard)
-supabase/
-  functions/             # Deno edge functions + _shared services
-  migrations/            # Postgres SQL
-docs/                    # Architecture, route guides, workflow
-scripts/                 # Dev, deploy, data, screenshot helpers
-```
+| Layer        | Technology                                                                     |
+| ------------ | ------------------------------------------------------------------------------ |
+| Package mgr  | [Bun](https://bun.sh)                                                          |
+| Frontend     | [Vite](https://vitejs.dev/) + [React 19](https://react.dev/) + React Router 7  |
+| UI           | Tailwind 3, Radix / shadcn, RHF + Zod, TanStack Query 5, Recharts, Lucide      |
+| PWA          | `vite-plugin-pwa`, Web Push, offline drafts / outbox                           |
+| **API**      | [Supabase Edge Functions](https://supabase.com/docs/guides/functions) (Deno)   |
+| **Database** | Postgres 17 (plain SQL migrations), Storage, Auth, Realtime                    |
+| Jobs         | Hosted `pg_cron` + `pg_net` into edge cron handlers                            |
+| Email        | [Resend](https://resend.com/) (outbound and inbound approvals)                 |
+| Payments     | [PayMongo](https://www.paymongo.com/) (host plans + parking checkout)          |
+| AI           | Gemini / Groq / Veo through a shared edge AI gateway                           |
+| Messaging    | Meta Graph (Messenger, Instagram), Telegram                                    |
+| Auth         | Supabase Auth + Google OAuth for hosts, separate guest identity for `/account` |
+| Hosting      | [Vercel](https://vercel.com/) + Supabase                                       |
+| Tests        | Vitest, Deno tests, Playwright (`@smoke`, `@ci`, `@critical`)                  |
 
 ---
 
 ## License
 
 Private repository. All rights reserved.
+
+Architecture, route guides, and workflow docs live in [`docs/`](./docs/README.md).

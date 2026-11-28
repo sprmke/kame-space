@@ -32,6 +32,12 @@ import { supabase } from '@/lib/supabase/client';
 
 type RequireGuestAuthOptions = {
   resume?: GuestAuthResume;
+  /**
+   * When false, overlay / Escape / sheet drag cannot close the modal (page-entry
+   * gates such as `/form` and `/messages`). Default true so Reserve, Contact host,
+   * Save, and similar listing actions can dismiss and keep browsing.
+   */
+  dismissible?: boolean;
 };
 
 type GuestAuthContextValue = {
@@ -58,6 +64,8 @@ export function GuestAuthProvider({ children }: { children: ReactNode }) {
   const [savePropertyResumeSlug, setSavePropertyResumeSlug] = useState<string | null>(null);
   const pendingActionRef = useRef<(() => void) | null>(null);
   const pendingResumeRef = useRef<GuestAuthResume | undefined>(undefined);
+  /** Preserved across the loading → open path so dismissible matches the original call. */
+  const pendingDismissibleRef = useRef(true);
   const awaitingSessionRef = useRef(false);
   const authFlowActiveRef = useRef(false);
   const returnPath = `${location.pathname}${location.search}`;
@@ -166,7 +174,7 @@ export function GuestAuthProvider({ children }: { children: ReactNode }) {
       if (resume) {
         saveGuestAuthResume(resume);
       }
-      setModalDismissible(false);
+      setModalDismissible(pendingDismissibleRef.current);
       setModalOpen(true);
       return;
     }
@@ -193,6 +201,7 @@ export function GuestAuthProvider({ children }: { children: ReactNode }) {
   const requireGuestAuth = useCallback(
     (onSuccess: () => void, options?: RequireGuestAuthOptions) => {
       authFlowActiveRef.current = true;
+      const canDismiss = options?.dismissible !== false;
 
       const redirectPath =
         options?.resume?.type === 'navigate'
@@ -225,7 +234,8 @@ export function GuestAuthProvider({ children }: { children: ReactNode }) {
       setOauthRedirectPath(redirectPath);
 
       if (status === 'loading') {
-        setModalDismissible(false);
+        setModalDismissible(canDismiss);
+        pendingDismissibleRef.current = canDismiss;
         pendingActionRef.current = onSuccess;
         pendingResumeRef.current = options?.resume;
         awaitingSessionRef.current = true;
@@ -238,7 +248,8 @@ export function GuestAuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      setModalDismissible(false);
+      setModalDismissible(canDismiss);
+      pendingDismissibleRef.current = canDismiss;
       if (options?.resume) {
         saveGuestAuthResume(options.resume);
       }

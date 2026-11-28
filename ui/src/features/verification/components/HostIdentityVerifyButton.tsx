@@ -8,6 +8,7 @@ import { ResponsiveModal, ResponsiveModalContent, ResponsiveModalTitle } from '@
 import { IdentityVerificationFlow } from './IdentityVerificationFlow';
 
 import type { IdentitySubmitResponse } from '../lib/identityApi';
+import { IDENTITY_VERIFY_MODAL_CLASSNAME } from '../lib/identityModal';
 
 type HostIdentityVerifyButtonProps = {
   /** Omitted during registration, before the organization exists. */
@@ -47,11 +48,11 @@ export function HostIdentityVerifyButton({
       </Button>
 
       <ResponsiveModal open={open} onOpenChange={setOpen}>
-        <ResponsiveModalContent sheetLayout="split" className="sm:max-w-md">
-          <div className="px-4 pt-4">
-            <ResponsiveModalTitle>Verify your identity</ResponsiveModalTitle>
+        <ResponsiveModalContent sheetLayout="split" className={IDENTITY_VERIFY_MODAL_CLASSNAME}>
+          <div className="px-5 pt-5 sm:px-6 sm:pt-6">
+            <ResponsiveModalTitle>Verify your ID</ResponsiveModalTitle>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4 sm:px-6 sm:pb-6">
             {open && (
               <IdentityVerificationFlow
                 subjectKind="org_owner"

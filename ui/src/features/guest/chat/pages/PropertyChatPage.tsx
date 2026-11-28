@@ -73,6 +73,7 @@ export function PropertyChatPage() {
         type: 'navigate',
         to: `${propertyPath}/messages?${searchParams.toString()}`,
       },
+      dismissible: false,
     });
   }, [embedPreview, status, hasTarget, requireGuestAuth, propertyPath, searchParams]);
 

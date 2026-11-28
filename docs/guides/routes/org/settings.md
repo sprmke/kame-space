@@ -33,7 +33,7 @@ Organization settings uses `AdminSectionNavLayout` with labelled groups **Profil
 Persistence uses **two APIs**:
 
 1. **Profile** (`organizations` + `organizations.settings` JSONB) → `update-organization` (`org.settings.basic:edit`)
-2. **Operator** (`org_settings` row) → `org-settings` — social links + team logo only (email automations live on each property); PATCH requires `org.settings.socials:edit`
+2. **Operator** (`org_settings` row) → `org-settings` (`serveAuthenticated` + org RBAC, not `ADMIN_ALLOWED_EMAILS`) — social links + team logo only (email automations live on each property); GET needs `org.settings:view`; PATCH requires `org.settings.socials:edit`
 
 Logo upload is immediate via `upload-org-settings-asset` (`team_logo` → `org_settings.email_logo_url` + `organizations.logo_url`) and requires **`org.settings.basic:edit`**.
 

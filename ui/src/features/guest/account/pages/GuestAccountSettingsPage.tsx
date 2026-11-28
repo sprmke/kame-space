@@ -53,11 +53,11 @@ export function GuestAccountSettingsPage() {
           <Link to={GUEST_ACCOUNT_PROFILE_PATH}>Edit profile</Link>
         </Button>
         <Button
-          variant="secondary"
-          className="min-h-[44px] sm:flex-1"
+          variant="outline"
+          className="text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/25 min-h-[44px] sm:flex-1"
           onClick={() => void handleSignOut()}
         >
-          Log out
+          Sign out
         </Button>
       </div>
     </div>

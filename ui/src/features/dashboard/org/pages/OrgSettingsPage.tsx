@@ -527,15 +527,16 @@ export function OrgSettingsPage() {
           <AppSettingsNavLayoutSkeleton
             navLabels={SETTINGS_SECTIONS.map((section) => section.label)}
           />
-        ) : !org || !profileDraft || !operatorDraft || !operatorData ? (
+        ) : !org ? (
           <p className="text-muted-foreground text-sm">Organization not found.</p>
+        ) : !profileDraft || !operatorDraft || !operatorData ? (
+          <p className="text-destructive text-sm">
+            {operatorError
+              ? ((operatorLoadError as Error)?.message ?? 'Could not load organization settings')
+              : 'Could not load organization settings'}
+          </p>
         ) : (
           <AdminSectionNavLayout className="min-h-0 flex-1" sectionGroups={navSectionGroups}>
-            {operatorError ? (
-              <p className="text-destructive text-sm">
-                {(operatorLoadError as Error)?.message ?? 'Could not load organization settings'}
-              </p>
-            ) : null}
 
             <OrgBasicInformationSection
               draft={profileDraft}

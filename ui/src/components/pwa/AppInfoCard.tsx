@@ -22,7 +22,8 @@ type StorageState = {
   persisted: boolean | null;
 };
 
-const actionButtonClassName = 'h-10 w-full justify-center gap-2 px-3 sm:h-9';
+const actionButtonClassName =
+  'h-auto min-h-10 w-full justify-center gap-1.5 whitespace-normal px-2.5 py-2 text-center sm:min-h-9 sm:px-3';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -42,15 +43,17 @@ function storageUsageLabel(state: StorageState): string {
   return state.persisted === true ? `${base} · kept` : base;
 }
 
-/** One column: muted label, value, then actions. */
+/** One column: muted label, value, then actions flush under the value (no stretch gap). */
 function AppFact({
   label,
   value,
   children,
+  actionsClassName,
 }: {
   label: string;
   value: string;
   children?: ReactNode;
+  actionsClassName?: string;
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-2.5">
@@ -58,7 +61,7 @@ function AppFact({
         <p className="text-muted-foreground text-xs font-medium">{label}</p>
         <p className="text-foreground text-sm tabular-nums">{value}</p>
       </div>
-      {children ? <div className="mt-auto flex flex-col gap-2">{children}</div> : null}
+      {children ? <div className={cn('flex flex-col gap-2', actionsClassName)}>{children}</div> : null}
     </div>
   );
 }
@@ -97,7 +100,11 @@ function OfflineDataPanel() {
   }, [caps.storageEstimate]);
 
   return (
-    <AppFact label="Offline copy" value={storageUsageLabel(state)}>
+    <AppFact
+      label="Offline copy"
+      value={storageUsageLabel(state)}
+      actionsClassName={showKeep ? 'sm:grid sm:grid-cols-2 sm:gap-2' : undefined}
+    >
       {showKeep ? (
         <Button
           type="button"

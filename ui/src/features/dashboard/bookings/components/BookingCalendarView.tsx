@@ -26,7 +26,7 @@ import type { DatePreset } from '@/lib/date/navigation';
 import { fromIsoDate } from '@/lib/date/navigation';
 import { STATUS_TONE_CALENDAR_BLOCK } from '@/lib/statusToneColors';
 import { cn } from '@/lib/utils';
-import { formatMoneyCompact } from '@/utils/format/currency';
+import { formatMoneyCompact, formatMoneyPill } from '@/utils/format/currency';
 import { formatStayDateRange } from '@/utils/format/dates';
 
 type Props = {
@@ -54,11 +54,11 @@ function bookingPillLabel(row: BookingRow): string {
   return row.primary_guest_name?.split(' ')[0] || row.guest_facebook_name?.split(' ')[0] || 'Guest';
 }
 
-/** Price mode shows the full stay total (sum of nights), not the per-night split. */
+/** Price mode: shortest stay-total label (`5.6k`), not the per-night split. */
 function bookingPillPriceLabel(row: BookingRow): string {
   const stayTotal = stayTotalAmount(row.booking_rate);
   if (stayTotal == null) return '-';
-  return formatMoneyCompact(stayTotal);
+  return formatMoneyPill(stayTotal);
 }
 
 function bookingPillTitle(row: BookingRow, resourceSuffix: string): string {
@@ -221,6 +221,7 @@ export function BookingCalendarView({
             const priceLabel = bookingPillPriceLabel(row);
             return pillLabelMode === 'price' ? priceLabel : bookingPillLabel(row);
           }}
+          showBlockStatusDot={pillLabelMode !== 'price'}
           renderBlockTitle={(row) => {
             const resourceSuffix =
               showProperty && bookingResourceName(row) ? ` · ${bookingResourceName(row)}` : '';
@@ -261,6 +262,7 @@ export function BookingCalendarView({
               status={row.status}
               label={label}
               compact={mini}
+              showStatusDot={pillLabelMode !== 'price'}
               title={bookingPillTitle(row, resourceSuffix)}
               labelClassName={pillLabelMode === 'price' ? 'tabular-nums' : undefined}
             />
@@ -283,6 +285,7 @@ export function BookingCalendarView({
               label={label}
               compact={mini}
               showLabel={segment.showLabel}
+              showStatusDot={pillLabelMode !== 'price'}
               spanPosition={spanPosition}
               labelClassName={pillLabelMode === 'price' ? 'tabular-nums' : undefined}
               className={cn(

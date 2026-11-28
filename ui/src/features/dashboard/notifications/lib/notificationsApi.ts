@@ -72,6 +72,7 @@ export type NotificationRealtimeRow = {
   property_id: string | null;
   parking_id: string | null;
   metadata?: Record<string, unknown>;
+  created_at?: string;
 };
 
 async function parseEdgeJson<T>(res: Response): Promise<T> {

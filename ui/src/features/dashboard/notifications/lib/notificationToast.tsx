@@ -5,9 +5,10 @@ import { NotificationInboxTitle } from '@/features/dashboard/notifications/compo
 import type { NotificationRealtimeRow } from '@/features/dashboard/notifications/lib/notificationsApi';
 import {
   enrichRealtimeNotificationRow,
+  formatNotificationChatReceivedAt,
   formatNotificationGuestName,
   formatNotificationInboxPlatformLabel,
-  formatNotificationStayLabel,
+  formatNotificationStayContextLine,
   notificationIconFor,
   notificationInboxPlatform,
 } from '@/features/dashboard/notifications/lib/notificationsDisplay';
@@ -18,7 +19,7 @@ type ShowNotificationToastOptions = {
   isCancelled?: () => boolean;
 };
 
-/** Realtime toast: category glyph, guest name, latest body, stay range. */
+/** Realtime toast: category glyph, guest name, message, labeled stay/inquiry, received time. */
 export function showNotificationToast(
   row: NotificationRealtimeRow,
   { onView, isCancelled }: ShowNotificationToastOptions = {}
@@ -29,22 +30,36 @@ export function showNotificationToast(
     const inboxPlatform = notificationInboxPlatform(enriched.metadata);
     const platformLabel = formatNotificationInboxPlatformLabel(enriched.metadata);
     const Icon = notificationIconFor(enriched.type);
-    const stayLabel = formatNotificationStayLabel(enriched.metadata);
+    const stayContext = formatNotificationStayContextLine(enriched.metadata);
+    const chatReceivedAt = formatNotificationChatReceivedAt(enriched.type, row.created_at);
     const body = enriched.body?.trim();
+    const isInbox = enriched.type === 'inbox_new_message';
 
     const guestName = formatNotificationGuestName(enriched);
-    const toastTitle =
-      enriched.type === 'inbox_new_message' && platformLabel ? (
+    const nameBlock =
+      isInbox && platformLabel ? (
         <NotificationInboxTitle name={guestName} platformLabel={platformLabel} />
       ) : (
         guestName
+      );
+
+    const toastTitle =
+      isInbox && chatReceivedAt ? (
+        <span className="flex w-full min-w-0 items-start justify-between gap-3">
+          <span className="min-w-0">{nameBlock}</span>
+          <span className="text-muted-foreground shrink-0 pt-0.5 text-[11px] font-normal tabular-nums leading-none">
+            {chatReceivedAt}
+          </span>
+        </span>
+      ) : (
+        nameBlock
       );
 
     toast.message(toastTitle, {
       // Coalesced inbox rows fire an UPDATE per message — replace the toast instead of stacking.
       id: row.id,
       icon:
-        enriched.type === 'inbox_new_message' && inboxPlatform ? (
+        isInbox && inboxPlatform ? (
           <span
             data-notification-toast-icon
             className="flex size-8 shrink-0 items-center justify-center"
@@ -60,16 +75,16 @@ export function showNotificationToast(
           </span>
         ),
       description:
-        body || stayLabel ? (
+        body || stayContext ? (
           <span className="flex min-w-0 flex-col gap-0.5">
             {body ? (
               <span className="text-foreground/80 line-clamp-2 text-[13px] font-medium">
                 {body}
               </span>
             ) : null}
-            {stayLabel ? (
+            {stayContext ? (
               <span className="text-muted-foreground text-xs font-normal tabular-nums">
-                {stayLabel}
+                {stayContext}
               </span>
             ) : null}
           </span>
