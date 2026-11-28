@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 import { Loader2, Save } from 'lucide-react';
 
 import type { PropertyFeeConfig } from '@/features/dashboard/pricing/lib/pricingDefaults';
@@ -10,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatMoney } from '@/utils/format/currency';
 
 type Props = {
   weekdayRate: number;
@@ -26,6 +29,12 @@ type Props = {
   onSaveClick: () => void;
 };
 
+/**
+ * Money field. Digits stay plain so the caret never jumps and a controlled re-render can
+ * never merge a formatted string with typed input; the formatted amount is exposed through
+ * `aria-describedby` and the field's title instead. An empty field stays empty instead of
+ * collapsing to `0` mid-edit.
+ */
 function MoneyInput({
   id,
   label,
@@ -39,6 +48,13 @@ function MoneyInput({
   readOnly?: boolean;
   onChange: (value: number) => void;
 }) {
+  const [text, setText] = useState(() => String(value));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setText(String(value));
+  }, [value, focused]);
+
   return (
     <div className="space-y-2">
       <Label htmlFor={id} className="text-muted-foreground text-sm">
@@ -50,14 +66,27 @@ function MoneyInput({
         </span>
         <Input
           id={id}
-          type="number"
-          min={0}
-          step={100}
-          value={value}
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          value={text}
           disabled={readOnly}
-          onChange={(e) => onChange(Number(e.target.value))}
+          onFocus={() => setFocused(true)}
+          onBlur={() => {
+            setFocused(false);
+            setText(String(value));
+          }}
+          onChange={(event) => {
+            const digits = event.target.value.replace(/[^\d]/g, '').slice(0, 9);
+            setText(digits);
+            onChange(digits === '' ? 0 : Number(digits));
+          }}
+          aria-describedby={`${id}-formatted`}
           className="h-10 pl-8 text-sm tabular-nums"
         />
+        <span id={`${id}-formatted`} className="sr-only">
+          {formatMoney(value)}
+        </span>
       </div>
     </div>
   );

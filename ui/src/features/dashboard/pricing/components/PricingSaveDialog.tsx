@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import type {
   PricingBaseRateScope,
@@ -17,9 +17,15 @@ type Props = {
   onConfirm: (options: PricingSaveOptions) => void;
 };
 
+const SCOPE_OPTIONS: Array<{ value: PricingBaseRateScope; title: string }> = [
+  { value: 'all_future', title: 'All future dates' },
+  { value: 'current_month', title: 'This month only' },
+];
+
 export function PricingSaveDialog({ open, onOpenChange, saving = false, onConfirm }: Props) {
   const [overrideCustomRates, setOverrideCustomRates] = useState(false);
   const [baseRateScope, setBaseRateScope] = useState<PricingBaseRateScope>('all_future');
+  const scopeRefs = useRef<Partial<Record<PricingBaseRateScope, HTMLButtonElement | null>>>({});
 
   return (
     <AdminDialogShell
@@ -50,18 +56,37 @@ export function PricingSaveDialog({ open, onOpenChange, saving = false, onConfir
     >
       <div className="space-y-5">
         <div className="space-y-3">
-          <p className="text-foreground text-sm font-medium">Apply updated base rates for</p>
-          <div className="grid gap-2">
-            <ScopeOption
-              active={baseRateScope === 'all_future'}
-              title="All future dates"
-              onClick={() => setBaseRateScope('all_future')}
-            />
-            <ScopeOption
-              active={baseRateScope === 'current_month'}
-              title="This month only"
-              onClick={() => setBaseRateScope('current_month')}
-            />
+          <p id="pricing-scope-label" className="text-foreground text-sm font-medium">
+            Apply updated base rates for
+          </p>
+          <div
+            role="radiogroup"
+            aria-labelledby="pricing-scope-label"
+            className="grid gap-2"
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+              event.preventDefault();
+              const index = SCOPE_OPTIONS.findIndex((o) => o.value === baseRateScope);
+              const delta = event.key === 'ArrowDown' ? 1 : -1;
+              const next =
+                SCOPE_OPTIONS[(index + delta + SCOPE_OPTIONS.length) % SCOPE_OPTIONS.length];
+              if (next) {
+                setBaseRateScope(next.value);
+                scopeRefs.current[next.value]?.focus();
+              }
+            }}
+          >
+            {SCOPE_OPTIONS.map((option) => (
+              <ScopeOption
+                key={option.value}
+                title={option.title}
+                active={baseRateScope === option.value}
+                buttonRef={(node) => {
+                  scopeRefs.current[option.value] = node;
+                }}
+                onClick={() => setBaseRateScope(option.value)}
+              />
+            ))}
           </div>
         </div>
 
@@ -73,6 +98,9 @@ export function PricingSaveDialog({ open, onOpenChange, saving = false, onConfir
           />
           <span className="min-w-0 space-y-0.5">
             <span className="text-foreground block text-sm font-medium">Override custom rates</span>
+            <span className="text-muted-foreground block text-xs">
+              Replaces nights you priced by hand.
+            </span>
           </span>
         </label>
       </div>
@@ -84,14 +112,20 @@ function ScopeOption({
   active,
   title,
   onClick,
+  buttonRef,
 }: {
   active: boolean;
   title: string;
   onClick: () => void;
+  buttonRef: (node: HTMLButtonElement | null) => void;
 }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
+      role="radio"
+      aria-checked={active}
+      tabIndex={active ? 0 : -1}
       onClick={onClick}
       className={cn(
         'min-h-[44px] rounded-lg border px-3 py-2.5 text-left text-sm font-medium transition-colors',

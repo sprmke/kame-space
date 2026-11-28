@@ -23,7 +23,9 @@ export function pricingCalendarOutsideCellClassName(compactChrome: boolean): str
   return cn(
     'border-border/50 bg-muted/25 relative flex min-w-0 flex-col rounded-lg border text-left',
     'hover:bg-muted/40 focus-visible:bg-muted/40',
-    'sm:aspect-square',
+    /* Square tiles from lg only: 640–1023px keeps the compact height so a tablet is not
+       left with 100px cells holding one price chip. */
+    'lg:aspect-square',
     compactChrome
       ? 'min-h-[3rem] p-0.5 sm:min-h-[3.25rem]'
       : 'min-h-[3.5rem] p-1 sm:min-h-[4.5rem] sm:p-2'

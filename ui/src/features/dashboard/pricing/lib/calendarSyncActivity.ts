@@ -78,7 +78,10 @@ function eventTitle(e: CalendarSyncEvent): string {
     case 'skipped':
       return skipTitle(detailReason(e.detail) || 'no change');
     default:
-      return e.action.replace(/_/g, ' ');
+      // A row is not worth blanking the whole dialog: tolerate an unknown or missing action.
+      return typeof e.action === 'string' && e.action.length > 0
+        ? e.action.replace(/_/g, ' ')
+        : 'Calendar update';
   }
 }
 

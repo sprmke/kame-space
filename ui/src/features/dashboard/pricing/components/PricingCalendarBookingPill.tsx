@@ -12,6 +12,8 @@ type Props = {
   title?: string;
   spanPosition?: CalendarOccupancySpanPosition;
   showLabel?: boolean;
+  /** False on a one-column fragment: keep the avatar, drop the name it cannot fit. */
+  showName?: boolean;
   guestName?: string;
   validIdUrl?: string | null;
 };
@@ -26,12 +28,14 @@ export function PricingCalendarBookingPill({
   title,
   spanPosition = 'single',
   showLabel = true,
+  showName = true,
   guestName,
   validIdUrl,
 }: Props) {
   const tone = statusToneStyle(status);
   const roundedClass = occupancySpanRoundedClass(spanPosition, false);
   const visibleLabel = showLabel && label.trim().length > 0;
+  const visibleName = showName && label.trim().length > 0;
 
   return (
     <div
@@ -48,7 +52,7 @@ export function PricingCalendarBookingPill({
       title={title ?? `${label} · ${statusLabel(status)}`}
     >
       {visibleLabel ? (
-        <span className="flex min-w-0 items-center gap-1 px-1.5 py-0 sm:gap-1.5 sm:px-2">
+        <span className="flex min-w-0 items-center gap-1 px-1 sm:gap-1.5 sm:px-2">
           <span
             aria-hidden
             className={cn(
@@ -61,11 +65,15 @@ export function PricingCalendarBookingPill({
             name={guestName || label}
             validIdUrl={validIdUrl}
             size="xs"
-            className="!size-3.5 !text-[8px] shadow-sm ring-1 ring-border/70 sm:!size-4 sm:!text-[9px]"
+            className="ring-border/70 !size-3.5 !text-[8px] shadow-sm ring-1 sm:!size-4 sm:!text-[9px]"
           />
-          <span className="truncate text-[10px] font-semibold leading-none tracking-tight sm:text-[11px]">
-            {label}
-          </span>
+          {/* The grid hides the name on one-column fragments (~45px on a phone), where a
+              truncated "M…" reads as a rendering bug. Two columns and up can fit it. */}
+          {visibleName ? (
+            <span className="truncate text-[10px] font-semibold leading-none tracking-tight sm:text-[11px]">
+              {label}
+            </span>
+          ) : null}
         </span>
       ) : (
         <span aria-hidden className="block h-full w-full min-w-[0.5rem]" />

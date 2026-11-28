@@ -321,10 +321,17 @@ PATCH, preview, and apply. Existing roles that had `pricing.rates:edit` were bac
 
 ## Pricing grid
 
-Month grid titled **Rates & availability** (_Manage pricing and availability_ on desktop), with the legend under the grid on **`lg+` only** (hidden on phone/tablet to save vertical space). Close the date
-modal with the X or Escape (no Cancel button).
+Month grid titled **Rates & availability** (`Rates` below `xl`, so the month nav and Today button
+fit on a 1024 laptop), with the legend under the grid at **every** width — it wraps on phone so
+the holiday / custom / Smart / blocked icons are never unexplained. Close the date modal with the
+X or Escape (no Cancel button).
 
-**Selecting a range:** desktop uses **click-drag** across day cells. On phone/tablet (`max-lg`) there is no pointer drag, so the grid switches to a **two-tap** model — tap the first date (cell shows a thick primary border; no tip banner — it caused layout shift), then tap the end date to commit and open the date modal. Tap a booked/locked cell to clear an armed start without committing. Tapping the same date twice sets a single-day selection. Selected / armed / today cells use a **border-only** highlight below `sm` (no outer ring) so the box does not clip against neighbors or stay pills; desktop keeps the soft ring. Day cells are shorter (`min-h-[3.5rem]`) below `sm`. Mobile chrome: card title shortens to **Pricing**, month nav uses **MMM yyyy** (e.g. Sep 2026), and booked-stay pills use a denser ~20px lane (avatar + label) so they fit the small cells. Same handlers as desktop (`onDateMouseDown` → `onDateMouseEnter` → `onSelectionEnd`); shared `PricingCalendarGrid` so parking + property behave identically.
+Day tiles are square from `lg` only. Below `lg` they keep the compact height, so a 768 tablet is
+dense like a phone instead of 100px cells holding one price chip. A **Today** button appears next
+to the month arrows whenever the visible month is not the current one. Switching months dims the
+previous month's cells (`aria-busy`) until the new data lands.
+
+**Selecting a range:** desktop uses **click-drag** across day cells. On phone/tablet (`max-lg`) there is no pointer drag, so the grid switches to a **two-tap** model — tap the first date (cell shows a thick primary border; no tip banner — it caused layout shift), then tap the end date to commit and open the date modal. Tap a booked/locked cell to clear an armed start without committing. Tapping the same date twice sets a single-day selection. Selected / armed / today cells use a **border-only** highlight below `sm` (no outer ring) so the box does not clip against neighbors or stay pills; desktop keeps the soft ring. Day cells are shorter (`min-h-[3.5rem]`) below `sm`. Mobile chrome: card title shortens to **Rates**, month nav uses **MMM yyyy** (e.g. Sep 2026), and booked-stay pills use a denser ~20px lane (avatar only). A stay fragment that spans **one** column shows the avatar without a name at every width, so a pill never reads `M M…`; two or more columns keep the guest's first name. Arming a range announces the second step to assistive tech. Same handlers as desktop (`onDateMouseDown` → `onDateMouseEnter` → `onSelectionEnd`); shared `PricingCalendarGrid` so parking + property behave identically.
 
 ### Available nights
 
@@ -336,6 +343,12 @@ modal with the X or Escape (no Cancel button).
   on the right. **Apply** only stores an override when the amount differs from that night's
   base rate (weekday/weekend/holiday); applying the default clears any override so the cell
   is not marked custom.
+- The modal states what the range costs: `Total ₱9,000` for the typed rate, and
+  `Base rates differ: ₱3,500 and ₱4,000` when the selection mixes weekday and weekend nights.
+  A holiday night names its rule (`Town Fiesta`), which used to be hover-only.
+- Members without `pricing.rates:edit` see **Manage dates** with Block / Unblock only. The rate
+  input, Reset and Apply are not rendered, so a block-only role cannot trigger a silent no-op or
+  a server 403.
 
 ### Booked nights
 
@@ -390,6 +403,16 @@ modal with the X or Escape (no Cancel button).
 
 ---
 
+## Summary cards
+
+Base rate, weekend premium, custom dates and **Due at booking** (down payment + security
+deposit, the amount a direct booking actually pays up front). Custom dates counts the visible
+month so the card matches the grid. Below `lg` the cards use the compact density, which keeps the
+calendar near the top of a phone screen.
+
+A weekend rate **below** the weekday rate is flagged: the premium shows in amber and one line
+appears under the cards (`Weekend rate is lower than the weekday rate.`).
+
 ## Rates and fees sidebar
 
 Weekday/weekend base rates, fee defaults (down payment, security deposit, pet, parking,
@@ -423,7 +446,12 @@ double-booking-safe the moment it syncs in.
 
 ---
 
-**Unsaved changes.** Leaving with unsaved edits (another menu item, browser back, closing the tab) asks to **Save & leave**, **Discard**, or **Keep editing**. Save & leave runs the same validation as Save and stays on the page if it fails. Shared guard: [`unsaved-changes.md`](../../../../architecture/unsaved-changes.md).
+**Unsaved changes.** Leaving with unsaved edits (another menu item, browser back, closing the tab) asks to **Save & leave**, **Discard**, or **Keep editing**. Save & leave runs the same validation as Save and stays on the page if it fails. When the draft includes a **base rate** change, Save & leave opens the scope dialog (All future dates / This month only / Override custom rates) instead of silently applying every future night; cancelling keeps the host on the page with the edit intact. Save is offered from the baseline diff, so typing a value back to the original removes it.
+
+**Save pricing dialog.** The two scopes are a real radio group (arrow keys, `aria-checked`), and the override checkbox states its consequence (`Replaces nights you priced by hand.`).
+
+**Load failure.** The page keeps its header and shows `Could not load pricing` with the server
+message and a **Try again** button that refetches. Shared guard: [`unsaved-changes.md`](../../../../architecture/unsaved-changes.md).
 
 ## Implementation map
 
@@ -471,9 +499,10 @@ Spanning pill layout reuses `calendarDateUtils`, `CalendarOccupancySpanTrack`, a
 
 ## Testing
 
-| Layer       | Path / spec                                                                                                                                                                                                                                                                                                                                                                                                   | Manual                         |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| Unit        | `smartPricingEngine_test.ts`, `calendarSyncService_test.ts` (incl. the PII-free export), `externalBookingIngest_test.ts`, `calendarChannels_test.ts`, `bookingChannel_test.ts`, `calendarEchoRules_test.ts`, `calendarSyncPool_test.ts`, `calendarRelay_test.ts`, `calendarSyncCadence_test.ts`, `ui/.../pricing/lib/importedBooking.test.ts`, `calendarChannelUrl.test.ts`, `calendarChannelsParity.test.ts` | —                              |
-| Integration | `supabase/functions/_shared/calendarSyncRun_integration_test.ts` (local Postgres: create, adoption, relink, past skip, relay own-vs-other channel, relay dedupe, echo creates no booking)                                                                                                                                                                                                                     | Local stack required           |
-| E2E         | `ui/e2e/features/dashboard/dashboardModulesSmoke.spec.ts` pricing shell (`@ci`)                                                                                                                                                                                                                                                                                                                               | AI preview, channel sync OAuth |
-| N/A         | Polotno/canvas internals                                                                                                                                                                                                                                                                                                                                                                                      | Manual calendar sync guide     |
+| Layer         | Path / spec                                                                                                                                                                                                                                                                                                                                                                                                   | Manual                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Unit          | `smartPricingEngine_test.ts`, `calendarSyncService_test.ts` (incl. the PII-free export), `externalBookingIngest_test.ts`, `calendarChannels_test.ts`, `bookingChannel_test.ts`, `calendarEchoRules_test.ts`, `calendarSyncPool_test.ts`, `calendarRelay_test.ts`, `calendarSyncCadence_test.ts`, `ui/.../pricing/lib/importedBooking.test.ts`, `calendarChannelUrl.test.ts`, `calendarChannelsParity.test.ts` | —                                                                    |
+| Integration   | `supabase/functions/_shared/calendarSyncRun_integration_test.ts` (local Postgres: create, adoption, relink, past skip, relay own-vs-other channel, relay dedupe, echo creates no booking)                                                                                                                                                                                                                     | Local stack required                                                 |
+| E2E (`@ci`)   | `ui/e2e/features/dashboard/pricing/pricingModule.spec.ts` — 16 cases: calendar states, mixed-rate note, rate apply, block / unblock, base-rate scope dialog, leave prompt asks for the scope, block-only member, weekend-cheaper warning, load retry, channel sync, Smart Pricing, 375px sheet + legend + Today. Harness: `pricing/shared/pricingHarness.ts`                                                  | `bun run test:e2e:pricing`                                           |
+| E2E (`@demo`) | `ui/e2e/features/dashboard/pricing/pricingTour.slowmo.spec.ts` — same flows recorded in slow motion; `pricingShots.spec.ts` captures before/after states at 375/768/1024/1440                                                                                                                                                                                                                                 | `bun run test:e2e:pricing:tour:video`, `bun run audit:pricing-shots` |
+| N/A           | Polotno/canvas internals                                                                                                                                                                                                                                                                                                                                                                                      | Manual calendar sync guide                                           |

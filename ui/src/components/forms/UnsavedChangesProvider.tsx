@@ -96,6 +96,9 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   const handleSave = async () => {
     if (blocker.state !== 'blocked') return;
     setIsSaving(true);
+    // The form may take over with its own dialog (e.g. Pricing asks for the rate scope),
+    // so the prompt steps aside instead of stacking a second overlay behind it.
+    setConfirmOpen(false);
     try {
       const saved = await registry.saveAll(blockedNavRef.current);
       if (saved) blocker.proceed();

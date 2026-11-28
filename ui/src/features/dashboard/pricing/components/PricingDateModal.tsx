@@ -13,6 +13,8 @@ import {
   ResponsiveModalHeader,
   ResponsiveModalTitle,
 } from '@/components/ui/responsive-modal';
+import { rangeTotal as computeRangeTotal } from '@/features/dashboard/pricing/lib/pricingRangeSummary';
+
 import { cn } from '@/lib/utils';
 import { formatMoneyCompact } from '@/utils/format/currency';
 
@@ -32,6 +34,15 @@ type Props = {
   onBlock?: () => void;
   onUnblock?: () => void;
   saving?: boolean;
+  /**
+   * `pricing.rates:edit`. A member who can only block must not get a rate input that
+   * silently does nothing (and a Reset the server would reject).
+   */
+  canEditRates?: boolean;
+  /** Distinct base rates across the selected nights, ascending. Drives the mixed-rate note. */
+  baseRates?: number[];
+  /** Named holiday / season rule on the first night, so touch users see why the rate differs. */
+  firstNightRuleName?: string | null;
 };
 
 function formatSelectionSummary(dates: Date[]): {
@@ -73,6 +84,9 @@ export function PricingDateModal({
   onBlock,
   onUnblock,
   saving = false,
+  canEditRates = true,
+  baseRates = [],
+  firstNightRuleName = null,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const { headline, nights } = formatSelectionSummary(selectedDates);
@@ -88,6 +102,13 @@ export function PricingDateModal({
     newPrice.trim() !== '' &&
     Number.isFinite(parsedPrice) &&
     parsedPrice === smartSuggestedPrice;
+  const showRateEditor = mode === 'available' && canEditRates;
+  const rangeTotal = computeRangeTotal(newPrice, nights);
+  const mixedBaseRates = [...new Set(baseRates.filter((rate) => Number.isFinite(rate)))].sort(
+    (a, b) => a - b
+  );
+  const title =
+    mode === 'blocked' ? 'Blocked dates' : canEditRates ? 'Set nightly rate' : 'Manage dates';
 
   useEffect(() => {
     if (!open || mode !== 'available') return;
@@ -120,7 +141,7 @@ export function PricingDateModal({
             </div>
             <div className="min-w-0 pt-0.5">
               <ResponsiveModalTitle className="text-base font-semibold leading-snug sm:text-lg">
-                {mode === 'blocked' ? 'Blocked dates' : 'Set nightly rate'}
+                {title}
               </ResponsiveModalTitle>
             </div>
           </div>
@@ -135,7 +156,7 @@ export function PricingDateModal({
           ) : null}
         </ResponsiveModalHeader>
 
-        {mode === 'available' ? (
+        {showRateEditor ? (
           <div className="space-y-3 px-4 py-4 sm:px-5 sm:py-5">
             <div className="flex items-center justify-between gap-3">
               <Label htmlFor="custom-nightly-price" className="flex text-sm font-medium">
@@ -194,6 +215,26 @@ export function PricingDateModal({
                 className="h-11 pl-9 text-base font-semibold tabular-nums sm:h-12 sm:text-lg"
               />
             </div>
+
+            {/* What the number actually costs across the range, and whether the range
+                already had more than one base rate (weekday + weekend). */}
+            <div className="flex min-h-4 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
+              {mixedBaseRates.length > 1 ? (
+                <span className="text-muted-foreground">
+                  Base rates differ:{' '}
+                  {mixedBaseRates.map((rate) => formatMoneyCompact(rate)).join(' and ')}
+                </span>
+              ) : firstNightRuleName ? (
+                <span className="text-muted-foreground">{firstNightRuleName}</span>
+              ) : (
+                <span aria-hidden />
+              )}
+              {rangeTotal != null ? (
+                <span className="text-foreground font-semibold tabular-nums">
+                  Total {formatMoneyCompact(rangeTotal)}
+                </span>
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -224,26 +265,28 @@ export function PricingDateModal({
               ) : (
                 <span className="hidden sm:block" aria-hidden />
               )}
-              <div className="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="min-h-[44px] w-full sm:w-auto"
-                  onClick={onResetToDefault}
-                  disabled={saving}
-                >
-                  Reset
-                </Button>
-                <Button
-                  type="button"
-                  className="min-h-[44px] w-full sm:w-auto"
-                  onClick={onApply}
-                  disabled={!newPrice.trim() || saving}
-                >
-                  {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
-                  Apply
-                </Button>
-              </div>
+              {canEditRates ? (
+                <div className="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="min-h-[44px] w-full sm:w-auto"
+                    onClick={onResetToDefault}
+                    disabled={saving}
+                  >
+                    Reset
+                  </Button>
+                  <Button
+                    type="button"
+                    className="min-h-[44px] w-full sm:w-auto"
+                    onClick={onApply}
+                    disabled={!newPrice.trim() || saving}
+                  >
+                    {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
+                    Apply
+                  </Button>
+                </div>
+              ) : null}
             </>
           )}
         </ResponsiveModalFooter>

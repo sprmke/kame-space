@@ -19,7 +19,7 @@ import {
 import { ADMIN_MODULE_PRICING_LABEL } from '@/features/dashboard/bookings/lib/adminModuleLabels';
 import { buildOccupancyByDay } from '@/features/dashboard/bookings/components/calendar/calendarDateUtils';
 import { FeatureStatusDot } from '@/components/feature-availability/FeatureStatusDot';
-import { TierBadge, TierBadgeAnchor } from '@/features/dashboard/plans/components/TierBadge';
+import { TierBadgeAnchor } from '@/features/dashboard/plans/components/TierBadge';
 import { ChannelSyncDialog } from '@/features/dashboard/pricing/components/ChannelSyncDialog';
 import { PricingCalendarBookingModal } from '@/features/dashboard/pricing/components/PricingCalendarBookingModal';
 import { PricingCalendarGrid } from '@/features/dashboard/pricing/components/PricingCalendarGrid';
@@ -28,6 +28,7 @@ import { PricingRatesFormCard } from '@/features/dashboard/pricing/components/Pr
 import { PricingSaveDialog } from '@/features/dashboard/pricing/components/PricingSaveDialog';
 import { PricingStatsRow } from '@/features/dashboard/pricing/components/PricingStatsRow';
 import { useFeatureAvailability } from '@/lib/featureAvailability/useFeatureAvailability';
+import { useFeatureGate } from '@/features/dashboard/plans/hooks/useFeatureGate';
 import { CHANNEL_SYNC_OPEN_PARAM } from '@/features/dashboard/notifications/lib/notificationsPaths';
 import { pricingCalendarFormGridClassName } from '@/features/dashboard/pricing/lib/pricingCalendarLayout';
 import { useDashboardCompactChrome } from '@/features/dashboard/lib/dashboardChromeContext';
@@ -37,6 +38,7 @@ import {
   useSavePropertyPricing,
 } from '@/features/dashboard/pricing/hooks/usePropertyPricing';
 import { findHolidayRuleForDate } from '@/features/dashboard/pricing/lib/phHolidayRules';
+import { distinctBaseRates } from '@/features/dashboard/pricing/lib/pricingRangeSummary';
 import {
   contiguousDateRanges,
   dateKey,
@@ -76,7 +78,10 @@ import { usePropertyPermissions } from '@/features/dashboard/team/hooks/usePrope
 import { hasPropertyPermission } from '@/features/dashboard/team/lib/propertyPermissions';
 
 import { AdminMobilePage } from '@/components/mobile/MobileBrandHero';
-import { MobileHeroActionButton } from '@/components/mobile/MobileHeroActionButton';
+import {
+  MobileHeroActionMenu,
+  type MobileHeroActionMenuItem,
+} from '@/components/mobile/MobileHeroActionButton';
 import { PricingPageBodySkeleton } from '@/components/skeletons/PricingSkeleton';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -98,6 +103,9 @@ export function PropertyPricingPage() {
   const canEditChannels = hasPropertyPermission(permissions, 'pricing.channels:edit');
   const canCopyGuestFormLink = hasPropertyPermission(permissions, 'bookings.detail.workflow:edit');
   const canSelectDates = canEditRates || canBlockDates || canUnblockDates;
+  // Hooks: must run before the loading / error early returns below.
+  const smartPricingGate = useFeatureGate('smartPricing');
+  const calendarSyncGate = useFeatureGate('calendarSync');
   const channelSyncAvailability = useFeatureAvailability('pricing.channel_sync');
   const showChannelSyncTierBadge =
     channelSyncAvailability.available && !channelSyncAvailability.isLoading;
@@ -116,7 +124,14 @@ export function PropertyPricingPage() {
   }, [canViewChannels, searchParams, setSearchParams]);
 
   const [currentMonth, setCurrentMonth] = useState(() => new Date());
-  const { data: pricingData, isLoading, isError, error } = usePropertyPricing(currentMonth);
+  const {
+    data: pricingData,
+    isLoading,
+    isFetching,
+    isError,
+    error,
+    refetch,
+  } = usePropertyPricing(currentMonth);
   const saveMutation = useSavePropertyPricing();
 
   const [selectedDates, setSelectedDates] = useState<Date[]>([]);
@@ -142,6 +157,9 @@ export function PropertyPricingPage() {
 
   const [dateModalOpen, setDateModalOpen] = useState(false);
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
+  /** `leave` = the unsaved-changes prompt asked for a save; resolve it after the scope choice. */
+  const [saveDialogIntent, setSaveDialogIntent] = useState<'manual' | 'leave'>('manual');
+  const leaveSaveResolveRef = useRef<((saved: boolean) => void) | null>(null);
   const [newPrice, setNewPrice] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
   const [selectedBooking, setSelectedBooking] = useState<PropertyPricingCalendarBooking | null>(
@@ -161,6 +179,9 @@ export function PropertyPricingPage() {
     setBookedDateKeys(new Set(pricingData.bookedDateKeys));
     setBlockedDateKeys(new Set(pricingData.blockedDateKeys));
     setImportedBlockedDateKeys(new Set(pricingData.importedBlockedDateKeys));
+    // Date overrides save immediately (no draft), so they follow every fetch: a month
+    // change and a background refetch must never leave the last month's prices on screen.
+    setCustomDatePrices(new Map(Object.entries(pricingData.dateOverrides)));
 
     if (hasChanges || hydratedRef.current) return;
 
@@ -168,7 +189,6 @@ export function PropertyPricingPage() {
     setWeekdayRate(defaults.weekdayNightlyRate);
     setWeekendRate(defaults.weekendNightlyRate);
     setFees(feesFromPricingDefaults(defaults));
-    setCustomDatePrices(new Map(Object.entries(pricingData.dateOverrides)));
     syncBaselineFromDto(pricingData);
     hydratedRef.current = true;
   }, [pricingData, hasChanges, syncBaselineFromDto]);
@@ -453,6 +473,7 @@ export function PropertyPricingPage() {
   };
 
   const resetSelectedToDefault = () => {
+    if (!canEditRates) return;
     const next = new Map(customDatePrices);
     selectedDates.forEach((date) => {
       next.delete(format(date, 'yyyy-MM-dd'));
@@ -540,9 +561,40 @@ export function PropertyPricingPage() {
     }
   };
 
-  const handleSaveConfirm = (options: PricingSaveOptions) => {
-    void savePricing(options);
+  const settleLeaveSave = (saved: boolean) => {
+    const resolve = leaveSaveResolveRef.current;
+    leaveSaveResolveRef.current = null;
+    resolve?.(saved);
   };
+
+  const handleSaveConfirm = async (options: PricingSaveOptions) => {
+    const saved = await savePricing(options);
+    if (saveDialogIntent === 'leave') {
+      setSaveDialogIntent('manual');
+      settleLeaveSave(saved);
+    }
+  };
+
+  const handleSaveDialogOpenChange = (open: boolean) => {
+    setSaveDialogOpen(open);
+    if (open) return;
+    // Cancel / Escape from the leave prompt keeps the host on the page.
+    if (saveDialogIntent === 'leave') {
+      setSaveDialogIntent('manual');
+      settleLeaveSave(false);
+    }
+  };
+
+  /**
+   * Unsaved base rates + "Save & leave": ask for the scope instead of silently applying
+   * every future night. Resolves once the host confirms or cancels the dialog.
+   */
+  const requestScopeForLeave = () =>
+    new Promise<boolean>((resolve) => {
+      leaveSaveResolveRef.current = resolve;
+      setSaveDialogIntent('leave');
+      setSaveDialogOpen(true);
+    });
 
   const saveFeesOnly = async (): Promise<boolean> => {
     try {
@@ -577,10 +629,35 @@ export function PropertyPricingPage() {
     }
   };
 
-  const feesTotal = useMemo(
-    () => fees.reduce((sum, f) => sum + (Number.isFinite(f.amount) ? f.amount : 0), 0),
+  /** Down payment + security deposit: additive, and actually paid up front. */
+  const dueAtBooking = useMemo(
+    () =>
+      fees
+        .filter((fee) => fee.id === 'down_payment' || fee.id === 'security_deposit')
+        .reduce((sum, fee) => sum + (Number.isFinite(fee.amount) ? fee.amount : 0), 0),
     [fees]
   );
+
+  /** Overrides for the visible month only, so the card matches the grid. */
+  const customDatesInView = useMemo(() => {
+    const monthKey = format(currentMonth, 'yyyy-MM');
+    return [...customDatePrices.keys()].filter((key) => key.startsWith(monthKey)).length;
+  }, [customDatePrices, currentMonth]);
+
+  /** Distinct base rates across the selected nights, for the mixed-rate note. */
+  const selectedBaseRates = useMemo(
+    () => distinctBaseRates(selectedDates, baseNightlyForDate),
+    [selectedDates, baseNightlyForDate]
+  );
+
+  /** Holiday / season rule on the first selected night (touch users have no hover tooltip). */
+  const firstSelectedRuleName = useMemo(() => {
+    if (selectedDates.length === 0) return null;
+    const first = [...selectedDates].sort((a, b) => a.getTime() - b.getTime())[0];
+    return first
+      ? (findHolidayRuleForDate(first, resolveHolidayRules(holidayRuleDtos))?.name ?? null)
+      : null;
+  }, [selectedDates, holidayRuleDtos]);
 
   const suggestedPrice = useMemo(() => {
     if (selectedDates.length === 0) return weekdayRate;
@@ -592,32 +669,25 @@ export function PropertyPricingPage() {
   const baseRatesDirty =
     baselineForGuard != null &&
     pricingFormHasBaseRateChanges(baselineForGuard, weekdayRate, weekendRate);
-  const ratesDirty =
-    hasChanges &&
-    baselineForGuard != null &&
-    (baseRatesDirty || pricingFormHasFeeChanges(baselineForGuard, fees));
+  const feesDirty = baselineForGuard != null && pricingFormHasFeeChanges(baselineForGuard, fees);
+  // Derived from the baseline, so typing a value back to the original clears Save and the
+  // leave prompt. `hasChanges` only protects the first hydration.
+  const formDirty = baseRatesDirty || feesDirty;
 
   useUnsavedChangesGuard({
-    isDirty: ratesDirty,
+    isDirty: formDirty,
     enabled: canEditRates,
-    onSave: () =>
-      baseRatesDirty
-        ? savePricing({ overrideCustomRates: false, baseRateScope: 'all_future' })
-        : saveFeesOnly(),
+    onSave: () => (baseRatesDirty ? requestScopeForLeave() : saveFeesOnly()),
   });
 
   if (isLoading && !hydratedRef.current) {
     return (
       <AdminMobilePage
         title={ADMIN_MODULE_PRICING_LABEL}
-        subtitle="Manage pricing and availability."
         titleId="pricing-heading"
         heroTrailing={
           canSmartPricing || canViewChannels ? (
-            <span className="inline-flex items-center gap-1.5">
-              {canSmartPricing ? <Skeleton className="size-9 shrink-0 rounded-full" /> : null}
-              {canViewChannels ? <Skeleton className="size-9 shrink-0 rounded-full" /> : null}
-            </span>
+            <Skeleton className="size-9 shrink-0 rounded-full" />
           ) : undefined
         }
         desktopActions={
@@ -637,42 +707,60 @@ export function PropertyPricingPage() {
 
   if (isError) {
     return (
-      <div className="border-destructive/30 bg-destructive/5 text-destructive rounded-xl border p-4 text-sm">
-        {(error as Error)?.message ?? 'Failed to load pricing'}
-      </div>
+      <AdminMobilePage title={ADMIN_MODULE_PRICING_LABEL} titleId="pricing-heading">
+        <div
+          role="alert"
+          className="border-destructive/30 bg-destructive/5 flex flex-col items-start gap-3 rounded-xl border p-4"
+        >
+          <div className="space-y-1">
+            <p className="text-foreground text-sm font-semibold">Could not load pricing</p>
+            <p className="text-muted-foreground text-sm">
+              {(error as Error)?.message ?? 'Try again in a moment.'}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-[44px]"
+            onClick={() => void refetch()}
+          >
+            Try again
+          </Button>
+        </div>
+      </AdminMobilePage>
     );
   }
 
-  const smartPricingHeroAction = canSmartPricing ? (
-    <span className="relative inline-flex">
-      <MobileHeroActionButton aria-label="Smart Pricing" onClick={() => setSmartPricingOpen(true)}>
-        <Wand2 className="size-5" aria-hidden />
-      </MobileHeroActionButton>
-      <TierBadge feature="smartPricing" placement="corner" />
-    </span>
-  ) : undefined;
-
+  const heroItems: MobileHeroActionMenuItem[] = [
+    ...(canSmartPricing
+      ? [
+          {
+            key: 'smart-pricing',
+            label: smartPricingGate.canUse ? 'Smart Pricing' : 'Smart Pricing · Pro',
+            Icon: Wand2,
+            onSelect: () => setSmartPricingOpen(true),
+          },
+        ]
+      : []),
+    ...(canViewChannels
+      ? [
+          {
+            key: 'channel-sync',
+            label:
+              !channelSyncAvailability.available && !channelSyncAvailability.isLoading
+                ? 'Channel sync · paused'
+                : calendarSyncGate.canUse
+                  ? 'Channel sync'
+                  : 'Channel sync · Pro',
+            Icon: CalendarRange,
+            onSelect: () => setChannelSyncOpen(true),
+          },
+        ]
+      : []),
+  ];
   const heroTrailing =
-    canViewChannels || smartPricingHeroAction ? (
-      <span className="inline-flex items-center gap-1.5">
-        {smartPricingHeroAction}
-        {canViewChannels ? (
-          <span className="relative inline-flex">
-            <MobileHeroActionButton
-              aria-label="Channel sync"
-              onClick={() => setChannelSyncOpen(true)}
-            >
-              <CalendarRange className="size-5" aria-hidden />
-              {!channelSyncAvailability.available && !channelSyncAvailability.isLoading ? (
-                <FeatureStatusDot className="absolute right-0.5 top-0.5" />
-              ) : null}
-            </MobileHeroActionButton>
-            {showChannelSyncTierBadge ? (
-              <TierBadge feature="calendarSync" placement="corner" />
-            ) : null}
-          </span>
-        ) : null}
-      </span>
+    heroItems.length > 0 ? (
+      <MobileHeroActionMenu items={heroItems} label="Pricing actions" />
     ) : undefined;
 
   const desktopActions =
@@ -725,7 +813,6 @@ export function PropertyPricingPage() {
     <>
       <AdminMobilePage
         title={ADMIN_MODULE_PRICING_LABEL}
-        subtitle="Manage pricing and availability."
         titleId="pricing-heading"
         heroTrailing={heroTrailing}
         desktopActions={desktopActions}
@@ -737,8 +824,8 @@ export function PropertyPricingPage() {
             <PricingStatsRow
               weekdayRate={weekdayRate}
               weekendRate={weekendRate}
-              customDatesCount={customDatePrices.size}
-              enabledFeesTotal={feesTotal}
+              customDatesCount={customDatesInView}
+              dueAtBooking={dueAtBooking}
               smartDatesCount={
                 smartPricingEnabled ? Object.keys(smartRecommendations ?? {}).length : 0
               }
@@ -757,6 +844,7 @@ export function PropertyPricingPage() {
                 onBookingClick={openBookingModal}
                 getPriceForDate={getPriceForDate}
                 getBookingStayTotal={getBookingDisplayTotal}
+                isRefreshing={isFetching && !isLoading}
               />
 
               <div className="lg:sticky lg:top-5">
@@ -765,7 +853,7 @@ export function PropertyPricingPage() {
                   weekendRate={weekendRate}
                   fees={fees}
                   readOnly={!canEditRates}
-                  hasChanges={hasChanges}
+                  hasChanges={formDirty}
                   saving={saveMutation.isPending}
                   onWeekdayChange={(value) => {
                     setWeekdayRate(value);
@@ -780,6 +868,9 @@ export function PropertyPricingPage() {
                 />
               </div>
             </div>
+
+            {/* Clearance for the floating Quick Access button on phone. */}
+            <div aria-hidden className="h-14 lg:hidden" />
           </>
         )}
       </AdminMobilePage>
@@ -812,11 +903,14 @@ export function PropertyPricingPage() {
         onBlock={canBlockDates ? blockSelected : undefined}
         onUnblock={canUnblockDates ? unblockSelected : undefined}
         saving={saveMutation.isPending}
+        canEditRates={canEditRates}
+        baseRates={selectedBaseRates}
+        firstNightRuleName={firstSelectedRuleName}
       />
 
       <PricingSaveDialog
         open={saveDialogOpen}
-        onOpenChange={setSaveDialogOpen}
+        onOpenChange={handleSaveDialogOpenChange}
         saving={saveMutation.isPending}
         onConfirm={handleSaveConfirm}
       />

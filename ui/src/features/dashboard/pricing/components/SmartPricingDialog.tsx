@@ -607,15 +607,12 @@ export function SmartPricingDialog({ open, onOpenChange, readOnly }: Props) {
         ) : (
           <div className="space-y-5">
             <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-sm font-medium">Smart Pricing</div>
-                <div className="text-muted-foreground text-xs">
-                  {s!.enabled
-                    ? hasApplied
-                      ? `${data!.appliedCount} night${data!.appliedCount === 1 ? '' : 's'} priced`
-                      : 'Adjusts open nights within your limits'
-                    : 'Off. Turn on to set strength and limits'}
-                </div>
+              <div className="text-muted-foreground min-w-0 text-xs">
+                {s!.enabled
+                  ? hasApplied
+                    ? `${data!.appliedCount} night${data!.appliedCount === 1 ? '' : 's'} priced`
+                    : 'Adjusts open nights within your limits'
+                  : 'Off. Turn on to set strength and limits'}
               </div>
               <Switch
                 checked={s!.enabled}

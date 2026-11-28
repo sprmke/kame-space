@@ -176,6 +176,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
     <Button
       type="button"
       variant="outline"
+      aria-label={label}
       className="h-11 min-w-[44px] shrink-0 gap-1.5"
       onClick={async () => {
         try {
@@ -189,7 +190,6 @@ function CopyButton({ value, label }: { value: string; label: string }) {
     >
       {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
       <span className="hidden sm:inline">{copied ? 'Copied' : 'Copy'}</span>
-      <span className="sr-only">{label}</span>
     </Button>
   );
 }
@@ -480,7 +480,6 @@ export function ChannelSyncDialog({
                 type="button"
                 onClick={() => selectChannel(r.provider)}
                 className="hover:bg-muted/50 focus-visible:ring-ring flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset"
-                aria-label={`${r.label}, ${CHANNEL_STATUS_LABEL[r.status]}`}
               >
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{r.label}</p>

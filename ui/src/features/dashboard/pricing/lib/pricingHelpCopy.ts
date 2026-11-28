@@ -47,6 +47,9 @@ export const PRICING_HELP_COPY = {
   fixedFees: {
     hint: 'The fees turned on for this property, charged on top of the nightly rate.',
   },
+  dueAtBooking: {
+    hint: 'Down payment plus security deposit. What a direct booking pays up front.',
+  },
   smartPricingNights: {
     hint: 'Nights in this view that Smart Pricing currently prices.',
   },

@@ -77,6 +77,8 @@ type Props = {
   onBookingClick: (booking: PropertyPricingCalendarBooking) => void;
   getPriceForDate: (date: Date) => PricingDayState;
   getBookingStayTotal?: (booking: PropertyPricingCalendarBooking) => number | null;
+  /** A fetch for another month is in flight; dim the stale cells instead of lying. */
+  isRefreshing?: boolean;
 };
 
 function bookingPillLabel(booking: PropertyPricingCalendarBooking): string {
@@ -120,6 +122,7 @@ export function PricingCalendarGrid({
   onBookingClick,
   getPriceForDate,
   getBookingStayTotal = defaultBookingStayTotal,
+  isRefreshing = false,
 }: Props) {
   const monthStart = startOfMonth(currentMonth);
   const monthEnd = endOfMonth(currentMonth);
@@ -186,8 +189,9 @@ export function PricingCalendarGrid({
         icon={CalendarDays}
         title={
           <>
-            <span className="sm:hidden">Pricing</span>
-            <span className="hidden sm:inline">Pricing & Availability</span>
+            {/* The month nav plus Today leaves no room for the long title on a 1024 laptop. */}
+            <span className="xl:hidden">Rates</span>
+            <span className="hidden xl:inline">Rates &amp; availability</span>
           </>
         }
         iconClassName="bg-muted/80"
@@ -224,9 +228,24 @@ export function PricingCalendarGrid({
             >
               <ChevronRight className="size-3.5 sm:size-4" />
             </Button>
+            {!isSameMonth(currentMonth, new Date()) ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 shrink-0 px-2 text-xs"
+                onClick={() => onMonthChange(startOfMonth(new Date()))}
+              >
+                Today
+              </Button>
+            ) : null}
           </div>
         }
       />
+
+      <p role="status" aria-live="polite" className="sr-only">
+        {touchAnchor ? 'Start date selected. Select the end date.' : ''}
+      </p>
 
       <TooltipProvider delayDuration={200}>
         {/* Pointer-drag selection is desktop only; touch uses the per-cell two-tap
@@ -248,7 +267,14 @@ export function PricingCalendarGrid({
             ))}
           </div>
 
-          <div className={cn('flex flex-col', denseCalendar ? 'gap-1' : 'gap-1.5 sm:gap-2')}>
+          <div
+            aria-busy={isRefreshing || undefined}
+            className={cn(
+              'flex flex-col transition-opacity',
+              denseCalendar ? 'gap-1' : 'gap-1.5 sm:gap-2',
+              isRefreshing && 'pointer-events-none opacity-60'
+            )}
+          >
             {weeks.map((week) => (
               <div key={week.weekIndex} className="relative overflow-visible">
                 <div
@@ -334,6 +360,9 @@ export function PricingCalendarGrid({
                               guestName={guestName}
                               validIdUrl={booking.valid_id_url}
                               showLabel={segment.showLabel}
+                              /* A one-column fragment has room for the avatar, not a name:
+                                 "Jam…" reads as a rendering bug. */
+                              showName={segment.endCol - segment.startCol + 1 > 1}
                               spanPosition={calendarOccupancySpanPosition(segment)}
                             />
                           </button>
@@ -351,8 +380,10 @@ export function PricingCalendarGrid({
         </div>
       </TooltipProvider>
 
+      {/* Same legend at every width, wrapped on a phone, so the icons on the cells are
+          never unexplained. */}
       <div
-        className="text-muted-foreground border-border/60 mt-4 hidden flex-wrap gap-x-4 gap-y-2 border-t pt-3 text-xs lg:flex"
+        className="text-muted-foreground border-border/60 mt-3 flex flex-wrap gap-x-3 gap-y-1.5 border-t pt-2.5 text-[11px] lg:mt-4 lg:gap-x-4 lg:gap-y-2 lg:pt-3 lg:text-xs"
         role="list"
         aria-label="Pricing legend"
       >
@@ -363,7 +394,7 @@ export function PricingCalendarGrid({
         <LegendIcon label="Custom">
           <PenLine className="size-3 text-amber-600 dark:text-amber-400" aria-hidden />
         </LegendIcon>
-        <LegendIcon label="Smart Pricing">
+        <LegendIcon label="Smart">
           <Wand2 className="size-3 text-emerald-600 dark:text-emerald-400" aria-hidden />
         </LegendIcon>
         <LegendPill label="Booked" />
@@ -507,7 +538,7 @@ function PricingDayCell({
     <button
       type="button"
       className={cn(
-        'border-border bg-card relative flex min-w-0 flex-col rounded-lg border text-left transition-colors sm:aspect-square',
+        'border-border bg-card relative flex min-w-0 flex-col rounded-lg border text-left transition-colors lg:aspect-square',
         denseCalendar
           ? 'min-h-[3rem] p-0.5 sm:min-h-[3.25rem]'
           : 'min-h-[3.5rem] p-1 sm:min-h-[4.5rem] sm:p-2',
@@ -556,12 +587,13 @@ function PricingDayCell({
         }
         onDateClick(day);
       }}
-      disabled={isPast && !isBooked}
-      aria-disabled={isImported || undefined}
+      aria-disabled={isPast || isImported || undefined}
       aria-pressed={isSelected}
       aria-label={
         overlappingStays
-          ? `${format(day, 'MMMM d')}, ${dayBookings.length} stays`
+          ? `${format(day, 'MMMM d')}, ${dayBookings.length} stays${
+              hiddenBookings.length > 0 ? `, ${hiddenBookings.length} more` : ''
+            }`
           : singleStay
             ? `Open booking for ${bookingListDisplayName(singleStay)}${stayRange ? `, ${stayRange}` : ''}`
             : showPrice
@@ -616,8 +648,7 @@ function PricingDayCell({
           <TooltipTrigger asChild>
             <span
               className="bg-card/95 text-muted-foreground ring-border absolute right-1 top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums leading-none ring-1"
-              onClick={(event) => event.stopPropagation()}
-              onMouseDown={(event) => event.stopPropagation()}
+              aria-hidden
             >
               +{hiddenBookings.length}
             </span>
@@ -776,7 +807,7 @@ function PricingDayTooltip({
 
 function LegendPill({ label }: { label: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5" role="listitem">
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap" role="listitem">
       <span className="bg-primary ring-primary/20 inline-flex h-2.5 min-w-[1rem] rounded-full shadow-sm ring-1" />
       {label}
     </span>
@@ -785,7 +816,7 @@ function LegendPill({ label }: { label: string }) {
 
 function LegendSwatch({ className, label }: { className: string; label: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5" role="listitem">
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap" role="listitem">
       <span className={cn('size-2.5 rounded-[3px]', className)} />
       {label}
     </span>
@@ -794,7 +825,7 @@ function LegendSwatch({ className, label }: { className: string; label: string }
 
 function LegendIcon({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1.5" role="listitem">
+    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap" role="listitem">
       <span className="flex size-4 items-center justify-center">{children}</span>
       {label}
     </span>

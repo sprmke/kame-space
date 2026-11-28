@@ -24,9 +24,10 @@ describe('pricingCalendarWeekGapClassName', () => {
 });
 
 describe('pricingCalendarOutsideCellClassName', () => {
-  it('does not force a square width below sm', () => {
+  it('only forces a square tile on desktop, so a tablet is not left with 100px cells', () => {
     const className = pricingCalendarOutsideCellClassName(true);
-    expect(className).toContain('sm:aspect-square');
+    expect(className).toContain('lg:aspect-square');
+    expect(className).not.toContain('sm:aspect-square');
     expect(className).not.toMatch(/(^|\s)aspect-square(\s|$)/);
   });
 
