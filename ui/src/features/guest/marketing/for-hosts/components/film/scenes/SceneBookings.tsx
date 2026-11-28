@@ -438,8 +438,8 @@ export function ChannelSyncScene() {
     >
       <FilmShell
         context="property"
-        active="Pricing"
-        title="Pricing"
+        active={ADMIN_MODULE_PRICING_LABEL}
+        title={ADMIN_MODULE_PRICING_LABEL}
         subtitle="Monaco 2604 · October 2026"
         actions={
           <>

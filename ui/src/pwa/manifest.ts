@@ -136,8 +136,8 @@ export function buildWebAppManifest(platformAppName: string): WebAppManifest {
         icons: [{ src: '/icons/shortcut-bookings.png', sizes: '96x96', type: 'image/png' }],
       },
       {
-        name: 'Guest Inbox',
-        short_name: 'Inbox',
+        name: 'Messages',
+        short_name: 'Messages',
         description: 'Open guest messages',
         url: '/app?shortcut=inbox',
         icons: [{ src: '/icons/shortcut-inbox.png', sizes: '96x96', type: 'image/png' }],

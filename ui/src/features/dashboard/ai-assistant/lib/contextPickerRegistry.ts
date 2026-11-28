@@ -105,7 +105,7 @@ export const CONTEXT_CATALOG_GROUPS: {
   { type: 'team_member', label: 'Team' },
   { type: 'finance_item', label: 'Finance' },
   { type: 'maintenance_item', label: 'Maintenance' },
-  { type: 'pricing_date', label: 'Pricing' },
+  { type: 'pricing_date', label: 'Pricing & availability' },
   { type: 'inbox_conversation', label: 'Inbox' },
   { type: 'marketing_template', label: 'Marketing' },
   { type: 'marketing_theme', label: 'Themes' },
