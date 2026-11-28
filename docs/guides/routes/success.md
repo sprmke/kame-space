@@ -62,12 +62,12 @@ received, that the host is reviewing it, and how long a wait to expect.
 
 The component has four states and no other markup.
 
-| State                    | When                                                       | Renders                                                                |
-| ------------------------ | ---------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Redirect, property known | `?bookingId=` and the route already carries a property     | `navigate(tripPath, { replace: true })`, nothing painted               |
-| Resolving slug           | `?bookingId=` from a legacy global link, no property scope | `PublicFullBleedPageSkeleton` labelled "Opening your booking"          |
-| Redirect to calendar     | no `?bookingId=`                                           | `navigate(calendarPath, { replace: true })`, or `/properties`          |
-| Not found                | slug resolution failed for the booking id                  | "We couldn't open this booking", **Your trips**, **Browse properties** |
+| State                    | When                                                       | Renders                                                                                                  |
+| ------------------------ | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Redirect, property known | `?bookingId=` and the route already carries a property     | `navigate(tripPath, { replace: true })`, nothing painted                                                 |
+| Resolving slug           | `?bookingId=` from a legacy global link, no property scope | `PublicFullBleedPageSkeleton` labelled "Opening your booking"                                            |
+| Redirect to calendar     | no `?bookingId=`                                           | `navigate(calendarPath, { replace: true })`, or `/properties`                                            |
+| Not found                | slug resolution failed for the booking id                  | Library mascot `gentle-failure` + "We couldn't open this booking", **Your trips**, **Browse properties** |
 
 ### Load path
 

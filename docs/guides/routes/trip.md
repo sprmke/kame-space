@@ -128,12 +128,32 @@ Shown on the first view after a submission (`?welcome=1`) while the booking is s
 | Body               | "A receipt is on its way to {email}. {review expectation}."                                                                   |
 | Email              | `stay.email` from the trip payload                                                                                            |
 | Review expectation | The property's median first-response time when it has at least 5 answered requests, otherwise "Most hosts reply within a day" |
+| Mascot             | Library pose `delighted` (celebration without implying host approval; not `booking-confirmed`)                                |
 
 The banner carries only what the Now card below cannot. It used to repeat "Request sent" as a
 second headline directly above the Now card that already says it, which read as a stutter; the
 status word now appears once.
 
 The banner is dismissible. It is a live region, so a screen reader announces it.
+
+## Mascot poses
+
+Gate states and the loaded Now card use the character library under `/assets/mascot/` via
+`KameMascotImage` / `guestTripMascotPose`.
+
+| Surface                          | Pose                   |
+| -------------------------------- | ---------------------- |
+| Missing `bookingId` / not found  | `page-not-found`       |
+| Sign in required                 | `sign-in`              |
+| Load error                       | `something-went-wrong` |
+| Welcome banner (`?welcome=1`)    | `delighted`            |
+| Now card: confirmed / arriving   | `booking-confirmed`    |
+| Now card: arrival day            | `room-key`             |
+| Now card: staying                | `arrival`              |
+| Now card: checkout / checked out | `travel-dates`         |
+| Now card: refund pending         | `voucher`              |
+| Now card: completed              | `action-success`       |
+| Now card: requested / cancelled  | (none)                 |
 
 ---
 
@@ -373,6 +393,7 @@ idempotent document share token / stay guide token self-heal and owner linking).
 | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Page          | `ui/src/features/guest/trip/pages/GuestTripPage.tsx`                                                                                                                                                                                                                 |
 | Components    | `ui/src/features/guest/trip/components/*` (`GuestTripStayHeader`, `GuestTripNowCard`, `GuestTripShortcuts`, `GuestTripPaymentSection`, `GuestTripArrivalSection`, `GuestTripHostRow`, `GuestTripDetailsSection`, `GuestTripRequestSentBanner`, `GuestTripReturnBar`) |
+| Mascot poses  | `ui/src/features/guest/trip/lib/guestTripMascot.ts` + `ui/src/components/branding/kameMascotAssets.ts`                                                                                                                                                               |
 | Status logic  | `ui/src/features/guest/trip/lib/guestTripPhase.ts` (+ `.test.ts`), `ui/src/features/guest/trip/lib/guestJourneyCopy.ts` (+ `guestJourneyCopyParity.test.ts`)                                                                                                         |
 | Link resolver | `ui/src/features/guest/trip/lib/guestJourneyLinks.ts`                                                                                                                                                                                                                |
 | API client    | `ui/src/features/guest/trip/lib/guestTripApi.ts`                                                                                                                                                                                                                     |

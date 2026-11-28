@@ -62,6 +62,25 @@ Shared shell: `GuestAccountEmptyState` (or `BrandEmptyState` / `HelpEmptyState` 
 | Search no matches (`/search`, listing search)    | `gentle-failure`            | Soft apologetic pose for empty results              |
 | Guest home `HostBand` + for-hosts v4 closing CTA | `public-pages`              | Listing-frame pose; light feet crop into panel edge |
 
+## Pose map (guest trip / booking journey)
+
+| Surface                               | Pose                   | Notes                                                             |
+| ------------------------------------- | ---------------------- | ----------------------------------------------------------------- |
+| Trip welcome banner (`?welcome=1`)    | `delighted`            | Celebrate submit; never `booking-confirmed` while still pending   |
+| Trip gate: sign in                    | `sign-in`              | Door-peek wave                                                    |
+| Trip gate: not found / missing id     | `page-not-found`       | Same language as marketing 404                                    |
+| Trip gate: load error                 | `something-went-wrong` | Distinct from soft empty `gentle-failure`                         |
+| Legacy `/success` not found           | `gentle-failure`       | Redirect-only route; failure fallback only                        |
+| Trip Now card: confirmed / arriving   | `booking-confirmed`    | Compact corner pose after host accepts                            |
+| Trip Now card: arrival day            | `room-key`             | Door access cue                                                   |
+| Trip Now card: staying                | `arrival`              | Suitcase travel                                                   |
+| Trip Now card: checkout / checked out | `travel-dates`         | Calendar / dates                                                  |
+| Trip Now card: refund pending         | `voucher`              | Deposit / next-stay cue                                           |
+| Trip Now card: completed              | `action-success`       | Star celebration                                                  |
+| Trip Now card: requested / cancelled  | (none)                 | Welcome banner covers request; cancel stays calm without a mascot |
+
+Helper: `ui/src/features/guest/trip/lib/guestTripMascot.ts`.
+
 **Art gap:** no dedicated support-ticket pose; Tickets reuse `help-support` (lifebuoy). A ticket-clipboard pose would fit better later.
 
 **Account empty rhythm:** mascot `w-36` / `sm:w-40`, title+description stack `mt-5` / `gap-1.5`, primary CTA `mt-6` rounded-full with leading icon (no text-only links). Shared by `GuestAccountEmptyState` and guest `HelpEmptyState` when `mascotPose` is set.

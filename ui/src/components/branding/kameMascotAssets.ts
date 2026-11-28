@@ -35,6 +35,18 @@ export const KAME_MASCOT_POSES = {
   properties: 'properties.png',
   /** Host CTA alternate (turtle with public listing page frame). */
   'public-pages': 'public-pages.png',
+  /** Guest trip sign-in gate (turtle peeking from a door). */
+  'sign-in': 'sign-in.png',
+  /** Trip welcome after submit (cheering, not "confirmed"). */
+  delighted: 'delighted.png',
+  /** Host accepted / guest has keys language (checkmarked key tag). */
+  'booking-confirmed': 'booking-confirmed.png',
+  /** Celebratory star hop for finished actions. */
+  'action-success': 'action-success.png',
+  /** Ready-for-check-in / door access cue. */
+  'room-key': 'room-key.png',
+  /** Soft waiting / listening (parking request mid-flow). */
+  listening: 'listening.png',
 } as const;
 
 export type KameMascotPose = keyof typeof KAME_MASCOT_POSES;

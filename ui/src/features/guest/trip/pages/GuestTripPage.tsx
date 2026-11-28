@@ -69,6 +69,7 @@ import {
   guestTripMessageHostPath,
   guestTripNextActionLink,
 } from '@/features/guest/trip/lib/guestTripLinks';
+import { guestTripMascotPose } from '@/features/guest/trip/lib/guestTripMascot';
 import {
   guestTripChecklist,
   guestTripHeadline,
@@ -83,6 +84,8 @@ import {
   type GuestTripPhase,
 } from '@/features/guest/trip/lib/guestTripPhase';
 
+import type { KameMascotPose } from '@/components/branding/kameMascotAssets';
+import { KameMascotImage } from '@/components/branding/KameMascotImage';
 import { Button } from '@/components/ui/button';
 import { captureAppEvent } from '@/lib/posthog/capture';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -137,16 +140,22 @@ function GuestTripSkeleton() {
 function TripMessage({
   title,
   body,
+  mascotPose,
   children,
 }: {
   title: string;
   body: string;
+  /** Library pose matching the gate (sign-in, not found, load error). */
+  mascotPose: KameMascotPose;
   children?: ReactNode;
 }) {
   return (
-    <div className="guest-inner-enter mx-auto max-w-md px-4 py-16 text-center">
-      <h1 className="text-lg font-semibold">{title}</h1>
-      <p className="text-muted-foreground mt-2 text-sm">{body}</p>
+    <div className="guest-inner-enter mx-auto flex max-w-md flex-col items-center px-4 py-16 text-center">
+      <div className="motion-safe:animate-float relative w-36 sm:w-40" aria-hidden>
+        <KameMascotImage pose={mascotPose} />
+      </div>
+      <h1 className="text-foreground mt-5 text-lg font-semibold tracking-tight">{title}</h1>
+      <p className="text-muted-foreground mt-1.5 text-sm leading-relaxed">{body}</p>
       {children ? <div className="mt-6 flex flex-col items-center gap-2">{children}</div> : null}
     </div>
   );
@@ -191,6 +200,7 @@ export function GuestTripPage() {
       <TripMessage
         title="Booking not found"
         body="This link is missing a booking. Open it again from your email."
+        mascotPose="page-not-found"
       >
         <Button asChild variant="outline">
           <Link to={GUEST_ACCOUNT_TRIPS_PATH}>Your trips</Link>
@@ -208,6 +218,7 @@ export function GuestTripPage() {
         <TripMessage
           title="Sign in to see your trip"
           body="Use the email you booked with, or open the link from your booking email."
+          mascotPose="sign-in"
         >
           <Button
             onClick={() =>
@@ -229,6 +240,7 @@ export function GuestTripPage() {
             ? "We couldn't find this booking for your account. Check the link or sign in with the email you booked with."
             : 'Check your connection and try again.'
         }
+        mascotPose={code === 'not_found' ? 'page-not-found' : 'something-went-wrong'}
       >
         {code === 'not_found' ? (
           <Button asChild variant="outline">
@@ -523,6 +535,7 @@ function GuestTripContent({
             checklist={checklist}
             primary={primaryAction}
             secondary={secondaryAction}
+            mascotPose={guestTripMascotPose(phase)}
             voucher={
               phase === 'completed' || phase === 'checked_out' || phase === 'refund_pending'
                 ? trip.voucher

@@ -6,6 +6,7 @@ import { useGuestPropertySlug } from '@/features/guest/hooks/useGuestPropertySlu
 import { resolveBookingPropertySlug } from '@/features/guest/lib/guestBookingPropertyResolver';
 import { guestCalendarPath, guestTripPath } from '@/features/guest/lib/guestPublicPaths';
 
+import { KameMascotImage } from '@/components/branding/KameMascotImage';
 import { Button } from '@/components/ui/button';
 import { PublicFullBleedPageSkeleton } from '@/components/skeletons/GuestPageSkeletons';
 
@@ -61,9 +62,14 @@ export function GuestFormSuccess() {
   }
 
   return (
-    <div className="guest-inner-enter mx-auto max-w-md px-5 py-16 text-center">
-      <h1 className="text-lg font-semibold">We couldn&apos;t open this booking</h1>
-      <p className="text-muted-foreground mt-2 text-sm">
+    <div className="guest-inner-enter mx-auto flex max-w-md flex-col items-center px-5 py-16 text-center">
+      <div className="motion-safe:animate-float relative w-36 sm:w-40" aria-hidden>
+        <KameMascotImage pose="gentle-failure" />
+      </div>
+      <h1 className="text-foreground mt-5 text-lg font-semibold tracking-tight">
+        We couldn&apos;t open this booking
+      </h1>
+      <p className="text-muted-foreground mt-1.5 text-sm leading-relaxed">
         Open the link from your booking email, or sign in with the email you booked with.
       </p>
       <div className="mt-6 flex flex-col items-center gap-2">

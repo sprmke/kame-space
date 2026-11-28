@@ -11,6 +11,8 @@ import {
   type GuestTripHeadline,
 } from '@/features/guest/trip/lib/guestTripPhase';
 
+import type { KameMascotPose } from '@/components/branding/kameMascotAssets';
+import { KameMascotImage } from '@/components/branding/KameMascotImage';
 import { Button } from '@/components/ui/button';
 import { captureAppEvent } from '@/lib/posthog/capture';
 import { cn } from '@/lib/utils';
@@ -125,6 +127,7 @@ export function GuestTripNowCard({
   primary,
   secondary,
   voucher,
+  mascotPose,
 }: {
   headline: GuestTripHeadline;
   progress: { done: number; active: number };
@@ -132,24 +135,36 @@ export function GuestTripNowCard({
   primary: GuestTripActionLink;
   secondary?: GuestTripActionLink | null;
   voucher?: { code: string; redeemed: boolean } | null;
+  /** Phase-matched library pose; omitted while the request is still pending review. */
+  mascotPose?: KameMascotPose | null;
 }) {
   const showProgress = progress.done > 0 || progress.active >= 0;
 
   return (
     <section
       aria-labelledby="trip-now-title"
-      className="border-primary/15 bg-primary/[0.06] rounded-3xl border p-5 sm:p-6"
+      className="border-primary/15 bg-primary/[0.06] relative rounded-3xl border p-5 sm:p-6"
     >
-      <GuestTripStatusPill label={headline.kicker} tone={headline.tone} />
-      <h2
-        id="trip-now-title"
-        className="mt-2.5 text-balance text-xl font-bold leading-tight tracking-tight md:mt-3 md:text-2xl"
-      >
-        {headline.title}
-      </h2>
-      {headline.body ? (
-        <p className="text-foreground/75 mt-1.5 text-sm leading-relaxed">{headline.body}</p>
+      {mascotPose ? (
+        <div
+          className="motion-safe:animate-float pointer-events-none absolute right-3 top-3 w-14 sm:right-4 sm:top-4 sm:w-16"
+          aria-hidden
+        >
+          <KameMascotImage pose={mascotPose} />
+        </div>
       ) : null}
+      <div className={mascotPose ? 'pr-14 sm:pr-16' : undefined}>
+        <GuestTripStatusPill label={headline.kicker} tone={headline.tone} />
+        <h2
+          id="trip-now-title"
+          className="mt-2.5 text-balance text-xl font-bold leading-tight tracking-tight md:mt-3 md:text-2xl"
+        >
+          {headline.title}
+        </h2>
+        {headline.body ? (
+          <p className="text-foreground/75 mt-1.5 text-sm leading-relaxed">{headline.body}</p>
+        ) : null}
+      </div>
 
       {showProgress ? (
         <div className="mt-5">
