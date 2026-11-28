@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import { installPropertyTeamRbacMocks, teamRbacPaths } from './shared/propertyTeamRbacHarness';
+import {
+  installPropertyTeamRbacMocks,
+  orgHubPaths,
+  teamRbacPaths,
+} from './shared/propertyTeamRbacHarness';
 
 /**
  * Regression cover for the Team UX fixes. Each test names the behaviour a host or a
@@ -140,5 +144,23 @@ test.describe('@ci property team ux fixes', () => {
     await expect(dialog.getByRole('combobox', { name: /role template/i })).toContainText(
       /read only/i
     );
+  });
+
+  test('org invite explains why submit is disabled when no listing is picked', async ({ page }) => {
+    await installPropertyTeamRbacMocks(page, 'full_access', {
+      teamFixtures: true,
+      orgHub: true,
+    });
+    await page.goto(orgHubPaths.team);
+
+    await page.getByRole('button', { name: /invite member/i }).first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible({ timeout: 20_000 });
+
+    // Contact details are valid, so the only remaining blocker is the empty listing pick.
+    await dialog.getByLabel(/email/i).fill('new.host@gmail.com');
+    await dialog.getByLabel(/phone/i).fill('0917 123 4567');
+    await expect(dialog.getByText('Select at least one property or parking.')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /send invitation/i })).toBeDisabled();
   });
 });

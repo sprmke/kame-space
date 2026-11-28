@@ -833,6 +833,14 @@ function orgAccessPayload(orgHub = false) {
       'org.analytics:export',
       'org.activity:view',
       'org.reviews:view',
+      'org.team.invitations:add',
+      'org.team.invitations:edit',
+      'org.team.invitations:delete',
+      'org.team.members:edit',
+      'org.team.members:delete',
+      'org.team.roles:add',
+      'org.team.roles:edit',
+      'org.team.roles:delete',
     ],
     memberId: null,
     canListAllProperties: true,
@@ -1070,11 +1078,11 @@ function orgSuperhostProgressPayload() {
   };
 }
 
-function orgTeamMembersPayload() {
+function orgTeamMembersPayload(canInvite = true) {
   return {
     members: [] as Array<Record<string, unknown>>,
     access: { canManage: true, accessKind: 'owner' as const },
-    teamInviteCapacity: { used: 1, max: null },
+    teamInviteCapacity: { used: 1, max: null, canInvite },
   };
 }
 
@@ -1882,7 +1890,7 @@ export async function installPropertyTeamRbacMocks(
         await fulfillJson(route, { success: true, data: { themes: [], itemCounts: {} } });
         return;
       case 'org-team-members':
-        await fulfillJson(route, { success: true, data: orgTeamMembersPayload() });
+        await fulfillJson(route, { success: true, data: orgTeamMembersPayload(!freePlan) });
         return;
       case 'org-team-invitations':
         await fulfillJson(route, { success: true, data: { invitations: [] } });
