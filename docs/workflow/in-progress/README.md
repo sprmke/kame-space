@@ -2,7 +2,7 @@
 title: 'In progress'
 status: active
 tags: [workflow, in-progress]
-updated: 2026-11-23
+updated: 2026-11-29
 stage: in-progress
 kind: reference
 ---
@@ -10,6 +10,8 @@ kind: reference
 # In progress
 
 Implementation **started** — plan not fully complete. A shipped phase or v1 slice does **not** close the parent plan; move to [`../done/`](../done/) only when the remaining scope is finished or explicitly deferred to another backlog doc.
+
+**Open PRs and resume board (2026-11-29):** [`../ACTIVE-WORK-STATUS.md`](../ACTIVE-WORK-STATUS.md).
 
 Plans with **implementation complete** and only manual QA left live in [`../for-testing/`](../for-testing/) (**🧪**). Start QA with [`production-readiness/qa/QA-BATCH.md`](./production-readiness/qa/QA-BATCH.md). Disposition snapshot: [`production-readiness/qa/MODULE-DISPOSITION.md`](./production-readiness/qa/MODULE-DISPOSITION.md).
 

@@ -2,7 +2,7 @@
 title: 'For testing'
 status: active
 tags: [workflow, for-testing, qa]
-updated: 2026-11-21
+updated: 2026-11-29
 stage: for-testing
 kind: reference
 ---
@@ -10,6 +10,8 @@ kind: reference
 # For testing
 
 Implementation **complete** — remaining work is **manual verification only** (QA checklists, staging walkthroughs, operator smoke tests). No open code tasks unless verification finds bugs.
+
+**Resume board:** [`../ACTIVE-WORK-STATUS.md`](../ACTIVE-WORK-STATUS.md) (how this lane ranks vs open PRs).
 
 **Run the batch:** [`QA-BATCH.md`](../in-progress/production-readiness/qa/QA-BATCH.md) — recommended order + smoke paths (batches #1–#9).
 
