@@ -98,28 +98,33 @@ BEGIN
   END IF;
 
   INSERT INTO public.organization_members (
-    organization_id, user_id, role_id, status, display_name, permissions, all_listings
+    organization_id, user_id, role_id, status, display_name, permissions, all_listings, plan_limited
   )
-  SELECT v_org, v_uid, 'ADMIN', 'active', split_part(v_email, '@', 1), '[]'::jsonb, true
-  WHERE NOT EXISTS (
-    SELECT 1 FROM public.organization_members WHERE organization_id = v_org AND user_id = v_uid
-  );
+  VALUES (v_org, v_uid, 'ADMIN', 'active', split_part(v_email, '@', 1), '[]'::jsonb, true, false)
+  ON CONFLICT (organization_id, user_id) DO UPDATE
+  SET status = 'active',
+      role_id = EXCLUDED.role_id,
+      all_listings = true,
+      plan_limited = false,
+      updated_at = now();
 
   INSERT INTO public.property_members (
     property_id, user_id, role_id, permissions, status, display_name
   )
-  SELECT v_prop, v_uid, 'ADMIN', '[]'::jsonb, 'active', split_part(v_email, '@', 1)
-  WHERE NOT EXISTS (
-    SELECT 1 FROM public.property_members WHERE property_id = v_prop AND user_id = v_uid
-  );
+  VALUES (v_prop, v_uid, 'ADMIN', '[]'::jsonb, 'active', split_part(v_email, '@', 1))
+  ON CONFLICT (property_id, user_id) DO UPDATE
+  SET status = 'active',
+      role_id = EXCLUDED.role_id,
+      updated_at = now();
 
   INSERT INTO public.parking_members (
     parking_id, user_id, role_id, permissions, status, display_name
   )
-  SELECT v_park, v_uid, 'MANAGER', '[]'::jsonb, 'active', split_part(v_email, '@', 1)
-  WHERE NOT EXISTS (
-    SELECT 1 FROM public.parking_members WHERE parking_id = v_park AND user_id = v_uid
-  );
+  VALUES (v_park, v_uid, 'MANAGER', '[]'::jsonb, 'active', split_part(v_email, '@', 1))
+  ON CONFLICT (parking_id, user_id) DO UPDATE
+  SET status = 'active',
+      role_id = EXCLUDED.role_id,
+      updated_at = now();
 
   INSERT INTO public.platform_super_admins (user_id)
   SELECT v_uid
