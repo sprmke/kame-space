@@ -10,9 +10,15 @@ baseline_note: 'origin/develop tip — fix(ui): default create bookings on when 
 
 # Active work status board
 
-**Snapshot:** 2026-11-29. Verified against `origin/develop` `353fa31d1`.
+**Snapshot:** 2026-11-29 (cleanup pass). Verified against `origin/develop` `353fa31d1`.
 `origin/main` already contains this develop tip via [#609](https://github.com/sprmke/kame-space/pull/609)
 (main-only commits are merge commits).
+
+**WIP hygiene (same day):** every dirty worktree was committed onto `wip/20261129-*`
+(pushed to origin except `wip/20261129-072603-payment-plans-billing-snapshot`, blocked by
+GitHub workflow OAuth scope). The 35 live stashes were cleared; recover from
+`archive/stash-*` only. ~22 merged/done worktrees and their local branches were removed.
+Tip SHAs: [`../archive/operations/branch-cleanup-audit.md`](../archive/operations/branch-cleanup-audit.md).
 
 **Agents:** read this page first when resuming work after a gap. Pair with
 [`in-progress/production-readiness/qa/MODULE-DISPOSITION.md`](./in-progress/production-readiness/qa/MODULE-DISPOSITION.md)
@@ -164,22 +170,24 @@ guest trust/safety, dashboard mobile v2, multi-residence, AI credits top-up, etc
 
 ---
 
-## Dirty worktrees (preserve before any cleanup)
+## Preserved WIP branches (was dirty / stash)
 
-| Worktree                     | Branch                                   | Dirty files |
-| ---------------------------- | ---------------------------------------- | ----------- |
-| personal-projects/kame-homes | `feat/public-landing-redesign`           | 24          |
-| opencode …/pricing-uiux-v2   | `fix/pricing-availability-uiux`          | 21          |
-| ghostshark                   | `feat/marketing-planner-job-loop`        | 4           |
-| lungfish                     | `fix/help-support-ux`                    | 1           |
-| lungfish-team                | `feat/team-module-ux-fixes`              | 5           |
-| polyp                        | `sprmke/improve-telegram-notification`   | 23          |
-| proteus                      | `sprmke/add-close-button`                | 74          |
-| sockeye                      | `sprmke/refine-payment-plans-billing`    | 158         |
-| taimen                       | `sprmke/desktop-screens-mobile-redesign` | 1           |
-| tang                         | `sprmke/feat-turtle-mascot-integration`  | 10          |
+| Branch                                               | What it holds                           |
+| ---------------------------------------------------- | --------------------------------------- |
+| `wip/20261129-072502-public-landing-redesign-dirty`  | Landing + Obsidian + e2e leftovers      |
+| `wip/20261129-072537-pricing-availability-uiux`      | Pricing calendar / channel sync UX      |
+| `wip/20261129-072542-marketing-planner-screenshots`  | Planner QA screenshots                  |
+| `wip/20261129-072545-help-support-messages-audit`    | Messages audit dir                      |
+| `wip/20261129-072549-team-module-ux-fixes`           | Team invite / RBAC edits                |
+| `wip/20261129-072552-telegram-notification-improve`  | Telegram delivery WIP                   |
+| `wip/20261129-072557-add-close-button-chrome`        | Modal chrome / close control pass       |
+| `wip/20261129-072603-payment-plans-billing-snapshot` | Plans/billing snapshot (**local only**) |
+| `wip/20261129-072608-desktop-mobile-attach-admin`    | attach-local-admin tweak                |
+| `wip/20261129-072612-turtle-mascot-integration`      | Mascot guest empties leftovers          |
+| `wip/20261129-072616-ai-receptionist-before-matrix`  | Before-matrix Playwright harness        |
+| `wip/20261129-072621-release-2026-11-19-backups`     | Pre-ship schema dump                    |
 
-Archive stashes already mirrored under `archive/stash-*` (see WIP audit). Do not treat stashes as live work.
+Live stash stack: **empty** (recover from `archive/stash-*` only). Dirty worktrees: **none**.
 
 ---
 
@@ -187,13 +195,12 @@ Archive stashes already mirrored under `archive/stash-*` (see WIP audit). Do not
 
 1. **Merge approvals** for Batch A (and Batch B after CI).
 2. **Retarget #600** to `develop` (or close and re-open).
-3. **`wip:save` / commit** on dirty worktrees before retiring any Orca space.
-4. **Decide #554 and #488** (conflict pass vs close).
+3. **Decide #554 and #488** (conflict pass vs close).
+4. **Push** `wip/20261129-072603-payment-plans-billing-snapshot` with a token that has `workflow` scope (or strip the workflow file and push).
 5. **Agoda + Booking.com** calendar feed URLs for live multi-channel verification.
 6. **`kamewave`** when ready for Telegram migration / settings Phase 6 / activity-log prod leftovers.
 7. **Gemini/Veo paid key** for AI Studio samples and live video QA.
 8. **Lawyer review** for legal/privacy (for-testing).
-9. **Confirm which merged worktrees** (bass, megrim, host-set-parking-pricing, etc.) can be removed.
 
 ---
 

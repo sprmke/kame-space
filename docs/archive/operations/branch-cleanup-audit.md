@@ -543,3 +543,70 @@ the marketing nav; the production `AppInfoCard` chunk contains "On this device" 
 **Root cause:** the UI batch was written on 2026-11-16 but only existed in `stash@{1}` and the
 unmerged AI Studio branch (#488). An unrelated release shipped without it. The guard above now
 blocks that path.
+
+## 2026-11-29 WIP preserve + done-module cleanup
+
+Preserved dirty trees onto `wip/20261129-*` (pushed except payment-plans snapshot:
+remote rejected workflow scope). Stashes already mirrored as `archive/stash-*`.
+
+| Branch / worktree | Tip SHA | Action |
+| ----------------- | ------- | ------ |
+
+## 2026-11-29 WIP preserve + done-module cleanup
+
+Preserved dirty trees onto `wip/20261129-*` (pushed except payment-plans snapshot:
+remote rejected workflow scope). Stashes already mirrored as `archive/stash-*`.
+
+| Branch / worktree                                     | Tip SHA                                    | Action          |
+| ----------------------------------------------------- | ------------------------------------------ | --------------- |
+| `sprmke/analyze-editable-public-pages` @ ``           | `042ef0116e075bf77a3c8a11efb5568005e38e57` | worktree remove |
+| `sprmke/docs-review-app-value` @ ``                   | `f72b605675aa210093e01c7036abde0144ea7ae6` | worktree remove |
+| `fix/local-owner-test-login` @ ``                     | `dfadb135b2092fa0e31e81c3a5a5cf4d86f2e5f2` | worktree remove |
+| `docs/record-auth-profile-restore` @ ``               | `97a982f0937a6f23b58cbe7f0d626548594f8678` | worktree remove |
+| `sprmke/feat-update-logo-two` @ ``                    | `588c0432af40b95ada36023250c9045d616008ba` | worktree remove |
+| `sprmke/landing-redesign-draft-pr` @ ``               | `30169f062859a242cc3a3c35c1c6bef1f23183a8` | worktree remove |
+| `sprmke/review-for-hosts-landing` @ ``                | `de57addd1a87c624979b0b3c9ecd57dec3c75d8f` | worktree remove |
+| `sprmke/candidate-prescreening-questionnaire` @ ``    | `bc225674f01933d26fffe5f492cfedf764324b90` | worktree remove |
+| `release/2026-11-19-prod-ship` @ ``                   | `515eb0dca702513f6e82d546178abe222271f22e` | worktree remove |
+| `sprmke/refine-marketing-video-editor` @ ``           | `d583db1740afe856799fb02a729d8df1f846742f` | worktree remove |
+| `chore/booking-chat-doc-done` @ ``                    | `4b492006bddb44c34c5c1708eeebedcb8e5ab449` | worktree remove |
+| `HEAD` @ ``                                           | `a432a01c905c62a338a9be6706b0d2ed803972a0` | worktree remove |
+| `sprmke/analyze-kame-projects-preparation` @ ``       | `a84bfc51cbc87ce0a72a33be73c0af5d552ffd62` | worktree remove |
+| `HEAD` @ ``                                           | `9b3f3719fb3bde1d4255a21c4967731fa0927c84` | worktree remove |
+| `sprmke/video-trending-music` @ ``                    | `ae7d7a1ca0a3a5a9cecc2a1722cef69fde027b26` | worktree remove |
+| `release/2026-11-23-dashboard-ops` @ ``               | `6f0d824a5bd260173ea48a242e23899cea7e896a` | worktree remove |
+| `feat/marketing-planner-job-loop` @ ``                | `bbab899ee8315a95d05fbf22bebda6b61d98a096` | worktree remove |
+| `feat/host-set-parking-pricing` @ ``                  | `9fdfa126a08c1c9ef71680679eecdf430e4dc6b6` | worktree remove |
+| `sprmke/feat-turtle-mascot-integration` @ ``          | `544a838bfbbc340d7e754a83ee22d0ad87d56185` | worktree remove |
+| `sprmke/super-admin-audit-issues` @ ``                | `a50be8ea45acff9ef8120bfcf499b3dbfebb26be` | worktree remove |
+| `codex/mascot-library-expansion` @ ``                 | `d3d66542d24f2bfc4388a07256dc3d6455a9c974` | worktree remove |
+| `docs/calendar-sync-live-verification-db-checks` @ `` | `24fc41f7065eb821d2a94a3a238f442b6967d5be` | worktree remove |
+
+### Local branch deletes
+
+| Branch                                           | Tip SHA                                    | Action       |
+| ------------------------------------------------ | ------------------------------------------ | ------------ |
+| `sprmke/analyze-editable-public-pages`           | `042ef0116e075bf77a3c8a11efb5568005e38e57` | local delete |
+| `sprmke/docs-review-app-value`                   | `f72b605675aa210093e01c7036abde0144ea7ae6` | local delete |
+| `fix/local-owner-test-login`                     | `dfadb135b2092fa0e31e81c3a5a5cf4d86f2e5f2` | local delete |
+| `docs/record-auth-profile-restore`               | `97a982f0937a6f23b58cbe7f0d626548594f8678` | local delete |
+| `sprmke/feat-update-logo-two`                    | `588c0432af40b95ada36023250c9045d616008ba` | local delete |
+| `sprmke/landing-redesign-draft-pr`               | `30169f062859a242cc3a3c35c1c6bef1f23183a8` | local delete |
+| `sprmke/review-for-hosts-landing`                | `de57addd1a87c624979b0b3c9ecd57dec3c75d8f` | local delete |
+| `sprmke/candidate-prescreening-questionnaire`    | `bc225674f01933d26fffe5f492cfedf764324b90` | local delete |
+| `release/2026-11-19-prod-ship`                   | `515eb0dca702513f6e82d546178abe222271f22e` | local delete |
+| `sprmke/refine-marketing-video-editor`           | `d583db1740afe856799fb02a729d8df1f846742f` | local delete |
+| `chore/booking-chat-doc-done`                    | `4b492006bddb44c34c5c1708eeebedcb8e5ab449` | local delete |
+| `sprmke/analyze-kame-projects-preparation`       | `a84bfc51cbc87ce0a72a33be73c0af5d552ffd62` | local delete |
+| `sprmke/video-trending-music`                    | `ae7d7a1ca0a3a5a9cecc2a1722cef69fde027b26` | local delete |
+| `release/2026-11-23-dashboard-ops`               | `6f0d824a5bd260173ea48a242e23899cea7e896a` | local delete |
+| `feat/marketing-planner-job-loop`                | `bbab899ee8315a95d05fbf22bebda6b61d98a096` | local delete |
+| `feat/host-set-parking-pricing`                  | `9fdfa126a08c1c9ef71680679eecdf430e4dc6b6` | local delete |
+| `sprmke/feat-turtle-mascot-integration`          | `544a838bfbbc340d7e754a83ee22d0ad87d56185` | local delete |
+| `sprmke/super-admin-audit-issues`                | `a50be8ea45acff9ef8120bfcf499b3dbfebb26be` | local delete |
+| `codex/mascot-library-expansion`                 | `d3d66542d24f2bfc4388a07256dc3d6455a9c974` | local delete |
+| `docs/calendar-sync-live-verification-db-checks` | `24fc41f7065eb821d2a94a3a238f442b6967d5be` | local delete |
+| `feat/local-dev-test-login`                      | `4af114fee767b19cd1b3a3767e6b8ae10f75c329` | local delete |
+| `release/marketing-planner-to-main`              | `bcd440321d6ed13fbff1cb4c1ed60f928792ae64` | local delete |
+| `ghostshark-cleanup`                             | `bcd440321d6ed13fbff1cb4c1ed60f928792ae64` | local delete |
+| `release/2026-11-21-auth-profile`                | `a65bdf6f7a591c91e46af956d5011c5fa276a058` | local delete |
