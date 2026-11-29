@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import type { SetupGuidePersistedState } from '@/features/dashboard/setup-guide/lib/setupGuideTypes';
+
 import {
   readSetupGuidePersistedState,
   mergeSetupGuidePersistedState,
@@ -36,6 +38,19 @@ describe('setupGuidePatchFromWriteResult', () => {
     expect(
       setupGuidePatchFromWriteResult({ setupGuide: { dismissedAt: '2026-01-02T00:00:00.000Z' } })
     ).toEqual({ dismissedAt: '2026-01-02T00:00:00.000Z' });
+  });
+
+  it('survives a success response with no setupGuide payload', () => {
+    const current: SetupGuidePersistedState = {
+      version: 1,
+      dismissedAt: '2026-01-01T00:00:00.000Z',
+      completedAt: null,
+      lastStepId: 'listing',
+      skippedSteps: [],
+      reviewedSteps: [],
+    };
+    expect(mergeSetupGuidePersistedState(current, undefined)).toEqual(current);
+    expect(mergeSetupGuidePersistedState(current, null)).toEqual(current);
   });
 });
 

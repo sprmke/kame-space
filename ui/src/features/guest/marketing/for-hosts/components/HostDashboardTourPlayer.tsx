@@ -11,10 +11,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Maximize2,
-  X,
 } from 'lucide-react';
 
 import { HostDashboardFilm } from '@/features/guest/marketing/for-hosts/components/HostDashboardFilm';
+import {
+  HostTourDialogContent,
+  type HostTourDialogCopy,
+} from '@/features/guest/marketing/for-hosts/components/HostTourDialogContent';
 import {
   HOST_TOUR_CHAPTER_DURATIONS,
   HOST_TOUR_CHAPTER_STARTS,
@@ -25,13 +28,7 @@ import {
 } from '@/features/guest/marketing/for-hosts/data/hostTourChapters';
 
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog } from '@/components/ui/dialog';
 import { usePrefersReducedMotion } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
 
@@ -43,6 +40,21 @@ function formatTourTime(frame: number) {
 }
 
 const HOST_TOUR_TOTAL_LABEL = formatTourTime(HOST_TOUR_DURATION_IN_FRAMES);
+
+const DEFAULT_PREVIEW_COPY: HostTourDialogCopy = {
+  title: 'Workspace preview',
+  description:
+    'Larger preview of the dashboard tour. Playback stays in sync with the inline player.',
+  closeLabel: 'Close expanded preview',
+};
+
+/**
+ * The marketing player card. The expand view reuses it inside the shared tour dialog, so the
+ * expanded tour matches the **Watch demo** dialog exactly. The max width keeps a 16:9 video
+ * plus the controls inside the viewport height.
+ */
+const MARKETING_CARD_CLASS =
+  'border-border bg-card shadow-primary/10 mx-auto w-full max-w-[min(80rem,max(20rem,calc((100dvh-17rem)*16/9)))] rounded-[1.4rem] border p-2 shadow-2xl sm:rounded-[2rem] sm:p-3';
 
 /**
  * Hold frame used for a chapter when reduced motion disables playback. Sits well inside the
@@ -194,6 +206,8 @@ export interface HostDashboardTourPlayerProps {
   variant?: HostDashboardTourVariant;
   chapterNavigation?: HostDashboardTourChapterNav;
   expandablePreview?: boolean;
+  /** Title and labels of the expand dialog. */
+  previewDialog?: HostTourDialogCopy;
   /** When true, inline playback runs only while the player region is in the viewport. */
   playWhenInView?: boolean;
   className?: string;
@@ -206,6 +220,7 @@ export function HostDashboardTourPlayer({
   variant = 'marketing',
   chapterNavigation,
   expandablePreview,
+  previewDialog = DEFAULT_PREVIEW_COPY,
   playWhenInView: playWhenInViewProp,
   className,
   regionLabel = 'Interactive dashboard tour',
@@ -437,14 +452,11 @@ export function HostDashboardTourPlayer({
       playerKey: 'inline' | 'modal';
       startFrame: number;
       autoPlay?: boolean;
-      /** Fill a parent that is already a 16:9 box. Width-based aspect ratio overflows the modal. */
-      fillFrame?: boolean;
     }
   ) => (
     <div
       className={cn(
-        'bg-muted relative overflow-hidden',
-        options.fillFrame ? 'h-full w-full' : 'shrink-0',
+        'bg-muted relative shrink-0 overflow-hidden',
         options.roundedClass ?? (compact ? 'rounded-lg' : 'rounded-[1rem] sm:rounded-[1.4rem]')
       )}
     >
@@ -472,11 +484,7 @@ export function HostDashboardTourPlayer({
         clickToPlay={false}
         spaceKeyToPlayOrPause={false}
         acknowledgeRemotionLicense
-        style={
-          options.fillFrame
-            ? { width: '100%', height: '100%', display: 'block' }
-            : { width: '100%', aspectRatio: '16 / 9', display: 'block' }
-        }
+        style={{ width: '100%', aspectRatio: '16 / 9', display: 'block' }}
       />
       <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-slate-950/10 dark:ring-white/10" />
       {chapterNav === 'minimal' ? (
@@ -511,7 +519,7 @@ export function HostDashboardTourPlayer({
     <div
       className={cn(
         'shrink-0 pt-3',
-        inModal ? 'px-0 pb-0 pt-3' : compact ? 'px-1.5 pb-1.5' : 'px-1 pb-1 sm:px-2 sm:pb-2 sm:pt-4'
+        compact && !inModal ? 'px-1.5 pb-1.5' : 'px-1 pb-1 sm:px-2 sm:pb-2 sm:pt-4'
       )}
     >
       <div
@@ -657,7 +665,7 @@ export function HostDashboardTourPlayer({
   const cardClassName = cn(
     compact
       ? 'border-border/80 bg-card/95 flex w-full flex-col rounded-xl border shadow-md backdrop-blur-sm'
-      : 'border-border bg-card shadow-primary/10 mx-auto w-full max-w-[min(80rem,max(20rem,calc((100dvh-17rem)*16/9)))] rounded-[1.4rem] border p-2 shadow-2xl sm:rounded-[2rem] sm:p-3',
+      : MARKETING_CARD_CLASS,
     compact ? 'p-2' : undefined,
     className
   );
@@ -676,47 +684,19 @@ export function HostDashboardTourPlayer({
 
       {canExpandPreview ? (
         <Dialog open={previewOpen} onOpenChange={handlePreviewOpenChange}>
-          <DialogContent
-            showCloseButton={false}
-            className="flex h-[min(94dvh,920px)] max-h-[min(94dvh,920px)] w-[min(calc(100vw-2rem),72rem)] max-w-none flex-col gap-4 overflow-hidden p-4 sm:max-w-none sm:gap-5 sm:p-5"
-          >
-            <div className="flex shrink-0 items-center justify-between gap-4">
-              <DialogTitle className="text-foreground text-lg font-bold tracking-tight sm:text-xl">
-                Workspace preview
-              </DialogTitle>
-              <DialogClose
-                className="text-muted-foreground ring-offset-background hover:bg-muted focus-visible:ring-ring flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-xl opacity-80 transition-all hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-                aria-label="Close expanded preview"
-              >
-                <X className="size-5 shrink-0" aria-hidden />
-              </DialogClose>
-            </div>
-            <DialogDescription className="sr-only">
-              Larger preview of the dashboard tour. Playback stays in sync with the inline player.
-            </DialogDescription>
-            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden sm:gap-5">
-              <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden [container-type:size]">
-                {previewOpen ? (
-                  <div
-                    className="max-h-full max-w-full"
-                    style={{
-                      width: 'min(100cqw, calc(100cqh * 16 / 9))',
-                      height: 'min(100cqh, calc(100cqw * 9 / 16))',
-                    }}
-                  >
-                    {renderTourVideo(modalPlayerRef, {
-                      roundedClass: 'rounded-lg',
-                      playerKey: 'modal',
-                      startFrame: modalStartFrame,
-                      autoPlay: modalAutoPlay,
-                      fillFrame: true,
-                    })}
-                  </div>
-                ) : null}
+          <HostTourDialogContent copy={previewDialog}>
+            {previewOpen ? (
+              <div className={cn(MARKETING_CARD_CLASS, 'max-w-none')}>
+                {renderTourVideo(modalPlayerRef, {
+                  roundedClass: 'rounded-[1rem] sm:rounded-[1.4rem]',
+                  playerKey: 'modal',
+                  startFrame: modalStartFrame,
+                  autoPlay: modalAutoPlay,
+                })}
+                {renderControlsPanel(true)}
               </div>
-              {renderControlsPanel(true)}
-            </div>
-          </DialogContent>
+            ) : null}
+          </HostTourDialogContent>
         </Dialog>
       ) : null}
     </>

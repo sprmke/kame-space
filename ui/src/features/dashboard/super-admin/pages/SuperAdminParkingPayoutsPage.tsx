@@ -52,51 +52,111 @@ function formatPhp(value: number): string {
   return `₱${value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function payoutEligibleLabel(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat('en-PH', {
+    timeZone: 'Asia/Manila',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
+}
+
 function MarkDisbursedDialog({ transaction }: { transaction: ParkingPayoutTransaction }) {
   const [open, setOpen] = useState(false);
   const [reference, setReference] = useState('');
+  const [eligibilityNote, setEligibilityNote] = useState('');
   const markDisbursed = useMarkParkingPayoutDisbursed();
+  const held = transaction.payoutEligible === false;
+  const canConfirm = !held || eligibilityNote.trim().length > 0;
+
+  const submitDisbursement = async (): Promise<boolean> => {
+    try {
+      await markDisbursed.mutateAsync({
+        transactionId: transaction.id,
+        reference: reference.trim() || undefined,
+        overrideEligibility: held || undefined,
+        eligibilityNote: held ? eligibilityNote.trim() : undefined,
+      });
+    } catch {
+      return false;
+    }
+    setOpen(false);
+    setReference('');
+    setEligibilityNote('');
+    return true;
+  };
+
+  const { onOpenChange: guardedOpenChange, dialogProps } = useGuardedClose({
+    open,
+    onOpenChange: setOpen,
+    isDirty: reference.trim() !== '' || eligibilityNote.trim() !== '',
+    onSave: submitDisbursement,
+    onDiscard: () => {
+      setReference('');
+      setEligibilityNote('');
+    },
+  });
 
   return (
-    <AdminDialogShell
-      open={open}
-      onOpenChange={setOpen}
-      title="Mark payout as disbursed"
-      description={`Confirms ${formatPhp(transaction.hostNetTotal)} was manually paid out to the host for this booking. Reference is optional (e.g. bank transfer/GCash reference number).`}
-      trigger={
-        <ResponsiveModalTrigger asChild>
-          <Button type="button" variant="outline" size="sm" className="min-h-[44px]">
-            Mark disbursed
+    <>
+      <AdminDialogShell
+        open={open}
+        onOpenChange={guardedOpenChange}
+        title="Mark payout as disbursed"
+        description={`Confirms ${formatPhp(transaction.hostNetTotal)} was manually paid out to the host for this booking. Reference is optional (e.g. bank transfer/GCash reference number).`}
+        trigger={
+          <ResponsiveModalTrigger asChild>
+            <Button type="button" variant="outline" size="sm" className="min-h-[44px]">
+              {held ? 'Review payout' : 'Mark disbursed'}
+            </Button>
+          </ResponsiveModalTrigger>
+        }
+        footer={
+          <Button
+            type="button"
+            className="min-h-[44px]"
+            disabled={markDisbursed.isPending || !canConfirm}
+            onClick={() => void submitDisbursement()}
+          >
+            {held ? 'Disburse early' : 'Confirm disbursed'}
           </Button>
-        </ResponsiveModalTrigger>
-      }
-      footer={
-        <Button
-          type="button"
-          disabled={markDisbursed.isPending}
-          className="min-h-[44px]"
-          onClick={async () => {
-            await markDisbursed.mutateAsync({
-              transactionId: transaction.id,
-              reference: reference.trim() || undefined,
-            });
-            setOpen(false);
-            setReference('');
-          }}
-        >
-          Confirm disbursed
-        </Button>
-      }
-    >
-      <div className="space-y-1.5">
-        <Label htmlFor="disbursement-reference">Reference (optional)</Label>
-        <Input
-          id="disbursement-reference"
-          value={reference}
-          onChange={(event) => setReference(event.target.value)}
-        />
-      </div>
-    </AdminDialogShell>
+        }
+      >
+        <div className="space-y-3">
+          {held ? (
+            <div className="border-warning/40 bg-warning/10 text-foreground space-y-1.5 rounded-xl border p-3 text-xs">
+              <p className="font-medium">Payout held</p>
+              <p>
+                {transaction.payoutEligibleAt
+                  ? `Eligible ${payoutEligibleLabel(transaction.payoutEligibleAt)} (24 hours after the parking start).`
+                  : 'The parking start date is missing, so the payout is held for review.'}
+              </p>
+            </div>
+          ) : null}
+          {held ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="eligibility-note">Why disburse early?</Label>
+              <Textarea
+                id="eligibility-note"
+                value={eligibilityNote}
+                rows={2}
+                onChange={(event) => setEligibilityNote(event.target.value)}
+              />
+            </div>
+          ) : null}
+          <div className="space-y-1.5">
+            <Label htmlFor="disbursement-reference">Reference (optional)</Label>
+            <Input
+              id="disbursement-reference"
+              value={reference}
+              onChange={(event) => setReference(event.target.value)}
+            />
+          </div>
+        </div>
+      </AdminDialogShell>
+      <UnsavedChangesDialog {...dialogProps} />
+    </>
   );
 }
 
@@ -395,10 +455,10 @@ function ParkingSettlementPreview({ settings }: { settings: PreviewSettings }) {
               return (
                 <tr key={rate} className="border-border/40 border-t">
                   <td className="py-1 pr-3">{formatPhp(rate)}</td>
-                  <td className={cn('py-1 pr-3', std.platformNetTotal < 0 && 'text-destructive')}>
+                  <td className={cn('py-1 pr-3', std.platformNetTotal < 0 && 'text-destructive-strong')}>
                     {formatPhp(std.platformNetTotal)}
                   </td>
-                  <td className={cn('py-1', direct.platformNetTotal < 0 && 'text-destructive')}>
+                  <td className={cn('py-1', direct.platformNetTotal < 0 && 'text-destructive-strong')}>
                     {formatPhp(direct.platformNetTotal)}
                   </td>
                 </tr>
@@ -408,7 +468,7 @@ function ParkingSettlementPreview({ settings }: { settings: PreviewSettings }) {
         </table>
       </div>
       {loss ? (
-        <p role="alert" className="text-destructive mt-2 text-xs">
+        <p role="alert" className="text-destructive-strong mt-2 text-xs">
           These settings lose money on some bookings. Raise the guest fee or the commission. Saving
           is blocked until every rate from ₱100 up is profitable.
         </p>
@@ -476,7 +536,7 @@ function ParkingSettingsCard() {
     return (
       <SuperAdminSettingsBodySkeleton cards={1} titles={['Commission, guest fee & margin']} />
     );
-  if (error) return <p className="text-destructive text-sm">Could not load parking settings.</p>;
+  if (error) return <p className="text-destructive-strong text-sm">Could not load parking settings.</p>;
 
   return (
     <SuperAdminSettingsCard
@@ -632,6 +692,9 @@ function PayoutStatusBadge({ txn }: { txn: ParkingPayoutTransaction }) {
     return <Badge variant="destructive">Refund review</Badge>;
   }
   if (txn.failureReason) return <Badge variant="outline">Needs review</Badge>;
+  if (!txn.disbursedAt && txn.status === 'paid' && txn.payoutEligible === false) {
+    return <Badge variant="outline">Payout held</Badge>;
+  }
   return txn.disbursedAt ? (
     <Badge variant="secondary">Disbursed</Badge>
   ) : (
@@ -667,7 +730,7 @@ function PayoutsLedger() {
   );
 
   if (isLoading && !data) return <SuperAdminAdminListBodySkeleton metricCount={0} />;
-  if (error) return <p className="text-destructive text-sm">Could not load the payout ledger.</p>;
+  if (error) return <p className="text-destructive-strong text-sm">Could not load the payout ledger.</p>;
 
   const filters = (
     <div className="flex flex-wrap gap-2">
@@ -754,7 +817,7 @@ function PayoutsLedger() {
                       {txn.bookingChannel === 'direct_link' ? ' · Direct link' : ''}
                     </div>
                     {txn.clawbackAmount != null ? (
-                      <div className="text-destructive text-xs">
+                      <div className="text-destructive-strong text-xs">
                         Clawback: {formatPhp(txn.clawbackAmount)}
                       </div>
                     ) : null}
@@ -813,7 +876,7 @@ function PayoutsLedger() {
                 {formatPhp(txn.paymentFeeAmount)} · Platform net {formatPhp(txn.platformNetTotal)}
               </div>
               {txn.clawbackAmount != null ? (
-                <div className="text-destructive text-xs">
+                <div className="text-destructive-strong text-xs">
                   Clawback: {formatPhp(txn.clawbackAmount)}
                 </div>
               ) : null}

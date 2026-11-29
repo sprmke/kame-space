@@ -4,6 +4,9 @@ import {
   formatParkingCode,
   formatParkingDisplayName,
   isValidParkingSlotNumber,
+  resolveParkingCompactLabel,
+  resolveParkingLabel,
+  inferParkingTypeForTower,
   parseParkingSlotNumberFromLabel,
   sanitizeParkingSlotNumber,
 } from '@/features/dashboard/org/lib/parkingSlotDisplay';
@@ -62,5 +65,24 @@ describe('parseParkingSlotNumberFromLabel', () => {
 
   it('falls back to trailing digits for long composite labels', () => {
     expect(parseParkingSlotNumberFromLabel('Monaco - Level 1 - Slot 26')).toBe('26');
+  });
+});
+
+describe('resolveParkingLabel', () => {
+  it('prefers the stored name over the compact code', () => {
+    expect(
+      resolveParkingLabel({
+        name: 'Azure Monaco - Level 2 - Slot 27',
+        tower: 'Monaco',
+        level: 'Level 2',
+        slotLabel: '27',
+      })
+    ).toBe('Azure Monaco - Level 2 - Slot 27');
+  });
+
+  it('builds a readable name when the row has no name', () => {
+    expect(resolveParkingLabel({ tower: 'Monaco', level: 'Level 2', slotLabel: '27' })).toBe(
+      'Monaco - Level 2 - Slot 27'
+    );
   });
 });

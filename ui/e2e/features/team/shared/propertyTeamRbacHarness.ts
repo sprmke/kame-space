@@ -42,6 +42,8 @@ export type PropertyTeamRbacMockOpts = {
   bookingChatsFailure?: { status: number; message: string };
   /** Permission ids removed from the template, to test a member who lacks one. */
   omitPermissions?: string[];
+  /** Permission ids added on top of the template, for surfaces a template does not cover. */
+  extraPermissions?: string[];
   /** AI chat mode platform switch (dashboard-assistant-settings `aiModeEnabled`). */
   aiModeEnabled?: boolean;
   /** Server-saved dashboard mode returned by user-ui-preferences GET. */
@@ -508,7 +510,7 @@ function orgPlanPayload(multiProperty = false, freePlan = false) {
   };
 }
 
-function entitlementsPayload(
+export function entitlementsPayload(
   freePlan = false,
   assistantEnabled = false,
   videoPlanAllowed = !freePlan,
