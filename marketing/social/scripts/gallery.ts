@@ -7,6 +7,7 @@
 import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { hostGuestCaption, hostGuestPosts } from '../src/host-guest/copy';
 import { campaignCaptions, featureCaptions, withFooter } from './captions';
 import {
   filipinoCampaignCaptions,
@@ -22,7 +23,8 @@ const caps = FIL
       feature: filipinoFeatureCaptions,
       footer: withFilipinoFooter,
       title: 'Kame Space social library · Filipino',
-      campaignLede: 'Mga post na Filipino-first. Isang idea bawat post, naka-layout sa bawat format.',
+      campaignLede:
+        'Mga post na Filipino-first. Isang idea bawat post, naka-layout sa bawat format.',
       featureLede: 'Bawat module: product ad, hook post, five-slide carousel at reel, sa Taglish.',
     }
   : {
@@ -31,7 +33,8 @@ const caps = FIL
       footer: withFooter,
       title: 'Kame Space social library',
       campaignLede: 'One idea per post, each laid out for every format.',
-      featureLede: 'Every module ships a product ad, a hook post, a five-slide carousel and a reel.',
+      featureLede:
+        'Every module ships a product ad, a hook post, a five-slide carousel and a reel.',
     };
 const ORDER = ['story', 'portrait', 'square', 'landscape', 'link', 'email'];
 
@@ -56,22 +59,22 @@ function files(dir: string): string[] {
     .sort((a, b) => rank(a) - rank(b));
 }
 
-function tiles(dir: string): string {
+function tiles(dir: string, description?: string): string {
   return files(dir)
     .map((f) => {
       const src = join(dir, f).replace(`${OUT}/`, '');
       const label = f.replace(/\.(png|mp4)$/, (m) => (m === '.mp4' ? ' · video' : ''));
       const media = f.endsWith('.mp4')
         ? `<video src="${src}" controls preload="metadata" playsinline></video>`
-        : `<img src="${src}" loading="lazy" alt="${esc(label)}">`;
+        : `<img src="${src}" loading="lazy" alt="${esc(description ?? label)}">`;
       return `<figure>${media}<figcaption><span>${esc(label)}</span><a href="${src}" download>Download</a></figcaption></figure>`;
     })
     .join('');
 }
 
-function caption(text?: string): string {
+function caption(text?: string, includeFooter = true): string {
   if (!text) return '';
-  const full = caps.footer(text);
+  const full = includeFooter ? caps.footer(text) : text;
   return `<div class="cap"><pre>${esc(full)}</pre><button data-copy="${esc(full)}">Copy caption</button></div>`;
 }
 
@@ -86,10 +89,14 @@ const campaign = existsSync(campaignDir)
 sections.push(
   `<h2 id="campaign">Campaign</h2><p class="lede">${caps.campaignLede}</p>` +
     campaign
-      .map(
-        (id) =>
-          `<section id="c-${id}"><h3>${id.slice(0, 2)} · ${title(id)}</h3>${caption(caps.campaign[id])}<div class="grid">${tiles(join(campaignDir, id))}</div></section>`
-      )
+      .map((id) => {
+        const post = FIL ? undefined : hostGuestPosts[id as keyof typeof hostGuestPosts];
+        const intro = post ? `<p class="lede">${esc(post.audience)} · ${esc(post.angle)}</p>` : '';
+        const copy = post ? caption(hostGuestCaption(post), false) : caption(caps.campaign[id]);
+        const setup =
+          post && 'postingNote' in post ? `<p class="lede">${esc(post.postingNote)}</p>` : '';
+        return `<section id="c-${id}"><h3>${id.slice(0, 2)} · ${title(id)}</h3>${intro}${setup}${copy}<div class="grid">${tiles(join(campaignDir, id), post?.alt)}</div></section>`;
+      })
       .join('')
 );
 

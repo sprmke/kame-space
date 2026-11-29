@@ -17,6 +17,7 @@ import { angleCarousels, angleStills, angleVideos } from './angles/registry';
 import { HOOK_FRAMES, KIT_SLIDES } from './features/extras';
 import { FilipinoFolder } from './filipino/compositions';
 import { features } from './features/registry';
+import { hostGuestCarousels, hostGuestStills } from './host-guest/campaign';
 import { formats, FPS, type Format, type FormatId } from './theme';
 import { makeVideo, videoConcepts, videoLength } from './videos';
 import { mascotCarousels, mascotStills, mascotVideos } from './mascot/registry';
@@ -63,7 +64,7 @@ export function Root() {
           })}
         </Folder>
       ))}
-      {[...angleStills, ...mascotStills].map(([id, C, fmts]) => (
+      {[...angleStills, ...mascotStills, ...hostGuestStills].map(([id, C, fmts]) => (
         <Folder key={id} name={`c${id}`}>
           {fmts.map((fid) => {
             const fmt = formats[fid];
@@ -80,7 +81,7 @@ export function Root() {
           })}
         </Folder>
       ))}
-      {[...angleCarousels, ...mascotCarousels].map(([id, n, Slide]) => (
+      {[...angleCarousels, ...mascotCarousels, ...hostGuestCarousels].map(([id, n, Slide]) => (
         <Folder key={id} name={`c${id}`}>
           {Array.from({ length: n }, (_, i) => {
             const Comp = () => <Slide index={i} format={formats.portrait} />;
