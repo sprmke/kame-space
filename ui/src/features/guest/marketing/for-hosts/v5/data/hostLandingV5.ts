@@ -746,7 +746,9 @@ export const v5Faq = {
   ],
 } as const;
 
+/** Same copy as the guest home `HostBand`, so the two "List your place" bands match. */
 export const v5Closing = {
   title: 'List your place. Take bookings directly.',
-  facts: ['Free to start', 'No card needed', 'Cancel anytime'],
+  lead: 'One place for your listing, bookings, and guest messages.',
+  facts: ['Free to start', 'No cut per booking', 'One stay workflow'],
 } as const;
