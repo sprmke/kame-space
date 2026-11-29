@@ -14,6 +14,7 @@ import {
   SplitConcept,
 } from './concepts';
 import { angleCarousels, angleStills, angleVideos } from './angles/registry';
+import { experimentStills } from './experiments/campaign';
 import { HOOK_FRAMES, KIT_SLIDES } from './features/extras';
 import { FilipinoFolder } from './filipino/compositions';
 import { features } from './features/registry';
@@ -64,23 +65,25 @@ export function Root() {
           })}
         </Folder>
       ))}
-      {[...angleStills, ...mascotStills, ...hostGuestStills].map(([id, C, fmts]) => (
-        <Folder key={id} name={`c${id}`}>
-          {fmts.map((fid) => {
-            const fmt = formats[fid];
-            const Comp = () => <C format={fmt} />;
-            return (
-              <Still
-                key={fid}
-                id={`still-${id}-${fid}`}
-                component={Comp}
-                width={fmt.width}
-                height={fmt.height}
-              />
-            );
-          })}
-        </Folder>
-      ))}
+      {[...angleStills, ...mascotStills, ...hostGuestStills, ...experimentStills].map(
+        ([id, C, fmts]) => (
+          <Folder key={id} name={`c${id}`}>
+            {fmts.map((fid) => {
+              const fmt = formats[fid];
+              const Comp = () => <C format={fmt} />;
+              return (
+                <Still
+                  key={fid}
+                  id={`still-${id}-${fid}`}
+                  component={Comp}
+                  width={fmt.width}
+                  height={fmt.height}
+                />
+              );
+            })}
+          </Folder>
+        )
+      )}
       {[...angleCarousels, ...mascotCarousels, ...hostGuestCarousels].map(([id, n, Slide]) => (
         <Folder key={id} name={`c${id}`}>
           {Array.from({ length: n }, (_, i) => {

@@ -3,10 +3,12 @@
  * with the matching caption and a copy button. Open it locally to pick what to post.
  *   bun scripts/gallery.ts            English set  → out/index.html
  *   bun scripts/gallery.ts filipino   Filipino set → out/filipino/index.html
+ *   bun scripts/gallery.ts explore    Creative experiments → out/explore.html
  */
 import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { experimentPosts, type ExperimentPost } from '../src/experiments/copy';
 import { hostGuestCaption, hostGuestPosts } from '../src/host-guest/copy';
 import { campaignCaptions, featureCaptions, withFooter } from './captions';
 import {
@@ -16,7 +18,10 @@ import {
 } from './filipinoCaptions';
 
 const FIL = process.argv[2] === 'filipino';
+const EXPLORE = process.argv[2] === 'explore';
+const experiments: Record<string, ExperimentPost> = experimentPosts;
 const OUT = FIL ? 'out/filipino' : 'out';
+const galleryTitle = EXPLORE ? 'Kame Space · Staycation stories' : undefined;
 const caps = FIL
   ? {
       campaign: filipinoCampaignCaptions,
@@ -83,61 +88,75 @@ const sections: string[] = [];
 const campaignDir = join(OUT, 'campaign');
 const campaign = existsSync(campaignDir)
   ? readdirSync(campaignDir)
-      .filter((d) => statSync(join(campaignDir, d)).isDirectory())
+      .filter(
+        (d) =>
+          statSync(join(campaignDir, d)).isDirectory() &&
+          (!EXPLORE || Object.hasOwn(experiments, d))
+      )
       .sort()
   : [];
 sections.push(
-  `<h2 id="campaign">Campaign</h2><p class="lede">${caps.campaignLede}</p>` +
+  `<h2 id="campaign">Campaign</h2><p class="lede">${EXPLORE ? 'Ads, games and Story prompts for hosts and guests.' : caps.campaignLede}</p>` +
     campaign
       .map((id) => {
-        const post = FIL ? undefined : hostGuestPosts[id as keyof typeof hostGuestPosts];
+        const experiment = FIL ? undefined : experiments[id];
+        const existing = FIL ? undefined : hostGuestPosts[id as keyof typeof hostGuestPosts];
+        const post = experiment ?? existing;
         const intro = post ? `<p class="lede">${esc(post.audience)} · ${esc(post.angle)}</p>` : '';
-        const copy = post ? caption(hostGuestCaption(post), false) : caption(caps.campaign[id]);
+        const copy = experiment
+          ? caption(experiment.caption, false)
+          : existing
+            ? caption(hostGuestCaption(existing), false)
+            : caption(caps.campaign[id]);
         const setup =
           post && 'postingNote' in post ? `<p class="lede">${esc(post.postingNote)}</p>` : '';
-        return `<section id="c-${id}"><h3>${id.slice(0, 2)} · ${title(id)}</h3>${intro}${setup}${copy}<div class="grid">${tiles(join(campaignDir, id), post?.alt)}</div></section>`;
+        return `<section id="c-${id}"><h3>${esc(experiment?.title ?? `${id.slice(0, 2)} · ${title(id)}`)}</h3>${intro}${setup}${copy}<div class="grid">${tiles(join(campaignDir, id), post?.alt)}</div></section>`;
       })
       .join('')
 );
 
 const featDir = join(OUT, 'features');
-const feats = existsSync(featDir)
-  ? readdirSync(featDir)
-      .filter((d) => statSync(join(featDir, d)).isDirectory())
-      .sort()
-  : [];
+const feats =
+  !EXPLORE && existsSync(featDir)
+    ? readdirSync(featDir)
+        .filter((d) => statSync(join(featDir, d)).isDirectory())
+        .sort()
+    : [];
 const kinds: [keyof (typeof featureCaptions)[string], string][] = [
   ['ad', 'Product ad'],
   ['hook', 'Hook post'],
   ['carousel', 'How it works carousel'],
   ['reel', 'Reel'],
 ];
-sections.push(
-  `<h2 id="features">Feature kits</h2><p class="lede">${caps.featureLede}</p>` +
-    feats
-      .map((slug) => {
-        const fcaps = caps.feature[slug];
-        const parts = kinds
-          .filter(([k]) => files(join(featDir, slug, k)).length)
-          .map(
-            ([k, label]) =>
-              `<h4>${label}</h4>${caption(fcaps?.[k])}<div class="grid">${tiles(join(featDir, slug, k))}</div>`
-          )
-          .join('');
-        return `<section id="f-${slug}"><h3>${slug.slice(0, 2)} · ${title(slug)}</h3>${parts}</section>`;
-      })
-      .join('')
-);
+if (!EXPLORE)
+  sections.push(
+    `<h2 id="features">Feature kits</h2><p class="lede">${caps.featureLede}</p>` +
+      feats
+        .map((slug) => {
+          const fcaps = caps.feature[slug];
+          const parts = kinds
+            .filter(([k]) => files(join(featDir, slug, k)).length)
+            .map(
+              ([k, label]) =>
+                `<h4>${label}</h4>${caption(fcaps?.[k])}<div class="grid">${tiles(join(featDir, slug, k))}</div>`
+            )
+            .join('');
+          return `<section id="f-${slug}"><h3>${slug.slice(0, 2)} · ${title(slug)}</h3>${parts}</section>`;
+        })
+        .join('')
+  );
 
 const nav = [
-  ...campaign.map((id) => `<a href="#c-${id}">${title(id)}</a>`),
-  '<span></span>',
+  ...campaign.map(
+    (id) => `<a href="#c-${id}">${esc((FIL ? undefined : experiments[id]?.title) ?? title(id))}</a>`
+  ),
+  ...(feats.length ? ['<span></span>'] : []),
   ...feats.map((s) => `<a href="#f-${s}">${title(s)}</a>`),
 ].join('');
 
 const html = `<!doctype html>
 <html lang="${FIL ? 'fil' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${caps.title}</title>
+<title>${galleryTitle ?? caps.title}</title>
 <style>
 :root{--bg:#f4f6f5;--fg:#121a17;--sub:#4b5a55;--card:#fff;--line:#dfe5e2;--brand:#0f8a63}
 @media (prefers-color-scheme:dark){:root{--bg:#111614;--fg:#eef3f1;--sub:#9aaba5;--card:#1a211e;--line:#2b3531}}
@@ -158,12 +177,11 @@ figcaption{display:flex;justify-content:space-between;gap:8px;padding:6px 10px;f
 .cap button{flex:none;font:600 13px system-ui;padding:8px 12px;border-radius:99px;border:0;background:var(--brand);color:#fff;cursor:pointer}
 @media (max-width:640px){.cap{flex-direction:column}.grid{grid-template-columns:repeat(2,1fr)}}
 </style></head><body>
-<header><h1>${caps.title}</h1><nav>${nav}</nav></header>
+<header><h1>${galleryTitle ?? caps.title}</h1><nav>${nav}</nav></header>
 <main>${sections.join('')}</main>
 <script>document.addEventListener('click',e=>{const b=e.target.closest('[data-copy]');if(!b)return;navigator.clipboard.writeText(b.dataset.copy).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy caption',1200)}).catch(()=>{})})</script>
 </body></html>`;
 
-writeFileSync(join(OUT, 'index.html'), html);
-console.log(
-  `Wrote ${OUT}/index.html (${campaign.length} campaign concepts, ${feats.length} feature kits)`
-);
+const output = join(OUT, EXPLORE ? 'explore.html' : 'index.html');
+writeFileSync(output, html);
+console.log(`Wrote ${output} (${campaign.length} campaign concepts, ${feats.length} feature kits)`);

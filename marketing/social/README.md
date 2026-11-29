@@ -48,6 +48,19 @@ bun run gallery
 
 Open `out/index.html` for the post descriptions, captions, and downloads. Guest captions point to browsing pages. Host captions point to `/for-hosts` and include the plan requirements for the advertised integrations. Use the caption's destination for a Story link sticker or a paid ad button. Editable copy and artwork placement live in `src/host-guest/`.
 
+## Staycation stories
+
+Campaigns 31–36 include rainy-day and pillow-pile travel ads, a Taglish group-chat joke, a screenshot-and-share bingo board, a host thank-you, and a check-in song Story. The first five have 4:5 feed, 9:16 Story, and 16:9 landscape versions. Add Instagram's native Add Yours Music sticker to the check-in song Story.
+
+```bash
+for concept in 31-rain 32-pillow 33-group 34-staycation 35-little 36-check; do
+  node scripts/render.mjs stills "$concept" || exit 1
+done
+bun scripts/gallery.ts explore
+```
+
+Open `out/explore.html` for captions and downloads. Artwork, copy, and layout live in `src/experiments/`. See the [campaign research and image prompts](../../docs/brand/social-creative-experiments.md).
+
 Renders use `--gl=angle` (set in `render.mjs`) because Kame is drawn with WebGL. Pose reference: `out/mascot/poses.png`.
 
 Formats: story 1080×1920 · portrait 1080×1350 · square 1080×1080 · landscape 1920×1080 · link ad 1200×628 · email hero 1200×600.
