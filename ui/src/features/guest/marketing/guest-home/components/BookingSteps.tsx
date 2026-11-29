@@ -12,6 +12,7 @@ import {
   STEP_EASE,
 } from '@/features/guest/marketing/guest-home/components/BookingStepScenes';
 import type { PublicPropertyListItem } from '@/features/guest/marketing/properties/lib/propertiesQuery';
+import { SectionEyebrow } from '@/features/guest/marketing/guest-home/components/HomeSectionParts';
 import { MarketingImage } from '@/features/guest/marketing/shared/components/MarketingImage';
 
 import { usePrefersReducedMotion } from '@/hooks/useMediaQuery';
@@ -20,28 +21,28 @@ import { cn } from '@/lib/utils';
 /** Pill labels match the guest trip page (`guestTripStatusLabel`). */
 const STEPS = [
   {
-    title: 'Send a request',
-    body: 'Pick your dates, add your guests and a valid ID. Sign in once so your trip and messages stay in one place.',
+    title: 'Request your dates',
+    body: 'Choose your dates, add your guests and a valid ID. Sign in once to keep your trip in one place.',
     pill: 'Request sent',
   },
   {
-    title: 'Host confirms',
-    body: 'You get an email the moment your host confirms the stay.',
+    title: 'Get confirmed',
+    body: 'Your host reviews the request. You get an email as soon as it is confirmed.',
     pill: 'Confirmed',
   },
   {
-    title: 'Building paperwork',
-    body: 'Your host prepares the check-in documents the building needs, and parking if you add it.',
+    title: 'Building forms approved',
+    body: 'Your host handles the forms the building needs, plus parking if you added it.',
     pill: 'Confirmed',
   },
   {
     title: 'Check in',
-    body: 'Directions, Wi-Fi, and house rules are waiting in your stay guide.',
+    body: 'Your stay guide has the directions, Wi-Fi and house rules.',
     pill: 'Ready for check-in',
   },
   {
     title: 'Get your deposit back',
-    body: 'After checkout, follow your security deposit until it is refunded.',
+    body: 'After checkout, track your security deposit until it is refunded.',
     pill: 'Deposit refund',
   },
 ] as const;
@@ -82,18 +83,19 @@ export function BookingSteps({ stay }: { stay?: PublicPropertyListItem }) {
     <section aria-labelledby="home-steps" className="relative bg-[hsl(var(--band))]">
       <div ref={trackRef} className="relative" style={{ height: `${N * 80 + 20}vh` }}>
         <div className="sticky top-0 flex h-[100dvh] items-center overflow-hidden pb-20 pt-[calc(var(--public-nav-h)+0.5rem)] lg:pb-4">
-          <div className="public-shell grid w-full items-center gap-5 lg:grid-cols-12 lg:gap-12">
+          <div className="public-shell grid w-full items-center gap-5 lg:grid-cols-2 lg:gap-12 xl:gap-16">
             {/* Copy + rail */}
-            <div className="lg:col-span-5">
-              <span className="border-border text-muted-foreground inline-flex rounded-full border px-3 py-1 text-[11px] font-semibold">
-                How booking works
-              </span>
+            <div>
+              <SectionEyebrow>How it works</SectionEyebrow>
               <h2
                 id="home-steps"
-                className="public-section-title text-foreground mt-3 text-balance font-semibold"
+                className="public-section-title text-foreground mt-2 text-balance font-semibold"
               >
-                From request to refund, on one trip page
+                Book in five simple steps
               </h2>
+              <p className="public-lead text-muted-foreground mt-3 hidden max-w-md text-pretty lg:block">
+                Follow each one on your trip page, from request to deposit refund.
+              </p>
 
               {/* Phone / tablet: compact step header */}
               <div className="mt-4 lg:hidden">
@@ -141,7 +143,7 @@ export function BookingSteps({ stay }: { stay?: PublicPropertyListItem }) {
               </div>
 
               {/* Desktop rail */}
-              <ol className="relative mt-10 hidden lg:block">
+              <ol className="relative mt-8 hidden lg:block">
                 <span aria-hidden className="bg-border absolute bottom-6 left-[17px] top-6 w-px" />
                 <motion.span
                   aria-hidden
@@ -202,7 +204,7 @@ export function BookingSteps({ stay }: { stay?: PublicPropertyListItem }) {
             </div>
 
             {/* Trip page preview */}
-            <div className="flex justify-center lg:col-span-7 lg:justify-end">
+            <div className="flex justify-center lg:justify-end">
               <TripPreview stay={stay} active={active} reduce={reduce} />
             </div>
           </div>
@@ -227,18 +229,18 @@ function TripPreview({
   const place = stay?.location ? stay.location.split(',')[0] : null;
 
   return (
-    <div className="relative w-full max-w-[400px] lg:max-w-[580px]">
+    <div className="relative w-full max-w-[400px] lg:max-w-[480px] xl:max-w-[520px]">
       {/* Double bezel: tray + card */}
       <div className="bg-foreground/[0.04] ring-foreground/[0.06] rounded-[2rem] p-2 ring-1 lg:rounded-[2.5rem] lg:p-2.5 dark:bg-white/[0.04]">
-        <div className="bg-card flex h-[min(56dvh,480px)] flex-col overflow-hidden rounded-[calc(2rem-0.5rem)] shadow-[0_40px_80px_-40px_rgba(15,23,42,0.35)] lg:h-[min(calc(100dvh-var(--public-nav-h)-5rem),660px)] lg:rounded-[calc(2.5rem-0.625rem)] dark:shadow-[0_40px_80px_-40px_rgba(0,0,0,0.7)]">
+        <div className="bg-card flex h-[min(56dvh,480px)] flex-col overflow-hidden rounded-[calc(2rem-0.5rem)] shadow-[0_40px_80px_-40px_rgba(15,23,42,0.35)] lg:h-[min(calc(100dvh-var(--public-nav-h)-3rem),590px)] lg:rounded-[calc(2.5rem-0.625rem)] dark:shadow-[0_40px_80px_-40px_rgba(0,0,0,0.7)]">
           {/* Property photo, inset like the trip page hero */}
           <div className="shrink-0 p-2.5 pb-0 lg:p-3 lg:pb-0">
-            <div className="bg-muted relative h-24 overflow-hidden rounded-[1.25rem] sm:h-32 lg:h-40">
+            <div className="bg-muted relative h-24 overflow-hidden rounded-[1.25rem] sm:h-32 lg:h-28 xl:h-32">
               <MarketingImage
                 src={photo}
                 alt=""
                 fill
-                sizes="(min-width: 1024px) 560px, 400px"
+                sizes="(min-width: 1024px) 520px, 400px"
                 className="object-cover"
               />
             </div>
