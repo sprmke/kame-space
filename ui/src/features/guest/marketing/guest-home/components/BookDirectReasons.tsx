@@ -13,26 +13,31 @@ import { cn } from '@/lib/utils';
  * Three reasons to book direct. Titles are Mike's (2026-11-30). The bodies keep each claim
  * honest against `docs/product-positioning.md`: hosts *can* give a better price (not always
  * cheaper), and 24/7 answers apply to stays with the AI assistant, not every listing.
- * `peek` poses are drawn cut off on the right and bottom, so they sit flush in that corner.
+ * The coordinated poses enter from the left, bottom center, and right edges of their panels.
  */
-const REASONS: { title: string; body: string; pose: KameMascotPose; peek: boolean }[] = [
+const REASONS: {
+  title: string;
+  body: string;
+  pose: KameMascotPose;
+  edge: 'left' | 'bottom' | 'right';
+}[] = [
   {
     title: 'Find lower rates',
     body: "Hosts don't pay us a cut of each booking, so they can give you a better price.",
-    pose: 'voucher',
-    peek: false,
+    pose: 'book-direct-lower-rates',
+    edge: 'left',
   },
   {
     title: 'Verified hosts and listings',
     body: 'Every host verifies their ID, and every listing is approved before guests can book it.',
-    pose: 'v5-ai-done-stamp',
-    peek: true,
+    pose: 'book-direct-verified',
+    edge: 'bottom',
   },
   {
     title: 'Get answers 24/7',
     body: 'Stays with our AI assistant reply any time, day or night. You can always ask for the host too.',
     pose: 'v5-ai-receptionist',
-    peek: true,
+    edge: 'right',
   },
 ];
 
@@ -62,7 +67,7 @@ export function BookDirectReasons() {
             <Card key={reason.title} index={i} play={play} reduce={reduce} {...reason}>
               <MascotScene
                 pose={reason.pose}
-                peek={reason.peek}
+                edge={reason.edge}
                 index={i}
                 play={play}
                 reduce={reduce}
@@ -113,31 +118,30 @@ function Card({
   );
 }
 
-/** Kame rising into the panel. Peek poses sit flush in the bottom-right corner. */
+/** Kame rising into the panel from a card-specific edge. */
 function MascotScene({
   pose,
-  peek,
+  edge,
   index,
   play,
   reduce,
 }: {
   pose: KameMascotPose;
-  peek: boolean;
+  edge: 'left' | 'bottom' | 'right';
   index: number;
   play: boolean;
   reduce: boolean;
 }) {
+  const positionClassName = {
+    left: 'bottom-0 left-0 w-52 lg:w-56',
+    bottom: 'bottom-0 left-1/2 w-52 -translate-x-1/2 lg:w-56',
+    // The existing receptionist art has a little transparent canvas after its cut edge.
+    right: 'bottom-0 right-0 w-52 translate-x-[7.5%] lg:w-56',
+  }[edge];
+
   // Position on the wrapper; motion owns the inner transform (it would override translate-x).
   return (
-    <div
-      className={cn(
-        'absolute',
-        // Peek art has ~7% empty canvas right of the cut, so nudge it past the edge.
-        peek
-          ? 'bottom-0 right-0 w-52 translate-x-[7.5%] lg:w-56'
-          : 'bottom-1 left-1/2 w-52 -translate-x-1/2 lg:w-56'
-      )}
-    >
+    <div className={cn('absolute', positionClassName)}>
       <motion.div
         initial={reduce ? false : { y: 40, opacity: 0 }}
         animate={play ? { y: 0, opacity: 1 } : undefined}
