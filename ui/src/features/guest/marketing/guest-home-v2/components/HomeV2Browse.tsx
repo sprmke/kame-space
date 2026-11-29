@@ -49,7 +49,8 @@ type Props = {
 };
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-const CARD_W = 'w-[82%] shrink-0 snap-start sm:w-[280px] lg:w-[292px]';
+/** Compact photo-first cards (`variant="carousel"`), the same ones the location rows use. */
+const CARD_W = 'w-[72%] shrink-0 snap-start sm:w-[236px] lg:w-[244px]';
 
 /**
  * Pick a listing type from three photo panels (an accordion on desktop, a tile row on phone),
@@ -157,7 +158,7 @@ export function HomeV2Browse({ stays, residences, parking, cities }: Props) {
               <Rail type="stays" feed={stays}>
                 {stays.items.map((stay, i) => (
                   <div key={stay.id} className={CARD_W} data-rail-card>
-                    <PropertyCard property={stay} index={i} />
+                    <PropertyCard property={stay} index={i} variant="carousel" />
                   </div>
                 ))}
               </Rail>
@@ -166,7 +167,7 @@ export function HomeV2Browse({ stays, residences, parking, cities }: Props) {
               <Rail type="residences" feed={residences}>
                 {residences.items.map((dev, i) => (
                   <div key={dev.id} className={CARD_W} data-rail-card>
-                    <DevelopmentCard development={dev} index={i} />
+                    <DevelopmentCard development={dev} index={i} variant="carousel" />
                   </div>
                 ))}
               </Rail>
@@ -182,6 +183,7 @@ export function HomeV2Browse({ stays, residences, parking, cities }: Props) {
                       city={entry.city}
                       detailSlug={entry.detailSlug}
                       index={i}
+                      variant="carousel"
                     />
                   </div>
                 ))}
@@ -263,9 +265,10 @@ function Rail<T>({
         {feed.isLoading
           ? Array.from({ length: 4 }, (_, i) => (
               <div key={i} className={CARD_W} aria-hidden>
-                <div className="bg-muted aspect-[4/3] animate-pulse rounded-2xl" />
-                <div className="bg-muted mt-3 h-4 w-3/4 animate-pulse rounded" />
-                <div className="bg-muted mt-2 h-3 w-1/2 animate-pulse rounded" />
+                <div className="bg-muted aspect-[4/3] animate-pulse rounded-xl sm:aspect-square" />
+                <div className="bg-muted mt-2 h-4 w-3/4 animate-pulse rounded" />
+                <div className="bg-muted mt-1.5 h-3.5 w-1/2 animate-pulse rounded" />
+                <div className="bg-muted mt-1.5 h-3.5 w-1/3 animate-pulse rounded" />
               </div>
             ))
           : children}
@@ -294,7 +297,7 @@ function SeeAllCard({
       data-rail-card
       className={cn(
         CARD_W,
-        'bg-primary-strong focus-visible:ring-ring group relative flex min-h-[22rem] flex-col justify-between overflow-hidden rounded-2xl p-6 text-white outline-none focus-visible:ring-2 focus-visible:ring-offset-2'
+        'bg-primary-strong focus-visible:ring-ring group relative flex min-h-[15rem] flex-col justify-between overflow-hidden rounded-xl p-5 text-white outline-none focus-visible:ring-2 focus-visible:ring-offset-2'
       )}
     >
       <span
@@ -302,7 +305,7 @@ function SeeAllCard({
         className="pointer-events-none absolute -right-16 -top-20 size-60 rounded-full border-[44px] border-white/5"
       />
       <span className="relative">
-        <span className="block text-2xl font-bold leading-tight tracking-[-0.02em]">
+        <span className="block text-xl font-bold leading-tight tracking-[-0.02em]">
           {total > shown ? `See all ${total} ${meta.noun}` : `Browse all ${meta.noun}`}
         </span>
         <span className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-white">
@@ -313,7 +316,7 @@ function SeeAllCard({
           />
         </span>
       </span>
-      <span className="pointer-events-none relative -mb-6 ml-auto w-40" aria-hidden>
+      <span className="pointer-events-none relative -mb-5 ml-auto w-28" aria-hidden>
         <KameMascotImage
           pose="discover"
           lazy

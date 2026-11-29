@@ -200,7 +200,7 @@ function ChatScene({ play, reduce }: { play: boolean; reduce: boolean }) {
                 <motion.span
                   key={d}
                   className="bg-muted-foreground/60 size-1.5 rounded-full"
-                  animate={reduce ? undefined : { y: [0, -3, 0] }}
+                  animate={reduce || !play ? undefined : { y: [0, -3, 0] }}
                   transition={{ duration: 0.8, repeat: Infinity, delay: d * 0.15 }}
                 />
               ))}

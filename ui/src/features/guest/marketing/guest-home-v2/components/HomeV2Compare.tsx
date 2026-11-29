@@ -88,7 +88,9 @@ export function HomeV2Compare() {
                     aria-hidden
                   />
                   <span>
-                    <span className="sr-only">{homeV2Compare.elsewhereLabel}: </span>
+                    <span className="text-muted-foreground/80 block text-[11px] font-semibold lg:sr-only">
+                      {homeV2Compare.elsewhereLabel}
+                    </span>
                     {row.elsewhere}
                   </span>
                 </p>
@@ -109,7 +111,9 @@ export function HomeV2Compare() {
                     <Check className="size-3" strokeWidth={3} />
                   </motion.span>
                   <p className="text-foreground text-sm font-medium leading-snug lg:text-[15px]">
-                    <span className="sr-only">{PLATFORM_APP_NAME}: </span>
+                    <span className="text-brand-ink block text-[11px] font-semibold lg:sr-only">
+                      {PLATFORM_APP_NAME}
+                    </span>
                     {row.here}
                   </p>
                 </div>

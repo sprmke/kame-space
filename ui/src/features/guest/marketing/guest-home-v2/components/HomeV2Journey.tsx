@@ -166,6 +166,7 @@ export function HomeV2Journey({ stay }: { stay?: PublicPropertyListItem }) {
                             animate={{ height: current ? 'auto' : 0, opacity: current ? 1 : 0 }}
                             transition={{ duration: reduce ? 0 : 0.45, ease: STEP_EASE }}
                             className="block overflow-hidden"
+                            aria-hidden={!current}
                           >
                             <span className="text-muted-foreground block max-w-md pt-1.5 text-[15px] leading-relaxed">
                               {s.body}
@@ -257,8 +258,8 @@ function TripPreview({
                 key={step.pill}
                 initial={reduce ? false : { opacity: 0, y: 6, scale: 0.9 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.9 }}
-                transition={{ duration: 0.35, ease: STEP_EASE }}
+                exit={reduce ? undefined : { opacity: 0, y: -6, scale: 0.9 }}
+                transition={{ duration: reduce ? 0 : 0.35, ease: STEP_EASE }}
                 className="bg-primary-strong text-primary-foreground mt-1 shrink-0 rounded-full px-3 py-1 text-xs font-semibold lg:text-sm"
               >
                 {step.pill}

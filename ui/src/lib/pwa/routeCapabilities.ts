@@ -256,7 +256,7 @@ export const ROUTE_CAPABILITIES: readonly RouteCapability[] = [
   },
   {
     id: 'public-marketing',
-    test: /^\/(?:for-hosts|about|contact|support|services|terms|privacy|cookies|docs|v2|explore-preview)(?:\/|$)/,
+    test: /^\/(?:for-hosts|about|contact|support|services|terms|privacy|cookies|docs|v2|home-v2|explore-preview)(?:\/|$)/,
     audience: 'public',
     installOffer: 'passive',
     precacheTier: 'on-demand',
@@ -321,6 +321,7 @@ export const KNOWN_ROUTE_SEGMENTS: ReadonlySet<string> = new Set([
   'developments',
   'docs',
   'explore-preview',
+  'home-v2',
   'favorites',
   'finance',
   'for-guests',
