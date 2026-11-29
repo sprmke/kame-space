@@ -76,7 +76,11 @@ export function HomeV2Week({ stay }: { stay?: PublicPropertyListItem }) {
 
   useEffect(() => {
     if (!playing) return undefined;
-    const stop = () => {
+    const stop = (event: Event) => {
+      // Keys on a button (Pause itself, a day on the strip) are that button's own action.
+      if (event.type === 'keydown' && event.target instanceof Element) {
+        if (event.target.closest('button')) return;
+      }
       restartingRef.current = false;
       setPlaying(false);
     };
@@ -100,6 +104,12 @@ export function HomeV2Week({ stay }: { stay?: PublicPropertyListItem }) {
     if (active >= N - 1) {
       restartingRef.current = true;
       goTo(0);
+      // If the jump back is interrupted before Monday, stop instead of waiting forever.
+      window.setTimeout(() => {
+        if (!restartingRef.current) return;
+        restartingRef.current = false;
+        setPlaying(false);
+      }, 3000);
     }
     setPlaying(true);
   };
