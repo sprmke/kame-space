@@ -63,7 +63,7 @@ describe('homeV2Content', () => {
 
   it('never says another site lacks a feature outright', () => {
     // Positioning doc: describe where details usually end up, not what a rival cannot do.
-    const absolute = /\b(can't|cannot|no way to|never|doesn't|don't)\b/i;
+    const absolute = /\b(can['’]t|cannot|no way to|never|doesn['’]t|don['’]t)\b/i;
     expect(homeV2Compare.rows.filter((r) => absolute.test(r.elsewhere))).toEqual([]);
   });
 

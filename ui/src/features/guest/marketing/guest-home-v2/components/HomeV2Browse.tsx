@@ -89,7 +89,7 @@ export function HomeV2Browse({ stays, residences, parking, cities }: Props) {
                 onClick={() => setActive(type.key)}
                 style={{ flexGrow: on ? 2.3 : 1 }}
                 className={cn(
-                  'focus-visible:ring-ring group relative h-28 min-w-0 overflow-hidden rounded-2xl text-left outline-none ring-offset-2 transition-[flex-grow,box-shadow] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:ring-2 sm:h-36 lg:h-full lg:basis-0 lg:rounded-[1.75rem]',
+                  'focus-visible:ring-ring group relative h-28 min-w-0 overflow-hidden rounded-2xl text-left outline-none ring-offset-2 transition-[flex-grow,box-shadow] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:ring-2 motion-reduce:transition-none sm:h-36 lg:h-full lg:basis-0 lg:rounded-[1.75rem]',
                   on
                     ? 'ring-primary shadow-[0_30px_60px_-30px_hsl(var(--primary)/0.6)] ring-2 lg:ring-0'
                     : 'ring-0'
@@ -101,7 +101,7 @@ export function HomeV2Browse({ stays, residences, parking, cities }: Props) {
                   fill
                   sizes="(min-width: 1024px) 640px, 33vw"
                   className={cn(
-                    'object-cover transition-transform duration-[1200ms] ease-out',
+                    'object-cover transition-transform duration-[1200ms] ease-out motion-reduce:transition-none',
                     on ? 'scale-100' : 'scale-105 group-hover:scale-100'
                   )}
                 />
@@ -219,6 +219,7 @@ function Rail<T>({
   children: ReactNode;
 }) {
   const meta = homeV2Browse.types.find((t) => t.key === type)!;
+  const reduce = usePrefersReducedMotion();
   const { scrollRef, canScrollLeft, canScrollRight, scrollByCards } = useHorizontalCarouselScroll(
     [feed.items.length, type],
     '[data-rail-card]'
@@ -235,14 +236,14 @@ function Rail<T>({
           <ArrowButton
             label="Scroll back"
             disabled={!canScrollLeft}
-            onClick={() => scrollByCards(-1)}
+            onClick={() => scrollByCards(-1, reduce ? 'auto' : 'smooth')}
           >
             <ChevronLeft className="size-4" aria-hidden />
           </ArrowButton>
           <ArrowButton
             label="Scroll forward"
             disabled={!canScrollRight}
-            onClick={() => scrollByCards(1)}
+            onClick={() => scrollByCards(1, reduce ? 'auto' : 'smooth')}
           >
             <ChevronRight className="size-4" aria-hidden />
           </ArrowButton>

@@ -57,9 +57,9 @@ export function HomeV2Journey({ stay }: { stay?: PublicPropertyListItem }) {
     <section aria-labelledby="home-v2-steps" className="relative bg-[hsl(var(--band))]">
       <div ref={trackRef} className="relative" style={{ height: `${N * 80 + 20}vh` }}>
         <div className="sticky top-0 flex h-[100dvh] items-center overflow-hidden pb-20 pt-[calc(var(--public-nav-h)+0.5rem)] lg:pb-4">
-          <div className="public-shell grid w-full items-center gap-5 lg:grid-cols-12 lg:gap-12">
+          <div className="public-shell flex h-full w-full flex-col gap-4 lg:grid lg:h-auto lg:grid-cols-12 lg:items-center lg:gap-12">
             {/* Copy + rail */}
-            <div className="lg:col-span-5">
+            <div className="shrink-0 lg:col-span-5">
               <span className="border-border text-muted-foreground hidden rounded-full border px-3 py-1 text-[11px] font-semibold lg:inline-flex">
                 {homeV2Journey.eyebrow}
               </span>
@@ -93,25 +93,29 @@ export function HomeV2Journey({ stay }: { stay?: PublicPropertyListItem }) {
                     </button>
                   ))}
                 </div>
-                <AnimatePresence mode="wait" initial={false}>
-                  <motion.div
-                    key={active}
-                    initial={reduce ? false : { opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={reduce ? undefined : { opacity: 0, y: -8 }}
-                    transition={{ duration: 0.3, ease: STEP_EASE }}
-                    className="mt-2"
-                  >
-                    <p className="text-foreground text-base font-semibold">
-                      <span className="text-muted-foreground tabular-nums">
-                        {active + 1}/{N}{' '}
-                      </span>
-                      {step.title}
-                    </p>
-                    <p className="text-muted-foreground mt-0.5 line-clamp-2 text-sm">{step.body}</p>
-                    <PerkChip text={step.perk} className="mt-2" />
-                  </motion.div>
-                </AnimatePresence>
+                <div aria-live="polite">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                      key={active}
+                      initial={reduce ? false : { opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reduce ? undefined : { opacity: 0, y: -8 }}
+                      transition={{ duration: 0.3, ease: STEP_EASE }}
+                      className="mt-2"
+                    >
+                      <p className="text-foreground text-base font-semibold">
+                        <span className="text-muted-foreground tabular-nums">
+                          {active + 1}/{N}{' '}
+                        </span>
+                        {step.title}
+                      </p>
+                      <p className="text-muted-foreground mt-0.5 line-clamp-2 text-sm">
+                        {step.body}
+                      </p>
+                      <PerkChip text={step.perk} className="mt-2" />
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
               </div>
 
               {/* Desktop rail */}
@@ -176,7 +180,7 @@ export function HomeV2Journey({ stay }: { stay?: PublicPropertyListItem }) {
             </div>
 
             {/* Trip page preview */}
-            <div className="flex justify-center lg:col-span-7 lg:justify-end">
+            <div className="flex min-h-0 flex-1 justify-center lg:col-span-7 lg:justify-end">
               <TripPreview stay={stay} active={active} reduce={reduce} />
             </div>
           </div>
@@ -201,7 +205,7 @@ function TripPreview({
   const place = stay?.location ? stay.location.split(',')[0] : null;
 
   return (
-    <div className="relative w-full max-w-[400px] lg:max-w-[580px]">
+    <div className="relative h-full max-h-[490px] w-full max-w-[400px] lg:h-auto lg:max-h-none lg:max-w-[580px]">
       {/* Benefit toast, desktop: pops in over the card's top-left corner on every step. */}
       <div className="pointer-events-none absolute -left-10 top-24 z-10 hidden lg:block xl:-left-16">
         <AnimatePresence mode="popLayout" initial={false}>
@@ -222,8 +226,8 @@ function TripPreview({
       </div>
 
       {/* Double bezel: tray + card */}
-      <div className="bg-foreground/[0.04] ring-foreground/[0.06] rounded-[2rem] p-2 ring-1 lg:rounded-[2.5rem] lg:p-2.5 dark:bg-white/[0.04]">
-        <div className="bg-card flex h-[min(56dvh,480px)] flex-col overflow-hidden rounded-[calc(2rem-0.5rem)] shadow-[0_40px_80px_-40px_rgba(15,23,42,0.35)] lg:h-[min(calc(100dvh-var(--public-nav-h)-5rem),660px)] lg:rounded-[calc(2.5rem-0.625rem)] dark:shadow-[0_40px_80px_-40px_rgba(0,0,0,0.7)]">
+      <div className="bg-foreground/[0.04] ring-foreground/[0.06] h-full rounded-[2rem] p-2 ring-1 lg:h-auto lg:rounded-[2.5rem] lg:p-2.5 dark:bg-white/[0.04]">
+        <div className="bg-card flex h-full flex-col overflow-hidden rounded-[calc(2rem-0.5rem)] shadow-[0_40px_80px_-40px_rgba(15,23,42,0.35)] lg:h-[min(calc(100dvh-var(--public-nav-h)-5rem),660px)] lg:rounded-[calc(2.5rem-0.625rem)] dark:shadow-[0_40px_80px_-40px_rgba(0,0,0,0.7)]">
           {/* Property photo, inset like the trip page hero */}
           <div className="shrink-0 p-2.5 pb-0 lg:p-3 lg:pb-0">
             <div className="bg-muted relative h-24 overflow-hidden rounded-[1.25rem] sm:h-32 lg:h-40">
