@@ -243,7 +243,7 @@ export function PaperworkScene({ reduce }: { reduce: boolean }) {
         {...rise(0.05, reduce)}
         className="bg-background ring-border/70 relative overflow-hidden rounded-2xl p-4 ring-1 lg:p-5"
       >
-        <Value>Check-in documents</Value>
+        <Value>Building forms</Value>
         <Label>Prepared by your host for the building</Label>
         <div className="mt-3 space-y-2 lg:mt-4" aria-hidden>
           {[92, 74, 84, 56].map((w, i) => (

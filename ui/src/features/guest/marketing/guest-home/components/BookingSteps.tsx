@@ -11,7 +11,6 @@ import {
   RequestScene,
   STEP_EASE,
 } from '@/features/guest/marketing/guest-home/components/BookingStepScenes';
-import { SectionEyebrow } from '@/features/guest/marketing/guest-home/components/HomeSectionParts';
 import type { PublicPropertyListItem } from '@/features/guest/marketing/properties/lib/propertiesQuery';
 import { MarketingImage } from '@/features/guest/marketing/shared/components/MarketingImage';
 
@@ -86,16 +85,12 @@ export function BookingSteps({ stay }: { stay?: PublicPropertyListItem }) {
           <div className="public-shell grid w-full items-center gap-5 lg:grid-cols-2 lg:gap-12 xl:gap-16">
             {/* Copy + rail */}
             <div>
-              <SectionEyebrow>How it works</SectionEyebrow>
               <h2
                 id="home-steps"
-                className="public-section-title text-foreground mt-2 text-balance font-semibold"
+                className="public-section-title text-foreground text-balance font-semibold"
               >
-                Booking made simple
+                Your stay, step by step
               </h2>
-              <p className="public-lead text-muted-foreground mt-3 hidden max-w-md text-pretty lg:block">
-                Five easy steps, from picking your dates to getting your deposit back.
-              </p>
 
               {/* Phone / tablet: compact step header */}
               <div className="mt-4 lg:hidden">

@@ -4,7 +4,6 @@ import { motion, useInView } from 'framer-motion';
 import { BadgeCheck, Bot, Check, ShieldCheck, UserRound } from 'lucide-react';
 
 import { STEP_EASE } from '@/features/guest/marketing/guest-home/components/BookingStepScenes';
-import { SectionEyebrow } from '@/features/guest/marketing/guest-home/components/HomeSectionParts';
 
 import { usePrefersReducedMotion } from '@/hooks/useMediaQuery';
 import { PLATFORM_APP_NAME } from '@/lib/platformBranding';
@@ -17,16 +16,16 @@ import { cn } from '@/lib/utils';
  */
 const REASONS = {
   rate: {
-    title: 'Book direct. You may find a better rate.',
-    body: 'Hosts here pay a flat plan, not a cut of every booking, so there is room for a better direct rate.',
+    title: 'You may find a better rate',
+    body: 'Hosts pay a flat plan fee instead of a cut of each booking, which leaves room for a lower price.',
   },
   reviewed: {
-    title: 'Hosts and listings are reviewed.',
-    body: 'Every listing is checked before it goes live. Look for the Recommended badge for stronger identity and listing checks.',
+    title: 'Hosts and listings are reviewed',
+    body: 'We check the host and the listing before it goes live. A Recommended badge means stronger identity checks.',
   },
   answers: {
-    title: 'Answers, even late at night.',
-    body: 'Participating stays have an AI receptionist for quick answers. Ask for the host when you need a person.',
+    title: 'Answers, even late at night',
+    body: 'Some stays have an AI receptionist for common questions. You can always ask for the host instead.',
   },
 } as const;
 
@@ -44,15 +43,12 @@ export function BookDirectReasons() {
   return (
     <section aria-labelledby="home-direct" className="public-section-y bg-[hsl(var(--band))]">
       <div className="public-shell">
-        <div className="max-w-2xl">
-          <SectionEyebrow>Book direct</SectionEyebrow>
-          <h2
-            id="home-direct"
-            className="public-section-title text-foreground mt-2 text-balance font-semibold"
-          >
-            Why guests book direct on {PLATFORM_APP_NAME}
-          </h2>
-        </div>
+        <h2
+          id="home-direct"
+          className="public-section-title text-foreground max-w-2xl text-balance font-semibold"
+        >
+          Why book direct
+        </h2>
 
         <ul ref={listRef} className="mt-8 grid gap-4 lg:mt-12 lg:grid-cols-3">
           <Card index={0} play={play} reduce={reduce} {...REASONS.rate}>

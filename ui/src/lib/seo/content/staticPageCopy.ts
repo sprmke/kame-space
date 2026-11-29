@@ -20,8 +20,7 @@ export type StaticPageCopy = {
 export const STATIC_PAGE_COPY = {
   home: {
     heading: 'Book condo stays directly with the host',
-    intro:
-      'Condos for a night or a month, plus parking nearby. Hosts and listings are reviewed before they go live.',
+    intro: 'Find a condo for the weekend or the month, and a parking slot close by.',
   },
   about: {
     heading: 'Philippine stays, one operating system',

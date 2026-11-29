@@ -1,23 +1,9 @@
 import { type ReactNode, useRef } from 'react';
 
 import { motion, useInView } from 'framer-motion';
-import {
-  Car,
-  Check,
-  Copy,
-  FileText,
-  MapPin,
-  MessageCircle,
-  Phone,
-  Ticket,
-  Wifi,
-} from 'lucide-react';
+import { Car, Check, Heart, Lock, MapPin, MessageCircle, Phone, Ticket, Wifi } from 'lucide-react';
 
 import { STEP_EASE } from '@/features/guest/marketing/guest-home/components/BookingStepScenes';
-import {
-  ArrowPillLink,
-  SectionEyebrow,
-} from '@/features/guest/marketing/guest-home/components/HomeSectionParts';
 import type { PublicPropertyListItem } from '@/features/guest/marketing/properties/lib/propertiesQuery';
 import { MarketingImage } from '@/features/guest/marketing/shared/components/MarketingImage';
 
@@ -32,9 +18,10 @@ const FALLBACK_CONDO_PHOTO =
 const ICON = { strokeWidth: 1.7, 'aria-hidden': true } as const;
 
 /**
- * Why Kame Space: the guest features that come with a booking, each shown as a small piece of
- * the real product (trip page, parking slot, building forms, stay guide, voucher). Tiles fade
- * up once when the grid scrolls into view; reduced motion shows them as they are.
+ * What guests get here, each shown as a small piece of the real product (trip page, parking
+ * slot, saved places, the browser on a phone, a voucher). Building forms and the stay guide are
+ * left to the steps section above so the page does not say them twice. Tiles fade up once when
+ * the grid scrolls into view; reduced motion shows them as they are.
  */
 export function WhyBookHere({ stay }: { stay?: PublicPropertyListItem }) {
   const reduce = usePrefersReducedMotion();
@@ -45,19 +32,12 @@ export function WhyBookHere({ stay }: { stay?: PublicPropertyListItem }) {
   return (
     <section aria-labelledby="home-why" className="public-section-y">
       <div className="public-shell">
-        <div className="max-w-2xl">
-          <SectionEyebrow>Why {PLATFORM_APP_NAME}</SectionEyebrow>
-          <h2
-            id="home-why"
-            className="public-section-title text-foreground mt-2 text-balance font-semibold"
-          >
-            Everything for your stay, in one place
-          </h2>
-          <p className="public-lead text-muted-foreground mt-3 max-w-xl text-pretty">
-            Parking, building forms and check-in details come with the booking, so there is less to
-            ask your host.
-          </p>
-        </div>
+        <h2
+          id="home-why"
+          className="public-section-title text-foreground max-w-2xl text-balance font-semibold"
+        >
+          What you get with {PLATFORM_APP_NAME}
+        </h2>
 
         <ul ref={gridRef} className="mt-8 grid gap-4 md:grid-cols-2 lg:mt-12 lg:grid-cols-3">
           <Tile
@@ -65,8 +45,8 @@ export function WhyBookHere({ stay }: { stay?: PublicPropertyListItem }) {
             play={play}
             reduce={reduce}
             className="md:col-span-2"
-            title="Your whole trip on one page"
-            body="Booking status, payments, arrival details and your host's contact, always in the same place."
+            title="Your trip on one page"
+            body="See your dates, what you paid, your deposit and how to reach your host."
           >
             <TripScene stay={stay} play={play} reduce={reduce} />
           </Tile>
@@ -83,17 +63,17 @@ export function WhyBookHere({ stay }: { stay?: PublicPropertyListItem }) {
             index={2}
             play={play}
             reduce={reduce}
-            title="Building forms, handled"
-            body="Your host prepares the forms the building needs from your booking details."
+            title="Save places you like"
+            body="Your account keeps saved stays, past trips and messages with hosts."
           >
-            <FormsScene play={play} reduce={reduce} />
+            <SavedScene play={play} reduce={reduce} />
           </Tile>
           <Tile
             index={3}
             play={play}
             reduce={reduce}
-            title="Stay guide on your phone"
-            body="Wi-Fi, directions and house rules before you arrive. Nothing to install."
+            title="No app to download"
+            body="Everything opens in your phone's browser, including Wi-Fi and directions."
           >
             <GuideScene />
           </Tile>
@@ -102,17 +82,11 @@ export function WhyBookHere({ stay }: { stay?: PublicPropertyListItem }) {
             play={play}
             reduce={reduce}
             title="A reward for next time"
-            body="Some hosts offer a chance to win a discount voucher for your next visit."
+            body="Some hosts give you a chance to win a discount on your next visit."
           >
             <VoucherScene play={play} reduce={reduce} />
           </Tile>
         </ul>
-
-        <div className="mt-10 flex justify-center lg:mt-12">
-          <ArrowPillLink to="/properties" className="w-full sm:w-auto sm:min-w-48">
-            Find a stay
-          </ArrowPillLink>
-        </div>
       </div>
     </section>
   );
@@ -282,20 +256,32 @@ function ParkingScene({ play, reduce }: { play: boolean; reduce: boolean }) {
   );
 }
 
-function FormsScene({ play, reduce }: { play: boolean; reduce: boolean }) {
-  const forms = ['Guest access form', 'Pet form'];
+function SavedScene({ play, reduce }: { play: boolean; reduce: boolean }) {
+  const saved = [
+    { name: 'City view condo', meta: 'Saved' },
+    { name: 'Studio near the bay', meta: 'Saved' },
+  ];
   return (
     <div className="flex w-full max-w-[16rem] flex-col gap-2">
-      {forms.map((form, i) => (
-        <div key={form} className={cn(SURFACE, 'flex items-center gap-3 px-3 py-3')}>
-          <span className="bg-muted text-foreground flex size-9 shrink-0 items-center justify-center rounded-xl">
-            <FileText className="size-4" {...ICON} />
-          </span>
+      {saved.map((item, i) => (
+        <div key={item.name} className={cn(SURFACE, 'flex items-center gap-3 px-3 py-3')}>
+          <span className="bg-muted size-9 shrink-0 rounded-xl" />
           <div className="min-w-0 flex-1">
-            <p className="text-foreground truncate text-[13px] font-semibold">{form}</p>
-            <p className="text-brand-ink text-[11px] font-semibold">Approved</p>
+            <p className="text-foreground truncate text-[13px] font-semibold">{item.name}</p>
+            <p className="text-muted-foreground text-[11px]">{item.meta}</p>
           </div>
-          <CheckDot play={play} reduce={reduce} delay={0.6 + i * 0.25} />
+          <motion.span
+            initial={reduce ? false : { scale: 0.4, opacity: 0 }}
+            animate={play ? { scale: 1, opacity: 1 } : undefined}
+            transition={
+              reduce
+                ? { duration: 0 }
+                : { type: 'spring', stiffness: 460, damping: 16, delay: 0.6 + i * 0.25 }
+            }
+            className="text-brand-ink"
+          >
+            <Heart className="size-4 fill-current" {...ICON} />
+          </motion.span>
         </div>
       ))}
     </div>
@@ -304,25 +290,21 @@ function FormsScene({ play, reduce }: { play: boolean; reduce: boolean }) {
 
 function GuideScene() {
   return (
-    <div className="flex w-full max-w-[16rem] flex-col gap-2">
-      <div className={cn(SURFACE, 'px-4 py-3')}>
-        <div className="flex items-center gap-2">
-          <Wifi className="text-brand-ink size-4" {...ICON} />
-          <p className="text-foreground text-[13px] font-semibold">Wi-Fi</p>
-        </div>
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-muted-foreground text-[11px]">Network</p>
-            <p className="text-foreground truncate font-mono text-xs">Unit12B_5G</p>
-          </div>
-          <span className="bg-muted text-muted-foreground flex size-7 items-center justify-center rounded-lg">
-            <Copy className="size-3.5" {...ICON} />
-          </span>
-        </div>
+    <div className={cn(SURFACE, 'w-full max-w-[16rem] overflow-hidden')}>
+      <div className="bg-muted/70 flex items-center gap-1.5 px-3 py-2">
+        <Lock className="text-muted-foreground size-3" {...ICON} />
+        <span className="text-muted-foreground truncate text-[11px]">Your trip</span>
       </div>
-      <div className={cn(SURFACE, 'flex items-center gap-2 px-4 py-3')}>
-        <MapPin className="text-brand-ink size-4" {...ICON} />
-        <p className="text-foreground text-[13px] font-semibold">Directions to the unit</p>
+      <div className="space-y-1 p-2">
+        <div className="flex items-center gap-2 rounded-xl px-2 py-2">
+          <Wifi className="text-brand-ink size-4" {...ICON} />
+          <p className="text-foreground flex-1 text-[13px] font-semibold">Wi-Fi</p>
+          <p className="text-muted-foreground font-mono text-[11px]">Unit12B_5G</p>
+        </div>
+        <div className="flex items-center gap-2 rounded-xl px-2 py-2">
+          <MapPin className="text-brand-ink size-4" {...ICON} />
+          <p className="text-foreground text-[13px] font-semibold">Directions to the unit</p>
+        </div>
       </div>
     </div>
   );

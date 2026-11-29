@@ -55,9 +55,6 @@ export function ExploreCatalog({ stays, residences, parking }: ExploreCatalogPro
               >
                 Find your next stay, residence or parking
               </h2>
-              <p className="public-lead text-muted-foreground mt-2">
-                Browse what is open now and book directly with the host.
-              </p>
             </div>
             <SlidingTabsList size="compact" aria-label="Listing type" className="w-full sm:w-fit">
               {tabs.map((t) => (

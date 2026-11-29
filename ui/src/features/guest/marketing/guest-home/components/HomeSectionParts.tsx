@@ -6,11 +6,6 @@ import { ArrowRight } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
-/** Small label above a home section title. Same look in every section. */
-export function SectionEyebrow({ children }: { children: ReactNode }) {
-  return <p className="text-brand-ink text-sm font-semibold">{children}</p>;
-}
-
 /**
  * The home page's primary link: a filled pill with the arrow in its own circle.
  * `variant="outline"` is the quieter version for secondary links.

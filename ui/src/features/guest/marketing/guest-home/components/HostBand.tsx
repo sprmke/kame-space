@@ -4,7 +4,7 @@ import { ArrowRight, Check } from 'lucide-react';
 
 import { KameMascotImage } from '@/components/branding/KameMascotImage';
 
-const HOST_FACTS = ['Free to start', 'No cut per booking', 'One stay workflow'] as const;
+const HOST_FACTS = ['No cut per booking', 'Syncs with your Airbnb calendar'] as const;
 
 /**
  * Closing band for owners on the guest explore home.
@@ -30,10 +30,10 @@ export function HostBand() {
                 id="home-host"
                 className="text-2xl font-bold tracking-tight sm:text-3xl md:whitespace-nowrap md:text-[1.85rem] lg:text-[2.15rem] lg:leading-none"
               >
-                List your place. Take bookings directly.
+                Have a place to rent out?
               </h2>
               <p className="text-primary-foreground mt-3 max-w-xl text-base leading-relaxed sm:text-lg">
-                One place for your listing, bookings, and guest messages.
+                Start for free and manage bookings, guest forms and messages from one dashboard.
               </p>
               <ul className="mt-5 flex max-w-lg flex-col gap-2 text-sm text-white sm:text-[15px]">
                 {HOST_FACTS.map((fact) => (
