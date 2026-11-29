@@ -3,7 +3,7 @@ stage: in-progress
 title: 'OWASP full-stack security audit, third-party review, and hardening plan'
 status: in-progress
 tags: [planning, security, owasp, asvs, api-security, llm-security, third-party, audit]
-updated: 2026-11-24
+updated: 2026-11-29
 kind: plan
 ---
 
