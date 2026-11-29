@@ -3,7 +3,7 @@ title: 'Team UI/UX review — org, property and parking'
 status: active
 tags:
   [ux, ui, team, org, property, parking, review, qa, e2e, mobile, responsive, accessibility, rbac]
-updated: 2026-11-24
+updated: 2026-11-30
 ---
 
 # Team UI/UX review — org, property and parking
@@ -22,287 +22,204 @@ Phone and tablet passes: [`08`](./recordings/08-property-phone-375.webm),
 [`10`](./recordings/10-org-phone-375.webm),
 [`11`](./recordings/11-parking-phone-375.webm).
 
-Run against the real local stack (seed `kame-homes` / `kame-home` /
-`monaco-level-2-slot-27`), driven by
-`ui/e2e/features/team/teamTour.slowmo.spec.ts` with `--project=chromium`, slow-mo and
-video on. Reviewed with `impeccable` (context + audit), `frontend-design`,
+Reviewed with `impeccable` (context + audit), `frontend-design`,
 `design-taste-frontend`, `mobile-responsive`, `accessibility`, `human-copy`,
 `minimal-ui-copy` and `skeleton-loaders`, against `DESIGN.md` and the
 [property team route guide](../../../guides/routes/org/property/team.md) plus the
 [org team guide](../../../guides/routes/org/team.md) and
 [parking team guide](../../../guides/routes/org/parking/team.md).
 
-Re-run:
+## Read the evidence
+
+Every frame below is a **before/after pair** of the same surface, same seed, same widths.
+Nothing was touched outside the Team surfaces.
+
+- [`screenshots/before/`](./screenshots/before) — captured from the base commit (`origin/develop`)
+- [`screenshots/after/`](./screenshots/after) — captured from this branch
+- [`screenshots/`](./screenshots) — the original audit pass, kept for context
+
+Reproduce:
 
 ```bash
-bun run test:e2e:team:tour:video   # 11 scenarios, ~2.5 min, needs ./dev.sh
+bun run test:e2e:team:tour:video                      # 11 slow-motion scenarios
+TEAM_SHOT_DIR=test-results/team-fixes/after bun run test:e2e:team:shots
 ```
 
-Stills land in `test-results/team-audit/{desktop,tablet,phone}/`; the frames quoted below
-are committed in [`screenshots/`](./screenshots).
+### Before → after, surface by surface
+
+| Surface                      | Before                                                                                     | After                                                            | What changed                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Property members, 1440       | [before](./screenshots/before/property-members-1440.png)                                   | [after](./screenshots/after/property-members-1440.png)           | Every row read `Custom`; now Full Access / Custom permissions / Inactive |
+| Property members, 768        | [before](./screenshots/before/property-members-768.png)                                    | [after](./screenshots/after/property-members-768.png)            | 4-up stat row instead of 2-up, role labels resolve                       |
+| Property members, 375        | [before](./screenshots/before/property-members-375.png)                                    | [after](./screenshots/after/property-members-375.png)            | Tabs now carry accessible names (visual unchanged by design)             |
+| Property permissions, 1440   | [before](./screenshots/before/property-permissions-1440.png)                               | [after](./screenshots/after/property-permissions-1440.png)       | Unchanged layout, sticky first column on narrow tables                   |
+| Phone permission matrix, 375 | [before](./screenshots/before/property-permissions-matrix-375.png)                         | [after](./screenshots/after/property-permissions-matrix-375.png) | 640px table → one role at a time, no horizontal scroll                   |
+| Invite dialog, typing        | [before](./screenshots/before/property-invite-typing-1440.png)                             | [after](./screenshots/after/property-invite-typing-1440.png)     | Red error mid-word → clean until blur; required markers                  |
+| Invite dialog, blurred       | [before](./screenshots/before/property-invite-blurred-1440.png)                            | [after](./screenshots/after/property-invite-blurred-1440.png)    | Same error, only after focus leaves the field                            |
+| Org invite dialog            | [before](./screenshots/before/org-invite-desktop.png)                                      | [after](./screenshots/after/org-invite-desktop.png)              | Required markers on every field                                          |
+| Org invite, blocked submit   | [before](./screenshots/before/org-invite-blocked-desktop.png)                              | [after](./screenshots/after/org-invite-blocked-desktop.png)      | Hint under the scope options explains the disabled button                |
+| Role wizard, step 2          | [before](./screenshots/before/property-role-step2-1440.png)                                | [after](./screenshots/after/property-role-step2-1440.png)        | Step names visible; new role starts at Read Only, not Full Access        |
+| Org team, 768                | [before](./screenshots/before/org-members-768.png)                                         | [after](./screenshots/after/org-members-768.png)                 | Five cards fill a 3-column row instead of leaving a hole                 |
+| Member actions               | [property-member-actions-desktop](./screenshots/after/property-member-actions-desktop.png) | —                                                                | Self-targeted Deactivate / Remove no longer offered                      |
 
 ---
 
 ## Verdict
 
-The Team module is structurally sound. One model (members / invitations / roles), the same
-three tabs at every scope, server-side authorization that actually refuses the bad
-operations, a real unsaved-changes guard, and phone dialogs that are bottom sheets rather
-than shrunken modals. The RBAC layer underneath is the strongest part of the module.
+The Team module is structurally sound and the RBAC underneath it is the strongest part:
+server-side refusal of self-removal, self-deactivation, org-managed edits and
+last-manager removal; a genuinely enforced Gmail-only invite rule; and every mutation
+audited. Nothing needed a redesign.
 
-What undermines it is **label quality and scope consistency**, not layout:
+What undermined it was label quality, accessibility and scope consistency. Those are now
+fixed, with regression cover:
 
-- On the property team, **every single member is badged `Custom`**, including people who
-  hold Full Access, Operations and Read Only. The parking team shows the same people with
-  their real roles, so the property surface looks broken next to it.
-- On a phone, the tab row is **three unlabelled icons with no accessible name at all**.
-- The org surface **numbers its stats by role** while property and parking number theirs by
-  capability and origin, so the same person is "Operations" on one page and "Team access"
-  on another.
-- A **deactivated member's row is announced as disabled**, including the button you need to
-  reactivate them.
-
-None of that needs a redesign. It needs the four P1 fixes below, then a short polish sweep.
+| Was                                              | Now                                                                                             |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Every property member badged `Custom`            | Badge resolves the template from `permissions[]`; `Custom permissions` only for a real mismatch |
+| Phone tabs were three unlabelled icons           | `sr-only` labels + labelled tablist                                                             |
+| Deactivated rows announced as `aria-disabled`    | Row stays operable; **Inactive** badge carries the state                                        |
+| Org invite looked broken when nothing was picked | Visible hint on the only remaining blocker                                                      |
+| Email error fired per keystroke                  | Validates on blur, required markers on the labels                                               |
+| Phone matrix needed two-axis scrolling           | One role at a time below `md`; sticky first column above                                        |
+| New custom role defaulted to Full Access         | Starts from Read Only                                                                           |
+| Wizard progress was a bare `2/4`                 | Step names visible from `sm` up                                                                 |
+| Self row offered actions the server rejects      | Hidden for the current user                                                                     |
+| Duplicate identical "Manage in org" links        | Named after their member                                                                        |
 
 ### Scorecard
 
-1–5, from the `impeccable` critique heuristics.
+1–5, from the `impeccable` critique heuristics. First column is the audit pass, second is
+after the fixes.
 
-| Axis                          | Score | Note                                                                         |
-| ----------------------------- | :---: | ---------------------------------------------------------------------------- |
-| Clarity of the core task      |   3   | Three tabs, three scopes, one mental model — but role labels carry no signal |
-| Visual hierarchy              |   4   | Stats → tabs → list → row actions reads correctly at every width             |
-| Information density           |   4   | Rows stay scannable; phone uses dense rows and a sheet, not a table          |
-| Feedback & state honesty      |   3   | Toasts and guards are good; disabled-submit and plan limits are unexplained  |
-| Consistency                   |   2   | Role labels, stat models and tab gating all differ by scope                  |
-| Accessibility                 |   2   | Phone tabs unnamed, row-level `aria-disabled`, unlabelled matrix scroll      |
-| Responsive behaviour          |   3   | No page overflow anywhere; tablet stat grid and phone matrix need work       |
-| Resilience (no broken states) |   4   | Empty, loading, plan-limited and error states all render honestly            |
+| Axis                          | Before | After | Note                                                                       |
+| ----------------------------- | :----: | :---: | -------------------------------------------------------------------------- |
+| Clarity of the core task      |   3    |   4   | Role labels carry signal again; one vocabulary gap left (below)            |
+| Visual hierarchy              |   4    |   4   | Already correct at every width                                             |
+| Information density           |   4    |   4   | Rows stay scannable; phone keeps dense rows                                |
+| Feedback & state honesty      |   3    |   4   | Disabled buttons now explain themselves; inactive is labelled              |
+| Consistency                   |   2    |   4   | Org and property follow the same tab rule and the same badge logic         |
+| Accessibility                 |   2    |   4   | Named tabs, operable rows, named links; dark-mode contrast still to verify |
+| Responsive behaviour          |   3    |   4   | No overflow anywhere; phone matrix readable; tablet stats fill             |
+| Resilience (no broken states) |   4    |   5   | A partial entitlements payload can no longer blank the wizard              |
 
 ## What is already good (keep it)
 
 - **Server-side authorization is real.** Self-removal, self-deactivation, editing or
   removing an org-managed member, and removing the last property manager are all refused
-  in `_shared/propertyTeamService.ts:797,905,915` — not just hidden in the UI.
+  in `_shared/propertyTeamService.ts` — not just hidden in the UI.
 - **The Gmail-only invite rule is enforced on the server** (`_shared/teamInviteEmail.ts`,
-  called by the property, org and parking services), so the form is not the boundary.
+  called by the property, org and parking services).
 - **`Owner` cannot be minted from the UI**: `ASSIGNABLE_ORG_ROLES` excludes it.
-- **Every mutation is audited** through `logTeamActivity` (member removed, permissions
-  changed, invitations, custom roles).
-- **The unsaved-changes guard fires everywhere it should** — invite dialog
-  ([frame](./screenshots/org-05-unsaved-guard.png)), host details, and the custom-role
-  wizard, with Save & close / Discard / Keep editing.
-- **Phone is native, not shrunk desktop**: member actions open a bottom sheet
-  ([frame](./screenshots/property-phone-03-member-sheet.png)), the invite dialog is a
-  sheet ([frame](./screenshots/property-phone-05-invite-sheet.png)), and search plus the
-  role filter stack full width.
-- **Loading skeletons match the final layout** — stat cards, tab row and member rows, not a
-  spinner.
-- **No horizontal page overflow** at 375, 768, 1024 or 1440 on any of the three scopes
-  (measured `scrollWidth === clientWidth`).
+- **Every mutation is audited** through `logTeamActivity`.
+- **The unsaved-changes guard fires everywhere it should**, with Save & close / Discard /
+  Keep editing.
+- **Phone is native**: member actions and the invite dialog open as bottom sheets.
+- **Loading skeletons match the final layout.**
+- **No horizontal page overflow** at 375, 768, 1024 or 1440 on any of the three scopes.
 
 ---
 
-## Findings
+## Fixed in this pass
 
-Severity: **P1** breaks a core task or trust; **P2** visible friction or inconsistency;
-**P3** code hygiene. Every item was reproduced in the running app, not inferred.
+### Role labels (was P1-1)
 
-### P1
+`property_members.role_id` stores `ADMIN` for any member whose grants are explicit rather
+than a template id, and `getRoleLabel()` rendered that bucket as the literal `Custom` for
+everyone ([before](./screenshots/before/property-members-1440.png)). Parking resolves
+through `config.builtinRoles`, which is why the same people read correctly there.
 
-#### P1-1 · Every property member is badged "Custom"
+`propertyMemberRoleDisplay.ts` now mirrors the org-scope resolver: an exact permission-set
+match against a template shows that template's name and tint; a genuine non-match shows
+**Custom permissions**. The role picker's admin option was renamed to match, and the host
+details dialog shows the resolved label.
 
-[`property-01-overview.png`](./screenshots/property-01-overview.png) — all seven rows show
-a grey `Custom` badge. The same people carry `Full Access`, `Operations` and `Read Only` on
-the parking team ([`parking-01-overview.png`](./screenshots/parking-01-overview.png)).
+### Phone tab names (was P1-2)
 
-Cause: `getRoleLabel()` returns the literal `'Custom'` for the built-in property role id
-`ADMIN` and for anything it cannot resolve (`propertyTeamRoles.ts:25-30`). Parking resolves
-against `config.builtinRoles` instead, which is why it is correct there.
+Labels were `display:none` below `sm` and the icons are `aria-hidden`, so the tab row had
+an empty accessible name. Measured before: three `role="tab"` nodes with
+`innerText === ""` and `aria-label === null`. Labels are now `sr-only sm:not-sr-only` and
+the tablist is labelled **Team sections**.
 
-The same wrong label also appears in the role picker's admin fallback
-(`RoleSelectOptions.tsx:110-116`) and in the host details dialog
-([`property-06-host-details-dialog.png`](./screenshots/property-06-host-details-dialog.png)),
-where the Role field reads `Custom`.
+### Deactivated rows (was P1-3)
 
-Fix: name `PROPERTY_ADMIN_ROLE_ID` (`Admin`), and when a member's permission set equals a
-seeded template's set, show that template's name. Reserve `Custom` for a genuine mismatch.
+`aria-disabled` sat on the row wrapper, which also contains the only control that
+reactivates the member. Playwright refused to click it, and assistive tech was told the same.
+The wrapper is no longer disabled and the row carries an **Inactive** badge, so the state is
+announced without locking the controls.
 
-#### P1-2 · Phone tabs have no accessible name
+### Org and property tab rule (was P1-4)
 
-[`property-phone-01-overview.png`](./screenshots/property-phone-01-overview.png) — below
-`sm` the tab labels are `display:none` and the icons are `aria-hidden`, so only three
-glyphs remain. Measured at 375 px: three `role="tab"` nodes, `innerText === ""`,
-`aria-label === null`, and the tablist aria snapshot is an empty `tablist:`.
+Originally filed as an exposure gap. On re-check it is progressive disclosure, not a
+security hole: property hides the invitations tab when the caller cannot act on it and
+there are none, while org always rendered it. Org now uses the same condition, and both
+pages fall back to **Members** rather than leaving the panel pointing at a hidden tab.
 
-Cause: `<span className="hidden sm:inline">` on each trigger
-(`PropertyTeamPage.tsx:360-374`, `OrgTeamPage.tsx:353-367`, `ParkingTeamPage.tsx`).
+### Invite dialogs (was P2-3, P2-4)
 
-Impact: WCAG 4.1.2 / 2.4.6. Screen reader users hear "tab" three times, and sighted users
-have to guess whether the mail icon is invitations or messages.
+Email and phone validated on every keystroke, so a red error appeared mid-word. Both
+dialogs now share `useFieldTouched`, the labels mark required fields, and the org dialog
+explains a disabled submit (**Select at least one property or parking**) under the listing
+scope options, where it is visible without scrolling.
 
-Fix: `sr-only sm:not-sr-only` on the label span plus an `aria-label` on `SlidingTabsList`,
-then a guard spec so it cannot regress.
+### Phone permission matrix (was P2-5)
 
-#### P1-3 · A deactivated member's own controls report as disabled
+A 640px table inside a ~310px scroller lost the permission-name column and had no scroll
+affordance. Below `md` the tab shows a role chip row plus a permission list with one
+allowed / not-allowed mark per row. On `md`+ the table's first column is sticky.
 
-`TeamMembersTab.tsx:292` puts `aria-disabled` on the row wrapper, and the only control that
-reactivates that member lives inside it. After deactivating Demo Viewer, Playwright refuses
-to click `Manage Demo Viewer` ("element is not enabled"), and assistive tech is told the
-same thing.
+### Custom-role wizard (was P2-1, P2-2)
 
-Fix: drop `aria-disabled` from the row. `opacity-55` plus the status badge already carry
-the state.
+A new role seeded 96 permissions from Full Access; it now starts from the seeded **Read
+Only** template, falling back to the narrowest template, then to empty. The progress bar
+shows `Details · Permissions · Preview` (plus **Listings** at org scope) from `sm` up.
 
-#### P1-4 · Org and property gate the tabs differently
+### Member actions and links (was P2-6, P2-7)
 
-Property hides Invitations and Permissions unless the caller holds the matching permission
-(`PropertyTeamPage.tsx:364-375`). Org always renders all three, with no
-`org.team.members:view` / `org.team.roles:view` check (`OrgTeamPage.tsx:349-367`), so any
-org member who can open the hub can read the full permission matrix.
+The current user's row no longer offers Deactivate or Remove, and org-inherited links are
+named after their member (`Manage for <name> in organization`).
 
-Fix: mirror the property conditional rendering and add the missing `:view` leaves.
+### Stat and list chrome (was P2-8, P2-10)
 
-### P2
+The stat grid moves to four columns at `md` and three at `md` for the five-card org layout.
+The invitations card gained its count to match **Team Members (n)**.
 
-#### P2-1 · A new custom role starts with Full Access selected
+### A crash found while testing the wizard
 
-`defaultBaselineRolePermissions()` seeds 96 permissions, and "Based on" defaults to Full
-Access ([`org-08-role-step-2.png`](./screenshots/org-08-role-step-2.png)). One mis-click and
-a new role silently outranks what the operator intended. Start blank or from the most
-limited template, and show a live "N permissions selected" beside Next.
-
-#### P2-2 · Wizard progress shows a number, not the steps
-
-`CustomRoleFormDialog` passes labels to `SegmentedStepProgress` but only `2/4` is visible.
-The dialog is 48 rem wide with room for `Details · Listing access · Permissions · Preview`.
-Not knowing how much work remains is the main reason a four-step wizard gets abandoned.
-
-#### P2-3 · The org invite opens in an invalid state with no explanation
-
-Default role scope is inherited (`orgRoleListingDefaults`), so the form opens on "Choose
-listings" with 0/1 properties and 0/1 parkings selected
-([`org-03-invite-dialog.png`](./screenshots/org-03-invite-dialog.png)). Submit is correctly
-disabled (`OrgInviteMemberDialog.tsx:79-89`) but nothing says why, so the button just looks
-inert.
-
-Fix: inline "Select at least one property or parking", or default to All listings.
-
-#### P2-4 · Email validation fires on every keystroke
-
-`teamInviteEmailLooksInvalid(form.email)` runs on each `onChange`
-(`InviteMemberDialog.tsx:67`, `OrgInviteMemberDialog.tsx:84`). Typing
-`new.host@example.com` shows a red error mid-word
-([`org-04-invite-role-picker.png`](./screenshots/org-04-invite-role-picker.png)). Validate
-on blur and submit; keep the `aria-invalid` wiring.
-
-#### P2-5 · The phone permission matrix needs two-dimensional scrolling
-
-The matrix is `min-w-[640px]` inside an `overflow-x-auto` card; at 375 px the scroller is
-309 px wide, so the permission name scrolls out of view while you read a role column, and
-nothing signals that more columns exist
-([`a11y-property-phone-matrix.png`](./screenshots/a11y-property-phone-matrix.png),
-measured `tableWidth 640 / scrollerWidth 309`).
-
-Fix: on phone, one role at a time (role chips + permission list), or a sticky first column
-with an edge fade.
-
-#### P2-6 · Identical link names on every org-inherited row
-
-`OrgManagedMemberLink.tsx:44-51` renders `Manage in org` on each org-inherited row with no
-member in the name — three identical links in one list.
-
-Fix: `aria-label={`Manage ${member.name} in organization`}`.
-
-#### P2-7 · Destructive actions offered where the server will refuse
-
-A property admin who is also a direct property member sees Deactivate and Remove on their
-own row; both are rejected server side, so the confirm dialog ends in an error toast. Hide
-those two items on the current user's row and keep the server guard.
-
-#### P2-8 · The tablet stat grid stays 2-up
-
-`TeamStatsCards.tsx:36` is `grid-cols-2 lg:grid-cols-4`, so 768–1023 px renders four cards
-at ~350 px each with large dead space, while the tab row above is already desktop
-([`property-tablet-02-permissions.png`](./screenshots/property-tablet-02-permissions.png)).
-
-#### P2-9 · The three scopes count different things
-
-| Scope    | Stat cards                                                     |
-| -------- | -------------------------------------------------------------- |
-| org      | Total · Full Access · Operations · Read Only · Pending Invites |
-| property | Total · Team access · Pending Invites · From Organization      |
-| parking  | Total · Team access · Pending Invites · From Organization      |
-
-Same page title, three vocabularies. Reading "Operations" at org level and "Team access" at
-property level for the same person is a small but repeated tax. Pick one vocabulary, or make
-the difference explicit.
-
-#### P2-10 · Invitation list chrome is inconsistent
-
-`Team Members (7)` carries a count; `Pending Invitations` does not, and the empty invitations
-card is ~400 px tall for one line of text
-([`property-07-invitations.png`](./screenshots/property-07-invitations.png)).
-
-#### P2-11 · Dark mode is legible but thin in two places
-
-Inactive tab labels and the `Custom` role badge sit close to the 4.5:1 floor on the dark
-canvas ([`a11y-property-dark-members.png`](./screenshots/a11y-property-dark-members.png)).
-Worth confirming with a contrast check while fixing P1-1, since the badge colour changes
-anyway.
-
-### P3
-
-1. `useFeatureGate('teamManagement')` is called with its result discarded
-   (`PropertyTeamPage.tsx:78`, `OrgTeamPage.tsx:74`). It reads like the page gate but only
-   emits an analytics event; the real limit is `teamInviteCapacity` from the API.
-2. `TeamMembersTab.tsx:113-117` throws during render when the org context is missing, which
-   escalates a routing problem into the app-level error boundary.
-3. The toggle-status handler is duplicated in the org and property pages, including its own
-   `toast.success`, while the mutation also toasts failures.
-4. `teamInviteCapacityKnown` holds a `boolean | undefined`, not a "known" flag, and
-   `undefined` is treated as "not allowed" by `TeamInviteTierBadgeAnchor`, so the button
-   looks plan-blocked before the payload lands.
-5. `readTeamPropertyId` reads `propertyId` from the body but `property_id` from the URL, and
-   the error text says `property_id` either way (`propertyTeamService.ts:82-98`). A PATCH
-   that supplies only `?property_id=` fails with "property_id is required".
-6. The page issues three parallel list calls (members, invitations, custom roles) that are
-   always needed together; one combined payload would drop two round trips on cold load.
-7. The permission matrix renders every permission × every role with no virtualization;
-   ~600 cells at 96 permissions × 6 roles today.
+`isFeatureEnabled` read `features.marketingMediaLibrary.maxFiles` without a guard. The
+custom-role wizard renders a `TierBadge` per permission node, so any entitlements payload
+missing that key white-screened the route (`Something went wrong`). Object-valued keys are
+now optional-chained, and the E2E entitlements fixture was completed to match `PlanFeatures`.
 
 ---
 
-## Security review
+## Still open (deliberately)
 
-No blocking findings.
+| Item                                                                                            | Why it is not in this pass                                                                                                                             |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Cross-scope stat vocabulary** (org counts by role, property/parking by capability and origin) | A product decision, not a defect. Pick one mental model before rewriting three card sets.                                                              |
+| **Dark-mode contrast on inactive tabs and the role badge**                                      | The badge colour changed with the role-label fix and needs re-measuring; the tab colour is an app-wide token pair, so changing it moves every surface. |
+| **Duplicated toggle-status handler** between the org and property pages                         | Pure refactor with no user-visible effect; safer as its own change.                                                                                    |
+| **Three parallel list calls on load**                                                           | Needs a combined server payload; tracked with the team API rather than the UI.                                                                         |
+| **Permission matrix has no virtualization**                                                     | ~600 cells at 96 permissions × 6 roles is fine today.                                                                                                  |
+| **`isFeatureEnabled` null-safety** (fixed)                                                      | Kept here as a reminder that plan payloads are external JSON and must be treated as partial.                                                           |
 
-| Check                                   | Result                                                     |
-| --------------------------------------- | ---------------------------------------------------------- |
-| Self-remove / self-deactivate           | Blocked server side; UI does not pre-empt it (P2-7)        |
-| Remove the last property manager        | Blocked server side                                        |
-| Edit / remove an org-assigned member    | Blocked server side, and hidden in the UI for org rows     |
-| Assign Owner via invite                 | Not offered (`ASSIGNABLE_ORG_ROLES` excludes `OWNER`)      |
-| Gmail-only invite rule                  | Enforced server side, not only in the form                 |
-| Cross-property access via `property_id` | Every verb goes through `verifyPropertyAccess`             |
-| Activity logging                        | `logTeamActivity` on member, permission and role mutations |
-| Permission matrix exposure at org level | Too broad — see P1-4                                       |
-
-One product decision to revisit: Gmail-only invites exclude Yahoo and Outlook hosts, which
-are common in this market. That is a deliberate v1 constraint, but the only place a host
-learns it is an error after typing a full address. Say it before they fill the form.
+Corrected after re-check: **API property id casing** is not a bug. `readPropertyIdFromUrl`
+reads `property_id` and the body reads `propertyId` by design, and the error text matches the
+query parameter.
 
 ---
 
-## Suggested fix order
+## Verification
 
-1. **P1-1, P1-2, P1-3** — role labels, tab names, row `aria-disabled`. Small, contained,
-   highest impact. Add a guard spec with each.
-2. **P1-4** — org tab gating.
-3. **P2-3, P2-4, P2-7** — form state and action availability; a few lines each.
-4. **P2-2, P2-5** — wizard step labels and the phone permission layout; the two biggest
-   remaining UX wins.
-5. **P2-1, P2-8, P2-9, P2-10, P2-11** and the P3 list as one follow-up sweep.
+| Layer          | What runs                                                                                                   | Result                                                                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Unit (UI)      | `bun run test` — includes `propertyMemberRoleDisplay.test.ts` and the updated `customRoleFormSteps.test.ts` | 1367 tests over the plans + team + hooks projects                                                                                          |
+| E2E (mocked)   | `ui/e2e/features/team/propertyTeamUxFixes.spec.ts` (`@ci`, 9 tests)                                         | Covers badge resolution, tab names, inactive row, self actions, link names, blur validation, phone matrix, wizard default, org invite hint |
+| E2E (existing) | `ui/e2e/features/team/*` (`@smoke` / `@ci`)                                                                 | 17 passing, no regressions                                                                                                                 |
+| E2E (visual)   | `teamTour.slowmo.spec.ts`, `teamFixesShots.slowmo.spec.ts` (`@demo`)                                        | 11 scenarios + 26 before/after frames                                                                                                      |
+| Types          | `bun run type-check`                                                                                        | clean                                                                                                                                      |
+| Guards         | `check:filenames`, `check:e2e-lane-tags`                                                                    | clean                                                                                                                                      |
 
 ---
 
@@ -312,7 +229,7 @@ learns it is an error after typing a full address. Say it before they fill the f
   [`org/team.md`](../../../guides/routes/org/team.md) ·
   [`org/parking/team.md`](../../../guides/routes/org/parking/team.md)
 - Contracts: `.cursor/rules/plans-and-permissions.mdc`, `.cursor/rules/admin-auth.mdc`
-- Tour: `ui/e2e/features/team/teamTour.slowmo.spec.ts` (`@demo`), harness in
-  `ui/e2e/features/team/shared/teamTourHarness.ts`
+- Harness: `ui/e2e/features/team/shared/propertyTeamRbacHarness.ts` (`teamFixtures` seeds
+  members, templates and one invitation)
 - Runs next to: [`../finance-ux-review/`](../finance-ux-review/README.md),
   [`../settings-ux-review/`](../settings-ux-review/README.md)

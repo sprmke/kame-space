@@ -74,9 +74,9 @@ Team is where you invite people to help run this property and control what they 
 
 Property team members use a single stored role tier:
 
-| Tier  | UI label | `role_id` literal | Intent                                                                                                                                                                                                                                                                                     |
-| ----- | -------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Admin | Custom   | `ADMIN`           | Legacy role id for members whose grants no longer match a seeded/custom template (badge: **Custom**). New invites and role changes use template UUIDs only — create a custom role on the Permissions tab instead of per-member overrides. Empty `permissions: []` is rejected server-side. |
+| Tier  | UI label           | `role_id` literal | Intent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----- | ------------------ | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Admin | Custom permissions | `ADMIN`           | Legacy role id for members whose grants are stored per member rather than as a template id. **The badge resolves the effective role from `permissions[]`**: an exact match against a template shows that template's name (Full Access / Operations / Read Only / a custom role), and only a genuine non-match shows **Custom permissions** (`propertyMemberRoleDisplay.ts`). New invites and role changes use template UUIDs only — create a custom role on the Permissions tab instead of per-member overrides. Empty `permissions: []` is rejected server-side. |
 
 **Permission templates** (seeded per property as rows in `property_custom_roles`):
 
@@ -198,9 +198,11 @@ When access is revoked (deactivated member, removed from property, or lost org m
 
 - Search by name or email; filter by role (`Full Access`, `Operations`, `Read Only`, custom).
 - Non-org members: role badge (read-only) and a single **Manage** dropdown — **Host details** (name, phone, **role**), **Deactivate** / **Activate**, **Remove from Property**.
-- Deactivated members: muted row (lower opacity, grayscale avatar, muted name). Deactivated by team-seat reconciliation: **Plan limit** badge (tooltip explains why) in addition to the muted state.
+- Role badge resolves the member's effective template from `permissions[]` (see the tier table above), so members stored under `ADMIN` still read **Full Access** / **Operations** / **Read Only** rather than a generic label.
+- Deactivated members: muted row (lower opacity, grayscale avatar, muted name) plus an **Inactive** badge. The row stays operable: `aria-disabled` is **not** set on the row wrapper, because the **Manage** control that reactivates the member lives inside it. Deactivated by team-seat reconciliation: **Plan limit** badge (tooltip explains why) in addition to the muted state.
+- Your own row never offers **Deactivate** or **Remove**: the server refuses both, so the menu hides them instead of confirming and failing.
 - When 1+ members are currently plan-limited, a banner above the list shows the count with an **Upgrade** button (opens the upgrade modal targeted at `teamManagement`).
-- Org owner and org admins (virtual, `fromOrg: true`): no separate Org badge (role + status already convey access). **Manage in org** goes to `/org/:orgSlug/team` when viewer has `org:team:view` — full outline button on `sm+`, compact **⋯** menu on phone (no property-level contact edit).
+- Org owner and org admins (virtual, `fromOrg: true`): no separate Org badge (role + status already convey access). **Manage in org** goes to `/org/:orgSlug/team` when viewer has `org:team:view` — full outline button on `sm+`, compact **⋯** menu on phone (no property-level contact edit). The link's accessible name includes the member (`Manage for <name> in organization`).
 - Property-managed members: **Manage** outline control on `sm+`; phone uses the same menu behind **⋯**.
 - Property members: **Manage** dropdown when caller has `team.members:edit` and/or `team.members:delete`; **role changes only via Host details** (permissions always follow the selected role template — no per-member permission tree). Custom-role CRUD on the **Permissions** tab when `team.customRoles:*`.
 - Guest-facing contact resolves from the first active property member with team management leaves (`team.members:*` / `team.customRoles:*`), then org owner team row, then legacy settings.
@@ -210,20 +212,24 @@ When access is revoked (deactivated member, removed from property, or lost org m
 
 - List pending invites with role, sent date, expiry (UI dates as e.g. **July 6, 2026**).
 - **Resend** requires `team.invitations:edit`; **Cancel** requires `team.invitations:delete` (not the invite leaf alone). Resend rotates token, refreshes expiry, and sends Resend email.
+- The tab only renders when the caller can act on invitations or at least one invite exists; the panel falls back to **Members** so it never points at a hidden tab.
 
 ### Permissions
 
-- Matrix of property permissions by role (default Full Access / Operations / Read Only + custom columns).
+- Matrix of property permissions by role (default Full Access / Operations / Read Only + custom columns). The first column is sticky while the table scrolls.
+- Below `md` the matrix is replaced by a **one-role-at-a-time** view: a role chip row (`aria-label="Role to compare"`) plus the permission list with an allowed / not-allowed mark per row. The 640px comparison table needs two-axis scrolling on a phone and loses the permission name, so it is desktop/tablet only.
 - **Roles** card — two groups: **Default** and **Custom** (with counts). Title shows a `TierBadge` for `customRoles` when below Starter. No top-level **New role**; create lives on the Custom empty state or Custom group action (both wrapped in `TierBadgeAnchor`). Default rows expose **Duplicate** (desktop) plus **⋯** Edit/Duplicate (no Delete). Custom rows: edit/duplicate/delete via **⋯**. Create/edit/duplicate are client-gated to Starter+.
 - Empty custom group: dashed empty row pointing hosts to duplicate a default or **New role** (`team.customRoles:add` + `customRoles` plan).
 
 ### Invite Member dialog
 
-| Field | Storage                              | Validation                                                                                           |
-| ----- | ------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| Email | `property_invitations.email`         | Required, trimmed; **`@gmail.com`** or **`@googlemail.com`** only (Google sign-in)                   |
-| Phone | `property_invitations.contact_phone` | Required PH mobile `09XXXXXXXXX`; copied to `property_members` on accept                             |
-| Role  | `role_id`                            | Default/custom role UUID (default **Operations**). Permissions always copied from the role template. |
+| Field | Storage                              | Validation                                                                                                                     |
+| ----- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| Email | `property_invitations.email`         | Required, trimmed; **`@gmail.com`** or **`@googlemail.com`** only (Google sign-in). The error shows on blur, not while typing. |
+| Phone | `property_invitations.contact_phone` | Required PH mobile `09XXXXXXXXX`; copied to `property_members` on accept                                                       |
+| Role  | `role_id`                            | Default/custom role UUID (default **Operations**). Permissions always copied from the role template.                           |
+
+Labels carry a required marker. Both dialogs share `useFieldTouched`, so an invalid value is only flagged once the field is left (and always on submit, where the button stays disabled).
 
 Name comes from the invitee's Google account on accept; edit later via **Host details** on the member row (including role).
 
@@ -241,10 +247,10 @@ To change what a role can do, edit the role on the **Permissions** tab or create
 Multi-step wizard for **role templates** only (not per member), shared via `CustomRoleFormDialog`:
 
 1. **Details** — role name. Next disabled until name is filled.
-2. **Permissions** — **Based on** (defaults to Full Access) above the full permissions tree; changing it updates checkboxes here.
+2. **Permissions** — **Based on** (defaults to the seeded **Read Only** template, so a new role starts from the narrowest grant instead of Full Access) above the full permissions tree; changing it updates checkboxes here.
 3. **Preview** — role summary + per-module selected counts.
 
-Back (left) · Cancel + Next (right); Create or Save on Preview. Name required to leave Details; at least one permission required to leave Permissions / save.
+Back (left) · Cancel + Next (right); Create or Save on Preview. Name required to leave Details; at least one permission required to leave Permissions / save. The progress bar renders the step names (`Details · Permissions · Preview`, plus **Listings** at org scope) from `sm` up, via `SegmentedStepProgress showLabels`.
 
 ---
 
@@ -327,7 +333,10 @@ Auth: Bearer JWT + `verifyPropertyAccess` (`_shared/orgAuth.ts`). `property_id` 
 | Layer | Path / spec                                                                  | Manual |
 | ----- | ---------------------------------------------------------------------------- | ------ |
 | Unit  | `ui/src/features/dashboard/team/lib/propertyTeamCatalogDrift.test.ts`        | —      |
+| Unit  | `ui/src/features/dashboard/team/lib/propertyMemberRoleDisplay.test.ts`       | —      |
 | E2E   | `ui/e2e/features/team/propertyTeamNavRbac.spec.ts` (`@smoke` / `@ci`)        | —      |
+| E2E   | `ui/e2e/features/team/propertyTeamUxFixes.spec.ts` (`@ci`)                   | —      |
+| E2E   | `ui/e2e/features/team/teamTour.slowmo.spec.ts` full tour (`@demo`, local)    | —      |
 | E2E   | `ui/e2e/features/dashboard/dashboardModulesSmoke.spec.ts` team shell (`@ci`) | —      |
 | N/A   | Invite email delivery, accept-invite with real token                         | Resend |
 
