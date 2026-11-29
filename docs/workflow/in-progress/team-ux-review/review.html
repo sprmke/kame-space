@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team module — before / after</title>
+<style>
+  :root { color-scheme: light; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; --teal:#0f766e; --bg:#f8fafc; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
+  header { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); padding:12px 20px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  h1 { font-size:15px; margin:0; font-weight:650; }
+  .meta { color:var(--muted); font-size:12px; }
+  .filters { margin-left:auto; display:flex; gap:6px; }
+  button { font:inherit; font-size:12px; padding:4px 10px; border-radius:999px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button[aria-pressed="true"] { background:var(--teal); border-color:var(--teal); color:#fff; }
+  main { padding:16px 20px 60px; }
+  table { border-collapse:separate; border-spacing:0 14px; width:100%; }
+  th { text-align:left; vertical-align:top; width:190px; padding:6px 12px 0 0; font-weight:500; }
+  .name { display:block; font-size:12px; word-break:break-word; }
+  .w { display:block; color:var(--muted); font-size:11px; }
+  td { vertical-align:top; padding:0 8px; width:calc((100% - 190px)/2); }
+  .tag { display:inline-block; font-size:10px; letter-spacing:.04em; text-transform:uppercase; padding:1px 6px; border-radius:4px; margin-bottom:4px; }
+  .tag-before { background:#fee2e2; color:#991b1b; }
+  .tag-after { background:#ccfbf1; color:#115e59; }
+  .shot { display:block; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#fff; }
+  .shot img { display:block; width:100%; height:auto; }
+  .shot.missing { display:flex; align-items:center; justify-content:center; min-height:80px; color:var(--muted); font-size:12px; }
+  tr[hidden] { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Team module — before / after</h1>
+    <div class="meta">27 surfaces · before <code>origin/develop</code> · after this branch · click a frame to open full size</div>
+  </div>
+  <div class="filters" role="group" aria-label="Width">
+    <button data-w="all" aria-pressed="true">All</button>
+    <button data-w="dialog" aria-pressed="false">Dialogs</button><button data-w="1024" aria-pressed="false">1024px</button><button data-w="1440" aria-pressed="false">1440px</button><button data-w="375" aria-pressed="false">375px</button><button data-w="768" aria-pressed="false">768px</button>
+  </div>
+</header>
+<main>
+<table>
+<tbody>
+<tr data-width="dialog" id="org-invite-blocked-desktop">
+      <th scope="row"><span class="name">org-invite-blocked-desktop</span><span class="w">dialog</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/org-invite-blocked-desktop.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/org-invite-blocked-desktop.png" alt="before org-invite-blocked-desktop"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/org-invite-blocked-desktop.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/org-invite-blocked-desktop.png" alt="after org-invite-blocked-desktop"></a></td>
+    </tr>
+<tr data-width="dialog" id="org-invite-desktop">
+      <th scope="row"><span class="name">org-invite-desktop</span><span class="w">dialog</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/org-invite-desktop.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/org-invite-desktop.png" alt="before org-invite-desktop"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/org-invite-desktop.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/org-invite-desktop.png" alt="after org-invite-desktop"></a></td>
+    </tr>
+<tr data-width="1024" id="org-members-1024">
+      <th scope="row"><span class="name">org-members-1024</span><span class="w">1024px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/org-members-1024.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/org-members-1024.png" alt="before org-members-1024"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/org-members-1024.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/org-members-1024.png" alt="after org-members-1024"></a></td>
+    </tr>
+<tr data-width="1440" id="org-members-1440">
+      <th scope="row"><span class="name">org-members-1440</span><span class="w">1440px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/org-members-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/org-members-1440.png" alt="before org-members-1440"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/org-members-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/org-members-1440.png" alt="after org-members-1440"></a></td>
+    </tr>
+<tr data-width="375" id="org-members-375">
+      <th scope="row"><span class="name">org-members-375</span><span class="w">375px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/org-members-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/org-members-375.png" alt="before org-members-375"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/org-members-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/org-members-375.png" alt="after org-members-375"></a></td>
+    </tr>
+<tr data-width="768" id="org-members-768">
+      <th scope="row"><span class="name">org-members-768</span><span class="w">768px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/org-members-768.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/org-members-768.png" alt="before org-members-768"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/org-members-768.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/org-members-768.png" alt="after org-members-768"></a></td>
+    </tr>
+<tr data-width="1440" id="property-invite-blurred-1440">
+      <th scope="row"><span class="name">property-invite-blurred-1440</span><span class="w">1440px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-invite-blurred-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-invite-blurred-1440.png" alt="before property-invite-blurred-1440"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-invite-blurred-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-invite-blurred-1440.png" alt="after property-invite-blurred-1440"></a></td>
+    </tr>
+<tr data-width="375" id="property-invite-blurred-375">
+      <th scope="row"><span class="name">property-invite-blurred-375</span><span class="w">375px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-invite-blurred-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-invite-blurred-375.png" alt="before property-invite-blurred-375"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-invite-blurred-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-invite-blurred-375.png" alt="after property-invite-blurred-375"></a></td>
+    </tr>
+<tr data-width="1440" id="property-invite-typing-1440">
+      <th scope="row"><span class="name">property-invite-typing-1440</span><span class="w">1440px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-invite-typing-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-invite-typing-1440.png" alt="before property-invite-typing-1440"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-invite-typing-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-invite-typing-1440.png" alt="after property-invite-typing-1440"></a></td>
+    </tr>
+<tr data-width="375" id="property-invite-typing-375">
+      <th scope="row"><span class="name">property-invite-typing-375</span><span class="w">375px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-invite-typing-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-invite-typing-375.png" alt="before property-invite-typing-375"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-invite-typing-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-invite-typing-375.png" alt="after property-invite-typing-375"></a></td>
+    </tr>
+<tr data-width="dialog" id="property-member-actions-desktop">
+      <th scope="row"><span class="name">property-member-actions-desktop</span><span class="w">dialog</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-member-actions-desktop.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-member-actions-desktop.png" alt="before property-member-actions-desktop"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-member-actions-desktop.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-member-actions-desktop.png" alt="after property-member-actions-desktop"></a></td>
+    </tr>
+<tr data-width="1024" id="property-members-1024">
+      <th scope="row"><span class="name">property-members-1024</span><span class="w">1024px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-members-1024.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-members-1024.png" alt="before property-members-1024"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-members-1024.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-members-1024.png" alt="after property-members-1024"></a></td>
+    </tr>
+<tr data-width="1440" id="property-members-1440">
+      <th scope="row"><span class="name">property-members-1440</span><span class="w">1440px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-members-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-members-1440.png" alt="before property-members-1440"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-members-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-members-1440.png" alt="after property-members-1440"></a></td>
+    </tr>
+<tr data-width="375" id="property-members-375">
+      <th scope="row"><span class="name">property-members-375</span><span class="w">375px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-members-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-members-375.png" alt="before property-members-375"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-members-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-members-375.png" alt="after property-members-375"></a></td>
+    </tr>
+<tr data-width="768" id="property-members-768">
+      <th scope="row"><span class="name">property-members-768</span><span class="w">768px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-members-768.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-members-768.png" alt="before property-members-768"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-members-768.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-members-768.png" alt="after property-members-768"></a></td>
+    </tr>
+<tr data-width="1024" id="property-permissions-1024">
+      <th scope="row"><span class="name">property-permissions-1024</span><span class="w">1024px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-permissions-1024.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-permissions-1024.png" alt="before property-permissions-1024"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-permissions-1024.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-permissions-1024.png" alt="after property-permissions-1024"></a></td>
+    </tr>
+<tr data-width="1440" id="property-permissions-1440">
+      <th scope="row"><span class="name">property-permissions-1440</span><span class="w">1440px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-permissions-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-permissions-1440.png" alt="before property-permissions-1440"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-permissions-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-permissions-1440.png" alt="after property-permissions-1440"></a></td>
+    </tr>
+<tr data-width="375" id="property-permissions-375">
+      <th scope="row"><span class="name">property-permissions-375</span><span class="w">375px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-permissions-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-permissions-375.png" alt="before property-permissions-375"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-permissions-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-permissions-375.png" alt="after property-permissions-375"></a></td>
+    </tr>
+<tr data-width="768" id="property-permissions-768">
+      <th scope="row"><span class="name">property-permissions-768</span><span class="w">768px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-permissions-768.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-permissions-768.png" alt="before property-permissions-768"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-permissions-768.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-permissions-768.png" alt="after property-permissions-768"></a></td>
+    </tr>
+<tr data-width="1024" id="property-permissions-matrix-1024">
+      <th scope="row"><span class="name">property-permissions-matrix-1024</span><span class="w">1024px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-permissions-matrix-1024.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-permissions-matrix-1024.png" alt="before property-permissions-matrix-1024"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-permissions-matrix-1024.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-permissions-matrix-1024.png" alt="after property-permissions-matrix-1024"></a></td>
+    </tr>
+<tr data-width="1440" id="property-permissions-matrix-1440">
+      <th scope="row"><span class="name">property-permissions-matrix-1440</span><span class="w">1440px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-permissions-matrix-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-permissions-matrix-1440.png" alt="before property-permissions-matrix-1440"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-permissions-matrix-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-permissions-matrix-1440.png" alt="after property-permissions-matrix-1440"></a></td>
+    </tr>
+<tr data-width="375" id="property-permissions-matrix-375">
+      <th scope="row"><span class="name">property-permissions-matrix-375</span><span class="w">375px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-permissions-matrix-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-permissions-matrix-375.png" alt="before property-permissions-matrix-375"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-permissions-matrix-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-permissions-matrix-375.png" alt="after property-permissions-matrix-375"></a></td>
+    </tr>
+<tr data-width="768" id="property-permissions-matrix-768">
+      <th scope="row"><span class="name">property-permissions-matrix-768</span><span class="w">768px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-permissions-matrix-768.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-permissions-matrix-768.png" alt="before property-permissions-matrix-768"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-permissions-matrix-768.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-permissions-matrix-768.png" alt="after property-permissions-matrix-768"></a></td>
+    </tr>
+<tr data-width="1440" id="property-role-step1-1440">
+      <th scope="row"><span class="name">property-role-step1-1440</span><span class="w">1440px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-role-step1-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-role-step1-1440.png" alt="before property-role-step1-1440"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-role-step1-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-role-step1-1440.png" alt="after property-role-step1-1440"></a></td>
+    </tr>
+<tr data-width="375" id="property-role-step1-375">
+      <th scope="row"><span class="name">property-role-step1-375</span><span class="w">375px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-role-step1-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-role-step1-375.png" alt="before property-role-step1-375"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-role-step1-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-role-step1-375.png" alt="after property-role-step1-375"></a></td>
+    </tr>
+<tr data-width="1440" id="property-role-step2-1440">
+      <th scope="row"><span class="name">property-role-step2-1440</span><span class="w">1440px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-role-step2-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-role-step2-1440.png" alt="before property-role-step2-1440"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-role-step2-1440.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-role-step2-1440.png" alt="after property-role-step2-1440"></a></td>
+    </tr>
+<tr data-width="375" id="property-role-step2-375">
+      <th scope="row"><span class="name">property-role-step2-375</span><span class="w">375px</span></th>
+      <td><span class="tag tag-before">before</span><a class="shot" href="before/property-role-step2-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="before/property-role-step2-375.png" alt="before property-role-step2-375"></a></td>
+      <td><span class="tag tag-after">after</span><a class="shot" href="after/property-role-step2-375.png" target="_blank" rel="noreferrer"><img loading="lazy" src="after/property-role-step2-375.png" alt="after property-role-step2-375"></a></td>
+    </tr>
+</tbody>
+</table>
+</main>
+<script>
+  const buttons = [...document.querySelectorAll('.filters button')];
+  const rows = [...document.querySelectorAll('tbody tr')];
+  buttons.forEach((b) => b.addEventListener('click', () => {
+    buttons.forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+    const w = b.dataset.w;
+    rows.forEach((r) => { r.hidden = w !== 'all' && r.dataset.width !== w; });
+  }));
+</script>
+</body>
+</html>

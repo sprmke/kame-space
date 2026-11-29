@@ -129,7 +129,9 @@ export function TeamPermissionsTab({
             </div>
           ) : (
             <div className="overflow-x-auto rounded-xl">
-              <table className="w-full min-w-[640px]">
+              {/* Descriptions are dropped below `xl`: at 1024 the sidebar leaves ~700px, and
+                  the two-line description forced every column to wrap. */}
+              <table className="w-full min-w-[520px]">
                 <thead>
                   <tr className="border-b">
                     <th className="bg-card sticky left-0 z-10 px-3 py-3 text-left text-sm font-medium sm:px-4">
@@ -139,7 +141,7 @@ export function TeamPermissionsTab({
                       <th key={role.id} className="px-3 py-3 text-center sm:px-4">
                         <div className="flex flex-col items-center gap-1">
                           <RoleDot scope={scope} roleId={role.id} customRoles={customRoles} />
-                          <span className="max-w-[5.5rem] truncate text-xs font-medium sm:max-w-none sm:text-sm">
+                          <span className="max-w-[5rem] text-center text-xs font-medium leading-tight">
                             {role.label}
                           </span>
                         </div>
@@ -172,7 +174,7 @@ export function TeamPermissionsTab({
                                   />
                                   <div className="min-w-0">
                                     <p className="text-sm">{permission.name}</p>
-                                    <p className="text-muted-foreground text-xs">
+                                    <p className="text-muted-foreground hidden text-xs xl:block">
                                       {permission.description}
                                     </p>
                                   </div>

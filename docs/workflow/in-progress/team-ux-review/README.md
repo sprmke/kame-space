@@ -34,6 +34,8 @@ Reviewed with `impeccable` (context + audit), `frontend-design`,
 Every frame below is a **before/after pair** of the same surface, same seed, same widths.
 Nothing was touched outside the Team surfaces.
 
+- **[`review.html`](./review.html)** — open this to flip through all 27 pairs side by side,
+  filter by width, click any frame for full size
 - [`screenshots/before/`](./screenshots/before) — captured from the base commit (`origin/develop`)
 - [`screenshots/after/`](./screenshots/after) — captured from this branch
 - [`screenshots/`](./screenshots) — the original audit pass, kept for context
