@@ -31,7 +31,7 @@ const STEPS = [
   },
   {
     title: 'Paperwork done for you',
-    body: 'Your host takes care of the building forms, and parking if you need it.',
+    body: "Your host gets the building's guest pass, pet approval and parking pass for you.",
     pill: 'Confirmed',
   },
   {

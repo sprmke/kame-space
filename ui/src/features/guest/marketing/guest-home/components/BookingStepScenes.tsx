@@ -5,9 +5,11 @@ import {
   Car,
   Check,
   CreditCard,
+  Building2,
   KeyRound,
   MapPin,
   Minus,
+  PawPrint,
   Plus,
   ScrollText,
   Wifi,
@@ -235,52 +237,44 @@ export function ConfirmScene({ reduce, stayName }: { reduce: boolean; stayName: 
   );
 }
 
-/* 3. Paperwork: the building form gets stamped, parking slides into place. */
+/* 3. Paperwork: each request the host files gets its Approved mark, one after another. */
 export function PaperworkScene({ reduce }: { reduce: boolean }) {
+  const items = [
+    { icon: Building2, label: 'Guest pass', note: 'For the building admin' },
+    { icon: PawPrint, label: 'Pet approval', note: 'For your dog or cat' },
+    { icon: Car, label: 'Parking pass', note: 'Same building, by the night' },
+  ];
   return (
     <div className="space-y-2.5 lg:space-y-3">
-      <motion.div
-        {...rise(0.05, reduce)}
-        className="bg-background ring-border/70 relative overflow-hidden rounded-2xl p-4 ring-1 lg:p-5"
-      >
-        <Value>Building forms</Value>
-        <Label>Prepared by your host for the building</Label>
-        <div className="mt-3 space-y-2 lg:mt-4" aria-hidden>
-          {[92, 74, 84, 56].map((w, i) => (
+      <motion.div {...rise(0.05, reduce)}>
+        <Label>Handled by your host</Label>
+      </motion.div>
+      {items.map((item, i) => (
+        <motion.div key={item.label} {...rise(0.15 + i * 0.35, reduce, 10)}>
+          <Row>
+            <IconTile icon={item.icon} />
+            <div className="min-w-0 flex-1">
+              <Value>{item.label}</Value>
+              <span className="hidden sm:block">
+                <Label>{item.note}</Label>
+              </span>
+            </div>
             <motion.span
-              key={w}
-              initial={reduce ? false : { scaleX: 0 }}
-              animate={{ scaleX: 1 }}
-              transition={{ delay: 0.2 + i * 0.08, duration: 0.5, ease: STEP_EASE }}
-              className="bg-muted block h-2 origin-left rounded-full"
-              style={{ width: `${w}%` }}
-            />
-          ))}
-        </div>
-        <motion.span
-          initial={reduce ? false : { scale: 1.8, opacity: 0, rotate: -4 }}
-          animate={{ scale: 1, opacity: 1, rotate: -10 }}
-          transition={{ delay: 0.85, type: 'spring', stiffness: 380, damping: 16 }}
-          className="border-primary-strong dark:border-primary text-brand-ink bg-background absolute bottom-4 right-4 rounded-lg border-2 px-3 py-1 text-xs font-bold uppercase tracking-wider lg:text-sm"
-        >
-          Approved
-        </motion.span>
-      </motion.div>
-
-      <motion.div
-        initial={reduce ? false : { x: 48, opacity: 0 }}
-        animate={{ x: 0, opacity: 1 }}
-        transition={{ delay: 1.25, duration: 0.6, ease: STEP_EASE }}
-      >
-        <Row>
-          <IconTile icon={Car} />
-          <div className="min-w-0 flex-1">
-            <Value>Parking reserved</Value>
-            <Label>Same building, by the night</Label>
-          </div>
-          <DoneDot delay={1.6} reduce={reduce} />
-        </Row>
-      </motion.div>
+              initial={reduce ? false : { scale: 1.6, opacity: 0, rotate: -4 }}
+              animate={{ scale: 1, opacity: 1, rotate: -8 }}
+              transition={{
+                delay: reduce ? 0 : 0.5 + i * 0.35,
+                type: 'spring',
+                stiffness: 380,
+                damping: 16,
+              }}
+              className="border-primary-strong dark:border-primary text-brand-ink shrink-0 rounded-md border-2 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider lg:text-xs"
+            >
+              Approved
+            </motion.span>
+          </Row>
+        </motion.div>
+      ))}
     </div>
   );
 }
