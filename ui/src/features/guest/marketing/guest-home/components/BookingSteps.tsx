@@ -35,8 +35,8 @@ const STEPS = [
     pill: 'Confirmed',
   },
   {
-    title: 'Arrive and settle in',
-    body: 'Directions, Wi-Fi and house rules are ready on your phone.',
+    title: 'Arrive and relax',
+    body: 'Everything you need for your stay is on one trip page.',
     pill: 'Ready for check-in',
   },
   {
