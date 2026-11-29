@@ -92,7 +92,7 @@ export function V5BookingFees() {
 
   return (
     <section id="savings" className={cn('public-shell scroll-mt-20', V5_SECTION_Y)}>
-      <V5Heading title={copy.title} lead={copy.lead} />
+      <V5Heading title={copy.title} lead={copy.lead} align="center" />
 
       <motion.div
         initial={reduceMotion ? false : { opacity: 0, y: 28 }}

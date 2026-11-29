@@ -19,8 +19,8 @@ export type StaticPageCopy = {
 
 export const STATIC_PAGE_COPY = {
   home: {
-    heading: 'Condo stays, booked straight from the host',
-    intro: 'Find a stay, a residence, or a parking slot close to it.',
+    heading: 'Book affordable stays with ease',
+    intro: 'Homes, condos and parking, booked directly with verified hosts.',
   },
   about: {
     heading: 'Philippine stays, one operating system',
@@ -39,7 +39,7 @@ export const STATIC_PAGE_COPY = {
     heading: 'Hosting made easy',
     headingAccent: 'and affordable.',
     intro:
-      'Let Kame AI handle the manual tasks while you focus on growing your business. Get all the core features for a very affordable fixed monthly price.',
+      'Let Kame AI handle the manual operations while you focus on what really matters. Get all the core features for a very affordable price.',
   },
   forHostsPricing: {
     heading: 'Plans that grow with you',
