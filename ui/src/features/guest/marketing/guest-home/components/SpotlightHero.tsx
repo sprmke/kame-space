@@ -106,7 +106,7 @@ export function SpotlightHero() {
           transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
           className="relative z-10 p-5 pt-24 sm:p-8 lg:p-12"
         >
-          <h1 className="public-display hero-copy max-w-[16ch] text-balance font-semibold text-white">
+          <h1 className="public-display hero-copy max-w-[20ch] text-balance font-semibold text-white">
             {STATIC_PAGE_COPY.home.heading}
           </h1>
           <p className="public-lead hero-copy mt-3 max-w-[42ch] text-pretty text-white/95">
