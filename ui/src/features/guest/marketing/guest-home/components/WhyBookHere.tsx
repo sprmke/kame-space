@@ -30,7 +30,7 @@ export function WhyBookHere({ stay }: { stay?: PublicPropertyListItem }) {
   const play = reduce || inView;
 
   return (
-    <section aria-labelledby="home-why" className="public-section-y">
+    <section aria-labelledby="home-why" className="public-section-y bg-[hsl(var(--band))]">
       <div className="public-shell">
         <h2
           id="home-why"

@@ -118,8 +118,8 @@ export function MarketingHomePage() {
         }}
       />
       <BookingSteps stay={stayItems[0]} />
-      <WhyBookHere stay={stayItems[0]} />
       <BookDirectReasons />
+      <WhyBookHere stay={stayItems[0]} />
       <HostBand />
     </div>
   );

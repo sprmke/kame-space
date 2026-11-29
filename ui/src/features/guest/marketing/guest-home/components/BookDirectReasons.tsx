@@ -7,6 +7,7 @@ import { STEP_EASE } from '@/features/guest/marketing/guest-home/components/Book
 import type { KameMascotPose } from '@/components/branding/kameMascotAssets';
 import { KameMascotImage } from '@/components/branding/KameMascotImage';
 import { usePrefersReducedMotion } from '@/hooks/useMediaQuery';
+import { PLATFORM_APP_NAME } from '@/lib/platformBranding';
 import { cn } from '@/lib/utils';
 
 /**
@@ -42,7 +43,7 @@ const REASONS: {
 ];
 
 /**
- * Why book direct: three cards, each led by a Kame pose on a soft panel. The mascot rises in
+ * Why Kame Space: three cards, each led by a Kame pose on a soft panel. The mascot rises in
  * once the row scrolls into view; reduced motion shows it in place. Desktop: three across.
  * Tablet: picture beside the text. Phone: stacked.
  */
@@ -53,13 +54,13 @@ export function BookDirectReasons() {
   const play = reduce || inView;
 
   return (
-    <section aria-labelledby="home-direct" className="public-section-y bg-[hsl(var(--band))]">
+    <section aria-labelledby="home-direct" className="public-section-y">
       <div className="public-shell">
         <h2
           id="home-direct"
           className="public-section-title text-foreground max-w-2xl text-balance font-semibold"
         >
-          Why book direct
+          Why {PLATFORM_APP_NAME}
         </h2>
 
         <ul ref={listRef} className="mt-8 grid gap-4 lg:mt-12 lg:grid-cols-3">
