@@ -317,6 +317,34 @@ function readApprovedPdfUrlForRequirement(
   return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
 }
 
+/**
+ * Mark-complete must accept an approved PDF supplied in the same transition
+ * (inbound approval webhook: upload URL + document_completion_target together).
+ * Prefer the in-memory completions map / payload over the pre-write booking row.
+ */
+function resolveApprovedPdfUrlForMarkComplete(args: {
+  requirementId: string;
+  approvedColumn: 'approved_gaf_pdf_url' | 'approved_pet_pdf_url' | null;
+  completionsMap: DocumentCompletionsMap;
+  payload: Pick<TransitionPayload, 'approved_gaf_pdf_url' | 'approved_pet_pdf_url'>;
+  booking: Record<string, unknown>;
+  requirements: DocumentRequirement[];
+}): string | null {
+  const fromMap = args.completionsMap[args.requirementId]?.approvedPdfUrl;
+  if (typeof fromMap === 'string' && fromMap.trim()) return fromMap.trim();
+
+  if (args.approvedColumn) {
+    const fromPayload = args.payload[args.approvedColumn];
+    if (typeof fromPayload === 'string' && fromPayload.trim()) return fromPayload.trim();
+  }
+
+  return readApprovedPdfUrlForRequirement(
+    args.booking,
+    args.requirementId,
+    args.requirements
+  );
+}
+
 function approvedPdfColumnForRequirement(
   requirementId: string,
   requirements: DocumentRequirement[]
@@ -636,13 +664,14 @@ export class WorkflowOrchestrator {
             resolved.requirementId,
             documentRequirements
           );
-          const approvedUrl = approvedColumn
-            ? readApprovedPdfUrlForRequirement(
-                booking as Record<string, unknown>,
-                resolved.requirementId,
-                documentRequirements
-              )
-            : null;
+          const approvedUrl = resolveApprovedPdfUrlForMarkComplete({
+            requirementId: resolved.requirementId,
+            approvedColumn,
+            completionsMap,
+            payload,
+            booking: booking as Record<string, unknown>,
+            requirements: documentRequirements,
+          });
           if (approvedColumn && !approvedUrl) {
             throw new Error(
               'Upload or receive the approved document before marking this step complete.'
@@ -1657,4 +1686,5 @@ export const __workflowOrchestratorTesting = {
   resolveDocTarget,
   resolveLegacyCompletionId,
   assertParkingPaymentReceiptIfRequired,
+  resolveApprovedPdfUrlForMarkComplete,
 };
