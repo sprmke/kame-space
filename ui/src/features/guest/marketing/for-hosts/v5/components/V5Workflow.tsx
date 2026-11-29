@@ -1,6 +1,13 @@
 import { useRef, useState } from 'react';
 
-import { AnimatePresence, motion, useMotionValueEvent, useScroll } from 'framer-motion';
+import {
+  AnimatePresence,
+  motion,
+  useMotionValueEvent,
+  useScroll,
+  useTransform,
+  type MotionValue,
+} from 'framer-motion';
 import { Check } from 'lucide-react';
 
 import { v3Workflow } from '@/features/guest/marketing/for-hosts/shared/hostDemoData';
@@ -44,6 +51,33 @@ function YouTag() {
 function stageTone(index: number) {
   if (stages[index].needsYou) return 'amber';
   return index === stages.length - 1 ? 'green' : 'teal';
+}
+
+/**
+ * The rail piece from one step's dot down to the next step's dot. Steps draw their own pieces
+ * and the last step has none, so the rail ends on the last check instead of running on past it.
+ * `className` places it: its top at this dot's centre, its bottom at the next dot's centre.
+ */
+function RailSegment({ fill, className }: { fill: MotionValue<number>; className: string }) {
+  return (
+    <>
+      <span aria-hidden className={cn('bg-border absolute w-0.5', className)} />
+      <motion.span
+        aria-hidden
+        className={cn('bg-primary absolute w-0.5 origin-top', className)}
+        style={{ scaleY: fill }}
+      />
+    </>
+  );
+}
+
+/** Desktop piece below step `index`: fills while the scroll moves from this step to the next. */
+function PinnedRailSegment({ progress, index }: { progress: MotionValue<number>; index: number }) {
+  const fill = useTransform(progress, (value) =>
+    Math.min(1, Math.max(0, value * stages.length - index))
+  );
+  // Dot centre sits 22px below the row top (py-2.5 + mt-0.5 + half the 20px dot).
+  return <RailSegment fill={fill} className="-bottom-[22px] left-[9px] top-[22px]" />;
 }
 
 /** One booking's card: guest strip, status and step progress on top, the step's scene below. */
@@ -122,36 +156,41 @@ function StageCanvas({ active, reduceMotion }: { active: number; reduceMotion: b
 }
 
 /** Phone and tablet: a timeline whose rail fills as the reader scrolls down the steps. */
-function WorkflowTimeline() {
-  const listRef = useRef<HTMLOListElement>(null);
-  const { scrollYProgress } = useScroll({ target: listRef, offset: ['start 0.7', 'end 0.7'] });
+function TimelineStep({ index }: { index: number }) {
+  const stepRef = useRef<HTMLLIElement>(null);
+  const { scrollYProgress } = useScroll({ target: stepRef, offset: ['start 0.7', 'end 0.7'] });
+  const stage = stages[index];
 
+  return (
+    <li ref={stepRef} className="relative flex gap-4 pb-9 last:pb-0">
+      {/* Dot centre sits 12px below the row top (mt-0.5 + half the 20px dot). */}
+      {index < stages.length - 1 ? (
+        <RailSegment fill={scrollYProgress} className="-bottom-3 left-[9px] top-3" />
+      ) : null}
+      <span className="border-primary bg-primary relative z-10 mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2">
+        <Check className="size-3 text-white" strokeWidth={3} aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-foreground text-base font-semibold">
+          {stage.title}
+          {stage.needsYou ? <YouTag /> : null}
+        </h3>
+        <p className="text-muted-foreground mt-1 text-sm leading-relaxed">{stage.body}</p>
+        <InViewWorkflowScene index={index} />
+      </div>
+    </li>
+  );
+}
+
+function WorkflowTimeline() {
   return (
     <div className={cn('public-shell lg:hidden', V5_SECTION_Y)}>
       <Reveal>
         <Header />
       </Reveal>
-      <ol ref={listRef} className="relative mt-8">
-        <span aria-hidden className="bg-border absolute bottom-6 left-[9px] top-2 w-0.5" />
-        <motion.span
-          aria-hidden
-          className="bg-primary absolute bottom-6 left-[9px] top-2 w-0.5 origin-top"
-          style={{ scaleY: scrollYProgress }}
-        />
+      <ol className="relative mt-8">
         {stages.map((stage, index) => (
-          <li key={stage.status} className="relative flex gap-4 pb-9 last:pb-0">
-            <span className="border-primary bg-primary relative z-10 mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2">
-              <Check className="size-3 text-white" strokeWidth={3} aria-hidden />
-            </span>
-            <div className="min-w-0 flex-1">
-              <h3 className="text-foreground text-base font-semibold">
-                {stage.title}
-                {stage.needsYou ? <YouTag /> : null}
-              </h3>
-              <p className="text-muted-foreground mt-1 text-sm leading-relaxed">{stage.body}</p>
-              <InViewWorkflowScene index={index} />
-            </div>
-          </li>
+          <TimelineStep key={stage.status} index={index} />
         ))}
       </ol>
     </div>
@@ -198,20 +237,14 @@ export function V5Workflow() {
               <div>
                 <Header />
                 <ol className="relative mt-8">
-                  <span
-                    aria-hidden
-                    className="bg-border absolute bottom-[22px] left-[9px] top-[22px] w-0.5"
-                  />
-                  <motion.span
-                    aria-hidden
-                    className="bg-primary absolute left-[9px] top-[22px] w-0.5 origin-top"
-                    style={{ bottom: '22px', scaleY: scrollYProgress }}
-                  />
                   {stages.map((stage, index) => {
                     const reached = index <= active;
                     const current = index === active;
                     return (
-                      <li key={stage.status}>
+                      <li key={stage.status} className="relative">
+                        {index < stages.length - 1 ? (
+                          <PinnedRailSegment progress={scrollYProgress} index={index} />
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => goToStage(index)}
@@ -242,7 +275,7 @@ export function V5Workflow() {
                             </span>
                             {/* CSS grid rows, not a measured `height: auto` tween: framer re-pins
                                 the window scroll while it measures, which cuts a smooth jump
-                                (hero "Watch the tour", nav links) short inside this section. */}
+                                (hero "Watch demo", nav links) short inside this section. */}
                             <span
                               className={cn(
                                 'grid transition-[grid-template-rows,opacity] duration-300 ease-out',

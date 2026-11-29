@@ -29,6 +29,7 @@ decorative with `alt=""` when nearby visible copy already communicates the same 
 - Reference: `shell`, `maintenance`
 - AI: `ai/full/` for standalone assistant states and `ai/peek/` for card-edge assistant states
 - Landing edge: `landing/edge/standard/`, `landing/edge/costumes/`, and `landing/edge/playful/`
+- Book direct: `landing/book-direct/` for the coordinated left and bottom card-edge poses
 - Announcements: `announcements/platform/` and `announcements/building/`
 - Billing: `billing/`
 - Verification and recommendations: `verification/`
