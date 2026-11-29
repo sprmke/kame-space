@@ -91,40 +91,29 @@ export function StayDatesLinkModal({ open, onOpenChange, propertySlug, pageId }:
           numberOfMonths={1}
           weekStartsOn={0}
           disabled={{ before: startOfToday() }}
+          // Next-month days read as normal, enabled dates inside this month's grid and are
+          // an easy way to copy the wrong month (Public Pages UX review, F-09).
+          showOutsideDays={false}
           className="stay-dates-calendar"
         />
 
         <ResponsiveModalFooter>
-          {pageId === 'calendar' ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="min-h-[44px]"
-              onClick={() =>
-                void copyGuestLink(
-                  absoluteGuestPath(guestCalendarPath(propertySlug)),
-                  copy.toast
-                ).then(() => onOpenChange(false))
-              }
-            >
-              Without dates
-            </Button>
-          ) : null}
           <Button
             type="button"
             variant="default"
-            size="sm"
             className="min-h-[44px] gap-1.5"
-            disabled={!hasRange}
             onClick={() =>
-              void copyGuestLink(absoluteGuestPath(buildPath()), copy.toast).then(() =>
-                onOpenChange(false)
-              )
+              void copyGuestLink(
+                absoluteGuestPath(hasRange ? buildPath() : guestCalendarPath(propertySlug)),
+                copy.toast
+              ).then(() => onOpenChange(false))
             }
+            // A calendar link works without dates, so the primary stays live and says so.
+            // A messages link needs the stay range.
+            disabled={!hasRange && pageId !== 'calendar'}
           >
             <Copy className="size-3.5" aria-hidden />
-            Copy link
+            {hasRange ? 'Copy link' : 'Copy without dates'}
           </Button>
         </ResponsiveModalFooter>
       </ResponsiveModalContent>

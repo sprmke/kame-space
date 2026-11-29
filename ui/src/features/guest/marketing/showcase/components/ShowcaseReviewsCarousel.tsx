@@ -280,13 +280,17 @@ export function ShowcaseReviewsCarousel({
                   aria-selected={selected === index}
                   aria-label={`Go to review ${index + 1}`}
                   onClick={() => emblaApi?.scrollTo(index)}
-                  className={cn(
-                    'h-1.5 rounded-full transition-all duration-300',
-                    selected === index
-                      ? 'w-6 bg-[hsl(var(--showcase-accent,var(--primary)))]'
-                      : 'bg-foreground/30 hover:bg-foreground/50 w-1.5'
-                  )}
-                />
+                  className="flex h-6 items-center justify-center px-2"
+                >
+                  <span
+                    className={cn(
+                      'h-1.5 rounded-full transition-all duration-300',
+                      selected === index
+                        ? 'w-6 bg-[hsl(var(--showcase-accent,var(--primary)))]'
+                        : 'bg-foreground/30 hover:bg-foreground/50 w-1.5'
+                    )}
+                  />
+                </button>
               ))}
             </div>
             <p className={cn('text-sm uppercase tabular-nums tracking-[0.12em]', tokens.muted)}>
@@ -324,13 +328,17 @@ export function ShowcaseReviewsCarousel({
                 aria-selected={selected === index}
                 aria-label={`Go to review ${index + 1}`}
                 onClick={() => emblaApi?.scrollTo(index)}
-                className={cn(
-                  'h-2 rounded-full transition-all duration-300',
-                  selected === index
-                    ? 'w-6 bg-[hsl(var(--showcase-accent,var(--primary)))]'
-                    : 'bg-foreground/20 hover:bg-foreground/35 w-2'
-                )}
-              />
+                className="flex h-6 items-center justify-center px-2"
+              >
+                <span
+                  className={cn(
+                    'h-2 rounded-full transition-all duration-300',
+                    selected === index
+                      ? 'w-6 bg-[hsl(var(--showcase-accent,var(--primary)))]'
+                      : 'bg-foreground/20 hover:bg-foreground/35 w-2'
+                  )}
+                />
+              </button>
             ))}
           </div>
         </div>
@@ -364,13 +372,17 @@ export function ShowcaseReviewsCarousel({
                   aria-selected={selected === index}
                   aria-label={`Go to review ${index + 1}`}
                   onClick={() => emblaApi?.scrollTo(index)}
-                  className={cn(
-                    'h-2 rounded-full transition-all duration-300',
-                    selected === index
-                      ? 'w-6 bg-[hsl(var(--showcase-accent,var(--primary)))]'
-                      : 'bg-foreground/20 hover:bg-foreground/35 w-2'
-                  )}
-                />
+                  className="flex h-6 items-center justify-center px-2"
+                >
+                  <span
+                    className={cn(
+                      'h-2 rounded-full transition-all duration-300',
+                      selected === index
+                        ? 'w-6 bg-[hsl(var(--showcase-accent,var(--primary)))]'
+                        : 'bg-foreground/20 hover:bg-foreground/35 w-2'
+                    )}
+                  />
+                </button>
               ))}
             </div>
             <p className={cn('text-sm tabular-nums tracking-wide', tokens.muted)}>

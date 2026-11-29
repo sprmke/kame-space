@@ -71,6 +71,11 @@ export function PublicPageCard({
           propertyName={propertyName}
           coverUrl={coverUrl}
         />
+        {/* The live frame is a top crop of a tall page; fade the cut so it reads as an excerpt. */}
+        <span
+          aria-hidden
+          className="from-card pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t to-transparent"
+        />
       </a>
 
       <div
@@ -110,12 +115,12 @@ export function PublicPageCard({
                 type="button"
                 variant="outline-primary"
                 size="sm"
-                className="h-9 min-h-[44px] flex-1 gap-1.5"
+                className="h-9 min-h-[44px] min-w-0 flex-1 gap-1.5 px-2"
                 asChild
               >
                 <Link to={editHref}>
-                  <Pencil className="size-3.5" aria-hidden />
-                  Edit
+                  <Pencil className="size-3.5 shrink-0" aria-hidden />
+                  <span className="truncate">Edit</span>
                 </Link>
               </Button>
             ) : locked && canEdit ? (
@@ -168,7 +173,7 @@ export function PublicPageCard({
               type="button"
               variant="outline"
               size="sm"
-              className="h-9 min-h-[44px] flex-1 gap-1.5"
+              className="h-9 min-h-[44px] min-w-0 flex-1 gap-1.5 px-2"
               onClick={() => {
                 if (onCopy) {
                   onCopy();
@@ -177,19 +182,19 @@ export function PublicPageCard({
                 void copyGuestLink(copyHref, page.label);
               }}
             >
-              <Copy className="size-3.5" aria-hidden />
-              Copy link
+              <Copy className="size-3.5 shrink-0" aria-hidden />
+              <span className="truncate">Copy link</span>
             </Button>
             <Button
               type="button"
               variant="outline-primary"
               size="sm"
-              className="h-9 min-h-[44px] flex-1 gap-1.5"
+              className="h-9 min-h-[44px] min-w-0 flex-1 gap-1.5 px-2"
               asChild
             >
               <a href={openHref} target="_blank" rel="noopener noreferrer">
-                <ExternalLink className="size-3.5" aria-hidden />
-                Open page
+                <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate">Open page</span>
               </a>
             </Button>
           </div>

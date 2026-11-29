@@ -3,6 +3,7 @@ import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import { GUEST_ACCOUNT_TRIPS_PATH } from '@/features/guest/account/lib/guestAccountPaths';
+import { guestPropertyPath } from '@/features/guest/lib/guestPublicPaths';
 import { usePreviewOverride } from '@/features/guest/lib/previewOverrideContext';
 import { PublicPagePlanAccessOverlay } from '@/features/guest/lib/PublicPagePlanAccessOverlay';
 import { getShowcaseTemplate } from '@/features/guest/marketing/showcase/templates/registry';
@@ -13,32 +14,43 @@ import {
 import { mapStayGuideData } from '@/features/guest/stay-guide/lib/mapStayGuideData';
 import { GuestTripReturnBar } from '@/features/guest/trip/components/GuestTripReturnBar';
 
+import { KameSpaceBrandIcon } from '@/components/branding/KameSpaceBrandIcon';
 import { ShowcaseLegalFooterLink } from '@/components/legal/ShowcaseLegalFooterLink';
 import { PublicFullBleedPageSkeleton } from '@/components/skeletons/GuestPageSkeletons';
+import { Button } from '@/components/ui/button';
 import { propertyPublicPageTitle, usePageTitle } from '@/lib/pageTitle';
 import { captureAppEvent } from '@/lib/posthog/capture';
-import { cn } from '@/lib/utils';
 
 function StayGuideLoading() {
   return <PublicFullBleedPageSkeleton label="Loading stay guide" />;
 }
 
-function StayGuideUnavailable({ message }: { message: string }) {
+function StayGuideUnavailable({
+  message,
+  propertySlug,
+}: {
+  message: string;
+  propertySlug: string;
+}) {
+  const propertyHref = propertySlug ? guestPropertyPath(propertySlug) : '/';
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#FFFFFF] px-4 dark:bg-[#0A0A0A]">
-      <div
-        className={cn(
-          'max-w-md rounded-2xl border border-[#171717]/10 bg-[#F5F5F5] p-8 text-center shadow-sm dark:border-[#FAFAFA]/10 dark:bg-[#171717]'
-        )}
-      >
-        <p className="text-base font-medium text-[#171717] dark:text-[#FAFAFA]">{message}</p>
-        {/* Not a dead end: the guest can always reach their trips from here (plan 4.6). */}
-        <Link
-          to={GUEST_ACCOUNT_TRIPS_PATH}
-          className="mt-4 inline-flex min-h-[44px] items-center text-sm font-semibold text-[#171717] underline underline-offset-4 dark:text-[#FAFAFA]"
-        >
-          View your trips
-        </Link>
+    <div className="bg-background flex min-h-screen items-center justify-center px-4">
+      <div className="border-border bg-muted/40 w-full max-w-md rounded-2xl border p-6 text-center shadow-sm sm:p-8">
+        <KameSpaceBrandIcon className="mx-auto h-10 w-10" />
+        <h1 className="text-foreground mt-3 text-base font-bold sm:text-lg">
+          Stay guide unavailable
+        </h1>
+        <p className="text-muted-foreground mt-1.5 text-sm leading-relaxed">{message}</p>
+        {/* Two ways forward: back to the listing, or into the guest's own trips. */}
+        <div className="mt-5 flex flex-col items-stretch justify-center gap-2 sm:flex-row">
+          <Button asChild className="min-h-[44px]">
+            <Link to={propertyHref}>Back to property</Link>
+          </Button>
+          <Button asChild variant="outline" className="min-h-[44px]">
+            <Link to={GUEST_ACCOUNT_TRIPS_PATH}>View your trips</Link>
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -101,13 +113,19 @@ export function StayGuidePage() {
 
   if (!isEditorPreview && !isPreview && !token) {
     return (
-      <StayGuideUnavailable message="Missing access link. Open the guide from your check-in email." />
+      <StayGuideUnavailable
+        message="Missing access link. Open the guide from your check-in email."
+        propertySlug={propertySlug}
+      />
     );
   }
 
   if (!isEditorPreview && isPreview && !previewPropertyId) {
     return (
-      <StayGuideUnavailable message="Open the stay guide preview from Public Pages in the dashboard." />
+      <StayGuideUnavailable
+        message="Open the stay guide preview from Public Pages in the dashboard."
+        propertySlug={propertySlug}
+      />
     );
   }
 
@@ -117,6 +135,7 @@ export function StayGuidePage() {
     return (
       <StayGuideUnavailable
         message={error instanceof Error ? error.message : 'This stay guide is not available.'}
+        propertySlug={propertySlug}
       />
     );
   }
