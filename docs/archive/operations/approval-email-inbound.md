@@ -32,12 +32,19 @@ Production path for Azure **GAF** and **pet** approval PDFs. Replaces the retire
 4. Set `RESEND_APPROVAL_INBOUND_DOMAIN` to that inbound host.
 5. Send a test GAF request from staging; reply as Azure with the approved PDF; confirm Storage + booking advance.
 
+## Ops alerts
+
+Process failures throw into `servePublic` → `handleEdgeError`, which pages **`edge:approval-email-webhook:5xx`** (P0). Do not catch-and-return a hand-rolled 500 from the handler; that hid the Nov 2026 outage while Resend retried until the webhook was auto-disabled.
+
+Keep the Resend webhook **enabled**. After repeated 5xx, Resend disables it and stops delivering `email.received` even though Receiving still stores the mail.
+
 ## Admin recovery
 
 | Situation                                        | Action                                                                  |
 | ------------------------------------------------ | ----------------------------------------------------------------------- |
 | Approval email never arrived / mistyped Reply-To | Upload PDF + **Mark as Complete** on Pending Documents                  |
 | Ambiguous multi-match (same dates, same status)  | Manual mark-complete — webhook skips with `ambiguous_multiple_bookings` |
+| Webhook disabled in Resend after failures        | Fix the 5xx cause, re-enable webhook, replay failed `email.received`    |
 
 ## Local testing
 

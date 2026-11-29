@@ -9,6 +9,7 @@ const {
   resolveDocTarget,
   resolveLegacyCompletionId,
   assertParkingPaymentReceiptIfRequired,
+  resolveApprovedPdfUrlForMarkComplete,
 } = __workflowOrchestratorTesting;
 
 Deno.test('computeBalance - booking rate minus down payment', () => {
@@ -73,3 +74,62 @@ Deno.test('assertParkingPaymentReceiptIfRequired - no-op when fee included', () 
     {}
   );
 });
+
+const GAF_REQUIREMENTS: DocumentRequirement[] = [
+  {
+    id: 'gaf',
+    label: 'GAF',
+    order: 1,
+    pdfTemplateId: 'gaf',
+    approvalSource: 'email-listener',
+    triggerCondition: 'always',
+    calendarIcon: null,
+  },
+];
+
+Deno.test(
+  'resolveApprovedPdfUrlForMarkComplete - accepts payload URL when booking row is empty (inbound webhook)',
+  () => {
+    const url = 'https://example.com/approved-gafs/gaf.pdf';
+    const resolved = resolveApprovedPdfUrlForMarkComplete({
+      requirementId: 'gaf',
+      approvedColumn: 'approved_gaf_pdf_url',
+      completionsMap: {},
+      payload: { approved_gaf_pdf_url: url },
+      booking: { approved_gaf_pdf_url: null },
+      requirements: GAF_REQUIREMENTS,
+    });
+    assertEquals(resolved, url);
+  }
+);
+
+Deno.test(
+  'resolveApprovedPdfUrlForMarkComplete - prefers in-memory completions map from same transition',
+  () => {
+    const mapUrl = 'https://example.com/approved-gafs/from-map.pdf';
+    const resolved = resolveApprovedPdfUrlForMarkComplete({
+      requirementId: 'gaf',
+      approvedColumn: 'approved_gaf_pdf_url',
+      completionsMap: { gaf: { completedAt: null, approvedPdfUrl: mapUrl } },
+      payload: { approved_gaf_pdf_url: 'https://example.com/approved-gafs/from-payload.pdf' },
+      booking: { approved_gaf_pdf_url: null },
+      requirements: GAF_REQUIREMENTS,
+    });
+    assertEquals(resolved, mapUrl);
+  }
+);
+
+Deno.test(
+  'resolveApprovedPdfUrlForMarkComplete - returns null when no approved PDF anywhere (admin guard)',
+  () => {
+    const resolved = resolveApprovedPdfUrlForMarkComplete({
+      requirementId: 'gaf',
+      approvedColumn: 'approved_gaf_pdf_url',
+      completionsMap: {},
+      payload: {},
+      booking: { approved_gaf_pdf_url: null },
+      requirements: GAF_REQUIREMENTS,
+    });
+    assertEquals(resolved, null);
+  }
+);
