@@ -12,12 +12,19 @@
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
     "dompurify": "^3.4.17",
-    "fast-uri": "^3.1.8",
+    "fast-uri": "^3.1.9",
     "nanoid": "^3.3.20",
-    "serialize-javascript": "^7.1.2",
+    "serialize-javascript": "^7.1.4",
     "shell-quote": "^1.12.0",
     "smol-toml": "^1.9.1",
-    "source-map-js": "^1.2.2"
+    "source-map-js": "^1.2.2",
+    "qs": "6.16.1",
+    "js-yaml": "4.3.2",
+    "postcss-selector-parser": "6.1.5",
+    "tar": "7.5.23",
+    "undici": "5.29.0",
+    "path-to-regexp": "6.3.0",
+    "@fastify/busboy": "3.2.6"
   },
   "scripts": {
     "postinstall": "node ./scripts/dev/dedupe-react-types.mjs",
@@ -139,10 +146,26 @@
     "perf:supabase:snapshot": "bun run perf:supabase:metrics && bun run perf:supabase:advisors",
     "perf:seed-large-tenant": "bash scripts/performance/seed-large-tenant.sh",
     "test:e2e": "playwright test",
+    "test:e2e:guest-journey": "playwright test ui/e2e/features/guest-form/guestJourneyEndToEnd.spec.ts --project=chromium-ci",
+    "test:e2e:guest-journey:tour:video": "PLAYWRIGHT_RECORD_VIDEO=1 PLAYWRIGHT_SLOW_MO=500 PLAYWRIGHT_DEMO_PAUSE_MS=900 playwright test ui/e2e/features/guest-form/guestJourneyTour.slowmo.spec.ts --project=chromium",
+    "audit:guest-flow-shots": "playwright test ui/e2e/features/guest-form/guestFlowVisualCapture.spec.ts --project=chromium",
     "test:e2e:smoke": "playwright test --project=chromium-ci --project=mobile-chromium-smoke --project=tablet-chromium-smoke --grep @smoke",
     "test:e2e:ci": "playwright test --project=chromium-ci --grep @ci",
     "test:e2e:csp": "rm -f test-results/csp-violations.ndjson; PLAYWRIGHT_CSP=1 playwright test --project=csp; code=$?; node scripts/dev/assert-no-csp-violations.mjs && exit $code",
     "test:e2e:headed": "playwright test --headed",
+    "test:e2e:finance": "playwright test ui/e2e/features/dashboard/finance/financeModule.spec.ts --project=chromium-ci",
+    "test:e2e:finance:tour": "PLAYWRIGHT_SLOW_MO=700 PLAYWRIGHT_DEMO_PAUSE_MS=1200 playwright test ui/e2e/features/dashboard/finance/financeTour.slowmo.spec.ts --project=chromium",
+    "test:e2e:finance:tour:video": "PLAYWRIGHT_RECORD_VIDEO=1 PLAYWRIGHT_SLOW_MO=700 PLAYWRIGHT_DEMO_PAUSE_MS=1200 playwright test ui/e2e/features/dashboard/finance/financeTour.slowmo.spec.ts --project=chromium",
+    "test:e2e:reviews": "playwright test ui/e2e/features/reviews --project=chromium-ci",
+    "test:e2e:reviews:screens": "PLAYWRIGHT_CAPTURE_SCREENS=1 playwright test ui/e2e/features/reviews/reviewsUxAudit.spec.ts --project=chromium",
+    "test:e2e:reviews:tour": "PLAYWRIGHT_SLOW_MO=550 PLAYWRIGHT_DEMO_PAUSE_MS=700 playwright test ui/e2e/features/reviews/reviewsTour.slowmo.spec.ts --project=chromium",
+    "test:e2e:reviews:tour:video": "PLAYWRIGHT_RECORD_VIDEO=1 PLAYWRIGHT_SLOW_MO=550 PLAYWRIGHT_DEMO_PAUSE_MS=700 playwright test ui/e2e/features/reviews/reviewsTour.slowmo.spec.ts --project=chromium",
+    "test:e2e:templates": "playwright test ui/e2e/features/dashboard/templates --project=chromium",
+    "test:e2e:templates:shots": "PLAYWRIGHT_CAPTURE_SCREENS=1 playwright test ui/e2e/features/dashboard/templates/templatesUxReview.spec.ts --project=chromium",
+    "test:e2e:templates:tour": "PLAYWRIGHT_SLOW_MO=500 PLAYWRIGHT_DEMO_PAUSE_MS=800 playwright test ui/e2e/features/dashboard/templates/templatesTour.slowmo.spec.ts --project=chromium",
+    "test:e2e:templates:tour:video": "PLAYWRIGHT_RECORD_VIDEO=1 PLAYWRIGHT_SLOW_MO=500 PLAYWRIGHT_DEMO_PAUSE_MS=800 playwright test ui/e2e/features/dashboard/templates/templatesTour.slowmo.spec.ts --project=chromium --output=test-results/templates-ux-tour",
+    "test:e2e:org:new-listing": "playwright test ui/e2e/features/org/newListing.spec.ts --project=chromium-ci",
+    "test:e2e:org:new-listing:screens": "playwright test ui/e2e/features/org/newListingScreens.spec.ts --project=chromium",
     "test:e2e:parking": "playwright test ui/e2e/features/parking --project=chromium --grep-invert \"parking live local flow\"",
     "test:e2e:parking:headed": "playwright test ui/e2e/features/parking --project=chromium --grep-invert \"parking live local flow\" --headed",
     "test:e2e:parking:side-by-side": "playwright test ui/e2e/features/parking/flows/parkingGuestHostSideBySide.spec.ts ui/e2e/features/parking/flows/parkingGuestHostExtraScenarios.spec.ts --project=chromium-side-by-side",
@@ -211,7 +234,8 @@
     "test:fast": "bun run check:filenames && node scripts/dev/check-e2e-lane-tags.mjs && bun run type-check && bun run lint && bun run test",
     "test:dom": "cd ui && bun run test:dom",
     "check:guide-spec-refs": "node scripts/dev/check-guide-spec-refs.mjs",
-    "check:migration-collisions": "bash scripts/dev/check-migration-version-collisions.sh"
+    "check:migration-collisions": "bash scripts/dev/check-migration-version-collisions.sh",
+    "test:edge:help": "bash -c 'export TZ=Asia/Manila; command -v deno >/dev/null || export PATH=\"$HOME/.deno/bin:$PATH\"; deno test --allow-env --allow-net --allow-read --allow-import supabase/functions/tests/bookingHelp.integration_test.ts supabase/functions/_shared/bookingHelp_test.ts'"
   },
   "devDependencies": {
     "@commitlint/cli": "^19.8.0",
@@ -228,8 +252,7 @@
     "pg": "^8.23.1",
     "prettier": "^3.5.3",
     "prettier-plugin-tailwindcss": "^0.6.11",
-    "sharp": "^0.35.5",
-    "vercel": "^65.3.1"
+    "sharp": "^0.35.5"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1"

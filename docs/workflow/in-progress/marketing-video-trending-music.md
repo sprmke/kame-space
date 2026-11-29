@@ -3,7 +3,7 @@ stage: in-progress
 title: 'Marketing videos: trending music picker'
 status: in-progress
 tags: [workflow, in-progress, marketing, video-editor, music, meta]
-updated: 2026-11-23
+updated: 2026-11-29
 kind: plan
 ---
 
