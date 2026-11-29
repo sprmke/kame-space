@@ -4,12 +4,14 @@
  *   bun scripts/gallery.ts            English set  → out/index.html
  *   bun scripts/gallery.ts filipino   Filipino set → out/filipino/index.html
  *   bun scripts/gallery.ts explore    Creative experiments → out/explore.html
+ *   bun scripts/gallery.ts ph-now     Philippine topics → out/ph-now.html
  */
 import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { experimentPosts, type ExperimentPost } from '../src/experiments/copy';
 import { hostGuestCaption, hostGuestPosts } from '../src/host-guest/copy';
+import { philippineNowPosts } from '../src/ph-now/copy';
 import { campaignCaptions, featureCaptions, withFooter } from './captions';
 import {
   filipinoCampaignCaptions,
@@ -17,11 +19,24 @@ import {
   withFilipinoFooter,
 } from './filipinoCaptions';
 
-const FIL = process.argv[2] === 'filipino';
-const EXPLORE = process.argv[2] === 'explore';
-const experiments: Record<string, ExperimentPost> = experimentPosts;
+const mode = process.argv[2];
+const FIL = mode === 'filipino';
+const editions = {
+  explore: {
+    title: 'Kame Space · Staycation stories',
+    lede: 'Ads, games and Story prompts for hosts and guests.',
+    posts: experimentPosts,
+  },
+  'ph-now': {
+    title: 'Kame Space · Philippine topics, Nov. 29',
+    lede: 'Campaigns inspired by Philippine events and social signals checked on Nov. 29, 2026.',
+    posts: philippineNowPosts,
+  },
+};
+const edition = editions[mode as keyof typeof editions] as
+  { title: string; lede: string; posts: Record<string, ExperimentPost> } | undefined;
+const specialPosts: Record<string, ExperimentPost> = { ...experimentPosts, ...philippineNowPosts };
 const OUT = FIL ? 'out/filipino' : 'out';
-const galleryTitle = EXPLORE ? 'Kame Space · Staycation stories' : undefined;
 const caps = FIL
   ? {
       campaign: filipinoCampaignCaptions,
@@ -91,15 +106,15 @@ const campaign = existsSync(campaignDir)
       .filter(
         (d) =>
           statSync(join(campaignDir, d)).isDirectory() &&
-          (!EXPLORE || Object.hasOwn(experiments, d))
+          (!edition || Object.hasOwn(edition.posts, d))
       )
       .sort()
   : [];
 sections.push(
-  `<h2 id="campaign">Campaign</h2><p class="lede">${EXPLORE ? 'Ads, games and Story prompts for hosts and guests.' : caps.campaignLede}</p>` +
+  `<h2 id="campaign">Campaign</h2><p class="lede">${edition?.lede ?? caps.campaignLede}</p>` +
     campaign
       .map((id) => {
-        const experiment = FIL ? undefined : experiments[id];
+        const experiment = FIL ? undefined : specialPosts[id];
         const existing = FIL ? undefined : hostGuestPosts[id as keyof typeof hostGuestPosts];
         const post = experiment ?? existing;
         const intro = post ? `<p class="lede">${esc(post.audience)} · ${esc(post.angle)}</p>` : '';
@@ -117,7 +132,7 @@ sections.push(
 
 const featDir = join(OUT, 'features');
 const feats =
-  !EXPLORE && existsSync(featDir)
+  !edition && existsSync(featDir)
     ? readdirSync(featDir)
         .filter((d) => statSync(join(featDir, d)).isDirectory())
         .sort()
@@ -128,7 +143,7 @@ const kinds: [keyof (typeof featureCaptions)[string], string][] = [
   ['carousel', 'How it works carousel'],
   ['reel', 'Reel'],
 ];
-if (!EXPLORE)
+if (!edition)
   sections.push(
     `<h2 id="features">Feature kits</h2><p class="lede">${caps.featureLede}</p>` +
       feats
@@ -148,7 +163,8 @@ if (!EXPLORE)
 
 const nav = [
   ...campaign.map(
-    (id) => `<a href="#c-${id}">${esc((FIL ? undefined : experiments[id]?.title) ?? title(id))}</a>`
+    (id) =>
+      `<a href="#c-${id}">${esc((FIL ? undefined : specialPosts[id]?.title) ?? title(id))}</a>`
   ),
   ...(feats.length ? ['<span></span>'] : []),
   ...feats.map((s) => `<a href="#f-${s}">${title(s)}</a>`),
@@ -156,7 +172,7 @@ const nav = [
 
 const html = `<!doctype html>
 <html lang="${FIL ? 'fil' : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${galleryTitle ?? caps.title}</title>
+<title>${edition?.title ?? caps.title}</title>
 <style>
 :root{--bg:#f4f6f5;--fg:#121a17;--sub:#4b5a55;--card:#fff;--line:#dfe5e2;--brand:#0f8a63}
 @media (prefers-color-scheme:dark){:root{--bg:#111614;--fg:#eef3f1;--sub:#9aaba5;--card:#1a211e;--line:#2b3531}}
@@ -177,11 +193,11 @@ figcaption{display:flex;justify-content:space-between;gap:8px;padding:6px 10px;f
 .cap button{flex:none;font:600 13px system-ui;padding:8px 12px;border-radius:99px;border:0;background:var(--brand);color:#fff;cursor:pointer}
 @media (max-width:640px){.cap{flex-direction:column}.grid{grid-template-columns:repeat(2,1fr)}}
 </style></head><body>
-<header><h1>${galleryTitle ?? caps.title}</h1><nav>${nav}</nav></header>
+<header><h1>${edition?.title ?? caps.title}</h1><nav>${nav}</nav></header>
 <main>${sections.join('')}</main>
 <script>document.addEventListener('click',e=>{const b=e.target.closest('[data-copy]');if(!b)return;navigator.clipboard.writeText(b.dataset.copy).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy caption',1200)}).catch(()=>{})})</script>
 </body></html>`;
 
-const output = join(OUT, EXPLORE ? 'explore.html' : 'index.html');
+const output = join(OUT, edition ? `${mode}.html` : 'index.html');
 writeFileSync(output, html);
 console.log(`Wrote ${output} (${campaign.length} campaign concepts, ${feats.length} feature kits)`);

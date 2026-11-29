@@ -61,6 +61,19 @@ bun scripts/gallery.ts explore
 
 Open `out/explore.html` for captions and downloads. Artwork, copy, and layout live in `src/experiments/`. See the [campaign research and image prompts](../../docs/brand/social-creative-experiments.md).
 
+## Philippine topics
+
+Campaigns 37–41 use Philippine event and social signals checked on November 29, 2026. Each ships in 4:5 feed, 9:16 Story, and 16:9 landscape. Game Night also has a silent vertical MP4. The [research and dates](../../docs/brand/philippines-social-topics-2026-11-29.md) include posting windows for the time-sensitive ads.
+
+```bash
+for concept in 37-passion 38-long 39-parol 40-bazaar 41-game; do
+  node scripts/render.mjs all "$concept" || exit 1
+done
+bun scripts/gallery.ts ph-now
+```
+
+Open `out/ph-now.html` for captions, downloads, and posting notes. Source files live in `src/ph-now/`.
+
 Renders use `--gl=angle` (set in `render.mjs`) because Kame is drawn with WebGL. Pose reference: `out/mascot/poses.png`.
 
 Formats: story 1080×1920 · portrait 1080×1350 · square 1080×1080 · landscape 1920×1080 · link ad 1200×628 · email hero 1200×600.
