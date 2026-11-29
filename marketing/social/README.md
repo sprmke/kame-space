@@ -74,6 +74,19 @@ bun scripts/gallery.ts ph-now
 
 Open `out/ph-now.html` for captions, downloads, and posting notes. Source files live in `src/ph-now/`.
 
+## Pasko-ready stays
+
+Campaigns 42–47 pair Filipino Christmas moments with Kame Space's stay browsing, Stay Guide, parking search, Guest Inbox, and calendar sync. The five ads have 4:5 feed, 9:16 Story, and 16:9 landscape versions. Post the four checklist slides in order.
+
+```bash
+for concept in 42-christmas 43-christmas 44-christmas 45-noche 46-christmas 47-christmas; do
+  node scripts/render.mjs stills "$concept" || exit 1
+done
+bun scripts/gallery.ts pasko
+```
+
+Open `out/pasko.html` for captions, downloads, and posting notes. Source files live in `src/pasko/`. See the [posting guide and artwork prompts](../../docs/brand/pasko-ready-stays.md).
+
 Renders use `--gl=angle` (set in `render.mjs`) because Kame is drawn with WebGL. Pose reference: `out/mascot/poses.png`.
 
 Formats: story 1080×1920 · portrait 1080×1350 · square 1080×1080 · landscape 1920×1080 · link ad 1200×628 · email hero 1200×600.
