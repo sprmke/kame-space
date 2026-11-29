@@ -1,0 +1,61 @@
+---
+description: UX/QA screenshots and videos stay local — never commit to git
+alwaysApply: true
+---
+
+# Local evidence — screenshots and videos stay off git
+
+**Non-negotiable:** do not commit screenshots, recordings, comparison PNGs, or other
+binary QA media into this repository. They bloat history and every clone.
+
+## Where files live (durable, shared)
+
+Use the **local evidence root**, outside every git worktree:
+
+| How                    | Path                                              |
+| ---------------------- | ------------------------------------------------- |
+| Default (Orca)         | `<…>/orca/workspaces/kame-homes/.local-evidence/` |
+| Fallback (plain clone) | `~/.local/share/kame-space/evidence/`             |
+| Override               | `KAME_LOCAL_EVIDENCE_ROOT`                        |
+
+Print it: `bun run evidence:path` (`scripts/dev/local-evidence.sh path`).
+
+Mirror the repo-relative path under that root, e.g.:
+
+`docs/workflow/in-progress/public-pages-ux-review/comparisons/01-gallery-1024.png`
+→ `.local-evidence/docs/workflow/in-progress/public-pages-ux-review/comparisons/01-gallery-1024.png`
+
+That folder is **not** part of any worktree checkout. Changing branch, creating a
+worktree, or removing a worktree does **not** delete it.
+
+## What agents must do
+
+1. Capture before/after stills and slow-mo videos into the local evidence root (or into a
+   gitignored path under `docs/workflow/**`, then `bun run evidence:migrate`).
+2. In the PR body, describe findings and link **local paths** for the reviewer on this
+   machine, and/or upload a small set to the **`agent-evidence`** GitHub release and embed
+   those URLs. Do **not** `git add` the binaries.
+3. Keep markdown READMEs / comparison indexes in git; keep the media out.
+4. Before claiming a UX PR is reviewable, run `bun run evidence:migrate` so copies are in
+   the durable store.
+
+## Never
+
+- `git add` `*.png` / `*.webm` / `*.mp4` under `docs/workflow/**` (pre-commit + CI refuse it)
+- Commit Playwright `test-results/`, `ui/e2e/artifacts/` dumps, or root-level stray shots
+- Rely on worktree-local ignored folders as the only copy (worktree delete wipes them)
+
+## Commands
+
+```bash
+bun run evidence:path
+bun run evidence:migrate          # copy into the durable root
+bun run evidence:rm-tracked       # drop tracked workflow media from git after migrate
+```
+
+## Related
+
+- `.gitignore` (workflow media patterns)
+- `scripts/dev/check-staged-e2e-artifacts.sh` (pre-commit)
+- `scripts/dev/check-no-workflow-media.sh` (CI static-guards)
+- Existing release bucket: GitHub release tag `agent-evidence`
