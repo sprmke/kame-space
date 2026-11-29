@@ -479,6 +479,20 @@
       "category": "book-direct",
       "width": 448,
       "height": 448
+    },
+    {
+      "name": "Book direct, lower rates left edge grip",
+      "file": "landing/book-direct/lower-rates-left-grip.png",
+      "category": "book-direct",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Book direct, verified bottom surface grip",
+      "file": "landing/book-direct/verified-bottom-grip.png",
+      "category": "book-direct",
+      "width": 448,
+      "height": 448
     }
   ]
 }
