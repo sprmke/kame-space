@@ -2,7 +2,7 @@
 title: 'Production readiness ledger'
 status: active
 tags: [workflow, in-progress, production-readiness]
-updated: 2026-11-21
+updated: 2026-11-29
 stage: in-progress
 kind: reference
 ---

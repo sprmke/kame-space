@@ -2,7 +2,7 @@
 title: 'Edge cases: accounts, teams and tenancy'
 status: active
 tags: [workflow, in-progress, production-readiness, edge-cases, multi-tenancy, accounts]
-updated: 2026-11-21
+updated: 2026-11-29
 stage: in-progress
 kind: plan
 readiness: untracked

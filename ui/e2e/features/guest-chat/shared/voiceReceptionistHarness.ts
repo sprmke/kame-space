@@ -47,6 +47,12 @@ export async function installVoiceReceptionistMocks(
   await seedSupabaseAuthSession(page, 'guest');
   await page.addInitScript(() => {
     window.localStorage.removeItem('guest-voice-receptionist-consent-v1');
+    try {
+      // The shared consent state is pinned to ports 4173/4174; specs may run elsewhere.
+      window.localStorage.setItem('kh-cookie-consent', 'declined');
+    } catch {
+      // private mode
+    }
   });
 
   await page.route('**/auth/v1/user**', async (route) => {
@@ -379,9 +385,8 @@ export async function installLiveBrowserMocks(page: Page, options: LiveBrowserMo
   }, options.staged ?? false);
 }
 
-/** Open the guest chat and the in-thread voice panel. */
+/** Open the guest chat and the in-thread voice panel from the header button. */
 export async function openVoicePanel(page: Page) {
   await page.goto(VOICE_CHAT_PATH);
-  await page.getByRole('button', { name: 'Chat options' }).click();
-  await page.getByText('Talk to receptionist', { exact: true }).click();
+  await page.getByRole('button', { name: 'Talk to Kame', exact: true }).click();
 }
