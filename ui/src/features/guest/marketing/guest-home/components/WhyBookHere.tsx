@@ -1,7 +1,7 @@
 import { type ReactNode, useRef } from 'react';
 
 import { motion, useInView } from 'framer-motion';
-import { Car, Check, Heart, Lock, MapPin, MessageCircle, Phone, Ticket, Wifi } from 'lucide-react';
+import { Car, Check, Heart, MessageCircle, Phone, Star, Ticket } from 'lucide-react';
 
 import { STEP_EASE } from '@/features/guest/marketing/guest-home/components/BookingStepScenes';
 import type { PublicPropertyListItem } from '@/features/guest/marketing/properties/lib/propertiesQuery';
@@ -19,7 +19,7 @@ const ICON = { strokeWidth: 1.7, 'aria-hidden': true } as const;
 
 /**
  * What guests get here, each shown as a small piece of the real product (trip page, parking
- * slot, saved places, the browser on a phone, a voucher). Building forms and the stay guide are
+ * slot, saved places, a guest review, a voucher). Building forms and the stay guide are
  * left to the steps section above so the page does not say them twice. Tiles fade up once when
  * the grid scrolls into view; reduced motion shows them as they are.
  */
@@ -45,8 +45,8 @@ export function WhyBookHere({ stay }: { stay?: PublicPropertyListItem }) {
             play={play}
             reduce={reduce}
             className="md:col-span-2"
-            title="Your trip on one page"
-            body="See your dates, what you paid, your deposit and how to reach your host."
+            title="Everything you need, on one page"
+            body="Payments, check-in time, house rules and a quick way to reach your host."
           >
             <TripScene stay={stay} play={play} reduce={reduce} />
           </Tile>
@@ -54,8 +54,8 @@ export function WhyBookHere({ stay }: { stay?: PublicPropertyListItem }) {
             index={1}
             play={play}
             reduce={reduce}
-            title="Parking by the night"
-            body="Add a slot in the same building, or book one nearby."
+            title="Easy parking"
+            body="Bringing a car? Reserve a parking slot for the nights you stay."
           >
             <ParkingScene play={play} reduce={reduce} />
           </Tile>
@@ -72,10 +72,10 @@ export function WhyBookHere({ stay }: { stay?: PublicPropertyListItem }) {
             index={3}
             play={play}
             reduce={reduce}
-            title="No app to download"
-            body="Everything opens in your phone's browser, including Wi-Fi and directions."
+            title="Reviews from real stays"
+            body="Guests leave reviews after they check out, so you know what to expect."
           >
-            <GuideScene />
+            <ReviewScene play={play} reduce={reduce} />
           </Tile>
           <Tile
             index={4}
@@ -163,7 +163,7 @@ function TripScene({
   const photo = stay?.images[0] ?? FALLBACK_CONDO_PHOTO;
   const facts = [
     { label: 'Payment', value: 'Paid' },
-    { label: 'Deposit', value: 'Held' },
+    { label: 'Rules', value: '4 house rules' },
     { label: 'Check-in', value: '2 PM' },
   ];
 
@@ -288,24 +288,30 @@ function SavedScene({ play, reduce }: { play: boolean; reduce: boolean }) {
   );
 }
 
-function GuideScene() {
+function ReviewScene({ play, reduce }: { play: boolean; reduce: boolean }) {
   return (
-    <div className={cn(SURFACE, 'w-full max-w-[16rem] overflow-hidden')}>
-      <div className="bg-muted/70 flex items-center gap-1.5 px-3 py-2">
-        <Lock className="text-muted-foreground size-3" {...ICON} />
-        <span className="text-muted-foreground truncate text-[11px]">Your trip</span>
+    <div className={cn(SURFACE, 'w-full max-w-[16rem] p-4')}>
+      <div className="flex gap-0.5">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <motion.span
+            key={i}
+            initial={reduce ? false : { scale: 0, opacity: 0 }}
+            animate={play ? { scale: 1, opacity: 1 } : undefined}
+            transition={
+              reduce
+                ? { duration: 0 }
+                : { type: 'spring', stiffness: 460, damping: 18, delay: 0.5 + i * 0.1 }
+            }
+            className="text-amber-400"
+          >
+            <Star className="size-4 fill-current" {...ICON} />
+          </motion.span>
+        ))}
       </div>
-      <div className="space-y-1 p-2">
-        <div className="flex items-center gap-2 rounded-xl px-2 py-2">
-          <Wifi className="text-brand-ink size-4" {...ICON} />
-          <p className="text-foreground flex-1 text-[13px] font-semibold">Wi-Fi</p>
-          <p className="text-muted-foreground font-mono text-[11px]">Unit12B_5G</p>
-        </div>
-        <div className="flex items-center gap-2 rounded-xl px-2 py-2">
-          <MapPin className="text-brand-ink size-4" {...ICON} />
-          <p className="text-foreground text-[13px] font-semibold">Directions to the unit</p>
-        </div>
-      </div>
+      <p className="text-foreground mt-2 text-[13px] leading-snug">
+        Clean unit, easy check-in, and the host replied fast.
+      </p>
+      <p className="text-muted-foreground mt-2 text-[11px]">Guest · stayed 2 nights</p>
     </div>
   );
 }
