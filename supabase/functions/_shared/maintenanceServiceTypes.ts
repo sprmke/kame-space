@@ -14,11 +14,7 @@ export type MaintenanceItemRow = {
   telegram_due_date: string | null;
   telegram_days_before: number;
   telegram_reminder_interval:
-    | 'hourly'
-    | 'every_2_hours'
-    | 'every_4_hours'
-    | 'every_12_hours'
-    | 'daily_noon';
+    'hourly' | 'every_2_hours' | 'every_4_hours' | 'every_12_hours' | 'daily_noon';
   telegram_message_template: string | null;
   completed_at: string | null;
   created_by: string | null;

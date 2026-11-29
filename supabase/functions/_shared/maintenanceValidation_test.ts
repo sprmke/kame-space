@@ -1,9 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import {
-  MAINTENANCE_LIMITS,
-  validateMaintenanceItemFields,
-} from './maintenanceValidation.ts';
+import { MAINTENANCE_LIMITS, validateMaintenanceItemFields } from './maintenanceValidation.ts';
 
 Deno.test('validateMaintenanceItemFields accepts a normal reminder', () => {
   assertEquals(
