@@ -57,6 +57,7 @@ export function HomeV2Week({ stay }: { stay?: PublicPropertyListItem }) {
   // Play: scroll to the next moment on a timer; stops at the last one, on Pause, or as soon
   // as the visitor scrolls, swipes or presses a key themselves.
   const restartingRef = useRef(false);
+  const replayGuardRef = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!playing) return undefined;
     if (restartingRef.current) {
@@ -77,10 +78,8 @@ export function HomeV2Week({ stay }: { stay?: PublicPropertyListItem }) {
   useEffect(() => {
     if (!playing) return undefined;
     const stop = (event: Event) => {
-      // Keys on a button (Pause itself, a day on the strip) are that button's own action.
-      if (event.type === 'keydown' && event.target instanceof Element) {
-        if (event.target.closest('button')) return;
-      }
+      // A tap or key on a button (Pause itself, a day on the strip) is that button's own action.
+      if (event.target instanceof Element && event.target.closest('button')) return;
       restartingRef.current = false;
       setPlaying(false);
     };
@@ -96,6 +95,7 @@ export function HomeV2Week({ stay }: { stay?: PublicPropertyListItem }) {
   }, [playing]);
 
   const togglePlay = () => {
+    window.clearTimeout(replayGuardRef.current);
     if (playing) {
       restartingRef.current = false;
       setPlaying(false);
@@ -105,7 +105,7 @@ export function HomeV2Week({ stay }: { stay?: PublicPropertyListItem }) {
       restartingRef.current = true;
       goTo(0);
       // If the jump back is interrupted before Monday, stop instead of waiting forever.
-      window.setTimeout(() => {
+      replayGuardRef.current = window.setTimeout(() => {
         if (!restartingRef.current) return;
         restartingRef.current = false;
         setPlaying(false);
