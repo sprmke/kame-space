@@ -16,7 +16,7 @@ import { usePrefersReducedMotion } from '@/hooks/useMediaQuery';
 import { captureAppEvent } from '@/lib/posthog/capture';
 import { cn } from '@/lib/utils';
 
-/** Closing band: the ask, three facts, two actions. Kame rises from the edge as it scrolls in. */
+/** Closing band: the ask, one line, three facts, two actions (copy and pose match the guest home `HostBand`). Kame rises from the edge as it scrolls in. */
 export function V5Closing() {
   const reduceMotion = usePrefersReducedMotion();
 
@@ -33,6 +33,9 @@ export function V5Closing() {
             <h2 className="text-balance text-[1.75rem] font-bold leading-[1.1] tracking-[-0.03em] sm:text-4xl lg:text-[2.75rem]">
               {v5Closing.title}
             </h2>
+            <p className="mt-3 max-w-xl text-base leading-relaxed text-white sm:text-lg">
+              {v5Closing.lead}
+            </p>
             <ul className="mt-5 flex flex-col gap-2 text-sm text-white sm:text-[15px] lg:mt-6">
               {v5Closing.facts.map((fact) => (
                 <li key={fact} className="flex items-center gap-2">
@@ -73,7 +76,7 @@ export function V5Closing() {
           >
             <div className="motion-safe:animate-float relative -mb-9 sm:-mb-10 md:-mb-11 lg:-mb-12">
               <KameMascotImage
-                pose="properties"
+                pose="public-pages"
                 className="drop-shadow-[0_22px_40px_rgba(0,0,0,0.3)]"
               />
             </div>
