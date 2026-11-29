@@ -7,7 +7,10 @@ import {
   V5Heading,
   V5_SECTION_Y,
 } from '@/features/guest/marketing/for-hosts/v5/components/V5Heading';
-import { homeV2Compare } from '@/features/guest/marketing/guest-home-v2/data/homeV2Content';
+import {
+  homeV2Closing,
+  homeV2Compare,
+} from '@/features/guest/marketing/guest-home-v2/data/homeV2Content';
 import { MarketingBrandLogo } from '@/features/guest/marketing/shared/components/MarketingBrandLogo';
 
 import { usePrefersReducedMotion } from '@/hooks/useMediaQuery';
@@ -125,7 +128,7 @@ export function HomeV2Compare() {
           to="/properties"
           className="bg-primary-strong text-primary-foreground focus-visible:ring-ring group inline-flex h-12 items-center gap-3 rounded-full pl-6 pr-1.5 text-[15px] font-semibold outline-none transition-transform duration-300 focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[0.98]"
         >
-          Find a stay
+          {homeV2Closing.primaryCta}
           <span className="flex size-9 items-center justify-center rounded-full bg-white/15 transition-transform duration-500 group-hover:translate-x-0.5">
             <ArrowRight className="size-4" aria-hidden />
           </span>

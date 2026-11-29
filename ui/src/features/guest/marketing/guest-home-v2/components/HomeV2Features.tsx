@@ -8,7 +8,10 @@ import {
   V5Heading,
   V5_SECTION_Y,
 } from '@/features/guest/marketing/for-hosts/v5/components/V5Heading';
-import { homeV2Features } from '@/features/guest/marketing/guest-home-v2/data/homeV2Content';
+import {
+  homeV2Features,
+  homeV2Scenes,
+} from '@/features/guest/marketing/guest-home-v2/data/homeV2Content';
 
 import { usePrefersReducedMotion } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
@@ -105,12 +108,7 @@ function useAfter(play: boolean, ms: number, reduce: boolean) {
 }
 
 function TripScene({ play, reduce }: { play: boolean; reduce: boolean }) {
-  const rows = [
-    { label: 'Booking', value: 'Confirmed', fill: 1 },
-    { label: 'Payment', value: 'Paid in full', fill: 1 },
-    { label: 'Check-in', value: 'Fri, 2:00 PM', fill: 0.66 },
-    { label: 'Deposit', value: 'Refund on the way', fill: 0.4 },
-  ];
+  const rows = homeV2Scenes.trip;
   return (
     <div className="grid w-full max-w-xl gap-2 sm:grid-cols-2">
       {rows.map((row, i) => (
@@ -153,9 +151,9 @@ function ReviewedScene({ play, reduce }: { play: boolean; reduce: boolean }) {
       <div className="bg-muted flex h-16 items-center justify-center rounded-xl">
         <ShieldCheck className="text-primary-strong size-7" strokeWidth={1.6} />
       </div>
-      <p className="text-foreground mt-2.5 text-sm font-semibold">City view condo</p>
+      <p className="text-foreground mt-2.5 text-sm font-semibold">{homeV2Scenes.reviewed.name}</p>
       <p className="text-muted-foreground flex items-center gap-1 text-xs">
-        <Star className="size-3 fill-current" /> Reviewed listing
+        <Star className="size-3 fill-current" /> {homeV2Scenes.reviewed.note}
       </p>
       <motion.span
         initial={reduce ? false : { scale: 1.8, opacity: 0, rotate: -12 }}
@@ -164,7 +162,7 @@ function ReviewedScene({ play, reduce }: { play: boolean; reduce: boolean }) {
         className="bg-primary-strong text-primary-foreground absolute -right-4 -top-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold shadow-lg"
       >
         <BadgeCheck className="size-3.5" />
-        Recommended
+        {homeV2Scenes.reviewed.badge}
       </motion.span>
     </motion.div>
   );
@@ -178,7 +176,7 @@ function ChatScene({ play, reduce }: { play: boolean; reduce: boolean }) {
         {...enter(play, reduce, 0.1)}
         className="bg-primary-strong text-primary-foreground ml-auto max-w-[85%] rounded-2xl rounded-br-md px-3.5 py-2 text-sm"
       >
-        What time is check-in?
+        {homeV2Scenes.chat.ask}
       </motion.p>
       <div className="flex items-end gap-2">
         <span className="bg-card ring-border/60 flex size-7 shrink-0 items-center justify-center rounded-full ring-1">
@@ -194,7 +192,7 @@ function ChatScene({ play, reduce }: { play: boolean; reduce: boolean }) {
               animate={{ opacity: 1 }}
               className="text-foreground block"
             >
-              From 2 PM. Your stay guide has the directions.
+              {homeV2Scenes.chat.answer}
             </motion.span>
           ) : (
             <span className="flex h-5 items-center gap-1">
@@ -225,16 +223,16 @@ function ParkingScene({ play, reduce }: { play: boolean; reduce: boolean }) {
         <span className="text-[10px] font-semibold">PARK</span>
       </div>
       <div className="border-border relative flex-1 border-l border-dashed px-4 py-3">
-        <p className="text-muted-foreground text-xs">Same building</p>
-        <p className="text-foreground text-base font-semibold">B2 · Slot 14</p>
-        <p className="text-muted-foreground text-xs">Fri to Sun · 2 nights</p>
+        <p className="text-muted-foreground text-xs">{homeV2Scenes.parking.place}</p>
+        <p className="text-foreground text-base font-semibold">{homeV2Scenes.parking.slot}</p>
+        <p className="text-muted-foreground text-xs">{homeV2Scenes.parking.dates}</p>
         <motion.span
           initial={reduce ? false : { scale: 0 }}
           animate={play ? { scale: 1 } : undefined}
           transition={{ type: 'spring', stiffness: 420, damping: 18, delay: reduce ? 0 : 0.7 }}
           className="bg-primary/10 text-brand-ink mt-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold"
         >
-          <Check className="size-3" strokeWidth={3} /> Reserved
+          <Check className="size-3" strokeWidth={3} /> {homeV2Scenes.parking.status}
         </motion.span>
       </div>
     </motion.div>
@@ -248,8 +246,10 @@ function VoucherScene({ play, reduce }: { play: boolean; reduce: boolean }) {
       className="bg-primary-strong text-primary-foreground relative w-60 overflow-hidden rounded-2xl p-4 shadow-[0_20px_40px_-24px_hsl(var(--primary))]"
     >
       <Gift className="size-5" strokeWidth={1.75} />
-      <p className="mt-3 text-xl font-bold leading-tight tracking-tight">Next-stay voucher</p>
-      <p className="mt-1 text-xs text-white/85">A chance to earn one after checkout</p>
+      <p className="mt-3 text-xl font-bold leading-tight tracking-tight">
+        {homeV2Scenes.voucher.title}
+      </p>
+      <p className="mt-1 text-xs text-white/85">{homeV2Scenes.voucher.note}</p>
       {!reduce ? (
         <motion.span
           aria-hidden

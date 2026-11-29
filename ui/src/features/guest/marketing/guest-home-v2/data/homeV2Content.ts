@@ -68,50 +68,50 @@ export type HomeV2CompareRow = {
 
 export const homeV2Compare = {
   title: 'Why book on Kame Space',
-  lead: 'Most booking sites stop at the reservation. Here, the rest of the stay comes with it.',
-  elsewhereLabel: 'Usual booking sites',
+  lead: 'On a typical booking, stay details end up spread across chat, email and forms. Here they come with the booking.',
+  elsewhereLabel: 'Typical booking',
   footnote: 'Parking, building forms, stay guides and the AI receptionist depend on the listing.',
   rows: [
     {
       icon: Tag,
       topic: 'Price',
-      elsewhere: 'A platform cut is part of the rate',
+      elsewhere: 'Rate set through a marketplace listing',
       here: 'Book direct with the host and you may find a better rate',
     },
     {
       icon: Car,
       topic: 'Parking',
-      elsewhere: 'Ask the host, then find a slot yourself',
+      elsewhere: 'Often a separate chat with the host',
       here: 'Reserve a slot in the same building',
     },
     {
       icon: FileText,
       topic: 'Building pass',
-      elsewhere: 'Send ID photos over chat',
+      elsewhere: 'Often ID photos sent over chat',
       here: 'Your host prepares it from your booking form',
     },
     {
       icon: LayoutList,
       topic: 'Booking status',
-      elsewhere: 'Message the host to ask',
+      elsewhere: 'Often split across the booking site and email',
       here: 'Every step on one trip page',
     },
     {
       icon: KeyRound,
       topic: 'Check-in details',
-      elsewhere: 'Dig through old messages',
+      elsewhere: 'Often in a long chat thread',
       here: 'Wi-Fi, directions and house rules in your stay guide',
     },
     {
       icon: Wallet,
       topic: 'Security deposit',
-      elsewhere: 'Follow up until it comes back',
+      elsewhere: 'Often followed up by message',
       here: 'Track the refund until it lands',
     },
     {
       icon: Bot,
       topic: 'Late questions',
-      elsewhere: 'Wait for the host to reply',
+      elsewhere: 'Often waits until the host is online',
       here: 'Quick answers from the AI receptionist on participating stays',
     },
   ] satisfies HomeV2CompareRow[],
@@ -165,7 +165,7 @@ export const homeV2Features = {
     },
     reviewed: {
       title: 'Reviewed hosts and listings',
-      body: 'Hosts and listings are reviewed before they go live. Look for the Recommended badge.',
+      body: 'Hosts and listings are reviewed before they go live. Look for the Recommended badge for stronger identity and listing checks.',
     },
     chat: {
       title: 'Answers when your host is away',
@@ -182,6 +182,25 @@ export const homeV2Features = {
   },
 } as const;
 
+/** Strings inside the feature tile scenes (decorative, but still public copy). */
+export const homeV2Scenes = {
+  trip: [
+    { label: 'Booking', value: 'Confirmed', fill: 1 },
+    { label: 'Payment', value: 'Paid in full', fill: 1 },
+    { label: 'Check-in', value: 'Fri, 2:00 PM', fill: 0.66 },
+    { label: 'Deposit', value: 'Refund on the way', fill: 0.4 },
+  ],
+  reviewed: { name: 'City view condo', note: 'Stronger checks', badge: 'Recommended' },
+  chat: { ask: 'What time is check-in?', answer: 'From 2 PM. Your stay guide has the directions.' },
+  parking: {
+    place: 'Same building',
+    slot: 'B2 · Slot 14',
+    dates: 'Fri to Sun · 2 nights',
+    status: 'Reserved',
+  },
+  voucher: { title: 'Next-stay voucher', note: 'A chance to earn one after checkout' },
+} as const;
+
 /** Last card of every browse rail. */
 export const homeV2SeeAllHint = 'Filters, map and dates';
 
@@ -189,6 +208,9 @@ export const homeV2Closing = {
   title: 'Your next stay starts here.',
   lead: 'A free guest account keeps your trips, saved places, vouchers and messages together.',
   facts: ['Free, no app to install', 'Save places you love', 'Keep vouchers for next time'],
+  primaryCta: 'Find a stay',
+  accountCta: 'Create a free account',
+  signedInCta: 'See my trips',
   hostLine: 'Own a place?',
   hostLink: 'List it on Kame Space',
 } as const;

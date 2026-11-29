@@ -72,13 +72,12 @@ export function HomeV2Journey({ stay }: { stay?: PublicPropertyListItem }) {
 
               {/* Phone / tablet: compact step header */}
               <div className="mt-4 lg:hidden">
-                <div className="flex gap-1.5" role="tablist" aria-label="Booking steps">
+                <div className="flex gap-1.5" role="group" aria-label="Booking steps">
                   {STEPS.map((s, i) => (
                     <button
                       key={s.title}
                       type="button"
-                      role="tab"
-                      aria-selected={i === active}
+                      aria-current={i === active ? 'step' : undefined}
                       aria-label={s.title}
                       onClick={() => goTo(i)}
                       className="focus-visible:ring-ring relative h-6 flex-1 rounded outline-none focus-visible:ring-2"

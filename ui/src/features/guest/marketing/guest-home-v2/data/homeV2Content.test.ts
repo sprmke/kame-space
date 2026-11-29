@@ -6,6 +6,7 @@ import {
   homeV2Compare,
   homeV2Features,
   homeV2Journey,
+  homeV2Scenes,
   homeV2SeeAllHint,
 } from './homeV2Content';
 
@@ -30,8 +31,16 @@ function allCopy(): string[] {
     homeV2Closing.title,
     homeV2Closing.lead,
     ...homeV2Closing.facts,
+    homeV2Closing.primaryCta,
+    homeV2Closing.accountCta,
+    homeV2Closing.signedInCta,
     homeV2Closing.hostLine,
     homeV2Closing.hostLink,
+    ...homeV2Scenes.trip.flatMap((r) => [r.label, r.value]),
+    ...Object.values(homeV2Scenes.reviewed),
+    ...Object.values(homeV2Scenes.chat),
+    ...Object.values(homeV2Scenes.parking),
+    ...Object.values(homeV2Scenes.voucher),
   ];
 }
 
@@ -48,6 +57,12 @@ describe('homeV2Content', () => {
   it('avoids price claims the positioning doc rules out', () => {
     const banned = /always cheaper|lowest price|no fees|guarantee/i;
     expect(allCopy().filter((s) => banned.test(s))).toEqual([]);
+  });
+
+  it('never says another site lacks a feature outright', () => {
+    // Positioning doc: describe where details usually end up, not what a rival cannot do.
+    const absolute = /\b(can't|cannot|no way to|never|doesn't|don't)\b/i;
+    expect(homeV2Compare.rows.filter((r) => absolute.test(r.elsewhere))).toEqual([]);
   });
 
   it('keeps five journey steps, one per booking scene', () => {

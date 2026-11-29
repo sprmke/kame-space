@@ -53,7 +53,7 @@ export function HomeV2Closing() {
                 to="/properties"
                 className="public-cta text-primary-strong focus-visible:ring-offset-primary-strong group inline-flex items-center justify-center gap-2 rounded-full bg-white font-semibold transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2"
               >
-                Find a stay
+                {homeV2Closing.primaryCta}
                 <ArrowRight
                   className="size-4 transition-transform group-hover:translate-x-0.5"
                   aria-hidden
@@ -63,7 +63,7 @@ export function HomeV2Closing() {
                 to={signedIn ? GUEST_ACCOUNT_TRIPS_PATH : GUEST_LOGIN_PATH}
                 className="public-cta focus-visible:ring-offset-primary-strong inline-flex items-center justify-center rounded-full border border-white/40 font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2"
               >
-                {signedIn ? 'See my trips' : 'Create a free account'}
+                {signedIn ? homeV2Closing.signedInCta : homeV2Closing.accountCta}
               </Link>
             </div>
           </div>
