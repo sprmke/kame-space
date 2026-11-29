@@ -38,10 +38,20 @@ test.describe('@smoke @critical guest journey', () => {
       await expect(sheet).toBeVisible({ timeout: 15_000 });
 
       // Availability comes from `get-booked-dates`, mocked empty, so future nights are free.
+      // Check-in cells keep the ", available" aria-label, so check-out is nights.nth(1), not first().
+      // Late in the month there may be only one free cell; move forward so a check-out exists.
       const nights = sheet.getByRole('button', { name: /, available$/ });
       await expect(nights.first()).toBeVisible({ timeout: 20_000 });
+      if ((await nights.count()) < 2) {
+        await sheet.getByRole('button', { name: 'Next month' }).click();
+        await expect(nights.first()).toBeVisible({ timeout: 10_000 });
+      }
       await nights.nth(0).click();
-      await nights.nth(2).click();
+      if ((await nights.count()) < 2) {
+        await sheet.getByRole('button', { name: 'Next month' }).click();
+        await expect(nights.nth(1)).toBeVisible({ timeout: 10_000 });
+      }
+      await nights.nth(1).click();
       await expect(sheet.getByText(/\d+ nights? selected/)).toBeVisible();
 
       const proceed = sheet.getByRole('button', { name: /^(Select dates|Continue)/ }).last();
