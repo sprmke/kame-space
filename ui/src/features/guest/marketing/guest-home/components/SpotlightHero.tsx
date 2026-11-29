@@ -109,7 +109,8 @@ export function SpotlightHero() {
           <h1 className="public-display hero-copy max-w-[20ch] text-balance font-semibold text-white">
             {STATIC_PAGE_COPY.home.heading}
           </h1>
-          <p className="public-lead hero-copy mt-3 max-w-[42ch] text-pretty text-white/95">
+          {/* Narrower on phones so the lead clears Kame in the photo's bottom-right corner. */}
+          <p className="public-lead hero-copy mt-3 max-w-[13rem] text-pretty text-white/95 sm:max-w-[42ch]">
             {STATIC_PAGE_COPY.home.intro}
           </p>
           <div className="mt-6 lg:mt-8">

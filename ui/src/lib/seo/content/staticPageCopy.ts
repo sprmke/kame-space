@@ -19,8 +19,8 @@ export type StaticPageCopy = {
 
 export const STATIC_PAGE_COPY = {
   home: {
-    heading: 'Book your next stay directly with the host',
-    intro: 'Homes and parking from verified hosts.',
+    heading: 'Book affordable stays with ease',
+    intro: 'Homes, condos and parking, booked directly with verified hosts.',
   },
   about: {
     heading: 'Philippine stays, one operating system',
