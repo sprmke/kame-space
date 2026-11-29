@@ -2,7 +2,7 @@
 title: 'Guest journey UX audit — search to deposit refund'
 status: active
 tags: [audit, guest, ux, ui, e2e]
-updated: 2026-11-24
+updated: 2026-11-29
 ---
 
 # Guest journey UX audit — search to deposit refund
