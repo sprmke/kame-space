@@ -34,7 +34,8 @@ branch="wip/${stamp}-${slug}"
 
 git checkout -b "$branch"
 git add -A
-git commit -m "wip: preserve ${raw_slug} (${stamp})"
+# chore(*) passes commitlint (type-enum + scope-enum); plain "wip:" does not.
+git commit -m "chore(*): preserve ${raw_slug} (${stamp})"
 
 echo
 echo "Preserved on ${branch}"

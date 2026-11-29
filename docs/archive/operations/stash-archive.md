@@ -2,7 +2,7 @@
 title: 'Stash archive'
 status: archived
 tags: [archive, git, wip, workflow]
-updated: 2026-11-21
+updated: 2026-11-29
 kind: reference
 ---
 
@@ -12,6 +12,10 @@ Every stash that existed on 2026-11-21 is now also a named branch under
 `archive/stash-*`, so the work cannot be lost if a stash is dropped or the stash stack
 is cleared. The branches point at the stash commit; they are **archives**, not merge
 candidates. They are local refs on this machine; push one only if you need it elsewhere.
+
+**2026-11-29:** the live stash stack was cleared after confirming all 35 entries already
+had matching `archive/stash-*` branches. Recover from those branches, not from
+`git stash list`.
 
 ## How to inspect
 

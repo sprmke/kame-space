@@ -2,25 +2,31 @@
 title: 'Module status disposition'
 status: active
 tags: [workflow, in-progress, modules, status]
-updated: 2026-11-21
+updated: 2026-11-30
 stage: in-progress
 kind: reference
 origin_stage: in-progress
 readiness: unverified
 launch_gate: A
 launch_blocker: tbd
-last_verified: 'a389a27e8 2026-11-21'
+last_verified: '353fa31d1 2026-11-29'
 ---
 
 # Module status disposition
 
 One page answering **what is done, what is in progress, what is waiting on QA, and what is
-still planned**. Verified against `develop` at `a389a27e8` and the production release
-`e0caab2aa` on 2026-11-21.
+still planned**.
 
-Stage counts at that commit: **130 done · 41 for testing · 27 in progress · 19 planned · 5 intake · 8 won't do**.
+**Live PR / branch board (re-verified 2026-11-29):**
+[`../../../ACTIVE-WORK-STATUS.md`](../../../ACTIVE-WORK-STATUS.md) — open PRs, dirty
+worktrees, merge priority, owner blockers. Prefer that page when resuming after a gap.
+
+Verified against `develop` at `353fa31d1` (2026-11-29). Production `main` already contains
+this tip via [#609](https://github.com/sprmke/kame-space/pull/609).
+
+Stage counts at that commit: **131 done · 43 for testing · 30 in progress · 21 planned · 6 intake**.
 Full narrative per stage: [`../../README.md`](../../README.md). Branch audit record:
-[`../../archive/operations/branch-cleanup-audit.md`](../../archive/operations/branch-cleanup-audit.md).
+[`../../../../archive/operations/branch-cleanup-audit.md`](../../../../archive/operations/branch-cleanup-audit.md).
 
 ---
 
@@ -154,67 +160,47 @@ carries an enforcing `Content-Security-Policy` header (not Report-Only).
 
 ---
 
-## Open PR queue after the release
+## Open PR queue (2026-11-29)
 
-### Conflicting — needs a deliberate conflict pass
+**Authoritative table:** [`../../../ACTIVE-WORK-STATUS.md`](../../../ACTIVE-WORK-STATUS.md).
 
-| PR                                                    | Conflicts                                                                                                                                   | Scope                                                         |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| [#554](https://github.com/sprmke/kame-space/pull/554) | 10 files: 2 route guides, 2 workflow READMEs, `AdminLayout.tsx`, `adminBottomNav.ts` + test, finance/maintenance/pricing stat cards         | Large mobile v3 shell; UI must be re-verified at 375/768/1024 |
-| [#488](https://github.com/sprmke/kame-space/pull/488) | 14 files: docs (`feature-availability`, help-support, settings, workflow QA), `textarea.tsx`, auth components, `marketingPosterDirector.ts` | Large Marketing AI Studio overhaul; needs a real review pass  |
+Summary:
 
-### Parked or intentionally blocked
+| Lane                                    | PRs                                                                    | Action                                     |
+| --------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------ |
+| UX audit Batch A (CI green → `develop`) | #606, #607, #605, #603, #601, #599, #598, #593, #580, #566, #576, #579 | Merge (rebase older ones first)            |
+| UX audit Batch B (CI red)               | #604, #602, #597, #596, #588                                           | Fix `e2e-ci` / `static-guards`, then merge |
+| Wrong base                              | #600 notifications → `main`                                            | Retarget to `develop`                      |
+| Conflicting / stale                     | #554 (159 behind), #488 (3670 behind)                                  | Conflict pass or close                     |
+| Parked drafts                           | #354 DO NOT MERGE, #495, #353                                          | Leave parked                               |
+| Dependabot → `main`                     | #504–#512, #570                                                        | Later, bump by bump                        |
 
-| PR                                                    | State                                                                           |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [#495](https://github.com/sprmke/kame-space/pull/495) | Draft landing redesign, based on #488; design not approved                      |
-| [#354](https://github.com/sprmke/kame-space/pull/354) | Draft multi-residence foundation, **DO NOT MERGE**                              |
-| [#353](https://github.com/sprmke/kame-space/pull/353) | Draft talking-mascot prototype, no app routes                                   |
-| #503–#512                                             | 10 Dependabot bumps into `main`; decide bump by bump, not with the feature work |
+Local-only (no open `develop` PR yet): `feat/team-module-ux-fixes`, `fix/finance-ux-fixes`,
+dirty trees on pricing / telegram / proteus / sockeye. See the active board.
 
 ---
 
-## Branch hygiene after the release
+## Branch hygiene notes (2026-11-29)
 
-Deleted, local and remote (fully merged or fully applied, no worktree):
-
-`release/2026-11-19-host-parking-pricing`, `release/2026-11-19-multi-channel-calendar-sync`,
-`release/2026-11-19-ui-improvements`, `sprmke/flyingfish`, `sprmke/audit-modules-worktrees-prs`,
-`docs/calendar-sync-release-record`, `chore/parking-pricing-test-followups`,
-`fix/preview-existing-worktrees` (remote), `sprmke/analyze-editable-public-pages` (remote),
-plus the merged release branches `chore/booking-chat-doc-done`,
-`docs/calendar-sync-live-verification-db-checks`, `sprmke/readiness-money-data-ops`,
-`sprmke/readiness-csp-captcha-ai-cost`, `sprmke/readiness-prompt-injection-signout`,
-`sprmke/readiness-storage-purge`, `feat/multi-channel-calendar-sync`,
-`feat/host-set-parking-pricing`, `feat/local-dev-test-login`,
-`test/host-set-parking-pricing-coverage`, `sprmke/feat-turtle-mascot-integration`, and
-`sprmke/chore-cleanup-stale-branches`. Tip SHAs are recorded in the branch audit.
-
-Kept on purpose:
-
-| Branch                                   | Why                                    |
-| ---------------------------------------- | -------------------------------------- |
-| `sprmke/desktop-screens-mobile-redesign` | PR #554 is open and conflicting        |
-| `feat/marketing-ai-studio-overhaul`      | PR #488 is open and conflicting        |
-| `feat/multi-residence-config-decoupling` | PR #354 is a draft marked DO NOT MERGE |
-| `codex/mascot-talking-preview`           | PR #353 is a draft prototype           |
-| `feat/public-landing-redesign`           | PR #495 is parked                      |
-| `backup/`, `recover/` snapshots          | Safety snapshots, not work branches    |
-| `sprmke/refine-payment-plans-billing`    | Worktree holds an older dirty snapshot |
-| `release/2026-11-19-prod-ship`           | Worktree holds an untracked backup dir |
-
-Worktrees on merged branches still exist (`arowana`, `bass`, `coelacanth`, `cutlassfish`,
-`dulse`, `sculpin`, `anemone`, `megrim`, `hammerhead`, `tang`, `host-set-parking-pricing`,
-`geoduck`). Removing a worktree closes an Orca workspace, so it is left to the owner's call.
+- Tip SHAs for deleted branches stay in `docs/archive/operations/branch-cleanup-audit.md`.
+- Keep #554 / #488 / #354 / #353 / #495 branches until the owner decides.
+- Dirty worktrees (pricing 21, telegram 23, proteus 74, sockeye 158, landing, team, …) must
+  `bun run wip:save` before any worktree remove.
+- Merged-branch worktrees (`bass`, `megrim`, `host-set-parking-pricing`, `ghostshark` leftover
+  screenshots, etc.) are owner-opt-in cleanup.
 
 ---
 
 ## Decisions needed from the owner
 
-1. Approve a conflict pass on #554 (mobile v3, needs UI re-verification).
-2. Decide #488 (Marketing AI Studio overhaul): revive, split, or close.
-3. Confirm which merged-branch worktrees can be retired.
-4. Dependabot: bump strategy for the 10 PRs into `main`.
-5. Continue the QA batches for the modules already in `for-testing/`.
+1. Merge Batch A (and Batch B after CI) into `develop`.
+2. Retarget #600 to `develop`.
+3. Preserve dirty worktrees (`wip:save` / commit).
+4. Conflict pass or close on #554 and #488.
+5. Supply Agoda/Booking.com feeds, Gemini/Veo billing, lawyer review, and `kamewave` when
+   ready for the operator-gated leftovers.
+6. Confirm which merged-branch worktrees can be retired.
+7. Dependabot strategy for the open bumps into `main`.
+8. Continue QA batches in `for-testing/`.
 
 Back to [in-progress index](../../README.md).

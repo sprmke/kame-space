@@ -50,7 +50,10 @@ test.describe('@smoke @critical public marketing pages', () => {
     await expect(
       page.getByRole('heading', { name: 'Hosting made easy and affordable.' })
     ).toBeVisible({ timeout: 20_000 });
-    await page.getByRole('button', { name: 'Watch the tour' }).click();
+    // The hero opens on the AI panel, one feature at a time, with no selector under it.
+    await expect(page.getByText('Ask or tell AI')).toBeVisible();
+    await expect(page.getByLabel('What you get')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Watch demo' }).click();
     const tourDialog = page.getByRole('dialog', { name: 'Product tour' });
     await expect(tourDialog).toBeVisible();
     await page.keyboard.press('Escape');
@@ -73,13 +76,6 @@ test.describe('@smoke @critical public marketing pages', () => {
     await expect(page.getByRole('button', { name: /^Remove night 1:/ })).toHaveCount(0);
     await page.getByRole('button', { name: /^Remove night 3:/ }).click();
     await expect(kept).toHaveCount(8);
-
-    // The hero selector is the keyboard path for the four floating panels.
-    const messages = page
-      .getByLabel('What you get')
-      .getByRole('button', { name: 'Messages', exact: true });
-    await messages.click();
-    await expect(messages).toHaveAttribute('aria-pressed', 'true');
 
     // Picking an AI job stops the auto-play and leaves the approve step to a real tap.
     await page.getByRole('button', { name: 'Pricing', exact: true }).click();

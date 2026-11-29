@@ -61,8 +61,7 @@ export function MarketingFooter() {
               <MarketingBrandLogo />
             </Link>
             <p className="text-muted-foreground mb-6 max-w-sm">
-              Discover amazing vacation rentals across the Philippines. Book your perfect getaway
-              with confidence.
+              Condo stays, residences and parking in the Philippines, booked with the host.
             </p>
             <div className="text-muted-foreground space-y-3 text-sm">
               <div className="flex items-center gap-2">
