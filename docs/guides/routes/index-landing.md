@@ -2,7 +2,7 @@
 title: 'Guest landing — operator guide'
 status: active
 tags: [guides, routes]
-updated: 2026-11-15
+updated: 2026-11-29
 ---
 
 # Guest landing — operator guide
@@ -22,6 +22,7 @@ Route: `/`
 | Destinations     | —        | —          | Documented | 3 editorial destination tiles                         |
 | Social proof     | —        | —          | Documented | Single review + trust stats                           |
 | Preview redesign | —        | —          | Documented | `/explore-preview` — cinematic redesign, pending swap |
+| Home v2 preview  | —        | —          | Documented | `/home-v2`: same hero, new sections below it          |
 | Mobile shell     | —        | —          | Documented | `MarketingLayoutShell` bottom tabs — see below        |
 
 ---
@@ -120,6 +121,22 @@ Page `ui/src/features/guest/marketing/pages/MarketingHomePage.tsx`; sections und
 - **SEO:** the page sets `usePageTitle(publicPageTitle('Home'))` and `usePageMeta({ canonicalPath: '/' })`.
 
 ---
+
+## Home v2 preview: `/home-v2`
+
+Review route for the next guest landing. Not linked from nav, `noindex`, disallowed in `robots.txt`, canonical `/`. The hero is the live `SpotlightHero` unchanged; everything under it is new. Same data, upcoming trip card and `/?property=` redirect as `/`.
+
+Page `ui/src/features/guest/marketing/pages/GuestHomeV2Page.tsx`; sections in `ui/src/features/guest/marketing/guest-home-v2/components/`; copy in `guest-home-v2/data/homeV2Content.ts` (claims follow [product positioning](../../product-positioning.md)). Section titles and spacing reuse the for-hosts v5 `V5Heading` and `V5_SECTION_Y`, so both landings share one rhythm.
+
+| Order | Section           | Component        | Behavior                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----- | ----------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | Browse by type    | `HomeV2Browse`   | **Stays, residences and parking.** Three photo panels (cover from the first live listing, stock fallback) with live counts. Desktop: the picked panel widens like an accordion and shows its one line. Phone: three tiles in a row. The picked type fills a snap rail of real cards that always ends in a **See all** / **Browse all** card (`discover` mascot) to its list page. Stays add city chips. |
+| 2     | Why book here     | `HomeV2Compare`  | **Why book on Kame Space.** Seven rows (price, parking, building pass, booking status, check-in details, security deposit, late questions): what a guest handles alone on usual booking sites vs what comes with the booking here. Desktop: three columns with the Kame Space column highlighted. Phone: one card per row. Rows rise in on scroll. No other site is named. Ends with **Find a stay**.   |
+| 3     | How booking works | `HomeV2Journey`  | Same pinned scroll story and scenes as `BookingSteps` (five steps, request to deposit back), titled **Book once. Follow it all on one page.** Each step adds its guest benefit: a toast beside the trip preview on desktop, a chip under the step on phone. The eyebrow pill is desktop only.                                                                                                           |
+| 4     | Guest features    | `HomeV2Features` | **More than a booking.** Bento of five tiles, each with a small scene that plays once in view: trip page (status, payment, check-in, deposit bars), reviewed hosts (Recommended badge stamp), AI receptionist chat (typing, then answer; "participating stays"), parking ticket, next-stay voucher.                                                                                                     |
+| 5     | Guest closing     | `HomeV2Closing`  | Same build as the for-hosts closing band. **Your next stay starts here.**, account benefits, **Find a stay** + **Create a free account** (signed in: **See my trips**), `arrival` mascot rising in. Hosts get one line under the band: **Own a place? List it on Kame Space** → `/for-hosts`.                                                                                                           |
+
+Reduced motion shows every end state. To ship: point `/` at `GuestHomeV2Page`, restore `usePublicStaticRouteSeo('/')`, drop the route, and update this guide.
 
 ## SEO
 

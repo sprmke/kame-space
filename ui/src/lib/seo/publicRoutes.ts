@@ -388,6 +388,15 @@ export const PUBLIC_ROUTES: readonly PublicRouteEntry[] = [
     note: 'Redesign preview, not linked from nav.',
   },
   {
+    id: 'guest-home-v2',
+    pattern: '/home-v2',
+    indexable: false,
+    inSitemap: false,
+    canonical: 'none',
+    snapshot: 'none',
+    note: 'Guest landing v2 preview, not linked from nav.',
+  },
+  {
     id: 'development-parking-category',
     pattern: '/developments/:slug/parking/category',
     indexable: false,

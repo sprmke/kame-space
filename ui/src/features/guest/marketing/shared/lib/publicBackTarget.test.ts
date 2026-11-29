@@ -16,6 +16,12 @@ describe('getPublicBackTarget', () => {
     }
   });
 
+  it('treats the landing previews as roots, not sub pages', () => {
+    for (const path of ['/explore-preview', '/v2', '/home-v2']) {
+      expect(getPublicBackTarget(path), path).toBeNull();
+    }
+  });
+
   it('ignores a trailing slash', () => {
     expect(getPublicBackTarget('/properties/')).toBeNull();
   });
