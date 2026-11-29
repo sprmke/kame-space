@@ -54,9 +54,16 @@ export function HomeV2Week({ stay }: { stay?: PublicPropertyListItem }) {
     window.scrollTo({ top: top + ((i + 0.5) / N) * travel, behavior: reduce ? 'auto' : 'smooth' });
   };
 
-  // Play: scroll to the next moment on a timer; stops at the last one or on Pause.
+  // Play: scroll to the next moment on a timer; stops at the last one, on Pause, or as soon
+  // as the visitor scrolls, swipes or presses a key themselves.
+  const restartingRef = useRef(false);
   useEffect(() => {
     if (!playing) return undefined;
+    if (restartingRef.current) {
+      // Replaying from the end: wait for the jump back to Monday to land.
+      if (active !== 0) return undefined;
+      restartingRef.current = false;
+    }
     if (active >= N - 1) {
       setPlaying(false);
       return undefined;
@@ -67,12 +74,33 @@ export function HomeV2Week({ stay }: { stay?: PublicPropertyListItem }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, active]);
 
+  useEffect(() => {
+    if (!playing) return undefined;
+    const stop = () => {
+      restartingRef.current = false;
+      setPlaying(false);
+    };
+    const opts = { passive: true } as const;
+    window.addEventListener('wheel', stop, opts);
+    window.addEventListener('touchstart', stop, opts);
+    window.addEventListener('keydown', stop);
+    return () => {
+      window.removeEventListener('wheel', stop);
+      window.removeEventListener('touchstart', stop);
+      window.removeEventListener('keydown', stop);
+    };
+  }, [playing]);
+
   const togglePlay = () => {
     if (playing) {
+      restartingRef.current = false;
       setPlaying(false);
       return;
     }
-    if (active >= N - 1) goTo(0);
+    if (active >= N - 1) {
+      restartingRef.current = true;
+      goTo(0);
+    }
     setPlaying(true);
   };
 
@@ -140,6 +168,10 @@ export function HomeV2Week({ stay }: { stay?: PublicPropertyListItem }) {
                   >
                     <p className="text-brand-ink text-sm font-semibold tabular-nums">
                       {moment.dayName} · {moment.time} {moment.meridiem}
+                      <span className="text-muted-foreground font-medium lg:hidden">
+                        {' '}
+                        · {homeV2Week.sampleNote}
+                      </span>
                     </p>
                     <p className="text-foreground mt-1 text-xl font-bold tracking-[-0.02em] lg:text-[2rem] lg:leading-tight">
                       {moment.title}
