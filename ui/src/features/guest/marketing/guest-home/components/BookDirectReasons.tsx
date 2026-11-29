@@ -1,7 +1,6 @@
 import { type ReactNode, useRef } from 'react';
 
 import { motion, useInView } from 'framer-motion';
-import { BadgeCheck, Moon, Percent } from 'lucide-react';
 
 import { STEP_EASE } from '@/features/guest/marketing/guest-home/components/BookingStepScenes';
 
@@ -10,38 +9,37 @@ import { KameMascotImage } from '@/components/branding/KameMascotImage';
 import { usePrefersReducedMotion } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
 
-type Badge = { icon: typeof Percent; label: string };
-
 /**
- * Three reasons to book direct. Wording stays inside the approved guest claims in
- * `docs/product-positioning.md`: "may" pay less (never "always cheaper"), hosts and listings are
- * checked (never "scam-free"), and only some stays have the AI assistant.
+ * Three reasons to book direct. Titles are Mike's (2026-11-30). The bodies keep each claim
+ * honest against `docs/product-positioning.md`: hosts *can* give a better price (not always
+ * cheaper), and 24/7 answers apply to stays with the AI assistant, not every listing.
+ * `peek` poses are drawn cut off on the right and bottom, so they sit flush in that corner.
  */
-const REASONS: { title: string; body: string; pose: KameMascotPose; badge: Badge }[] = [
+const REASONS: { title: string; body: string; pose: KameMascotPose; peek: boolean }[] = [
   {
-    title: 'You may pay less',
-    body: "Hosts here don't lose a cut of each booking to us, so they have room to give you a better price.",
-    pose: 'finance-ledger',
-    badge: { icon: Percent, label: 'Direct rate' },
+    title: 'Find lower rates',
+    body: "Hosts don't pay us a cut of each booking, so they can give you a better price.",
+    pose: 'voucher',
+    peek: false,
   },
   {
-    title: 'Real hosts, checked listings',
-    body: "We check each host's ID and every listing before it goes live. Look for the Recommended badge for extra checks.",
-    pose: 'success-toast',
-    badge: { icon: BadgeCheck, label: 'Recommended' },
+    title: 'Verified hosts and listings',
+    body: 'Every host verifies their ID, and every listing is approved before guests can book it.',
+    pose: 'v5-ai-done-stamp',
+    peek: true,
   },
   {
-    title: 'Answers, even at 2 AM',
-    body: 'Some stays have an AI assistant that replies right away. If you need a person, ask for the host.',
-    pose: 'phone',
-    badge: { icon: Moon, label: 'Check-in is at 2 PM' },
+    title: 'Get answers 24/7',
+    body: 'Stays with our AI assistant reply any time, day or night. You can always ask for the host too.',
+    pose: 'v5-ai-receptionist',
+    peek: true,
   },
 ];
 
 /**
- * Why book direct: three cards, each led by a Kame pose and one badge that names the point.
- * The badge pops in once the row scrolls into view; reduced motion shows it in place and the
- * mascot does not float. Desktop: three across. Tablet: picture beside the text. Phone: stacked.
+ * Why book direct: three cards, each led by a Kame pose on a soft panel. The mascot rises in
+ * once the row scrolls into view; reduced motion shows it in place. Desktop: three across.
+ * Tablet: picture beside the text. Phone: stacked.
  */
 export function BookDirectReasons() {
   const reduce = usePrefersReducedMotion();
@@ -64,7 +62,7 @@ export function BookDirectReasons() {
             <Card key={reason.title} index={i} play={play} reduce={reduce} {...reason}>
               <MascotScene
                 pose={reason.pose}
-                badge={reason.badge}
+                peek={reason.peek}
                 index={i}
                 play={play}
                 reduce={reduce}
@@ -115,44 +113,42 @@ function Card({
   );
 }
 
-/** Kame in a soft spotlight, with the card's badge popping in over its shoulder. */
+/** Kame rising into the panel. Peek poses sit flush in the bottom-right corner. */
 function MascotScene({
   pose,
-  badge,
+  peek,
   index,
   play,
   reduce,
 }: {
   pose: KameMascotPose;
-  badge: Badge;
+  peek: boolean;
   index: number;
   play: boolean;
   reduce: boolean;
 }) {
-  const Icon = badge.icon;
+  // Position on the wrapper; motion owns the inner transform (it would override translate-x).
   return (
-    <>
-      <span className="bg-background/70 absolute bottom-[-30%] left-1/2 size-64 -translate-x-1/2 rounded-full lg:size-72" />
-      <div className={cn('relative mb-2 w-40 lg:w-44', !reduce && 'motion-safe:animate-float')}>
+    <div
+      className={cn(
+        'absolute',
+        // Peek art has ~7% empty canvas right of the cut, so nudge it past the edge.
+        peek
+          ? 'bottom-0 right-0 w-52 translate-x-[7.5%] lg:w-56'
+          : 'bottom-1 left-1/2 w-52 -translate-x-1/2 lg:w-56'
+      )}
+    >
+      <motion.div
+        initial={reduce ? false : { y: 40, opacity: 0 }}
+        animate={play ? { y: 0, opacity: 1 } : undefined}
+        transition={{ duration: 0.7, ease: STEP_EASE, delay: reduce ? 0 : 0.3 + index * 0.12 }}
+      >
         <KameMascotImage
           pose={pose}
           lazy
-          className="drop-shadow-[0_16px_22px_rgba(15,23,42,0.18)]"
+          className="drop-shadow-[0_16px_22px_rgba(15,23,42,0.16)]"
         />
-      </div>
-      <motion.span
-        initial={reduce ? false : { scale: 0.5, opacity: 0, rotate: -12 }}
-        animate={play ? { scale: 1, opacity: 1, rotate: -4 } : undefined}
-        transition={
-          reduce
-            ? { duration: 0 }
-            : { type: 'spring', stiffness: 380, damping: 16, delay: 0.5 + index * 0.15 }
-        }
-        className="bg-primary-strong text-primary-foreground absolute right-5 top-6 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold shadow-[0_12px_24px_-12px_rgba(15,23,42,0.6)] lg:right-6"
-      >
-        <Icon className="size-4" strokeWidth={2} />
-        {badge.label}
-      </motion.span>
-    </>
+      </motion.div>
+    </div>
   );
 }
