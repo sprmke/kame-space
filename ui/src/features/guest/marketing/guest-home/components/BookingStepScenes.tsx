@@ -12,6 +12,7 @@ import {
   PawPrint,
   Plus,
   ScrollText,
+  Ticket,
   Wifi,
 } from 'lucide-react';
 
@@ -342,7 +343,7 @@ export function RefundScene({ reduce }: { reduce: boolean }) {
         </div>
       </motion.div>
 
-      <ol className="relative space-y-4 pl-1 lg:space-y-5">
+      <ol className="relative hidden space-y-4 pl-1 sm:block lg:space-y-5">
         <span aria-hidden className="bg-border absolute bottom-3 left-[12px] top-3 w-px" />
         <motion.span
           aria-hidden
@@ -366,6 +367,22 @@ export function RefundScene({ reduce }: { reduce: boolean }) {
           </li>
         ))}
       </ol>
+
+      <motion.div
+        initial={reduce ? false : { y: 16, opacity: 0, scale: 0.96 }}
+        animate={{ y: 0, opacity: 1, scale: 1 }}
+        transition={{ delay: reduce ? 0 : 1.9, type: 'spring', stiffness: 300, damping: 20 }}
+      >
+        <Row className="bg-primary/10">
+          <span className="bg-primary-strong text-primary-foreground flex size-9 shrink-0 items-center justify-center rounded-xl lg:size-10">
+            <Ticket className="size-4 lg:size-[18px]" {...ICON} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <Value>You won 10% off</Value>
+            <Label>A voucher from your host for next time</Label>
+          </div>
+        </Row>
+      </motion.div>
     </div>
   );
 }

@@ -40,8 +40,8 @@ const STEPS = [
     pill: 'Ready for check-in',
   },
   {
-    title: 'Check out and head home',
-    body: 'Hand back the keys and go. Your deposit refund shows on your phone until it is back.',
+    title: 'Check out with ease',
+    body: 'Your deposit comes back once all is in order. Some hosts let you win a voucher for next time.',
     pill: 'Deposit refund',
   },
 ] as const;
