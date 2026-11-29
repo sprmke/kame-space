@@ -5,12 +5,14 @@
  *   bun scripts/gallery.ts filipino   Filipino set → out/filipino/index.html
  *   bun scripts/gallery.ts explore    Creative experiments → out/explore.html
  *   bun scripts/gallery.ts ph-now     Philippine topics → out/ph-now.html
+ *   bun scripts/gallery.ts pasko      Christmas campaign → out/pasko.html
  */
 import { existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { experimentPosts, type ExperimentPost } from '../src/experiments/copy';
 import { hostGuestCaption, hostGuestPosts } from '../src/host-guest/copy';
+import { christmasPosts } from '../src/pasko/copy';
 import { philippineNowPosts } from '../src/ph-now/copy';
 import { campaignCaptions, featureCaptions, withFooter } from './captions';
 import {
@@ -27,6 +29,11 @@ const editions = {
     lede: 'Ads, games and Story prompts for hosts and guests.',
     posts: experimentPosts,
   },
+  pasko: {
+    title: 'Kame Space · Pasko-ready stays',
+    lede: 'Christmas ads and a holiday hosting checklist for Kame Space guests and hosts.',
+    posts: christmasPosts,
+  },
   'ph-now': {
     title: 'Kame Space · Philippine topics, Nov. 29',
     lede: 'Campaigns inspired by Philippine events and social signals checked on Nov. 29, 2026.',
@@ -35,7 +42,11 @@ const editions = {
 };
 const edition = editions[mode as keyof typeof editions] as
   { title: string; lede: string; posts: Record<string, ExperimentPost> } | undefined;
-const specialPosts: Record<string, ExperimentPost> = { ...experimentPosts, ...philippineNowPosts };
+const specialPosts: Record<string, ExperimentPost> = {
+  ...experimentPosts,
+  ...philippineNowPosts,
+  ...christmasPosts,
+};
 const OUT = FIL ? 'out/filipino' : 'out';
 const caps = FIL
   ? {

@@ -19,6 +19,7 @@ import { HOOK_FRAMES, KIT_SLIDES } from './features/extras';
 import { FilipinoFolder } from './filipino/compositions';
 import { features } from './features/registry';
 import { hostGuestCarousels, hostGuestStills } from './host-guest/campaign';
+import { christmasCarousels, christmasStills } from './pasko/campaign';
 import { GAME_NIGHT_FRAMES, GameNightShort, philippineNowStills } from './ph-now/campaign';
 import { formats, FPS, type Format, type FormatId } from './theme';
 import { makeVideo, videoConcepts, videoLength } from './videos';
@@ -72,6 +73,7 @@ export function Root() {
         ...hostGuestStills,
         ...experimentStills,
         ...philippineNowStills,
+        ...christmasStills,
       ].map(([id, C, fmts]) => (
         <Folder key={id} name={`c${id}`}>
           {fmts.map((fid) => {
@@ -89,22 +91,24 @@ export function Root() {
           })}
         </Folder>
       ))}
-      {[...angleCarousels, ...mascotCarousels, ...hostGuestCarousels].map(([id, n, Slide]) => (
-        <Folder key={id} name={`c${id}`}>
-          {Array.from({ length: n }, (_, i) => {
-            const Comp = () => <Slide index={i} format={formats.portrait} />;
-            return (
-              <Still
-                key={i}
-                id={`still-${id}-${i + 1}`}
-                component={Comp}
-                width={1080}
-                height={1350}
-              />
-            );
-          })}
-        </Folder>
-      ))}
+      {[...angleCarousels, ...mascotCarousels, ...hostGuestCarousels, ...christmasCarousels].map(
+        ([id, n, Slide]) => (
+          <Folder key={id} name={`c${id}`}>
+            {Array.from({ length: n }, (_, i) => {
+              const Comp = () => <Slide index={i} format={formats.portrait} />;
+              return (
+                <Still
+                  key={i}
+                  id={`still-${id}-${i + 1}`}
+                  component={Comp}
+                  width={1080}
+                  height={1350}
+                />
+              );
+            })}
+          </Folder>
+        )
+      )}
       <Folder name="c08-carousel">
         {Array.from({ length: PANO_SLIDES }, (_, i) => {
           const Comp = () => <PanoSlide index={i} format={formats.portrait} />;
