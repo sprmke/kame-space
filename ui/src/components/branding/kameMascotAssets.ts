@@ -83,6 +83,9 @@ export const KAME_MASCOT_POSES = {
   'v5-ai-marketing': 'landing/v5-ai/marketing.png',
   'v5-ai-done-stamp': 'landing/v5-ai/done-stamp.png',
   'v5-ai-done-celebrate': 'landing/v5-ai/done-celebrate.png',
+  /** Guest-home book-direct cards: coordinated left and bottom edge poses. */
+  'book-direct-lower-rates': 'landing/book-direct/lower-rates-left-depth-balanced.png',
+  'book-direct-verified': 'landing/book-direct/verified-bottom-grip.png',
   /** For-hosts v5 channel hub avatar: bust holding a sync badge, drawn for a round frame. */
   'v5-sync': 'landing/v5-sync.png',
 } as const;

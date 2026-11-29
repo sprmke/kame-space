@@ -6,7 +6,6 @@ import { Send } from 'lucide-react';
 import { Pill } from '@/features/guest/marketing/for-hosts/shared/Pill';
 import { Reveal } from '@/features/guest/marketing/for-hosts/shared/Reveal';
 import {
-  V5_LEAD_CLASS,
   V5_SECTION_Y,
   V5_TITLE_CLASS,
 } from '@/features/guest/marketing/for-hosts/v5/components/V5Heading';
@@ -152,8 +151,47 @@ export function V5AskKame() {
       <div className="grid grid-cols-1 items-center gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] xl:gap-x-24">
         {/* Same top room as the card column, so the title stays centred on the card. */}
         <Reveal className="lg:pt-[calc(var(--kame)*0.52)] xl:pt-0">
-          <h2 className={cn(V5_TITLE_CLASS, 'lg:max-w-[16ch]')}>{v5Ask.title}</h2>
-          <p className={cn(V5_LEAD_CLASS, 'mt-3 max-w-md')}>{v5Ask.lead}</p>
+          {/* Short title; the two rows below name each helper and what it does. */}
+          <h2 className={V5_TITLE_CLASS}>
+            <span className="text-primary-strong dark:text-primary">{v5Ask.title.accent}</span>
+            {v5Ask.title.rest}
+          </h2>
+          {/* What each helper does, side by side with the chat: picking one switches the chat. */}
+          <div role="group" aria-label={v5Ask.modesLabel} className="mt-6 grid max-w-lg gap-2">
+            {modes.map((item, index) => {
+              const selected = index === modeIndex;
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => switchMode(index)}
+                  className={cn(
+                    'focus-visible:ring-ring flex min-h-11 items-start gap-3.5 rounded-2xl border p-4 text-left transition-colors duration-300 focus-visible:outline-none focus-visible:ring-2',
+                    selected
+                      ? 'border-border bg-card shadow-[0_12px_32px_-24px_hsl(var(--shadow-color)/0.45)]'
+                      : 'hover:bg-card/60 border-transparent'
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'flex size-10 shrink-0 items-center justify-center rounded-xl transition-colors duration-300',
+                      selected ? 'bg-primary-strong text-white' : 'bg-primary/10 text-brand-ink'
+                    )}
+                  >
+                    <Icon className="size-5" aria-hidden />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="text-foreground block text-base font-bold">{item.label}</span>
+                    <span className="text-muted-foreground mt-0.5 block text-sm leading-relaxed">
+                      {item.pitch}
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </Reveal>
 
         <motion.div

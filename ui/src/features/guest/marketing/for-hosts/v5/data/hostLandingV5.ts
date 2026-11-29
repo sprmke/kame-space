@@ -11,7 +11,6 @@ import {
   Headphones,
   Home,
   ImagePlus,
-  Megaphone,
   MessageCircle,
   MessagesSquare,
   PhoneCall,
@@ -44,12 +43,8 @@ export type V5JobId = 'ai' | 'marketing' | 'messages' | 'pricing';
 
 export interface V5Job {
   id: V5JobId;
-  label: string;
-  icon: LucideIcon;
-  /** Mascot pose shown while this job is selected. */
+  /** Mascot pose shown with this job's panel. */
   pose: KameMascotPose;
-  /** One line under the selector. */
-  line: string;
 }
 
 export const v5Hero = {
@@ -60,10 +55,10 @@ export const v5Hero = {
     before: 'Let ',
     brand: 'Kame AI',
     after:
-      ' handle the manual tasks while you focus on growing your business. Get all the core features for a very affordable fixed monthly price.',
+      ' handle the manual operations while you focus on what really matters. Get all the core features for a very affordable price.',
   },
   tourCta: {
-    label: 'Watch the tour',
+    label: 'Watch demo',
     dialog: {
       title: 'Product tour',
       description: 'A narrated tour of the host dashboard.',
@@ -71,37 +66,11 @@ export const v5Hero = {
     },
   },
   facts: ['Free to start', 'No card needed', 'No cut per booking'],
-  selectorLabel: 'What you get',
-  mascotLabel: 'Next',
   jobs: [
-    {
-      id: 'ai',
-      label: 'AI',
-      icon: Sparkles,
-      pose: 'ai-assistant',
-      line: 'Ask a question or give a task. AI answers and gets the work ready.',
-    },
-    {
-      id: 'marketing',
-      label: 'Marketing',
-      icon: Megaphone,
-      pose: 'marketing-studio',
-      line: 'Design posts, videos, and calendars, or let AI Studio make them for you.',
-    },
-    {
-      id: 'messages',
-      label: 'Messages',
-      icon: MessageCircle,
-      pose: 'guest-inbox',
-      line: 'Web chat, Facebook, and Instagram chats in one inbox. AI answers when you are away.',
-    },
-    {
-      id: 'pricing',
-      label: 'Earn more',
-      icon: Wallet,
-      pose: 'finance-ledger',
-      line: 'No cut per booking, so you keep more or charge guests less.',
-    },
+    { id: 'ai', pose: 'ai-assistant' },
+    { id: 'marketing', pose: 'marketing-studio' },
+    { id: 'messages', pose: 'guest-inbox' },
+    { id: 'pricing', pose: 'finance-ledger' },
   ] as V5Job[],
   cards: {
     ai: {
@@ -175,7 +144,7 @@ export interface V5FeePlan {
  */
 export const v5Fees = {
   title: 'One flat plan. No cut per booking.',
-  lead: 'Most Airbnb hosts pay 15.5% of every booking. Kame is one flat monthly price.',
+  lead: 'Other platform hosts pay 15.5% of every booking. Kame is one flat monthly price.',
   feePercent: 15.5,
   feeLabel: 'Airbnb fee, 15.5%',
   planLabel: 'Kame plan',
@@ -210,7 +179,7 @@ export const v5Fees = {
  */
 export const v5BookingFees = {
   title: 'Keep more of every booking.',
-  lead: 'Most Airbnb hosts pay 15.5% of every booking. With Kame Pro, you pay one monthly price and keep the full booking amount.',
+  lead: 'Other platform hosts pay 15.5% of every booking. With Kame Space, you pay monthly price and keep the full booking amount.',
   feePercent: v5Fees.feePercent,
   plan: v5Fees.plans[1],
   rate: { label: 'Set your nightly rate', min: 1000, max: 30000, step: 500, initial: 3500 },
@@ -287,14 +256,14 @@ export const v5Channels = {
       name: 'FB, IG, TikTok',
       status: 'Chats and links',
       icon: MessageCircle,
-      feeds: ['inbox', 'bookings'],
+      feeds: ['calendar', 'bookings', 'inbox', 'money'],
     },
     {
       id: 'airbnb',
       name: 'Airbnb',
       status: 'Two-way sync',
       icon: Home,
-      feeds: ['calendar', 'bookings'],
+      feeds: ['calendar', 'bookings', 'money'],
     },
     {
       id: 'agoda',
@@ -302,7 +271,7 @@ export const v5Channels = {
       status: 'Calendar sync',
       icon: Building2,
       soon: true,
-      feeds: ['calendar', 'bookings'],
+      feeds: ['calendar', 'bookings', 'money'],
     },
     {
       id: 'booking',
@@ -310,7 +279,7 @@ export const v5Channels = {
       status: 'Calendar sync',
       icon: BedDouble,
       soon: true,
-      feeds: ['calendar', 'bookings'],
+      feeds: ['calendar', 'bookings', 'money'],
     },
     {
       id: 'direct',
@@ -371,9 +340,16 @@ export const v5Ai = {
   title: 'AI-first property management.',
   lead: 'Most of this runs on its own. Anything sensitive, like payments, rates, or posts, waits for your approval.',
   pickerLabel: 'AI jobs',
-  steps: { input: 'When', ai: 'AI does', you: 'You' },
+  steps: { input: 'What happens', ai: 'What AI does', you: 'What you do' },
   /** Kame's pose once the host approves. */
   donePose: 'v5-ai-done-stamp' as KameMascotPose,
+  /**
+   * One everyday example per job, each different from the others (the assistant blocks dates,
+   * Smart Pricing suggests a rate) and each backed by a real tool: assistant
+   * `propose_block_property_dates`, receipts `booking-ai-review`, import `import-ai-map-columns`,
+   * pricing `get_smart_pricing_preview`, analytics `analytics-ai-review`, replies
+   * `propose_send_inbox_reply`, posts `propose_publish_to_meta`. Names and amounts are samples.
+   */
   jobs: [
     {
       id: 'assistant',
@@ -381,14 +357,14 @@ export const v5Ai = {
       name: 'AI assistant',
       icon: Sparkles,
       pose: 'v5-ai-assistant',
-      summary: 'Ask in plain words and it makes the change',
-      input: 'You ask: Raise December weekends by 10%',
-      title: 'Change ready',
+      summary: 'Tell it what to change in plain words',
+      input: 'You type: "Block Dec 24 to 26, family is staying."',
+      title: 'Ready to block 2 nights',
       rows: [
-        { label: 'Nights', value: '8 weekend nights' },
-        { label: 'Rate', value: '₱3,499 to ₱3,849' },
+        { label: 'Dates', value: 'Dec 24 to 26' },
+        { label: 'Bookings affected', value: 'None' },
       ],
-      action: { label: 'Confirm', done: '8 nights updated' },
+      action: { label: 'Confirm', done: 'Dates blocked' },
     },
     {
       id: 'receptionist',
@@ -396,14 +372,14 @@ export const v5Ai = {
       name: 'AI receptionist',
       icon: PhoneCall,
       pose: 'v5-ai-receptionist',
-      summary: 'Answers guest questions day and night',
-      input: 'A guest asks: Where do I park?',
-      title: 'Answered from your stay info',
+      summary: 'Answers guest questions, day or night',
+      input: 'A guest asks at 2 AM: "Can I bring my dog?"',
+      title: 'Answered right away',
       rows: [
-        { label: 'Reply', value: 'Slot B-14. Show your stay pass at the gate.' },
-        { label: 'If unsure', value: 'It asks you first' },
+        { label: 'Reply', value: 'Yes, small pets are welcome. The pet fee is ₱500.' },
+        { label: 'Answered from', value: 'Your house rules' },
       ],
-      handled: 'Nothing to do',
+      handled: 'Nothing for you to do',
     },
     {
       id: 'receipts',
@@ -411,12 +387,12 @@ export const v5Ai = {
       name: 'Receipt check',
       icon: Receipt,
       pose: 'v5-ai-receipts',
-      summary: 'Checks each payment receipt against the booking',
-      input: 'GCash receipt from Bea',
-      title: 'Receipt matches',
+      summary: 'Checks each receipt against the booking',
+      input: 'Bea uploads her GCash receipt',
+      title: 'Payment matches the booking',
       rows: [
-        { label: 'Amount', value: '₱10,497, same as the booking' },
-        { label: 'Reference', value: 'Found' },
+        { label: 'Paid', value: '₱10,497 of ₱10,497' },
+        { label: 'Reference no.', value: 'Found on the receipt' },
       ],
       action: { label: 'Accept', done: 'Booking accepted' },
     },
@@ -427,12 +403,12 @@ export const v5Ai = {
       icon: FileSpreadsheet,
       pose: 'v5-ai-import',
       donePose: 'v5-ai-done-celebrate',
-      summary: 'Moves your old bookings in from a sheet',
-      input: 'Your booking sheet',
-      title: 'Columns mapped',
+      summary: 'Brings in bookings from your spreadsheet',
+      input: 'You upload the spreadsheet you track bookings in',
+      title: 'Ready to import',
       rows: [
-        { label: 'Found', value: '128 bookings' },
-        { label: 'Matched', value: 'Guest, dates, amount' },
+        { label: 'Bookings found', value: '128' },
+        { label: 'Columns matched', value: 'Guest name, dates, amount' },
       ],
       action: { label: 'Import', done: '128 bookings added' },
     },
@@ -442,29 +418,29 @@ export const v5Ai = {
       name: 'Smart Pricing',
       icon: TrendingUp,
       pose: 'v5-ai-pricing',
-      summary: 'Suggests the right rate for each night',
-      input: 'Demand for Saturday, Dec 12',
-      title: 'Rate suggested',
+      summary: 'Suggests a better rate for each night',
+      input: 'Saturday, Dec 12 is still open',
+      title: 'Higher rate suggested',
       rows: [
         { label: 'Rate', value: '₱3,499 to ₱3,849' },
-        { label: 'Why', value: 'Weekend, filling up early' },
+        { label: 'Why', value: 'A weekend in peak season' },
       ],
       action: { label: 'Apply', done: 'Rate applied' },
     },
     {
       id: 'analytics',
       label: 'Analytics',
-      name: 'Analytics review',
+      name: 'Monthly review',
       icon: BarChart3,
       pose: 'v5-ai-analytics',
-      summary: 'Explains your numbers in plain words',
-      input: 'Your November numbers',
-      title: 'Review written',
+      summary: 'Explains how your month went, in plain words',
+      input: 'November ends',
+      title: 'Your month in a few lines',
       rows: [
-        { label: 'Occupancy', value: '78%, up 6 points' },
-        { label: 'To try', value: 'A midweek deal' },
+        { label: 'Occupancy', value: '78%, up from 72%' },
+        { label: 'Idea', value: 'A midweek deal for empty Tuesdays' },
       ],
-      handled: 'Read it when you like',
+      handled: 'Read it any time',
     },
     {
       id: 'replies',
@@ -473,12 +449,12 @@ export const v5Ai = {
       icon: MessagesSquare,
       pose: 'v5-ai-replies',
       donePose: 'v5-ai-done-celebrate',
-      summary: 'Drafts replies to guest messages',
-      input: 'Bea on Messenger: Can we check in at 1 PM?',
+      summary: 'Drafts replies to guest messages for you',
+      input: 'Bea on Messenger: "Is there parking?"',
       title: 'Reply drafted',
       rows: [
-        { label: 'Reply', value: 'Hi Bea! Early check-in at 1 PM works.' },
-        { label: 'Auto-reply', value: 'Optional, for usual questions' },
+        { label: 'Draft', value: 'Yes! Slot B-14 is yours for the stay.' },
+        { label: 'Answered from', value: 'Your parking info' },
       ],
       action: {
         label: 'Send',
@@ -493,12 +469,12 @@ export const v5Ai = {
       icon: ImagePlus,
       pose: 'v5-ai-marketing',
       donePose: 'v5-ai-done-celebrate',
-      summary: 'Turns your photos into ready posts',
-      input: 'Three photos of Unit 12F',
-      title: 'Post made',
+      summary: 'Turns your photos into posts ready to share',
+      input: 'You add 3 photos of Unit 12F',
+      title: 'Post ready',
       rows: [
-        { label: 'Caption', value: 'Weekend open at Unit 12F. Book direct.' },
-        { label: 'Channels', value: 'Facebook, Instagram' },
+        { label: 'Caption', value: 'Unit 12F is free this weekend. Message us to book.' },
+        { label: 'Post to', value: 'Facebook and Instagram' },
       ],
       action: {
         label: 'Approve',
@@ -514,48 +490,54 @@ export const v5Ai = {
  * ---------------------------------------------------------------- */
 
 export interface V5WorkflowStage {
+  /** Booking status shown on the demo card (the app's real status names). */
   status: string;
   title: string;
   body: string;
-  /** The one step that waits for the host. */
+  /** Steps that wait for the host: accepting the booking and sending the deposit back. */
   needsYou?: boolean;
 }
 
-/** Same order as the v3 scenes, which are picked by index. */
+/**
+ * Same order as the v3 scenes, which are picked by index. Plain host words, like the guest
+ * home's "Booking made simple" steps. The host still sends the deposit refund (only the reminder
+ * is automatic), and vouchers are off by default, so neither is promised as automatic.
+ */
 export const v5Workflow = {
-  title: 'From booking to checkout, handled.',
-  lead: 'Every booking moves through the same six steps. Kame sends the forms, collects the approvals, and emails your guest. You step in once, to accept.',
+  title: 'How it works.',
+  lead: 'You review & approve sensitive actions. Kame handles the rest.',
   stages: [
     {
       status: 'Pending review',
-      title: 'Review',
-      body: 'Form, ID, and receipt on one card. AI checks the payment. You accept.',
+      title: 'Accept the booking',
+      body: 'The guest form, ID and payment proof arrive on one card. AI checks the payment matches, then you accept.',
       needsYou: true,
     },
     {
       status: 'Pending documents',
-      title: 'Documents',
-      body: 'GAF and pet requests go to your building admin. Approved copies come back and attach to the booking.',
+      title: 'Building paperwork',
+      body: 'Kame sends the GAF, parking and pet forms to your building admin and saves the approved copies to the booking.',
     },
     {
       status: 'Ready for check-in',
-      title: 'Check-in',
-      body: 'The guest gets check-in details and the stay guide, with the approved GAF, parking, and pet forms attached.',
+      title: 'Check-in details',
+      body: 'Your guest gets the check-in details and stay guide, with the approved forms attached.',
     },
     {
       status: 'Ready for check-out',
-      title: 'Stay',
-      body: 'Before check-out, the guest gets the checklist and refund form.',
+      title: 'Check-out reminder',
+      body: 'Before check-out, your guest gets the checklist and the deposit refund form.',
     },
     {
       status: 'Pending SD refund',
-      title: 'Deposit',
-      body: 'A reminder keeps the deposit refund on time.',
+      title: 'Deposit refund',
+      body: 'Kame reminds you when the deposit is due, so it goes back on time.',
+      needsYou: true,
     },
     {
       status: 'Completed',
-      title: 'Done',
-      body: 'Income posts to finance. The guest gets a review request and a voucher.',
+      title: 'Booking closed',
+      body: 'The income goes to your finance records. Your guest gets a review request, and a voucher if you offer one.',
     },
   ] as V5WorkflowStage[],
 } as const;
@@ -590,6 +572,8 @@ export interface V5AskMode {
   id: 'receptionist' | 'assistant';
   label: string;
   icon: LucideIcon;
+  /** What it does, one or two short sentences beside the name on the left. */
+  pitch: string;
   placeholder: string;
   noteIcon: LucideIcon;
   questions: V5AskQuestion[];
@@ -601,8 +585,8 @@ export interface V5AskMode {
  * answers from live data and asks for Confirm before it changes anything.
  */
 export const v5Ask = {
-  title: 'Answers for guests.\nAnswers for you.',
-  lead: 'The AI receptionist covers the usual guest questions. The dashboard assistant reads your bookings and asks before it changes anything.',
+  /** `accent` is set in the brand colour. One short line; the helper rows carry the detail. */
+  title: { accent: 'AI', rest: ' for guests and hosts.' },
   modesLabel: 'AI helper',
   promptLabel: 'Try a question',
   modes: [
@@ -610,6 +594,9 @@ export const v5Ask = {
       id: 'receptionist',
       label: 'AI receptionist',
       icon: Headphones,
+      /** "Day or night when enabled" is the approved receptionist claim; never "24/7". */
+      pitch:
+        "Once it's on, it answers guest questions day or night. Anything it can't settle goes to you.",
       placeholder: 'Guest asks about the stay',
       noteIcon: CornerUpRight,
       questions: [
@@ -635,6 +622,8 @@ export const v5Ask = {
       id: 'assistant',
       label: 'AI assistant',
       icon: Sparkles,
+      pitch:
+        'Helps you run the whole app, from bookings to finances. It changes nothing until you confirm.',
       placeholder: 'Ask about your bookings',
       noteIcon: ShieldCheck,
       questions: [
@@ -686,25 +675,25 @@ export const v5Setup = {
   steps: [
     {
       title: 'Add your listings',
-      body: 'Create a listing, or upload your booking sheet.',
+      body: 'Create one from scratch, or import the booking sheet you already use.',
       icon: FileSpreadsheet,
       pose: 'importing',
     },
     {
-      title: 'Set your rules',
-      body: 'Rates, deposits, and forms.',
+      title: 'Set your prices and rules',
+      body: 'Pick your rates, the security deposit, and the form guests fill in.',
       icon: SlidersHorizontal,
       pose: 'workspace-settings',
     },
     {
-      title: 'Connect channels',
-      body: 'Airbnb, Facebook, Instagram, Telegram.',
+      title: 'Connect your accounts',
+      body: 'Sync Airbnb, link Facebook and Instagram, and get Telegram alerts.',
       icon: PlugZap,
       pose: 'announcement',
     },
     {
-      title: 'Let it run',
-      body: 'AI does the routine. You approve.',
+      title: 'Hand off the routine',
+      body: 'AI takes care of the daily busywork and checks with you before it acts.',
       icon: CalendarClock,
       pose: 'beach-chair',
     },
@@ -746,7 +735,10 @@ export const v5Faq = {
   ],
 } as const;
 
+/** Same layout as the guest home's closing band (`StayBand`), with the host page's own facts. */
 export const v5Closing = {
-  title: 'List your place. Take bookings directly.',
+  /** Two lines on every width (the break is in the copy). */
+  title: 'Experience the next level\nof property management.',
+  lead: 'Kame takes care of the daily manual operations, so you can focus on what matters.',
   facts: ['Free to start', 'No card needed', 'Cancel anytime'],
 } as const;

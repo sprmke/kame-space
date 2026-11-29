@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ComponentType,
-  type PointerEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useRef, useState, type ComponentType, type PointerEvent } from 'react';
 
 import { Link } from 'react-router-dom';
 
@@ -17,7 +10,6 @@ import {
   useMotionValue,
   useSpring,
   useTransform,
-  type MotionValue,
 } from 'framer-motion';
 import { ArrowRight, Check, Play } from 'lucide-react';
 
@@ -42,116 +34,72 @@ import { cn } from '@/lib/utils';
 
 const { jobs } = v5Hero;
 const EASE = [0.16, 1, 0.3, 1] as const;
-const ROTATE_MS = 4200;
+/** About how long a switch takes: the panel leaves, Kame glides over, the next panel lands. */
+const SWITCH_MS = 1400;
+/** How long a scene holds still once its switch has finished. */
+const HOLD_MS = 2000;
 
-/** Where each job's panel floats around the mascot from `sm` up, and how far it parallaxes. */
-const CARD_LAYOUT: Record<
-  V5JobId,
-  { Card: ComponentType; position: string; depth: number; floatSeconds: number }
-> = {
-  ai: { Card: HeroAskCard, position: 'sm:left-0 sm:top-2', depth: 20, floatSeconds: 5 },
+/**
+ * From `sm` Kame is 58% of the stage width (`sm:w-[58%]`) and the panel 42% (`sm:w-[42%]`).
+ * The pair overlaps by 12% (the transparent edge of the art and the props, never Kame's face)
+ * and sits centred with a 6% margin, so the panel is `sm:left-[6%]` or `sm:right-[6%]`.
+ * Kame's spots are its `x` offsets, in its own widths, from the stage's left edge.
+ */
+const KAME_LEFT = `${(6 / 58) * 100}%`;
+const KAME_RIGHT = `${(36 / 58) * 100}%`;
+
+/**
+ * One scene per core feature: Kame in that feature's pose and its panel on the other side.
+ * Panels alternate sides and heights so each switch moves Kame across the stage.
+ */
+const SCENES: Record<V5JobId, { Card: ComponentType; side: 'left' | 'right'; position: string }> = {
+  ai: { Card: HeroAskCard, side: 'right', position: 'sm:right-[6%] sm:top-[15%]' },
   marketing: {
     Card: HeroStudioCard,
-    position: 'sm:bottom-0 sm:left-2',
-    depth: 16,
-    floatSeconds: 6.5,
+    side: 'left',
+    position: 'sm:bottom-[15%] sm:left-[6%]',
   },
   messages: {
     Card: HeroInboxCard,
-    position: 'sm:right-0 sm:top-12',
-    depth: 14,
-    floatSeconds: 6,
+    side: 'right',
+    position: 'sm:bottom-[15%] sm:right-[6%]',
   },
-  pricing: { Card: HeroFeeCard, position: 'sm:bottom-8 sm:right-2', depth: 24, floatSeconds: 5.5 },
+  pricing: { Card: HeroFeeCard, side: 'left', position: 'sm:left-[6%] sm:top-[15%]' },
 };
-
-function FloatingCard({
-  index,
-  active,
-  position,
-  depth,
-  floatSeconds,
-  pointerX,
-  pointerY,
-  reduceMotion,
-  onSelect,
-  children,
-}: {
-  index: number;
-  active: boolean;
-  position: string;
-  depth: number;
-  floatSeconds: number;
-  pointerX: MotionValue<number>;
-  pointerY: MotionValue<number>;
-  reduceMotion: boolean;
-  onSelect: () => void;
-  children: ReactNode;
-}) {
-  const x = useTransform(pointerX, (value) => value * depth);
-  const y = useTransform(pointerY, (value) => value * depth * 0.6);
-
-  return (
-    <motion.div
-      style={{ x, y }}
-      className={cn(
-        'w-48 min-w-0 shrink sm:absolute sm:w-48 xl:w-56',
-        position,
-        // Phones show one panel beside the mascot; from `sm` the idle ones tuck behind it.
-        active ? 'relative z-20' : 'z-0 hidden sm:block'
-      )}
-    >
-      <div
-        className="motion-safe:animate-float"
-        style={{ animationDuration: `${floatSeconds}s`, animationDelay: `${index * -1.3}s` }}
-      >
-        <motion.button
-          type="button"
-          tabIndex={-1}
-          onClick={onSelect}
-          initial={reduceMotion ? false : { opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: active ? 1 : 0.92 }}
-          transition={{ type: 'spring', stiffness: 260, damping: 24 }}
-          className={cn(
-            'border-border bg-card block w-full rounded-2xl border p-3.5 text-left transition-shadow duration-300',
-            active
-              ? 'ring-primary/40 shadow-[0_24px_48px_-24px_hsl(var(--shadow-color)/0.5)] ring-2'
-              : 'shadow-[0_12px_28px_-20px_hsl(var(--shadow-color)/0.35)]'
-          )}
-        >
-          {children}
-        </motion.button>
-      </div>
-    </motion.div>
-  );
-}
 
 /**
  * Hero panel tones. `tinted` is the original teal wash; set `HERO_TONE` back to it to revert.
- * `soft` keeps light mode identical and swaps the dark wash for a neutral card with a dimmer glow.
+ * `soft` keeps light mode identical and swaps the dark wash for a neutral card with a dimmer
+ * wash. The wash is one soft radial light behind the stage (below `lg` the stage sits under the
+ * copy, so the light sits low), not a blurred blob, so it reads the same in both themes.
  */
+const STAGE_LIGHT =
+  'bg-[radial-gradient(70%_45%_at_50%_80%,hsl(var(--primary)/0.12),transparent_75%)] lg:bg-[radial-gradient(45%_70%_at_76%_50%,hsl(var(--primary)/0.12),transparent_75%)]';
 const HERO_SURFACES = {
-  tinted: { panel: 'bg-primary/[0.07] dark:bg-primary/10', glow: 'bg-primary/15' },
+  tinted: { panel: 'bg-primary/[0.07] dark:bg-primary/10', glow: STAGE_LIGHT },
   soft: {
     panel: 'bg-primary/[0.07] dark:bg-card dark:ring-1 dark:ring-inset dark:ring-white/[0.06]',
-    glow: 'bg-primary/15 dark:bg-primary/[0.12]',
+    glow: cn(STAGE_LIGHT, 'dark:opacity-70'),
   },
 } as const;
 const HERO_TONE: keyof typeof HERO_SURFACES = 'soft';
 const HERO_SURFACE = HERO_SURFACES[HERO_TONE];
 
 /**
- * Hero for `/for-hosts`: the offer on the left, and Kame with four core features on the right.
- * Picking a job (or waiting) swaps the mascot pose and brings that job's panel forward.
- * The stage follows the pointer on mouse devices and holds still under reduced motion.
+ * Hero for `/for-hosts`: the offer on the left, and Kame with one core feature at a time on
+ * the right. The panel fades out, Kame hops across the stage into the next pose, the next
+ * panel rises in on the side Kame left, and the scene holds 2s before the next switch.
+ * Hovering the panel holds the scene. Nothing on the stage can be focused, tapped, selected or
+ * dragged. The stage follows the pointer on mouse devices, pauses off screen, and holds the
+ * first scene under reduced motion.
  */
 export function V5Hero() {
   const reduceMotion = usePrefersReducedMotion();
   const hoverFine = useIsHoverFine();
-  // The phone layout is a tight row (Kame beside one panel), so the panel must not drift.
+  // Phones show Kame beside the panel in a row, so neither glides nor drifts there.
   const isPhone = useIsMobile();
   const [active, setActive] = useState(0);
-  const [auto, setAuto] = useState(true);
+  const [paused, setPaused] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const inView = useInView(stageRef, { amount: 0.4 });
   const hop = useAnimationControls();
@@ -161,32 +109,30 @@ export function V5Hero() {
   const rawY = useMotionValue(0);
   const pointerX = useSpring(rawX, { stiffness: 120, damping: 20 });
   const pointerY = useSpring(rawY, { stiffness: 120, damping: 20 });
-  const mascotX = useTransform(pointerX, (value) => value * -8);
-  const mascotY = useTransform(pointerY, (value) => value * -5);
+  const mascotX = useTransform(pointerX, (value) => value * -10);
+  const mascotY = useTransform(pointerY, (value) => value * -6);
+  const cardX = useTransform(pointerX, (value) => value * 18);
+  const cardY = useTransform(pointerY, (value) => value * 11);
 
+  // A timeout per scene, so leaving a hovered panel gives the scene a full hold again.
   useEffect(() => {
-    if (!auto || !inView || reduceMotion) return;
-    const id = window.setInterval(
+    if (paused || !inView || reduceMotion) return;
+    const id = window.setTimeout(
       () => setActive((current) => (current + 1) % jobs.length),
-      ROTATE_MS
+      SWITCH_MS + HOLD_MS
     );
-    return () => window.clearInterval(id);
-  }, [auto, inView, reduceMotion]);
+    return () => window.clearTimeout(id);
+  }, [active, paused, inView, reduceMotion]);
 
-  // Kame hops a little each time the job changes.
+  // Kame hops while gliding to the next spot.
   useEffect(() => {
     if (!mounted.current) {
       mounted.current = true;
       return;
     }
     if (reduceMotion) return;
-    void hop.start({ y: [0, -12, 0], transition: { duration: 0.45, ease: EASE } });
+    void hop.start({ y: [0, -14, 0], transition: { duration: 0.7, ease: EASE, delay: 0.1 } });
   }, [active, hop, reduceMotion]);
-
-  const select = (index: number) => {
-    setAuto(false);
-    setActive(index);
-  };
 
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
     if (!hoverFine || isPhone || reduceMotion) return;
@@ -201,6 +147,8 @@ export function V5Hero() {
   };
 
   const job = jobs[active];
+  const { Card, side, position } = SCENES[job.id];
+  const instant = { duration: 0 };
 
   return (
     <section className={cn('public-page-top public-shell relative', V5_SECTION_PB)}>
@@ -211,13 +159,10 @@ export function V5Hero() {
       >
         <div
           aria-hidden
-          className={cn(
-            HERO_SURFACE.glow,
-            'pointer-events-none absolute -right-24 -top-32 size-[30rem] rounded-full blur-3xl'
-          )}
+          className={cn(HERO_SURFACE.glow, 'pointer-events-none absolute inset-0')}
         />
 
-        <div className="relative grid gap-8 px-5 pb-6 pt-8 sm:px-8 sm:pb-8 sm:pt-10 lg:grid-cols-[0.88fr_1.12fr] lg:items-center lg:gap-8 lg:px-12 lg:py-14 xl:grid-cols-[1fr_1fr] xl:px-16">
+        <div className="relative grid gap-8 px-5 pb-6 pt-8 sm:px-8 sm:pb-8 sm:pt-10 lg:grid-cols-[0.85fr_1.15fr] lg:items-center lg:gap-6 lg:px-12 lg:py-14 xl:grid-cols-[0.95fr_1.05fr] xl:px-16">
           {/* Offer */}
           <motion.div
             initial={reduceMotion ? false : { opacity: 0, y: 16 }}
@@ -277,125 +222,96 @@ export function V5Hero() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               transition={{ type: 'spring', stiffness: 120, damping: 18, delay: 0.15 }}
               // Phones: Kame stands beside the panel (a row, not a stack), so the stage costs
-              // one panel of height. min-h = the tallest panel, so cycling panels never moves
-              // the tabs; centring splits any spare room above and below. From `sm` it is the
-              // floating composition.
-              className="relative mx-auto flex min-h-[14.25rem] max-w-[36rem] flex-row items-center justify-center sm:h-[26rem] sm:min-h-0 sm:flex-col sm:items-center xl:h-[28rem]"
+              // one panel of height; min-h = the tallest panel, so a switch never moves the
+              // page. From `sm` Kame and the panel share a fixed-height stage side by side.
+              className="relative mx-auto flex min-h-[14.25rem] max-w-[40rem] cursor-default select-none flex-row items-center justify-center [-webkit-tap-highlight-color:transparent] sm:block sm:h-[25rem] sm:min-h-0 lg:h-[26rem] xl:h-[30rem] [&_img]:pointer-events-none"
             >
-              <span className="border-primary/15 absolute left-1/2 top-1/2 hidden size-[20rem] -translate-x-1/2 -translate-y-1/2 rounded-full border sm:block xl:size-[23rem]" />
-              <span className="border-primary/10 absolute left-1/2 top-1/2 hidden size-[30rem] -translate-x-1/2 -translate-y-1/2 rounded-full border sm:block xl:size-[34rem]" />
-
-              {/* Phones: its transparent right margin tucks under the panel (`-mr-3`). */}
-              <div className="relative z-10 -mr-3 w-28 shrink-0 max-[359px]:w-20 sm:absolute sm:left-1/2 sm:top-1/2 sm:mr-0 sm:w-64 sm:-translate-x-1/2 sm:-translate-y-1/2 xl:w-[19rem]">
-                <motion.button
-                  type="button"
-                  tabIndex={-1}
-                  aria-label={v5Hero.mascotLabel}
-                  onClick={() => select((active + 1) % jobs.length)}
-                  whileTap={reduceMotion ? undefined : { scale: 0.96 }}
-                  style={{ x: mascotX, y: mascotY }}
-                  className="relative block w-full cursor-pointer"
-                >
-                  <span className="bg-foreground/15 absolute bottom-[5%] left-1/2 h-4 w-[52%] -translate-x-1/2 rounded-[100%] blur-md" />
+              {/* Kame. Phones: its transparent right margin tucks under the panel (`-mr-3`). */}
+              <motion.div
+                initial={false}
+                animate={{ x: isPhone ? '0%' : side === 'right' ? KAME_LEFT : KAME_RIGHT }}
+                transition={reduceMotion ? instant : { type: 'spring', stiffness: 65, damping: 16 }}
+                className="relative z-10 -mr-3 w-[7.5rem] shrink-0 max-[359px]:w-20 sm:absolute sm:inset-y-0 sm:left-0 sm:mr-0 sm:flex sm:w-[58%] sm:items-center"
+              >
+                {/* Kame's halo: a soft disc and one thin ring centred on Kame, gliding with it, so
+                    Kame always stands in its own spotlight. It skips the pointer drift, which
+                    gives Kame a little depth in front of it. */}
+                <span className="pointer-events-none absolute left-1/2 top-[52%] hidden aspect-square w-[92%] -translate-x-1/2 -translate-y-1/2 sm:block">
+                  <span className="absolute inset-0 rounded-full bg-[radial-gradient(circle,hsl(var(--primary)/0.16)_0%,hsl(var(--primary)/0.07)_45%,transparent_70%)] dark:bg-[radial-gradient(circle,hsl(var(--primary)/0.14)_0%,hsl(var(--primary)/0.05)_45%,transparent_70%)]" />
+                  <span className="border-primary/15 dark:border-primary/20 absolute inset-[6%] rounded-full border" />
+                </span>
+                <motion.div style={{ x: mascotX, y: mascotY }} className="relative w-full">
+                  <span className="absolute bottom-[5%] left-1/2 h-4 w-[50%] -translate-x-1/2 rounded-[100%] bg-black/15 blur-md dark:bg-black/50" />
                   <motion.span animate={hop} className="relative block">
-                    {jobs.map((item, index) => (
-                      <KameMascotImage
-                        key={item.id}
-                        pose={item.pose}
-                        priority={index === 0}
-                        className={cn(
-                          'transition-[opacity,transform] duration-500 ease-out',
-                          index > 0 && 'absolute inset-0',
-                          index === active ? 'scale-100 opacity-100' : 'scale-95 opacity-0'
-                        )}
-                      />
-                    ))}
+                    {jobs.map((item, index) => {
+                      const on = index === active;
+                      return (
+                        <motion.span
+                          key={item.id}
+                          initial={false}
+                          animate={on ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.85 }}
+                          transition={
+                            reduceMotion
+                              ? instant
+                              : on
+                                ? { type: 'spring', stiffness: 200, damping: 22, delay: 0.2 }
+                                : { duration: 0.3 }
+                          }
+                          className={cn('block origin-bottom', index > 0 && 'absolute inset-0')}
+                        >
+                          <KameMascotImage pose={item.pose} priority={index === 0} />
+                        </motion.span>
+                      );
+                    })}
                   </motion.span>
-                </motion.button>
+                </motion.div>
+              </motion.div>
+
+              {/* The panel. Phones: one grid cell, so the old and new panel cross-fade in
+                  place. From `sm` the cell dissolves and each panel takes its own corner. */}
+              <div className="grid w-48 min-w-0 shrink items-center sm:contents">
+                <AnimatePresence initial={false}>
+                  <motion.div
+                    key={job.id}
+                    onPointerEnter={() => setPaused(true)}
+                    onPointerLeave={() => setPaused(false)}
+                    initial={
+                      reduceMotion ? false : { opacity: 0, y: 24, scale: 0.94, filter: 'blur(6px)' }
+                    }
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      scale: 1,
+                      filter: 'blur(0px)',
+                      transition: reduceMotion
+                        ? instant
+                        : {
+                            default: { type: 'spring', stiffness: 140, damping: 22, delay: 0.5 },
+                            opacity: { duration: 0.45, delay: 0.5 },
+                            filter: { duration: 0.5, delay: 0.5 },
+                          },
+                    }}
+                    exit={{
+                      opacity: 0,
+                      ...(reduceMotion ? {} : { y: -12, scale: 0.97, filter: 'blur(4px)' }),
+                      transition: reduceMotion ? instant : { duration: 0.3, ease: 'easeIn' },
+                    }}
+                    className={cn('z-20 min-w-0 [grid-area:1/1] sm:absolute sm:w-[42%]', position)}
+                  >
+                    <motion.div style={{ x: cardX, y: cardY }}>
+                      <div
+                        className="motion-safe:animate-float"
+                        style={{ animationDuration: '6s' }}
+                      >
+                        <div className="border-border bg-card rounded-2xl border p-3.5 shadow-[0_24px_48px_-24px_hsl(var(--shadow-color)/0.5)] xl:p-4">
+                          <Card />
+                        </div>
+                      </div>
+                    </motion.div>
+                  </motion.div>
+                </AnimatePresence>
               </div>
-
-              {jobs.map((item, index) => {
-                const { Card, position, depth, floatSeconds } = CARD_LAYOUT[item.id];
-                return (
-                  <FloatingCard
-                    key={item.id}
-                    index={index}
-                    active={index === active}
-                    position={position}
-                    depth={depth}
-                    floatSeconds={floatSeconds}
-                    pointerX={pointerX}
-                    pointerY={pointerY}
-                    reduceMotion={reduceMotion}
-                    onSelect={() => select(index)}
-                  >
-                    <Card />
-                  </FloatingCard>
-                );
-              })}
             </motion.div>
-
-            <div
-              role="group"
-              aria-label={v5Hero.selectorLabel}
-              className="border-border bg-background/80 mx-auto mt-5 grid max-w-md grid-cols-4 gap-1 rounded-2xl border p-1 sm:rounded-full"
-            >
-              {jobs.map((item, index) => {
-                const selected = index === active;
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => select(index)}
-                    className="focus-visible:ring-ring relative flex min-h-11 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-xl px-1 text-[11px] font-semibold focus-visible:outline-none focus-visible:ring-2 max-[359px]:text-[10px] sm:flex-row sm:gap-1.5 sm:rounded-full sm:text-[13px]"
-                  >
-                    {selected ? (
-                      <motion.span
-                        layoutId="v5-hero-job"
-                        className="bg-primary-strong absolute inset-0 rounded-xl sm:rounded-full"
-                        transition={
-                          reduceMotion
-                            ? { duration: 0 }
-                            : { type: 'spring', stiffness: 380, damping: 32 }
-                        }
-                      />
-                    ) : null}
-                    <Icon
-                      className={cn(
-                        'relative size-4 transition-colors',
-                        selected ? 'text-white' : 'text-primary'
-                      )}
-                      aria-hidden
-                    />
-                    <span
-                      className={cn(
-                        'relative transition-colors',
-                        selected ? 'text-white' : 'text-foreground'
-                      )}
-                    >
-                      {item.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mx-auto mt-3 flex min-h-10 max-w-md items-start justify-center">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.p
-                  key={job.id}
-                  initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
-                  transition={{ duration: 0.22 }}
-                  className="text-muted-foreground dark:text-foreground/80 text-pretty text-center text-sm leading-snug"
-                >
-                  {job.line}
-                </motion.p>
-              </AnimatePresence>
-            </div>
           </div>
         </div>
       </div>

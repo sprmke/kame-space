@@ -341,10 +341,12 @@ export function V5AiWork() {
                 </Step>
 
                 <Step icon={User} label={steps.you} dim={!answered}>
-                  {/* Tall and padded enough to hold Kame (bottom-right corner) without it reaching
-                      the AI result above or the button beside it; sizes track Kame's width. Under
-                      360px there is no room for both, so Kame hides and the button gets the row. */}
-                  <div className="mt-1.5 flex min-h-[5rem] items-start pr-[6.5rem] max-[359px]:min-h-11 max-[359px]:pr-0 sm:min-h-[6rem] sm:pr-28 xl:min-h-[7rem] xl:pr-32">
+                  {/* Tall and padded enough to hold Kame (bottom-right corner) so its head stops at
+                      the AI result above and its body clears the button beside it; min-h is about
+                      Kame's height minus the rows under the result, pr about its visible width.
+                      Under 360px there is no room for both, so Kame hides and the button gets the
+                      row. */}
+                  <div className="mt-1.5 flex min-h-[5rem] items-start pr-[6.5rem] max-[359px]:min-h-11 max-[359px]:pr-0 sm:min-h-[7rem] sm:pr-36 xl:min-h-[9rem] xl:pr-44">
                     {answered && job.action ? (
                       <ActionButton
                         key={job.id}
@@ -369,7 +371,7 @@ export function V5AiWork() {
               poses={POSES}
               active={done ? (job.donePose ?? v5Ai.donePose) : job.pose}
               cornerPeek={CORNER_PEEK}
-              className="pointer-events-none absolute bottom-0 right-0 z-10 w-28 max-[359px]:hidden sm:w-32 xl:w-36"
+              className="pointer-events-none absolute bottom-0 right-0 z-10 w-28 max-[359px]:hidden sm:w-44 xl:w-52"
             />
           </Reveal>
         </motion.div>
