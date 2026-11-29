@@ -2,7 +2,7 @@
 title: 'Finance remediation decisions'
 status: implemented
 tags: [ux, ui, finance, decisions]
-updated: 2026-11-23
+updated: 2026-11-29
 ---
 
 # Finance remediation decisions

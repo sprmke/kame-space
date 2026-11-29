@@ -159,11 +159,11 @@ Both Reviews endpoints share `_shared/reviewListParams.ts`, so the two pages acc
 
 ## Testing
 
-| Layer | Path / spec                                                                     |
-| ----- | ------------------------------------------------------------------------------- |
-| Unit  | `ui/src/features/reviews/lib/reviewsListLoadState.test.ts` (tab skeleton state) |
+| Layer | Path / spec                                                                         |
+| ----- | ----------------------------------------------------------------------------------- |
+| Unit  | `ui/src/features/reviews/lib/reviewsListLoadState.test.ts` (tab skeleton state)     |
 | E2E   | `ui/e2e/features/reviews/orgReviewsPage.spec.ts`, `reviewsUxReview.spec.ts` (`@ci`) |
-| Edge  | `supabase/functions/tests/propertyReviews.test.ts` (shared param contract)      |
+| Edge  | `supabase/functions/tests/propertyReviews.test.ts` (shared param contract)          |
 
 ---
 

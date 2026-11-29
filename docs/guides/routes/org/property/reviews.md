@@ -220,11 +220,11 @@ Guest names live on the stay, not on the review, so a name search first resolves
 
 ## Testing
 
-| Layer   | Path / spec                                                                                     | Manual                                                    |
-| ------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Unit    | `ui/src/features/reviews/lib/reviewsListLoadState.test.ts` (tab skeleton state)                 | —                                                         |
-| Handler | `supabase/functions/tests/propertyReviews.test.ts`, `reviewReports.test.ts`                     | —                                                         |
-| E2E     | `ui/e2e/features/reviews/hostReviewsPage.spec.ts`, `reviewsUxReview.spec.ts` (`@ci`)             | —                                                         |
+| Layer   | Path / spec                                                                                                                   | Manual                                                    |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Unit    | `ui/src/features/reviews/lib/reviewsListLoadState.test.ts` (tab skeleton state)                                               | —                                                         |
+| Handler | `supabase/functions/tests/propertyReviews.test.ts`, `reviewReports.test.ts`                                                   | —                                                         |
+| E2E     | `ui/e2e/features/reviews/hostReviewsPage.spec.ts`, `reviewsUxReview.spec.ts` (`@ci`)                                          | —                                                         |
 | Live    | `supabase/functions/tests/reviewsLifecycleLocal.integration_test.ts` (local stack: double-blind, publish, report, moderation) | [`reviews-manual.md`](../../../testing/reviews-manual.md) |
 
 ---
