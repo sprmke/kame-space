@@ -70,6 +70,7 @@ export const homeV2Compare = {
   title: 'Why book on Kame Space',
   lead: 'Most booking sites stop at the reservation. Here, the rest of the stay comes with it.',
   elsewhereLabel: 'Usual booking sites',
+  footnote: 'Parking, building forms, stay guides and the AI receptionist depend on the listing.',
   rows: [
     {
       icon: Tag,
@@ -157,7 +158,32 @@ export const homeV2Journey = {
 export const homeV2Features = {
   title: 'More than a booking',
   lead: 'What comes with a stay on Kame Space.',
+  tiles: {
+    trip: {
+      title: 'Your whole trip on one page',
+      body: 'Status, payments, arrival details and your deposit, all on one trip page.',
+    },
+    reviewed: {
+      title: 'Reviewed hosts and listings',
+      body: 'Hosts and listings are reviewed before they go live. Look for the Recommended badge.',
+    },
+    chat: {
+      title: 'Answers when your host is away',
+      body: 'Participating stays have an AI receptionist. Ask for the host any time.',
+    },
+    parking: {
+      title: 'Parking with your stay',
+      body: 'Where the building has slots, add one to your stay or book parking on its own.',
+    },
+    voucher: {
+      title: 'Rewards for next time',
+      body: 'Some hosts offer a chance to earn a voucher for your next visit.',
+    },
+  },
 } as const;
+
+/** Last card of every browse rail. */
+export const homeV2SeeAllHint = 'Filters, map and dates';
 
 export const homeV2Closing = {
   title: 'Your next stay starts here.',

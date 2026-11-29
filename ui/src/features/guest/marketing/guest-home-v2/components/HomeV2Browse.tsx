@@ -16,6 +16,7 @@ import {
 } from '@/features/guest/marketing/for-hosts/v5/components/V5Heading';
 import {
   homeV2Browse,
+  homeV2SeeAllHint,
   type HomeV2BrowseKey,
 } from '@/features/guest/marketing/guest-home-v2/data/homeV2Content';
 import type { ParkingListEntry } from '@/features/guest/marketing/parkings/lib/parkingListEntries';
@@ -70,7 +71,7 @@ export function HomeV2Browse({ stays, residences, parking, cities }: Props) {
 
       <Reveal delay={0.05} className="mt-7 lg:mt-10">
         <div
-          role="tablist"
+          role="group"
           aria-label="Listing type"
           className="grid grid-cols-3 gap-2 sm:gap-3 lg:flex lg:h-[22rem] lg:gap-4"
         >
@@ -82,9 +83,7 @@ export function HomeV2Browse({ stays, residences, parking, cities }: Props) {
               <button
                 key={type.key}
                 type="button"
-                role="tab"
-                id={`home-v2-tab-${type.key}`}
-                aria-selected={on}
+                aria-pressed={on}
                 aria-controls="home-v2-rail"
                 onClick={() => setActive(type.key)}
                 style={{ flexGrow: on ? 2.3 : 1 }}
@@ -141,8 +140,8 @@ export function HomeV2Browse({ stays, residences, parking, cities }: Props) {
 
       <div
         id="home-v2-rail"
-        role="tabpanel"
-        aria-labelledby={`home-v2-tab-${active}`}
+        role="region"
+        aria-label={homeV2Browse.types.find((t) => t.key === active)?.label}
         className="mt-6 lg:mt-8"
       >
         <AnimatePresence mode="wait" initial={false}>
@@ -299,7 +298,7 @@ function SeeAllCard({
           {total > shown ? `See all ${total} ${meta.noun}` : `Browse all ${meta.noun}`}
         </span>
         <span className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-white/90">
-          Filters, map and dates
+          {homeV2SeeAllHint}
           <ArrowRight
             className="size-4 transition-transform group-hover:translate-x-0.5"
             aria-hidden

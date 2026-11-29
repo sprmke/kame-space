@@ -116,7 +116,11 @@ export function HomeV2Compare() {
         </ul>
       </div>
 
-      <div className="mt-8 flex justify-center lg:mt-12">
+      <p className="text-muted-foreground mt-5 text-center text-xs lg:mt-6">
+        {homeV2Compare.footnote}
+      </p>
+
+      <div className="mt-6 flex justify-center lg:mt-8">
         <Link
           to="/properties"
           className="bg-primary-strong text-primary-foreground focus-visible:ring-ring group inline-flex h-12 items-center gap-3 rounded-full pl-6 pr-1.5 text-[15px] font-semibold outline-none transition-transform duration-300 focus-visible:ring-2 focus-visible:ring-offset-2 active:scale-[0.98]"

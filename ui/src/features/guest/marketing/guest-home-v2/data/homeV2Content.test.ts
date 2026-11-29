@@ -6,6 +6,7 @@ import {
   homeV2Compare,
   homeV2Features,
   homeV2Journey,
+  homeV2SeeAllHint,
 } from './homeV2Content';
 
 /** Every user-facing string in the v2 landing copy. */
@@ -17,12 +18,15 @@ function allCopy(): string[] {
     homeV2Compare.title,
     homeV2Compare.lead,
     homeV2Compare.elsewhereLabel,
+    homeV2Compare.footnote,
     ...homeV2Compare.rows.flatMap((r) => [r.topic, r.elsewhere, r.here]),
     homeV2Journey.eyebrow,
     homeV2Journey.title,
     ...homeV2Journey.steps.flatMap((s) => [s.title, s.body, s.perk, s.pill]),
     homeV2Features.title,
     homeV2Features.lead,
+    ...Object.values(homeV2Features.tiles).flatMap((t) => [t.title, t.body]),
+    homeV2SeeAllHint,
     homeV2Closing.title,
     homeV2Closing.lead,
     ...homeV2Closing.facts,

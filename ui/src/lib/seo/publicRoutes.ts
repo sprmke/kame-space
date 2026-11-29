@@ -394,7 +394,7 @@ export const PUBLIC_ROUTES: readonly PublicRouteEntry[] = [
     inSitemap: false,
     canonical: 'none',
     snapshot: 'none',
-    note: 'Guest landing v2 preview, not linked from nav.',
+    note: 'Guest landing v2 preview, not linked from nav. The page itself sets noindex and canonical /.',
   },
   {
     id: 'development-parking-category',

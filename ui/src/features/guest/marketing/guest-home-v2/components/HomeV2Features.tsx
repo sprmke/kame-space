@@ -14,6 +14,7 @@ import { usePrefersReducedMotion } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
+const { tiles } = homeV2Features;
 
 /**
  * Bento of the guest advantages from `docs/product-positioning.md`. Each tile plays one small
@@ -25,40 +26,19 @@ export function HomeV2Features() {
       <V5Heading title={homeV2Features.title} lead={homeV2Features.lead} />
 
       <div className="mt-8 grid gap-4 md:grid-cols-2 lg:mt-12 lg:grid-cols-3 lg:gap-5">
-        <Tile
-          className="md:col-span-2"
-          title="Your whole trip on one page"
-          body="Status, payments, arrival details and your deposit, all on one trip page."
-          delay={0}
-        >
+        <Tile className="md:col-span-2" {...tiles.trip} delay={0}>
           {(play, reduce) => <TripScene play={play} reduce={reduce} />}
         </Tile>
-        <Tile
-          title="Reviewed hosts and listings"
-          body="Hosts and listings are reviewed before they go live. Look for the Recommended badge."
-          delay={0.08}
-        >
+        <Tile {...tiles.reviewed} delay={0.08}>
           {(play, reduce) => <ReviewedScene play={play} reduce={reduce} />}
         </Tile>
-        <Tile
-          title="Answers when your host is away"
-          body="Participating stays have an AI receptionist. Ask for the host any time."
-          delay={0}
-        >
+        <Tile {...tiles.chat} delay={0}>
           {(play, reduce) => <ChatScene play={play} reduce={reduce} />}
         </Tile>
-        <Tile
-          title="Parking with your stay"
-          body="Add a slot in the same building, or book parking on its own."
-          delay={0.08}
-        >
+        <Tile {...tiles.parking} delay={0.08}>
           {(play, reduce) => <ParkingScene play={play} reduce={reduce} />}
         </Tile>
-        <Tile
-          title="Rewards for next time"
-          body="Some hosts give a voucher after checkout for your next visit."
-          delay={0.16}
-        >
+        <Tile {...tiles.voucher} delay={0.16}>
           {(play, reduce) => <VoucherScene play={play} reduce={reduce} />}
         </Tile>
       </div>
@@ -268,8 +248,8 @@ function VoucherScene({ play, reduce }: { play: boolean; reduce: boolean }) {
       className="bg-primary-strong text-primary-foreground relative w-60 overflow-hidden rounded-2xl p-4 shadow-[0_20px_40px_-24px_hsl(var(--primary))]"
     >
       <Gift className="size-5" strokeWidth={1.75} />
-      <p className="mt-3 text-2xl font-bold leading-none tracking-tight">10% off</p>
-      <p className="mt-1 text-xs text-white/85">Your next stay at this place</p>
+      <p className="mt-3 text-xl font-bold leading-tight tracking-tight">Next-stay voucher</p>
+      <p className="mt-1 text-xs text-white/85">A chance to earn one after checkout</p>
       {!reduce ? (
         <motion.span
           aria-hidden
