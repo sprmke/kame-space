@@ -94,7 +94,11 @@ export function OrgInviteMemberDialog({
   const showEmailError = emailInvalid && isTouched('email');
   const showPhoneError = Boolean(phoneError) && isTouched('phone');
   // The submit button is disabled until a listing is picked; say so instead of going quiet.
-  const showListingHint = !listingSelectionValid && form.email.trim().length > 0;
+  // The submit button is disabled until a listing is picked. Say so at the moment it is
+  // the only thing left to fix, instead of leaving a dead button.
+  const contactReady =
+    form.email.trim().length > 0 && !emailInvalid && !phoneError && !submitPending;
+  const showListingHint = !listingSelectionValid && contactReady;
 
   const isDirty = useOpenDraftDirty(open, {
     email: form.email,
@@ -227,12 +231,8 @@ export function OrgInviteMemberDialog({
                 assignments={form.listingAssignments}
                 onAllListingsChange={(allListings) => onFormChange({ allListings })}
                 onAssignmentsChange={(listingAssignments) => onFormChange({ listingAssignments })}
+                hint={showListingHint ? 'Select at least one property or parking.' : null}
               />
-              {showListingHint ? (
-                <p className="text-muted-foreground text-sm">
-                  Select at least one property or parking.
-                </p>
-              ) : null}
             </div>
           </div>
 
