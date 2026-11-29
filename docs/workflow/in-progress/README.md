@@ -11,6 +11,8 @@ kind: reference
 
 Implementation **started** — plan not fully complete. A shipped phase or v1 slice does **not** close the parent plan; move to [`../done/`](../done/) only when the remaining scope is finished or explicitly deferred to another backlog doc.
 
+**Open PRs and resume board (2026-11-29):** [`../ACTIVE-WORK-STATUS.md`](../ACTIVE-WORK-STATUS.md).
+
 Plans with **implementation complete** and only manual QA left live in [`../for-testing/`](../for-testing/) (**🧪**). Start QA with [`production-readiness/qa/QA-BATCH.md`](./production-readiness/qa/QA-BATCH.md). Disposition snapshot: [`production-readiness/qa/MODULE-DISPOSITION.md`](./production-readiness/qa/MODULE-DISPOSITION.md).
 
 **Released dark 2026-11-19, live verification open in [`for-testing`](../for-testing/multi-channel-calendar-sync-live-verification.md):** [`multi-channel-calendar-sync.md`](./multi-channel-calendar-sync.md) — Agoda and Booking.com on the existing iCal engine, Kame Space as the hub. **Phase 1a shipped:** channel registry, one booking-source vocabulary (`isOtaPrepaidSource`, unknown sources no longer collapse to Direct), a 10 min sweep tick with 30 min per-feed minimum and 2 min claim slack, per-channel export read health on 200 and 304, a per-run log table, retention, a 6-feed cap, duplicate-URL guard and per-channel kill switches. Phase 0 (real Agoda and Booking.com links) is blocked on host-supplied listings; Phase 1b (relay, echo detection, concurrency) waits on the conflict plan.
