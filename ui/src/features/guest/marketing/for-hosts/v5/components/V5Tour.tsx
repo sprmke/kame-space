@@ -7,7 +7,7 @@ import {
   V5Heading,
   V5_SECTION_Y,
 } from '@/features/guest/marketing/for-hosts/v5/components/V5Heading';
-import { v5Tour } from '@/features/guest/marketing/for-hosts/v5/data/hostLandingV5';
+import { v5Hero, v5Tour } from '@/features/guest/marketing/for-hosts/v5/data/hostLandingV5';
 
 import { usePrefersReducedMotion } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
@@ -30,7 +30,7 @@ export function V5Tour() {
           style={reduceMotion ? undefined : { scale, borderRadius: radius }}
           className="mx-auto mt-7 max-w-6xl origin-top overflow-hidden lg:mt-10"
         >
-          <HostDashboardTourPlayer variant="marketing" />
+          <HostDashboardTourPlayer variant="marketing" previewDialog={v5Hero.tourCta.dialog} />
         </motion.div>
       </div>
     </section>

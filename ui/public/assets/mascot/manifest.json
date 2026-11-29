@@ -493,6 +493,13 @@
       "category": "book-direct",
       "width": 448,
       "height": 448
+    },
+    {
+      "name": "Book direct, lower rates balanced rounded-head edge grip",
+      "file": "landing/book-direct/lower-rates-left-depth-balanced.png",
+      "category": "book-direct",
+      "width": 448,
+      "height": 448
     }
   ]
 }

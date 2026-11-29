@@ -327,9 +327,9 @@ function VoucherScene({ play, reduce }: { play: boolean; reduce: boolean }) {
       className="bg-primary-strong text-primary-foreground relative flex w-full max-w-[15rem] overflow-hidden rounded-2xl shadow-[0_20px_40px_-24px_rgba(15,23,42,0.6)]"
     >
       <div className="flex-1 px-4 py-4">
-        <p className="text-[11px] font-semibold text-white/80">Next-stay voucher</p>
+        <p className="text-[11px] font-semibold text-primary-foreground">Next-stay voucher</p>
         <p className="mt-0.5 text-3xl font-bold tracking-tight">10% off</p>
-        <p className="mt-1 text-[11px] text-white/80">Same property</p>
+        <p className="mt-1 text-[11px] text-primary-foreground">Same property</p>
       </div>
       <div className="relative flex w-14 items-center justify-center border-l border-dashed border-white/40">
         <Ticket className="size-5" {...ICON} />

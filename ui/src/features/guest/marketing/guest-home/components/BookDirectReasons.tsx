@@ -105,7 +105,7 @@ function Card({
     >
       <div
         aria-hidden
-        className="bg-primary/[0.07] relative flex h-60 items-end justify-center overflow-hidden rounded-[1.25rem] lg:h-64"
+        className="bg-primary/[0.07] relative flex h-60 items-end justify-center rounded-[1.25rem] lg:h-64"
       >
         {children}
       </div>
@@ -134,8 +134,9 @@ function MascotScene({
   reduce: boolean;
 }) {
   const positionClassName = {
-    left: 'bottom-0 left-0 w-52 lg:w-56',
-    bottom: 'bottom-0 left-1/2 w-52 -translate-x-1/2 lg:w-56',
+    left: '-bottom-4 left-4 w-56 md:bottom-0 md:left-3 md:w-52 lg:-bottom-4 lg:left-4 lg:w-60',
+    bottom:
+      '-bottom-8 left-1/2 z-10 w-60 -translate-x-1/2 md:bottom-0 md:w-52 lg:-bottom-8 lg:w-64',
     // The existing receptionist art has a little transparent canvas after its cut edge.
     right: 'bottom-0 right-0 w-52 translate-x-[7.5%] lg:w-56',
   }[edge];

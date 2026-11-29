@@ -91,7 +91,7 @@ export function BookingSteps({ stay }: { stay?: PublicPropertyListItem }) {
               >
                 Booking made simple
               </h2>
-              <p className="public-lead text-muted-foreground mt-3 hidden max-w-md text-pretty lg:block">
+              <p className="public-lead text-muted-foreground mt-2 hidden max-w-md text-pretty lg:block">
                 Five easy steps, from booking to check-out.
               </p>
 

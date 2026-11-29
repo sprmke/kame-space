@@ -14,8 +14,8 @@ import {
 import { BookDirectReasons } from '@/features/guest/marketing/guest-home/components/BookDirectReasons';
 import { BookingSteps } from '@/features/guest/marketing/guest-home/components/BookingSteps';
 import { ExploreCatalog } from '@/features/guest/marketing/guest-home/components/ExploreCatalog';
-import { HostBand } from '@/features/guest/marketing/guest-home/components/HostBand';
 import { SpotlightHero } from '@/features/guest/marketing/guest-home/components/SpotlightHero';
+import { StayBand } from '@/features/guest/marketing/guest-home/components/StayBand';
 import { UpcomingTripCard } from '@/features/guest/marketing/guest-home/components/UpcomingTripCard';
 import { WhyBookHere } from '@/features/guest/marketing/guest-home/components/WhyBookHere';
 import { usePublicParkings } from '@/features/guest/marketing/parkings/hooks/usePublicParkings';
@@ -120,7 +120,7 @@ export function MarketingHomePage() {
       <BookingSteps stay={stayItems[0]} />
       <BookDirectReasons />
       <WhyBookHere stay={stayItems[0]} />
-      <HostBand />
+      <StayBand />
     </div>
   );
 }
