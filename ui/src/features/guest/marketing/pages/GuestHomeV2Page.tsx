@@ -15,9 +15,8 @@ import { SpotlightHero } from '@/features/guest/marketing/guest-home/components/
 import { UpcomingTripCard } from '@/features/guest/marketing/guest-home/components/UpcomingTripCard';
 import { HomeV2Browse } from '@/features/guest/marketing/guest-home-v2/components/HomeV2Browse';
 import { HomeV2Closing } from '@/features/guest/marketing/guest-home-v2/components/HomeV2Closing';
-import { HomeV2Compare } from '@/features/guest/marketing/guest-home-v2/components/HomeV2Compare';
-import { HomeV2Features } from '@/features/guest/marketing/guest-home-v2/components/HomeV2Features';
-import { HomeV2Journey } from '@/features/guest/marketing/guest-home-v2/components/HomeV2Journey';
+import { HomeV2Reasons } from '@/features/guest/marketing/guest-home-v2/components/HomeV2Reasons';
+import { HomeV2Week } from '@/features/guest/marketing/guest-home-v2/components/HomeV2Week';
 import { usePublicParkings } from '@/features/guest/marketing/parkings/hooks/usePublicParkings';
 import {
   DEFAULT_PARKINGS_QUERY,
@@ -39,8 +38,8 @@ const DEVELOPMENTS_QUERY = { ...DEFAULT_DEVELOPMENTS_QUERY, pageSize: PREVIEW_SI
 /**
  * `/home-v2`: guest landing preview for review next to `/`. Same hero, search, data and
  * legacy `?property=` redirect as `MarketingHomePage`; everything below the hero is new:
- * browse by type, why book here, the pinned booking story with each step's benefit, the
- * guest features, and a guest closing band.
+ * browse by type, an example week told as phone alerts (how booking works and what it saves
+ * you), three reasons to book direct, and a guest closing band.
  */
 export function GuestHomeV2Page() {
   const stays = usePublicProperties(STAYS_QUERY, true, { staleTime: 60_000 });
@@ -123,9 +122,8 @@ export function GuestHomeV2Page() {
         }}
         cities={places.data?.pages[0]?.groups ?? []}
       />
-      <HomeV2Compare />
-      <HomeV2Journey stay={stayItems[0]} />
-      <HomeV2Features />
+      <HomeV2Week stay={stayItems[0]} />
+      <HomeV2Reasons />
       <HomeV2Closing />
     </div>
   );

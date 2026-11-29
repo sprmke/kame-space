@@ -58,7 +58,7 @@ const CARD_W = 'w-[72%] shrink-0 snap-start sm:w-[236px] lg:w-[244px]';
  */
 export function HomeV2Browse({ stays, residences, parking, cities }: Props) {
   const reduce = usePrefersReducedMotion();
-  const [active, setActive] = useState<HomeV2BrowseKey>('stays');
+  const [picked, setActive] = useState<HomeV2BrowseKey>('stays');
 
   const covers: Record<HomeV2BrowseKey, string | undefined> = {
     stays: stays.items[0]?.images[0],
@@ -66,6 +66,15 @@ export function HomeV2Browse({ stays, residences, parking, cities }: Props) {
     parking: parking.items[0] ? resolveParkingSlotImage(parking.items[0].slot) : undefined,
   };
   const totals: Record<HomeV2BrowseKey, HomeV2Feed<unknown>> = { stays, residences, parking };
+  // A type with nothing listed is hidden once its feed settles, so the section never opens
+  // on an empty panel. Still loading or errored types stay visible.
+  const shown = homeV2Browse.types.filter((t) => {
+    const feed = totals[t.key];
+    return feed.isLoading || feed.isError || feed.total > 0;
+  });
+  const active: HomeV2BrowseKey = shown.some((t) => t.key === picked)
+    ? picked
+    : (shown[0]?.key ?? 'stays');
 
   return (
     <section aria-label={homeV2Browse.title} className={cn('public-shell', V5_SECTION_Y)}>
@@ -75,9 +84,10 @@ export function HomeV2Browse({ stays, residences, parking, cities }: Props) {
         <div
           role="group"
           aria-label="Listing type"
-          className="grid grid-cols-3 gap-2 sm:gap-3 lg:flex lg:h-[22rem] lg:gap-4"
+          className="grid gap-2 sm:gap-3 lg:flex lg:h-[22rem] lg:gap-4"
+          style={{ gridTemplateColumns: `repeat(${Math.max(shown.length, 1)}, minmax(0, 1fr))` }}
         >
-          {homeV2Browse.types.map((type) => {
+          {shown.map((type) => {
             const on = type.key === active;
             const feed = totals[type.key];
             const Icon = type.icon;
@@ -92,7 +102,7 @@ export function HomeV2Browse({ stays, residences, parking, cities }: Props) {
                 className={cn(
                   'focus-visible:ring-ring group relative h-28 min-w-0 overflow-hidden rounded-2xl text-left outline-none ring-offset-2 transition-[flex-grow,box-shadow] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] focus-visible:ring-2 motion-reduce:transition-none sm:h-36 lg:h-full lg:basis-0 lg:rounded-[1.75rem]',
                   on
-                    ? 'ring-primary shadow-[0_30px_60px_-30px_hsl(var(--primary)/0.6)] ring-2 lg:ring-0'
+                    ? 'ring-primary shadow-[0_30px_60px_-34px_rgba(15,23,42,0.55)] ring-2 lg:ring-0'
                     : 'ring-0'
                 )}
               >
@@ -123,7 +133,7 @@ export function HomeV2Browse({ stays, residences, parking, cities }: Props) {
                     {type.label}
                   </span>
                   <span className="text-xs tabular-nums text-white/85 sm:text-sm">
-                    {feed.isLoading || feed.total === 0 ? '\u00a0' : `${feed.total} listed`}
+                    {feed.isLoading || feed.total < 3 ? '\u00a0' : `${feed.total} listed`}
                   </span>
                   <span
                     className={cn(

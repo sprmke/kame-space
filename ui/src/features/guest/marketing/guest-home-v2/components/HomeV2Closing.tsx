@@ -93,7 +93,7 @@ export function HomeV2Closing() {
         {homeV2Closing.hostLine}{' '}
         <Link
           to="/for-hosts"
-          className="text-foreground focus-visible:ring-ring rounded font-semibold underline-offset-4 outline-none hover:underline focus-visible:ring-2"
+          className="text-foreground focus-visible:ring-ring inline-flex min-h-11 items-center rounded px-1 font-semibold underline-offset-4 outline-none hover:underline focus-visible:ring-2"
         >
           {homeV2Closing.hostLink}
         </Link>
