@@ -9,8 +9,9 @@ updated: 2026-11-30
 
 Deep review of the property **Public Pages** module (gallery, three page editors, both copy
 pickers) and the guest pages it links to, then a remediation pass on the findings. Every
-changed surface has a matched before/after pair in [`comparisons/`](./comparisons), captured
-from the same spec against the same fixtures.
+changed surface has a matched before/after pair under the **local evidence** store
+(`bun run evidence:path` → `…/.local-evidence/docs/workflow/in-progress/public-pages-ux-review/`),
+captured from the same spec against the same fixtures. Media is not committed to git.
 
 | Surface                 | Route                                                                                                                                  |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
@@ -34,8 +35,8 @@ Reviewed with `impeccable` (context + critique), `frontend-design`, `design-tast
 | App         | Headless Chromium against two worktrees: base `5192` (before) and fix `5191` (after)  |
 | Fixtures    | `ui/e2e/features/dashboard/public-pages/shared/publicPagesHarness.ts`                 |
 | Viewports   | 375×812, 390×844, 768×1024, 1024×800, 1440×960 (gallery + both editors + pickers)     |
-| Screenshots | 20 before + 20 after ([`before/`](./before) · [`after/`](./after))                    |
-| Comparisons | 18 side-by-side pairs in [`comparisons/`](./comparisons)                              |
+| Screenshots | 20 before + 20 after (local: `before/` · `after/` under evidence root)                |
+| Comparisons | 18 side-by-side pairs (local: `comparisons/` under evidence root)                     |
 | Tests       | 11 `@ci` behaviour tests, 2 new unit tests, 3 guest-state captures                    |
 | Console     | 0 page errors on every captured surface                                               |
 
@@ -116,8 +117,8 @@ bun run test                           # unit (node + dom)
 
 ## Comparisons
 
-Open [`comparisons/`](./comparisons). Each file is one before/after pair at the same
-viewport, same fixtures, same scroll position.
+Open `comparisons/` under `bun run evidence:path` (mirrors this folder). Each file is one
+before/after pair at the same viewport, same fixtures, same scroll position.
 
 | Pair                                                 | What to look at                                                      |
 | ---------------------------------------------------- | -------------------------------------------------------------------- |
