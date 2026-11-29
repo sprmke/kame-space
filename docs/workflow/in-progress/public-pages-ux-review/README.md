@@ -140,10 +140,10 @@ Reviews and Settings reviews.
 
 ## Still open
 
-| Item                    | Why it is not in this pass                                                                                                                                 |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| S-1 full fix            | Replacing the preview JWT with a scoped, short-lived ticket touches `get-public-showcase` and the editor. `no-referrer` closes the leak that mattered now. |
-| F-17 template variety   | Six genuinely different layouts is a design project.                                                                                                       |
-| F-18 reviews card       | Needs a content decision (how many reviews, what the empty state says).                                                                                    |
-| F-24 phone density      | Collapsing previews on phone changes what the module is.                                                                                                   |
-| F-27 module cross-links | Navigation change spanning Marketing and Public Pages.                                                                                                     |
+| Item                    | Issue                                                   | Why it is not in this pass                                                                                                                                 |
+| ----------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S-1 full fix            | [#633](https://github.com/sprmke/kame-space/issues/633) | Replacing the preview JWT with a scoped, short-lived ticket touches `get-public-showcase` and the editor. `no-referrer` closes the leak that mattered now. |
+| F-17 template variety   | [#634](https://github.com/sprmke/kame-space/issues/634) | Six genuinely different layouts is a design project.                                                                                                       |
+| F-18 reviews card       | [#637](https://github.com/sprmke/kame-space/issues/637) | Needs a content decision (how many reviews, what the empty state says).                                                                                    |
+| F-24 phone density      | [#635](https://github.com/sprmke/kame-space/issues/635) | Collapsing previews on phone changes what the module is.                                                                                                   |
+| F-27 module cross-links | [#636](https://github.com/sprmke/kame-space/issues/636) | Navigation change spanning Marketing and Public Pages.                                                                                                     |
