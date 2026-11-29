@@ -6,6 +6,8 @@ Agent context for **Vite + React + Supabase Edge Functions**. Adapted from [prop
 
 Keep this list **small**. Heavy domain specs use globs.
 
+<<<<<<< HEAD
+
 | File                            | Purpose                                                                                     |
 | ------------------------------- | ------------------------------------------------------------------------------------------- |
 | `project-context.mdc`           | Lean stack + doc index + where-to-edit pointers                                             |
@@ -30,6 +32,34 @@ Keep this list **small**. Heavy domain specs use globs.
 | `branch-lifecycle.mdc`          | Finished work lands on `develop`: PR, report, merge when green, delete the branch           |
 | `karpathy-guidelines.mdc`       | Think first, simplicity, surgical diffs, verifiable goals (Karpathy-inspired)               |
 | `agent-reporting.mdc`           | One summary/report/question format for every model (OpenCode exempt)                        |
+| =======                         |
+| File                            | Purpose                                                                                     |
+| ------------------------------- | -----------------------------------------------------------------------------------         |
+| `project-context.mdc`           | Lean stack + doc index + where-to-edit pointers                                             |
+| `ai-usage.mdc`                  | Session hygiene, model routing, subagent discipline                                         |
+| `documentation-maintenance.mdc` | Sync docs with code                                                                         |
+| `ui-minimal-copy.mdc`           | No extra UI prose                                                                           |
+| `human-copy.mdc`                | Production-grade copy; no AI tells / em dashes                                              |
+| `social-creative.mdc`           | Social marketing creative in `marketing/social` (glob-scoped)                               |
+| `superpowers-opt-in.mdc`        | Superpowers opt-in only (see `/superpowers-*`)                                              |
+| `git-commits.mdc`               | Human-only commits; no co-author trailers; hook strips AI attribution                       |
+| `no-prod-deploy.mdc`            | Block prod Supabase/DB deploys (unlock: **kamewave**)                                       |
+| `local-dev-lifecycle.mdc`       | Never stop/restart local Supabase/Vite unless asked (unlock: **localstop**)                 |
+| `markitdown-mcp.mdc`            | Convert PDF/Office attachments via MarkItDown MCP                                           |
+| `route-guides.mdc`              | Page behavior docs must stay in sync                                                        |
+| `plans-and-permissions.mdc`     | New features must decide Plans + Team RBAC (or N/A)                                         |
+| `audit-logging.mdc`             | Mutating changes must emit an `activity_log` event (or N/A)                                 |
+| `support-content.mdc`           | Route guides, Host-facing knowledge, and curated FAQs must ship with the change             |
+| `unsaved-changes.mdc`           | Editable surfaces with a manual Save must warn before edits are lost (shared guard)         |
+| `mobile-native-ui.mdc`          | Always-on gate: native mobile look/feel for any UI change in `ui/src/**`                    |
+| `skeleton-loaders.mdc`          | Loading states: real static text/icons; skeleton only async values, rows, media             |
+| `branch-lifecycle.mdc`          | Finished work lands on `develop`: PR, report, merge when green, delete the branch           |
+| `wip-preservation.mdc`          | Never stash/reset/delete dirty work: preserve on a `wip/` branch first                      |
+| `local-evidence.mdc`            | Screenshots/videos stay off git; durable store outside worktrees (`evidence:*`)             |
+| `karpathy-guidelines.mdc`       | Think first, simplicity, surgical diffs, verifiable goals (Karpathy-inspired)               |
+| `agent-reporting.mdc`           | One summary/report/question format for every model (OpenCode exempt)                        |
+
+> > > > > > > 6b93931f2 (chore: keep workflow screenshots and videos out of git)
 
 ## New developer setup (AI tooling)
 
