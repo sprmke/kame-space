@@ -11,8 +11,8 @@ import {
   RequestScene,
   STEP_EASE,
 } from '@/features/guest/marketing/guest-home/components/BookingStepScenes';
-import type { PublicPropertyListItem } from '@/features/guest/marketing/properties/lib/propertiesQuery';
 import { SectionEyebrow } from '@/features/guest/marketing/guest-home/components/HomeSectionParts';
+import type { PublicPropertyListItem } from '@/features/guest/marketing/properties/lib/propertiesQuery';
 import { MarketingImage } from '@/features/guest/marketing/shared/components/MarketingImage';
 
 import { usePrefersReducedMotion } from '@/hooks/useMediaQuery';
@@ -21,28 +21,28 @@ import { cn } from '@/lib/utils';
 /** Pill labels match the guest trip page (`guestTripStatusLabel`). */
 const STEPS = [
   {
-    title: 'Request your dates',
-    body: 'Choose your dates, add your guests and a valid ID. Sign in once to keep your trip in one place.',
+    title: 'Pick your dates',
+    body: 'Choose a place, select your dates and send your booking.',
     pill: 'Request sent',
   },
   {
     title: 'Get confirmed',
-    body: 'Your host reviews the request. You get an email as soon as it is confirmed.',
+    body: 'Your host says yes and you get an email right away.',
     pill: 'Confirmed',
   },
   {
-    title: 'Building forms approved',
-    body: 'Your host handles the forms the building needs, plus parking if you added it.',
+    title: 'Paperwork done for you',
+    body: 'Your host takes care of the building forms, and parking if you need it.',
     pill: 'Confirmed',
   },
   {
-    title: 'Check in',
-    body: 'Your stay guide has the directions, Wi-Fi and house rules.',
+    title: 'Arrive and settle in',
+    body: 'Directions, Wi-Fi and house rules are ready on your phone.',
     pill: 'Ready for check-in',
   },
   {
     title: 'Get your deposit back',
-    body: 'After checkout, track your security deposit until it is refunded.',
+    body: 'After you check out, follow your deposit until it is back with you.',
     pill: 'Deposit refund',
   },
 ] as const;
@@ -91,10 +91,10 @@ export function BookingSteps({ stay }: { stay?: PublicPropertyListItem }) {
                 id="home-steps"
                 className="public-section-title text-foreground mt-2 text-balance font-semibold"
               >
-                Book in five simple steps
+                Booking made simple
               </h2>
               <p className="public-lead text-muted-foreground mt-3 hidden max-w-md text-pretty lg:block">
-                Follow each one on your trip page, from request to deposit refund.
+                Five easy steps, from picking your dates to getting your deposit back.
               </p>
 
               {/* Phone / tablet: compact step header */}

@@ -228,7 +228,7 @@ export function ConfirmScene({ reduce, stayName }: { reduce: boolean; stayName: 
         </motion.div>
         <motion.div {...rise(1.2, reduce, 6)} className="text-center">
           <Value>Confirmed by your host</Value>
-          <Label>Next: building paperwork</Label>
+          <Label>Next: your paperwork</Label>
         </motion.div>
       </div>
     </div>
