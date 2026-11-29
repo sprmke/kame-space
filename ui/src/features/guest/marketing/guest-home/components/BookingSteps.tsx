@@ -40,8 +40,8 @@ const STEPS = [
     pill: 'Ready for check-in',
   },
   {
-    title: 'Get your deposit back',
-    body: 'After you check out, follow your deposit until it is back with you.',
+    title: 'Check out and head home',
+    body: 'Hand back the keys and go. Your deposit refund shows on your phone until it is back.',
     pill: 'Deposit refund',
   },
 ] as const;
@@ -89,8 +89,11 @@ export function BookingSteps({ stay }: { stay?: PublicPropertyListItem }) {
                 id="home-steps"
                 className="public-section-title text-foreground text-balance font-semibold"
               >
-                Your stay, step by step
+                Booking made simple
               </h2>
+              <p className="public-lead text-muted-foreground mt-3 hidden max-w-md text-pretty lg:block">
+                Five easy steps, from booking to check-out.
+              </p>
 
               {/* Phone / tablet: compact step header */}
               <div className="mt-4 lg:hidden">
