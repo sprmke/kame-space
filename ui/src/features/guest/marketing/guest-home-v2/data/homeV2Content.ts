@@ -169,7 +169,7 @@ export const homeV2Features = {
     },
     chat: {
       title: 'Answers when your host is away',
-      body: 'Participating stays have an AI receptionist. Ask for the host any time.',
+      body: 'Participating stays have an AI receptionist. Ask for the host when you need a person.',
     },
     parking: {
       title: 'Parking with your stay',
@@ -200,6 +200,9 @@ export const homeV2Scenes = {
   },
   voucher: { title: 'Next-stay voucher', note: 'A chance to earn one after checkout' },
 } as const;
+
+/** Shown above a rail whose feed loaded with no listings. */
+export const homeV2EmptyRail = (noun: string) => `No ${noun} listed yet. Check back soon.`;
 
 /** Last card of every browse rail. */
 export const homeV2SeeAllHint = 'Filters, map and dates';

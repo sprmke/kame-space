@@ -80,7 +80,7 @@ export function HomeV2Journey({ stay }: { stay?: PublicPropertyListItem }) {
                       aria-current={i === active ? 'step' : undefined}
                       aria-label={s.title}
                       onClick={() => goTo(i)}
-                      className="focus-visible:ring-ring relative h-6 flex-1 rounded outline-none focus-visible:ring-2"
+                      className="focus-visible:ring-ring relative -my-2.5 h-11 flex-1 rounded outline-none focus-visible:ring-2"
                     >
                       <span className="bg-border absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full">
                         <motion.span
@@ -101,7 +101,6 @@ export function HomeV2Journey({ stay }: { stay?: PublicPropertyListItem }) {
                     exit={reduce ? undefined : { opacity: 0, y: -8 }}
                     transition={{ duration: 0.3, ease: STEP_EASE }}
                     className="mt-2"
-                    aria-live="polite"
                   >
                     <p className="text-foreground text-base font-semibold">
                       <span className="text-muted-foreground tabular-nums">

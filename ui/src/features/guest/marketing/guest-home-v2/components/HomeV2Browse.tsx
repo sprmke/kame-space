@@ -16,6 +16,7 @@ import {
 } from '@/features/guest/marketing/for-hosts/v5/components/V5Heading';
 import {
   homeV2Browse,
+  homeV2EmptyRail,
   homeV2SeeAllHint,
   type HomeV2BrowseKey,
 } from '@/features/guest/marketing/guest-home-v2/data/homeV2Content';
@@ -248,10 +249,16 @@ function Rail<T>({
         </div>
       ) : null}
 
+      {!feed.isLoading && !feed.isError && feed.items.length === 0 ? (
+        <p className="text-muted-foreground text-sm">{homeV2EmptyRail(meta.noun)}</p>
+      ) : null}
+
       <div
         ref={scrollRef}
+        aria-busy={feed.isLoading || undefined}
         className="scrollbar-hide -mx-4 mt-3 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:-mx-8 lg:scroll-px-8 lg:px-8"
       >
+        {feed.isLoading ? <span className="sr-only">Loading {meta.noun}</span> : null}
         {feed.isLoading
           ? Array.from({ length: 4 }, (_, i) => (
               <div key={i} className={CARD_W} aria-hidden>
@@ -297,7 +304,7 @@ function SeeAllCard({
         <span className="block text-2xl font-bold leading-tight tracking-[-0.02em]">
           {total > shown ? `See all ${total} ${meta.noun}` : `Browse all ${meta.noun}`}
         </span>
-        <span className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-white/90">
+        <span className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-white">
           {homeV2SeeAllHint}
           <ArrowRight
             className="size-4 transition-transform group-hover:translate-x-0.5"
@@ -333,7 +340,7 @@ function ArrowButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="border-border text-foreground hover:bg-muted focus-visible:ring-ring flex size-10 items-center justify-center rounded-full border outline-none transition-colors focus-visible:ring-2 disabled:opacity-35"
+      className="border-border text-foreground hover:bg-muted focus-visible:ring-ring flex size-11 items-center justify-center rounded-full border outline-none transition-colors focus-visible:ring-2 disabled:opacity-35"
     >
       {children}
     </button>

@@ -59,12 +59,14 @@ export function HomeV2Closing() {
                   aria-hidden
                 />
               </Link>
-              <Link
-                to={signedIn ? GUEST_ACCOUNT_TRIPS_PATH : GUEST_LOGIN_PATH}
-                className="public-cta focus-visible:ring-offset-primary-strong inline-flex items-center justify-center rounded-full border border-white/40 font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2"
-              >
-                {signedIn ? homeV2Closing.signedInCta : homeV2Closing.accountCta}
-              </Link>
+              {status === 'loading' ? null : (
+                <Link
+                  to={signedIn ? GUEST_ACCOUNT_TRIPS_PATH : GUEST_LOGIN_PATH}
+                  className="public-cta focus-visible:ring-offset-primary-strong inline-flex items-center justify-center rounded-full border border-white/40 font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2"
+                >
+                  {signedIn ? homeV2Closing.signedInCta : homeV2Closing.accountCta}
+                </Link>
+              )}
             </div>
           </div>
 

@@ -104,7 +104,7 @@ function useAfter(play: boolean, ms: number, reduce: boolean) {
     const t = window.setTimeout(() => setOn(true), ms);
     return () => window.clearTimeout(t);
   }, [play, ms, reduce]);
-  return on;
+  return reduce || on;
 }
 
 function TripScene({ play, reduce }: { play: boolean; reduce: boolean }) {
@@ -249,7 +249,7 @@ function VoucherScene({ play, reduce }: { play: boolean; reduce: boolean }) {
       <p className="mt-3 text-xl font-bold leading-tight tracking-tight">
         {homeV2Scenes.voucher.title}
       </p>
-      <p className="mt-1 text-xs text-white/85">{homeV2Scenes.voucher.note}</p>
+      <p className="mt-1 text-xs text-white">{homeV2Scenes.voucher.note}</p>
       {!reduce ? (
         <motion.span
           aria-hidden
