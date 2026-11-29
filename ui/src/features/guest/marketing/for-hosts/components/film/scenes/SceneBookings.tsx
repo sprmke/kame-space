@@ -26,10 +26,11 @@ import {
   CardHeader,
   Chip,
   type ChipTone,
-  Cursor,
   ease,
   Field,
   FilmScene,
+  TourPointer,
+  Toggle,
   MonthGrid,
   popIn,
   reveal,
@@ -68,14 +69,10 @@ export function BookingWorkflowScene() {
   const frame = useCurrentFrame();
   const stage = frame < 52 ? 0 : frame < 112 ? 1 : 2;
   const current = STAGES[stage];
+  const stageProgress = ease(frame, 52, 72) + ease(frame, 112, 132);
 
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 80, x: 0.68, y: 0.48, zoom: 1.1 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell
         context="property"
         active="Bookings"
@@ -86,18 +83,24 @@ export function BookingWorkflowScene() {
             <Chip tone={current.tone} className="px-3 py-1.5 text-[13px]">
               {current.label}
             </Chip>
-            <Btn variant="primary">Move forward</Btn>
+            <Btn variant="primary" clickAt={stage === 0 ? 48 : stage === 1 ? 108 : undefined}>
+              {stage === 0
+                ? 'Proceed to Pending Documents'
+                : stage === 1
+                  ? 'Proceed to Ready for Check-in'
+                  : 'View check-in details'}
+            </Btn>
           </>
         }
       >
         <div className="grid grid-cols-[1fr_1.15fr] gap-4">
           <Card style={reveal(frame, 4)}>
-            <CardHeader title="Status" description="Every booking follows the same path" />
+            <CardHeader title="Status" description="Booking progress" />
             <div className="relative ml-1">
               <div className="bg-border absolute bottom-3 left-[11px] top-3 w-0.5" />
               <div
                 className="bg-primary absolute left-[11px] top-3 w-0.5"
-                style={{ height: `${(stage / (STAGES.length - 1)) * 92}%` }}
+                style={{ height: `${(stageProgress / STAGES.length) * 100}%` }}
               />
               {STAGES.map((item, index) => {
                 const done = index < stage;
@@ -108,7 +111,7 @@ export function BookingWorkflowScene() {
                       className={cn(
                         'z-[1] flex size-6 items-center justify-center rounded-full border-2',
                         done && 'border-primary bg-primary-strong text-primary-foreground',
-                        active && 'border-primary bg-background ring-primary/20 ring-4',
+                        active && 'border-primary bg-background',
                         !done && !active && 'border-border bg-background'
                       )}
                     >
@@ -129,16 +132,12 @@ export function BookingWorkflowScene() {
           </Card>
 
           <Card style={reveal(frame, 8)}>
-            <CardHeader
-              icon={Sparkles}
-              title="Done for you"
-              description="Activity on this booking"
-            />
+            <CardHeader icon={Sparkles} title="Activity" />
             <div className="space-y-2.5">
               {AUTOMATIONS.map((item) => (
                 <div
                   key={item.text}
-                  className="border-border/70 bg-muted/30 flex items-center gap-3 rounded-xl border p-3"
+                  className="border-border/70 bg-muted/30 relative flex items-center gap-3 rounded-xl border p-3"
                   style={reveal(frame, item.at, 12)}
                 >
                   <span className="bg-primary/10 text-primary flex size-9 items-center justify-center rounded-lg">
@@ -148,6 +147,7 @@ export function BookingWorkflowScene() {
                     <p className="text-foreground text-sm font-semibold">{item.text}</p>
                     <p className="text-muted-foreground text-xs">{item.meta}</p>
                   </div>
+
                   <Check
                     className="size-4 text-emerald-600 dark:text-emerald-400"
                     strokeWidth={3}
@@ -190,18 +190,21 @@ const COLUMNS: { label: string; tone: ChipTone; cards: { guest: string; dates: s
 ];
 
 function BoardCard({
+  dragging,
   guest,
   dates,
   style,
 }: {
+  dragging?: boolean;
   guest: string;
   dates: string;
   style?: CSSProperties;
 }) {
   return (
-    <div className={cn(CARD, 'p-3.5')} style={style}>
+    <div className={cn(CARD, 'relative p-3.5')} style={style}>
       <p className="text-foreground text-sm font-semibold">{guest}</p>
       <p className="text-muted-foreground mt-0.5 text-xs">{dates} · Monaco 2604</p>
+      {dragging ? <TourPointer at={34} hold={52} /> : null}
     </div>
   );
 }
@@ -209,18 +212,12 @@ function BoardCard({
 export function BookingsBoardScene() {
   const frame = useCurrentFrame();
   // Drag "Ana Lim" from Pending Review into Pending Documents.
-  const drag = ease(frame, 40, 84);
+  const drag = ease(frame, 38, 86);
   const dropped = frame >= 86;
   const dialog = frame >= 128;
 
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 40, x: 0.45, y: 0.45, zoom: 1.1 },
-        { at: 150, x: 0.55, y: 0.5, zoom: 1.08 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell
         context="property"
         active="Bookings"
@@ -230,7 +227,7 @@ export function BookingsBoardScene() {
           <>
             <Segmented options={['Table', 'Kanban']} active="Kanban" />
             <Btn icon={Filter}>Filter</Btn>
-            <Btn variant="primary" icon={Plus}>
+            <Btn variant="primary" icon={Plus} clickAt={124}>
               New booking
             </Btn>
           </>
@@ -239,7 +236,7 @@ export function BookingsBoardScene() {
         <div className="grid grid-cols-4 gap-3">
           {COLUMNS.map((column, columnIndex) => (
             <div key={column.label} className="bg-muted/50 min-h-[520px] rounded-xl p-3">
-              <div className="mb-3 flex items-center justify-between">
+              <div className="relative mb-3 flex items-center justify-between rounded-lg">
                 <Chip tone={column.tone}>{column.label}</Chip>
                 <span className="text-muted-foreground text-xs font-semibold tabular-nums">
                   {column.cards.length +
@@ -249,11 +246,7 @@ export function BookingsBoardScene() {
               </div>
               <div className="space-y-2.5">
                 {columnIndex === 1 && dropped ? (
-                  <BoardCard
-                    guest="Ana Lim"
-                    dates="Oct 21 – 23"
-                    style={{ boxShadow: '0 0 0 2px hsl(var(--primary))' }}
-                  />
+                  <BoardCard guest="Ana Lim" dates="Oct 21 – 23" style={reveal(frame, 84, 4, 10)} />
                 ) : null}
                 {column.cards.map((card, cardIndex) => {
                   if (columnIndex === 0 && cardIndex === 0) {
@@ -262,11 +255,12 @@ export function BookingsBoardScene() {
                     return (
                       <BoardCard
                         key={card.guest}
+                        dragging
                         {...card}
                         style={{
                           position: 'relative',
                           zIndex: 20,
-                          transform: `translate3d(${drag * 240}px, ${drag * -2}px, 0) rotate(${lifted && !dropped ? 2 * (1 - drag) + 1 : 0}deg)`,
+                          transform: `translate3d(${drag * 245}px, 0, 0) rotate(${lifted ? Math.sin(drag * Math.PI) * 3 : 0}deg)`,
                           boxShadow: lifted ? '0 18px 40px -12px rgb(15 23 42 / 0.35)' : undefined,
                         }}
                       />
@@ -317,16 +311,6 @@ export function BookingsBoardScene() {
           </div>
         </>
       ) : null}
-
-      <Cursor
-        path={[
-          { at: 20, x: 420, y: 250 },
-          { at: 34, x: 400, y: 160, click: true },
-          { at: 84, x: 640, y: 158 },
-          { at: 118, x: 1188, y: 46, click: true },
-          { at: 160, x: 760, y: 260 },
-        ]}
-      />
     </FilmScene>
   );
 }
@@ -345,12 +329,7 @@ const MAPPINGS = [
 export function DataImportScene() {
   const frame = useCurrentFrame();
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 70, x: 0.58, y: 0.5, zoom: 1.14 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell
         context="property"
         active="Bookings"
@@ -359,14 +338,15 @@ export function DataImportScene() {
       >
         <div className="grid grid-cols-[300px_1fr] gap-4">
           <Card style={reveal(frame, 2)}>
-            <div className="border-primary/40 bg-primary/5 flex flex-col items-center rounded-xl border-2 border-dashed px-4 py-8 text-center">
+            <div className="border-primary/40 bg-primary/5 relative flex flex-col items-center rounded-xl border-2 border-dashed px-4 py-8 text-center">
               <Upload className="text-primary size-7" />
               <p className="text-foreground mt-3 text-sm font-semibold">Drop a spreadsheet</p>
+              <TourPointer at={26} />
               <p className="text-muted-foreground mt-1 text-xs">CSV or Excel</p>
             </div>
             <div
               className="border-border mt-4 flex items-center gap-3 rounded-xl border p-3"
-              style={reveal(frame, 14)}
+              style={reveal(frame, 30)}
             >
               <FileSpreadsheet className="size-8 text-emerald-600 dark:text-emerald-400" />
               <div>
@@ -383,7 +363,7 @@ export function DataImportScene() {
             />
             <div className="space-y-2">
               {MAPPINGS.map((row, index) => {
-                const at = 26 + index * 12;
+                const at = 42 + index * 10;
                 const matched = frame >= at + 8;
                 return (
                   <div
@@ -397,7 +377,7 @@ export function DataImportScene() {
                     <ArrowLeftRight className="text-muted-foreground size-4 justify-self-center" />
                     <span
                       className={cn(
-                        'flex h-9 items-center justify-between rounded-lg border px-3 text-sm',
+                        'relative flex h-9 items-center justify-between rounded-lg border px-3 text-sm',
                         matched
                           ? 'border-primary/40 bg-primary/5 text-foreground'
                           : 'border-border text-muted-foreground'
@@ -410,7 +390,10 @@ export function DataImportScene() {
                 );
               })}
             </div>
-            <div className="mt-4 flex items-center gap-2" style={reveal(frame, 112)}>
+            <div
+              className="relative mt-4 flex items-center gap-2 rounded-xl p-2"
+              style={reveal(frame, 112)}
+            >
               <Chip tone="emerald" icon={Check}>
                 124 ready
               </Chip>
@@ -430,14 +413,10 @@ export function DataImportScene() {
 
 export function ChannelSyncScene() {
   const frame = useCurrentFrame();
-  const flow = (frame % 45) / 45;
+  const inbound = ease(frame, 49, 77);
+  const outbound = ease(frame, 86, 114);
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 60, x: 0.6, y: 0.48, zoom: 1.14 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell
         context="property"
         active={ADMIN_MODULE_PRICING_LABEL}
@@ -445,7 +424,7 @@ export function ChannelSyncScene() {
         subtitle="Monaco 2604 · October 2026"
         actions={
           <>
-            <Btn icon={RefreshCw} className="ring-primary/40 ring-2">
+            <Btn icon={RefreshCw} clickAt={30}>
               Channel sync
             </Btn>
             <Btn variant="primary">Smart Pricing</Btn>
@@ -463,78 +442,114 @@ export function ChannelSyncScene() {
         </Card>
       </FilmShell>
 
-      <div className="absolute inset-0 bg-slate-950/40" style={{ opacity: ease(frame, 6, 18) }} />
-      <div
-        className="border-border bg-card absolute left-[290px] top-[80px] w-[700px] rounded-2xl border p-6 shadow-2xl"
-        style={popIn(frame, 8)}
-      >
-        <div className="flex items-center justify-between">
-          <p className="text-foreground text-lg font-bold">Channel sync</p>
-          <Chip tone="emerald" icon={Check}>
-            Connected
-          </Chip>
-        </div>
-        <div className="mt-6 flex items-center justify-between px-8">
-          <div className="flex flex-col items-center gap-2">
-            <span className="bg-primary-strong text-primary-foreground flex size-16 items-center justify-center rounded-2xl text-2xl font-black">
-              K
-            </span>
-            <span className="text-foreground text-sm font-semibold">Your calendar</span>
-          </div>
-          <div className="relative mx-6 h-16 flex-1">
-            <div className="bg-border absolute inset-x-0 top-5 h-0.5" />
-            <div className="bg-border absolute inset-x-0 top-11 h-0.5" />
-            <span
-              className="bg-primary absolute top-[15px] size-3 rounded-full"
-              style={{ left: `${flow * 100}%` }}
-            />
-            <span
-              className="absolute top-[39px] size-3 rounded-full bg-rose-500"
-              style={{ left: `${(1 - flow) * 100}%` }}
-            />
-          </div>
-          <div className="flex flex-col items-center gap-2">
-            <span className="flex size-16 items-center justify-center rounded-2xl bg-rose-500 text-white">
-              <Link2 className="size-7" />
-            </span>
-            <span className="text-foreground text-sm font-semibold">Airbnb</span>
-          </div>
-        </div>
-        <div className="mt-6 space-y-2.5">
-          {[
-            {
-              at: 50,
-              text: 'New Airbnb reservation',
-              meta: 'Ana Lim · Oct 21 – 23 · added for review',
-              tone: 'rose' as const,
-            },
-            {
-              at: 86,
-              text: 'Booked nights sent to Airbnb',
-              meta: 'Oct 14 – 17 · Kyle Santos',
-              tone: 'primary' as const,
-            },
-            {
-              at: 122,
-              text: 'Blocked date sent to Airbnb',
-              meta: 'Oct 28 · owner stay',
-              tone: 'primary' as const,
-            },
-          ].map((row) => (
-            <div
-              key={row.text}
-              className="border-border flex items-center gap-3 rounded-xl border p-3"
-              style={reveal(frame, row.at, 12)}
-            >
-              <Chip tone={row.tone}>{row.tone === 'rose' ? 'From Airbnb' : 'To Airbnb'}</Chip>
-              <div>
-                <p className="text-foreground text-sm font-semibold">{row.text}</p>
-                <p className="text-muted-foreground text-xs">{row.meta}</p>
+      {frame >= 34 ? (
+        <>
+          <div
+            className="absolute inset-0 bg-slate-950/40"
+            style={{ opacity: ease(frame, 34, 46) }}
+          />
+          <div
+            className="border-border bg-card absolute left-[290px] top-[80px] w-[700px] rounded-2xl border p-6 shadow-2xl"
+            style={popIn(frame, 34)}
+          >
+            <div className="flex items-center justify-between">
+              <p className="text-foreground text-lg font-bold">Channel sync</p>
+              <Chip tone="emerald" icon={Check}>
+                Connected
+              </Chip>
+            </div>
+            <div className="mt-6 flex items-center justify-between px-8">
+              <div className="flex flex-col items-center gap-2">
+                <span className="bg-primary-strong text-primary-foreground flex size-16 items-center justify-center rounded-2xl text-2xl font-black">
+                  K
+                </span>
+                <span className="text-foreground text-sm font-semibold">Your calendar</span>
+              </div>
+              <div className="relative mx-6 h-16 flex-1">
+                <div className="absolute inset-x-0 top-0 flex items-center justify-between border-y border-rose-400/30 py-1 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                  <span>←</span>
+                  Reservations
+                  <span className="invisible">←</span>
+                </div>
+                <div className="border-primary/30 text-primary absolute inset-x-0 bottom-0 flex items-center justify-between border-y py-1 text-xs font-semibold">
+                  <span className="invisible">→</span>
+                  Booked dates
+                  <span>→</span>
+                </div>
+                <span
+                  className="absolute top-6 size-2 -translate-x-1/2 rounded-full bg-rose-500"
+                  style={{
+                    left: `${(1 - inbound) * 100}%`,
+                    opacity: ease(frame, 49, 57) * (1 - ease(frame, 77, 87)),
+                  }}
+                />
+                <span
+                  className="bg-primary absolute bottom-0 size-2 -translate-x-1/2 rounded-full"
+                  style={{
+                    left: `${outbound * 100}%`,
+                    opacity: ease(frame, 86, 94) * (1 - ease(frame, 114, 124)),
+                  }}
+                />
+              </div>
+              <div className="flex flex-col items-center gap-2">
+                <span className="flex size-16 items-center justify-center rounded-2xl bg-rose-500 text-white">
+                  <Link2 className="size-7" />
+                </span>
+                <span className="text-foreground text-sm font-semibold">Airbnb</span>
               </div>
             </div>
-          ))}
-        </div>
-      </div>
+            <div className="border-border mt-5 flex items-center justify-between rounded-xl border px-3 py-2.5">
+              <div>
+                <p className="text-foreground text-sm font-semibold">Create bookings</p>
+                <p className="text-muted-foreground text-xs">
+                  Import reservations as Pending Review
+                </p>
+              </div>
+              <Toggle on />
+            </div>
+            <div className="mt-3 space-y-2.5">
+              {[
+                {
+                  at: 50,
+                  text: 'New Airbnb reservation',
+                  meta: 'Oct 21 – 23 · Pending Review',
+                  tone: 'rose' as const,
+                },
+                {
+                  at: 86,
+                  text: 'Direct bookings in your export',
+                  meta: 'Oct 14 – 17 · Kyle Santos',
+                  tone: 'primary' as const,
+                },
+                {
+                  at: 122,
+                  text: 'Share the guest form',
+                  meta: 'Copy the form link from the imported booking',
+                  tone: 'primary' as const,
+                },
+              ].map((row) => (
+                <div
+                  key={row.text}
+                  className="border-border relative flex items-center gap-3 rounded-xl border p-3"
+                  style={reveal(frame, row.at, 12)}
+                >
+                  <Chip tone={row.tone}>
+                    {row.at === 122
+                      ? 'Next step'
+                      : row.tone === 'rose'
+                        ? 'From Airbnb'
+                        : 'To Airbnb'}
+                  </Chip>
+                  <div>
+                    <p className="text-foreground text-sm font-semibold">{row.text}</p>
+                    <p className="text-muted-foreground text-xs">{row.meta}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      ) : null}
     </FilmScene>
   );
 }

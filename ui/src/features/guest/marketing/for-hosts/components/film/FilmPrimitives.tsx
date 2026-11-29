@@ -1,6 +1,15 @@
-import { createContext, useContext, useId, type CSSProperties, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 
-import { Easing, interpolate, useCurrentFrame } from 'remotion';
+import { Easing, Img, interpolate, useCurrentFrame } from 'remotion';
 
 import { cn } from '@/lib/utils';
 
@@ -93,21 +102,19 @@ export function typewriter(text: string, frame: number, startFrame: number, endF
  * Stage + camera
  * ------------------------------------------------------------------ */
 
-export interface CameraKey {
-  /** Frame at which the camera arrives at this key. */
-  at: number;
-  /** Focus point in window coordinates, 0–1. */
-  x: number;
-  y: number;
-  /** 1 = the whole window floating on the stage; >1 = pushed in. */
-  zoom: number;
-}
+export const FilmCameraMotionContext = createContext(true);
 
-/** Window scale at `zoom: 1`: leaves a calm margin of stage around the app. */
-const BASE_SCALE = 0.9;
-const WIDE: CameraKey = { at: 0, x: 0.5, y: 0.5, zoom: 1 };
-/** Slow, symmetric ease (sine in-out): no sudden start, long glide, soft landing. */
-const CAMERA_EASE = Easing.bezier(0.37, 0, 0.63, 1);
+const OVERVIEW_SCALE = 0.9;
+const CLOSE_UP_SCALE = 1.32;
+const CAMERA_MARGIN = 36;
+const CAMERA_MOVE_FRAMES = 12;
+
+interface CloseUp {
+  /** Frame at which the camera finishes moving in. */
+  at: number;
+  /** Frame at which the camera starts moving back out. */
+  until: number;
+}
 
 interface CameraPose {
   scale: number;
@@ -115,74 +122,70 @@ interface CameraPose {
   ty: number;
 }
 
-/**
- * Resolve one key to a final window pose. Done per key (not per frame), so the clamp that keeps
- * the stage from showing past the window edge can never kink a move halfway through.
- */
-function poseFor(key: CameraKey): CameraPose {
-  const scale = BASE_SCALE * key.zoom;
+function measureCloseUp(viewport: HTMLElement, target: HTMLElement): CameraPose | undefined {
+  const view = viewport.getBoundingClientRect();
+  const region = target.getBoundingClientRect();
+  if (!view.width || !view.height || !region.width || !region.height) return;
+  // Convert display pixels back to the composition. The player and camera
+  // both scale the window and its target by the same amount.
+  const x = ((region.left + region.width / 2 - view.left) / view.width) * FILM_WIDTH;
+  const y = ((region.top + region.height / 2 - view.top) / view.height) * FILM_HEIGHT;
+  const width = (region.width / view.width) * FILM_WIDTH;
+  const height = (region.height / view.height) * FILM_HEIGHT;
+  const scale = Math.min(
+    CLOSE_UP_SCALE,
+    (FILM_WIDTH - 2 * CAMERA_MARGIN) / width,
+    (FILM_HEIGHT - 2 * CAMERA_MARGIN) / height
+  );
+  const clamp = (value: number, limit: number) => Math.min(limit, Math.max(-limit, value));
   const cx = FILM_WIDTH / 2;
   const cy = FILM_HEIGHT / 2;
-  const fx = key.x * FILM_WIDTH;
-  const fy = key.y * FILM_HEIGHT;
-  // Pushed in, the focus point glides toward frame center (slightly above, clear of the caption).
-  const pushed = Math.min(1, Math.max(0, (key.zoom - 1) / 0.25));
-  const restX = cx + BASE_SCALE * (fx - cx);
-  const restY = cy + BASE_SCALE * (fy - cy);
-  const targetX = restX + (cx - restX) * pushed;
-  const targetY = restY + (FILM_HEIGHT * 0.42 - restY) * pushed;
-  const limitX = Math.abs(cx * (scale - 1));
-  const limitY = Math.abs(cy * (scale - 1));
-  const clamp = (value: number, limit: number) => Math.min(limit, Math.max(-limit, value));
+
   return {
     scale,
-    tx: clamp(targetX - cx - scale * (fx - cx), limitX),
-    ty: clamp(targetY - cy - scale * (fy - cy), limitY),
+    tx: clamp((cx - x) * scale, cx * Math.max(0, scale - 1)),
+    ty: clamp((cy - y) * scale, cy * Math.max(0, scale - 1)),
   };
 }
 
-/** Interpolated pose at `frame`, plus whether the camera is mid-move. */
-function cameraAt(frame: number, keys: CameraKey[]) {
-  const all = keys.length && keys[0].at === 0 ? keys : [WIDE, ...keys];
-  let pose = poseFor(all[0]);
-  let moving = false;
-  for (let i = 1; i < all.length; i += 1) {
-    const prev = all[i - 1];
-    const next = all[i];
-    if (frame <= prev.at) break;
-    // Each move spans the whole gap between keys, so steps stay tiny and the glide stays calm.
-    const p = ease(frame, prev.at, next.at, CAMERA_EASE);
-    const from = poseFor(prev);
-    const to = poseFor(next);
-    pose = {
-      scale: from.scale + (to.scale - from.scale) * p,
-      tx: from.tx + (to.tx - from.tx) * p,
-      ty: from.ty + (to.ty - from.ty) * p,
-    };
-    moving = p > 0 && p < 1;
-  }
-  return { ...pose, moving };
-}
-
-/**
- * One scene: soft stage, the app window at native 1280×720, and an eased camera that pushes
- * toward the part of the screen the narration is about, then holds still.
- *
- * Smoothness: the player only advances at 30fps, so a slow push would visibly step. While the
- * camera moves, the window is promoted to its own GPU layer (`will-change`) with a one-frame
- * linear transition, so the compositor fills in the in-between display frames and text is not
- * re-rasterised at a new scale every frame. Once the camera settles the hint is dropped and the
- * text re-renders crisp.
- */
-export function FilmScene({
-  camera = [],
-  children,
-}: {
-  camera?: CameraKey[];
-  children: ReactNode;
-}) {
+/** The whole window is the default. An opt-in close-up frames a marked, mounted panel. */
+export function FilmScene({ closeUp, children }: { closeUp?: CloseUp; children: ReactNode }) {
   const frame = useCurrentFrame();
-  const { scale, tx, ty, moving } = cameraAt(frame, camera);
+  const cameraMotion = useContext(FilmCameraMotionContext);
+  const windowRef = useRef<HTMLDivElement>(null);
+  const [focusPose, setFocusPose] = useState<CameraPose>();
+  const active = Boolean(
+    cameraMotion &&
+    closeUp &&
+    frame >= closeUp.at - CAMERA_MOVE_FRAMES &&
+    frame < closeUp.until + CAMERA_MOVE_FRAMES
+  );
+
+  useLayoutEffect(() => {
+    if (!active) return;
+    const viewport = windowRef.current;
+    const target = viewport?.querySelector<HTMLElement>('[data-film-focus]');
+    if (!viewport || !target) return;
+
+    const measure = () => {
+      const pose = measureCloseUp(viewport, target);
+      if (pose) setFocusPose(pose);
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [active]);
+
+  const progress =
+    active && closeUp && focusPose
+      ? ease(frame, closeUp.at - CAMERA_MOVE_FRAMES, closeUp.at, EASE_IN_OUT) *
+        (1 - ease(frame, closeUp.until, closeUp.until + CAMERA_MOVE_FRAMES, EASE_IN_OUT))
+      : 0;
+  const scale = OVERVIEW_SCALE + ((focusPose?.scale ?? OVERVIEW_SCALE) - OVERVIEW_SCALE) * progress;
+  const tx = (focusPose?.tx ?? 0) * progress;
+  const ty = (focusPose?.ty ?? 0) * progress;
 
   return (
     <div
@@ -194,14 +197,15 @@ export function FilmScene({
       }}
     >
       <div
+        ref={windowRef}
+        data-film-window
         className="border-border bg-background absolute left-0 top-0 overflow-hidden rounded-[18px] border shadow-[0_30px_80px_-20px_rgb(15_23_42_/_0.35)]"
         style={{
           width: FILM_WIDTH,
           height: FILM_HEIGHT,
           transform: `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`,
           transformOrigin: '50% 50%',
-          willChange: moving ? 'transform' : undefined,
-          transition: moving ? 'transform 34ms linear' : undefined,
+          willChange: cameraMotion && closeUp ? 'transform' : undefined,
           backfaceVisibility: 'hidden',
         }}
       >
@@ -211,88 +215,30 @@ export function FilmScene({
   );
 }
 
-/* ------------------------------------------------------------------ *
- * Overlays: caption, title card, cursor, highlight
- * ------------------------------------------------------------------ */
-
-/** Lower-third caption. Carries the story when the tour plays muted. */
-export function SceneCaption({
-  eyebrow,
-  text,
-  icon: Icon,
-}: {
-  eyebrow: string;
-  text: string;
-  icon: LucideIcon;
-}) {
+/** Position the pointer inside a control so its tip tracks the center through camera moves. */
+export function TourPointer({ at, hold = 12 }: { at: number; hold?: number }) {
   const frame = useCurrentFrame();
-  const duration = useSceneDuration();
-  const enter = ease(frame, 12, 34);
-  const exit = ease(frame, duration - 26, duration - 10);
-  const opacity = enter * (1 - exit);
-  return (
-    <div
-      className="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center"
-      style={{ opacity }}
-    >
-      <div
-        className="border-border/70 bg-background flex items-center gap-3.5 rounded-2xl border py-3 pl-3 pr-6 shadow-[0_18px_50px_-18px_rgb(15_23_42_/_0.45)]"
-        style={{ transform: `translate3d(0, ${(1 - enter) * 14}px, 0)` }}
-      >
-        <span className="bg-primary-strong text-primary-foreground flex size-11 items-center justify-center rounded-xl">
-          <Icon className="size-[22px]" strokeWidth={2.25} />
-        </span>
-        <div>
-          <p className="text-primary text-[12px] font-bold uppercase tracking-[0.16em]">
-            {eyebrow}
-          </p>
-          <p className="text-foreground text-[27px] font-bold leading-tight tracking-tight">
-            {text}
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
+  if (frame < at - 18 || frame >= at + hold) return null;
 
-/** Animated pointer. Glides through waypoints; a ring pulses on each click. */
-export function Cursor({
-  path,
-}: {
-  path: { at: number; x: number; y: number; click?: boolean }[];
-}) {
-  const frame = useCurrentFrame();
-  if (!path.length) return null;
-  let x = path[0].x;
-  let y = path[0].y;
-  for (let i = 1; i < path.length; i += 1) {
-    const prev = path[i - 1];
-    const next = path[i];
-    const start = Math.max(prev.at, next.at - 22);
-    if (frame < start) break;
-    const p = ease(frame, start, next.at, EASE_IN_OUT);
-    x = prev.x + (next.x - prev.x) * p;
-    y = prev.y + (next.y - prev.y) * p;
-  }
-  const visible = ease(frame, path[0].at - 8, path[0].at);
-  const click = path.find((point) => point.click && frame >= point.at && frame < point.at + 14);
-  const pulse = click ? 1 - (frame - click.at) / 14 : 0;
+  const approach = ease(frame, at - 18, at, EASE_IN_OUT);
+  const opacity = ease(frame, at - 18, at - 12) * (1 - ease(frame, at + hold - 5, at + hold));
+
   return (
-    <div
-      className="pointer-events-none absolute left-0 top-0 z-50"
+    <span
+      aria-hidden="true"
+      data-tour-pointer={frame >= at ? 'contact' : 'approach'}
+      className="pointer-events-none absolute left-1/2 top-1/2 z-50"
       style={{
-        transform: `translate3d(${x}px, ${y}px, 0)`,
-        opacity: visible,
-        // Small GPU layer + one-frame glide so the pointer moves at display rate, not 30fps.
-        willChange: 'transform',
-        transition: 'transform 34ms linear',
+        opacity,
+        transform: `translate3d(${(1 - approach) * 38}px, ${(1 - approach) * 28}px, 0)`,
       }}
     >
-      <div
-        className="bg-primary/35 absolute -left-3.5 -top-3.5 size-8 rounded-full"
-        style={{ opacity: pulse, transform: `scale(${1.6 - pulse * 0.8})` }}
-      />
-      <svg width="24" height="24" viewBox="0 0 24 24" className="drop-shadow-md">
+      <svg
+        width="26"
+        height="26"
+        viewBox="0 0 26 26"
+        className="absolute -left-[4px] -top-0.5 drop-shadow-md"
+      >
         <path
           d="M4 2l7 18 2.5-7.5L21 10 4 2z"
           className="fill-slate-900 stroke-white dark:fill-white dark:stroke-slate-900"
@@ -300,41 +246,7 @@ export function Cursor({
           strokeLinejoin="round"
         />
       </svg>
-    </div>
-  );
-}
-
-/** Soft primary ring that draws attention to one element. */
-export function Spotlight({
-  x,
-  y,
-  w,
-  h,
-  from,
-  radius = 14,
-}: {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  from: number;
-  radius?: number;
-}) {
-  const frame = useCurrentFrame();
-  const p = ease(frame, from, from + 14);
-  return (
-    <div
-      className="ring-primary/70 pointer-events-none absolute z-40 ring-[3px] ring-offset-2 ring-offset-transparent"
-      style={{
-        left: x - 6,
-        top: y - 6,
-        width: w + 12,
-        height: h + 12,
-        borderRadius: radius,
-        opacity: p,
-        transform: `scale(${1.04 - p * 0.04})`,
-      }}
-    />
+    </span>
   );
 }
 
@@ -484,17 +396,19 @@ export function Btn({
   variant = 'outline',
   className,
   style,
+  clickAt,
 }: {
   children?: ReactNode;
   icon?: LucideIcon;
   variant?: 'primary' | 'outline' | 'ghost';
   className?: string;
   style?: CSSProperties;
+  clickAt?: number;
 }) {
   return (
     <span
       className={cn(
-        'inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-semibold',
+        'relative inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-sm font-semibold',
         variant === 'primary' && 'bg-primary-strong text-primary-foreground shadow-sm',
         variant === 'outline' && 'border-border bg-background text-foreground border shadow-sm',
         variant === 'ghost' && 'text-muted-foreground',
@@ -504,6 +418,7 @@ export function Btn({
     >
       {Icon ? <Icon className="size-4" /> : null}
       {children}
+      {clickAt == null ? null : <TourPointer at={clickAt} />}
     </span>
   );
 }
@@ -514,12 +429,14 @@ export function Segmented({
   active,
   className,
   fill,
+  clicks,
 }: {
   options: string[];
   active: string;
   className?: string;
   /** Stretch to the container width with equal segments. */
   fill?: boolean;
+  clicks?: Partial<Record<string, number>>;
 }) {
   return (
     <div className={cn('bg-muted inline-flex rounded-lg p-1', fill && 'flex w-full', className)}>
@@ -527,12 +444,13 @@ export function Segmented({
         <span
           key={option}
           className={cn(
-            'rounded-md px-3 py-1.5 text-[13px] font-semibold',
+            'relative rounded-md px-3 py-1.5 text-[13px] font-semibold',
             fill && 'flex-1 text-center',
             option === active ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground'
           )}
         >
           {option}
+          {clicks?.[option] == null ? null : <TourPointer at={clicks[option]} />}
         </span>
       ))}
     </div>
@@ -583,7 +501,7 @@ export function Field({
   );
 }
 
-export function Toggle({ on }: { on: boolean }) {
+export function Toggle({ on, clickAt }: { on: boolean; clickAt?: number }) {
   return (
     <span
       className={cn(
@@ -595,6 +513,7 @@ export function Toggle({ on }: { on: boolean }) {
         className="absolute top-0.5 size-5 rounded-full bg-white shadow-sm"
         style={{ left: on ? 22 : 2 }}
       />
+      {clickAt == null ? null : <TourPointer at={clickAt} />}
     </span>
   );
 }
@@ -801,7 +720,6 @@ export function MonthGrid({
   booked = [],
   blocked = [],
   smart = [],
-  highlight = [],
   cellHeight = 62,
   priceFor = filmNightlyRate,
   guests = {},
@@ -810,7 +728,6 @@ export function MonthGrid({
   booked?: number[];
   blocked?: number[];
   smart?: number[];
-  highlight?: number[];
   cellHeight?: number;
   priceFor?: (date: number) => string;
   /** Guest label keyed by the first night of each stay. */
@@ -841,17 +758,12 @@ export function MonthGrid({
           isBooked && booked.includes(date - 1) && index % 7 !== 0 && guests[date] == null;
         const isBlocked = blocked.includes(date);
         const isSmart = smart.includes(date);
-        const isHot = highlight.includes(date);
         return (
           <div
             key={index}
             className={cn(
               'relative overflow-hidden rounded-lg border',
-              isBlocked
-                ? 'border-border bg-muted'
-                : isHot
-                  ? 'border-primary bg-primary/10'
-                  : 'border-border/70 bg-card'
+              isBlocked ? 'border-border bg-muted' : 'border-border/70 bg-card'
             )}
             style={{ height: cellHeight, opacity: appear }}
           >
@@ -943,160 +855,14 @@ export function Toast({
   );
 }
 
-const ROOM_ART: ((id: string) => ReactNode)[] = [
-  // 0 · Living room at golden hour: window to the city, sofa, lamp, plant.
-  (id) => (
-    <>
-      <rect width="400" height="300" fill="#f1e2cf" />
-      <defs>
-        <linearGradient id={`${id}-film-sky-gold`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#ffd59e" />
-          <stop offset="1" stopColor="#f39c6b" />
-        </linearGradient>
-      </defs>
-      <rect x="150" y="34" width="210" height="150" rx="6" fill={`url(#${id}-film-sky-gold)`} />
-      <path
-        d="M150 184 V140 h22 v-30 h18 v42 h20 v-58 h24 v66 h18 v-36 h26 v48 h22 v-24 h30 v32 h30 v40 Z"
-        fill="#c9785a"
-        opacity="0.55"
-      />
-      <rect
-        x="150"
-        y="34"
-        width="210"
-        height="150"
-        rx="6"
-        fill="none"
-        stroke="#fff8ee"
-        strokeWidth="8"
-      />
-      <line x1="255" y1="34" x2="255" y2="184" stroke="#fff8ee" strokeWidth="6" />
-      <rect y="214" width="400" height="86" fill="#c49a73" />
-      <path d="M170 214 L250 214 L320 300 L200 300 Z" fill="#ffe2b8" opacity="0.45" />
-      <rect x="40" y="168" width="190" height="60" rx="16" fill="#5d7d73" />
-      <rect x="30" y="150" width="210" height="34" rx="14" fill="#6f9085" />
-      <rect x="52" y="146" width="56" height="34" rx="10" fill="#f3d9a6" />
-      <rect x="120" y="148" width="50" height="32" rx="10" fill="#e8b98c" />
-      <rect x="48" y="226" width="10" height="18" fill="#4a3a2c" />
-      <rect x="212" y="226" width="10" height="18" fill="#4a3a2c" />
-      <rect x="300" y="236" width="70" height="10" rx="4" fill="#8a5e3c" />
-      <rect x="22" y="90" width="4" height="78" fill="#3d3a36" />
-      <path d="M6 80 h36 l-8 -26 h-20 Z" fill="#fff1d6" />
-      <ellipse cx="372" cy="200" rx="22" ry="34" fill="#4f8a5b" />
-      <rect x="362" y="214" width="20" height="22" rx="3" fill="#d9c2a3" />
-    </>
-  ),
-  // 1 · Bedroom, bright and airy.
-  () => (
-    <>
-      <rect width="400" height="300" fill="#eef2f1" />
-      <rect
-        x="250"
-        y="30"
-        width="120"
-        height="140"
-        rx="6"
-        fill="#d8ecf3"
-        stroke="#ffffff"
-        strokeWidth="8"
-      />
-      <path d="M250 30 L300 30 L210 300 L120 300 Z" fill="#ffffff" opacity="0.55" />
-      <rect y="230" width="400" height="70" fill="#e3d5c1" />
-      <rect x="60" y="96" width="220" height="80" rx="12" fill="#d7c1a0" />
-      <rect x="44" y="160" width="252" height="70" rx="12" fill="#ffffff" />
-      <rect x="44" y="190" width="252" height="40" rx="10" fill="#cfe0dc" />
-      <rect x="72" y="138" width="80" height="34" rx="12" fill="#f8f4ec" />
-      <rect x="166" y="138" width="80" height="34" rx="12" fill="#f8f4ec" />
-      <rect x="304" y="178" width="46" height="52" rx="6" fill="#c8a983" />
-      <circle cx="327" cy="164" r="12" fill="#f6e3b4" />
-      <line x1="170" y1="0" x2="170" y2="40" stroke="#b8a48a" strokeWidth="2" />
-      <path d="M150 40 h40 l-6 18 h-28 Z" fill="#e7d5b8" />
-    </>
-  ),
-  // 2 · Balcony city view at dusk.
-  (id) => (
-    <>
-      <defs>
-        <linearGradient id={`${id}-film-sky-dusk`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#24386a" />
-          <stop offset="0.55" stopColor="#7a5ea6" />
-          <stop offset="1" stopColor="#f2a070" />
-        </linearGradient>
-      </defs>
-      <rect width="400" height="300" fill={`url(#${id}-film-sky-dusk)`} />
-      <circle cx="300" cy="196" r="26" fill="#ffd38a" opacity="0.85" />
-      <path
-        d="M0 230 V170 h30 v-40 h26 v56 h22 v-80 h34 v90 h18 v-50 h28 v62 h24 v-96 h30 v100 h22 v-44 h26 v58 h30 v-70 h28 v76 h22 v-30 h30 v40 Z"
-        fill="#1c2443"
-      />
-      {[40, 66, 96, 124, 178, 206, 236, 262, 320, 350].map((x, i) => (
-        <rect
-          key={x}
-          x={x}
-          y={150 + (i % 3) * 18}
-          width="5"
-          height="7"
-          fill="#ffd38a"
-          opacity="0.9"
-        />
-      ))}
-      <rect y="230" width="400" height="70" fill="#121a31" />
-      <rect y="236" width="400" height="4" fill="#9fb3d9" opacity="0.6" />
-      {[20, 80, 140, 200, 260, 320, 380].map((x) => (
-        <rect key={x} x={x} y="236" width="3" height="64" fill="#9fb3d9" opacity="0.4" />
-      ))}
-    </>
-  ),
-  // 3 · Pool deck with loungers and palms.
-  (id) => (
-    <>
-      <rect width="400" height="300" fill="#bfe6f5" />
-      <circle cx="70" cy="60" r="26" fill="#fff4c9" />
-      <rect x="0" y="120" width="400" height="40" fill="#e9dcc6" />
-      <path d="M340 120 q4 -60 14 -80" stroke="#7b5b3a" strokeWidth="6" fill="none" />
-      <path
-        d="M354 40 q-30 -6 -44 14 M354 40 q26 -10 40 8 M354 40 q-10 -24 -30 -26 M354 40 q14 -22 34 -20"
-        stroke="#3f8f5f"
-        strokeWidth="8"
-        fill="none"
-        strokeLinecap="round"
-      />
-      <defs>
-        <linearGradient id={`${id}-film-pool`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#4cc6db" />
-          <stop offset="1" stopColor="#1a8aa3" />
-        </linearGradient>
-      </defs>
-      <rect x="0" y="160" width="400" height="140" fill={`url(#${id}-film-pool)`} />
-      {[0, 1, 2, 3].map((row) => (
-        <path
-          key={row}
-          d={`M${20 + row * 30} ${190 + row * 26} q20 -8 40 0 t40 0`}
-          stroke="#ffffff"
-          strokeWidth="3"
-          fill="none"
-          opacity="0.55"
-        />
-      ))}
-      {[40, 160].map((x) => (
-        <g key={x}>
-          <rect x={x + 22} y="126" width="72" height="9" rx="4" fill="#ffffff" />
-          <path
-            d={`M${x + 26} 130 L${x + 6} 108`}
-            stroke="#ffffff"
-            strokeWidth="9"
-            strokeLinecap="round"
-          />
-          <rect x={x + 30} y="135" width="4" height="10" fill="#b9c4c9" />
-          <rect x={x + 84} y="135" width="4" height="10" fill="#b9c4c9" />
-          <rect x={x + 40} y="119" width="26" height="8" rx="4" fill="#f6b26b" />
-        </g>
-      ))}
-    </>
-  ),
+const SAMPLE_PHOTOS = [
+  'photo-bright-living-before-960.webp',
+  'photo-ready-bedroom-before-960.webp',
+  'photo-golden-balcony-before-960.webp',
+  'photo-blue-hour-pool-before-960.webp',
 ];
 
-/** Flat illustrated listing "photo" so nothing depends on network images. */
+/** Local sample photos already credited in marketing/ai-studio/samples/CREDITS.md. */
 export function PhotoTile({
   variant = 0,
   className,
@@ -1108,17 +874,14 @@ export function PhotoTile({
   style?: CSSProperties;
   children?: ReactNode;
 }) {
-  const id = useId().replace(/[:]/g, '');
+  const photo = SAMPLE_PHOTOS[variant % SAMPLE_PHOTOS.length];
   return (
-    <div className={cn('relative overflow-hidden rounded-xl', className)} style={style}>
-      <svg
-        viewBox="0 0 400 300"
-        preserveAspectRatio="xMidYMid slice"
-        className="absolute inset-0 size-full"
-        aria-hidden
-      >
-        {ROOM_ART[variant % ROOM_ART.length](id)}
-      </svg>
+    <div className={cn('bg-muted relative overflow-hidden rounded-xl', className)} style={style}>
+      <Img
+        src={`/marketing/ai-studio/samples/photos/${photo}`}
+        className="absolute inset-0 size-full object-cover"
+        alt=""
+      />
       {children}
     </div>
   );

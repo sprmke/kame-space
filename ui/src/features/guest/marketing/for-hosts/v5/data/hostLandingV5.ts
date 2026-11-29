@@ -657,8 +657,8 @@ export const v5Ask = {
  * ---------------------------------------------------------------- */
 
 export const v5Tour = {
-  title: 'See it all in three minutes',
-  lead: 'A narrated dashboard tour of all the features we have',
+  title: 'See how Kame Space works',
+  lead: 'Take a comfortable tour through the host workspace and the full guest journey.',
 } as const;
 
 export interface V5SetupStep {
