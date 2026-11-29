@@ -35,6 +35,19 @@ bun run gallery:filipino    # out/filipino/index.html with Taglish captions
 
 Output: `out/campaign/<nn-concept>/` and `out/features/<nn-module>/{ad,hook,carousel,reel}/`. Filipino set: same tree under `out/filipino/`. Open `out/index.html` (or `out/filipino/index.html`) to browse everything and copy captions. One feature's kit: `node scripts/render.mjs all 04-smart`.
 
+## Host and guest campaign
+
+Campaigns 24–30 cover weekend stays, parking, Favorites, Guest Inbox, calendar sync, and guest check-in. The first five have a 4:5 feed and 9:16 Story version. The check-in carousel has four 4:5 slides to post in filename order. The arrival poll is a Story background for an Instagram Poll sticker. Each uses a pose from the existing app mascot library.
+
+```bash
+for concept in 24-weekend 25-find 26-save 27-one 28-calendar 29-check 30-arrival; do
+  node scripts/render.mjs stills "$concept" || exit 1
+done
+bun run gallery
+```
+
+Open `out/index.html` for the post descriptions, captions, and downloads. Guest captions point to browsing pages. Host captions point to `/for-hosts` and include the plan requirements for the advertised integrations. Use the caption's destination for a Story link sticker or a paid ad button. Editable copy and artwork placement live in `src/host-guest/`.
+
 Renders use `--gl=angle` (set in `render.mjs`) because Kame is drawn with WebGL. Pose reference: `out/mascot/poses.png`.
 
 Formats: story 1080×1920 · portrait 1080×1350 · square 1080×1080 · landscape 1920×1080 · link ad 1200×628 · email hero 1200×600.
