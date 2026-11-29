@@ -2,7 +2,7 @@
 title: 'Audit 02: host dashboard'
 status: active
 tags: [audit, host, ux, ui]
-updated: 2026-11-23
+updated: 2026-11-29
 ---
 
 # 02: Host dashboard (org + property modules)
