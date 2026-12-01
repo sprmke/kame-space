@@ -1,6 +1,5 @@
 import {
   BedDouble,
-  Check,
   Eye,
   Facebook,
   Globe,
@@ -16,7 +15,7 @@ import {
   Waves,
   Wifi,
 } from 'lucide-react';
-import { Img, useCurrentFrame, Video } from 'remotion';
+import { Img, Sequence, useCurrentFrame, Video } from 'remotion';
 
 import {
   blink,
@@ -24,7 +23,6 @@ import {
   Card,
   CARD,
   Chip,
-  Cursor,
   Field,
   FilmScene,
   PhoneFrame,
@@ -34,6 +32,11 @@ import {
   Toggle,
   typewriter,
 } from '@/features/guest/marketing/for-hosts/components/film/FilmPrimitives';
+import {
+  TURTLE_IDLE_POSTER_SRC,
+  TURTLE_LOOP_VIDEO_SRC,
+  TURTLE_PLATE_COLOR,
+} from '@/features/guest/chat/components/voice/receptionistAvatarVideo';
 import { FilmShell } from '@/features/guest/marketing/for-hosts/components/film/FilmShell';
 
 import { cn } from '@/lib/utils';
@@ -61,12 +64,7 @@ export function GuestInboxScene() {
   const frame = useCurrentFrame();
   const sent = frame >= 150;
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 70, x: 0.66, y: 0.56, zoom: 1.12 },
-      ]}
-    >
+    <FilmScene closeUp={{ at: 111, until: 148 }}>
       <FilmShell context="property" active="Inbox" dense>
         <div className={cn(CARD, 'flex h-[560px] overflow-hidden')}>
           <div className="border-border w-[300px] shrink-0 border-r">
@@ -132,7 +130,7 @@ export function GuestInboxScene() {
               </div>
               {sent ? (
                 <div
-                  className="bg-primary-strong text-primary-foreground ml-auto max-w-[460px] rounded-2xl rounded-br-md px-4 py-2.5 text-sm"
+                  className="bg-primary-strong text-primary-foreground relative ml-auto max-w-[460px] rounded-2xl rounded-br-md px-4 py-2.5 text-sm"
                   style={reveal(frame, 150, 12)}
                 >
                   {DRAFT}
@@ -146,6 +144,7 @@ export function GuestInboxScene() {
                 </div>
               ) : (
                 <div
+                  data-film-focus
                   className="border-primary/40 bg-primary/5 rounded-xl border p-3.5"
                   style={reveal(frame, 30)}
                 >
@@ -163,7 +162,7 @@ export function GuestInboxScene() {
                   </p>
                   <div className="mt-2.5 flex justify-end gap-2">
                     <Btn className="h-9">Edit</Btn>
-                    <Btn variant="primary" icon={Send} className="h-9">
+                    <Btn variant="primary" icon={Send} className="h-9" clickAt={146}>
                       Send
                     </Btn>
                   </div>
@@ -173,120 +172,154 @@ export function GuestInboxScene() {
           </div>
         </div>
       </FilmShell>
-      <Cursor
-        path={[
-          { at: 100, x: 900, y: 420 },
-          { at: 142, x: 1186, y: 536, click: true },
-          { at: 180, x: 1060, y: 450 },
-        ]}
-      />
     </FilmScene>
   );
 }
 
 /* ---------------- AI voice receptionist ---------------- */
 
-const RECEPTIONIST_AVATAR = '/avatars/receptionist-turtle-idle.webp';
-/** Same talk loop the live receptionist plays while it speaks (see public/avatars/ATTRIBUTION.md). */
-const RECEPTIONIST_TALK = '/avatars/receptionist-turtle-talk.mp4';
-
+const CALL_START = 48;
+const HANDOFF = 194;
 const CALL_LINES = [
-  { at: 40, who: 'guest', text: 'What time is check-in?' },
-  { at: 70, who: 'kame', text: 'Check-in starts at 2 PM. Your stay guide has the door code.' },
-  { at: 118, who: 'guest', text: 'Is the pool open at night?' },
-  { at: 146, who: 'kame', text: 'Yes, until 10 PM. Towels are in the hallway closet.' },
-];
+  { at: 62, who: 'Guest', text: 'What time is check-in?' },
+  { at: 100, who: 'Kame', text: 'Check-in starts at 2 PM.' },
+  { at: 147, who: 'Guest', text: 'Can I check in earlier?' },
+] as const;
 
 export function AiReceptionistScene() {
   const frame = useCurrentFrame();
-  const speaking = CALL_LINES.some(
-    (line) => line.who === 'kame' && frame >= line.at && frame < line.at + 40
-  );
+  const inCall = frame >= CALL_START && frame < HANDOFF;
+  const handedOff = frame >= HANDOFF;
+  const speaking = frame >= 100 && frame < 140;
+  const status = handedOff
+    ? 'Guest chat'
+    : !inCall
+      ? 'Voice call'
+      : speaking
+        ? 'Speaking'
+        : 'Listening';
+
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 60, x: 0.5, y: 0.5, zoom: 1.06 },
-      ]}
-    >
-      <div className="bg-muted/40 flex h-full w-full items-center justify-center gap-14 px-14">
-        <PhoneFrame style={reveal(frame, 0, 16)}>
-          <Video
-            src={RECEPTIONIST_TALK}
-            muted
-            loop
-            className="absolute inset-0 size-full object-cover"
-          />
-          {/* Idle still covers the talk loop whenever Kame is listening. */}
-          <Img
-            src={RECEPTIONIST_AVATAR}
-            className="absolute inset-0 size-full object-cover"
-            style={{ opacity: speaking ? 0 : 1 }}
-          />
-          <div className="absolute inset-x-0 top-10 flex justify-center">
-            <span className="rounded-full bg-black/55 px-3 py-1 text-xs font-semibold text-white">
-              Kame · AI receptionist
-            </span>
-          </div>
-          <div className="absolute inset-x-0 bottom-0 flex flex-col items-center bg-gradient-to-t from-black/75 via-black/40 to-transparent px-5 pb-8 pt-16">
-            <div className="flex h-8 items-end gap-1">
-              {Array.from({ length: 16 }, (_, index) => {
-                const h = speaking ? 8 + Math.abs(Math.sin((frame + index * 7) / 4)) * 22 : 4;
-                return (
-                  <span key={index} className="w-1.5 rounded-full bg-white" style={{ height: h }} />
-                );
-              })}
+    <FilmScene>
+      <div className="bg-primary/[0.04] flex h-full items-start justify-center gap-16 pt-12">
+        <PhoneFrame className="h-[550px] w-[312px]" style={reveal(frame, 0, 14)}>
+          <div className="flex h-full flex-col pt-9">
+            <div className="border-border text-primary flex h-11 shrink-0 items-center justify-center gap-2 border-b text-xs font-bold uppercase tracking-widest">
+              <span
+                aria-hidden="true"
+                className={cn('size-2 rounded-full', inCall ? 'bg-primary' : 'bg-border')}
+              />
+              {status}
             </div>
-            <p className="mt-2 text-xs tabular-nums text-white/80">
-              0:{String(Math.floor(frame / 30) + 12).padStart(2, '0')}
-            </p>
-            <div className="mt-4 flex gap-6">
-              <span className="flex size-14 items-center justify-center rounded-full bg-white/25 text-white">
-                <Mic className="size-6" />
-              </span>
-              <span className="flex size-14 items-center justify-center rounded-full bg-rose-500 text-white">
-                <PhoneOff className="size-6" />
-              </span>
+            <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4">
+              {handedOff ? (
+                <div
+                  className="bg-card border-border relative w-full rounded-2xl border p-4 text-center"
+                  style={reveal(frame, HANDOFF)}
+                >
+                  <MessageCircle className="text-primary mx-auto mb-3 size-9" />
+                  <p className="text-lg font-semibold">Message host</p>
+                  <div className="border-border text-muted-foreground mt-5 flex items-center justify-between rounded-lg border px-3 py-2.5 text-sm">
+                    Write a message
+                    <Send className="text-primary size-4" />
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div
+                    className="border-primary/40 relative size-[188px] overflow-hidden rounded-full border-2"
+                    style={{ backgroundColor: TURTLE_PLATE_COLOR }}
+                  >
+                    <Img
+                      src={TURTLE_IDLE_POSTER_SRC}
+                      className="absolute inset-0 size-full object-cover"
+                      alt=""
+                    />
+                    {inCall ? (
+                      <Sequence
+                        from={CALL_START}
+                        durationInFrames={HANDOFF - CALL_START}
+                        layout="none"
+                      >
+                        <Video
+                          src={TURTLE_LOOP_VIDEO_SRC}
+                          muted
+                          loop
+                          className="absolute inset-0 size-full object-cover"
+                          style={{ opacity: speaking ? 1 : 0.72 }}
+                        />
+                      </Sequence>
+                    ) : null}
+                  </div>
+                  {inCall ? (
+                    <div aria-hidden="true" className="flex h-8 items-center gap-1">
+                      {Array.from({ length: 17 }, (_, index) => {
+                        const range = speaking ? 22 : 9;
+                        const height = 4 + Math.abs(Math.sin(frame / 4 + index * 0.8)) * range;
+                        return (
+                          <span
+                            key={index}
+                            className="bg-primary w-1.5 rounded-full"
+                            style={{ height }}
+                          />
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-foreground text-center text-base font-semibold">
+                      AI voice receptionist
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+            <div className="border-border flex h-[72px] shrink-0 items-center justify-center gap-2 border-t">
+              {handedOff ? null : inCall ? (
+                <>
+                  <Btn clickAt={190}>Message host</Btn>
+                  <span className="border-border grid size-10 place-items-center rounded-full border">
+                    <Mic className="size-4" />
+                  </span>
+                  <span className="bg-destructive text-destructive-foreground grid size-10 place-items-center rounded-full">
+                    <PhoneOff className="size-4" />
+                  </span>
+                </>
+              ) : (
+                <Btn variant="primary" icon={PhoneCall} clickAt={44}>
+                  Start call
+                </Btn>
+              )}
             </div>
           </div>
         </PhoneFrame>
-
-        <div className="w-[520px]">
-          <div className="mb-4 flex items-center gap-2" style={reveal(frame, 6)}>
-            <Chip tone="primary" icon={PhoneCall}>
-              Live call
-            </Chip>
-            <span className="text-muted-foreground text-sm">
-              Answers from your property details
-            </span>
-          </div>
-          <div className="space-y-3">
+        <div className="w-[510px] pt-12">
+          <p className="text-primary text-sm font-bold uppercase tracking-widest">Guest chat</p>
+          <p className="text-foreground mt-2 text-[34px] font-bold leading-tight tracking-tight">
+            A quick answer by voice
+          </p>
+          <div className="mt-7 space-y-3">
             {CALL_LINES.map((line) => (
               <div
-                key={line.text}
+                key={line.at}
                 className={cn(
-                  'max-w-[440px] rounded-2xl px-4 py-3 text-[15px] leading-snug',
-                  line.who === 'guest'
-                    ? 'bg-card text-foreground border-border border'
-                    : 'bg-primary-strong text-primary-foreground ml-auto'
+                  'relative max-w-[450px] rounded-2xl px-5 py-3 text-[18px] font-medium',
+                  line.who === 'Guest'
+                    ? 'bg-primary-strong text-primary-foreground ml-auto'
+                    : 'bg-card text-foreground border-border border'
                 )}
-                style={reveal(frame, line.at, 12)}
+                style={reveal(frame, line.at, 10, 12)}
               >
+                <p className="mb-1 text-xs font-semibold opacity-75">{line.who}</p>
                 {line.text}
               </div>
             ))}
           </div>
           <div
-            className={cn(CARD, 'mt-5 flex items-center gap-3 p-3.5')}
-            style={reveal(frame, 186)}
+            className="text-foreground mt-5 flex items-center gap-3 text-[17px] font-semibold"
+            style={reveal(frame, HANDOFF, 10, 12)}
           >
-            <span className="bg-primary/10 text-primary flex size-9 items-center justify-center rounded-lg">
-              <MessageCircle className="size-[18px]" />
-            </span>
-            <p className="text-foreground flex-1 text-sm font-semibold">
-              Transcript saved to your inbox
-            </p>
-            <Check className="size-4 text-emerald-600 dark:text-emerald-400" strokeWidth={3} />
+            <MessageCircle className="text-primary size-5" />
+            Continue with the host in chat
           </div>
         </div>
       </div>
@@ -303,12 +336,7 @@ export function PublicPagesScene() {
   const frame = useCurrentFrame();
   const typed = typewriter(HEADLINE, frame, 30, 92);
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 80, x: 0.74, y: 0.45, zoom: 1.14 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell
         context="property"
         active="Public Pages"
@@ -343,7 +371,7 @@ export function PublicPagesScene() {
             />
             <Field label="Button" value="Book your stay" />
           </Card>
-          <div className={cn(CARD, 'overflow-hidden')}>
+          <Card className="overflow-hidden p-0">
             <PhotoTile variant={2} className="h-[250px] rounded-none">
               <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
               <div className="absolute inset-x-5 bottom-5 text-white">
@@ -383,7 +411,7 @@ export function PublicPagesScene() {
               <span className="text-foreground ml-1 font-semibold">4.9</span>
               <span className="text-muted-foreground">· 128 reviews</span>
             </div>
-          </div>
+          </Card>
         </div>
       </FilmShell>
     </FilmScene>
@@ -403,18 +431,19 @@ export function TemplatesScene() {
     </span>
   );
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 70, x: 0.66, y: 0.5, zoom: 1.14 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell
         context="property"
         active="Templates"
         title="Templates"
         subtitle="Emails and stay guide"
-        actions={<Segmented options={['Edit', 'Preview']} active={preview ? 'Preview' : 'Edit'} />}
+        actions={
+          <Segmented
+            options={['Edit', 'Preview']}
+            clicks={{ Preview: 92 }}
+            active={preview ? 'Preview' : 'Edit'}
+          />
+        }
       >
         <div className="grid grid-cols-[240px_1fr] gap-4">
           <Card className="p-2.5">
@@ -463,13 +492,6 @@ export function TemplatesScene() {
           </Card>
         </div>
       </FilmShell>
-      <Cursor
-        path={[
-          { at: 50, x: 900, y: 360 },
-          { at: 90, x: 1206, y: 44, click: true },
-          { at: 130, x: 960, y: 330 },
-        ]}
-      />
     </FilmScene>
   );
 }

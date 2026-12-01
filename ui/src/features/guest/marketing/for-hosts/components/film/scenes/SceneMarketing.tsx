@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import {
-  Check,
+  CalendarDays,
   Clapperboard,
   Download,
   ImageIcon,
@@ -9,62 +9,58 @@ import {
   Plus,
   Send,
   Sparkles,
-  Waves,
-  Wifi,
 } from 'lucide-react';
 import { useCurrentFrame } from 'remotion';
 
 import {
   Btn,
+  Card,
   CARD,
   Chip,
-  Cursor,
   ease,
   Field,
   FilmScene,
+  TourPointer,
   PhotoTile,
   popIn,
   reveal,
   Segmented,
-  Toast,
   TierPill,
   typewriter,
 } from '@/features/guest/marketing/for-hosts/components/film/FilmPrimitives';
 import { FilmShell } from '@/features/guest/marketing/for-hosts/components/film/FilmShell';
 
+import { MARKETING_STUDIO_TAB_LABELS } from '@/features/dashboard/marketing/lib/theme/marketingStudioNav';
 import { cn } from '@/lib/utils';
 
-/** Content Studio top bar: builder title, inline mode tabs, Download / Publish. */
+/** Content Studio top bar and its current creative tabs. */
 function StudioBar({ mode, children }: { mode: string; children?: ReactNode }) {
+  const tabs = Object.values(MARKETING_STUDIO_TAB_LABELS);
   return (
     <div className={cn(CARD, 'mb-4 flex items-center gap-4 px-4 py-3')}>
       <p className="text-foreground text-base font-semibold">Content Studio</p>
-      <Segmented options={['Calendar', 'Design', 'Video', 'Generate']} active={mode} />
+      <Segmented
+        options={tabs}
+        active={mode}
+        clicks={mode === 'AI Studio' ? undefined : { Posts: 48, Videos: 96 }}
+      />
       <div className="ml-auto flex items-center gap-2">{children}</div>
     </div>
   );
 }
 
-/* ---------------- Content Studio builders ---------------- */
-
 export function MarketingStudioScene() {
   const frame = useCurrentFrame();
-  const mode = frame < 62 ? 'Calendar' : frame < 124 ? 'Design' : 'Video';
-  const local = mode === 'Calendar' ? frame : mode === 'Design' ? frame - 62 : frame - 124;
-  const published = frame >= 170;
+  const mode = frame < 52 ? 'Calendar' : frame < 100 ? 'Posts' : 'Videos';
+  const planOpen = frame >= 154;
+  const local = mode === 'Calendar' ? frame : mode === 'Posts' ? frame - 52 : frame - 100;
 
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 40, x: 0.58, y: 0.56, zoom: 1.1 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell context="property" active="Marketing" dense>
         <StudioBar mode={mode}>
-          <Btn icon={Download}>Download</Btn>
-          <Btn variant="primary" icon={Send}>
-            Publish
+          <Btn icon={CalendarDays} clickAt={150}>
+            Plan
           </Btn>
         </StudioBar>
         <div className="grid grid-cols-[220px_1fr] gap-4">
@@ -73,11 +69,7 @@ export function MarketingStudioScene() {
               Templates
             </p>
             {[0, 1, 2, 3].map((index) => (
-              <PhotoTile
-                key={index}
-                variant={index}
-                className={cn('h-[96px]', index === 0 && 'ring-primary ring-2 ring-offset-2')}
-              />
+              <PhotoTile key={index} variant={index} className="h-[96px]" />
             ))}
           </div>
           <div className="bg-muted/50 flex h-[540px] items-center justify-center rounded-xl">
@@ -108,7 +100,7 @@ export function MarketingStudioScene() {
                     Book direct and save. Message us today.
                   </p>
                 </div>
-              ) : mode === 'Design' ? (
+              ) : mode === 'Posts' ? (
                 <PhotoTile variant={0} className="h-[440px] w-[352px] shadow-xl">
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" />
                   <div className="absolute inset-x-6 bottom-6 text-white">
@@ -143,22 +135,34 @@ export function MarketingStudioScene() {
           </div>
         </div>
       </FilmShell>
-      <div className="absolute right-[40px] top-[96px]">
-        <Toast
-          icon={Check}
-          title="Published"
-          body="Posted to Facebook and Instagram"
-          style={published ? reveal(frame, 170, 12) : { opacity: 0 }}
-        />
-      </div>
-      <Cursor
-        path={[
-          { at: 40, x: 560, y: 60 },
-          { at: 58, x: 503, y: 52, click: true },
-          { at: 120, x: 572, y: 52, click: true },
-          { at: 164, x: 1196, y: 52, click: true },
-        ]}
-      />
+      {planOpen ? (
+        <>
+          <div
+            className="absolute inset-0 bg-slate-950/40"
+            style={{ opacity: ease(frame, 154, 166) }}
+          />
+          <Card
+            className="absolute left-[335px] top-[102px] w-[610px] p-7 shadow-2xl"
+            style={popIn(frame, 154)}
+          >
+            <div className="flex items-center justify-between gap-4">
+              <p className="text-foreground text-xl font-bold">What to post</p>
+              <Segmented options={['Today', '3 days', '5 days', 'Week']} active="Today" />
+            </div>
+            <div className="border-border mt-5 flex items-center gap-4 rounded-xl border p-4">
+              <PhotoTile variant={0} className="size-[82px] shrink-0" />
+              <div className="min-w-0 flex-1">
+                <Chip tone="primary">Availability post</Chip>
+                <p className="text-foreground mt-2 text-base font-semibold">
+                  Fill the October 24–26 gap
+                </p>
+                <p className="text-muted-foreground mt-1 text-sm">Two open nights this weekend.</p>
+              </div>
+              <Btn variant="primary">Make this</Btn>
+            </div>
+          </Card>
+        </>
+      ) : null}
     </FilmScene>
   );
 }
@@ -172,20 +176,22 @@ function GenerateComposer({
   frame,
   children,
   tier,
+  clickAt,
 }: {
-  kind: 'Photo' | 'Video';
+  kind: 'Photo' | 'Clip';
   frame: number;
   children: ReactNode;
   tier: string;
+  clickAt: number;
 }) {
   return (
     <div className={cn(CARD, 'flex h-[512px] w-[380px] shrink-0 flex-col p-5')}>
       <div className="mb-4 flex items-center gap-2">
         <div className="bg-muted inline-flex rounded-lg p-1">
           {[
-            { label: 'AI Post', icon: LayoutTemplate },
+            { label: 'Post', icon: LayoutTemplate },
             { label: 'Photo', icon: ImageIcon },
-            { label: 'Video', icon: Clapperboard },
+            { label: 'Clip', icon: Clapperboard },
           ].map(({ label, icon: Icon }) => (
             <span
               key={label}
@@ -203,11 +209,12 @@ function GenerateComposer({
       </div>
       <div className="min-h-0 flex-1 space-y-4">{children}</div>
       <span
-        className="bg-primary-strong text-primary-foreground flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg text-sm font-semibold shadow-sm"
+        className="bg-primary-strong text-primary-foreground relative flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg text-sm font-semibold shadow-sm"
         style={{ opacity: 0.7 + ease(frame, 60, 80) * 0.3 }}
       >
         <Sparkles className="size-4" />
         Generate
+        <TourPointer at={clickAt} />
       </span>
     </div>
   );
@@ -231,17 +238,11 @@ export function AiPhotoScene() {
   const done = frame >= 124;
 
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 50, x: 0.36, y: 0.5, zoom: 1.12 },
-        { at: 140, x: 0.68, y: 0.5, zoom: 1.12 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell context="property" active="Marketing" dense>
-        <StudioBar mode="Generate" />
+        <StudioBar mode="AI Studio" />
         <div className="flex gap-4">
-          <GenerateComposer kind="Photo" frame={frame} tier="Pro">
+          <GenerateComposer kind="Photo" frame={frame} tier="Pro" clickAt={80}>
             <Field
               multiline
               label="Describe the photo"
@@ -271,13 +272,14 @@ export function AiPhotoScene() {
                   <span
                     key={look}
                     className={cn(
-                      'rounded-full border px-3 py-1 text-[13px] font-medium',
+                      'relative rounded-full border px-3 py-1 text-[13px] font-medium',
                       index === 0 && frame >= 58
                         ? 'border-primary bg-primary/10 text-primary'
                         : 'border-border text-foreground'
                     )}
                   >
                     {look}
+                    {index === 0 ? <TourPointer at={55} /> : null}
                   </span>
                 ))}
               </div>
@@ -288,62 +290,27 @@ export function AiPhotoScene() {
             </div>
           </GenerateComposer>
 
-          <div className="grid h-[512px] flex-1 grid-cols-2 gap-3">
-            {[0, 1, 2, 3].map((index) => {
-              if (!generating && !done) {
-                return (
-                  <div
-                    key={index}
-                    className="border-border flex items-center justify-center rounded-xl border border-dashed"
-                  >
-                    {index === 0 ? <Sparkles className="text-muted-foreground size-6" /> : null}
-                  </div>
-                );
-              }
-              if (generating) return <Generating key={index} frame={frame} from={84 + index * 4} />;
-              const post = index % 2 === 1;
-              return (
+          <div className={cn(CARD, 'flex h-[512px] flex-1 flex-col gap-3 p-4')}>
+            <p className="text-foreground text-base font-semibold">Photo preview</p>
+            <div className="relative min-h-0 flex-1 rounded-xl">
+              {done ? (
                 <PhotoTile
-                  key={index}
-                  variant={index === 0 ? 0 : index === 1 ? 1 : index === 2 ? 2 : 0}
-                  className="h-full"
-                  style={popIn(frame, 124 + index * 6)}
-                >
-                  {post ? (
-                    <>
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/65 to-transparent" />
-                      <div className="absolute inset-x-4 bottom-4 text-white">
-                        <p className="text-xl font-extrabold leading-tight">
-                          {index === 1 ? 'Slow mornings' : 'Your city escape'}
-                        </p>
-                        <div className="mt-2 flex gap-2 text-[11px] font-semibold">
-                          <span className="flex items-center gap-1 rounded-full bg-black/30 px-2 py-0.5">
-                            <Waves className="size-3" /> Pool
-                          </span>
-                          <span className="flex items-center gap-1 rounded-full bg-black/30 px-2 py-0.5">
-                            <Wifi className="size-3" /> Wi-Fi
-                          </span>
-                        </div>
-                      </div>
-                    </>
-                  ) : null}
-                  <span className="absolute left-3 top-3 rounded-full bg-black/50 px-2 py-0.5 text-[11px] font-semibold text-white">
-                    {post ? 'AI Post' : 'Photo'}
-                  </span>
-                </PhotoTile>
-              );
-            })}
+                  variant={0}
+                  className="[&>img]:saturate-125 h-full [&>img]:brightness-110"
+                  style={popIn(frame, 124)}
+                />
+              ) : generating ? (
+                <Generating frame={frame} from={84} />
+              ) : (
+                <PhotoTile variant={0} className="h-full" />
+              )}
+            </div>
+            <p className="text-muted-foreground text-sm">
+              {done ? 'Example result' : 'Reference photo'}
+            </p>
           </div>
         </div>
       </FilmShell>
-      <Cursor
-        path={[
-          { at: 50, x: 300, y: 400 },
-          { at: 58, x: 310, y: 432, click: true },
-          { at: 80, x: 420, y: 588, click: true },
-          { at: 150, x: 860, y: 380 },
-        ]}
-      />
     </FilmScene>
   );
 }
@@ -356,24 +323,19 @@ export function AiVideoScene() {
   const frame = useCurrentFrame();
   const generating = frame >= 74 && frame < 110;
   const done = frame >= 110;
-  // The finished clip plays a slow push-in on the source photo.
-  const play = ease(frame, 112, 228, (t) => t);
+  // Preview the first few seconds of the example push-in at the playback rate.
+  const seconds = Math.max(0, (frame - 110) / 30);
+  const play = Math.min(1, seconds / 8);
 
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 46, x: 0.36, y: 0.52, zoom: 1.12 },
-        { at: 130, x: 0.68, y: 0.48, zoom: 1.14 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell context="property" active="Marketing" dense>
-        <StudioBar mode="Generate" />
+        <StudioBar mode="AI Studio" />
         <div className="flex gap-4">
-          <GenerateComposer kind="Video" frame={frame} tier="Business">
+          <GenerateComposer kind="Clip" frame={frame} tier="Business" clickAt={70}>
             <div>
               <p className="text-foreground mb-1.5 text-[13px] font-medium">Start from a photo</p>
-              <PhotoTile variant={3} className="ring-primary h-[110px] ring-2 ring-offset-2" />
+              <PhotoTile variant={3} className="h-[110px]" />
             </div>
             <div>
               <p className="text-foreground mb-1.5 text-[13px] font-medium">Camera move</p>
@@ -382,13 +344,14 @@ export function AiVideoScene() {
                   <span
                     key={move}
                     className={cn(
-                      'rounded-lg border px-2 py-2 text-center text-[13px] font-medium',
+                      'relative rounded-lg border px-2 py-2 text-center text-[13px] font-medium',
                       index === 0 && frame >= 40
                         ? 'border-primary bg-primary/10 text-primary'
                         : 'border-border text-foreground'
                     )}
                   >
                     {move}
+                    {index === 0 ? <TourPointer at={38} /> : null}
                   </span>
                 ))}
               </div>
@@ -422,7 +385,7 @@ export function AiVideoScene() {
                       />
                     </div>
                     <div className="mt-2 flex justify-between text-xs font-semibold text-white">
-                      <span>0:0{Math.min(8, Math.floor(play * 8))}</span>
+                      <span>0:0{Math.floor(seconds)}</span>
                       <span>0:08</span>
                     </div>
                   </div>
@@ -441,6 +404,7 @@ export function AiVideoScene() {
             >
               <Chip tone="primary">8s · 1080p</Chip>
               <Chip>Push in</Chip>
+              <span className="text-muted-foreground text-xs">Example preview</span>
               <div className="ml-auto flex gap-2">
                 <Btn icon={Download} className="h-9">
                   Download
@@ -453,14 +417,6 @@ export function AiVideoScene() {
           </div>
         </div>
       </FilmShell>
-      <Cursor
-        path={[
-          { at: 26, x: 300, y: 330 },
-          { at: 38, x: 318, y: 300, click: true },
-          { at: 70, x: 420, y: 588, click: true },
-          { at: 130, x: 860, y: 360 },
-        ]}
-      />
     </FilmScene>
   );
 }

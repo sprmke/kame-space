@@ -11,9 +11,9 @@ import {
   DollarSign,
   Download,
   Gauge,
+  Pencil,
   Plus,
   RefreshCw,
-  Send,
   Sparkles,
   Tags,
   ThumbsUp,
@@ -28,12 +28,13 @@ import {
   AreaChart,
   Btn,
   Card,
+  CARD,
   CardHeader,
   Chip,
   countTo,
-  Cursor,
   ease,
   FilmScene,
+  TourPointer,
   Kpi,
   filmNightlyRate,
   MonthGrid,
@@ -69,7 +70,8 @@ const SMART_PRICE: Record<number, string> = {
 
 export function PricingScene() {
   const frame = useCurrentFrame();
-  const dialogOpen = frame >= 52 && frame < 146;
+  const dialogOpen = frame >= 52 && frame < 150;
+  const preview = frame >= 112;
   const applied = frame >= 150;
   // Smart prices land row by row once applied.
   const appliedDays = applied
@@ -77,13 +79,7 @@ export function PricingScene() {
     : [];
 
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 60, x: 0.62, y: 0.42, zoom: 1.08 },
-        { at: 176, x: 0.5, y: 0.56, zoom: 1.16 },
-      ]}
-    >
+    <FilmScene closeUp={{ at: 75, until: 148 }}>
       <FilmShell
         context="property"
         active="Pricing"
@@ -92,7 +88,7 @@ export function PricingScene() {
         actions={
           <>
             <Btn icon={RefreshCw}>Channel sync</Btn>
-            <Btn icon={Wand2} variant={applied ? 'outline' : 'primary'}>
+            <Btn icon={Wand2} clickAt={48} variant={applied ? 'outline' : 'primary'}>
               Smart Pricing
             </Btn>
           </>
@@ -125,13 +121,14 @@ export function PricingScene() {
         <>
           <div
             className="absolute inset-0 bg-slate-950/40"
-            style={{ opacity: ease(frame, 52, 62) * (1 - ease(frame, 138, 146)) }}
+            style={{ opacity: ease(frame, 52, 62) }}
           />
           <div
+            data-film-focus
             className="border-border bg-card absolute left-[350px] top-[70px] w-[580px] rounded-2xl border p-6 shadow-2xl"
             style={{
               ...popIn(frame, 54),
-              opacity: ease(frame, 54, 66) * (1 - ease(frame, 136, 146)),
+              opacity: ease(frame, 54, 66),
             }}
           >
             <div className="flex items-center gap-3">
@@ -142,7 +139,7 @@ export function PricingScene() {
                 <p className="text-foreground text-lg font-bold">Smart Pricing</p>
                 <p className="text-muted-foreground text-sm">AI suggests a rate for every night</p>
               </div>
-              <Toggle on={frame >= 78} />
+              <Toggle on={frame >= 78} clickAt={75} />
             </div>
             <div className="mt-5 space-y-4">
               <div>
@@ -159,42 +156,45 @@ export function PricingScene() {
                   <p className="text-foreground text-base font-semibold">₱5,500</p>
                 </div>
               </div>
-              <div className="bg-muted/50 rounded-xl p-3.5" style={reveal(frame, 92)}>
+              <div className="bg-muted/50 relative rounded-xl p-3.5" style={reveal(frame, 112)}>
                 <p className="text-foreground text-[13px] font-semibold">Preview</p>
                 <div className="mt-2 grid grid-cols-3 gap-2 text-center">
                   {[
-                    ['Oct 31', '₱5,400', 'Holiday weekend'],
-                    ['Oct 26', '₱2,890', 'Quiet Monday'],
-                    ['Oct 10', '₱4,950', 'Busy Saturday'],
-                  ].map(([day, price, why]) => (
+                    { day: 31, reason: 'Holiday weekend' },
+                    { day: 26, reason: 'Quiet Monday' },
+                    { day: 10, reason: 'Busy Saturday' },
+                  ].map(({ day, reason }) => (
                     <div key={day} className="bg-card rounded-lg p-2">
-                      <p className="text-muted-foreground text-[11px]">{day}</p>
+                      <p className="text-muted-foreground text-[11px]">Oct {day}</p>
                       <p className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
-                        {price}
+                        <span className="text-muted-foreground mr-1.5 text-[11px] line-through">
+                          {filmNightlyRate(day)}
+                        </span>
+                        {SMART_PRICE[day]}
                       </p>
-                      <p className="text-muted-foreground text-[10px]">{why}</p>
+                      <p className="text-muted-foreground text-[10px]">{reason}</p>
                     </div>
                   ))}
                 </div>
               </div>
             </div>
             <div className="mt-5 flex justify-end gap-2">
-              <Btn>Preview</Btn>
-              <Btn variant="primary">Apply</Btn>
+              {preview ? (
+                <>
+                  <Btn>Back</Btn>
+                  <Btn variant="primary" clickAt={145}>
+                    Apply
+                  </Btn>
+                </>
+              ) : (
+                <Btn variant="primary" clickAt={108}>
+                  Preview
+                </Btn>
+              )}
             </div>
           </div>
         </>
       ) : null}
-
-      <Cursor
-        path={[
-          { at: 22, x: 900, y: 300 },
-          { at: 48, x: 1176, y: 46, click: true },
-          { at: 76, x: 896, y: 108, click: true },
-          { at: 130, x: 862, y: 486, click: true },
-          { at: 170, x: 1000, y: 470 },
-        ]}
-      />
     </FilmScene>
   );
 }
@@ -210,17 +210,13 @@ const TRANSACTIONS = [
 
 export function FinanceScene() {
   const frame = useCurrentFrame();
-  const added = frame >= 104;
-  const expenses = added ? 43050 : 38200;
+  const exportMenu = frame >= 101 && frame < 145;
+  const exported = frame >= 145;
+  const expenses = 43050;
   const net = 184650 - expenses;
 
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 92, x: 0.72, y: 0.6, zoom: 1.18 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell
         context="property"
         active="Finance"
@@ -228,9 +224,29 @@ export function FinanceScene() {
         subtitle="Monaco 2604 · October 2026"
         actions={
           <>
-            <Btn icon={Download}>Export</Btn>
+            <div className="relative">
+              <Btn icon={Download} clickAt={96}>
+                Export report
+              </Btn>
+              {exportMenu ? (
+                <div
+                  className="border-border bg-card absolute right-0 top-12 z-20 w-48 space-y-1 rounded-xl border p-2 shadow-xl"
+                  style={popIn(frame, 101)}
+                >
+                  <div className="bg-muted relative rounded-lg px-3 py-2 text-sm font-semibold">
+                    Full report
+                    <TourPointer at={140} />
+                  </div>
+                  {['Overview', 'Stays', 'Transactions'].map((section) => (
+                    <p key={section} className="px-3 py-2 text-sm">
+                      {section}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+            </div>
             <Btn variant="primary" icon={Plus}>
-              Add expense
+              Add transaction
             </Btn>
           </>
         }
@@ -258,8 +274,8 @@ export function FinanceScene() {
             style={reveal(frame, 8)}
           />
           <Kpi
-            title="Profit margin"
-            value={`${Math.round((net / 184650) * 100)}%`}
+            title="Pending payments"
+            value={peso(6400)}
             icon={TrendingUp}
             style={reveal(frame, 11)}
           />
@@ -283,16 +299,7 @@ export function FinanceScene() {
           <Card style={reveal(frame, 18)}>
             <CardHeader icon={DollarSign} title="Transactions" />
             <div className="divide-border divide-y">
-              {added ? (
-                <Row
-                  label="Electricity · October"
-                  amount={-4850}
-                  style={{
-                    ...reveal(frame, 104, 12),
-                    backgroundColor: 'hsl(var(--primary) / 0.06)',
-                  }}
-                />
-              ) : null}
+              <Row label="Electricity · October" amount={-4850} style={reveal(frame, 22)} />
               {TRANSACTIONS.map((item, index) => (
                 <Row
                   key={item.label}
@@ -305,13 +312,16 @@ export function FinanceScene() {
           </Card>
         </div>
       </FilmShell>
-      <Cursor
-        path={[
-          { at: 40, x: 900, y: 300 },
-          { at: 96, x: 1186, y: 46, click: true },
-          { at: 140, x: 1010, y: 360 },
-        ]}
-      />
+      {exported ? (
+        <div className="absolute right-8 top-24 rounded-xl">
+          <Toast
+            title="Report exported"
+            body="October 2026 · Monaco 2604"
+            icon={Download}
+            style={reveal(frame, 145)}
+          />
+        </div>
+      ) : null}
     </FilmScene>
   );
 }
@@ -356,14 +366,10 @@ const TASKS = [
 
 export function MaintenanceScene() {
   const frame = useCurrentFrame();
-  const checked = frame >= 72;
+  const editing = frame >= 70 && frame < 131;
+  const checked = frame >= 131;
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 56, x: 0.5, y: 0.36, zoom: 1.16 },
-      ]}
-    >
+    <FilmScene closeUp={{ at: 94, until: 129 }}>
       <FilmShell
         context="property"
         active="Maintenance"
@@ -371,14 +377,14 @@ export function MaintenanceScene() {
         subtitle="Monaco 2604"
         actions={
           <>
-            <Btn icon={Download}>Report</Btn>
+            <Btn icon={Download}>Export report</Btn>
             <Btn variant="primary" icon={Plus}>
-              Add task
+              Add reminder
             </Btn>
           </>
         }
       >
-        <Segmented options={['Upcoming', 'Overdue', 'Done']} active="Upcoming" className="mb-4" />
+        <Segmented options={['All', 'Pending', 'Completed']} active="All" className="mb-4" />
         <Card className="p-0">
           <div className="divide-border divide-y">
             {TASKS.map((task, index) => {
@@ -386,19 +392,9 @@ export function MaintenanceScene() {
               return (
                 <div
                   key={task.name}
-                  className="flex items-center gap-4 px-5 py-4"
+                  className="relative flex items-center gap-4 rounded-xl px-5 py-4"
                   style={reveal(frame, 4 + index * 5)}
                 >
-                  <span
-                    className={cn(
-                      'flex size-6 items-center justify-center rounded-md border-2',
-                      isDone
-                        ? 'border-primary bg-primary-strong text-primary-foreground'
-                        : 'border-border'
-                    )}
-                  >
-                    {isDone ? <Check className="size-4" strokeWidth={3} /> : null}
-                  </span>
                   <span className="bg-muted flex size-9 items-center justify-center rounded-lg">
                     <Wrench className="text-muted-foreground size-[18px]" />
                   </span>
@@ -420,27 +416,51 @@ export function MaintenanceScene() {
                   ) : (
                     <Chip tone={task.tone}>{task.due}</Chip>
                   )}
+                  <Btn variant="ghost" icon={Pencil} clickAt={index === 0 ? 66 : undefined}>
+                    Edit
+                  </Btn>
                 </div>
               );
             })}
           </div>
         </Card>
       </FilmShell>
-      <div className="absolute right-[48px] top-[540px]">
-        <Toast
-          icon={Send}
-          title="Reminder sent to Telegram"
-          body="Ops team · Water filter change is due Oct 15"
-          style={reveal(frame, 110, 14)}
-        />
-      </div>
-      <Cursor
-        path={[
-          { at: 36, x: 500, y: 300 },
-          { at: 66, x: 294, y: 168, click: true },
-          { at: 120, x: 520, y: 260 },
-        ]}
-      />
+      {editing ? (
+        <>
+          <div
+            className="absolute inset-0 bg-slate-950/40"
+            style={{ opacity: ease(frame, 70, 80) }}
+          />
+          <div
+            data-film-focus
+            className={cn(CARD, 'absolute left-[385px] top-[130px] w-[510px] p-6 shadow-2xl')}
+            style={popIn(frame, 70)}
+          >
+            <p className="text-foreground text-lg font-bold">Edit reminder</p>
+            <p className="text-muted-foreground text-sm">Aircon cleaning · Every 3 months</p>
+            <div className="border-border mt-5 space-y-4 rounded-xl border p-4">
+              <p className="text-foreground text-sm font-semibold">Reminders</p>
+              <div className="flex items-center gap-3">
+                <span
+                  className={cn(
+                    'relative grid size-5 place-items-center rounded border',
+                    frame >= 98 && 'bg-primary-strong text-primary-foreground'
+                  )}
+                >
+                  {frame >= 98 ? <Check className="size-3.5" /> : null}
+                  <TourPointer at={94} />
+                </span>
+                <span className="text-sm">Mark as done</span>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end">
+              <Btn variant="primary" clickAt={127}>
+                Save
+              </Btn>
+            </div>
+          </div>
+        </>
+      ) : null}
     </FilmScene>
   );
 }
@@ -453,12 +473,7 @@ export function AnalyticsScene() {
   const score = countTo(frame, 82, 64, 30);
 
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 92, x: 0.6, y: 0.66, zoom: 1.16 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell
         context="property"
         active="Analytics"
@@ -497,7 +512,8 @@ export function AnalyticsScene() {
         </div>
         <Segmented
           options={['Overview', 'Trends', 'Guests', 'AI review']}
-          active={onReview ? 'AI review' : 'Overview'}
+          clicks={{ 'AI review': 50 }}
+          active={onReview ? 'AI review' : 'Trends'}
           className="mt-4"
         />
         {onReview ? (
@@ -610,13 +626,6 @@ export function AnalyticsScene() {
           </div>
         )}
       </FilmShell>
-      <Cursor
-        path={[
-          { at: 24, x: 700, y: 300 },
-          { at: 50, x: 618, y: 244, click: true },
-          { at: 110, x: 760, y: 420 },
-        ]}
-      />
     </FilmScene>
   );
 }

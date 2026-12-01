@@ -23,10 +23,10 @@ import { useCurrentFrame } from 'remotion';
 import {
   Btn,
   CARD,
-  Cursor,
   ease,
   Field,
   FilmScene,
+  TourPointer,
   PhoneFrame,
   PhotoTile,
   popIn,
@@ -84,14 +84,7 @@ export function GuestBookingScene() {
   const formOpen = frame >= 156;
 
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 56, x: 0.5, y: 0.5, zoom: 1.03 },
-        { at: 130, x: 0.72, y: 0.5, zoom: 1.12 },
-        { at: 190, x: 0.5, y: 0.48, zoom: 1.06 },
-      ]}
-    >
+    <FilmScene closeUp={{ at: 91, until: 154 }}>
       <BrowserChrome path={onListing ? 'properties/monaco-2604' : 'search?where=Pasay'}>
         {!onListing ? (
           <div className="px-10 py-7" style={reveal(frame, 0)}>
@@ -99,7 +92,7 @@ export function GuestBookingScene() {
               <Search className="text-muted-foreground size-4" />
               <span className="text-foreground text-sm font-semibold">Pasay</span>
               <span className="bg-border h-4 w-px" />
-              <span className="text-muted-foreground text-sm">Oct 21 – 23</span>
+              <span className="text-muted-foreground text-sm">Oct 24 – 26</span>
               <span className="bg-border h-4 w-px" />
               <span className="text-muted-foreground text-sm">2 guests</span>
             </div>
@@ -107,13 +100,7 @@ export function GuestBookingScene() {
             <div className="mt-4 grid grid-cols-3 gap-5">
               {RESULTS.map((result, index) => (
                 <div key={result.name} style={reveal(frame, 6 + index * 5)}>
-                  <PhotoTile
-                    variant={result.variant}
-                    className={cn(
-                      'h-[230px]',
-                      index === 0 && frame >= 46 && 'ring-primary ring-2 ring-offset-2'
-                    )}
-                  >
+                  <PhotoTile variant={result.variant} className="h-[230px]">
                     <span className="absolute right-3 top-3 flex size-8 items-center justify-center rounded-full bg-white/90">
                       <Heart
                         className={cn(
@@ -122,6 +109,7 @@ export function GuestBookingScene() {
                         )}
                       />
                     </span>
+                    {index === 0 ? <TourPointer at={54} /> : null}
                   </PhotoTile>
                   <div className="mt-2.5 flex items-start justify-between">
                     <div>
@@ -195,7 +183,7 @@ export function GuestBookingScene() {
                 </div>
               </div>
 
-              <div className={cn(CARD, 'p-5 shadow-lg')}>
+              <div data-film-focus className={cn(CARD, 'self-start p-5 shadow-lg')}>
                 <p className="text-foreground text-xl font-bold">
                   ₱3,200 <span className="text-muted-foreground text-sm font-normal">night</span>
                 </p>
@@ -204,54 +192,59 @@ export function GuestBookingScene() {
                     <p className="text-muted-foreground text-[10px] font-bold uppercase">
                       Check-in
                     </p>
-                    <p className="text-foreground text-sm">{frame >= 96 ? 'Oct 21' : 'Add date'}</p>
+                    <p className="text-foreground text-sm">{frame >= 96 ? 'Oct 24' : 'Add date'}</p>
                   </div>
                   <div className="p-2.5">
                     <p className="text-muted-foreground text-[10px] font-bold uppercase">
                       Check-out
                     </p>
-                    <p className="text-foreground text-sm">{datesPicked ? 'Oct 23' : 'Add date'}</p>
+                    <p className="text-foreground text-sm">{datesPicked ? 'Oct 26' : 'Add date'}</p>
                   </div>
                 </div>
-                {datesPicked ? (
-                  <div
-                    className="text-foreground mt-3 space-y-1.5 text-sm"
-                    style={reveal(frame, 112, 6)}
-                  >
-                    <p className="flex justify-between">
-                      <span className="text-muted-foreground">₱3,200 × 2 nights</span>₱6,400
-                    </p>
-                    <p className="flex justify-between">
-                      <span className="text-muted-foreground">Cleaning fee</span>₱800
-                    </p>
-                    <p className="border-border flex justify-between border-t pt-1.5 font-semibold">
-                      <span>Total</span>₱7,200
-                    </p>
-                  </div>
-                ) : (
-                  <div className="mt-3 grid grid-cols-7 gap-1" style={reveal(frame, 70, 6)}>
-                    {Array.from({ length: 21 }, (_, index) => {
-                      const date = index + 11;
-                      const taken = date === 18 || date === 19;
-                      const picked = (date === 21 && frame >= 96) || date === 23;
-                      return (
-                        <span
-                          key={date}
-                          className={cn(
-                            'flex h-7 items-center justify-center rounded-md text-[11px] font-medium',
-                            taken && 'text-muted-foreground/50 line-through',
-                            picked && date === 21 && 'bg-primary-strong text-primary-foreground',
-                            !taken && !(picked && date === 21) && 'text-foreground'
-                          )}
-                        >
-                          {date}
-                        </span>
-                      );
-                    })}
-                  </div>
-                )}
-                <span className="bg-primary-strong text-primary-foreground mt-4 flex h-11 items-center justify-center rounded-xl text-sm font-semibold">
+                <div className="min-h-[108px]">
+                  {datesPicked ? (
+                    <div
+                      className="text-foreground mt-3 space-y-1.5 text-sm"
+                      style={reveal(frame, 112, 6)}
+                    >
+                      <p className="flex justify-between">
+                        <span className="text-muted-foreground">₱3,200 × 2 nights</span>₱6,400
+                      </p>
+                      <p className="flex justify-between">
+                        <span className="text-muted-foreground">Cleaning fee</span>₱800
+                      </p>
+                      <p className="border-border flex justify-between border-t pt-1.5 font-semibold">
+                        <span>Total</span>₱7,200
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="mt-3 grid grid-cols-7 gap-1" style={reveal(frame, 70, 6)}>
+                      {Array.from({ length: 21 }, (_, index) => {
+                        const date = index + 11;
+                        const taken = [14, 15, 16, 21, 22].includes(date);
+                        const picked = date === 24 && frame >= 96;
+                        return (
+                          <span
+                            key={date}
+                            className={cn(
+                              'relative flex h-7 items-center justify-center rounded-md text-[11px] font-medium',
+                              taken && 'text-muted-foreground/50 line-through',
+                              picked && date === 24 && 'bg-primary-strong text-primary-foreground',
+                              !taken && !(picked && date === 24) && 'text-foreground'
+                            )}
+                          >
+                            {date}
+                            {date === 24 ? <TourPointer at={96} /> : null}
+                            {date === 26 ? <TourPointer at={110} /> : null}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+                <span className="bg-primary-strong text-primary-foreground relative mt-4 flex h-11 items-center justify-center rounded-xl text-sm font-semibold">
                   Reserve
+                  {datesPicked ? <TourPointer at={152} /> : null}
                 </span>
               </div>
             </div>
@@ -269,7 +262,7 @@ export function GuestBookingScene() {
               style={popIn(frame, 158)}
             >
               <p className="text-foreground text-lg font-bold">Book Monaco 2604</p>
-              <p className="text-muted-foreground text-sm">Oct 21 – 23 · 2 guests</p>
+              <p className="text-muted-foreground text-sm">Oct 24 – 26 · 2 guests</p>
               <div className="mt-4 flex gap-1.5">
                 {FORM_STEPS.map((step, index) => (
                   <div key={step} className="flex-1">
@@ -305,18 +298,6 @@ export function GuestBookingScene() {
           </>
         ) : null}
       </BrowserChrome>
-
-      <Cursor
-        path={[
-          { at: 22, x: 520, y: 400 },
-          { at: 50, x: 300, y: 260, click: true },
-          { at: 88, x: 1020, y: 500 },
-          { at: 96, x: 1052, y: 508, click: true },
-          { at: 110, x: 1138, y: 508, click: true },
-          { at: 150, x: 1052, y: 590, click: true },
-          { at: 200, x: 820, y: 420 },
-        ]}
-      />
     </FilmScene>
   );
 }
@@ -337,6 +318,8 @@ const VOUCHER_CODE = 'STAY-7Q4K';
 export function GuestJourneyScene() {
   const frame = useCurrentFrame();
   const stars = Math.min(5, Math.max(0, Math.floor((frame - 118) / 5)));
+  const chatFocus = ease(frame, 40, 62);
+  const checkoutFocus = ease(frame, 104, 128);
   // Slot reels spin, then each character lands left to right.
   const spinChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const voucher = VOUCHER_CODE.split('')
@@ -348,15 +331,13 @@ export function GuestJourneyScene() {
     .join('');
 
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 200, x: 0.5, y: 0.48, zoom: 1.05 },
-      ]}
-    >
-      <div className="bg-muted/40 flex h-full w-full items-center justify-center gap-10 pb-16">
+    <FilmScene>
+      <div className="bg-muted/40 flex h-full w-full items-center justify-center gap-10 pb-5">
         {/* 1 · Stay guide */}
-        <div className="flex flex-col items-center gap-3" style={reveal(frame, 0, 16)}>
+        <div
+          className="flex flex-col items-center gap-3"
+          style={{ ...reveal(frame, 0, 16), opacity: ease(frame, 0, 16) * (1 - chatFocus * 0.32) }}
+        >
           <PhoneFrame className="h-[520px] w-[264px]">
             <div className="flex h-full flex-col">
               <PhotoTile variant={2} className="h-[190px] shrink-0 rounded-none">
@@ -406,7 +387,10 @@ export function GuestJourneyScene() {
         </div>
 
         {/* 2 · Messages */}
-        <div className="flex flex-col items-center gap-3" style={reveal(frame, 40, 16)}>
+        <div
+          className="flex flex-col items-center gap-3"
+          style={{ ...reveal(frame, 40, 16), opacity: chatFocus * (1 - checkoutFocus * 0.32) }}
+        >
           <PhoneFrame className="h-[520px] w-[264px]">
             <div className="flex h-full flex-col">
               <PhoneHeader title={FILM_ORG_NAME} />
