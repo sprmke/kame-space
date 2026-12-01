@@ -242,7 +242,7 @@
     "test:edge:help": "bash -c 'export TZ=Asia/Manila; command -v deno >/dev/null || export PATH=\"$HOME/.deno/bin:$PATH\"; deno test --allow-env --allow-net --allow-read --allow-import supabase/functions/tests/bookingHelp.integration_test.ts supabase/functions/_shared/bookingHelp_test.ts'"
   },
   "devDependencies": {
-    "@commitlint/cli": "^19.8.0",
+    "@commitlint/cli": "^21.2.4",
     "@commitlint/config-conventional": "^19.8.0",
     "@commitlint/types": "^19.8.0",
     "@playwright/cli": "^0.1.17",
