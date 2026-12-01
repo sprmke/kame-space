@@ -140,3 +140,4 @@ docs/workflow/in-progress/full-app-ux-audit/**  # audit quotes canonical seed sl
 docs/workflow/in-progress/super-admin-ux-review/**:kame-homes?  # review evidence quotes the canonical seed slugs
 ui/e2e/features/admin/shared/superAdminConsoleHarness.ts:kame-homes?  # canonical seed slug in fixtures
 ui/e2e/features/admin/superAdminModuleTour.spec.ts:kame-homes?  # canonical seed route in the tour
+ui/e2e/features/dashboard/public-pages/shared/stayGuidePreviewFixture.ts:kame-homes?  # canonical seed property slug in Stay Guide preview fixture

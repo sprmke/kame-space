@@ -246,7 +246,7 @@ export function StayGuidePageEditor({
 
   const mergedPreview = useMemo(() => {
     if (!previewQuery.data) return null;
-    const sections = previewQuery.data.sections.map((section) => {
+    const sections = (previewQuery.data.sections ?? []).map((section) => {
       const draft = contentDrafts[section.key];
       if (!draft) return section;
       const filled = applyPropertyTemplatePlaceholders(draft.content);

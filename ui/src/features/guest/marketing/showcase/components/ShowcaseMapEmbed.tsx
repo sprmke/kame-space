@@ -1,3 +1,5 @@
+import { MapPin } from 'lucide-react';
+
 import { resolvePropertyMapEmbedSrc } from '@/features/guest/marketing/properties/lib/propertyMapEmbed';
 import { useShowcaseTheme } from '@/features/guest/marketing/showcase/components/ShowcaseThemeProvider';
 
@@ -30,14 +32,32 @@ export function ShowcaseMapEmbed({
   });
 
   if (!embedSrc) {
+    // Never leave an empty grey block: name the address so the section still answers
+    // "where is this?" (Public Pages UX review, F-19).
     return (
       <div
         className={cn(
-          'bg-muted/40 flex min-h-[240px] items-center justify-center rounded-2xl',
+          'from-muted/60 to-muted/30 relative flex min-h-[240px] flex-col items-center justify-center gap-3 rounded-2xl bg-gradient-to-br px-6 text-center',
           className
         )}
-        aria-hidden
-      />
+      >
+        <span className="bg-primary/10 text-primary flex size-11 items-center justify-center rounded-full">
+          <MapPin className="size-5" aria-hidden />
+        </span>
+        {address ? (
+          <p className="text-foreground max-w-xs text-sm font-medium leading-relaxed">{address}</p>
+        ) : null}
+        {mapsUrl ? (
+          <a
+            href={mapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary inline-flex min-h-[44px] items-center text-sm font-semibold underline underline-offset-4"
+          >
+            Open in Maps
+          </a>
+        ) : null}
+      </div>
     );
   }
 

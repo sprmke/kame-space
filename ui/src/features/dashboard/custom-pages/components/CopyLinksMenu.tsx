@@ -71,6 +71,9 @@ export function CopyLinksMenu({ items, variant }: Props) {
                   <MobileChoiceItem
                     label={item.label}
                     icon={<Icon className="size-5" aria-hidden />}
+                    trailing={
+                      <Copy className="text-muted-foreground size-4 opacity-70" aria-hidden />
+                    }
                     onSelect={() => {
                       item.onSelect();
                       setSheetOpen(false);
@@ -88,7 +91,7 @@ export function CopyLinksMenu({ items, variant }: Props) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="default" className="h-9 gap-2">
+        <Button type="button" variant="default" className="h-9 min-h-[44px] gap-2">
           <Copy className="size-4" aria-hidden />
           {MENU_LABEL}
           <ChevronDown className="size-3.5 opacity-80" aria-hidden />
@@ -101,7 +104,7 @@ export function CopyLinksMenu({ items, variant }: Props) {
             <Fragment key={item.key}>
               {item.separatorBefore ? <DropdownMenuSeparator /> : null}
               {item.groupLabel ? (
-                <DropdownMenuLabel className="!text-[10px]">{item.groupLabel}</DropdownMenuLabel>
+                <DropdownMenuLabel className="text-[10px]">{item.groupLabel}</DropdownMenuLabel>
               ) : null}
               <DropdownMenuItem onSelect={() => item.onSelect()} className="min-h-[44px] gap-2">
                 <Icon className="size-4 shrink-0" aria-hidden />

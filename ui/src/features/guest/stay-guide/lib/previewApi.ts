@@ -1,4 +1,5 @@
 import type { GuestStayGuideDto } from '@/features/guest/stay-guide/lib/api';
+import { isGuestStayGuideDto } from '@/features/guest/stay-guide/lib/stayGuidePayload';
 
 import { supabase } from '@/lib/supabase/client';
 
@@ -47,6 +48,9 @@ export async function fetchGuestStayGuidePreview(
   }
   if (json.data && 'planAccessDenied' in json.data && json.data.planAccessDenied) {
     return { status: 'planAccessDenied' };
+  }
+  if (!isGuestStayGuideDto(json.data)) {
+    throw new Error('This stay guide is not available.');
   }
   return { status: 'ok', data: json.data };
 }

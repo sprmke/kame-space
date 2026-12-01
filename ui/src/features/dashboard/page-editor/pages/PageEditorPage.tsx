@@ -20,11 +20,11 @@ import { useOrgContext } from '@/features/dashboard/org/components/RequireOrgCon
 import { useOrgBrandColor } from '@/features/dashboard/org/hooks/useOrgBrandColor';
 import { useUpdateProperty } from '@/features/dashboard/org/hooks/useUpdateProperty';
 import { usePropertyIdParam } from '@/features/dashboard/org/lib/adminApiScope';
-import { validateOrgBrandColor } from '@/features/dashboard/org/lib/orgSettingsValidation';
 import {
   resolveCancellationPolicyDisplay,
   validateCancellationPolicy,
 } from '@/features/dashboard/org/lib/cancellationPolicy';
+import { validateOrgBrandColor } from '@/features/dashboard/org/lib/orgSettingsValidation';
 import { resolveHouseRulesForDisplay } from '@/features/dashboard/org/lib/propertyHouseRulesConstants';
 import {
   resolveAmenityLabels,
@@ -84,8 +84,8 @@ function PageEditorChrome({ children }: { children: ReactNode }) {
 
   return (
     <AdminMobilePage
-      title="Public Pages"
-      subtitle="Every guest URL for this listing."
+      title="Property page"
+      subtitle="Photos, brand color, amenities and the sections guests see."
       titleId="public-pages-heading"
     >
       {children}

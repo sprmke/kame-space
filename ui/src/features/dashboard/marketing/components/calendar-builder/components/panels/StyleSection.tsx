@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 
 import { ChevronDown, ChevronRight } from 'lucide-react';
 
@@ -33,6 +33,7 @@ export function StyleSection({
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const isControlled = open !== undefined;
   const isOpen = isControlled ? open : internalOpen;
+  const panelId = useId();
 
   useEffect(() => {
     if (!isControlled) {
@@ -52,6 +53,8 @@ export function StyleSection({
       <div className="hover:bg-accent/50 flex w-full items-center justify-between px-4 py-3 transition-colors">
         <button
           type="button"
+          aria-expanded={isOpen}
+          aria-controls={panelId}
           onClick={() => setIsOpen(!isOpen)}
           className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 text-left"
         >
@@ -67,11 +70,17 @@ export function StyleSection({
       </div>
 
       {keepChildrenMounted ? (
-        <div className={cn('min-w-0 max-w-full overflow-x-hidden px-4 pb-4', !isOpen && 'hidden')}>
+        <div
+          id={panelId}
+          hidden={!isOpen}
+          className="min-w-0 max-w-full overflow-x-hidden px-4 pb-4"
+        >
           {children}
         </div>
       ) : isOpen ? (
-        <div className="min-w-0 max-w-full overflow-x-hidden px-4 pb-4">{children}</div>
+        <div id={panelId} className="min-w-0 max-w-full overflow-x-hidden px-4 pb-4">
+          {children}
+        </div>
       ) : null}
     </div>
   );

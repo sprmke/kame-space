@@ -83,6 +83,10 @@ export const ShowcaseTemplatePreviewThumb = memo(function ShowcaseTemplatePrevie
           : 'border-border/80 group-hover:border-primary/35'
       )}
       aria-hidden
+      /* The thumb renders a live showcase page, which contains its own <button>s. Rendering
+       * them inside the picker's radio button is invalid HTML and leaves them tabbable, so
+       * the surface stays inert: the picker owns the interaction (UX review, F-33). */
+      inert
     >
       <PreviewOverrideProvider value={previewOverride}>
         <PreviewViewportProvider value="mobile">
