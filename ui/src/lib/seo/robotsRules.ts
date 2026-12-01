@@ -30,6 +30,7 @@ export const ROBOTS_DISALLOW = [
   '/for-hosts/v5',
   '/explore-preview',
   '/v2',
+  '/home-v2',
   '/guest-review',
   '/vouchers',
   '/tickets',

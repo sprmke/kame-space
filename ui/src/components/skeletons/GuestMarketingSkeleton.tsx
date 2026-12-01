@@ -358,6 +358,55 @@ export function PublicLandingPageSkeleton() {
   );
 }
 
+/**
+ * `/home-v2` preview: the same hero panel as `PublicLandingPageSkeleton`, then the browse
+ * section (heading, three type panels, a rail of compact cards ending in the See all card).
+ */
+export function HomeV2PageSkeleton() {
+  return (
+    <div
+      role="status"
+      className="bg-background min-h-screen pb-20"
+      aria-busy="true"
+      aria-label="Loading page"
+    >
+      <section className="public-page-top public-shell">
+        <div className="bg-muted relative flex min-h-[540px] flex-col justify-end rounded-3xl sm:min-h-[580px] lg:h-[min(76svh,700px)] lg:rounded-[2rem]">
+          <div className="relative z-10 p-5 pt-24 sm:p-8 lg:p-12">
+            <Skeleton className="h-8 w-full max-w-[16ch] sm:h-10 lg:h-12" />
+            <Skeleton className="mt-3 h-8 w-4/5 max-w-[13ch] sm:h-10 lg:h-12" />
+            <Skeleton className="mt-4 h-4 w-full max-w-[34ch]" />
+            <Skeleton className="mt-6 h-14 w-full max-w-3xl rounded-full lg:mt-8 lg:h-[92px]" />
+          </div>
+        </div>
+      </section>
+
+      <section className="public-shell py-10 md:py-14 lg:py-20">
+        <Skeleton className="h-8 w-80 max-w-full lg:h-10" />
+        <Skeleton className="mt-3 h-4 w-64 max-w-full" />
+        <div className="mt-7 grid grid-cols-3 gap-2 sm:gap-3 lg:mt-10 lg:flex lg:h-[22rem] lg:gap-4">
+          {[2.3, 1, 1].map((grow, i) => (
+            <Skeleton
+              key={i}
+              className="h-28 rounded-2xl sm:h-36 lg:h-full lg:basis-0 lg:rounded-[1.75rem]"
+              style={{ flexGrow: grow }}
+            />
+          ))}
+        </div>
+        <div className="mt-6 flex gap-4 overflow-hidden lg:mt-8">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="w-[72%] shrink-0 sm:w-[236px] lg:w-[244px]">
+              <Skeleton className="aspect-[4/3] w-full rounded-xl sm:aspect-square" />
+              <Skeleton className="mt-2 h-4 w-3/4" />
+              <Skeleton className="mt-1.5 h-3.5 w-1/2" />
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function GuestAccountGateSkeleton() {
   return (
     <div

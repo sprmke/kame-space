@@ -31,7 +31,8 @@ import { BottomTabBar, moreTabItem, type BottomTabItem } from '@/components/mobi
  * considered, so a stray `/properties` link never highlights a tab that is not there.
  */
 function resolveActiveKey(pathname: string, keys: Set<string>): string | null {
-  if (pathname === '/' && keys.has('explore')) return 'explore';
+  // `/home-v2` is the landing preview, so it lights Explore like `/`.
+  if ((pathname === '/' || pathname === '/home-v2') && keys.has('explore')) return 'explore';
   if (pathname.startsWith('/properties') && keys.has('properties')) return 'properties';
   if (
     (pathname.startsWith('/parkings') || pathname.startsWith('/developments')) &&

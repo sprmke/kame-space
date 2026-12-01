@@ -21,6 +21,7 @@ import {
 import {
   DevelopmentDetailPageSkeleton,
   GuestAccountGateSkeleton,
+  HomeV2PageSkeleton,
   ParkingDetailPageSkeleton,
   PropertyChatPageSkeleton,
   PropertyDetailPageSkeleton,
@@ -82,6 +83,10 @@ export function MarketingRouteSuspenseFallback() {
 
   if (pathname.startsWith('/for-hosts')) {
     return <PublicLandingPageSkeleton />;
+  }
+
+  if (pathname === '/home-v2') {
+    return <HomeV2PageSkeleton />;
   }
 
   if (pathname === '/' || pathname.startsWith('/explore-preview')) {

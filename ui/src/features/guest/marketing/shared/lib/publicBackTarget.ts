@@ -18,6 +18,7 @@ const ROOT_PATHS = new Set([
   '/for-hosts',
   '/explore-preview',
   '/v2',
+  '/home-v2',
 ]);
 
 /** Longest prefix wins, so `/parkings/requests/x` resolves before `/parkings`. */
