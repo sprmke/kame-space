@@ -109,7 +109,7 @@ ui/screen-tmp/*
 docs/workflow/for-testing/messages-module-audit/shots/
 docs/workflow/for-testing/messages-module-audit/video/
 # All workflow QA media — never commit. Durable copies live outside every worktree:
-#   bun run evidence:path   → …/orca/workspaces/kame-homes/.local-evidence/ (or ~/.local/share/…)
+#   bun run evidence:path   → …/orca/workspaces/<repo>/.local-evidence/ (or ~/.local/share/…)
 #   bun run evidence:migrate
 # Rule: .cursor/rules/local-evidence.mdc
 docs/workflow/**/*.png
