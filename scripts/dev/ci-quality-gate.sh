@@ -35,6 +35,7 @@ run_step() {
 run_step "type-check" bun run type-check
 run_step "lint (ESLint errors block CD — warnings OK)" bun run lint
 run_step "check:filenames" bun run check:filenames
+run_step "no tracked workflow media" bash scripts/dev/check-no-workflow-media.sh
 run_step "brand guard (retired product name)" bun scripts/brand/check-brand.ts --check
 run_step "AI knowledge coverage" bun run check:ai-knowledge-coverage
 run_step "support content format" bun run check:support-content
