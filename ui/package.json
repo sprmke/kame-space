@@ -114,7 +114,8 @@
     "workbox-window": "^7.4.1",
     "zod": "^3.22.4",
     "zustand": "^5.0.14",
-    "embla-carousel": "8.6.0"
+    "embla-carousel": "8.6.0",
+    "three": "0.160.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "4",
