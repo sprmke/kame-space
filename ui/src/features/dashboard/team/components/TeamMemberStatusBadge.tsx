@@ -13,8 +13,10 @@ type Props = {
 };
 
 /**
- * Status chrome for member rows. Active / manually disabled use row opacity only.
- * Plan-limited inactive still shows a badge (reason is not obvious from muted chrome alone).
+ * Status chrome for member rows. Active rows are unlabelled; every non-active row carries
+ * an explicit badge so the state is readable for sighted and assistive users alike. The
+ * row itself must stay operable: deactivation is reversible and the Manage control that
+ * restores the member lives inside the same row.
  */
 export function TeamMemberStatusBadge({ status, planLimited = false }: Props) {
   if (status === 'inactive' && planLimited) {
@@ -33,6 +35,17 @@ export function TeamMemberStatusBadge({ status, planLimited = false }: Props) {
           Paused when the plan seat limit was reached. Upgrade or free a seat to restore access.
         </TooltipContent>
       </Tooltip>
+    );
+  }
+
+  if (status === 'inactive') {
+    return (
+      <Badge
+        variant="outline"
+        className={cn('border-transparent', semanticBadgeClasses('neutral'))}
+      >
+        Inactive
+      </Badge>
     );
   }
 

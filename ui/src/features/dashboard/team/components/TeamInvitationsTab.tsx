@@ -47,7 +47,7 @@ export function TeamInvitationsTab({
   return (
     <Card>
       <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
-        <CardTitle>Pending Invitations</CardTitle>
+        <CardTitle>Pending Invitations ({invitations.length})</CardTitle>
       </CardHeader>
       <CardContent>
         {invitations.length > 0 ? (
@@ -72,7 +72,12 @@ export function TeamInvitationsTab({
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <RoleBadge scope={scope} roleId={invitation.role} customRoles={customRoles} />
+                  <RoleBadge
+                    scope={scope}
+                    roleId={invitation.role}
+                    customRoles={customRoles}
+                    permissions={invitation.permissions}
+                  />
                   {allowResend ? (
                     <Button
                       variant="outline"

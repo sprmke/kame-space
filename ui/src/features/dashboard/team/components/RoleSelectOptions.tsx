@@ -7,6 +7,7 @@ import {
   isSeededOrgTemplateName,
   sortOrgTemplatesForDisplay,
 } from '@/features/dashboard/team/lib/orgTeamTemplates';
+import { PROPERTY_CUSTOM_ROLE_LABEL } from '@/features/dashboard/team/lib/propertyMemberRoleDisplay';
 import { PROPERTY_ADMIN_ROLE_ID } from '@/features/dashboard/team/lib/propertyTeamConstants';
 import {
   isSeededTemplateName,
@@ -110,7 +111,7 @@ export function RoleSelectOptions({
         <SelectItem key={PROPERTY_ADMIN_ROLE_ID} value={PROPERTY_ADMIN_ROLE_ID}>
           <div className="flex items-center gap-2">
             <RoleDot scope={scope} roleId={PROPERTY_ADMIN_ROLE_ID} customRoles={customRoles} />
-            <span>Custom</span>
+            <span>{PROPERTY_CUSTOM_ROLE_LABEL}</span>
           </div>
         </SelectItem>
       );

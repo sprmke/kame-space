@@ -246,7 +246,11 @@ export function CustomRoleFormDialog({
             </ResponsiveModalTitle>
             {steps.length > 1 ? (
               <nav aria-label="Role steps" className="mt-3">
-                <SegmentedStepProgress labels={stepLabels} currentIndex={safeStepIndex} />
+                <SegmentedStepProgress
+                  labels={stepLabels}
+                  currentIndex={safeStepIndex}
+                  showLabels
+                />
               </nav>
             ) : null}
           </ResponsiveModalHeader>
