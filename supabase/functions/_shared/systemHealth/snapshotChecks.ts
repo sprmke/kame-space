@@ -171,6 +171,9 @@ export function evaluateDatabase(
     secretPairsByEnv.set('PUSH_FANOUT_SECRET', { env: 'PUSH_FANOUT_SECRET', label: 'Push fan-out' });
   }
   const secretPairs = [...secretPairsByEnv.values()];
+  // Without pg_cron, Vault is not on the cron call path (typical local Docker). Do not
+  // flood the page with parity noise for secrets that cannot be exercised here.
+  const cronPathActive = snapshot.extensions.pg_cron;
   for (const pair of secretPairs) {
     const envSet = Boolean(get(pair.env)?.trim());
     const vaultName = vaultSecretName(pair.env);
@@ -178,11 +181,15 @@ export function evaluateDatabase(
     let status: HealthStatus = 'ok';
     let detail = 'Edge and Vault match';
     let hint: string | undefined;
-    if (vaultSet === null) {
+    if (!isProd && !cronPathActive) {
+      status = 'off';
+      detail = envSet ? 'Edge secret set (Vault unused without pg_cron)' : 'Neither set';
+    } else if (vaultSet === null) {
       status = 'unknown';
       detail = 'Vault not readable';
     } else if (envSet && !vaultSet) {
-      status = 'error';
+      // Non-prod with pg_cron still warns; production stays error.
+      status = isProd ? 'error' : 'warn';
       detail = 'Edge secret set, Vault secret missing';
       hint = `Add Vault secret ${vaultName}. Calls are rejected (401).`;
     } else if (!envSet && vaultSet) {

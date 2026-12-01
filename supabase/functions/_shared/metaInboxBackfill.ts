@@ -10,6 +10,7 @@ import {
   type MetaConversationItem,
 } from './metaInboxGraph.ts';
 import { metaMessagingWindowExpiry } from './metaTimestamp.ts';
+import { truncateUtf16Safe } from './stringTruncate.ts';
 import {
   buildDmThreadId,
   insertMessageIfNew,
@@ -155,7 +156,7 @@ export async function syncMetaConversationToDb(opts: {
   if (storedSomethingNew) {
     await updateConversationAfterMessage(row.id, {
       direction: latestIsOutbound ? 'outbound' : 'inbound',
-      subject_preview: preview.slice(0, 500),
+      subject_preview: truncateUtf16Safe(preview, 500),
       last_message_at: lastAt,
       last_inbound_at: lastInboundAt,
       messaging_window_expires_at: lastInboundAt ? metaMessagingWindowExpiry(lastInboundAt) : null,

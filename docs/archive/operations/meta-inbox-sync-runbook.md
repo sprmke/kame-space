@@ -58,7 +58,8 @@ Two invariants worth remembering:
 
 **Check the app-level subscription first.** The health check now reads
 `GET /app/subscriptions` on every run and reports `wrong_callback_url`, `inactive`, `missing`
-or `missing_fields` per object, then captures the problem to Sentry. App-level and Page-level
+or `missing_fields` per object, then raises a deduped ops alert (not a Sentry flood) and
+attempts `subscribeMetaAppWebhook` when fields are missing. App-level and Page-level
 subscriptions are separate settings, and the app-level one is what actually gates delivery: a
 Page can look perfectly subscribed while the app points at an ngrok tunnel or is switched off.
 
@@ -104,7 +105,18 @@ chat routing. Sends are rejected by design (error code 10, subcode 2018300).
 ### Replaying dead outbox rows
 
 A dead row means six attempts failed. Fix the cause first (token, connection, Graph incident),
-then replay:
+then replay.
+
+**`Empty or invalid json` (PGRST102) on echo messages with Mathematical Bold / emoji text:**
+`subject_preview` used to call `String.slice(0, 500)`, which can split a UTF-16 surrogate
+pair. PostgREST then rejects the RPC body. Fixed by `truncateUtf16Safe` in
+`_shared/stringTruncate.ts`. After that edge deploy, replay matching dead rows:
+
+```sql
+update public.meta_webhook_events
+set status = 'pending', attempts = 0, next_attempt_at = now(), last_error = null
+where status = 'dead' and last_error = 'Empty or invalid json';
+```
 
 ```sql
 update public.meta_webhook_events

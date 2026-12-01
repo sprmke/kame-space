@@ -39,6 +39,7 @@ type ErrorLike = {
   message?: unknown;
   status?: unknown;
   requestId?: unknown;
+  sentryReported?: unknown;
 };
 
 function asErrorLike(error: unknown): ErrorLike | null {
@@ -87,6 +88,26 @@ function isAuthMissing(error: unknown): boolean {
   return message !== '' && AUTH_MISSING_MESSAGES.includes(message);
 }
 
+/**
+ * Expected product outcomes thrown as plain `Error` (no HTTP status) from older fetch
+ * call sites. They are not faults: a missing property slug, RBAC deny, or client-side
+ * validation already has UI handling.
+ */
+const EXPECTED_OUTCOME_MESSAGES = [
+  'property not found',
+  'parking not found',
+  'access restricted',
+  'unsupported file type for approved gaf: use application/pdf',
+];
+
+function isExpectedOutcome(error: unknown): boolean {
+  const like = asErrorLike(error);
+  const message = typeof like?.message === 'string' ? like.message.trim().toLowerCase() : '';
+  if (!message) return false;
+  if (EXPECTED_OUTCOME_MESSAGES.includes(message)) return true;
+  return message.startsWith('unsupported file type');
+}
+
 /** Status from our edge wrapper, a Supabase/PostgREST error, or a plain `{ status }` shape. */
 function statusOf(error: unknown): number | null {
   if (error instanceof AdminEdgeFetchError) return error.status;
@@ -105,11 +126,20 @@ function requestIdOf(error: unknown): string | null {
   return null;
 }
 
+/** Edge wrappers (`adminEdgeFetch` / `callEdgeFunction`) already called `reportEdgeFailure`. */
+function isAlreadyReportedByEdgeWrapper(error: unknown): boolean {
+  if (error instanceof AdminEdgeFetchError) return error.sentryReported !== false;
+  const like = asErrorLike(error);
+  return like?.sentryReported === true;
+}
+
 function isReportable(error: unknown): boolean {
   if (isAbort(error)) return false;
   if (isOffline()) return false;
   if (isTransportFailure(error)) return false;
   if (isAuthMissing(error)) return false;
+  if (isExpectedOutcome(error)) return false;
+  if (isAlreadyReportedByEdgeWrapper(error)) return false;
 
   const status = statusOf(error);
   if (status === null) return true; // thrown non-HTTP error: a real fault

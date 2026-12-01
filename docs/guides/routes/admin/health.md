@@ -117,13 +117,15 @@ Full walkthrough: `docs/guides/testing/observability-manual.md`.
   `sd-refund-cron` / `calendar-sync-cron` / `superhost-assessment-cron` handlers record only their
   unscoped cron runs (scoped admin runs are not counted). Auth failures are not recorded. The
   expected interval comes from the matching `cron.job` schedule (matched by `/functions/v1/<fn>` in the
-  command). Status order: not used in production → off; no pg_cron → unknown; not scheduled / paused →
-  warn in production, off elsewhere; 3+ consecutive failures → error; no heartbeat → unknown; last run
-  failed → warn; no success within 2× interval + 10 min → warn; else ok. Cron jobs that do not call an
-  edge function are listed under **SQL jobs**.
+  command). Status order: not used in production → off; 3+ consecutive failures → error; last run
+  failed → warn (even when pg_cron is missing, so local heartbeats still surface); no pg_cron →
+  unknown; not scheduled / paused → warn in production, off elsewhere; no heartbeat → unknown; no
+  success within 2× interval + 10 min → warn; else ok. Cron jobs that do not call an edge function are
+  listed under **SQL jobs**.
 - **Database checks** (Jobs page): `pg_cron` / `pg_net` installed, Vault `project_url` / `anon_key`,
   per-job secret parity between the edge secret and its lowercase Vault twin (edge set + Vault missing =
-  error, because every call 401s), database size vs 8 GB (warn 80%, error 95%).
+  error in production, warn when pg_cron is present elsewhere, off when pg_cron is absent because Vault
+  is unused on the cron path), database size vs 8 GB (warn 80%, error 95%).
 - **Live checks.** `POST { action: 'run_probes', probes? }` runs configured probes not checked in the
   last 60s, upserts `system_health_probe_results`, and returns the merged checks. Probes: Resend
   domains (sender domain verified), Gemini `models` per key, Groq `models`, PayMongo webhooks (an
