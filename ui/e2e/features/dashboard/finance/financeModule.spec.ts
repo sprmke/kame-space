@@ -214,7 +214,7 @@ test.describe('@ci finance module', () => {
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByText('Send payment due reminders').click();
 
-    const daily = dialog.getByRole('radio', { name: /Daily at 12:00 PM/ });
+    const daily = dialog.getByRole('radio', { name: /Daily at noon/ });
     await expect(daily).toBeVisible();
     await expect(daily).toHaveAttribute('aria-checked', 'true');
     await expect(dialog.getByText(/Finance Telegram is not connected/)).toBeVisible();
