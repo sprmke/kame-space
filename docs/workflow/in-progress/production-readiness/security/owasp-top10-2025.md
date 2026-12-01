@@ -1,7 +1,7 @@
 ---
 title: 'OWASP Top 10:2025'
 status: active
-updated: 2026-11-29
+updated: 2026-11-30
 stage: in-progress
 kind: reference
 readiness: unverified

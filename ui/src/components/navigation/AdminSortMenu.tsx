@@ -47,7 +47,8 @@ export function AdminSortMenu<T extends string>({
     <button
       type="button"
       onClick={() => setOpen((v) => !v)}
-      /* Without this the control is announced only by its current value ("Listing A-Z"). */
+      /* Visible label stays the current sort; the accessible name says what the control is
+       * (review P2-5). Without this the control is announced only by its current value. */
       aria-label={`${ariaLabel}: ${label}`}
       aria-expanded={open}
       aria-haspopup={isMobileLayout ? 'dialog' : 'listbox'}
