@@ -105,7 +105,12 @@ export function useGuestPaymentInfo() {
         data?: GuestPaymentInfo;
       };
       if (!json.success || !json.data) {
-        throw new Error(json.error ?? 'Failed to load payment info');
+        const err = new Error(json.error ?? 'Failed to load payment info') as Error & {
+          status: number;
+        };
+        // Carry the HTTP status so QueryCache treats 4xx as an expected outcome, not a fault.
+        err.status = res.status || 404;
+        throw err;
       }
       return json.data;
     },

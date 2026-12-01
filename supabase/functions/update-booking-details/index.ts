@@ -20,6 +20,7 @@ import {
 import { createServiceClient } from '../_shared/orgAuth.ts';
 import { BOOKING_ASSET_LABELS, isBookingAssetType } from '../_shared/bookingAssetTypes.ts';
 import {
+  internalError,
   jsonError,
   jsonSuccess,
   readJsonBody,
@@ -126,8 +127,9 @@ serveAuthenticated('update-booking-details', async (req) => {
       return jsonError(req, message, 404);
     }
     if (message.startsWith('Failed to update booking:')) {
-      console.error('[update-booking-details]', message);
-      return jsonError(req, 'Failed to update booking', 500);
+      // EdgeError(500) so handleEdgeError captures PostgREST detail in Sentry. Returning
+      // jsonError(500) skipped that path and left only a browser-side issue.
+      throw internalError(message, 'booking_update_failed');
     }
     return jsonError(req, message, 400);
   }

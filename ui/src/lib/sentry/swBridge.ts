@@ -22,10 +22,24 @@ const STORAGE_FAILURE_PATTERNS = [
   /unable to open database file/i,
   /quotaexceeded/i,
   /database (?:connection is closing|is closed)/i,
+  /database deleted by request of the user/i,
+];
+
+/** Connectivity / browser storage outcomes the worker cannot fix. */
+const NON_FAULT_PATTERNS = [
+  ...STORAGE_FAILURE_PATTERNS,
+  /network error occurred/i,
+  /failed to fetch/i,
+  /load failed/i,
+  /networkerror/i,
 ];
 
 export function isBrowserStorageFailure(message: string): boolean {
   return STORAGE_FAILURE_PATTERNS.some((pattern) => pattern.test(message));
+}
+
+export function isServiceWorkerNonFault(message: string): boolean {
+  return NON_FAULT_PATTERNS.some((pattern) => pattern.test(message));
 }
 
 type SwErrorPayload = {
@@ -54,7 +68,7 @@ export function installServiceWorkerErrorBridge(): void {
     const error = new Error(`Service worker (${handler}): ${message}`);
     if (typeof data.stack === 'string' && data.stack) error.stack = data.stack;
 
-    if (isBrowserStorageFailure(message)) return;
+    if (isServiceWorkerNonFault(message)) return;
 
     captureError(error, {
       tags: { runtime: 'service_worker', sw_handler: handler },

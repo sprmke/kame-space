@@ -880,8 +880,13 @@ export async function reapStaleVoiceReceptionistSessions(): Promise<{
     .order('last_activity_at', { ascending: true })
     .limit(200);
   if (error) {
-    // Keep the database message: a missing column (unapplied migration) and a transient
-    // connection failure need different responses, and a generic string hides both.
+    // Transient PostgREST connectivity (Deno "error sending request" / connection reset)
+    // is a platform blip. Soft-skip so the cron returns 200 and does not open a Sentry
+    // issue; a missing column or query bug still throws so health sees consecutive fails.
+    if (/error sending request|connection (?:reset|error)|timed out|dns error/i.test(error.message)) {
+      console.warn('[voiceReceptionistService] stale-session load skipped:', error.message);
+      return { reaped: 0, transcriptsDeleted: 0, propertyStats: [] };
+    }
     throw new Error(`Failed to load stale voice sessions: ${error.message}`);
   }
 

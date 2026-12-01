@@ -139,6 +139,12 @@ export function initSentry(): void {
         'ResizeObserver loop limit exceeded',
         'ResizeObserver loop completed with undelivered notifications',
         'Non-Error promise rejection captured with value: undefined',
+        // Browser / extension CSP and SW registration noise (not app faults).
+        /Refused to evaluate a string as JavaScript because 'unsafe-eval'/i,
+        /Script https:\/\/kamespace\.com\/sw\.js load failed/i,
+        /Failed to register a ServiceWorker/i,
+        // Safari / WKWebView cleared site storage (user or OS); not an app fault.
+        /Database deleted by request of the user/i,
       ],
       beforeSend: scrubEvent,
       beforeBreadcrumb: scrubBreadcrumb,

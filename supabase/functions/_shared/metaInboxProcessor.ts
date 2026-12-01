@@ -29,6 +29,7 @@ import type {
   MetaNormalizedEventType,
 } from './metaInboxEvents.ts';
 import { captureSentryException } from './sentry.ts';
+import { truncateUtf16Safe } from './stringTruncate.ts';
 
 /** Retry ladder in seconds. Attempt n waits BACKOFF_SECONDS[n - 1]. */
 export const META_WEBHOOK_BACKOFF_SECONDS = [30, 120, 600, 3600, 21600] as const;
@@ -415,7 +416,8 @@ async function applyMetaMessageEvent(
       source: opts.source ?? 'webhook',
       sender_app: isFromPage ? (isEcho ? 'kame' : 'other') : null,
       routing: event.channel,
-      subject_preview: preview.slice(0, 500),
+      // Must not split a surrogate pair: PostgREST rejects the body as PGRST102.
+      subject_preview: truncateUtf16Safe(preview, 500),
       messaging_window_expires_at: isFromPage ? null : metaMessagingWindowExpiry(event.eventTime),
       unread_delta: opts.unreadDelta ?? 1,
     },
@@ -535,7 +537,7 @@ async function notifyInboundGuestMessage(opts: {
         conversation.participant_name ?? null,
         (conversation.conversation_type ?? 'dm') as 'dm' | 'comment'
       ),
-      body: opts.preview.slice(0, 200),
+      body: truncateUtf16Safe(opts.preview, 200),
       conversationId: opts.conversationId,
       metadata: inboxNotificationMetadata(data as never, { messageId: opts.messageId }),
       dedupeKey: `${opts.conversationId}:inbox_new_message`,

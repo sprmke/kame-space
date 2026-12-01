@@ -342,6 +342,24 @@ export function evaluateJobs(input: {
     if (def.nonProdOnly && input.isProd) {
       return { ...base, status: 'off', detail: 'Not used in production' };
     }
+    // Heartbeat failures still matter when pg_cron is missing (local) or the job is
+    // not scheduled: a 502 feed should not read as a grey "unknown / OK".
+    if (base.consecutiveFailures >= JOB_FAILURE_ERROR_THRESHOLD) {
+      return {
+        ...base,
+        status: 'error',
+        detail: `Failed ${base.consecutiveFailures} runs in a row`,
+        hint: 'Check the edge function logs for this job.',
+      };
+    }
+    if (heartbeat?.last_status === 'error') {
+      return {
+        ...base,
+        status: 'warn',
+        detail: 'Last run failed',
+        hint: 'Check the edge function logs for this job.',
+      };
+    }
     if (!cronAvailable) {
       return { ...base, status: 'unknown', detail: 'pg_cron not available' };
     }
@@ -353,24 +371,8 @@ export function evaluateJobs(input: {
         hint: `Run SELECT public.sync_*_cron_job() for ${def.fn} after Vault secrets are set.`,
       };
     }
-    if (base.consecutiveFailures >= JOB_FAILURE_ERROR_THRESHOLD) {
-      return {
-        ...base,
-        status: 'error',
-        detail: `Failed ${base.consecutiveFailures} runs in a row`,
-        hint: 'Check the edge function logs for this job.',
-      };
-    }
     if (!heartbeat) {
       return { ...base, status: 'unknown', detail: 'No runs recorded yet' };
-    }
-    if (heartbeat.last_status === 'error') {
-      return {
-        ...base,
-        status: 'warn',
-        detail: 'Last run failed',
-        hint: 'Check the edge function logs for this job.',
-      };
     }
     const allowed = interval! * 2 + STALE_GRACE_MINUTES;
     if (minutesSinceSuccess === null || minutesSinceSuccess > allowed) {
