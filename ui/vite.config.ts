@@ -240,9 +240,9 @@ function pwaPrecacheTiersPlugin(): Plugin {
   return {
     name: 'gfm-pwa-precache-tiers',
     apply: 'build',
-    // After other closeBundle writers (vite-plugin-pwa) so `.vite/manifest.json` exists.
-    enforce: 'post',
-    async closeBundle() {
+    // writeBundle runs after Rollup has flushed assets (including `.vite/manifest.json`).
+    // closeBundle can race vite-plugin-pwa on CI and see an empty dist.
+    async writeBundle() {
       process.env.PWA_BUILD_ID = pwaBuildId;
       const manifestPath = path.resolve(__dirname, 'dist/.vite/manifest.json');
       for (let attempt = 0; attempt < 40; attempt += 1) {
