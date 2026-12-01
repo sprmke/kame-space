@@ -23,9 +23,11 @@ resolve_evidence_root() {
     return
   fi
 
-  # Orca worktrees: …/orca/workspaces/kame-homes/<worktree>
-  if [[ "$ROOT" == *"/orca/workspaces/kame-homes/"* ]]; then
-    printf '%s\n' "${ROOT%%/orca/workspaces/kame-homes/*}/orca/workspaces/kame-homes/.local-evidence"
+  # Orca (and similar): each worktree is a sibling under one parent folder.
+  # Put evidence next to those worktrees so branch/worktree switches never wipe it.
+  parent="$(cd "$ROOT/.." && pwd)"
+  if [[ "$ROOT" == *"/orca/workspaces/"* ]] || [[ -d "$parent/.local-evidence" ]]; then
+    printf '%s\n' "$parent/.local-evidence"
     return
   fi
 
