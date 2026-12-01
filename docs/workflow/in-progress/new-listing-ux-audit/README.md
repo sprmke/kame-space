@@ -2,7 +2,7 @@
 title: 'New listing UI/UX review — Add property and Add parking'
 status: active
 tags: [ux, ui, org, properties, parkings, onboarding, e2e, review]
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # New listing UI/UX review — Add property and Add parking

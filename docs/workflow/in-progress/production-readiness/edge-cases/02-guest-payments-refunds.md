@@ -2,7 +2,7 @@
 title: 'Edge cases: guest payments and refunds'
 status: active
 tags: [workflow, in-progress, production-readiness, edge-cases, payments, refunds]
-updated: 2026-11-29
+updated: 2026-11-30
 stage: in-progress
 kind: plan
 readiness: untracked
