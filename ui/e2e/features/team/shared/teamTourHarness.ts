@@ -13,6 +13,8 @@ import { readFileSync } from 'node:fs';
 
 import type { Page } from '@playwright/test';
 
+import { SUPABASE_AUTH_STORAGE_KEY } from '../../../shared/ids';
+
 export const ORG_SLUG = 'kame-homes';
 export const PROPERTY_SLUG = 'kame-home';
 export const PARKING_SLUG = 'monaco-level-2-slot-27';
@@ -25,9 +27,6 @@ export const teamTourPaths = {
 
 /** Seeded by `bun run db:reset` — see docs/guides/testing/local-seed-data.md. */
 const SEED_OWNER = { email: 'seed-owner@example.com', password: 'seed-password' };
-
-/** `sb-127-auth-token` — matches ui/e2e/shared/ids.ts for the 127.0.0.1 Supabase host. */
-const AUTH_STORAGE_KEY = 'sb-127-auth-token';
 
 function readDevEnv(): { url: string; anonKey: string } {
   const raw = readFileSync('ui/.env.development', 'utf8');
@@ -65,7 +64,7 @@ export async function signInAsSeedOwner(page: Page): Promise<void> {
     ({ key, value }) => {
       window.localStorage.setItem(key, JSON.stringify(value));
     },
-    { key: AUTH_STORAGE_KEY, value: session }
+    { key: SUPABASE_AUTH_STORAGE_KEY, value: session }
   );
 }
 
