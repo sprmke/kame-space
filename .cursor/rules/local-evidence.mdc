@@ -12,11 +12,11 @@ binary QA media into this repository. They bloat history and every clone.
 
 Use the **local evidence root**, outside every git worktree:
 
-| How                    | Path                                              |
-| ---------------------- | ------------------------------------------------- |
-| Default (Orca)         | `<…>/orca/workspaces/kame-homes/.local-evidence/` |
-| Fallback (plain clone) | `~/.local/share/kame-space/evidence/`             |
-| Override               | `KAME_LOCAL_EVIDENCE_ROOT`                        |
+| How                    | Path                                                                  |
+| ---------------------- | --------------------------------------------------------------------- |
+| Default (Orca)         | Parent of the worktree: `<…>/orca/workspaces/<repo>/.local-evidence/` |
+| Fallback (plain clone) | `~/.local/share/kame-space/evidence/`                                 |
+| Override               | `KAME_LOCAL_EVIDENCE_ROOT`                                            |
 
 Print it: `bun run evidence:path` (`scripts/dev/local-evidence.sh path`).
 
