@@ -35,7 +35,11 @@ installCspViolationReporter();
 installServiceWorkerErrorBridge();
 // Structured data is not needed for first paint, and importing it eagerly would pull the
 // whole SEO schema module into the entry bundle.
-void import('@/lib/seo/organizationJsonLd').then((module) => module.installOrganizationJsonLd());
+void import('@/lib/seo/organizationJsonLd').then((module) => {
+  if (typeof module.installOrganizationJsonLd === 'function') {
+    module.installOrganizationJsonLd();
+  }
+});
 
 /**
  * Data router (not `<BrowserRouter>`) so `useBlocker` works for the global

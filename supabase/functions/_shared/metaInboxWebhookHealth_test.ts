@@ -79,3 +79,19 @@ Deno.test('META_OUTAGE_RECOVERY_HOURS: covers the hour Meta stops delivering', (
   // wider than that plus the 10-minute reconcile overlap.
   assertEquals(META_OUTAGE_RECOVERY_HOURS >= 24, true);
 });
+
+Deno.test('auditMetaAppSubscriptions: missing fields list every required field once', () => {
+  const problems = auditMetaAppSubscriptions(
+    [
+      { object: 'page', callbackUrl: CALLBACK, active: true, fields: ['messages'] },
+      { object: 'instagram', callbackUrl: CALLBACK, active: true, fields: ['messages'] },
+    ],
+    {
+      expectedCallbackUrl: CALLBACK,
+      requiredFields: ['messages', 'message_echoes', 'standby'],
+    }
+  );
+  assertEquals(problems.length, 2);
+  assertEquals(problems[0]!.detail.includes('message_echoes'), true);
+  assertEquals(problems[0]!.detail.includes('standby'), true);
+});

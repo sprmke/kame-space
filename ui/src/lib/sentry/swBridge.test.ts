@@ -94,6 +94,26 @@ describe('installServiceWorkerErrorBridge', () => {
     expect(captureError).not.toHaveBeenCalled();
   });
 
+  it('skips service worker network and storage-eviction noise', async () => {
+    const worker = fakeServiceWorker();
+    vi.stubGlobal('navigator', { serviceWorker: worker });
+    const { installServiceWorkerErrorBridge } = await loadBridge();
+
+    installServiceWorkerErrorBridge();
+    worker.emit({
+      type: 'gfm:sw-error',
+      handler: 'unhandledrejection',
+      message: 'A network error occurred.',
+    });
+    worker.emit({
+      type: 'gfm:sw-error',
+      handler: 'global',
+      message: 'UnknownError: Database deleted by request of the user',
+    });
+
+    expect(captureError).not.toHaveBeenCalled();
+  });
+
   it('falls back to safe labels when the payload is thin', async () => {
     const worker = fakeServiceWorker();
     vi.stubGlobal('navigator', { serviceWorker: worker });
