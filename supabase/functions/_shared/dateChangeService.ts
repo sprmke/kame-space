@@ -200,7 +200,11 @@ export async function buildDateChangeQuote(input: {
   return { ...quote, available, conflictNights };
 }
 
-async function notifyOrganization(booking: BookingRow, organizationId: string | null) {
+async function notifyOrganization(
+  booking: BookingRow,
+  organizationId: string | null,
+  requestId: string
+) {
   if (!organizationId) return;
   const propertyId = str(booking.property_id);
   const guestName = str(booking.primary_guest_name) || str(booking.guest_facebook_name) || 'A guest';
@@ -212,7 +216,7 @@ async function notifyOrganization(booking: BookingRow, organizationId: string | 
     body: `${guestName} asked to change their dates.`,
     bookingId: str(booking.id),
     metadata: { kind: 'date_change' },
-    dedupeKey: `${str(booking.id)}:date_change_requested`,
+    dedupeKey: `${str(booking.id)}:date_change_requested:${requestId}`,
   });
 }
 
@@ -287,7 +291,7 @@ export async function createDateChangeRequest(input: {
     .eq('id', bookingId);
 
   const organizationId = await resolveOrganizationIdForProperty(propertyId).catch(() => null);
-  await notifyOrganization(booking, organizationId);
+  await notifyOrganization(booking, organizationId, String((data as DateChangeRequestRow).id));
   await logActivity({
     action: 'booking.date_change_requested',
     organizationId: organizationId ?? '',
@@ -382,7 +386,7 @@ export async function withdrawDateChangeRequest(input: {
       body: `${str(booking.primary_guest_name) || 'The guest'} withdrew their date change request.`,
       bookingId: input.bookingId,
       metadata: { status: 'withdrawn' },
-      dedupeKey: `${input.bookingId}:date_change_withdrawn`,
+      dedupeKey: `${input.bookingId}:date_change_withdrawn:${resolved.id}`,
     });
     await logActivity({
       action: 'booking.date_change_withdrawn',
@@ -613,7 +617,7 @@ export async function expireStaleDateChangeRequests(): Promise<number> {
         body: 'The guest did not get a decision before check-in, so the original dates stayed booked.',
         bookingId,
         metadata: { status: 'expired' },
-        dedupeKey: `${bookingId}:date_change_expired`,
+        dedupeKey: `${bookingId}:date_change_expired:${str(row.id)}`,
       });
       await logActivity({
         action: 'booking.date_change_expired',
