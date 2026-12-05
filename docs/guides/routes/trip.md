@@ -271,6 +271,34 @@ expires at check-in.
 
 ---
 
+## Change dates
+
+Under a **Date change** policy the trip page shows a **Change dates** section above the
+Cancellation section (`GuestTripDateChangeSection`). It reads the `dateChange` block of the trip
+payload plus the booking's snapshot, never the property's live policy.
+
+| State                                                   | What the guest sees                                                                                      |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Allowed, free tier                                      | Deadline and window end ("New dates must start by …"), **Change dates**                                  |
+| Allowed, fee tier                                       | "Change fee of N% of what you paid until …"                                                              |
+| Request open                                            | Old → new dates, "Waiting for your host", **Withdraw request**; current dates stay booked until approval |
+| Approved                                                | "Your new dates are confirmed." plus the used-change note and a documents-may-be-requested note          |
+| Declined                                                | Host message, **Try other dates** while a deadline is still open                                         |
+| Expired                                                 | "Your request expired at check-in. Your original dates stayed booked."                                   |
+| Not allowed (deadline, used, OTA, status, unset policy) | One line why, plus **Message your host** (OTA: change on the channel)                                    |
+
+The sheet is two steps: **Pick new dates** (the guest-safe property calendar; past dates and
+booked nights disabled) then **Review**. Review shows current total, new total estimate, what
+carried over, change fee, balance due, and "₱X of what you paid is not refunded" when the new
+total is lower. The guest can add a note (500 characters). **Send request** calls
+`guest-date-change-request`; the server recomputes the quote (`guest-date-change-quote`) and
+ignores any amount the client sends.
+
+One approved change per booking. A cancellation request and a date change request cannot both be
+open. Cancelling with an open date change request withdraws it in the same operation.
+
+---
+
 ## Access
 
 | Caller                                        | Result                                                                  |

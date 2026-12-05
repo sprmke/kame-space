@@ -1462,6 +1462,30 @@ The public page shows published answers for guests and hosts. Signed-in hosts ge
 
 Guests cancel from their trip page. They see the policy that applied when they booked, the next refund deadline and the exact refund before they confirm. Refunds are based on what the guest has actually paid, not the full stay value: a guest who paid only the down payment gets a percentage of that down payment back, and the security deposit is collected at check-in, so it is not part of a pre-check-in cancellation; a host cancellation after check-in still returns it. While only the down payment is paid, the guest can cancel right away. Once the balance is paid, or when the policy is unset or was migrated from free text, they send a request you approve or decline. If the guest paid nothing yet, the refund is zero and nothing is owed.
 
+### What is a date change policy?
+
+- category: Bookings
+- audience: host
+- source: docs/guides/routes/org/property/settings.md
+
+It is a third choice under Cancellation policy, next to Refund and No refund. The guest gets no money back, but they can move the stay once before a deadline and what they paid carries over to the new dates. You pick the same deadline presets and how far ahead the new dates can start (3, 6 or 12 months). If a deadline is partial, the rest is a change fee. Every change waits for your approval.
+
+### How does a guest change their dates?
+
+- category: Bookings
+- audience: host
+- source: docs/guides/routes/trip.md
+
+On their trip page they open Change dates, pick new dates, review the money, and send a request. The booking detail shows the request with the money at the old and new dates. Approve it to move the stay, or decline with a message. Approving puts the booking back in Pending review so you can confirm the price and re-send documents for the new dates. The booking list shows a Date change requested badge until it is answered.
+
+### Does a date change refund the guest?
+
+- category: Bookings
+- audience: guest
+- source: docs/guides/routes/trip.md
+
+No. Under a date change policy, what you already paid moves to your new dates instead of coming back. If the new stay costs less, the difference is not refunded. If it costs more, the balance is due at check-in. If you cancel instead of changing dates, the policy has no refund.
+
 ### Can I change my cancellation policy without changing existing bookings?
 
 - category: Bookings

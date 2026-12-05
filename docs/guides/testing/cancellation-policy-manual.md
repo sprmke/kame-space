@@ -86,3 +86,32 @@ with a short deadline so you can cross it in one sitting.
 
 375 / 768 / 1024 px: the guest cancel sheet is a bottom sheet, the host cancel sheet is a bottom
 sheet, touch targets ≥ 44px, no horizontal scroll, the policy timeline wraps cleanly.
+
+## 9. Date change policies
+
+Run on seeded data only.
+
+1. Property Settings → Cancellation policy → choose **Date change**, pick Moderate, save. Reload: the
+   mode and the 6-month window are still selected.
+2. Public listing shows "Free date change up to 3 days before check-in", never "Free cancellation".
+3. Booking form shows the date change terms, the window end date and the one-change note. Tick and
+   book.
+4. Trip page → **Change dates**: pick new dates, review the money (current total, new total, carries
+   over, fee, balance), send. The booking detail shows the request.
+5. Approve at the quoted total: the booking returns to Pending review, the dates move, and
+   `guest_balance_paid_amount` and its receipt are unchanged. `guest_date_change_count` is 1.
+6. Repeat: the trip page says the change was used and offers no new request.
+7. Firm, 50% tier: approve a request inside the second deadline and confirm the fee is 50% of paid
+   and the balance includes it.
+8. Decline with a message: the guest sees it and can try other dates.
+9. Guest withdraws: the host notification clears and the request no longer counts.
+10. Leave a request open past check-in: the daily cron expires it and the trip page says the original
+    dates stayed booked.
+11. Guest cancels with an open date change: the request is withdrawn and the cancellation email has
+    the no-refund line.
+12. Host reschedules with an open request: the request is superseded and the guest sees the host's
+    dates.
+13. OTA booking: no Change dates control; direct API call rejected.
+14. Old app bundle / stale hash: submit returns `client_outdated` and the form offers Refresh.
+15. 375 / 768 / 1024 px: the Change dates sheet is a bottom sheet on phone, calendar and money lines
+    fit, touch targets ≥ 44px.
