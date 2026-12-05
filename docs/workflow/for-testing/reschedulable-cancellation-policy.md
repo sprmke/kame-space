@@ -544,18 +544,20 @@ Each phase is one or two small PRs (about 25 files or 800 lines at most). Every 
 
 ## 9.1 Verification results (2026-12-06)
 
-| Gate                                               | Result                                     |
-| -------------------------------------------------- | ------------------------------------------ |
-| `deno test _shared/cancellationPolicy_test.ts`     | 26 passed                                  |
-| `deno test _shared/dateChangeQuote_test.ts`        | 11 passed                                  |
-| `deno test _shared/stayDateChange_test.ts`         | 5 passed (F1 money-preservation red-first) |
-| `bun run test:edge`                                | 2301 passed, 0 failed                      |
-| `bun run test` (Vitest)                            | 155 passed                                 |
-| `bun run type-check`                               | clean                                      |
-| `bun run lint`                                     | 0 errors                                   |
-| `bun run check:support-content`                    | OK (217 FAQs)                              |
-| `bun run check:ai-knowledge-coverage`              | OK (79 guides)                             |
-| `deno check` on the three new endpoints + services | clean                                      |
+| Gate                                               | Result                                                                                                                                                                               |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `deno test _shared/cancellationPolicy_test.ts`     | 26 passed                                                                                                                                                                            |
+| `deno test _shared/dateChangeQuote_test.ts`        | 11 passed                                                                                                                                                                            |
+| `deno test _shared/stayDateChange_test.ts`         | 5 passed (F1 money-preservation red-first)                                                                                                                                           |
+| `bun run test:edge`                                | 2301 passed, 0 failed                                                                                                                                                                |
+| `bun run test` (Vitest)                            | 155 passed                                                                                                                                                                           |
+| `bun run type-check`                               | clean                                                                                                                                                                                |
+| `bun run lint`                                     | 0 errors                                                                                                                                                                             |
+| `bun run check:support-content`                    | OK (217 FAQs)                                                                                                                                                                        |
+| `bun run check:ai-knowledge-coverage`              | OK (79 guides)                                                                                                                                                                       |
+| `deno check` on the three new endpoints + services | clean                                                                                                                                                                                |
+| `bun run build`                                    | OK                                                                                                                                                                                   |
+| `bun run test:e2e:smoke`                           | 300-303 passed per run; 1-2 flaky failures in unrelated specs (voice receptionist captions, dev sample seed). Each passed on a targeted rerun; the guest form spec passed 3/3 alone. |
 
 ## 9.2 Known gaps (deliberate, recorded)
 
