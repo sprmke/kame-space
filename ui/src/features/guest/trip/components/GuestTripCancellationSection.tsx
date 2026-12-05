@@ -180,6 +180,8 @@ export function GuestTripCancellationSection({
   const request = cancellation.request;
   const refund = cancellation.refund;
   const policy = cancellation.policy;
+  const isDateChange = policy.remedy === 'reschedule';
+  const canChangeDatesNow = Boolean(trip.dateChange?.allowed) && !trip.dateChange?.request;
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: GUEST_TRIP_QUERY_KEY });
@@ -342,10 +344,24 @@ export function GuestTripCancellationSection({
         </Button>
       ) : null}
 
-      {!nothingPaidYet && cancellation.nonRefundable ? (
+      {!nothingPaidYet && isDateChange ? (
+        <NoticeCallout tone="warning" className="mt-3">
+          This booking is non-refundable. You can change your dates instead.
+        </NoticeCallout>
+      ) : !nothingPaidYet && cancellation.nonRefundable ? (
         <NoticeCallout tone="warning" className="mt-3">
           This booking is non-refundable. You will not get back what you paid.
         </NoticeCallout>
+      ) : null}
+
+      {!nothingPaidYet && isDateChange && canChangeDatesNow ? (
+        <a
+          href="#change-dates"
+          className="text-primary mt-3 inline-flex min-h-[44px] items-center text-sm font-medium underline-offset-4 hover:underline"
+        >
+          Change dates instead
+          <ChevronRight className="ml-1 size-4" aria-hidden />
+        </a>
       ) : null}
 
       {!nothingPaidYet && nextDeadline ? (
@@ -433,6 +449,11 @@ export function GuestTripCancellationSection({
                       {formatMoney(cancellation.outcome.refundDuePhp)}
                     </span>
                   </div>
+                  {isDateChange ? (
+                    <p className="text-muted-foreground mt-2 text-xs">
+                      No refund under your date change policy.
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="space-y-2">
