@@ -1,0 +1,324 @@
+/**
+ * Date change quote — client mirror of
+ * `supabase/functions/_shared/dateChangeQuote.ts`.
+ *
+ * Keep this file byte-for-byte aligned with the server copy (the import paths and
+ * this header differ only). `dateChangeQuoteParity.test.ts` fails on drift.
+ *
+ * Plan: docs/workflow/for-testing/reschedulable-cancellation-policy.md §7.3
+ */
+
+import {
+  normalizeCancellationPolicy,
+  normalizeRescheduleWindowDays,
+  type CancellationPolicy,
+} from '@/features/dashboard/org/lib/cancellationPolicy';
+import {
+  buildCancellationDeadlines,
+  computeGuestPaidAmounts,
+  manilaCheckInInstant,
+  manilaYmdFromDate,
+  type CancellationDeadline,
+} from '@/features/guest/trip/lib/cancellationRefund';
+
+/** Statuses a stay can still be moved in. Mirrors `RESCHEDULABLE_STATUSES`. */
+export const DATE_CHANGE_ALLOWED_STATUSES: ReadonlySet<string> = new Set([
+  'PENDING_REVIEW',
+  'PENDING_DOCUMENTS',
+  'PENDING_GAF',
+  'PENDING_PARKING_REQUEST',
+  'PENDING_PET_REQUEST',
+  'READY_FOR_CHECKIN',
+]);
+
+export type DateChangeBlockReason =
+  | 'unset_policy'
+  | 'policy_not_date_change'
+  | 'external'
+  | 'status'
+  | 'change_used'
+  | 'after_last_deadline'
+  | 'same_dates'
+  | 'in_past'
+  | 'outside_window'
+  | 'invalid_dates';
+
+export type DateChangeAppliedRule = {
+  kind: 'tier' | 'fallback' | 'none';
+  label: string;
+  deadlineIso?: string;
+};
+
+export type DateChangeQuoteInput = {
+  policy: CancellationPolicy | null;
+  booking: {
+    bookingRate: number | null;
+    downPayment: number | null;
+    guestBalancePaid: number | null;
+    securityDeposit: number | null;
+    /** `YYYY-MM-DD` (legacy `MM-DD-YYYY` accepted). */
+    checkInDate: string;
+    checkOutDate: string;
+    status: string;
+    externalSource: string | null;
+    guestDateChangeCount: number;
+  };
+  /** Property check-in time `HH:MM`, default `14:00`. */
+  checkInTime: string;
+  /** When the request is judged. Defaults to now. */
+  evaluatedAt?: string | null;
+  maxChanges?: number;
+  newCheckInDate: string;
+  newCheckOutDate: string;
+  /** Server-priced stay total for the new dates, or the current total when unknown. */
+  newStayTotalPhp: number | null;
+};
+
+export type DateChangeQuote = {
+  allowed: boolean;
+  blockReason: DateChangeBlockReason | null;
+  remedy: 'refund' | 'reschedule';
+  changesUsed: number;
+  maxChanges: number;
+  /** Percent of what was paid that moves to the new stay. */
+  carryPercent: number;
+  appliedRule: DateChangeAppliedRule | null;
+  deadlines: CancellationDeadline[];
+  /** New check-in must be on or before this date. */
+  windowEndYmd: string | null;
+  windowDays: number | null;
+  paidForStayPhp: number;
+  securityDepositPhp: number;
+  carriedPhp: number;
+  feePhp: number;
+  currentTotalPhp: number | null;
+  newTotalPhp: number | null;
+  newBalancePhp: number;
+  /** Paid more than the new total; the difference is not refunded (M2). */
+  notRefundedPhp: number;
+  nightsBefore: number;
+  nightsAfter: number;
+  warnings: string[];
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Whole peso, half up. Matches the refund calculator. */
+function roundPeso(cents: number): number {
+  return Math.round(cents / 100);
+}
+
+/** `YYYY-MM-DD` or legacy `MM-DD-YYYY` to a UTC midnight Date. */
+export function parseStayYmd(value: string | null | undefined): Date | null {
+  const trimmed = String(value ?? '').trim();
+  let match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (match) {
+    return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  }
+  match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(trimmed);
+  if (match) {
+    return new Date(Date.UTC(Number(match[3]), Number(match[1]) - 1, Number(match[2])));
+  }
+  return null;
+}
+
+function toYmdUtc(date: Date): string {
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(date.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/** Nights between two dates. A same-day stay occupies one night. */
+export function countStayNightsFromYmd(checkIn: Date | null, checkOut: Date | null): number {
+  if (!checkIn || !checkOut) return 0;
+  if (checkIn.getTime() === checkOut.getTime()) return 1;
+  const nights = Math.round((checkOut.getTime() - checkIn.getTime()) / DAY_MS);
+  return nights > 0 ? nights : 0;
+}
+
+export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQuote {
+  const policy = input.policy === null ? null : normalizeCancellationPolicy(input.policy);
+  const remedy: 'refund' | 'reschedule' = policy?.remedy === 'reschedule' ? 'reschedule' : 'refund';
+  const maxChanges = input.maxChanges ?? 1;
+  const changesUsed = Math.max(0, Number(input.booking.guestDateChangeCount) || 0);
+
+  const paid = computeGuestPaidAmounts({
+    downPayment: input.booking.downPayment,
+    guestBalancePaid: input.booking.guestBalancePaid,
+    securityDeposit: input.booking.securityDeposit,
+  });
+
+  const windowDays =
+    remedy === 'reschedule' ? normalizeRescheduleWindowDays(policy?.rescheduleWindowDays) : null;
+  const currentCheckIn = parseStayYmd(input.booking.checkInDate);
+  const windowEndYmd =
+    currentCheckIn && windowDays
+      ? toYmdUtc(new Date(currentCheckIn.getTime() + windowDays * DAY_MS))
+      : null;
+
+  const newCheckIn = parseStayYmd(input.newCheckInDate);
+  const newCheckOut = parseStayYmd(input.newCheckOutDate);
+  const newCheckInYmd = newCheckIn ? toYmdUtc(newCheckIn) : '';
+  const normalizedCurrentCheckInYmd = currentCheckIn ? toYmdUtc(currentCheckIn) : '';
+  const nightsBefore = countStayNightsFromYmd(
+    currentCheckIn,
+    parseStayYmd(input.booking.checkOutDate)
+  );
+  const nightsAfter = countStayNightsFromYmd(newCheckIn, newCheckOut);
+
+  const evaluatedAt = input.evaluatedAt ? new Date(input.evaluatedAt) : new Date();
+  const judgedMs = Number.isNaN(evaluatedAt.getTime()) ? Date.now() : evaluatedAt.getTime();
+  const todayYmd = manilaYmdFromDate(new Date(judgedMs));
+
+  const checkInInstant = currentCheckIn
+    ? manilaCheckInInstant(input.booking.checkInDate, input.checkInTime)
+    : null;
+  const deadlines =
+    policy && checkInInstant ? buildCancellationDeadlines(policy, checkInInstant) : [];
+
+  const base = {
+    remedy,
+    changesUsed,
+    maxChanges,
+    deadlines,
+    windowEndYmd,
+    windowDays,
+    paidForStayPhp: paid.paidForStayPhp,
+    securityDepositPhp: paid.securityDepositPhp,
+    currentTotalPhp: input.booking.bookingRate,
+    newTotalPhp: input.newStayTotalPhp,
+    nightsBefore,
+    nightsAfter,
+    warnings: [] as string[],
+  };
+
+  const blocked = (blockReason: DateChangeBlockReason, label: string): DateChangeQuote => ({
+    ...base,
+    allowed: false,
+    blockReason,
+    carryPercent: 0,
+    appliedRule: { kind: 'none', label },
+    carriedPhp: 0,
+    feePhp: 0,
+    newBalancePhp: 0,
+    notRefundedPhp: 0,
+  });
+
+  if (!policy) return blocked('unset_policy', 'No cancellation policy on file');
+  if (policy.needsReview) return blocked('unset_policy', 'The host is still setting up the policy');
+  if (input.booking.externalSource?.trim()) {
+    return blocked('external', 'Change dates on the channel where you booked');
+  }
+  if (remedy !== 'reschedule') {
+    return blocked('policy_not_date_change', 'This booking has a refund policy, not a date change');
+  }
+  if (!DATE_CHANGE_ALLOWED_STATUSES.has(String(input.booking.status ?? '').trim())) {
+    return blocked('status', 'This booking can no longer be changed');
+  }
+  if (changesUsed >= maxChanges) {
+    return blocked('change_used', 'You have used your date change');
+  }
+  if (!newCheckIn || !newCheckOut) {
+    return blocked('invalid_dates', 'Choose new dates');
+  }
+  if (!currentCheckIn || !checkInInstant) {
+    return blocked('invalid_dates', 'The current dates on this booking are not valid');
+  }
+  if (judgedMs >= checkInInstant.getTime()) {
+    return blocked('after_last_deadline', 'Your stay has already started');
+  }
+  if (newCheckOut.getTime() < newCheckIn.getTime()) {
+    return blocked('invalid_dates', 'Check-out cannot be before check-in');
+  }
+  if (
+    newCheckInYmd === normalizedCurrentCheckInYmd &&
+    input.newCheckOutDate === input.booking.checkOutDate
+  ) {
+    return blocked('same_dates', 'Choose different dates');
+  }
+  if (newCheckInYmd < todayYmd) {
+    return blocked('in_past', 'Choose a future check-in date');
+  }
+  if (windowEndYmd && newCheckInYmd > windowEndYmd) {
+    return blocked('outside_window', 'The new dates are outside the change window');
+  }
+
+  const matched = deadlines.find(
+    (deadline) => judgedMs <= new Date(deadline.deadlineIso).getTime()
+  );
+  const carryPercent = matched ? matched.refundPercent : policy.fallbackRefundPercent;
+  if (carryPercent <= 0) {
+    return blocked('after_last_deadline', 'No date change is allowed at this time');
+  }
+
+  const paidCents = Math.round(paid.paidForStayPhp * 100);
+  const carriedCents = Math.round((paidCents * carryPercent) / 100);
+  const carriedPhp = roundPeso(carriedCents);
+  const feePhp = Math.max(0, paid.paidForStayPhp - carriedPhp);
+
+  const newTotalPhp = input.newStayTotalPhp ?? input.booking.bookingRate;
+  const newBalancePhp = newTotalPhp == null ? 0 : Math.max(0, Math.round(newTotalPhp) - carriedPhp);
+  const notRefundedPhp =
+    newTotalPhp == null ? 0 : Math.max(0, paid.paidForStayPhp - Math.round(newTotalPhp));
+
+  const warnings: string[] = [];
+  if (notRefundedPhp > 0) {
+    warnings.push('What you paid above the new total is not refunded.');
+  }
+  if (newTotalPhp == null) {
+    warnings.push('The new stay total is an estimate until your host confirms it.');
+  }
+
+  return {
+    ...base,
+    allowed: true,
+    blockReason: null,
+    carryPercent,
+    appliedRule: matched
+      ? {
+          kind: 'tier',
+          label:
+            carryPercent >= 100
+              ? 'Free date change'
+              : `${carryPercent}% of what you paid carries over`,
+          deadlineIso: matched.deadlineIso,
+        }
+      : { kind: 'fallback', label: `${carryPercent}% of what you paid carries over` },
+    carriedPhp,
+    feePhp,
+    newBalancePhp,
+    notRefundedPhp,
+    warnings,
+  };
+}
+
+/** Map a `guest_submissions` row to the quote's money and stay input. */
+export function dateChangeBookingInputFromRow(row: Record<string, unknown>): {
+  bookingRate: number | null;
+  downPayment: number | null;
+  guestBalancePaid: number | null;
+  securityDeposit: number | null;
+  checkInDate: string;
+  checkOutDate: string;
+  status: string;
+  externalSource: string | null;
+  guestDateChangeCount: number;
+} {
+  const num = (value: unknown): number | null => {
+    if (value === null || value === undefined || value === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  };
+  return {
+    bookingRate: num(row.booking_rate),
+    downPayment: num(row.down_payment),
+    guestBalancePaid: num(row.guest_balance_paid_amount),
+    securityDeposit: num(row.security_deposit),
+    checkInDate: typeof row.check_in_date === 'string' ? row.check_in_date : '',
+    checkOutDate: typeof row.check_out_date === 'string' ? row.check_out_date : '',
+    status: typeof row.status === 'string' ? row.status : '',
+    externalSource: typeof row.external_source === 'string' ? row.external_source : null,
+    guestDateChangeCount: Math.max(0, Number(row.guest_date_change_count) || 0),
+  };
+}
