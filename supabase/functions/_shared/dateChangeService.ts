@@ -25,6 +25,7 @@ import {
   loadBookedDateKeys,
   loadPropertyPricing,
 } from './propertyPricing.ts';
+import { assertStayWithinContract, PropertyLifecycleError } from './propertyLifecycle.ts';
 import { resolveOrganizationIdForProperty } from './propertyScope.ts';
 import { createNotification } from './notificationService.ts';
 import { buildActorContext, logActivity, type ActorContext } from './activityLog.ts';
@@ -251,6 +252,14 @@ export async function createDateChangeRequest(input: {
       'Those dates cannot be changed right now.',
       quote.blockReason ?? 'not_allowed'
     );
+  }
+  try {
+    await assertStayWithinContract(propertyId, input.newCheckOutDate);
+  } catch (err) {
+    if (err instanceof PropertyLifecycleError && err.code === 'STAY_EXCEEDS_CONTRACT_END') {
+      throw new DateChangeRequestError(err.message, 'outside_contract', 409);
+    }
+    throw err;
   }
   if (!quote.available) {
     throw new DateChangeRequestError(

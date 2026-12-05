@@ -16,6 +16,7 @@ import {
 import { DatabaseService } from '../_shared/databaseService.ts';
 import { jsonError, jsonSuccess, readJsonBody, requireHttpMethod } from '../_shared/httpResponse.ts';
 import { createServiceClient } from '../_shared/orgAuth.ts';
+import { PropertyLifecycleError } from '../_shared/propertyLifecycle.ts';
 import {
   resolveScopedPropertyAccess,
   verifyBookingBelongsToProperty,
@@ -83,6 +84,9 @@ serveAuthenticated('respond-date-change-request', async (req) => {
   } catch (err) {
     if (err instanceof DateChangeRequestError) {
       return jsonError(req, err.message, err.status);
+    }
+    if (err instanceof PropertyLifecycleError && err.code === 'STAY_EXCEEDS_CONTRACT_END') {
+      return jsonError(req, err.message, 409);
     }
     console.error('[respond-date-change-request] failed:', err);
     return jsonError(req, 'Could not update the request. Try again.', 500);
