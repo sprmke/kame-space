@@ -40,6 +40,7 @@ import { ParkingPanel } from '@/features/dashboard/bookings/components/booking-d
 import { PetsPanel } from '@/features/dashboard/bookings/components/booking-detail/panels/PetsPanel';
 import { PricingSummaryPanel } from '@/features/dashboard/bookings/components/booking-detail/panels/PricingSummaryPanel';
 import { BookingCancellationCard } from '@/features/dashboard/bookings/components/booking-detail/panels/BookingCancellationCard';
+import { BookingDateChangeCard } from '@/features/dashboard/bookings/components/booking-detail/panels/BookingDateChangeCard';
 import { BookingHelpCard } from '@/features/dashboard/bookings/components/booking-detail/panels/BookingHelpCard';
 import { StayDetailsPanel } from '@/features/dashboard/bookings/components/booking-detail/panels/StayDetailsPanel';
 import {
@@ -558,6 +559,10 @@ export function BookingDetailPage() {
                                   ?.cancellationPolicyVersionId ?? ''
                               ) || null
                             }
+                            canEdit={canMutateWorkflow}
+                          />
+                          <BookingDateChangeCard
+                            booking={booking as unknown as Record<string, unknown>}
                             canEdit={canMutateWorkflow}
                           />
                           <GuestReputationCard
