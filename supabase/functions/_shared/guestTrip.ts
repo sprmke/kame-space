@@ -32,6 +32,7 @@ import {
   loadOpenCancellationRequest,
   loadPropertyCancellationContext,
 } from './cancellationService.ts';
+import { buildGuestDateChangePayload } from './dateChangeService.ts';
 import { createServiceClient } from './orgAuth.ts';
 import { resolveGuestParkingCtaAbsoluteUrl } from './ownerDefaultParking.ts';
 import { normalizePropertyMediaItems } from './propertyMedia.ts';
@@ -129,6 +130,8 @@ export type GuestTripDetailDto = {
   };
   /** Cancellation snapshot, deadlines, refund preview and any open request. */
   cancellation: ReturnType<typeof buildGuestCancellationPayload>;
+  /** Date change state for a Date change policy (disabled otherwise). */
+  dateChange: Record<string, unknown>;
   documents: GuestTripDocumentDto[];
   actions: {
     canEditBooking: boolean;
@@ -463,6 +466,10 @@ export async function buildGuestTripPayload(input: {
       outcome: cancellationOutcome,
       openRequest: openCancellationRequest,
       refund: resolvedRefund,
+      checkInTime: cancellationContext.checkInTime,
+    }),
+    dateChange: await buildGuestDateChangePayload({
+      booking: row,
       checkInTime: cancellationContext.checkInTime,
     }),
     documents,

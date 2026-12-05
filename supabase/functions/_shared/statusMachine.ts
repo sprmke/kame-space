@@ -169,6 +169,31 @@ export function pendingDocumentsClearPatchForGuestEditRevert(): Record<string, n
 }
 
 /**
+ * Same workflow reset as `pendingDocumentsClearPatchForGuestEditRevert`, minus
+ * every money record. A date change moves dates, not payments: erasing
+ * `guest_balance_paid_amount`, its receipt, or a paid parking rate makes the
+ * refund calculator under-report what the guest actually paid.
+ *
+ * Mirror: `ui/src/features/dashboard/bookings/lib/bookingStatus.ts#dateChangeStatusClearPatch`.
+ */
+export function dateChangeStatusClearPatch(): Record<string, null | false> {
+  return {
+    gaf_completed_at: null,
+    parking_completed_at: null,
+    pet_completed_at: null,
+    approved_gaf_pdf_url: null,
+    approved_pet_pdf_url: null,
+    parking_owner: null,
+    parking_owner_email: null,
+    parking_endorsement_url: null,
+    parking_fee_included_in_downpayment: null,
+    parking_receipt_ai_verdict: null,
+    parking_receipt_ai_summary: null,
+    surprise_decor_staff_acknowledged: false,
+  };
+}
+
+/**
  * Guest-form keys (compareFormData `changedFields`) that invalidate a stored
  * filled GAF request PDF. Guest doc uploads (valid ID, pet files) are excluded —
  * those are email attachments, not fields inside the generated PDF.

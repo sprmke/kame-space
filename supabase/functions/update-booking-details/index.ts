@@ -134,13 +134,18 @@ serveAuthenticated('update-booking-details', async (req) => {
 
   if (!result.skipped) {
     const isDocumentReview = operation === 'review_document';
+    const isReschedule = operation === 'reschedule';
     const reasonRaw = typeof body.reason === 'string' ? body.reason.trim() : '';
     const reasonLabel = (DOC_REJECTION_REASON_IDS as readonly string[]).includes(reasonRaw)
       ? reasonRaw
       : null;
 
     await logActivity({
-      action: isDocumentReview ? 'booking.document_rejected' : 'booking.details_edited',
+      action: isDocumentReview
+        ? 'booking.document_rejected'
+        : isReschedule
+          ? 'booking.rescheduled'
+          : 'booking.details_edited',
       organizationId: propertyAccess.property.organization_id,
       propertyId,
       scope: 'property',

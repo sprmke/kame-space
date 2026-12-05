@@ -1,6 +1,7 @@
 /**
  * cancellation-refund-cron — daily sweep for refunds that need a nudge and
- * cancellation requests that expired at check-in.
+ * cancellation requests that expired at check-in, plus date change requests
+ * that expired or have waited 24 hours.
  *
  * Runs via hosted pg_cron + pg_net. Secret: CANCELLATION_REFUND_CRON_SECRET
  * (header `x-cancellation-refund-cron-secret`).
@@ -8,6 +9,10 @@
 
 import { buildActorContext, logActivity } from '../_shared/activityLog.ts';
 import { expireStaleCancellationRequests } from '../_shared/cancellationService.ts';
+import {
+  expireStaleDateChangeRequests,
+  remindStaleDateChangeRequests,
+} from '../_shared/dateChangeService.ts';
 import { verifyCronSecret } from '../_shared/cronSecretGate.ts';
 import { createNotification } from '../_shared/notificationService.ts';
 import { raiseOpsAlert, resolveOpsAlert } from '../_shared/ops/opsAlert.ts';
@@ -31,6 +36,8 @@ function daysAgoIso(days: number): string {
 
 serveCronPost('cancellation-refund-cron', verifyCancellationRefundCronSecret, async () => {
   const expiredRequests = await expireStaleCancellationRequests();
+  const expiredDateChanges = await expireStaleDateChangeRequests();
+  const remindedDateChanges = await remindStaleDateChangeRequests();
   const sb = createServiceClient();
 
   const { data: refunds } = await sb
@@ -136,6 +143,8 @@ serveCronPost('cancellation-refund-cron', verifyCancellationRefundCronSecret, as
         refunds_nudged: count,
         refunds_escalated: escalated,
         requests_expired: expiredRequests,
+        date_changes_expired: expiredDateChanges,
+        date_changes_reminded: remindedDateChanges,
       },
     });
   }
@@ -145,5 +154,7 @@ serveCronPost('cancellation-refund-cron', verifyCancellationRefundCronSecret, as
     refundsEscalated: escalated,
     refundsOverdue: overdue,
     requestsExpired: expiredRequests,
+    dateChangesExpired: expiredDateChanges,
+    dateChangesReminded: remindedDateChanges,
   };
 });

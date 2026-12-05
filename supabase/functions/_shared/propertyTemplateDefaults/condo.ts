@@ -286,6 +286,22 @@ export const CONDO_TEMPLATE_DEFAULTS: Record<string, CondoTemplateDefault> = {
 <p>{{email_signature_section}}</p>`,
     subject: '{{tower_and_unit_number}} - {{cancellation_request_title}}',
   },
+  'email-date-change-request-guest': {
+    content: `<p>Hi {{guest_first_name}},</p>
+<p><strong>{{date_change_request_title}}</strong></p>
+<p>{{date_change_request_message}}</p>
+<p>{{date_change_detail_section}}</p>
+<p>{{trip_cta_section}}</p>
+<p>{{email_signature_section}}</p>`,
+    subject: '{{tower_and_unit_number}} - {{date_change_request_title}}',
+  },
+  'email-date-change-request-host': {
+    content: `<p>Hello,</p>
+<p><strong>{{date_change_request_title}}</strong></p>
+<p>{{date_change_detail_section}}</p>
+<p>{{email_signature_section}}</p>`,
+    subject: '{{tower_and_unit_number}} - Date change request',
+  },
   'email-refund-sent-guest': {
     content: `<p>Hi {{guest_first_name}},</p>
 <p>We sent your refund for your stay at <strong>{{tower_and_unit_number}}</strong>. Depending on your bank or e-wallet, it may take a few days to show.</p>

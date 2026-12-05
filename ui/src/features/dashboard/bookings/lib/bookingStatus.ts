@@ -246,6 +246,29 @@ export function pendingDocumentsClearPatchForGuestEditRevert(): Record<string, n
   };
 }
 
+/**
+ * Same workflow reset as `pendingDocumentsClearPatchForGuestEditRevert`, minus
+ * every money record. A date change moves dates, not payments.
+ *
+ * Mirror: `supabase/functions/_shared/statusMachine.ts#dateChangeStatusClearPatch`.
+ */
+export function dateChangeStatusClearPatch(): Record<string, null | false> {
+  return {
+    gaf_completed_at: null,
+    parking_completed_at: null,
+    pet_completed_at: null,
+    approved_gaf_pdf_url: null,
+    approved_pet_pdf_url: null,
+    parking_owner: null,
+    parking_owner_email: null,
+    parking_endorsement_url: null,
+    parking_fee_included_in_downpayment: null,
+    parking_receipt_ai_verdict: null,
+    parking_receipt_ai_summary: null,
+    surprise_decor_staff_acknowledged: false,
+  };
+}
+
 /** Legacy single-status GAF / parking / pet stages — nested under Pending Documents in admin filters. */
 export const PENDING_DOCUMENTS_SUB_STATUSES = [
   'PENDING_GAF',
