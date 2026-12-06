@@ -74,19 +74,24 @@ test.describe('@ci cancellation policy modes', () => {
     await expect(page.getByText('Cancellation policy').first()).toBeVisible({ timeout: 20_000 });
 
     await page.locator('#section-cancellation').scrollIntoViewIfNeeded();
-    await page
-      .locator('#section-cancellation')
-      .getByRole('button', { name: 'Manage' })
-      .click();
+    await page.locator('#section-cancellation').getByRole('button', { name: 'Manage' }).click();
 
     await expect(page.getByText("If a guest can't make it")).toBeVisible();
+    // Screen readers announce each group by its prompt.
+    await expect(page.getByRole('radiogroup', { name: "If a guest can't make it" })).toBeVisible();
+    await expect(page.getByRole('radiogroup', { name: 'Until when' })).toBeVisible();
     await page.getByText('Date change', { exact: true }).click();
 
     await expect(page.getByText('New dates must be within')).toBeVisible();
-    await expect(page.getByText('Guests can change dates once. You approve every change.')).toBeVisible();
+    await expect(
+      page.getByText('Guests can change dates once. You approve every change.')
+    ).toBeVisible();
 
     await page.getByRole('button', { name: 'Save', exact: true }).last().click();
-    await page.getByRole('button', { name: /Save changes/i }).first().click();
+    await page
+      .getByRole('button', { name: /Save changes/i })
+      .first()
+      .click();
 
     await expect.poll(() => savedBody).not.toBeNull();
     const settings = (savedBody as unknown as { settings?: Record<string, unknown> }).settings;
