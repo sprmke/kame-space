@@ -36,12 +36,13 @@ export function useHorizontalCarouselScroll(deps: unknown[], cardSelector: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps -- caller passes the row data dependency
   }, deps);
 
-  const scrollByCards = (direction: -1 | 1) => {
+  /** `behavior` defaults to smooth; pass `'auto'` under reduced motion. */
+  const scrollByCards = (direction: -1 | 1, behavior: ScrollBehavior = 'smooth') => {
     const el = scrollRef.current;
     if (!el) return;
     const card = el.querySelector<HTMLElement>(cardSelector);
     const step = card ? card.offsetWidth + 16 : el.clientWidth * 0.75;
-    el.scrollBy({ left: direction * step * 2, behavior: 'smooth' });
+    el.scrollBy({ left: direction * step * 2, behavior });
   };
 
   return { scrollRef, canScrollLeft, canScrollRight, scrollByCards };

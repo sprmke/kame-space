@@ -2,7 +2,7 @@
 title: 'Guest landing — operator guide'
 status: active
 tags: [guides, routes]
-updated: 2026-11-15
+updated: 2026-11-29
 ---
 
 # Guest landing — operator guide
@@ -22,6 +22,7 @@ Route: `/`
 | Destinations     | —        | —          | Documented | 3 editorial destination tiles                         |
 | Social proof     | —        | —          | Documented | Single review + trust stats                           |
 | Preview redesign | —        | —          | Documented | `/explore-preview` — cinematic redesign, pending swap |
+| Home v2 preview  | —        | —          | Documented | `/home-v2`: same hero, new sections below it          |
 | Mobile shell     | —        | —          | Documented | `MarketingLayoutShell` bottom tabs — see below        |
 
 ---
@@ -121,6 +122,20 @@ Page `ui/src/features/guest/marketing/pages/MarketingHomePage.tsx`; sections und
 - **SEO:** the page sets `usePageTitle(publicPageTitle('Home'))` and `usePageMeta({ canonicalPath: '/' })`.
 
 ---
+
+## Home v2 preview: `/home-v2`
+
+Review route for the next guest landing. Not linked from nav, `noindex`, disallowed in `robots.txt`, canonical `/`. The hero is the live `SpotlightHero` unchanged; everything under it is new. Same data, upcoming trip card and `/?property=` redirect as `/`.
+
+Page `ui/src/features/guest/marketing/pages/GuestHomeV2Page.tsx`; sections in `ui/src/features/guest/marketing/guest-home-v2/components/`; copy in `guest-home-v2/data/homeV2Content.ts` (claims follow [product positioning](../../product-positioning.md)). Section titles and spacing reuse the for-hosts v5 `V5Heading` and `V5_SECTION_Y`, so both landings share one rhythm.
+
+| Order | Section           | Component       | Behavior                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----- | ----------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | Browse by type    | `HomeV2Browse`  | **Stays, residences and parking.** Three photo panels (toggle buttons with `aria-pressed`; cover from the first live listing, stock fallback) with live counts. Desktop: the picked panel widens like an accordion and shows its one line. Phone: three tiles in a row. The picked type fills a snap rail of compact `variant="carousel"` cards (the location-row cards) that always ends in a **See all** / **Browse all** card (`discover` mascot) to its list page. Stays add city chips.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| 2     | How booking works | `HomeV2Week`    | **Book on Monday. Just show up on Friday.** One example week, pinned for about five screens of scroll. Each scroll step is one moment (request Mon 9:41 PM, host confirms Tue, building pass Thu, check-in details Fri, check out Sun, deposit back Wed). A ten-day strip shades the nights of the stay and slides a marker to the moment; moment days are buttons that jump there. Centre: a phone lock screen over the first live stay's photo (condo fallback) whose clock rolls to each time while the moment's alert lands on top of the stack (three visible). Left: day and time, title, **You** (what the guest does) and **Handled** (what the booking covers). Right (desktop): messages a guest might still send on a typical booking, crossed out with **Not needed here** as each moment lands; on phone the current one shows under the copy. **Play the week** steps through hands-free (Pause stops). The phone is labelled **Example stay**; screen readers get the moments as a list. Copy in `guest-home-v2/data/homeV2Week.ts`. |
+| 3     | Why book direct   | `HomeV2Reasons` | **Why book direct on Kame Space.** Three full-width rows divided by hairlines, no cards: **Book direct. You may find a better rate.** (proof: example booking with **Per-booking cut to Kame Space ₱0**, for stays on current host plans), **Hosts and listings are reviewed.** (Recommended badge stamps onto a listing), **Answers, even late at night.** (2:14 AM chat answered by the AI receptionist, participating stays). Each proof plays once in view. No competitor fee numbers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+
+Reduced motion shows every end state. Route fallback: `HomeV2PageSkeleton` (hero, browse panels, rail). Browse hides a listing type once its feed loads with nothing listed, and shows a count only from 3 listings. The phone **Explore** tab is active on `/home-v2` as on `/`. To ship: point `/` at `GuestHomeV2Page`, restore `usePublicStaticRouteSeo('/')`, drop the route, and update this guide.
 
 ## SEO
 

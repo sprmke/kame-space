@@ -59,6 +59,11 @@ const GuestLandingV2Page = lazy(() =>
     default: m.GuestLandingV2Page,
   }))
 );
+const GuestHomeV2Page = lazy(() =>
+  import('@/features/guest/marketing/pages/GuestHomeV2Page').then((m) => ({
+    default: m.GuestHomeV2Page,
+  }))
+);
 const MarketingHomePage = lazy(() =>
   import('@/features/guest/marketing/pages/MarketingHomePage').then((m) => ({
     default: m.MarketingHomePage,
@@ -157,6 +162,7 @@ export const marketingRoutes = [
     {/* Guest landing redesign previews - manual review, not linked from nav. */}
     <Route path="explore-preview" element={<ExplorePreviewPage />} />
     <Route path="v2" element={<GuestLandingV2Page />} />
+    <Route path="home-v2" element={<GuestHomeV2Page />} />
     <Route path="for-hosts" element={<ForHostsPage />} />
     <Route path="services" element={<ServicesPage />} />
     <Route path="hosts/:orgSlug" element={<HostPublicPage />} />
