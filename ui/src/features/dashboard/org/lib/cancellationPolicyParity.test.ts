@@ -26,6 +26,17 @@ const RAW_INPUTS: unknown[] = [
     ],
     fallbackRefundPercent: 0,
   }),
+  client.buildCancellationPreset('moderate', { remedy: 'reschedule' }),
+  client.buildCancellationPreset('firm', { remedy: 'reschedule', rescheduleWindowDays: 365 }),
+  client.buildCancellationPreset('custom', {
+    tiers: [
+      { daysBefore: 20, refundPercent: 100 },
+      { daysBefore: 5, refundPercent: 40 },
+    ],
+    remedy: 'reschedule',
+  }),
+  { version: 2, presetId: 'non_refundable', remedy: 'reschedule', tiers: [] },
+  { version: 2, presetId: 'moderate', remedy: 'reschedule', rescheduleWindowDays: 45 },
 ];
 
 describe('cancellation policy client/server parity', () => {

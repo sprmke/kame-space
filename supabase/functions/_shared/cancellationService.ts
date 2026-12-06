@@ -7,6 +7,7 @@
 
 import {
   buildCancellationPolicySnapshot,
+  isCancellationPolicyClientOutdated,
   isCancellationPolicyStale,
   readCancellationPolicyFromSettings,
   readCancellationPolicyVersionId,
@@ -29,6 +30,10 @@ import { buildActorContext, logActivity, type ActorContext } from './activityLog
 import { WorkflowOrchestrator } from './workflowOrchestrator.ts';
 import { resolveOrganizationIdForProperty } from './propertyScope.ts';
 import { cancelLinkedParkingForStay } from './linkedParkingCancellation.ts';
+import {
+  closeOpenDateChangeRequest,
+  loadOpenDateChangeRequest,
+} from './dateChangeService.ts';
 import { GUEST_CANCELLABLE_STATUSES, HOST_CANCELLABLE_STATUSES } from './statusMachine.ts';
 
 /** Explicit column lists so a `select('*')` guard stays green and payloads stay intentional. */
@@ -65,6 +70,19 @@ export class PolicyChangedError extends Error {
   code = 'policy_changed';
   constructor() {
     super('The cancellation policy changed while you were booking. Review it and try again.');
+  }
+}
+
+/**
+ * The guest's app bundle predates Date change. It hashed the same policy without
+ * the new fields, so a refresh (not just a re-read) fixes it. Distinct from
+ * `policy_changed` so the form can say what to do.
+ */
+export class ClientOutdatedError extends Error {
+  status = 409;
+  code = 'client_outdated';
+  constructor() {
+    super('Refresh to see the latest booking terms.');
   }
 }
 
@@ -195,6 +213,17 @@ export async function captureSnapshotForBooking(input: {
   capturedAt?: string;
 }): Promise<CancellationPolicySnapshot> {
   const context = await loadPropertyCancellationContext(input.propertyId);
+  // An old bundle hashed a Date change policy without `remedy`, so it would show
+  // refund terms that no longer apply. Ask it to refresh instead of silently
+  // accepting the mismatch.
+  if (
+    isCancellationPolicyClientOutdated({
+      clientHash: input.clientHash,
+      currentPolicy: context.policy,
+    })
+  ) {
+    throw new ClientOutdatedError();
+  }
   // Content hash wins: copy-to-properties can change the policy without minting
   // a new version id. Empty values mean "not sent" and must never block a guest.
   if (
@@ -251,6 +280,8 @@ export function computeOutcomeForBooking(input: {
   initiator: CancellationInitiator;
   cancelledAt?: string;
   overrideRefundPhp?: number | null;
+  /** When the tier is judged. Approved requests pass the guest's `requested_at`. */
+  evaluatedAt?: string | null;
 }): CancellationOutcome {
   return computeCancellationOutcome({
     policy: input.policy,
@@ -259,6 +290,7 @@ export function computeOutcomeForBooking(input: {
     checkInTime: input.checkInTime,
     initiator: input.initiator,
     overrideRefundPhp: input.overrideRefundPhp,
+    evaluatedAt: input.evaluatedAt ?? null,
   });
 }
 
@@ -504,6 +536,11 @@ export async function cancelBooking(input: {
   const policy = snapshot?.policy ?? context.policy;
   const display = resolveCancellationPolicyDisplay(policy);
   const cancelledAt = new Date();
+  // M4: a guest who asked in time is judged in time, even when the host answers
+  // after the deadline. Only an open guest request moves the judgement clock.
+  const openRequest =
+    input.initiator === 'guest' ? await loadOpenCancellationRequest(bookingId) : null;
+  const requestedAt = str(openRequest?.requested_at) || null;
 
   // Compute the policy outcome first so a host cannot override a pre-check-in full refund
   // down to nothing. The floor is checked before the status write.
@@ -513,6 +550,7 @@ export async function cancelBooking(input: {
     checkInTime: context.checkInTime,
     initiator: input.initiator,
     cancelledAt: cancelledAt.toISOString(),
+    evaluatedAt: requestedAt,
   });
   assertHostRefundFloor({
     initiator: input.initiator,
@@ -532,6 +570,7 @@ export async function cancelBooking(input: {
           checkInTime: context.checkInTime,
           initiator: input.initiator,
           cancelledAt: cancelledAt.toISOString(),
+          evaluatedAt: requestedAt,
           overrideRefundPhp: input.overrideRefundPhp,
         });
 
@@ -580,6 +619,21 @@ export async function cancelBooking(input: {
       await cancelLinkedParkingForStay({ stayBookingId: bookingId, actor: input.actor });
     } catch (parkingError) {
       console.error('[cancellation] linked parking cancel failed (non-fatal):', parkingError);
+    }
+  }
+
+  // A date change and a cancellation cannot both move the same booking. The
+  // guest withdraws it by cancelling; a host cancel supersedes it.
+  const openDateChange = await loadOpenDateChangeRequest(bookingId);
+  if (openDateChange) {
+    try {
+      await closeOpenDateChangeRequest({
+        bookingId,
+        status: input.initiator === 'guest' ? 'withdrawn' : 'superseded',
+        actor: input.actor,
+      });
+    } catch (dateChangeError) {
+      console.error('[cancellation] closing date change request failed (non-fatal):', dateChangeError);
     }
   }
 
@@ -634,6 +688,13 @@ export async function createCancellationRequest(input: {
     throw new CancellationNotAllowedError(
       'This booking can no longer be cancelled from your account.',
       'not_cancellable'
+    );
+  }
+
+  if (await loadOpenDateChangeRequest(bookingId)) {
+    throw new CancellationNotAllowedError(
+      'A date change request is open. Withdraw it before asking to cancel.',
+      'date_change_request_open'
     );
   }
 
@@ -839,6 +900,8 @@ export function buildGuestCancellationPayload(input: {
       shortLabel: input.snapshot?.rendered.shortLabel || display.shortLabel,
       timeline: display.timeline,
       fallbackRefundPercent: display.fallbackRefundPercent,
+      remedy: display.remedy,
+      windowDays: display.windowDays,
       needsReview: display.needsReview,
       unset: display.unset,
       capturedFrom: input.snapshot?.capturedFrom ?? null,
