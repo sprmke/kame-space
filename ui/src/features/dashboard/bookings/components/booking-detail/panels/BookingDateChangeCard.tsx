@@ -2,6 +2,8 @@ import { useState } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 import { format, addDays } from 'date-fns';
+import dayjs from 'dayjs';
+import customParseFormat from 'dayjs/plugin/customParseFormat';
 import { CalendarClock } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -17,6 +19,15 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { supabase } from '@/lib/supabase/client';
 import { formatMoney } from '@/utils/format/currency';
+import { formatBookingDate, formatIsoDate } from '@/utils/format/bookingDisplay';
+
+dayjs.extend(customParseFormat);
+
+/** `from_*` are stored MM-DD-YYYY, `to_*` are ISO; accept both. */
+function formatAnyStayDate(value: unknown): string {
+  const text = String(value ?? '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? formatIsoDate(text) : formatBookingDate(text);
+}
 
 function useBookingDateChange(bookingId: string) {
   return useQuery({
@@ -79,9 +90,9 @@ export function BookingDateChangeCard({
   const changesUsed = Math.max(0, Number(booking.guest_date_change_count) || 0);
   const windowDays = display.windowDays ?? 180;
   const checkInRaw = String(booking.check_in_date ?? '');
-  const checkInDate = checkInRaw ? new Date(`${checkInRaw}T00:00:00`) : null;
+  const checkInDate = checkInRaw ? dayjs(checkInRaw, 'MM-DD-YYYY') : null;
   const windowEnd =
-    checkInDate && !Number.isNaN(checkInDate.getTime()) ? addDays(checkInDate, windowDays) : null;
+    checkInDate && checkInDate.isValid() ? addDays(checkInDate.toDate(), windowDays) : null;
 
   const approve = async () => {
     if (!open) return;
@@ -123,11 +134,7 @@ export function BookingDateChangeCard({
     }
   };
 
-  const formatYmd = (value: unknown) => {
-    const text = String(value ?? '');
-    const parsed = new Date(`${text}T00:00:00`);
-    return Number.isNaN(parsed.getTime()) ? text : format(parsed, 'MMM d, yyyy');
-  };
+  const formatYmd = formatAnyStayDate;
 
   return (
     <section className="border-border/70 space-y-4 rounded-xl border p-4">
@@ -215,14 +222,15 @@ export function BookingDateChangeCard({
                   <Input
                     id="date-change-total"
                     type="number"
-                    min={0}
+                    min={1}
                     max={quoteTotal ?? undefined}
                     value={total}
                     placeholder={quoteTotal == null ? '' : String(quoteTotal)}
                     onChange={(event) => setTotal(event.target.value)}
                   />
                   <p className="text-muted-foreground text-xs">
-                    You can approve at or below the quote. Decline with a message to go higher.
+                    You can approve at or below the quote. Changing the total needs pricing
+                    permission.
                   </p>
                 </div>
                 <Textarea
@@ -247,7 +255,7 @@ export function BookingDateChangeCard({
                     Back
                   </Button>
                   <Button type="button" size="sm" disabled={respond.isPending} onClick={approve}>
-                    Approve change
+                    Approve and move dates
                   </Button>
                 </div>
               </div>

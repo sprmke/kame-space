@@ -23,6 +23,12 @@ import {
   type CancellationRemedy,
   type CancellationTier,
 } from '@/features/dashboard/org/lib/cancellationPolicy';
+import {
+  cancellationPolicyFromNone,
+  cancellationPolicyModeOf,
+  cancellationPolicyWithMode,
+  type CancellationPolicyMode,
+} from '@/features/dashboard/org/lib/cancellationPolicyMode';
 
 import { NoticeCallout } from '@/components/help/NoticeCallout';
 import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
@@ -316,44 +322,11 @@ function TierBuilder({
   );
 }
 
-type PolicyMode = 'refund' | 'reschedule' | 'none';
-
-function modeOf(policy: CancellationPolicy): PolicyMode {
-  if (policy.presetId === 'non_refundable') return 'none';
-  return policy.remedy === 'reschedule' ? 'reschedule' : 'refund';
-}
-
-const MODE_OPTIONS: Array<{ id: PolicyMode; label: string; hint: string }> = [
+const MODE_OPTIONS: Array<{ id: CancellationPolicyMode; label: string; hint: string }> = [
   { id: 'refund', label: 'Refund', hint: 'They cancel and get money back' },
   { id: 'reschedule', label: 'Date change', hint: 'No refund, they move their dates' },
   { id: 'none', label: 'No refund', hint: 'They lose what they paid' },
 ];
-
-function policyWithMode(
-  policy: CancellationPolicy,
-  mode: PolicyMode,
-  fallbackPreset: CancellationPresetId
-): CancellationPolicy {
-  if (mode === 'none') return buildCancellationPreset('non_refundable');
-  const presetId =
-    policy.presetId === 'non_refundable'
-      ? fallbackPreset === 'non_refundable'
-        ? 'moderate'
-        : fallbackPreset
-      : policy.presetId;
-  const extras: Record<string, unknown> = {
-    tiers: policy.tiers,
-    fallbackRefundPercent: policy.fallbackRefundPercent,
-    ...(policy.legacyTitle ? { legacyTitle: policy.legacyTitle } : {}),
-    ...(policy.legacyDescription ? { legacyDescription: policy.legacyDescription } : {}),
-    ...(policy.needsReview ? { needsReview: true } : {}),
-  };
-  if (mode === 'reschedule') {
-    extras.remedy = 'reschedule';
-    extras.rescheduleWindowDays = policy.rescheduleWindowDays ?? DEFAULT_RESCHEDULE_WINDOW_DAYS;
-  }
-  return buildCancellationPreset(presetId, extras);
-}
 
 function PolicyFields({
   policy,
@@ -366,20 +339,28 @@ function PolicyFields({
   error?: string | null;
   onChange: (policy: CancellationPolicy) => void;
 }) {
-  const mode = modeOf(policy);
-  const [lastPreset, setLastPreset] = useState<CancellationPresetId>(
-    policy.presetId === 'non_refundable' ? 'moderate' : policy.presetId
+  const mode = cancellationPolicyModeOf(policy);
+  const [lastPolicy, setLastPolicy] = useState<CancellationPolicy | null>(
+    policy.presetId === 'non_refundable' ? null : policy
   );
   const isDateChange = mode === 'reschedule';
 
   const setPreset = (presetId: CancellationPresetId) => {
-    setLastPreset(presetId);
     onChange(buildCancellationPreset(presetId, policy));
   };
 
-  const setMode = (next: PolicyMode) => {
-    if (policy.presetId !== 'non_refundable') setLastPreset(policy.presetId);
-    onChange(policyWithMode(policy, next, lastPreset));
+  const setMode = (next: CancellationPolicyMode) => {
+    if (next === 'none') {
+      if (mode !== 'none') setLastPolicy(policy);
+      onChange(buildCancellationPreset('non_refundable'));
+      return;
+    }
+    if (mode === 'none') {
+      // Restore the whole policy, not just its id, so a custom schedule survives.
+      onChange(cancellationPolicyFromNone(lastPolicy, next));
+      return;
+    }
+    onChange(cancellationPolicyWithMode(policy, next, policy.presetId));
   };
 
   return (
@@ -388,7 +369,7 @@ function PolicyFields({
         <p className="text-sm font-medium">If a guest can't make it</p>
         <RadioGroup
           value={mode}
-          onValueChange={(value) => setMode(value as PolicyMode)}
+          onValueChange={(value) => setMode(value as CancellationPolicyMode)}
           disabled={disabled}
           className="grid gap-2 sm:grid-cols-3"
         >

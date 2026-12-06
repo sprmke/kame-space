@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/responsive-modal';
 import { Textarea } from '@/components/ui/textarea';
 import { GuestTripSection } from '@/features/guest/trip/components/GuestTripSection';
+import { formatBookingDate, formatIsoDate } from '@/utils/format/bookingDisplay';
 import { formatMoney } from '@/utils/format/currency';
 
 function formatManila(iso: string | null | undefined): string {
@@ -43,10 +44,9 @@ function formatManila(iso: string | null | undefined): string {
   }).format(date);
 }
 
-function formatYmd(value: string | null | undefined, pattern = 'MMM d, yyyy'): string {
+function formatYmd(value: string | null | undefined): string {
   const text = String(value ?? '');
-  const parsed = new Date(`${text}T00:00:00`);
-  return Number.isNaN(parsed.getTime()) ? text : format(parsed, pattern);
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? formatIsoDate(text) : formatBookingDate(text);
 }
 
 function toYmd(date: Date): string {

@@ -181,7 +181,8 @@ export function GuestTripCancellationSection({
   const refund = cancellation.refund;
   const policy = cancellation.policy;
   const isDateChange = policy.remedy === 'reschedule';
-  const canChangeDatesNow = Boolean(trip.dateChange?.allowed) && !trip.dateChange?.request;
+  const canChangeDatesNow =
+    Boolean(trip.dateChange?.allowed) && trip.dateChange?.request?.status !== 'open';
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: GUEST_TRIP_QUERY_KEY });
@@ -364,7 +365,7 @@ export function GuestTripCancellationSection({
         </a>
       ) : null}
 
-      {!nothingPaidYet && nextDeadline ? (
+      {!nothingPaidYet && nextDeadline && !isDateChange ? (
         <div className="bg-muted/40 mt-3 flex items-start gap-2 rounded-xl p-3 text-sm">
           <CalendarClock className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
