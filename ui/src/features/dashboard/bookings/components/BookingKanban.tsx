@@ -20,6 +20,10 @@ import { GripVertical } from 'lucide-react';
 import { AdminTableFlagsCell } from '@/features/dashboard/bookings/components/AdminDataTable';
 import { BookingKanbanWorkflowModal } from '@/features/dashboard/bookings/components/BookingKanbanWorkflowModal';
 import { BookingListQuickActions } from '@/features/dashboard/bookings/components/BookingListQuickActions';
+import {
+  BookingRequestBadges,
+  bookingHasOpenRequest,
+} from '@/features/dashboard/bookings/components/BookingRequestBadges';
 import { BookingPropertyLabel } from '@/features/dashboard/bookings/components/BookingPropertyLabel';
 import { GuestAvatar } from '@/features/dashboard/bookings/components/GuestAvatar';
 import { StatusBadge } from '@/features/dashboard/bookings/components/StatusBadge';
@@ -155,6 +159,11 @@ function KanbanCardBody({
       ) : null}
 
       <div className="p-3 pb-2">
+        {bookingHasOpenRequest(row) ? (
+          <div className="mb-2 flex flex-wrap gap-1 pr-7">
+            <BookingRequestBadges row={row} />
+          </div>
+        ) : null}
         <div className="flex items-center gap-2.5">
           <GuestAvatar name={name} validIdUrl={row.valid_id_url} size="md" className="shrink-0" />
           <div className="min-w-0 flex-1">

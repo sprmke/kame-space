@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 
 import { addDays, format } from 'date-fns';
 import { CalendarDays, Check, Plus, Shield, Trash2 } from 'lucide-react';
@@ -340,6 +340,8 @@ function PolicyFields({
   onChange: (policy: CancellationPolicy) => void;
 }) {
   const mode = cancellationPolicyModeOf(policy);
+  const modeLabelId = useId();
+  const presetLabelId = useId();
   const [lastPolicy, setLastPolicy] = useState<CancellationPolicy | null>(
     policy.presetId === 'non_refundable' ? null : policy
   );
@@ -366,8 +368,11 @@ function PolicyFields({
   return (
     <>
       <div className="space-y-2">
-        <p className="text-sm font-medium">If a guest can't make it</p>
+        <p id={modeLabelId} className="text-sm font-medium">
+          If a guest can't make it
+        </p>
         <RadioGroup
+          aria-labelledby={modeLabelId}
           value={mode}
           onValueChange={(value) => setMode(value as CancellationPolicyMode)}
           disabled={disabled}
@@ -401,8 +406,11 @@ function PolicyFields({
 
       {mode !== 'none' ? (
         <div className="space-y-2">
-          <p className="text-sm font-medium">Until when</p>
+          <p id={presetLabelId} className="text-sm font-medium">
+            Until when
+          </p>
           <RadioGroup
+            aria-labelledby={presetLabelId}
             value={policy.presetId}
             onValueChange={(value) => setPreset(value as CancellationPresetId)}
             disabled={disabled}

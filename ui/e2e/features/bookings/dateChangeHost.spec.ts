@@ -1,9 +1,14 @@
-import { expect, test } from '@playwright/test';
+import { type Page, expect, test } from '@playwright/test';
 
-import { createParkingFlowState } from '../parking/shared/parkingFlowHarness';
+import {
+  createParkingFlowState,
+  e2ePropertyAccessPayload,
+  e2ePropertyBookingRow,
+} from '../parking/shared/parkingFlowHarness';
 import {
   PROPERTY_BOOKING_ID,
   PROPERTY_ID,
+  PROPERTY_SLUG,
   createPropertyBookingParkingState,
   installPropertyBookingParkingMocks,
   propertyBookingParkingPaths,
@@ -60,6 +65,172 @@ const OPEN_REQUEST = {
   requested_at: '2026-12-06T00:00:00.000Z',
   resolved_at: null,
 };
+
+async function openDetailWithRequest(
+  page: Page,
+  options: { permissions?: string[]; failLoads?: boolean } = {}
+) {
+  const parkingState = createParkingFlowState();
+  const propertyState = createPropertyBookingParkingState({ linked: false });
+  await installPropertyBookingParkingMocks(page, parkingState, propertyState, {
+    bookingOverrides: BOOKING_OVERRIDES,
+  });
+
+  if (options.permissions) {
+    const permissions = options.permissions;
+    await page.route('**/functions/v1/property-access**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: { ...e2ePropertyAccessPayload(), accessKind: 'member', permissions },
+        }),
+      });
+    });
+  }
+
+  // Fails every load (the app retries on its own) until the test calls `recover()`.
+  let failing = Boolean(options.failLoads);
+  await page.route('**/rest/v1/booking_change_requests*', async (route) => {
+    if (failing) {
+      await route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'boom', code: 'XX000' }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([OPEN_REQUEST]),
+    });
+  });
+
+  const posted: Array<Record<string, unknown>> = [];
+  await page.route('**/functions/v1/respond-date-change-request**', async (route) => {
+    posted.push(route.request().postDataJSON() as Record<string, unknown>);
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        success: true,
+        data: {
+          approved: true,
+          booking: { id: OPEN_REQUEST.booking_id, status: 'PENDING_REVIEW' },
+        },
+      }),
+    });
+  });
+
+  await page.goto(propertyBookingParkingPaths.bookingDetail);
+  await expect(page.getByRole('heading', { name: 'Maria Santos' })).toBeVisible({
+    timeout: 15_000,
+  });
+  return {
+    posted,
+    recover: () => {
+      failing = false;
+    },
+  };
+}
+
+test.describe('@ci host date change card access and states', () => {
+  test('a stay editor without workflow or pricing access approves at the quote', async ({
+    page,
+  }) => {
+    const { posted } = await openDetailWithRequest(page, {
+      permissions: ['bookings:view', 'bookings.detail.stay:edit'],
+    });
+
+    await expect(page.getByText('Guest asked to change dates')).toBeVisible();
+    await expect(page.getByText('Read only for your role.')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Approve change' }).click();
+    await expect(page.getByLabel('New stay total')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Approve and move dates' }).click();
+
+    await expect.poll(() => posted.length).toBe(1);
+    expect(Number(posted[0].approvedTotalPhp)).toBe(12000);
+  });
+
+  test('a member without stay access sees the request read only', async ({ page }) => {
+    await openDetailWithRequest(page, {
+      permissions: ['bookings:view', 'bookings.detail.workflow:edit'],
+    });
+
+    await expect(page.getByText('Guest asked to change dates')).toBeVisible();
+    await expect(page.getByText('Read only for your role.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve change' })).toHaveCount(0);
+  });
+
+  test('a failed load shows an error and retry brings the request back', async ({ page }) => {
+    const { recover } = await openDetailWithRequest(page, { failLoads: true });
+
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'Could not load date change requests' })
+    ).toBeVisible({ timeout: 20_000 });
+    recover();
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByText('Guest asked to change dates')).toBeVisible();
+  });
+
+  for (const viewport of [
+    { width: 375, height: 812 },
+    { width: 768, height: 1024 },
+  ]) {
+    test(`date change actions have a 44px touch target at ${viewport.width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await openDetailWithRequest(page);
+      const details = page.getByRole('button', { name: 'Details', exact: true });
+      if (await details.isVisible()) await details.click();
+      await expect(page.getByRole('button', { name: 'Approve change' })).toBeVisible();
+
+      for (const name of ['Approve change', 'Decline']) {
+        const button = page.getByRole('button', { name, exact: true });
+        await button.scrollIntoViewIfNeeded();
+        const box = await button.boundingBox();
+        expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      }
+
+      // The longest label still shares the row evenly with Back.
+      await page.getByRole('button', { name: 'Approve change' }).click();
+      const back = await page.getByRole('button', { name: 'Back', exact: true }).boundingBox();
+      const approve = await page
+        .getByRole('button', { name: 'Approve and move dates' })
+        .boundingBox();
+      expect(approve?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect(Math.abs((back?.width ?? 0) - (approve?.width ?? 0))).toBeLessThanOrEqual(8);
+    });
+  }
+
+  test('the bookings list on a phone shows the date change badge', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const parkingState = createParkingFlowState();
+    const propertyState = createPropertyBookingParkingState({ linked: false });
+    await installPropertyBookingParkingMocks(page, parkingState, propertyState, {
+      bookingOverrides: BOOKING_OVERRIDES,
+    });
+    const listRow = e2ePropertyBookingRow({
+      ...BOOKING_OVERRIDES,
+      date_change_requested_at: '2026-12-06T00:00:00.000Z',
+    });
+    await page.route('**/functions/v1/list-bookings**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ success: true, data: [listRow], total: 1 }),
+      });
+    });
+
+    await page.goto(`/org/sample-stays-ph/property/${PROPERTY_SLUG}/bookings`);
+    await expect(page.getByText('Date change requested').first()).toBeVisible({
+      timeout: 15_000,
+    });
+  });
+});
 
 test.describe('@ci @critical host date change approval', () => {
   test('a host approves a guest date change at the quoted total', async ({ page }) => {
