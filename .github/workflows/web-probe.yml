@@ -22,19 +22,33 @@ concurrency:
   group: web-probe
   cancel-in-progress: true
 
+# deployments: read lets the wait step read the GitHub deployments Vercel posts.
+permissions:
+  contents: read
+  deployments: read
+
 jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Vercel builds and promotes asynchronously. A release takes ~6 minutes, and for a
-      # short window right at promote the new index.html is live while some of its chunks
-      # still 404 at the edge (observed 2026-11-04: 129/529 for ~2 min), which is exactly
-      # the stale-chunk crash. Keep retrying past that window instead of failing on it.
+      # Vercel builds and promotes asynchronously (5 to 7 minutes per release), so wait for
+      # its Production deployment of this exact commit before probing; a fixed sleep probed
+      # the previous build. Fails when that deployment fails or is not live in 15 minutes.
+      # Manual and scheduled runs check whatever is live, so they skip the wait.
       - name: Wait for the production deploy
-        run: sleep 180
+        if: github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ github.sha }}
+          WAIT_TIMEOUT_SECONDS: '900'
+        run: node scripts/deploy/wait-for-production-deploy.mjs
 
+      # Even after Vercel reports success there is a short window right at promote where the
+      # new index.html is live while some of its chunks still 404 at the edge (observed
+      # 2026-11-04: 129/529 for ~2 min), which is exactly the stale-chunk crash. Keep
+      # retrying past that window instead of failing on it.
       - name: Probe kamespace.com
         env:
           PREVIEW_URL: https://kamespace.com
@@ -68,7 +82,11 @@ jobs:
 
       - name: Wait for the production deploy
         if: github.event_name == 'push'
-        run: sleep 180
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ github.sha }}
+          WAIT_TIMEOUT_SECONDS: '900'
+        run: node scripts/deploy/wait-for-production-deploy.mjs
 
       - name: Crawl audit kamespace.com
         run: bun scripts/seo/crawl-audit.ts --origin https://kamespace.com --limit 200
