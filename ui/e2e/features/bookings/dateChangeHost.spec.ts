@@ -175,19 +175,36 @@ test.describe('@ci host date change card access and states', () => {
     await expect(page.getByText('Guest asked to change dates')).toBeVisible();
   });
 
-  test('approve and decline have a 44px tap target on a phone', async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await openDetailWithRequest(page);
-    await page.getByRole('button', { name: 'Details', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Approve change' })).toBeVisible();
+  for (const viewport of [
+    { width: 375, height: 812 },
+    { width: 768, height: 1024 },
+  ]) {
+    test(`date change actions have a 44px touch target at ${viewport.width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(viewport);
+      await openDetailWithRequest(page);
+      const details = page.getByRole('button', { name: 'Details', exact: true });
+      if (await details.isVisible()) await details.click();
+      await expect(page.getByRole('button', { name: 'Approve change' })).toBeVisible();
 
-    for (const name of ['Approve change', 'Decline']) {
-      const button = page.getByRole('button', { name, exact: true });
-      await button.scrollIntoViewIfNeeded();
-      const box = await button.boundingBox();
-      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
-    }
-  });
+      for (const name of ['Approve change', 'Decline']) {
+        const button = page.getByRole('button', { name, exact: true });
+        await button.scrollIntoViewIfNeeded();
+        const box = await button.boundingBox();
+        expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      }
+
+      // The longest label still shares the row evenly with Back.
+      await page.getByRole('button', { name: 'Approve change' }).click();
+      const back = await page.getByRole('button', { name: 'Back', exact: true }).boundingBox();
+      const approve = await page
+        .getByRole('button', { name: 'Approve and move dates' })
+        .boundingBox();
+      expect(approve?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect(Math.abs((back?.width ?? 0) - (approve?.width ?? 0))).toBeLessThanOrEqual(8);
+    });
+  }
 
   test('the bookings list on a phone shows the date change badge', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });

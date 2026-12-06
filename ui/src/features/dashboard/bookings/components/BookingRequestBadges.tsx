@@ -20,12 +20,24 @@ export function BookingRequestBadges({
   return (
     <>
       {row.cancellation_requested_at ? (
-        <span className={cn(BADGE_CLASS, 'bg-amber-500/10 text-amber-700', className)}>
+        <span
+          className={cn(
+            BADGE_CLASS,
+            'bg-amber-500/10 text-amber-700 dark:bg-amber-400/15 dark:text-amber-200',
+            className
+          )}
+        >
           Cancellation requested
         </span>
       ) : null}
       {row.date_change_requested_at ? (
-        <span className={cn(BADGE_CLASS, 'bg-sky-500/10 text-sky-700', className)}>
+        <span
+          className={cn(
+            BADGE_CLASS,
+            'bg-sky-500/10 text-sky-700 dark:bg-sky-400/15 dark:text-sky-200',
+            className
+          )}
+        >
           Date change requested
         </span>
       ) : null}

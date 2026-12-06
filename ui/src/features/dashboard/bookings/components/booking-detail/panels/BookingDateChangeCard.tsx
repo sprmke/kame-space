@@ -23,8 +23,29 @@ import { formatBookingDate, formatIsoDate } from '@/utils/format/bookingDisplay'
 import { formatMoney } from '@/utils/format/currency';
 import { formatManilaDateTime } from '@/utils/format/dates';
 
-/** 44px tap target on phones, the usual compact height from `sm` up. */
-const ACTION_BUTTON_CLASS = 'min-h-[44px] flex-1 sm:min-h-9 sm:flex-none';
+/** 44px touch target on phones and tablets, the usual compact height on desktop. */
+const ACTION_BUTTON_CLASS = 'min-h-[44px] min-w-0 flex-1 whitespace-normal lg:min-h-9 lg:flex-none';
+
+/** Same outline as an open request, so the card does not jump when it loads. */
+function DateChangeRequestSkeleton() {
+  return (
+    <div className="border-border/70 space-y-3 rounded-xl border p-3">
+      <div className="space-y-1.5">
+        <Skeleton className="h-4 w-1/2" />
+        <Skeleton className="h-3 w-3/4" />
+      </div>
+      <div className="space-y-1.5">
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-2/3" />
+      </div>
+      <div className="flex gap-2">
+        <Skeleton className="h-11 flex-1 lg:h-9 lg:w-24 lg:flex-none" />
+        <Skeleton className="h-11 flex-1 lg:h-9 lg:w-32 lg:flex-none" />
+      </div>
+    </div>
+  );
+}
 
 dayjs.extend(customParseFormat);
 
@@ -170,8 +191,8 @@ export function BookingDateChangeCard({
       <p className="text-muted-foreground text-sm">{display.description}</p>
 
       {isLoading ? (
-        <Skeleton className="h-16 w-full rounded-xl" />
-      ) : isError ? (
+        <DateChangeRequestSkeleton />
+      ) : isError && !requests ? (
         <div
           role="alert"
           className="border-destructive/30 bg-destructive/5 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3"
@@ -181,7 +202,7 @@ export function BookingDateChangeCard({
             type="button"
             variant="outline"
             size="sm"
-            className="min-h-[44px] sm:min-h-9"
+            className="min-h-[44px] lg:min-h-9"
             disabled={isRefetching}
             onClick={() => void refetch()}
           >

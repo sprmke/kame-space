@@ -117,6 +117,8 @@ skeleton instead of the old tab's rows (`reviews.data.tab !== tab && isFetching`
 | Field labels, button labels, empty-state copy                    | Permission-gated actions that may not exist                   |
 | Known dates/months/day numbers, fixed static list counts         | —                                                             |
 
+Booking detail **Date change** card: heading and policy text render at once; only the request block is a skeleton (`DateChangeRequestSkeleton`, same outline as an open request). A failed load with no cached data shows an error with **Try again**; a failed background refetch keeps the cached request.
+
 `StatCardSkeleton` accepts `title`, `icon`, `changeLabel` and `footer` so KPI labels and icons are
 real text from the first paint. `AppSettingsNavLayoutSkeleton` accepts `navLabels`;
 `SuperAdminAdminListBodySkeleton` accepts `metricTitles`; pricing/marketing skeletons render
