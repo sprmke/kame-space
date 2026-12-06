@@ -23,6 +23,14 @@ em dashes.
 
 ---
 
+### Can I see the host workspace before signing up?
+
+- category: Getting Started
+- audience: host
+- source: docs/guides/routes/for-hosts.md
+
+Yes. On **For Hosts**, select **Watch demo** to open the product tour. Choose a chapter to see what the feature does, how to use it, and what happens next. Use the sound button to hear the narration. The tour uses sample listings and bookings.
+
 ### Can I own two separate organizations with one Google account?
 
 - category: Getting Started

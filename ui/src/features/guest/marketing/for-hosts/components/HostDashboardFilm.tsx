@@ -6,7 +6,7 @@ import { slide } from '@remotion/transitions/slide';
 import { AbsoluteFill, Audio, Easing, Sequence, useVideoConfig } from 'remotion';
 
 import {
-  SceneCaption,
+  FilmCameraMotionContext,
   SceneDurationContext,
 } from '@/features/guest/marketing/for-hosts/components/film/FilmPrimitives';
 import { filmScenes } from '@/features/guest/marketing/for-hosts/components/film/scenes/filmScenes';
@@ -18,8 +18,17 @@ import {
 
 /** Each presentation carries its own props type, so the element is built per case. */
 function transitionElement(type: HostTourTransitionType, durationInFrames: number) {
-  // Eased timing so slides accelerate/decelerate instead of starting and stopping abruptly.
-  const timing = linearTiming({ durationInFrames, easing: Easing.inOut(Easing.cubic) });
+  // Keep the narration timeline. Finish the visual fade early so the new view
+  // has already settled as the next walkthrough begins.
+  const fadeFrames = Math.min(10, durationInFrames);
+  const timing = linearTiming({
+    durationInFrames,
+    easing:
+      type === 'dissolve'
+        ? (progress) =>
+            Easing.inOut(Easing.quad)(Math.min(1, (progress * durationInFrames) / fadeFrames))
+        : Easing.inOut(Easing.cubic),
+  });
   const build = <T extends Record<string, unknown>>(presentation: TransitionPresentation<T>) => (
     <TransitionSeries.Transition presentation={presentation} timing={timing} />
   );
@@ -37,13 +46,14 @@ function transitionElement(type: HostTourTransitionType, durationInFrames: numbe
 
 export interface HostDashboardFilmProps {
   narrationMuted: boolean;
+  cameraMotion: boolean;
 }
 
-export function HostDashboardFilm({ narrationMuted }: HostDashboardFilmProps) {
+export function HostDashboardFilm({ narrationMuted, cameraMotion }: HostDashboardFilmProps) {
   const { fps } = useVideoConfig();
 
   return (
-    <AbsoluteFill className="bg-muted">
+    <AbsoluteFill className="bg-muted" aria-hidden="true">
       <TransitionSeries>
         {hostTourChapters.map((chapter, index) => {
           const Scene = filmScenes[chapter.id as keyof typeof filmScenes];
@@ -62,14 +72,9 @@ export function HostDashboardFilm({ narrationMuted }: HostDashboardFilmProps) {
                   <Audio src={chapter.audioSrc} muted={narrationMuted} />
                 </Sequence>
                 <SceneDurationContext.Provider value={chapter.durationInFrames}>
-                  <Scene />
-                  {chapter.bookend ? null : (
-                    <SceneCaption
-                      eyebrow={chapter.eyebrow}
-                      text={chapter.caption}
-                      icon={chapter.icon}
-                    />
-                  )}
+                  <FilmCameraMotionContext.Provider value={cameraMotion}>
+                    <Scene />
+                  </FilmCameraMotionContext.Provider>
                 </SceneDurationContext.Provider>
               </TransitionSeries.Sequence>
             </Fragment>

@@ -168,7 +168,13 @@ export function FilmShell({
         </div>
       </aside>
 
-      <main className={cn('min-w-0 flex-1 overflow-hidden', dense ? 'px-6 py-5' : 'px-8 py-6')}>
+      <main
+        data-film-page
+        className={cn(
+          'flex min-w-0 flex-1 flex-col overflow-hidden [&>*:last-child]:min-h-0 [&>*:last-child]:flex-1',
+          dense ? 'px-6 py-5' : 'px-8 py-6'
+        )}
+      >
         {title ? (
           <div className="mb-5 flex items-start justify-between gap-4">
             <div className="min-w-0">
