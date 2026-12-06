@@ -570,6 +570,23 @@ Each phase is one or two small PRs (about 25 files or 800 lines at most). Every 
 | `ui/e2e/features/org/propertyCancellationModes.spec.ts` | mode switch saves `remedy` + `rescheduleWindowDays`                                                                                                                                  |
 | Screenshots                                             | `docs/evidence/date-change-policy/` (before from `develop`, after from this branch)                                                                                                  |
 
+## 9.1b Production verification (2026-12-06)
+
+| Step                                                                                                                                              | Result                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| PR #652 merged to `develop`                                                                                                                       | merge commit `9425ab298` at 04:45 UTC                                                                       |
+| `cd-prod.yml` backend deploy                                                                                                                      | success, 29m19s (migration + functions; pre-deploy backup and schema diff artifacts uploaded)               |
+| Release PR #653 `develop` -> `main`                                                                                                               | merged at 05:16 UTC                                                                                         |
+| Production bundle                                                                                                                                 | `assets/index-CL0_KOHC.js` contains `rescheduleWindowDays` and the "Free date change" copy                  |
+| `guest-date-change-quote` probe (bad booking id)                                                                                                  | 404 `Booking not found` (function live, guard runs)                                                         |
+| `guest-date-change-request` probe (bad booking id)                                                                                                | 404 `Booking not found`                                                                                     |
+| `respond-date-change-request` probe (no session)                                                                                                  | 401 `Invalid or expired session`                                                                            |
+| `booking_change_requests` PostgREST read (anon)                                                                                                   | 200 `[]` (table and RLS live, no anon rows)                                                                 |
+| Production UI, 1440 and 375: `/`, `/properties`, `/properties/in/san-fernando`, `/properties/kame-home`, `/for-hosts/pricing`, `/for-hosts/login` | 200; 0 page errors; 0 app console errors; 0 failed app requests; no horizontal overflow                     |
+| Public listing policy                                                                                                                             | real refund terms render (property has a refund policy, so it correctly shows refund copy, not date change) |
+
+`/sign-in` answers 308 to `/for-hosts/login`; the Cloudflare Turnstile challenge asset failed in the headless sandbox and the login page still rendered. No application error.
+
 ## 9.2 Known gaps (deliberate, recorded)
 
 | Item                                                            | Why                                                                                                                                                                                                   |
