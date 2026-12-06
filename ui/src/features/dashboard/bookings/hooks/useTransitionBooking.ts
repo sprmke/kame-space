@@ -572,6 +572,25 @@ export function useRespondCancellationRequest(bookingId: string) {
   });
 }
 
+export function useRespondDateChangeRequest(bookingId: string) {
+  const propertyId = usePropertyIdParam();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      requestId: string;
+      action: 'approve' | 'decline';
+      approvedTotalPhp?: number | null;
+      hostMessage?: string;
+    }) =>
+      postAdminFunction('/respond-date-change-request', { bookingId, ...input }, propertyId),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: BOOKING_QUERY_KEY(bookingId) });
+      await qc.invalidateQueries({ queryKey: ['booking-date-change', bookingId] });
+      await invalidateBookingsListForProperty(qc, propertyId);
+    },
+  });
+}
+
 export function useRecordBookingRefund(bookingId: string) {
   const propertyId = usePropertyIdParam();
   const invalidate = useInvalidateBookingCancellation(bookingId);

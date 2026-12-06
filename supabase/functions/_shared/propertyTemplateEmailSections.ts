@@ -53,6 +53,7 @@ export const EMAIL_DYNAMIC_SECTION_KEYS = [
   'booking_vehicle_copy',
   'cancellation_intro',
   'cancellation_detail_section',
+  'date_change_detail_section',
   'contact_section',
   'emergency_contacts_section',
   'house_rules_list',
@@ -102,6 +103,15 @@ export const DYNAMIC_SECTIONS_BY_TEMPLATE: Record<string, EmailDynamicSectionKey
     'cancellation_intro',
     'cancellation_detail_section',
     'trip_cta_section',
+    'email_signature_section',
+  ],
+  'email-date-change-request-guest': [
+    'date_change_detail_section',
+    'trip_cta_section',
+    'email_signature_section',
+  ],
+  'email-date-change-request-host': [
+    'date_change_detail_section',
     'email_signature_section',
   ],
   'email-cancellation-request-guest': [

@@ -1825,6 +1825,186 @@ export async function sendBookingCancelledHost(
   });
 }
 
+/** Guest: a date change request was received, approved, declined or expired. */
+export async function sendDateChangeRequestGuest(
+  booking: GuestSubmission,
+  input: {
+    state: 'received' | 'approved' | 'declined' | 'expired';
+    newCheckIn?: string | null;
+    newCheckOut?: string | null;
+    carriedPhp?: number | null;
+    feePhp?: number | null;
+    newBalancePhp?: number | null;
+    hostMessage?: string | null;
+  }
+) {
+  if (!booking.guest_email?.trim()) return { skipped: true, reason: 'no_guest_email' };
+  if (await isEmailSuppressed(booking.guest_email)) {
+    return { skipped: true, reason: 'suppressed' };
+  }
+
+  const c = await loadCancellationEmailContext(booking);
+  const title =
+    input.state === 'received'
+      ? 'Date change request received'
+      : input.state === 'approved'
+        ? 'Your new dates are confirmed'
+        : input.state === 'declined'
+          ? 'Date change request declined'
+          : 'Date change request expired';
+
+  const requestMessage =
+    input.state === 'received'
+      ? 'We received your request to change dates. Your host will review it and reply soon.'
+      : input.state === 'approved'
+        ? 'Your host approved the change. Your booking is back in review for the new dates, so documents and the final price may be updated.'
+        : input.state === 'declined'
+          ? 'Your host could not approve this change, so your original dates stay booked. Their note is below.'
+          : 'Your request expired at check-in, so your original dates stayed booked. Nothing was changed.';
+
+  const rows: Array<{ label: string; value: string }> = [
+    {
+      label: 'Current stay',
+      value: `${c.displayCheckInDate} to ${c.displayCheckOutDate}`,
+    },
+  ];
+  if (input.state === 'approved' && input.newCheckIn && input.newCheckOut) {
+    rows.push({ label: 'New stay', value: `${input.newCheckIn} to ${input.newCheckOut}` });
+    if (input.carriedPhp != null) {
+      rows.push({ label: 'Paid carried over', value: cancellationPeso(input.carriedPhp) });
+    }
+    if (input.feePhp != null && input.feePhp > 0) {
+      rows.push({ label: 'Change fee', value: cancellationPeso(input.feePhp) });
+    }
+    if (input.newBalancePhp != null) {
+      rows.push({ label: 'Balance due', value: cancellationPeso(input.newBalancePhp) });
+    }
+  }
+
+  const detail = buildCancellationDetailSectionHtml({
+    title,
+    rows,
+    note: input.hostMessage ?? null,
+  });
+
+  const placeholderVars = buildBookingPlaceholderVars(
+    booking,
+    c.settings,
+    {
+      ...c.guestLinkExtras,
+      ...buildGuestFacingPlaceholderVars(c.guestContact),
+      date_change_request_title: title,
+      date_change_request_message: requestMessage,
+      date_change_detail_section: detail,
+      email_signature_section: buildEmailSignatureSectionHtml(c.settings.gafUnitOwner, c.unitLabel),
+    },
+    c.branding
+  );
+  const html = await renderPropertyTemplateSendEmail({
+    propertyId: c.propertyId,
+    templateKey: 'email-date-change-request-guest',
+    emailTitle: title,
+    placeholderVars,
+    branding: c.branding,
+    booking,
+  });
+  const subject = await resolvePropertyTemplateSubject({
+    propertyId: c.propertyId,
+    templateKey: 'email-date-change-request-guest',
+    vars: placeholderVars,
+    fallback: `${c.unitLabel} - ${title}`,
+  });
+
+  return sendResendEmail({
+    from: formatResendFromAddress(
+      `${c.unitLabel} - ${c.branding.organizationName}`,
+      c.branding.fromEmail
+    ),
+    to: [booking.guest_email],
+    reply_to: c.EMAIL_REPLY_TO,
+    subject,
+    html,
+    errorLabel: 'email',
+  });
+}
+
+/** Host: a guest asked to change dates. */
+export async function sendDateChangeRequestHost(
+  booking: GuestSubmission,
+  input: {
+    newCheckIn: string;
+    newCheckOut: string;
+    carriedPhp: number;
+    feePhp: number;
+    newBalancePhp: number;
+    guestNote?: string | null;
+  }
+) {
+  const c = await loadCancellationEmailContext(booking);
+  const to = String(c.EMAIL_REPLY_TO ?? '').trim();
+  if (!to) return { skipped: true, reason: 'no_host_email' };
+  if (await isEmailSuppressed(to)) return { skipped: true, reason: 'suppressed' };
+
+  const guestName =
+    String(booking.primary_guest_name ?? '').trim() ||
+    String(booking.guest_facebook_name ?? '').trim() ||
+    'A guest';
+
+  const detail = buildCancellationDetailSectionHtml({
+    title: 'Date change request',
+    rows: [
+      { label: 'Guest', value: guestName },
+      { label: 'Current stay', value: `${c.displayCheckInDate} to ${c.displayCheckOutDate}` },
+      { label: 'New stay', value: `${input.newCheckIn} to ${input.newCheckOut}` },
+      { label: 'Paid carries over', value: cancellationPeso(input.carriedPhp) },
+      { label: 'Change fee', value: cancellationPeso(input.feePhp) },
+      { label: 'Balance due', value: cancellationPeso(input.newBalancePhp) },
+    ],
+    note: input.guestNote ?? null,
+  });
+
+  const title = 'Date change requested';
+  const placeholderVars = buildBookingPlaceholderVars(
+    booking,
+    c.settings,
+    {
+      ...c.guestLinkExtras,
+      ...buildGuestFacingPlaceholderVars(c.guestContact),
+      date_change_request_title: `${guestName} asked to change dates`,
+      date_change_request_message: 'Approve or decline it from the booking.',
+      date_change_detail_section: detail,
+      email_signature_section: buildEmailSignatureSectionHtml(c.settings.gafUnitOwner, c.unitLabel),
+    },
+    c.branding
+  );
+  const html = await renderPropertyTemplateSendEmail({
+    propertyId: c.propertyId,
+    templateKey: 'email-date-change-request-host',
+    emailTitle: title,
+    placeholderVars,
+    branding: c.branding,
+    booking,
+  });
+  const subject = await resolvePropertyTemplateSubject({
+    propertyId: c.propertyId,
+    templateKey: 'email-date-change-request-host',
+    vars: placeholderVars,
+    fallback: `${c.unitLabel} - ${title} ${formatEmailDateRange(input.newCheckIn, input.newCheckOut)}`,
+  });
+
+  return sendResendEmail({
+    from: formatResendFromAddress(
+      `${c.unitLabel} - ${c.branding.organizationName}`,
+      c.branding.fromEmail
+    ),
+    to: [to],
+    reply_to: c.EMAIL_REPLY_TO,
+    subject,
+    html,
+    errorLabel: 'email',
+  });
+}
+
 /** Guest: cancellation request received / approved / declined. */
 export async function sendCancellationRequestGuest(
   booking: GuestSubmission,

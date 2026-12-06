@@ -70,6 +70,8 @@ export type GuestTrip = {
       shortLabel: string;
       timeline: Array<{ daysBefore: number; refundPercent: number; label: string }>;
       fallbackRefundPercent: number;
+      remedy?: 'refund' | 'reschedule';
+      windowDays?: number | null;
       needsReview: boolean;
       unset: boolean;
       capturedFrom: string | null;
@@ -121,6 +123,30 @@ export type GuestTrip = {
       sentAt: string | null;
       method: string | null;
       proofUrl: string | null;
+    } | null;
+  };
+  /** Date change state for a Date change policy. Absent on older cached payloads. */
+  dateChange?: {
+    enabled: boolean;
+    windowEndYmd: string | null;
+    windowDays: number | null;
+    changesUsed: number;
+    maxChanges: number;
+    deadlines: Array<{ daysBefore: number; refundPercent: number; deadlineIso: string }>;
+    allowed: boolean;
+    blockReason: string | null;
+    request: {
+      id: string;
+      status: string;
+      fromCheckIn: string;
+      fromCheckOut: string;
+      toCheckIn: string;
+      toCheckOut: string;
+      guestNote: string | null;
+      hostMessage: string | null;
+      requestedAt: string;
+      approvedTotalPhp: number | null;
+      approvedFeePhp: number | null;
     } | null;
   };
   documents: GuestTripDocument[];
@@ -297,6 +323,78 @@ export async function requestGuestCancellation(input: CancellationActionInput) {
 
 export async function withdrawGuestCancellationRequest(bookingId: string) {
   return postGuestCancellation<{ withdrawn: boolean }>('guest-cancellation-request', {
+    bookingId,
+    accessToken: readGuestBookingAccessToken(bookingId) ?? undefined,
+    action: 'withdraw',
+  });
+}
+
+// ─── Date change actions ─────────────────────────────────────────────────────
+
+export type GuestDateChangeQuote = {
+  allowed: boolean;
+  blockReason: string | null;
+  available: boolean;
+  conflictNights: string[];
+  carryPercent: number;
+  carriedPhp: number;
+  feePhp: number;
+  currentTotalPhp: number | null;
+  newTotalPhp: number | null;
+  newBalancePhp: number;
+  notRefundedPhp: number;
+  nightsBefore: number;
+  nightsAfter: number;
+  windowEndYmd: string | null;
+  warnings: string[];
+};
+
+export async function fetchGuestDateChangeQuote(
+  bookingId: string,
+  checkIn: string,
+  checkOut: string
+): Promise<GuestDateChangeQuote> {
+  const id = bookingId.trim();
+  const params = new URLSearchParams({ bookingId: id, checkIn, checkOut });
+  const access = readGuestBookingAccessToken(id);
+  if (access) params.set('access', access);
+  const res = await fetch(`${FUNCTIONS_URL}/guest-date-change-quote?${params.toString()}`, {
+    headers: await guestEdgeAuthHeaders(),
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    success?: boolean;
+    error?: string;
+    message?: string;
+    data?: { quote: GuestDateChangeQuote };
+  };
+  if (!res.ok || !json.success || !json.data) {
+    throw new GuestCancellationError(
+      json.error ?? 'unknown',
+      json.message ?? 'Could not quote those dates.',
+      res.status
+    );
+  }
+  return json.data.quote;
+}
+
+export async function requestGuestDateChange(input: {
+  bookingId: string;
+  checkIn: string;
+  checkOut: string;
+  guestNote?: string;
+}) {
+  return postGuestCancellation<{ request: { id: string } }>('guest-date-change-request', {
+    bookingId: input.bookingId,
+    accessToken: readGuestBookingAccessToken(input.bookingId) ?? undefined,
+    action: 'create',
+    checkIn: input.checkIn,
+    checkOut: input.checkOut,
+    guestNote: input.guestNote ?? '',
+  });
+}
+
+export async function withdrawGuestDateChangeRequest(bookingId: string) {
+  return postGuestCancellation<{ withdrawn: boolean }>('guest-date-change-request', {
     bookingId,
     accessToken: readGuestBookingAccessToken(bookingId) ?? undefined,
     action: 'withdraw',

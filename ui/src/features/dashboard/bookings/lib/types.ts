@@ -115,6 +115,8 @@ export type BookingRow = {
   status_updated_at?: string | null;
   /** Set while a guest cancellation request is open; cleared on resolve. */
   cancellation_requested_at?: string | null;
+  /** Set while a guest date change request is open; cleared on resolve. */
+  date_change_requested_at?: string | null;
 
   // Phase 0 additive columns — may be absent on prod until migration applied.
   booking_rate?: number | string | null;
@@ -128,6 +130,8 @@ export type BookingRow = {
   parking_owner?: string | null;
   pet_fee?: number | string | null;
   guest_additional_fee?: number | string | null;
+  date_change_fee_php?: number | string | null;
+  guest_date_change_count?: number | null;
   approved_gaf_pdf_url?: string | null;
   approved_pet_pdf_url?: string | null;
   gaf_request_pdf_url?: string | null;

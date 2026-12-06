@@ -1122,3 +1122,23 @@ customized rows untouched. Run
 the dry run on local and on the shared project first; a production run is a remote write and
 needs the same approval as any other production change. Rows the host customized are untouched
 and show **New default available** in the editor.
+
+## 12. Additive: date change requests (December 2026)
+
+`20261351000000_booking_change_requests.sql` adds three `guest_submissions` columns
+(`guest_date_change_count`, `date_change_fee_php`, `date_change_requested_at`), the
+`booking_change_requests` table (one open request per booking, RLS read for scoped property
+members, service-role writes), and two notification types. Every column is additive with a default,
+so the previous app keeps working. No backfill is required: an existing booking has
+`guest_date_change_count = 0` and no request.
+
+Order matters only for the app, not the schema: apply this migration before deploying
+`guest-date-change-quote`, `guest-date-change-request`, and `respond-date-change-request`. Because
+`fwor…` is the single project, this is a production write: back up first
+(`bun run backup:supabase:prod`) and follow §5.
+
+Rollback: the table and columns can be dropped safely if no date change has been approved; a
+booking with an approved change keeps its real dates and money in the existing columns, so dropping
+the request table loses only the history, not the stay.
+
+Plan: [`docs/workflow/for-testing/reschedulable-cancellation-policy.md`](../../workflow/for-testing/reschedulable-cancellation-policy.md).

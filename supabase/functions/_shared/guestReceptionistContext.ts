@@ -165,6 +165,9 @@ export async function buildGuestReceptionistContext(input: {
     snapshot?.rendered.title
       ? `Cancellation policy on this booking: ${snapshot.rendered.title}. ${snapshot.rendered.description}`
       : '',
+    snapshot?.policy?.remedy === 'reschedule'
+      ? 'This is a date change policy: no refund. The guest can request one date change from the trip page and the host approves it. Never promise a refund.'
+      : '',
     activeStay
       ? 'Verified active stay. Stay-guide details may be requested through the stay-guide tool.'
       : 'Verified booking. Access credentials are not available before the active stay.',

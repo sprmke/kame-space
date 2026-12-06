@@ -28,7 +28,7 @@ const SENSITIVE_GUEST_REQUEST_PATTERN =
   /\b(other guests?|guest list|who (?:else )?(?:is|are) (?:staying|booked|checking in)|who booked|name of (?:the )?guest|booked on|my revenue|your revenue|how much (?:do you|you) (?:earn|make)|profit margin|finance report|owner earnings|internal ops|telegram bot)\b/i;
 
 const NORMAL_GUEST_TOPIC_PATTERN =
-  /\b(available|availability|today|tonight|rate|price|pricing|payment|gcash|cash|cancel|cancellation|refund|address|location|map|tower|floor|residence|unit|amenit|wifi|parking|pet|check[- ]?in|check[- ]?out|book|booking|how to pay|payment method)\b/i;
+  /\b(available|availability|today|tonight|rate|price|pricing|payment|gcash|cash|cancel|cancellation|refund|reschedul|date change|change dates|address|location|map|tower|floor|residence|unit|amenit|wifi|parking|pet|check[- ]?in|check[- ]?out|book|booking|how to pay|payment method)\b/i;
 
 const CURRENCY_AMOUNT_PATTERN =
   /(?:₱|PHP\s*|P\s*)(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/gi;

@@ -99,6 +99,8 @@ export type PropertyTemplateKey =
   | 'email-booking-cancelled-guest'
   | 'email-booking-cancelled-host'
   | 'email-cancellation-request-guest'
+  | 'email-date-change-request-guest'
+  | 'email-date-change-request-host'
   | 'email-refund-sent-guest'
   | 'email-pre-arrival-reminder'
   | 'email-parking-reminder'
@@ -453,6 +455,28 @@ const BUILTIN_CONTENT: BuiltinTemplateContent[] = [
 <p>{{email_signature_section}}</p>`,
   },
   {
+    key: 'email-date-change-request-guest',
+    label: 'Date change request',
+    description: 'Guest email when a date change is received, approved, declined or expires.',
+    category: 'email',
+    defaultContent: `<p>Hi <strong>{{guest_facebook_name}}</strong>,</p>
+<p><strong>{{date_change_request_title}}</strong></p>
+<p>{{date_change_request_message}}</p>
+<p>{{date_change_detail_section}}</p>
+<p>{{trip_cta_section}}</p>
+<p>{{email_signature_section}}</p>`,
+  },
+  {
+    key: 'email-date-change-request-host',
+    label: 'Date change request',
+    description: 'Host email when a guest asks to change dates.',
+    category: 'email',
+    defaultContent: `<p>Hello,</p>
+<p>{{date_change_request_title}}</p>
+<p>{{date_change_detail_section}}</p>
+<p>{{email_signature_section}}</p>`,
+  },
+  {
     key: 'email-refund-sent-guest',
     label: 'Refund sent',
     description: 'Guest email when the host marks a refund as sent.',
@@ -781,6 +805,18 @@ const BUILTIN_META: Record<PropertyTemplateKey, BuiltinMeta> = {
     group: 'guest-emails',
     recipient: 'guest',
     trigger: 'Guest requests, then host approves or declines',
+    iconId: 'undo',
+  }),
+  'email-date-change-request-guest': emailMeta({
+    group: 'guest-emails',
+    recipient: 'guest',
+    trigger: 'Guest requests, then host approves or declines',
+    iconId: 'undo',
+  }),
+  'email-date-change-request-host': emailMeta({
+    group: 'team-alerts',
+    recipient: 'team',
+    trigger: 'Guest asks to change dates',
     iconId: 'undo',
   }),
   'email-refund-sent-guest': emailMeta({

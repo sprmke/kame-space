@@ -92,6 +92,7 @@ const PROPERTY_SECTION_KEYS = [
   'booking_vehicle_copy',
   'cancellation_intro',
   'cancellation_detail_section',
+  'date_change_detail_section',
   'contact_section',
   'emergency_contacts_section',
   'house_rules_list',
@@ -237,6 +238,31 @@ export const PROPERTY_PLACEHOLDER_KEYS_BY_TEMPLATE: Record<string, readonly stri
       'cancellation_request_title',
       'cancellation_detail_section',
       'trip_cta_section',
+      'email_signature_section',
+    ]
+  ),
+  'email-date-change-request-guest': uniqueKeys(
+    PROPERTY_EMAIL_CORE,
+    PROPERTY_BOOKING_META_KEYS,
+    PROPERTY_GUEST_CONTACT_KEYS,
+    PROPERTY_GUEST_LINK_KEYS,
+    [
+      'date_change_request_title',
+      'date_change_request_message',
+      'date_change_detail_section',
+      'trip_cta_section',
+      'email_signature_section',
+    ]
+  ),
+  'email-date-change-request-host': uniqueKeys(
+    PROPERTY_EMAIL_CORE,
+    PROPERTY_BOOKING_META_KEYS,
+    PROPERTY_GUEST_CONTACT_KEYS,
+    [
+      'date_change_request_title',
+      'date_change_request_message',
+      'date_change_detail_section',
+      'booking_link_cta',
       'email_signature_section',
     ]
   ),

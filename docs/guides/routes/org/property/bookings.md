@@ -108,6 +108,8 @@ Submission goes through the same `submit-form` edge function and side effects (e
 
 **Manual override after commit:** from booking detail, admin can move **`IMPORTED → PENDING_REVIEW`** or **`IMPORTED → CANCELLED`** (manual-only). Future imports already start at **`PENDING_REVIEW`**.
 
+**Request badges:** the status cell shows **Cancellation requested** while `cancellation_requested_at` is set and **Date change requested** while `date_change_requested_at` is set. Both columns are cleared when the request is resolved or superseded.
+
 **Filters:** **Imported** in the status filter (explicit chip) matches literal **`IMPORTED`** rows **and** batch-linked rows (including future **`PENDING_REVIEW`** imports). **History** stage includes past **`IMPORTED`** only (not future imports). Past **`IMPORTED`** rows are excluded from Action Required, SD-refund cron, and guest calendar availability; future import rows block availability like normal pending bookings.
 
 ---

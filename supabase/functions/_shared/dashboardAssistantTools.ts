@@ -5180,7 +5180,7 @@ export const TOOL_DECLARATIONS = [
         cancellationPolicy: {
           type: 'object',
           description:
-            'Cancellation policy settings object - read current value via get_property_settings first.',
+            'Cancellation policy settings object - read current value via get_property_settings first. Keep remedy and rescheduleWindowDays when the current policy has them.',
         },
       },
     },

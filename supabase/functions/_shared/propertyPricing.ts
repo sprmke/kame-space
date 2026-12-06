@@ -321,16 +321,22 @@ async function loadDateOverrides(propertyId: string): Promise<Record<string, num
 export async function loadBookedDateKeys(
   propertyId: string,
   monthStart?: string,
-  monthEnd?: string
+  monthEnd?: string,
+  options?: { excludeBookingId?: string | null }
 ): Promise<string[]> {
   const supabase = createServiceClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from('guest_submissions')
-    .select('check_in_date, check_out_date, status')
+    .select('id, check_in_date, check_out_date, status')
     .eq('property_id', propertyId)
     .neq('status', 'CANCELLED')
     // IMPORTED bookings are historical records — must not block live availability.
     .neq('status', 'IMPORTED');
+  // Moving a stay must not conflict with its own current nights.
+  if (options?.excludeBookingId) {
+    query = query.neq('id', options.excludeBookingId);
+  }
+  const { data, error } = await query;
 
   if (error) {
     throw new Error(`Failed to load booked dates: ${error.message}`);

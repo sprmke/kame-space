@@ -24,6 +24,8 @@ export const NOTIFICATION_TYPES = [
   'booking_guest_form_completed',
   'booking_cancellation_requested',
   'booking_cancellation_request_resolved',
+  'booking_date_change_requested',
+  'booking_date_change_resolved',
   'booking_cancelled_by_guest',
   'booking_refund_due',
   'smart_pricing_updated',
