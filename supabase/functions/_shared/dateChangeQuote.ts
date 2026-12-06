@@ -119,14 +119,26 @@ function roundPeso(cents: number): number {
 export function parseStayYmd(value: string | null | undefined): Date | null {
   const trimmed = String(value ?? '').trim();
   let match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
-  if (match) {
-    return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  let parts: { year: number; month: number; day: number } | null = match
+    ? { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) }
+    : null;
+  if (!parts) {
+    match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(trimmed);
+    parts = match
+      ? { year: Number(match[3]), month: Number(match[1]), day: Number(match[2]) }
+      : null;
   }
-  match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(trimmed);
-  if (match) {
-    return new Date(Date.UTC(Number(match[3]), Number(match[1]) - 1, Number(match[2])));
+  if (!parts) return null;
+  const date = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+  // Reject rolled dates such as 2027-02-31, which Date.UTC silently turns into March 3.
+  if (
+    date.getUTCFullYear() !== parts.year ||
+    date.getUTCMonth() !== parts.month - 1 ||
+    date.getUTCDate() !== parts.day
+  ) {
+    return null;
   }
-  return null;
+  return date;
 }
 
 function toYmdUtc(date: Date): string {
@@ -172,7 +184,11 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
   const newCheckIn = parseStayYmd(input.newCheckInDate);
   const newCheckOut = parseStayYmd(input.newCheckOutDate);
   const newCheckInYmd = newCheckIn ? toYmdUtc(newCheckIn) : '';
+  const newCheckOutYmd = newCheckOut ? toYmdUtc(newCheckOut) : '';
   const normalizedCurrentCheckInYmd = currentCheckIn ? toYmdUtc(currentCheckIn) : '';
+  const normalizedCurrentCheckOutYmd = parseStayYmd(input.booking.checkOutDate)
+    ? toYmdUtc(parseStayYmd(input.booking.checkOutDate)!)
+    : '';
   const nightsBefore = countStayNightsFromYmd(currentCheckIn, parseStayYmd(input.booking.checkOutDate));
   const nightsAfter = countStayNightsFromYmd(newCheckIn, newCheckOut);
 
@@ -244,7 +260,7 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
   }
   if (
     newCheckInYmd === normalizedCurrentCheckInYmd &&
-    input.newCheckOutDate === input.booking.checkOutDate
+    newCheckOutYmd === normalizedCurrentCheckOutYmd
   ) {
     return blocked('same_dates', 'Choose different dates');
   }

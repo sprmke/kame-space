@@ -400,6 +400,12 @@ export async function buildGuestTripPayload(input: {
 
   const voucherCode = str(row.next_stay_voucher_code);
 
+  if (!row.cancellation_policy_snapshot && cancellationSnapshot) {
+    // `ensureBookingSnapshot` may have just written one. Use it for both blocks so a
+    // legacy booking cannot show refund terms in one and "unset" in the other.
+    row.cancellation_policy_snapshot = cancellationSnapshot;
+  }
+
   const cancellationOutcome = computeOutcomeForBooking({
     booking: row,
     policy: cancellationSnapshot?.policy ?? cancellationContext.policy,

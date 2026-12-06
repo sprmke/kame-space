@@ -8,7 +8,13 @@ import {
   dateChangeStatusClearPatch,
   pendingDocumentsClearPatchForGuestEditRevert,
 } from './statusMachine.ts';
-import { canChangeStayDates, occupiedNightKeys } from './stayDateChange.ts';
+import {
+  canChangeStayDates,
+  dateChangeRequestPdfClearPatch,
+  netApprovedStayTotal,
+  occupiedNightKeys,
+  recomputedVoucherDiscount,
+} from './stayDateChange.ts';
 
 Deno.test('a date change keeps every money record the guest paid', () => {
   const patch = dateChangeStatusClearPatch();
@@ -46,6 +52,32 @@ Deno.test('the two patches differ only in money and parking receipt keys', () =>
       assertEquals(dateChange[key], generic[key], `${key} should reset the same way`);
     }
   }
+});
+
+Deno.test('the approved total is stored net of the voucher discount', () => {
+  // A percent voucher: booking_rate must be the net stay rate, as everywhere else.
+  const percentBooking = { applied_voucher_percent: 10 };
+  const discount = recomputedVoucherDiscount(percentBooking, 12000);
+  assertEquals(discount, 1200);
+  assertEquals(netApprovedStayTotal(12000, discount), 10800);
+
+  // A legacy fixed voucher cannot exceed the new total.
+  const fixed = recomputedVoucherDiscount({ applied_voucher_discount_php: 5000 }, 3000);
+  assertEquals(fixed, 3000);
+  assertEquals(netApprovedStayTotal(3000, fixed), 0);
+
+  // No voucher leaves the total untouched.
+  assertEquals(recomputedVoucherDiscount({}, 12000), null);
+  assertEquals(netApprovedStayTotal(12000, null), 12000);
+});
+
+Deno.test('a date change clears the generated request PDFs', () => {
+  // The stored GAF / pet request PDFs carry the old dates (plan section 7.4).
+  assertEquals(dateChangeStatusClearPatch().approved_gaf_pdf_url, null);
+  assertEquals(dateChangeRequestPdfClearPatch(), {
+    gaf_request_pdf_url: null,
+    pet_request_pdf_url: null,
+  });
 });
 
 Deno.test('canChangeStayDates guards checkout onward', () => {

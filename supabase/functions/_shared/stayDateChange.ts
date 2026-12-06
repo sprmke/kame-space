@@ -47,8 +47,11 @@ export class StayDateChangeError extends Error {
 
 function toGuestDate(value: string): string {
   const normalized = normalizeDateToYYYYMMDD(value);
-  if (!normalized) throw new StayDateChangeError(`Invalid date: ${value}`, 'invalid_dates', 400);
-  return dayjs(normalized, 'YYYY-MM-DD', true).format('MM-DD-YYYY');
+  const parsed = normalized ? dayjs(normalized, 'YYYY-MM-DD', true) : null;
+  if (!parsed || !parsed.isValid()) {
+    throw new StayDateChangeError(`Invalid date: ${value}`, 'invalid_dates', 400);
+  }
+  return parsed.format('MM-DD-YYYY');
 }
 
 /** Night keys a stay occupies. Same-day stays occupy one night. */
@@ -85,7 +88,7 @@ export type ApplyStayDateChangeResult = {
   changedColumns: string[];
 };
 
-function recomputedVoucherDiscount(
+export function recomputedVoucherDiscount(
   booking: Record<string, unknown>,
   newTotalPhp: number | null
 ): number | null {
@@ -99,6 +102,22 @@ function recomputedVoucherDiscount(
     return Math.min(fixed, Math.round(newTotalPhp));
   }
   return null;
+}
+
+/**
+ * The generated GAF and pet request PDFs carry the old dates. Clear both so a later
+ * "send request" regenerates for the new stay instead of resending stale paper.
+ */
+export function dateChangeRequestPdfClearPatch(): Record<string, null> {
+  return { gaf_request_pdf_url: null, pet_request_pdf_url: null };
+}
+
+/** `booking_rate` is stored net of the voucher discount everywhere else. */
+export function netApprovedStayTotal(
+  approvedTotalPhp: number,
+  voucherDiscountPhp: number | null
+): number {
+  return Math.max(0, Math.round(approvedTotalPhp) - (voucherDiscountPhp ?? 0));
 }
 
 /**
@@ -159,6 +178,7 @@ export async function applyStayDateChange(
     // Same-day stays occupy one night (day use).
     number_of_nights: occupiedStayNights(checkIn, checkOut),
     ...dateChangeStatusClearPatch(),
+    ...dateChangeRequestPdfClearPatch(),
     document_requirement_completions: pendingDocumentsClearCompletionsJsonbPatch(
       booking.document_requirement_completions
     ),
@@ -171,8 +191,11 @@ export async function applyStayDateChange(
     const approvedTotal =
       input.approval.approvedTotalPhp == null ? null : Math.round(input.approval.approvedTotalPhp);
     if (approvedTotal != null) {
-      patch.booking_rate = approvedTotal;
+      // `booking_rate` is the net stay rate everywhere else (the voucher discount is
+      // subtracted before it is stored). Store the net here too, or the guest is
+      // billed the gross amount and the voucher is lost.
       const voucherDiscount = recomputedVoucherDiscount(booking, approvedTotal);
+      patch.booking_rate = netApprovedStayTotal(approvedTotal, voucherDiscount);
       if (voucherDiscount != null) {
         patch.applied_voucher_discount_php = voucherDiscount;
       }
@@ -187,6 +210,7 @@ export async function applyStayDateChange(
     .from('guest_submissions')
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq('id', bookingId)
+    .eq('property_id', propertyId)
     .eq('status', expectedStatus)
     .select('*')
     .maybeSingle();

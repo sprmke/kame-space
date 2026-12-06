@@ -291,7 +291,8 @@ export async function createDateChangeRequest(input: {
       const existing = await loadOpenDateChangeRequest(bookingId);
       if (existing) return existing;
     }
-    throw new DateChangeRequestError(error.message, 'create_failed', 500);
+    console.error('[date-change] create failed:', error.message);
+    throw new DateChangeRequestError('Could not create the request. Try again.', 'create_failed', 500);
   }
 
   await sb
@@ -361,7 +362,10 @@ async function resolveRequest(input: {
     .eq('status', 'open')
     .select(DATE_CHANGE_REQUEST_COLUMNS)
     .maybeSingle();
-  if (error) throw new DateChangeRequestError(error.message, 'update_failed', 500);
+  if (error) {
+    console.error('[date-change] resolve failed:', error.message);
+    throw new DateChangeRequestError('Could not update the request. Try again.', 'update_failed', 500);
+  }
   if (!data) return null;
   await sb
     .from('guest_submissions')
@@ -471,18 +475,40 @@ export async function approveDateChangeRequest(input: {
 
   const quote = open.quote as Record<string, unknown>;
   const cap = quote.newTotalPhp == null ? null : Math.round(num(quote.newTotalPhp));
+  if (cap == null && input.approvedTotalPhp != null) {
+    throw new DateChangeRequestError(
+      'This request has no quoted total to approve against.',
+      'no_quote',
+      400
+    );
+  }
   const requestedTotal =
     input.approvedTotalPhp == null ? cap : Math.round(Number(input.approvedTotalPhp));
-  if (requestedTotal == null || !Number.isFinite(requestedTotal)) {
+  if (requestedTotal == null || !Number.isFinite(requestedTotal) || requestedTotal <= 0) {
     throw new DateChangeRequestError('Enter a valid new total.', 'invalid_total', 400);
   }
-  const approvedTotal = requestedTotal;
-  if (cap != null && approvedTotal > cap) {
+  if (cap != null && requestedTotal > cap) {
     throw new DateChangeRequestError(
       'The new total cannot be higher than the quote. Decline with a message instead.',
       'total_above_quote',
       400
     );
+  }
+  const approvedTotal = requestedTotal;
+
+  // Claim the request first. Two simultaneous approvals then cannot both move the
+  // stay, double the change count, or send the guest two emails.
+  const claimed = await resolveRequest({
+    requestId: open.id,
+    bookingId: input.bookingId,
+    status: 'approved',
+    actor: input.actor,
+    hostMessage: input.hostMessage?.trim()?.slice(0, 500) || null,
+    approvedTotalPhp: approvedTotal,
+    approvedFeePhp: num(quote.feePhp),
+  });
+  if (!claimed) {
+    throw new DateChangeRequestError('This request is already resolved.', 'already_resolved');
   }
 
   let updated: Record<string, unknown>;
@@ -500,24 +526,48 @@ export async function approveDateChangeRequest(input: {
     });
     updated = result.booking;
   } catch (err) {
-    if (err instanceof StayDateChangeError && err.code === 'BOOKING_DATE_CONFLICT') {
-      throw new DateChangeRequestError(
-        'Those dates are no longer available. Decline with a message instead.',
-        'dates_unavailable'
-      );
+    // Put the request back so the host can retry or decline after a date conflict.
+    const sb = createServiceClient();
+    await sb
+      .from('booking_change_requests')
+      .update({
+        status: 'open',
+        resolved_at: null,
+        resolved_by: null,
+        approved_total_php: null,
+        approved_fee_php: null,
+      })
+      .eq('id', open.id)
+      .eq('status', 'approved');
+    await sb
+      .from('guest_submissions')
+      .update({ date_change_requested_at: open.requested_at })
+      .eq('id', input.bookingId);
+    if (err instanceof StayDateChangeError) {
+      if (err.code === 'BOOKING_DATE_CONFLICT') {
+        throw new DateChangeRequestError(
+          'Those dates are no longer available. Decline with a message instead.',
+          'dates_unavailable'
+        );
+      }
+      if (err.code === 'not_reschedulable' || err.code === 'invalid_dates') {
+        // The booking moved on (advanced, cancelled, or past check-in) before the
+        // host answered. Close the request so it cannot sit open forever.
+        await closeOpenDateChangeRequest({ bookingId: input.bookingId, status: 'superseded' });
+        throw new DateChangeRequestError(
+          'This booking can no longer take a date change. The request was closed.',
+          'not_reschedulable'
+        );
+      }
+      if (err.code === 'STATUS_CONFLICT') {
+        throw new DateChangeRequestError(
+          'The booking changed while you were working. Refresh and try again.',
+          'status_conflict'
+        );
+      }
     }
     throw err;
   }
-
-  await resolveRequest({
-    requestId: open.id,
-    bookingId: input.bookingId,
-    status: 'approved',
-    actor: input.actor,
-    hostMessage: input.hostMessage?.trim()?.slice(0, 500) || null,
-    approvedTotalPhp: approvedTotal,
-    approvedFeePhp: num(quote.feePhp),
-  });
 
   const propertyId = str(booking.property_id);
   const organizationId = await resolveOrganizationIdForProperty(propertyId).catch(() => null);
@@ -584,7 +634,7 @@ export async function expireStaleDateChangeRequests(): Promise<number> {
   const { data } = await sb
     .from('booking_change_requests')
     .select(
-      'id, booking_id, property_id, guest_submissions!inner(check_in_date, check_in_time, status, primary_guest_name, guest_facebook_name, cancellation_policy_snapshot)'
+      'id, booking_id, property_id, guest_submissions!inner(check_in_date, check_in_time, status)'
     )
     .eq('status', 'open')
     .limit(500);
@@ -640,7 +690,10 @@ export async function expireStaleDateChangeRequests(): Promise<number> {
       });
     }
     try {
-      await sendDateChangeRequestGuest(toEmailBooking(booking), { state: 'expired' });
+      // The nested select is intentionally small; reload the full row so the email
+      // context (guest email, unit label, trip links) is complete.
+      const fullBooking = await loadBooking(bookingId);
+      await sendDateChangeRequestGuest(toEmailBooking(fullBooking), { state: 'expired' });
     } catch (emailError) {
       console.error('[date-change] expiry email failed (non-fatal):', emailError);
     }
@@ -718,7 +771,6 @@ export async function remindStaleDateChangeRequests(): Promise<number> {
     .limit(500);
 
   let reminded = 0;
-  const today = new Date().toISOString().slice(0, 10);
   for (const row of (data ?? []) as Array<Record<string, unknown>>) {
     const propertyId = str(row.property_id);
     const organizationId = await resolveOrganizationIdForProperty(propertyId).catch(() => null);
@@ -734,7 +786,7 @@ export async function remindStaleDateChangeRequests(): Promise<number> {
       body: `${guestName} is waiting for your answer on new dates.`,
       bookingId,
       metadata: { request_id: str(row.id) },
-      dedupeKey: `${bookingId}:date_change_reminder:${today}`,
+      dedupeKey: `${bookingId}:date_change_reminder:${str(row.id)}`,
     });
     reminded += 1;
   }

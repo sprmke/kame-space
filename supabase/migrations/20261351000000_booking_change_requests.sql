@@ -12,6 +12,18 @@ ALTER TABLE public.guest_submissions
   ADD COLUMN IF NOT EXISTS date_change_fee_php NUMERIC(12, 2) NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS date_change_requested_at TIMESTAMPTZ;
 
+ALTER TABLE public.guest_submissions
+  DROP CONSTRAINT IF EXISTS guest_submissions_date_change_count_nonnegative;
+ALTER TABLE public.guest_submissions
+  ADD CONSTRAINT guest_submissions_date_change_count_nonnegative
+  CHECK (guest_date_change_count >= 0);
+
+ALTER TABLE public.guest_submissions
+  DROP CONSTRAINT IF EXISTS guest_submissions_date_change_fee_nonnegative;
+ALTER TABLE public.guest_submissions
+  ADD CONSTRAINT guest_submissions_date_change_fee_nonnegative
+  CHECK (date_change_fee_php >= 0);
+
 CREATE INDEX IF NOT EXISTS idx_guest_submissions_date_change_requested
   ON public.guest_submissions (property_id, date_change_requested_at DESC)
   WHERE date_change_requested_at IS NOT NULL;
@@ -51,6 +63,12 @@ CREATE TABLE IF NOT EXISTS public.booking_change_requests (
   ),
   CONSTRAINT booking_change_requests_host_message_length CHECK (
     host_message IS NULL OR char_length(host_message) <= 500
+  ),
+  CONSTRAINT booking_change_requests_approved_total_nonnegative CHECK (
+    approved_total_php IS NULL OR approved_total_php >= 0
+  ),
+  CONSTRAINT booking_change_requests_approved_fee_nonnegative CHECK (
+    approved_fee_php IS NULL OR approved_fee_php >= 0
   )
 );
 

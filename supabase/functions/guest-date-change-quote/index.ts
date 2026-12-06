@@ -10,6 +10,7 @@ import {
   buildDateChangeQuote,
   DateChangeRequestError,
 } from '../_shared/dateChangeService.ts';
+import { parseStayYmd } from '../_shared/dateChangeQuote.ts';
 import { DatabaseService } from '../_shared/databaseService.ts';
 import { authorizeGuestTripAccess } from '../_shared/guestTripAccess.ts';
 import { jsonError, jsonSuccess, requireHttpMethod } from '../_shared/httpResponse.ts';
@@ -53,8 +54,13 @@ servePublic('guest-date-change-quote', async (req) => {
 
   const checkIn = (url.searchParams.get('checkIn') ?? '').trim();
   const checkOut = (url.searchParams.get('checkOut') ?? '').trim();
-  if (!YMD_RE.test(checkIn) || !YMD_RE.test(checkOut)) {
-    return jsonError(req, 'checkIn and checkOut must be YYYY-MM-DD dates', 400);
+  if (
+    !YMD_RE.test(checkIn) ||
+    !YMD_RE.test(checkOut) ||
+    !parseStayYmd(checkIn) ||
+    !parseStayYmd(checkOut)
+  ) {
+    return jsonError(req, 'checkIn and checkOut must be real YYYY-MM-DD dates', 400);
   }
 
   try {

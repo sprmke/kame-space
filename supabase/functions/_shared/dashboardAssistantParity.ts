@@ -225,6 +225,7 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'cancel-booking': tool('propose_cancel_booking'),
   'record-booking-refund': excluded('property.booking', 'Refund sent / proof recording'),
   'respond-cancellation-request': handoff('property.booking', 'Guest cancellation request review'),
+  'respond-date-change-request': handoff('property.booking', 'Guest date change request review'),
   'claim-parking-booking': tool('propose_claim_parking_booking'),
   'decline-parking-booking': tool('propose_decline_parking_booking'),
   'finance-line-items': tool(

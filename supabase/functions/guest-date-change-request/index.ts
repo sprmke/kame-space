@@ -14,6 +14,8 @@ import {
 import { DatabaseService } from '../_shared/databaseService.ts';
 import { authorizeGuestTripAccess } from '../_shared/guestTripAccess.ts';
 import { jsonError, jsonSuccess, readJsonBody, requireHttpMethod } from '../_shared/httpResponse.ts';
+import { parseStayYmd } from '../_shared/dateChangeQuote.ts';
+import { publicGetRateLimitGate } from '../_shared/publicEndpointRateLimit.ts';
 import { tryGetAuthenticatedUser } from '../_shared/orgAuth.ts';
 import { rateLimitGate } from '../_shared/rateLimit.ts';
 import { servePublic } from '../_shared/serveEdge.ts';
@@ -28,6 +30,10 @@ servePublic('guest-date-change-request', async (req) => {
   if (!UUID_RE.test(bookingId)) return jsonError(req, 'Booking not found', 404);
 
   const user = await tryGetAuthenticatedUser(req);
+  // Cap anonymous traffic per IP before any booking read. The per-booking key below
+  // alone lets a caller rotate booking ids to bypass the limit.
+  const ipLimited = await publicGetRateLimitGate(req, 'guest-date-change-request', { maxPerMin: 30 }, user);
+  if (ipLimited) return ipLimited;
   const limited = await rateLimitGate(req, {
     scope: 'guest-date-change-request',
     identity: `${user?.id ?? 'anon'}:${bookingId}`,
@@ -74,8 +80,13 @@ servePublic('guest-date-change-request', async (req) => {
 
     const checkIn = String(body.checkIn ?? '').trim();
     const checkOut = String(body.checkOut ?? '').trim();
-    if (!YMD_RE.test(checkIn) || !YMD_RE.test(checkOut)) {
-      return jsonError(req, 'checkIn and checkOut must be YYYY-MM-DD dates', 400);
+    if (
+      !YMD_RE.test(checkIn) ||
+      !YMD_RE.test(checkOut) ||
+      !parseStayYmd(checkIn) ||
+      !parseStayYmd(checkOut)
+    ) {
+      return jsonError(req, 'checkIn and checkOut must be real YYYY-MM-DD dates', 400);
     }
     const guestNote = typeof body.guestNote === 'string' ? body.guestNote.trim() : '';
 

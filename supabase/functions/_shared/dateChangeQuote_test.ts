@@ -160,6 +160,21 @@ Deno.test('guards: policy, status, channel, past, same dates, window, change use
       .blockReason,
     'same_dates'
   );
+  // The stored booking uses MM-DD-YYYY while the request uses YYYY-MM-DD.
+  assertEquals(
+    computeDateChangeQuote(
+      base({
+        booking: {
+          ...base().booking,
+          checkInDate: '02-04-2027',
+          checkOutDate: '02-08-2027',
+        },
+        newCheckInDate: '2027-02-04',
+        newCheckOutDate: '2027-02-08',
+      })
+    ).blockReason,
+    'same_dates'
+  );
   assertEquals(
     computeDateChangeQuote(base({ newCheckInDate: '2027-09-01', newCheckOutDate: '2027-09-03' }))
       .blockReason,
@@ -185,6 +200,14 @@ Deno.test('a 90 day window blocks dates past it', () => {
   );
   assertEquals(quote.windowEndYmd, '2027-05-05');
   assertEquals(quote.blockReason, 'outside_window');
+});
+
+Deno.test('impossible calendar dates are rejected, not rolled forward', () => {
+  const quote = computeDateChangeQuote(
+    base({ newCheckInDate: '2027-02-31', newCheckOutDate: '2027-03-02' })
+  );
+  assertEquals(quote.allowed, false);
+  assertEquals(quote.blockReason, 'invalid_dates');
 });
 
 Deno.test('same-day stay counts as one night', () => {
