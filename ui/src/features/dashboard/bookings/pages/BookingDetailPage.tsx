@@ -134,6 +134,10 @@ export function BookingDetailPage() {
     propertyAccess?.permissions,
     BOOKING_EDIT_TAB_PERMISSION.stay
   );
+  const canEditPricing = hasPropertyPermission(
+    propertyAccess?.permissions,
+    'bookings.detail.pricing:edit'
+  );
   const canEditParking = hasPropertyPermission(
     propertyAccess?.permissions,
     BOOKING_EDIT_TAB_PERMISSION.parking
@@ -563,7 +567,8 @@ export function BookingDetailPage() {
                           />
                           <BookingDateChangeCard
                             booking={booking as unknown as Record<string, unknown>}
-                            canEdit={canMutateWorkflow}
+                            canEdit={canEditStay}
+                            canEditTotal={canEditPricing}
                           />
                           <GuestReputationCard
                             payload={guestReputation}
