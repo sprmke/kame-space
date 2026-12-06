@@ -173,7 +173,7 @@ test.describe('@demo date change screenshots (before)', () => {
       fullPage: true,
     });
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.waitForTimeout(600);
+    await expect(page.getByRole('heading', { name: 'Maria Santos' })).toBeVisible();
     await page.screenshot({
       animations: 'disabled',
       path: `${OUT}/booking-detail-375.png`,

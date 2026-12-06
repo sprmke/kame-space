@@ -273,17 +273,4 @@ export async function applyStayDateChange(
   return { booking: data as Record<string, unknown>, changedColumns: Object.keys(patch) };
 }
 
-/** Convenience for handlers that only have ids and an actor. */
-export async function loadBookingForDateChange(
-  bookingId: string
-): Promise<Record<string, unknown>> {
-  const { data, error } = await createServiceClient()
-    .from('guest_submissions')
-    .select('*')
-    .eq('id', bookingId)
-    .maybeSingle();
-  if (error || !data) throw new StayDateChangeError('Booking not found', 'not_found', 404);
-  return data as Record<string, unknown>;
-}
-
 export { buildActorContext };

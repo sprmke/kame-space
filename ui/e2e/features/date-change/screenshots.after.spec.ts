@@ -220,12 +220,11 @@ test.describe('@demo date change screenshots (after)', () => {
     const card = page.locator('section').filter({ hasText: 'Guest asked to change dates' });
     await expect(card).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText('Paid carries over', { exact: true })).toBeVisible();
-    await page.waitForTimeout(400);
     await card.screenshot({ path: `${OUT}/booking-detail-card-1440.png`, animations: 'disabled' });
     await page.screenshot({ animations: 'disabled', path: `${OUT}/booking-detail-1440.png`, fullPage: true });
 
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.waitForTimeout(600);
+    await expect(page.getByRole('heading', { name: 'Maria Santos' })).toBeVisible();
     await page.screenshot({ animations: 'disabled', path: `${OUT}/booking-detail-375.png`, fullPage: true });
   });
 

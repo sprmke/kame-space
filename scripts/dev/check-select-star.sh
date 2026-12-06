@@ -73,6 +73,12 @@ ALLOWLIST=(
   # Review request/reminder: one booking row by id + property, passed whole to the template
   # renderer for guest, stay, payment and link placeholders.
   '_shared/reviewEmails.ts'
+  # Date change requests: single-row reads and single-row update-returning reads on
+  # guest_submissions. The whole row is needed because it feeds the booking write patch
+  # (voucher, paid amounts, document completions), the approval email renderer (guest,
+  # stay, unit, links), and the quote/change counters. List queries use explicit columns.
+  '_shared/dateChangeService.ts'
+  '_shared/stayDateChange.ts'
 
   # Two-way reviews: single-row reads of the full review/window row (status + notes).
   '_shared/guestReviewService.ts'
