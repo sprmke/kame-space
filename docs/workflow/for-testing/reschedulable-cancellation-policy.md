@@ -568,7 +568,7 @@ Each phase is one or two small PRs (about 25 files or 800 lines at most). Every 
 | `ui/e2e/features/guest-form/dateChangeTrip.spec.ts`     | 2 `@ci @critical` journeys pass                                                                                                                                                      |
 | `ui/e2e/features/bookings/dateChangeHost.spec.ts`       | 1 `@ci @critical` approval journey passes                                                                                                                                            |
 | `ui/e2e/features/org/propertyCancellationModes.spec.ts` | mode switch saves `remedy` + `rescheduleWindowDays`                                                                                                                                  |
-| Screenshots                                             | `docs/evidence/date-change-policy/` (before from `develop`, after from this branch)                                                                                                  |
+| Screenshots                                             | `agent-evidence` release assets, table in [#652 comment](https://github.com/sprmke/kame-space/pull/652#issuecomment-7452907791) (before from `develop`, after from the branch)       |
 
 ## 9.2 Known gaps (deliberate, recorded)
 
