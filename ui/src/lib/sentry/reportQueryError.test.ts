@@ -22,26 +22,35 @@ describe('reportQueryError', () => {
     vi.unstubAllGlobals();
   });
 
-  it('reports a 5xx with status and request id tags', () => {
+  it('does not re-report AdminEdgeFetchError - reportEdgeFailure already ran', () => {
     reportQueryError(edgeError(500, 'req-1'), 'query', ['bookings', 'org-1']);
-
-    expect(captureMock).toHaveBeenCalledTimes(1);
-    const [, options] = captureMock.mock.calls[0]!;
-    expect(options?.tags).toMatchObject({
-      error_kind: 'query',
-      http_status: '500',
-      request_id: 'req-1',
-    });
-    // First key segment only: the org id must not become part of the fingerprint.
-    expect(options?.tags?.query_key_root).toBe('bookings');
-    expect(options?.fingerprint).toEqual(['query', 'bookings', '5xx']);
+    expect(captureMock).not.toHaveBeenCalled();
   });
 
-  it('does not report a 4xx - the handler answered correctly', () => {
+  it('does not report a 4xx - the handler answering correctly', () => {
     for (const status of [400, 404, 409, 429]) {
       reportQueryError(edgeError(status), 'query', ['bookings']);
     }
     expect(captureMock).not.toHaveBeenCalled();
+  });
+
+  it('does not re-report callEdgeFunction errors marked sentryReported', () => {
+    const error = new Error('Failed to update booking') as Error & {
+      status: number;
+      sentryReported: boolean;
+    };
+    error.status = 500;
+    error.sentryReported = true;
+    reportQueryError(error, 'mutation', ['update-booking']);
+    expect(captureMock).not.toHaveBeenCalled();
+  });
+
+  it('still reports a raw 5xx thrown without an edge wrapper mark', () => {
+    const error = new Error('upstream exploded') as Error & { status: number };
+    error.status = 502;
+    reportQueryError(error, 'query', ['custom-fetch']);
+    expect(captureMock).toHaveBeenCalledTimes(1);
+    expect(captureMock.mock.calls[0]![1]?.fingerprint).toEqual(['query', 'custom-fetch', '5xx']);
   });
 
   it('does not report a 401 - the auth flow owns it', () => {
@@ -87,6 +96,17 @@ describe('reportQueryError', () => {
     expect(captureMock).not.toHaveBeenCalled();
   });
 
+  it('does not report expected product outcomes thrown without an HTTP status', () => {
+    for (const message of [
+      'Property not found',
+      'Access restricted',
+      'Unsupported file type for Approved GAF: use application/pdf',
+    ]) {
+      reportQueryError(new Error(message), 'query', ['guest-payment-info']);
+    }
+    expect(captureMock).not.toHaveBeenCalled();
+  });
+
   it('honours the meta opt-out for endpoints allowed to fail', () => {
     reportQueryError(edgeError(503), 'query', ['health-poll'], { sentry: false });
     expect(captureMock).not.toHaveBeenCalled();
@@ -108,8 +128,8 @@ describe('reportQueryError', () => {
     expect(fingerprints[2]).toEqual(['mutation', 'booking <id> is locked', 'thrown']);
   });
 
-  it('reports one error object once, even when two hooks see it', () => {
-    const error = edgeError(500);
+  it('reports one thrown fault once, even when two hooks see it', () => {
+    const error = new Error('invariant broken');
     reportQueryError(error, 'query', ['bookings']);
     reportQueryError(error, 'mutation', ['bookings']);
     expect(captureMock).toHaveBeenCalledTimes(1);

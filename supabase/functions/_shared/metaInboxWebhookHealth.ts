@@ -8,6 +8,7 @@ import {
   META_GRAPH_BASE,
   META_WEBHOOK_SUBSCRIBED_FIELDS,
   metaInboxPublicBaseUrl,
+  metaWebhookVerifyToken,
 } from './metaInboxConfig.ts';
 import {
   getPageAccessToken,
@@ -210,6 +211,69 @@ export async function fetchMetaAppSubscriptions(): Promise<MetaAppSubscription[]
     active: row.active !== false,
     fields: normalizeSubscribedFields((row.fields as string[] | string | null) ?? null),
   }));
+}
+
+/**
+ * Create or refresh an app-level webhook subscription for one object (`page` / `instagram`).
+ *
+ * App-level and Page-level subscriptions are separate. Page `subscribed_apps` can look
+ * complete while the app itself is missing fields or still pointing at a tunnel.
+ */
+export async function subscribeMetaAppWebhook(object: 'page' | 'instagram'): Promise<void> {
+  const { appId, appSecret } = getMetaAppCredentials();
+  const verifyToken = metaWebhookVerifyToken();
+  const url = new URL(`${META_GRAPH_BASE}/${appId}/subscriptions`);
+  url.searchParams.set('object', object);
+  url.searchParams.set('callback_url', expectedMetaWebhookCallbackUrl());
+  url.searchParams.set('fields', META_WEBHOOK_SUBSCRIBED_FIELDS);
+  url.searchParams.set('verify_token', verifyToken);
+  url.searchParams.set('access_token', `${appId}|${appSecret}`);
+  const res = await fetch(url.toString(), { method: 'POST' });
+  const json = await parseMetaGraphJson(res);
+  if (!res.ok || json.success === false) {
+    const raw =
+      (json.error as { message?: string } | undefined)?.message ??
+      `Failed to subscribe Meta app webhooks for ${object}`;
+    throw new Error(raw);
+  }
+}
+
+/**
+ * Repair app-level subscription drift found by {@link auditMetaAppSubscriptions}.
+ *
+ * Returns how many objects were re-subscribed. Callers should re-audit after this.
+ */
+export async function reconcileMetaAppSubscriptions(
+  problems: MetaAppSubscriptionProblem[]
+): Promise<{ attempted: number; repaired: string[]; failed: Array<{ object: string; error: string }> }> {
+  const objects = new Set<'page' | 'instagram'>();
+  for (const problem of problems) {
+    if (problem.object === 'page' || problem.object === 'instagram') {
+      if (
+        problem.reason === 'missing' ||
+        problem.reason === 'missing_fields' ||
+        problem.reason === 'inactive' ||
+        problem.reason === 'wrong_callback_url'
+      ) {
+        objects.add(problem.object);
+      }
+    }
+  }
+
+  const repaired: string[] = [];
+  const failed: Array<{ object: string; error: string }> = [];
+  for (const object of objects) {
+    try {
+      await subscribeMetaAppWebhook(object);
+      repaired.push(object);
+    } catch (error) {
+      failed.push({
+        object,
+        error: error instanceof Error ? error.message : 'subscribe failed',
+      });
+    }
+  }
+  return { attempted: objects.size, repaired, failed };
 }
 
 type MetaTokenDebugResult = {
