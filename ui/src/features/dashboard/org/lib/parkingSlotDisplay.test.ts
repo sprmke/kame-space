@@ -4,9 +4,7 @@ import {
   formatParkingCode,
   formatParkingDisplayName,
   isValidParkingSlotNumber,
-  resolveParkingCompactLabel,
   resolveParkingLabel,
-  inferParkingTypeForTower,
   parseParkingSlotNumberFromLabel,
   sanitizeParkingSlotNumber,
 } from '@/features/dashboard/org/lib/parkingSlotDisplay';
