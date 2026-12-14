@@ -4,14 +4,13 @@ import { installEntryOffer } from '@/lib/pwa/installEntryOffer';
 
 describe('installEntryOffer', () => {
   it('hides the entry once the app is already installed', () => {
-    expect(
-      installEntryOffer({
-        standalone: true,
-        hasGuide: true,
-        canPrompt: true,
-        promptCheckSettled: true,
-      })
-    ).toBe('hidden');
+    const offer = installEntryOffer({
+      standalone: true,
+      hasGuide: true,
+      canPrompt: true,
+      promptCheckSettled: true,
+    });
+    expect(offer).toBe('hidden');
   });
 
   it('shows the entry when the platform has an install guide', () => {
