@@ -18,6 +18,7 @@ import {
 
 import { NoticeCallout } from '@/components/help/NoticeCallout';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   ResponsiveModal,
   ResponsiveModalContent,
@@ -84,6 +85,7 @@ export function GuestTripDateChangeSection({
   const [quote, setQuote] = useState<GuestDateChangeQuote | null>(null);
   const [loadingQuote, setLoadingQuote] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [agreed, setAgreed] = useState(false);
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: GUEST_TRIP_QUERY_KEY });
@@ -109,6 +111,7 @@ export function GuestTripDateChangeSection({
     setStep('pick');
     setQuote(null);
     setNote('');
+    setAgreed(false);
   };
 
   const startChange = () => {
@@ -124,7 +127,13 @@ export function GuestTripDateChangeSection({
     try {
       const next = await fetchGuestDateChangeQuote(trip.bookingId, toYmd(checkIn), toYmd(checkOut));
       if (!next.allowed) {
-        toast.error('Those dates cannot be changed. Pick different dates.');
+        toast.error(
+          next.blockReason === 'outside_window' && dateChange?.windowEndYmd
+            ? `Your new check-in must be on or before ${formatYmd(dateChange.windowEndYmd)}.`
+            : next.blockReason === 'in_past'
+              ? 'Pick a check-in date in the future.'
+              : 'Those dates cannot be rescheduled. Pick different dates.'
+        );
         return;
       }
       if (!next.available) {
@@ -179,13 +188,17 @@ export function GuestTripDateChangeSection({
   };
 
   const paidAgain = (quote?.feesNotCarriedPhp ?? 0) + (quote?.parkingNotCarriedPhp ?? 0);
+  const percentFee = Math.max(0, (quote?.feePhp ?? 0) - (quote?.flatFeePhp ?? 0));
 
+  const flatFee = dateChange.rescheduleFeePhp ?? 0;
   const deadlineLabel = firstDeadline
     ? firstDeadline.refundPercent >= 100
-      ? `Free to reschedule until ${formatManila(firstDeadline.deadlineIso)}`
-      : `${100 - firstDeadline.refundPercent}% reschedule fee until ${formatManila(
-          firstDeadline.deadlineIso
-        )}`
+      ? flatFee > 0
+        ? `${formatMoney(flatFee)} reschedule fee until ${formatManila(firstDeadline.deadlineIso)}`
+        : `Free to reschedule until ${formatManila(firstDeadline.deadlineIso)}`
+      : `${100 - firstDeadline.refundPercent}% reschedule fee${
+          flatFee > 0 ? ` plus ${formatMoney(flatFee)}` : ''
+        } until ${formatManila(firstDeadline.deadlineIso)}`
     : null;
 
   const blockedCopy =
@@ -261,7 +274,9 @@ export function GuestTripDateChangeSection({
                     {'. '}Your new check-in must be on or before{' '}
                     {formatYmd(dateChange.windowEndYmd)}.
                   </>
-                ) : null}
+                ) : (
+                  <>{'. '}Your new check-in can be any date.</>
+                )}
               </span>
             </div>
           ) : null}
@@ -337,16 +352,26 @@ export function GuestTripDateChangeSection({
                   </p>
                 </div>
 
-                <div className="space-y-1">
-                  <MoneyLine label="Current total" value={quote.currentTotalPhp} />
-                  <MoneyLine label="New total (estimate)" value={quote.newTotalPhp} />
+                <div className="space-y-2 rounded-xl border p-3">
+                  <p className="text-xs font-medium">What happens to what you paid</p>
                   <MoneyLine label="Stay payment moved to new dates" value={quote.carriedPhp} />
-                  <MoneyLine label="Reschedule fee" value={quote.feePhp} />
+                  {percentFee > 0 ? (
+                    <MoneyLine label="Kept as reschedule fee" value={percentFee} />
+                  ) : null}
                   {paidAgain > 0 ? (
-                    <MoneyLine
-                      label="Pet, extra and parking fees, paid again"
-                      value={paidAgain}
-                    />
+                    <MoneyLine label="Pet, extra and parking fees (not moved)" value={paidAgain} />
+                  ) : null}
+                </div>
+
+                <div className="space-y-1 rounded-xl border p-3">
+                  <p className="mb-1 text-xs font-medium">What you pay at check-in</p>
+                  <MoneyLine label="New total (estimate)" value={quote.newTotalPhp} />
+                  <MoneyLine label="Stay payment already moved" value={-quote.carriedPhp} />
+                  {paidAgain > 0 ? (
+                    <MoneyLine label="Pet, extra and parking fees, paid again" value={paidAgain} />
+                  ) : null}
+                  {(quote.flatFeePhp ?? 0) > 0 ? (
+                    <MoneyLine label="Reschedule fee" value={quote.flatFeePhp ?? 0} />
                   ) : null}
                   <div className="border-border/70 mt-2 flex items-baseline justify-between gap-3 border-t pt-2 text-sm">
                     <span className="font-medium">Balance due at check-in</span>
@@ -358,8 +383,8 @@ export function GuestTripDateChangeSection({
 
                 {paidAgain > 0 ? (
                   <NoticeCallout tone="warning">
-                    {formatMoney(paidAgain)} you paid for pet, extra or parking fees does
-                    not move. It is added to your balance, so you pay it again.
+                    {formatMoney(paidAgain)} you paid for pet, extra or parking fees does not move.
+                    You pay it again.
                   </NoticeCallout>
                 ) : null}
 
@@ -372,6 +397,19 @@ export function GuestTripDateChangeSection({
                 <p className="text-muted-foreground text-xs">
                   Your host confirms the final price. Fees may change.
                 </p>
+
+                <label className="border-border/70 flex min-h-[44px] items-start gap-3 rounded-xl border p-3 text-sm">
+                  <Checkbox
+                    checked={agreed}
+                    onCheckedChange={(value) => setAgreed(value === true)}
+                    className="mt-0.5"
+                    aria-label="I understand the reschedule terms"
+                  />
+                  <span>
+                    I understand I can reschedule only once, my host must approve it, and the fees
+                    above apply. Pet, extra and parking fees are paid again.
+                  </span>
+                </label>
 
                 <div className="space-y-1">
                   <label htmlFor="date-change-note" className="text-sm font-medium">
@@ -424,6 +462,7 @@ export function GuestTripDateChangeSection({
                   type="button"
                   className="min-h-[44px] flex-1 sm:ml-auto sm:flex-none"
                   loading={busy}
+                  disabled={!agreed}
                   onClick={send}
                 >
                   Send request

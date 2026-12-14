@@ -85,6 +85,15 @@ test.describe('@ci cancellation policy modes', () => {
     await expect(page.getByText('New check-in can be up to')).toBeVisible();
     await expect(page.getByText(/Guests can reschedule once and you approve every\s+request\./)).toBeVisible();
 
+    await page.getByLabel('New check-in can be up to').click();
+    await expect(page.getByRole('option', { name: '1 month later' })).toBeVisible();
+    await expect(page.getByRole('option', { name: '5 months later' })).toBeVisible();
+    await expect(page.getByRole('option', { name: '1 year later' })).toBeVisible();
+    await page.getByRole('option', { name: 'Any date, no limit' }).click();
+    await page.getByLabel('Flat reschedule fee (optional)').fill('500');
+    await expect(page.getByText('They pay again, if they reschedule by')).toBeVisible();
+    await expect(page.getByText('Total to pay again')).toBeVisible();
+
     await page.getByRole('button', { name: 'Save', exact: true }).last().click();
     await page.getByRole('button', { name: /Save changes/i }).first().click();
 
@@ -93,6 +102,7 @@ test.describe('@ci cancellation policy modes', () => {
     expect(settings).toBeTruthy();
     const policy = settings!.cancellationPolicy as Record<string, unknown>;
     expect(policy.remedy).toBe('reschedule');
-    expect(policy.rescheduleWindowDays).toBe(180);
+    expect(policy.rescheduleWindowDays).toBe(0);
+    expect(policy.rescheduleFeePhp).toBe(500);
   });
 });

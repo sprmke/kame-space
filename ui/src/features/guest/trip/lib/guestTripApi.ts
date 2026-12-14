@@ -72,6 +72,7 @@ export type GuestTrip = {
       fallbackRefundPercent: number;
       remedy?: 'refund' | 'reschedule';
       windowDays?: number | null;
+      rescheduleFeePhp?: number;
       needsReview: boolean;
       unset: boolean;
       capturedFrom: string | null;
@@ -130,6 +131,8 @@ export type GuestTrip = {
     enabled: boolean;
     windowEndYmd: string | null;
     windowDays: number | null;
+    /** Flat reschedule fee set by the host, in pesos. */
+    rescheduleFeePhp?: number;
     changesUsed: number;
     maxChanges: number;
     deadlines: Array<{ daysBefore: number; refundPercent: number; deadlineIso: string }>;
@@ -338,7 +341,10 @@ export type GuestDateChangeQuote = {
   conflictNights: string[];
   carryPercent: number;
   carriedPhp: number;
+  /** Percent fee plus the host's flat fee. */
   feePhp: number;
+  /** The flat part of `feePhp`. */
+  flatFeePhp?: number;
   /** Pet and additional fees already paid. They do not move; the guest pays them again. */
   feesNotCarriedPhp?: number;
   /** Parking paid inside the down payment. Added to the balance and paid again. */
@@ -391,6 +397,7 @@ export async function requestGuestDateChange(input: {
     bookingId: input.bookingId,
     accessToken: readGuestBookingAccessToken(input.bookingId) ?? undefined,
     action: 'create',
+    acknowledged: true,
     checkIn: input.checkIn,
     checkOut: input.checkOut,
     guestNote: input.guestNote ?? '',

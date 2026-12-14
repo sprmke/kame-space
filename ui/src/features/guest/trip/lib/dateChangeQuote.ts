@@ -10,6 +10,7 @@
 
 import {
   normalizeCancellationPolicy,
+  normalizeRescheduleFeePhp,
   normalizeRescheduleWindowDays,
   type CancellationPolicy,
 } from '@/features/dashboard/org/lib/cancellationPolicy';
@@ -101,6 +102,9 @@ export type DateChangeQuote = {
   parkingNotCarriedPhp: number;
   securityDepositPhp: number;
   carriedPhp: number;
+  /** Flat reschedule fee set by the host. Included in `feePhp`. */
+  flatFeePhp: number;
+  /** Everything the guest pays to reschedule: percent fee plus flat fee. */
   feePhp: number;
   currentTotalPhp: number | null;
   newTotalPhp: number | null;
@@ -246,6 +250,7 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
     carryPercent: 0,
     appliedRule: { kind: 'none', label },
     carriedPhp: 0,
+    flatFeePhp: 0,
     feePhp: 0,
     newBalancePhp: 0,
     notRefundedPhp: 0,
@@ -304,12 +309,15 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
   const paidCents = Math.round(stayPaidPhp * 100);
   const carriedCents = Math.round((paidCents * carryPercent) / 100);
   const carriedPhp = roundPeso(carriedCents);
-  const feePhp = Math.max(0, stayPaidPhp - carriedPhp);
+  const flatFeePhp = normalizeRescheduleFeePhp(policy.rescheduleFeePhp);
+  const feePhp = Math.max(0, stayPaidPhp - carriedPhp) + flatFeePhp;
 
   const newTotalPhp = input.newStayTotalPhp ?? input.booking.bookingRate;
-  // Pet and additional fees paid before are charged again, so they are added back to the balance.
+  // Pet and additional fees paid before are charged again, and the flat fee is new money.
   const newBalancePhp =
-    newTotalPhp == null ? 0 : Math.max(0, Math.round(newTotalPhp) - carriedPhp) + feesNotCarriedPhp;
+    newTotalPhp == null
+      ? 0
+      : Math.max(0, Math.round(newTotalPhp) - carriedPhp) + feesNotCarriedPhp + flatFeePhp;
   const notRefundedPhp =
     newTotalPhp == null ? 0 : Math.max(0, stayPaidPhp - Math.round(newTotalPhp));
 
@@ -329,11 +337,17 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
     appliedRule: matched
       ? {
           kind: 'tier',
-          label: carryPercent >= 100 ? 'Free reschedule' : `${100 - carryPercent}% reschedule fee`,
+          label:
+            carryPercent >= 100
+              ? flatFeePhp > 0
+                ? 'Reschedule fee'
+                : 'Free reschedule'
+              : `${100 - carryPercent}% reschedule fee`,
           deadlineIso: matched.deadlineIso,
         }
       : { kind: 'fallback', label: `${100 - carryPercent}% reschedule fee` },
     carriedPhp,
+    flatFeePhp,
     feePhp,
     newBalancePhp,
     notRefundedPhp,

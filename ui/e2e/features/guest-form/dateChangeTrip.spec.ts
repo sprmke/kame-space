@@ -158,6 +158,8 @@ test.describe('@ci @critical guest date change request', () => {
     await expect(page.getByText('New total (estimate)')).toBeVisible();
     await expect(page.getByText('Stay payment moved to new dates', { exact: true })).toBeVisible();
 
+    await expect(page.getByRole('button', { name: 'Send request' })).toBeDisabled();
+    await page.getByRole('checkbox', { name: 'I understand the reschedule terms' }).click();
     await page.getByRole('button', { name: 'Send request' }).click();
 
     await expect(page.getByText(/Reschedule requested:/i)).toBeVisible({ timeout: 15_000 });

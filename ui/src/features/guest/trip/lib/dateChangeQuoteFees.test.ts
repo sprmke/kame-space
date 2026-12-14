@@ -48,3 +48,43 @@ describe('date change quote fees', () => {
     expect(quote.carriedPhp).toBe(1500);
   });
 });
+
+describe('date change quote flat fee and window', () => {
+  const flat = (rescheduleFeePhp: number, rescheduleWindowDays = 180) => ({
+    policy: buildCancellationPreset('moderate', {
+      remedy: 'reschedule',
+      rescheduleFeePhp,
+      rescheduleWindowDays,
+    }),
+  });
+
+  it('adds the flat fee to the fee and the balance', () => {
+    const quote = computeDateChangeQuote({ ...input(), ...flat(500) });
+    expect(quote.flatFeePhp).toBe(500);
+    expect(quote.feePhp).toBe(500);
+    expect(quote.carriedPhp).toBe(2000);
+    expect(quote.newBalancePhp).toBe(6500);
+    expect(quote.appliedRule?.label).toBe('Reschedule fee');
+  });
+
+  it('has no flat fee by default', () => {
+    expect(computeDateChangeQuote(input()).flatFeePhp).toBe(0);
+  });
+
+  it('allows any new check-in when the window is no limit', () => {
+    const far = {
+      ...input(),
+      ...flat(0, 0),
+      newCheckInDate: '2029-03-10',
+      newCheckOutDate: '2029-03-14',
+    };
+    const quote = computeDateChangeQuote(far);
+    expect(quote.allowed).toBe(true);
+    expect(quote.windowEndYmd).toBeNull();
+  });
+
+  it('blocks a check-in past a 1 month window', () => {
+    const quote = computeDateChangeQuote({ ...input(), ...flat(0, 30) });
+    expect(quote.blockReason).toBe('outside_window');
+  });
+});

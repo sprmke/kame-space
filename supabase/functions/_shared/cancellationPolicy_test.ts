@@ -464,3 +464,23 @@ Deno.test('an old bundle that hashed the policy without Date change is client_ou
   );
   assertEquals(isCancellationPolicyClientOutdated({ clientHash: null, currentPolicy: current }), false);
 });
+
+Deno.test('Reschedulable display with a flat fee and no limit window', () => {
+  const display = resolveCancellationPolicyDisplay(
+    buildCancellationPreset('moderate', {
+      remedy: 'reschedule',
+      rescheduleFeePhp: 500,
+      rescheduleWindowDays: 0,
+    })
+  );
+  assertEquals(display.windowDays, 0);
+  assertEquals(display.rescheduleFeePhp, 500);
+  assertEquals(display.title, 'Reschedulable');
+  assertEquals(display.showListingHighlight, false);
+  assertEquals(display.description.includes('₱500 reschedule fee'), true);
+  assertEquals(display.description.includes('any date'), true);
+  const oneMonth = resolveCancellationPolicyDisplay(
+    buildCancellationPreset('moderate', { remedy: 'reschedule', rescheduleWindowDays: 30 })
+  );
+  assertEquals(oneMonth.description.includes('up to 1 month after'), true);
+});

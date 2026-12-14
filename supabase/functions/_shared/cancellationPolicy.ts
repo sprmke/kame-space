@@ -17,7 +17,8 @@ export const CANCELLATION_POLICY_VERSION = 2 as const;
 export const CANCELLATION_POLICY_MAX_TIERS = 5;
 
 /** New check-in windows a Date change policy can offer, in days. */
-export const RESCHEDULE_WINDOW_DAYS = [90, 180, 365] as const;
+/** `0` means no limit: any new check-in date. */
+export const RESCHEDULE_WINDOW_DAYS = [30, 60, 90, 120, 150, 180, 365, 0] as const;
 export const DEFAULT_RESCHEDULE_WINDOW_DAYS = 180;
 
 export type CancellationRemedy = 'refund' | 'reschedule';
@@ -52,6 +53,8 @@ export type CancellationPolicy = {
   remedy?: 'reschedule';
   /** Only with `remedy: 'reschedule'`. See `RESCHEDULE_WINDOW_DAYS`. */
   rescheduleWindowDays?: number;
+  /** Only with `remedy: 'reschedule'`. Flat fee in pesos on top of any percent fee. Absent means none. */
+  rescheduleFeePhp?: number;
   /** Legacy free-text title, preserved for display. */
   legacyTitle?: string;
   /** Legacy free-text description, preserved for display. */
@@ -92,8 +95,10 @@ export type ResolvedCancellationPolicyDisplay = {
   fallbackRefundPercent: number;
   /** `'refund'` (default) or `'reschedule'` (Date change). */
   remedy: CancellationRemedy;
-  /** Date change only: days the guest has to move the stay. */
+  /** Date change only: days the guest has to move the stay. `0` means no limit. */
   windowDays: number | null;
+  /** Date change only: flat reschedule fee in pesos. */
+  rescheduleFeePhp?: number;
   needsReview: boolean;
   unset: boolean;
 };
@@ -173,6 +178,26 @@ export function normalizeRescheduleWindowDays(value: unknown): number {
     : DEFAULT_RESCHEDULE_WINDOW_DAYS;
 }
 
+/** Flat reschedule fee in whole pesos, 0 to 100,000. */
+export function normalizeRescheduleFeePhp(value: unknown): number {
+  const n =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : Number.NaN;
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(100000, Math.round(n));
+}
+
+/** Plain words for a window: "1 month", "6 months", "1 year" or "any date". */
+export function rescheduleWindowLabel(days: number | null | undefined): string {
+  if (!days) return 'any date';
+  if (days === 365) return '1 year';
+  const months = Math.round(days / 30);
+  return months === 1 ? '1 month' : `${months} months`;
+}
+
 const PRESET_IDS = new Set<CancellationPresetId>(
   CANCELLATION_PRESETS.map((preset) => preset.id)
 );
@@ -238,11 +263,13 @@ export function normalizeCancellationTiers(raw: unknown): CancellationTier[] {
 function readRemedyExtras(
   input: Record<string, unknown> | undefined,
   presetId: CancellationPresetId
-): Pick<CancellationPolicy, 'remedy' | 'rescheduleWindowDays'> {
+): Pick<CancellationPolicy, 'remedy' | 'rescheduleWindowDays' | 'rescheduleFeePhp'> {
   if (!input || input.remedy !== 'reschedule' || presetId === 'non_refundable') return {};
+  const flatFee = normalizeRescheduleFeePhp(input.rescheduleFeePhp);
   return {
     remedy: 'reschedule',
     rescheduleWindowDays: normalizeRescheduleWindowDays(input.rescheduleWindowDays),
+    ...(flatFee > 0 ? { rescheduleFeePhp: flatFee } : {}),
   };
 }
 
@@ -459,13 +486,15 @@ function buildTimeline(policy: CancellationPolicy): CancellationTimelineRow[] {
 /** Copy for a Reschedulable policy, built from the same tiers. */
 function buildRescheduleDisplayCopy(
   timeline: CancellationTimelineRow[],
-  legacyTitle?: string
+  legacyTitle?: string,
+  windowDays: number | null = null,
+  flatFeePhp = 0
 ): Pick<
   ResolvedCancellationPolicyDisplay,
   'title' | 'description' | 'tone' | 'showListingHighlight' | 'shortLabel'
 > {
   const first = timeline[0] ?? null;
-  const anyFree = timeline.some((row) => row.refundPercent >= 100);
+  const anyFree = timeline.some((row) => row.refundPercent >= 100) && flatFeePhp <= 0;
   const rows = timeline.map((row) =>
     row.refundPercent >= 100
       ? `free to reschedule until ${daysLabel(row.daysBefore)} before check-in`
@@ -474,12 +503,18 @@ function buildRescheduleDisplayCopy(
   const description =
     rows.length === 0
       ? 'No refunds. Ask your host about rescheduling.'
-      : `No refunds. ${rows.join(', ')}, no rescheduling after that. Pet, parking and extra fees are paid again for the new dates.`;
+      : `No refunds. ${rows.join(', ')}, no rescheduling after that. ${
+          flatFeePhp > 0 ? `A ₱${flatFeePhp.toLocaleString('en-PH')} reschedule fee applies. ` : ''
+        }${
+          windowDays === 0
+            ? 'The new check-in can be any date.'
+            : `The new check-in can be up to ${rescheduleWindowLabel(windowDays ?? DEFAULT_RESCHEDULE_WINDOW_DAYS)} after the original.`
+        } Pet, parking and extra fees are paid again for the new dates.`;
   return {
     title: legacyTitle || (anyFree ? 'Free to reschedule' : 'Reschedulable'),
     description,
     tone: 'neutral',
-    showListingHighlight: Boolean(first && first.refundPercent >= 100),
+    showListingHighlight: Boolean(first && first.refundPercent >= 100 && flatFeePhp <= 0),
     shortLabel: anyFree ? 'Free to reschedule' : 'Reschedulable',
   };
 }
@@ -540,11 +575,17 @@ export function resolveCancellationPolicyDisplay(
   if (remedy === 'reschedule') {
     return {
       presetId: policy.presetId,
-      ...buildRescheduleDisplayCopy(timeline, legacyTitle),
+      ...buildRescheduleDisplayCopy(
+        timeline,
+        legacyTitle,
+        windowDays,
+        normalizeRescheduleFeePhp(policy.rescheduleFeePhp)
+      ),
       timeline,
       fallbackRefundPercent: policy.fallbackRefundPercent,
       remedy,
       windowDays,
+      rescheduleFeePhp: normalizeRescheduleFeePhp(policy.rescheduleFeePhp),
       needsReview: false,
       unset: false,
     };
@@ -749,6 +790,7 @@ export function isCancellationPolicyClientOutdated(input: {
   const withoutDateChange = { ...current };
   delete withoutDateChange.remedy;
   delete withoutDateChange.rescheduleWindowDays;
+  delete withoutDateChange.rescheduleFeePhp;
   return (
     cancellationPolicyHash(withoutDateChange) === clientHash &&
     clientHash !== cancellationPolicyHash(current)

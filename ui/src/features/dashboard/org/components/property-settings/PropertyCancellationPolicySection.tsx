@@ -16,6 +16,7 @@ import {
   buildCancellationPreset,
   cancellationPolicyEqual,
   cancellationPresetSummary,
+  rescheduleWindowLabel,
   resolveCancellationPolicyDisplay,
   validateCancellationPolicy,
   type CancellationPolicy,
@@ -172,6 +173,75 @@ function ExampleCard({
   }));
   const lastDeadline = rows[rows.length - 1]?.deadline;
 
+  const flatFee = isDateChange ? (policy.rescheduleFeePhp ?? 0) : 0;
+  const topRow = rows[0] ?? null;
+  const payAgainTotal = topRow
+    ? SAMPLE_PAYMENT.downPayment -
+      sampleCarryOver(topRow.refundPercent) +
+      SAMPLE_PAYMENT.petFee +
+      SAMPLE_PAYMENT.parkingFee +
+      SAMPLE_PAYMENT.additionalFee +
+      flatFee
+    : 0;
+  const timelineRows = (
+    <>
+      {rows.length === 0 ? (
+        <RefundRow
+          label="After booking"
+          amount={0}
+          percent={0}
+          percentLabel={isDateChange ? 'Cannot reschedule' : undefined}
+          tone="muted"
+        />
+      ) : (
+        rows.map((row) => (
+          <RefundRow
+            key={row.daysBefore}
+            label={`${isDateChange ? 'Reschedule' : 'Cancel'} by ${format(row.deadline, 'MMM d')}`}
+            amount={
+              isDateChange ? sampleCarryOver(row.refundPercent) : sampleRefund(row.refundPercent)
+            }
+            percent={row.refundPercent}
+            percentLabel={
+              isDateChange
+                ? `${
+                    row.refundPercent >= 100 && flatFee <= 0
+                      ? 'Free, no fee'
+                      : [
+                          row.refundPercent < 100 ? `${100 - row.refundPercent}% fee` : null,
+                          flatFee > 0 ? `${formatMoney(flatFee)} flat fee` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' + ')
+                  }`
+                : undefined
+            }
+            tone={
+              row.refundPercent >= 100 && flatFee <= 0
+                ? 'green'
+                : row.refundPercent > 0
+                  ? 'amber'
+                  : 'muted'
+            }
+          />
+        ))
+      )}
+      {lastDeadline ? (
+        <RefundRow
+          label={`After ${format(lastDeadline, 'MMM d')}`}
+          amount={
+            isDateChange
+              ? sampleCarryOver(policy.fallbackRefundPercent)
+              : sampleRefund(policy.fallbackRefundPercent)
+          }
+          percent={policy.fallbackRefundPercent}
+          percentLabel={isDateChange ? 'Cannot reschedule, no refund' : undefined}
+          tone={policy.fallbackRefundPercent > 0 ? 'amber' : 'muted'}
+        />
+      ) : null}
+    </>
+  );
+
   return (
     <div className="border-border/70 bg-muted/30 space-y-4 rounded-2xl border p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -218,59 +288,76 @@ function ExampleCard({
           </dl>
         </div>
 
-        <div className="bg-background/70 rounded-xl border p-3">
-          <p className="text-xs font-medium">
-            {isDateChange ? 'Down payment moves over' : 'What they get back'}
-          </p>
-          <div className="mt-2 space-y-3">
-            {rows.length === 0 ? (
-              <RefundRow
-                label="After booking"
-                amount={0}
-                percent={0}
-                percentLabel={isDateChange ? 'Cannot reschedule' : undefined}
-                tone="muted"
-              />
-            ) : (
-              rows.map((row) => (
-                <RefundRow
-                  key={row.daysBefore}
-                  label={`${isDateChange ? 'Reschedule' : 'Cancel'} by ${format(row.deadline, 'MMM d')}`}
-                  amount={
-                    isDateChange
-                      ? sampleCarryOver(row.refundPercent)
-                      : sampleRefund(row.refundPercent)
+        {isDateChange ? (
+          <div className="bg-background/70 rounded-xl border p-3">
+            <p className="text-xs font-medium">
+              {topRow
+                ? `They pay again, if they reschedule by ${format(topRow.deadline, 'MMM d')}`
+                : 'They pay again'}
+            </p>
+            {topRow ? (
+              <dl className="mt-2 space-y-1 text-sm">
+                <PaymentRow
+                  label="Down payment"
+                  amount={SAMPLE_PAYMENT.downPayment - sampleCarryOver(topRow.refundPercent)}
+                  note={
+                    topRow.refundPercent >= 100
+                      ? 'Already paid, moved over'
+                      : `${100 - topRow.refundPercent}% kept as fee, the rest moved over`
                   }
-                  percent={row.refundPercent}
-                  percentLabel={
-                    isDateChange
-                      ? row.refundPercent >= 100
-                        ? 'Free, no fee'
-                        : `${100 - row.refundPercent}% fee, ${row.refundPercent}% moves over`
-                      : undefined
-                  }
-                  tone={
-                    row.refundPercent >= 100 ? 'green' : row.refundPercent > 0 ? 'amber' : 'muted'
-                  }
+                  noteTone="green"
                 />
-              ))
+                <PaymentRow
+                  label="Pet fee"
+                  amount={SAMPLE_PAYMENT.petFee}
+                  note="Paid again"
+                  noteTone="amber"
+                />
+                <PaymentRow
+                  label="Parking fee"
+                  amount={SAMPLE_PAYMENT.parkingFee}
+                  note="Paid again"
+                  noteTone="amber"
+                />
+                <PaymentRow
+                  label="Additional fee"
+                  amount={SAMPLE_PAYMENT.additionalFee}
+                  note="Paid again"
+                  noteTone="amber"
+                />
+                {flatFee > 0 ? (
+                  <PaymentRow
+                    label="Reschedule fee"
+                    amount={flatFee}
+                    note="Set by you"
+                    noteTone="amber"
+                  />
+                ) : null}
+                <div className="border-border/70 mt-1 flex items-baseline justify-between gap-3 border-t pt-2 font-medium">
+                  <dt>Total to pay again</dt>
+                  <dd className="tabular-nums">{formatMoney(payAgainTotal)}</dd>
+                </div>
+              </dl>
+            ) : (
+              <p className="text-muted-foreground mt-2 text-sm">
+                Guests cannot reschedule, so they pay nothing more.
+              </p>
             )}
-            {lastDeadline ? (
-              <RefundRow
-                label={`After ${format(lastDeadline, 'MMM d')}`}
-                amount={
-                  isDateChange
-                    ? sampleCarryOver(policy.fallbackRefundPercent)
-                    : sampleRefund(policy.fallbackRefundPercent)
-                }
-                percent={policy.fallbackRefundPercent}
-                percentLabel={isDateChange ? 'Cannot reschedule, no refund' : undefined}
-                tone={policy.fallbackRefundPercent > 0 ? 'amber' : 'muted'}
-              />
-            ) : null}
           </div>
-        </div>
+        ) : (
+          <div className="bg-background/70 rounded-xl border p-3">
+            <p className="text-xs font-medium">What they get back</p>
+            <div className="mt-2 space-y-3">{timelineRows}</div>
+          </div>
+        )}
       </div>
+
+      {isDateChange ? (
+        <div className="bg-background/70 rounded-xl border p-3">
+          <p className="text-xs font-medium">Reschedule deadlines and down payment moved</p>
+          <div className="mt-2 space-y-3">{timelineRows}</div>
+        </div>
+      ) : null}
 
       <p className="text-muted-foreground text-xs">
         {isDateChange
@@ -530,19 +617,38 @@ function PolicyFields({
               <SelectContent>
                 {RESCHEDULE_WINDOW_DAYS.map((days) => (
                   <SelectItem key={days} value={String(days)}>
-                    {days === 90
-                      ? '3 months later'
-                      : days === 180
-                        ? '6 months later'
-                        : '12 months later'}
+                    {days === 0 ? 'Any date, no limit' : `${rescheduleWindowLabel(days)} later`}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </SettingsField>
           <p className="text-muted-foreground text-xs">
-            Counted from the original check-in. Guests can reschedule once and you approve every
-            request.
+            {policy.rescheduleWindowDays === 0
+              ? 'Guests can pick any new check-in date.'
+              : 'Counted from the original check-in.'}{' '}
+            Guests can reschedule once and you approve every request.
+          </p>
+          <SettingsField id="cancellation-reschedule-fee" label="Flat reschedule fee (optional)">
+            <Input
+              id="cancellation-reschedule-fee"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={100000}
+              step={50}
+              placeholder="0"
+              value={policy.rescheduleFeePhp ?? ''}
+              disabled={disabled}
+              onChange={(event) => {
+                const value = Math.max(0, Math.round(Number(event.target.value) || 0));
+                const { rescheduleFeePhp: _drop, ...rest } = policy;
+                onChange(value > 0 ? { ...rest, rescheduleFeePhp: value } : rest);
+              }}
+            />
+          </SettingsField>
+          <p className="text-muted-foreground text-xs">
+            Guests pay this in pesos on top of any percent fee. Leave it empty for none.
           </p>
         </div>
       ) : null}

@@ -88,11 +88,13 @@ export function BookingDateChangeCard({
   const quote = (open?.quote ?? {}) as Record<string, unknown>;
   const quoteTotal = quote.newTotalPhp == null ? null : Number(quote.newTotalPhp);
   const changesUsed = Math.max(0, Number(booking.guest_date_change_count) || 0);
-  const windowDays = display.windowDays ?? 180;
+  const windowDays = display.windowDays ?? 180; // 0 means any date
   const checkInRaw = String(booking.check_in_date ?? '');
   const checkInDate = checkInRaw ? dayjs(checkInRaw, 'MM-DD-YYYY') : null;
   const windowEnd =
-    checkInDate && checkInDate.isValid() ? addDays(checkInDate.toDate(), windowDays) : null;
+    checkInDate && checkInDate.isValid() && windowDays > 0
+      ? addDays(checkInDate.toDate(), windowDays)
+      : null;
 
   const approve = async () => {
     if (!open) return;
@@ -143,7 +145,7 @@ export function BookingDateChangeCard({
           <h2 className="text-sm font-semibold">Reschedule</h2>
           <p className="text-muted-foreground text-xs">
             {changesUsed} of 1 change used
-            {windowEnd ? ` · new dates by ${format(windowEnd, 'MMM d, yyyy')}` : ''}
+            {windowEnd ? ` · new dates by ${format(windowEnd, 'MMM d, yyyy')}` : ' · any new dates'}
           </p>
         </div>
       </div>
@@ -191,6 +193,12 @@ export function BookingDateChangeCard({
               value={quote.newBalancePhp == null ? null : Number(quote.newBalancePhp)}
             />
           </dl>
+          {typeof quote.guestAcknowledgedAt === 'string' ? (
+            <p className="text-muted-foreground text-xs">
+              The guest confirmed these terms on{' '}
+              {format(new Date(quote.guestAcknowledgedAt), 'MMM d, yyyy')}.
+            </p>
+          ) : null}
 
           {canEdit ? (
             declineOpen ? (

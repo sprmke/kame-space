@@ -230,6 +230,8 @@ export async function createDateChangeRequest(input: {
   newCheckInDate: string;
   newCheckOutDate: string;
   guestNote?: string | null;
+  /** When the guest confirmed the reschedule terms. Stored with the quote they saw. */
+  acknowledgedAt?: string | null;
   actor: ActorContext;
 }): Promise<DateChangeRequestRow> {
   const booking = input.booking;
@@ -280,7 +282,7 @@ export async function createDateChangeRequest(input: {
       from_check_out: str(booking.check_out_date),
       to_check_in: input.newCheckInDate,
       to_check_out: input.newCheckOutDate,
-      quote,
+      quote: input.acknowledgedAt ? { ...quote, guestAcknowledgedAt: input.acknowledgedAt } : quote,
       guest_note: input.guestNote?.trim()?.slice(0, 500) || null,
     })
     .select(DATE_CHANGE_REQUEST_COLUMNS)
@@ -736,6 +738,7 @@ export async function buildGuestDateChangePayload(input: {
     enabled: display.remedy === 'reschedule',
     windowEndYmd: probe.windowEndYmd,
     windowDays: probe.windowDays,
+    rescheduleFeePhp: display.rescheduleFeePhp ?? 0,
     changesUsed: probe.changesUsed,
     maxChanges: probe.maxChanges,
     deadlines: probe.deadlines.map((deadline) => ({

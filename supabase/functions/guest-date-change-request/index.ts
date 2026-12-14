@@ -1,7 +1,7 @@
 /**
  * guest-date-change-request — create or withdraw a guest date change request.
  *
- * POST { bookingId, accessToken?, action: 'create' | 'withdraw', checkIn?, checkOut?, guestNote? }
+ * POST { bookingId, accessToken?, action: 'create' | 'withdraw', checkIn?, checkOut?, guestNote?, acknowledged? }
  * The server recomputes the quote and ignores any amount the client sends.
  */
 
@@ -88,6 +88,9 @@ servePublic('guest-date-change-request', async (req) => {
     ) {
       return jsonError(req, 'checkIn and checkOut must be real YYYY-MM-DD dates', 400);
     }
+    if (body.acknowledged !== true) {
+      return jsonError(req, 'Confirm the reschedule terms before sending your request.', 400);
+    }
     const guestNote = typeof body.guestNote === 'string' ? body.guestNote.trim() : '';
 
     const request = await createDateChangeRequest({
@@ -95,6 +98,7 @@ servePublic('guest-date-change-request', async (req) => {
       newCheckInDate: checkIn,
       newCheckOutDate: checkOut,
       guestNote: guestNote || null,
+      acknowledgedAt: new Date().toISOString(),
       actor,
     });
     return jsonSuccess(req, { request });

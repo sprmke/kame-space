@@ -274,3 +274,33 @@ Deno.test('parking paid inside the down payment is not carried', () => {
   assertEquals(quote.carriedPhp, 1500);
   assertEquals(quote.feesNotCarriedPhp, 0);
 });
+
+Deno.test('a flat reschedule fee is added to the fee and the balance', () => {
+  const quote = computeDateChangeQuote(
+    base({
+      policy: buildCancellationPreset('moderate', { remedy: 'reschedule', rescheduleFeePhp: 500 }),
+    })
+  );
+  assertEquals(quote.flatFeePhp, 500);
+  assertEquals(quote.feePhp, 500);
+  assertEquals(quote.carriedPhp, 2000);
+  assertEquals(quote.newBalancePhp, 6500);
+});
+
+Deno.test('no limit window allows any new check-in, 1 month window blocks a later one', () => {
+  const anyDate = computeDateChangeQuote(
+    base({
+      policy: buildCancellationPreset('moderate', { remedy: 'reschedule', rescheduleWindowDays: 0 }),
+      newCheckInDate: '2029-03-10',
+      newCheckOutDate: '2029-03-14',
+    })
+  );
+  assertEquals(anyDate.allowed, true);
+  assertEquals(anyDate.windowEndYmd, null);
+  const oneMonth = computeDateChangeQuote(
+    base({
+      policy: buildCancellationPreset('moderate', { remedy: 'reschedule', rescheduleWindowDays: 30 }),
+    })
+  );
+  assertEquals(oneMonth.blockReason, 'outside_window');
+});
