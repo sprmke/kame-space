@@ -85,6 +85,8 @@ Org **delete**, **Plans checkout/downgrade**, and org settings PATCH remain **ow
 - Owner appears in the list with **Full Access** (no separate Owner badge).
 - Invited members show their template role badge (**Full Access** / **Operations** / **Read Only** / custom).
 - Single **Manage** dropdown per row: **Member details** (opens manage dialog — contact only for owner; contact + role + permissions + listings for others), **Deactivate** / **Activate**, **Remove from Organization** (non-owners with manage access).
+- **Manage in org** links (property pages) name their member: `Manage for <name> in organization`.
+- Deactivated members keep an operable **Manage** control and carry an **Inactive** badge (or **Plan limit** when seat reconciliation paused them). The row wrapper is not `aria-disabled`.
 - Org permissions tree: one module per org hub page (**Dashboard**, **Bookings**, **Properties**, etc.) with **Open page** access control plus granular actions; counts show selected/total leaf permissions (no empty 0/0 modules). Modules: Dashboard, Bookings, Properties, Parkings, Settings, Plans & Billing, **Analytics** (`org.analytics:view`, `org.analytics:export` with a plan pill), **Activity** (`org.activity:view`), Team. Analytics and Activity are org leaves that gate the org Analytics page and the Settings → Activity section; the Full Access preset includes both.
 
 ### Invitations
@@ -124,9 +126,11 @@ Org **delete**, **Plans checkout/downgrade**, and org settings PATCH remain **ow
 
 Dialog order: **Email** → **Phone** → **Role** (template dropdown only) → **Listing access**. Matches property invite: no permissions tree on invite — org hub permissions are taken from the selected role template. To change grants, edit the role on the **Permissions** tab or create a custom role.
 
+The default role inherits its own listing scope, so the dialog can open on **Choose listings** with nothing ticked. The submit button stays disabled and a hint under the scope options says **Select at least one property or parking** once the email and phone are valid, so a disabled button always has a visible reason.
+
 | Field               | Storage                                  | Validation                                                                                                                                                                                                                          |
 | ------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Email               | `organization_invitations.email`         | Gmail / Googlemail only                                                                                                                                                                                                             |
+| Email               | `organization_invitations.email`         | Gmail / Googlemail only. The error appears on blur, not while typing                                                                                                                                                                |
 | Phone               | `organization_invitations.contact_phone` | PH mobile                                                                                                                                                                                                                           |
 | Role / template     | `role_id`                                | `organization_custom_roles.id` (Full Access / Operations / Read Only / custom)                                                                                                                                                      |
 | Org permissions     | `permissions` JSONB                      | Always copied from the selected role template (invite + member update); not editable per member                                                                                                                                     |
@@ -227,10 +231,12 @@ The **Manage Member** dialog (`OrgManageMemberDialog`) embeds `<EntityActivityHi
 
 ## Testing
 
-| Layer | Path / spec                                                       | Manual              |
-| ----- | ----------------------------------------------------------------- | ------------------- |
-| Unit  | `ui/src/features/dashboard/team/lib/orgTeamCatalogDrift.test.ts`  | —                   |
-| E2E   | `ui/e2e/features/org/orgHubSmoke.spec.ts` team shell load (`@ci`) | Invite email accept |
+| Layer | Path / spec                                                                | Manual              |
+| ----- | -------------------------------------------------------------------------- | ------------------- |
+| Unit  | `ui/src/features/dashboard/team/lib/orgTeamCatalogDrift.test.ts`           | —                   |
+| E2E   | `ui/e2e/features/org/orgHubSmoke.spec.ts` team shell load (`@ci`)          | Invite email accept |
+| E2E   | `ui/e2e/features/team/propertyTeamUxFixes.spec.ts` org invite case (`@ci`) | —                   |
+| E2E   | `ui/e2e/features/team/teamTour.slowmo.spec.ts` org tour (`@demo`)          | —                   |
 
 ---
 
