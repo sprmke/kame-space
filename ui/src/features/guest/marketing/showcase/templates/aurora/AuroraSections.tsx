@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 
 import { motion } from 'framer-motion';
-import { ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 
 import { ShowcaseCanvas } from '@/features/guest/marketing/showcase/components/ShowcaseCanvas';
 import {
@@ -83,12 +83,17 @@ function ProgressRail({ data }: { data: ShowcaseData }) {
             key={section.id}
             type="button"
             onClick={() => scrollToAnchor(section.id)}
-            className={cn(
-              'h-8 w-1.5 cursor-pointer rounded-full transition-all duration-300',
-              active === section.id ? tokens.progressActive : tokens.progressInactive
-            )}
+            className="group flex h-8 w-6 cursor-pointer items-center justify-center"
             aria-label={`Go to ${section.heading}`}
-          />
+            aria-current={active === section.id ? 'true' : undefined}
+          >
+            <span
+              className={cn(
+                'h-8 w-1.5 rounded-full transition-all duration-300 group-hover:w-2',
+                active === section.id ? tokens.progressActive : tokens.progressInactive
+              )}
+            />
+          </button>
         ))}
       </div>
     </aside>
@@ -424,7 +429,14 @@ export function AuroraSections({ data }: { data: ShowcaseData }) {
                         )}
                       >
                         <AuroraParallaxReveal layer="content" delay={Math.min(index * 0.04, 0.28)}>
-                          {item}
+                          <span className="flex items-center gap-2.5">
+                            <Check
+                              className="text-primary size-4 shrink-0"
+                              strokeWidth={2.5}
+                              aria-hidden
+                            />
+                            <span className="min-w-0">{item}</span>
+                          </span>
                         </AuroraParallaxReveal>
                       </li>
                     ))}
