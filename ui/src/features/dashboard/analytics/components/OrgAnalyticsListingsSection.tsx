@@ -6,6 +6,7 @@ import {
   OrgAnalyticsListingCard,
   OrgAnalyticsListingRow,
 } from '@/features/dashboard/analytics/components/OrgAnalyticsListingCard';
+import { OrgAnalyticsSortMenu } from '@/features/dashboard/analytics/components/OrgAnalyticsSortMenu';
 import { OrgAnalyticsListingsTable } from '@/features/dashboard/analytics/components/OrgAnalyticsListingsTable';
 import { promotionHintsByListingId } from '@/features/dashboard/analytics/lib/marketingPortfolio';
 import {
@@ -109,6 +110,9 @@ export function OrgAnalyticsListingsSection({ rows }: Props) {
           viewMode={viewMode}
           limit={pagination.limit}
           hideTableView={isBelowXl}
+          sortControl={
+            isBelowXl ? <OrgAnalyticsSortMenu sort={sort} onChange={setSort} /> : null
+          }
           labels={{
             searchPlaceholder: 'Search listings…',
             searchAriaLabel: 'Search listings',

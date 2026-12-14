@@ -295,18 +295,21 @@ The tour records one video per scenario. Playwright writes them to
 
 ### Recorded walkthroughs
 
-Six walkthroughs are committed under [`recordings/`](./recordings) so the flows can be reviewed
-without re-running the tour. Each scenario holds every state for roughly 1.6 s and animates long
+Six walkthroughs exist for the flows, but they are **not** in git: screenshots and videos stay out
+of the repo (`.cursor/rules/local-evidence.mdc`). They live in the local evidence root on the
+machine that captured them and are published on the `evidence` branch under
+`https://github.com/sprmke/kame-space/tree/evidence/pr588`, and the PR embeds the annotated
+before/after pairs. Reviewers do not need to re-run the tour. Each scenario holds every state for roughly 1.6 s and animates long
 scrolls.
 
 | File                                                                                    | Flow                                                                       |
 | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| [`01-overview-kpis-and-period.webm`](./recordings/01-overview-kpis-and-period.webm)     | Hero, four KPIs, glossary hint, full overview scroll, Week → Month presets |
-| [`02-trends-and-distributions.webm`](./recordings/02-trends-and-distributions.webm)     | New bookings, Revenue toggle, lead time, length of stay, reviews bars      |
-| [`03-guests-and-booking-sources.webm`](./recordings/03-guests-and-booking-sources.webm) | Channel donut hover, age, party size, origins                              |
-| [`04-ai-review-and-playbook.webm`](./recordings/04-ai-review-and-playbook.webm)         | Review body, Refresh, Playbook tip expansion, deep link                    |
-| [`05-export-pdf.webm`](./recordings/05-export-pdf.webm)                                 | Export PDF, disabled state, "PDF downloaded" toast                         |
-| [`06-phone-layout.webm`](./recordings/06-phone-layout.webm)                             | 375 layout, tab strip, donut tap tooltip, period bottom sheet              |
+| `01-overview-kpis-and-period.webm`     | Hero, four KPIs, glossary hint, full overview scroll, Week → Month presets |
+| `02-trends-and-distributions.webm`     | New bookings, Revenue toggle, lead time, length of stay, reviews bars      |
+| `03-guests-and-booking-sources.webm` | Channel donut hover, age, party size, origins                              |
+| `04-ai-review-and-playbook.webm`         | Review body, Refresh, Playbook tip expansion, deep link                    |
+| `05-export-pdf.webm`                                 | Export PDF, disabled state, "PDF downloaded" toast                         |
+| `06-phone-layout.webm`                             | 375 layout, tab strip, donut tap tooltip, period bottom sheet              |
 
 ## Recommended remediation order
 

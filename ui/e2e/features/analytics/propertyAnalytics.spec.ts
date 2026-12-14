@@ -380,7 +380,10 @@ test.describe('@ci property analytics on a 1024 laptop', () => {
     await expect(kpis.getByText('₱2,506', { exact: true })).toBeVisible();
     await expect(kpis.getByText('₱3,480.00', { exact: true })).toHaveCount(0);
 
-    const values = await kpis.locator('p').allInnerTexts();
-    expect(values.some((text) => text.includes('...'))).toBe(false);
+    // CSS ellipsis does not add text, so check rendered width instead of looking for "...".
+    const clipped = await kpis.locator('p').evaluateAll((els) =>
+      els.some((el) => el.scrollWidth > el.clientWidth + 1)
+    );
+    expect(clipped).toBe(false);
   });
 });

@@ -113,26 +113,6 @@ export function SlidingTabsList({
   const { value, onValueChange } = useSlidingTabsContext();
   const { containerRef, setItemRef, bounds } = useSlidingActivePill(value, remeasureDeps);
 
-  // Keep the selected tab in view. The phone strip is wider than the viewport, so a
-  // deep link or keyboard move must not leave the active tab off-screen.
-  React.useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const active = container.querySelector<HTMLElement>(`[data-tab-value="${value}"]`);
-    if (!active) return;
-    const left = active.offsetLeft;
-    const right = left + active.offsetWidth;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (left < container.scrollLeft) {
-      container.scrollTo({ left: Math.max(0, left - 8), behavior: reduced ? 'auto' : 'smooth' });
-    } else if (right > container.scrollLeft + container.clientWidth) {
-      container.scrollTo({
-        left: right + 8 - container.clientWidth,
-        behavior: reduced ? 'auto' : 'smooth',
-      });
-    }
-  }, [containerRef, value]);
-
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     const tabs = Array.from(

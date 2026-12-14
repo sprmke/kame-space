@@ -96,18 +96,22 @@ export function humanizeAiReview(
   record: AnalyticsAiReviewRecord | null | undefined
 ): AnalyticsAiReviewRecord | null {
   if (!record) return null;
+  // Older stored payloads may miss any of these arrays; rendering must not throw on them.
+  const strengths = Array.isArray(record.payload?.strengths) ? record.payload.strengths : [];
+  const improvements = Array.isArray(record.payload?.improvements) ? record.payload.improvements : [];
+  const avoid = Array.isArray(record.payload?.avoid) ? record.payload.avoid : [];
   return {
     ...record,
     headline: humanizeReviewText(record.headline),
     payload: {
       ...record.payload,
-      strengths: record.payload.strengths.map((item) => ({
+      strengths: strengths.map((item) => ({
         ...item,
         title: humanizeReviewText(item.title),
         evidence: humanizeReviewText(item.evidence),
       })),
-      improvements: record.payload.improvements.map(humanizeItem),
-      avoid: record.payload.avoid.map(humanizeItem),
+      improvements: improvements.map(humanizeItem),
+      avoid: avoid.map(humanizeItem),
     },
   };
 }

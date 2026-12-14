@@ -115,5 +115,14 @@ test.describe('@ci org analytics at 1280', () => {
     const box = await cell.boundingBox();
     expect(box).not.toBeNull();
     if (box) expect(box.width).toBeGreaterThan(20);
+
+    // A bounding box alone cannot see CSS ellipsis; assert the overflow container itself
+    // is not clipping the amount or the change.
+    const clipped = await cell.evaluate((el) => {
+      const container = el.closest('.truncate');
+      if (!container) return false;
+      return container.scrollWidth > container.clientWidth + 1;
+    });
+    expect(clipped).toBe(false);
   });
 });

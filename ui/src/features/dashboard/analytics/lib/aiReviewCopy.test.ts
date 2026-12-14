@@ -29,14 +29,14 @@ function review(overrides: Partial<AnalyticsAiReviewRecord> = {}): AnalyticsAiRe
         {
           title: 'Collect the balances',
           why: "Two stays still owe PHP 16500, putting your balance collection state at 'at_risk'.",
-          action: 'Send a reminder on 2026-11-21.',
+          action: `Send a reminder on ${THIS_YEAR}-11-21.`,
           deepLink: null,
         },
       ],
       avoid: [
         {
           title: 'Do not cut the rate',
-          why: 'A smart pricing change on 2026-11-18 already moved the weekend.',
+          why: `A smart pricing change on ${THIS_YEAR}-11-18 already moved the weekend.`,
           deepLink: null,
         },
       ],

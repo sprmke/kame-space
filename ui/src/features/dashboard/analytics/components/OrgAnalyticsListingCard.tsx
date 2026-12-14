@@ -107,7 +107,7 @@ function MetricsBlock({
       <div className="grid grid-cols-3 gap-3">
         <Metric label="Occupancy">{row.occupancyRate}%</Metric>
         <Metric label="Revenue">
-          <RevenueValue row={row} />
+          <RevenueValue row={row} stacked />
         </Metric>
         <Metric label="Bookings">{row.reservations}</Metric>
       </div>
