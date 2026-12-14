@@ -59,7 +59,11 @@ export function CancellationPolicyDisplay({
                     )}
                     aria-hidden
                   />
-                  {row.refundPercent}% of paid at least {row.label}
+                  {policy.remedy === 'reschedule'
+                    ? row.refundPercent >= 100
+                      ? `Free date change up to ${row.label}`
+                      : `${row.refundPercent}% of paid carries over up to ${row.label}`
+                    : `${row.refundPercent}% of paid at least ${row.label}`}
                 </li>
               ))}
             </ul>

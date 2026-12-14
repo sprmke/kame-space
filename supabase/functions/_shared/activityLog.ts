@@ -224,6 +224,45 @@ export const ACTIVITY_ACTION_CATALOG = {
     targetType: 'booking',
     summary: (c) => `${c.actorName} withdrew the cancellation request for ${label(c, 'a booking')}`,
   },
+  'booking.rescheduled': {
+    category: 'booking',
+    severity: 'notice',
+    targetType: 'booking',
+    summary: (c) =>
+      c.metadata?.by === 'guest_request'
+        ? `${c.actorName} approved a guest date change for ${label(c, 'a booking')}`
+        : `${c.actorName} changed the dates of ${label(c, 'a booking')}`,
+  },
+  'booking.date_change_requested': {
+    category: 'booking',
+    severity: 'notice',
+    targetType: 'booking',
+    summary: (c) => `${c.actorName} requested new dates for ${label(c, 'a booking')}`,
+  },
+  'booking.date_change_approved': {
+    category: 'booking',
+    severity: 'info',
+    targetType: 'booking',
+    summary: (c) => `${c.actorName} approved a date change for ${label(c, 'a booking')}`,
+  },
+  'booking.date_change_declined': {
+    category: 'booking',
+    severity: 'info',
+    targetType: 'booking',
+    summary: (c) => `${c.actorName} declined a date change for ${label(c, 'a booking')}`,
+  },
+  'booking.date_change_withdrawn': {
+    category: 'booking',
+    severity: 'info',
+    targetType: 'booking',
+    summary: (c) => `${c.actorName} withdrew a date change request for ${label(c, 'a booking')}`,
+  },
+  'booking.date_change_expired': {
+    category: 'booking',
+    severity: 'info',
+    targetType: 'booking',
+    summary: (c) => `A date change request expired for ${label(c, 'a booking')}`,
+  },
   'booking.refund_recorded': {
     category: 'booking',
     severity: 'notice',

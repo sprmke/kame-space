@@ -1,0 +1,6 @@
+{
+  "name": "kame-edge-functions",
+  "private": true,
+  "type": "module",
+  "description": "Manifest for fallow/workspace discovery. Runtime is Deno via deno.json."
+}
