@@ -17,3 +17,19 @@
 - [ ] Manually verified in the browser for UI changes (golden path + edge cases).
 
 <!-- Paste relevant command output, screenshots, or a short description of manual verification. -->
+
+## UI evidence (`.cursor/rules/pr-ui-evidence.mdc`)
+
+<!-- Required for any visible change in ui/src/**. Write "ui-evidence: N/A — <why>" when nothing visual changed. -->
+
+ui-evidence:
+
+- [ ] Before and after pairs for every changed screen, same route, role, data, viewport, crop and theme.
+- [ ] Red box on every changed region, on both frames, numbered when there are several.
+- [ ] Every box number explained below or in the table.
+- [ ] `375` and `1280` captured when responsive behavior changed.
+- [ ] Media in the local evidence root or the `agent-evidence` release, not committed.
+
+| #   | Region | Before | After |
+| --- | ------ | ------ | ----- |
+|     |        |        |       |
