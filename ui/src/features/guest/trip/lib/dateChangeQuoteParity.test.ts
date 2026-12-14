@@ -22,6 +22,7 @@ type Fixture = {
   evaluatedAt: string;
   newStayTotalPhp: number;
   downPayment?: number;
+  extra?: Record<string, unknown>;
 };
 
 const CASES: Fixture[] = [
@@ -31,13 +32,20 @@ const CASES: Fixture[] = [
   { policy: 'firm', evaluatedAt: '2027-01-15T06:00:00.000Z', newStayTotalPhp: 12000 },
   { policy: 'moderate', evaluatedAt: '2027-02-02T06:00:00.000Z', newStayTotalPhp: 12000 },
   { policy: 'moderate', evaluatedAt: '2026-12-06T06:00:00.000Z', newStayTotalPhp: 8000 },
+  { policy: 'moderate', evaluatedAt: '2027-01-25T06:00:00.000Z', newStayTotalPhp: 8000, downPayment: 10000 },
+  { policy: 'non_refundable', evaluatedAt: '2027-01-25T06:00:00.000Z', newStayTotalPhp: 12000 },
   {
     policy: 'moderate',
     evaluatedAt: '2027-01-25T06:00:00.000Z',
     newStayTotalPhp: 8000,
-    downPayment: 10000,
+    extra: {
+      guestBalancePaid: 1100,
+      petFee: 300,
+      hasPets: true,
+      additionalFee: 200,
+      parkingFeeInDownPayment: 400,
+    },
   },
-  { policy: 'non_refundable', evaluatedAt: '2027-01-25T06:00:00.000Z', newStayTotalPhp: 12000 },
 ];
 
 describe('date change quote client/server parity', () => {
@@ -48,6 +56,7 @@ describe('date change quote client/server parity', () => {
         booking: {
           ...BOOKING,
           downPayment: fixture.downPayment ?? BOOKING.downPayment,
+          ...fixture.extra,
         },
         checkInTime: '14:00',
         evaluatedAt: fixture.evaluatedAt,

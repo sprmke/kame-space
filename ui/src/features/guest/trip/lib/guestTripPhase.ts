@@ -504,12 +504,7 @@ export function guestTripTimeline(input: {
   const { phase } = input;
 
   if (phase === 'requested') {
-    items.push({
-      key: 'review',
-      label: 'Your host reviews the request',
-      dateLabel: null,
-      done: false,
-    });
+    items.push({ key: 'review', label: 'Your host reviews the request', dateLabel: null, done: false });
     items.push({
       key: 'check_in',
       label: 'Check-in',
@@ -543,12 +538,7 @@ export function guestTripTimeline(input: {
   }
 
   if (phase === 'confirmed' || phase === 'arriving') {
-    items.push({
-      key: 'check_in',
-      label: 'Check-in',
-      dateLabel: input.checkInDateLabel,
-      done: false,
-    });
+    items.push({ key: 'check_in', label: 'Check-in', dateLabel: input.checkInDateLabel, done: false });
   }
 
   if (phase === 'arrival_day' || phase === 'staying') {

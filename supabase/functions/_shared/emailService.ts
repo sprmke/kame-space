@@ -1834,6 +1834,7 @@ export async function sendDateChangeRequestGuest(
     newCheckOut?: string | null;
     carriedPhp?: number | null;
     feePhp?: number | null;
+    paidAgainPhp?: number | null;
     newBalancePhp?: number | null;
     hostMessage?: string | null;
   }
@@ -1875,6 +1876,12 @@ export async function sendDateChangeRequestGuest(
     }
     if (input.feePhp != null && input.feePhp > 0) {
       rows.push({ label: 'Reschedule fee', value: cancellationPeso(input.feePhp) });
+    }
+    if (input.paidAgainPhp != null && input.paidAgainPhp > 0) {
+      rows.push({
+        label: 'Pet, extra and parking fees, paid again',
+        value: cancellationPeso(input.paidAgainPhp),
+      });
     }
     if (input.newBalancePhp != null) {
       rows.push({ label: 'Balance due', value: cancellationPeso(input.newBalancePhp) });
@@ -1936,6 +1943,7 @@ export async function sendDateChangeRequestHost(
     newCheckOut: string;
     carriedPhp: number;
     feePhp: number;
+    paidAgainPhp?: number | null;
     newBalancePhp: number;
     guestNote?: string | null;
   }
@@ -1958,6 +1966,14 @@ export async function sendDateChangeRequestHost(
       { label: 'New stay', value: `${input.newCheckIn} to ${input.newCheckOut}` },
       { label: 'Stay payment moved', value: cancellationPeso(input.carriedPhp) },
       { label: 'Reschedule fee', value: cancellationPeso(input.feePhp) },
+      ...(input.paidAgainPhp && input.paidAgainPhp > 0
+        ? [
+            {
+              label: 'Pet, extra and parking fees, paid again',
+              value: cancellationPeso(input.paidAgainPhp),
+            },
+          ]
+        : []),
       { label: 'Balance due', value: cancellationPeso(input.newBalancePhp) },
     ],
     note: input.guestNote ?? null,

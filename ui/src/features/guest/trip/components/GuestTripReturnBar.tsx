@@ -44,10 +44,7 @@ export function GuestTripReturnBar({
         Your trip
       </Link>
       {chat ? (
-        <Link
-          to={chat}
-          className="hover:text-foreground inline-flex min-h-[44px] items-center gap-2"
-        >
+        <Link to={chat} className="hover:text-foreground inline-flex min-h-[44px] items-center gap-2">
           <MessageCircle className="size-4" aria-hidden />
           Message host
         </Link>

@@ -14,7 +14,7 @@ function HostHtml({ html, className }: { html: string; className?: string }) {
         '[&_h2]:text-foreground [&_h3]:text-foreground [&_h2]:mt-4 [&_h2]:text-base [&_h2]:font-semibold',
         '[&_h3]:mt-3 [&_h3]:text-sm [&_h3]:font-semibold',
         '[&_li]:ml-4 [&_li]:list-disc [&_ol_li]:list-decimal',
-        '[&_ol]:space-y-1 [&_p]:m-0 [&_ul]:space-y-1',
+        '[&_p]:m-0 [&_ul]:space-y-1 [&_ol]:space-y-1',
         className
       )}
       // Host content from the property template editor, sanitized like the stay guide.

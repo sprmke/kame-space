@@ -209,7 +209,7 @@ export function RescheduleBookingModal({
 
           {isDateChangePolicy(booking as unknown as Record<string, unknown>) ? (
             <p className="text-muted-foreground text-xs">
-              This does not use the guest's one reschedule.
+              This does not count as the guest's reschedule.
             </p>
           ) : null}
 

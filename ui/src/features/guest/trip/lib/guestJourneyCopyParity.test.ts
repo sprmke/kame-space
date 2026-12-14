@@ -55,7 +55,9 @@ describe('guest journey vocabulary', () => {
 
   it('matches the edge module for the expiry reason', () => {
     for (const reason of ['request_expired', 'change_of_plans', null, undefined, '']) {
-      expect(guestJourneyStatusWord('CANCELLED', reason)).toBe(edgeStatusWord('CANCELLED', reason));
+      expect(guestJourneyStatusWord('CANCELLED', reason)).toBe(
+        edgeStatusWord('CANCELLED', reason)
+      );
     }
   });
 

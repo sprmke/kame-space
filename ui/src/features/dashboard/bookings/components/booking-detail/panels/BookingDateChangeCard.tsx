@@ -179,6 +179,14 @@ export function BookingDateChangeCard({
               value={quote.feePhp == null ? null : Number(quote.feePhp)}
             />
             <MoneyRow
+              label="Pet, extra and parking fees, paid again"
+              value={
+                quote.feesNotCarriedPhp == null && quote.parkingNotCarriedPhp == null
+                  ? null
+                  : Number(quote.feesNotCarriedPhp ?? 0) + Number(quote.parkingNotCarriedPhp ?? 0)
+              }
+            />
+            <MoneyRow
               label="Balance due at check-in"
               value={quote.newBalancePhp == null ? null : Number(quote.newBalancePhp)}
             />

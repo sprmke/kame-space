@@ -178,6 +178,8 @@ export function GuestTripDateChangeSection({
     }
   };
 
+  const paidAgain = (quote?.feesNotCarriedPhp ?? 0) + (quote?.parkingNotCarriedPhp ?? 0);
+
   const deadlineLabel = firstDeadline
     ? firstDeadline.refundPercent >= 100
       ? `Free to reschedule until ${formatManila(firstDeadline.deadlineIso)}`
@@ -340,10 +342,10 @@ export function GuestTripDateChangeSection({
                   <MoneyLine label="New total (estimate)" value={quote.newTotalPhp} />
                   <MoneyLine label="Stay payment moved to new dates" value={quote.carriedPhp} />
                   <MoneyLine label="Reschedule fee" value={quote.feePhp} />
-                  {(quote.feesNotCarriedPhp ?? 0) > 0 ? (
+                  {paidAgain > 0 ? (
                     <MoneyLine
-                      label="Pet and extra fees, paid again"
-                      value={quote.feesNotCarriedPhp ?? 0}
+                      label="Pet, extra and parking fees, paid again"
+                      value={paidAgain}
                     />
                   ) : null}
                   <div className="border-border/70 mt-2 flex items-baseline justify-between gap-3 border-t pt-2 text-sm">
@@ -354,9 +356,9 @@ export function GuestTripDateChangeSection({
                   </div>
                 </div>
 
-                {(quote.feesNotCarriedPhp ?? 0) > 0 ? (
+                {paidAgain > 0 ? (
                   <NoticeCallout tone="warning">
-                    {formatMoney(quote.feesNotCarriedPhp ?? 0)} you paid for pet and extra fees does
+                    {formatMoney(paidAgain)} you paid for pet, extra or parking fees does
                     not move. It is added to your balance, so you pay it again.
                   </NoticeCallout>
                 ) : null}

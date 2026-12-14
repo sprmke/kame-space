@@ -341,6 +341,8 @@ export type GuestDateChangeQuote = {
   feePhp: number;
   /** Pet and additional fees already paid. They do not move; the guest pays them again. */
   feesNotCarriedPhp?: number;
+  /** Parking paid inside the down payment. Added to the balance and paid again. */
+  parkingNotCarriedPhp?: number;
   currentTotalPhp: number | null;
   newTotalPhp: number | null;
   newBalancePhp: number;

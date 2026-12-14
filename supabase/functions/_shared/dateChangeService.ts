@@ -323,6 +323,7 @@ export async function createDateChangeRequest(input: {
       newCheckOut: input.newCheckOutDate,
       carriedPhp: quote.carriedPhp,
       feePhp: quote.feePhp,
+      paidAgainPhp: quote.feesNotCarriedPhp + quote.parkingNotCarriedPhp,
       newBalancePhp: quote.newBalancePhp,
       guestNote: input.guestNote ?? null,
     });
@@ -495,6 +496,10 @@ export async function approveDateChangeRequest(input: {
     );
   }
   const approvedTotal = requestedTotal;
+  // Pet, additional and bundled parking money is not carried, so it is charged again as part
+  // of the stored fee. That keeps the saved balance equal to the quoted one.
+  const paidAgainPhp = num(quote.feesNotCarriedPhp) + num(quote.parkingNotCarriedPhp);
+  const storedFeePhp = num(quote.feePhp) + paidAgainPhp;
 
   // Claim the request first. Two simultaneous approvals then cannot both move the
   // stay, double the change count, or send the guest two emails.
@@ -505,7 +510,7 @@ export async function approveDateChangeRequest(input: {
     actor: input.actor,
     hostMessage: input.hostMessage?.trim()?.slice(0, 500) || null,
     approvedTotalPhp: approvedTotal,
-    approvedFeePhp: num(quote.feePhp) + num(quote.feesNotCarriedPhp),
+    approvedFeePhp: storedFeePhp,
   });
   if (!claimed) {
     throw new DateChangeRequestError('This request is already resolved.', 'already_resolved');
@@ -520,7 +525,7 @@ export async function approveDateChangeRequest(input: {
       actor: input.actor,
       approval: {
         approvedTotalPhp: approvedTotal,
-        approvedFeePhp: num(quote.feePhp) + num(quote.feesNotCarriedPhp),
+        approvedFeePhp: storedFeePhp,
         requestId: open.id,
       },
     });
@@ -583,7 +588,7 @@ export async function approveDateChangeRequest(input: {
       metadata: {
         request_id: open.id,
         approved_total_php: approvedTotal,
-        fee_php: num(quote.feePhp),
+        fee_php: storedFeePhp,
       },
     });
   }
@@ -595,6 +600,7 @@ export async function approveDateChangeRequest(input: {
       newCheckOut: open.to_check_out,
       carriedPhp: num(quote.carriedPhp),
       feePhp: num(quote.feePhp),
+      paidAgainPhp,
       newBalancePhp: num(quote.newBalancePhp),
       hostMessage: input.hostMessage ?? null,
     });

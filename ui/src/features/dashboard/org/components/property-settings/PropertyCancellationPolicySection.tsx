@@ -349,7 +349,7 @@ function TierBuilder({
           </SettingsField>
           <SettingsField
             id={`cancellation-tier-percent-${index}`}
-            label={remedy === 'reschedule' ? 'Down payment moved %' : 'Refund %'}
+            label={remedy === 'reschedule' ? 'Stay payment moved %' : 'Refund %'}
           >
             <Input
               id={`cancellation-tier-percent-${index}`}

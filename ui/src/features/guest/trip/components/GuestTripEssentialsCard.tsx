@@ -108,7 +108,11 @@ export function GuestTripEssentialsCard({ essentials }: { essentials: GuestTripE
         ) : null}
 
         {essentials.hasDoorCode ? (
-          <SecretRow label="Door code" value={essentials.doorCode} revealAt={essentials.revealAt} />
+          <SecretRow
+            label="Door code"
+            value={essentials.doorCode}
+            revealAt={essentials.revealAt}
+          />
         ) : null}
 
         {essentials.unitFloor ? (
