@@ -438,6 +438,9 @@ async function applyMetaMessageEvent(
       text: bodyText,
       preview,
       sentAt: event.eventTime,
+      platform,
+      externalThreadId: threadId,
+      externalMessageId,
     });
   }
 
@@ -497,6 +500,9 @@ async function notifyInboundGuestMessage(opts: {
   text: string;
   preview: string;
   sentAt: string;
+  platform: MetaMessagingPlatform;
+  externalThreadId: string;
+  externalMessageId: string;
 }): Promise<void> {
   const sb = socialInboxDb();
   const { data } = await sb
@@ -536,5 +542,19 @@ async function notifyInboundGuestMessage(opts: {
     });
   } catch (e) {
     console.warn('[metaInboxProcessor] notification create:', e);
+  }
+
+  // Opt-in Meta AI auto-send (same policy as web guest chat). Failures must not
+  // unwind telegram / in-app notify above.
+  try {
+    const { maybeAutoReplyToInboundDm } = await import('./metaInboxAutoReply.ts');
+    await maybeAutoReplyToInboundDm(
+      opts.orgId,
+      opts.externalThreadId,
+      opts.platform,
+      opts.externalMessageId
+    );
+  } catch (e) {
+    console.warn('[metaInboxProcessor] auto-reply:', e);
   }
 }

@@ -11,20 +11,37 @@ import {
 import {
   CANCELLATION_POLICY_MAX_TIERS,
   CANCELLATION_PRESETS,
+  DEFAULT_RESCHEDULE_WINDOW_DAYS,
+  RESCHEDULE_WINDOW_DAYS,
   buildCancellationPreset,
   cancellationPolicyEqual,
+  cancellationPresetSummary,
   resolveCancellationPolicyDisplay,
   validateCancellationPolicy,
   type CancellationPolicy,
   type CancellationPresetId,
+  type CancellationRemedy,
   type CancellationTier,
 } from '@/features/dashboard/org/lib/cancellationPolicy';
+import {
+  cancellationPolicyFromNone,
+  cancellationPolicyModeOf,
+  cancellationPolicyWithMode,
+  type CancellationPolicyMode,
+} from '@/features/dashboard/org/lib/cancellationPolicyMode';
 
 import { NoticeCallout } from '@/components/help/NoticeCallout';
 import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   ResponsiveModal,
   ResponsiveModalContent,
@@ -79,11 +96,13 @@ function RefundRow({
   amount,
   percent,
   tone,
+  percentLabel,
 }: {
   label: string;
   amount: number;
   percent: number;
   tone: 'green' | 'amber' | 'muted';
+  percentLabel?: string;
 }) {
   return (
     <div className="flex items-start gap-2">
@@ -103,13 +122,20 @@ function RefundRow({
           <span className="text-sm">{label}</span>
           <span className="text-sm font-semibold tabular-nums">{formatMoney(amount)}</span>
         </div>
-        <p className="text-muted-foreground text-xs">{percent}% of paid</p>
+        <p className="text-muted-foreground text-xs">{percentLabel ?? `${percent}% of paid`}</p>
       </div>
     </div>
   );
 }
 
-function ExampleCard({ policy }: { policy: CancellationPolicy }) {
+function ExampleCard({
+  policy,
+  remedy,
+}: {
+  policy: CancellationPolicy;
+  remedy: CancellationRemedy;
+}) {
+  const isDateChange = remedy === 'reschedule';
   const sampleCheckIn = useMemo(() => addDays(new Date(), 60), []);
   const rows = policy.tiers.map((tier) => ({
     ...tier,
@@ -120,7 +146,7 @@ function ExampleCard({ policy }: { policy: CancellationPolicy }) {
   return (
     <div className="border-border/70 bg-muted/30 space-y-4 rounded-2xl border p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Example</p>
+        <p className="text-muted-foreground text-xs font-medium uppercase tracking-wide">Example</p>
         <div className="bg-background inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs">
           <CalendarDays className="text-muted-foreground size-3.5" aria-hidden />
           <span className="text-muted-foreground">Check-in</span>
@@ -144,28 +170,34 @@ function ExampleCard({ policy }: { policy: CancellationPolicy }) {
         </div>
 
         <div className="bg-background/70 rounded-xl border p-3">
-          <p className="text-xs font-medium">What they get back</p>
+          <p className="text-xs font-medium">
+            {isDateChange ? 'What carries over' : 'What they get back'}
+          </p>
           <div className="mt-2 space-y-3">
             {rows.length === 0 ? (
               <RefundRow
                 label="After booking"
                 amount={0}
                 percent={0}
+                percentLabel={isDateChange ? 'No changes' : undefined}
                 tone="muted"
               />
             ) : (
               rows.map((row) => (
                 <RefundRow
                   key={row.daysBefore}
-                  label={`Cancel by ${format(row.deadline, 'MMM d')}`}
+                  label={`${isDateChange ? 'Change' : 'Cancel'} by ${format(row.deadline, 'MMM d')}`}
                   amount={sampleRefund(row.refundPercent)}
                   percent={row.refundPercent}
+                  percentLabel={
+                    isDateChange
+                      ? row.refundPercent >= 100
+                        ? 'Free change'
+                        : `${row.refundPercent}% carries over, ${100 - row.refundPercent}% fee`
+                      : undefined
+                  }
                   tone={
-                    row.refundPercent >= 100
-                      ? 'green'
-                      : row.refundPercent > 0
-                        ? 'amber'
-                        : 'muted'
+                    row.refundPercent >= 100 ? 'green' : row.refundPercent > 0 ? 'amber' : 'muted'
                   }
                 />
               ))
@@ -175,6 +207,7 @@ function ExampleCard({ policy }: { policy: CancellationPolicy }) {
                 label={`After ${format(lastDeadline, 'MMM d')}`}
                 amount={sampleRefund(policy.fallbackRefundPercent)}
                 percent={policy.fallbackRefundPercent}
+                percentLabel={isDateChange ? 'No changes, no refund' : undefined}
                 tone={policy.fallbackRefundPercent > 0 ? 'amber' : 'muted'}
               />
             ) : null}
@@ -183,8 +216,8 @@ function ExampleCard({ policy }: { policy: CancellationPolicy }) {
       </div>
 
       <p className="text-muted-foreground text-xs">
-        Down payment, pet fee, parking fee and additional fees follow this policy when they
-        are part of the stay payment.
+        Down payment, pet fee, parking fee and additional fees follow this policy when they are part
+        of the stay payment.
       </p>
     </div>
   );
@@ -194,11 +227,13 @@ function TierBuilder({
   policy,
   disabled,
   error,
+  remedy,
   onChange,
 }: {
   policy: CancellationPolicy;
   disabled?: boolean;
   error?: string | null;
+  remedy: CancellationRemedy;
   onChange: (tiers: CancellationTier[]) => void;
 }) {
   const updateTier = (index: number, patch: Partial<CancellationTier>) => {
@@ -217,8 +252,14 @@ function TierBuilder({
     <div className="border-border/70 bg-background/60 space-y-3 rounded-xl border p-3">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-sm font-medium">Refund deadlines</p>
-          <p className="text-muted-foreground text-xs">After the last deadline, no refund.</p>
+          <p className="text-sm font-medium">
+            {remedy === 'reschedule' ? 'Date change deadlines' : 'Refund deadlines'}
+          </p>
+          <p className="text-muted-foreground text-xs">
+            {remedy === 'reschedule'
+              ? 'After the last deadline, no changes and no refund.'
+              : 'After the last deadline, no refund.'}
+          </p>
         </div>
         <Button
           type="button"
@@ -248,7 +289,10 @@ function TierBuilder({
               onChange={(event) => updateTier(index, { daysBefore: Number(event.target.value) })}
             />
           </SettingsField>
-          <SettingsField id={`cancellation-tier-percent-${index}`} label="Refund %">
+          <SettingsField
+            id={`cancellation-tier-percent-${index}`}
+            label={remedy === 'reschedule' ? 'Carries over %' : 'Refund %'}
+          >
             <Input
               id={`cancellation-tier-percent-${index}`}
               type="number"
@@ -278,6 +322,12 @@ function TierBuilder({
   );
 }
 
+const MODE_OPTIONS: Array<{ id: CancellationPolicyMode; label: string; hint: string }> = [
+  { id: 'refund', label: 'Refund', hint: 'They cancel and get money back' },
+  { id: 'reschedule', label: 'Date change', hint: 'No refund, they move their dates' },
+  { id: 'none', label: 'No refund', hint: 'They lose what they paid' },
+];
+
 function PolicyFields({
   policy,
   disabled,
@@ -289,53 +339,151 @@ function PolicyFields({
   error?: string | null;
   onChange: (policy: CancellationPolicy) => void;
 }) {
+  const mode = cancellationPolicyModeOf(policy);
+  const [lastPolicy, setLastPolicy] = useState<CancellationPolicy | null>(
+    policy.presetId === 'non_refundable' ? null : policy
+  );
+  const isDateChange = mode === 'reschedule';
+
   const setPreset = (presetId: CancellationPresetId) => {
     onChange(buildCancellationPreset(presetId, policy));
   };
 
+  const setMode = (next: CancellationPolicyMode) => {
+    if (next === 'none') {
+      if (mode !== 'none') setLastPolicy(policy);
+      onChange(buildCancellationPreset('non_refundable'));
+      return;
+    }
+    if (mode === 'none') {
+      // Restore the whole policy, not just its id, so a custom schedule survives.
+      onChange(cancellationPolicyFromNone(lastPolicy, next));
+      return;
+    }
+    onChange(cancellationPolicyWithMode(policy, next, policy.presetId));
+  };
+
   return (
     <>
-      <RadioGroup
-        value={policy.presetId}
-        onValueChange={(value) => setPreset(value as CancellationPresetId)}
-        disabled={disabled}
-        className="grid gap-2 sm:grid-cols-2"
-      >
-        {CANCELLATION_PRESETS.map((preset) => {
-          const selected = policy.presetId === preset.id;
-          return (
-            <label
-              key={preset.id}
-              className={cn(
-                'flex min-h-[44px] cursor-pointer gap-3 rounded-xl border p-3 transition-colors',
-                selected ? 'border-primary bg-primary/5 shadow-sm' : 'border-border hover:bg-muted/30',
-                disabled && 'cursor-not-allowed opacity-60'
-              )}
-            >
-              <RadioGroupItem value={preset.id} disabled={disabled} className="mt-1" />
-              <span className="min-w-0 space-y-0.5">
-                <span className="flex items-center gap-1.5 text-sm font-medium">
-                  {preset.label}
-                  {preset.recommended ? (
-                    <span className="bg-primary/10 text-primary rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
-                      Popular
+      <div className="space-y-2">
+        <p className="text-sm font-medium">If a guest can't make it</p>
+        <RadioGroup
+          value={mode}
+          onValueChange={(value) => setMode(value as CancellationPolicyMode)}
+          disabled={disabled}
+          className="grid gap-2 sm:grid-cols-3"
+        >
+          {MODE_OPTIONS.map((option) => {
+            const selected = mode === option.id;
+            return (
+              <label
+                key={option.id}
+                className={cn(
+                  'flex min-h-[44px] cursor-pointer gap-3 rounded-xl border p-3 transition-colors',
+                  selected
+                    ? 'border-primary bg-primary/5 shadow-sm'
+                    : 'border-border hover:bg-muted/30',
+                  disabled && 'cursor-not-allowed opacity-60'
+                )}
+              >
+                <RadioGroupItem value={option.id} disabled={disabled} className="mt-1" />
+                <span className="min-w-0 space-y-0.5">
+                  <span className="block text-sm font-medium">{option.label}</span>
+                  <span className="text-muted-foreground block text-xs leading-snug">
+                    {option.hint}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </RadioGroup>
+      </div>
+
+      {mode !== 'none' ? (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">Until when</p>
+          <RadioGroup
+            value={policy.presetId}
+            onValueChange={(value) => setPreset(value as CancellationPresetId)}
+            disabled={disabled}
+            className="grid gap-2 sm:grid-cols-2"
+          >
+            {CANCELLATION_PRESETS.filter((preset) => preset.id !== 'non_refundable').map(
+              (preset) => {
+                const selected = policy.presetId === preset.id;
+                return (
+                  <label
+                    key={preset.id}
+                    className={cn(
+                      'flex min-h-[44px] cursor-pointer gap-3 rounded-xl border p-3 transition-colors',
+                      selected
+                        ? 'border-primary bg-primary/5 shadow-sm'
+                        : 'border-border hover:bg-muted/30',
+                      disabled && 'cursor-not-allowed opacity-60'
+                    )}
+                  >
+                    <RadioGroupItem value={preset.id} disabled={disabled} className="mt-1" />
+                    <span className="min-w-0 space-y-0.5">
+                      <span className="flex items-center gap-1.5 text-sm font-medium">
+                        {preset.label}
+                        {preset.recommended ? (
+                          <span className="bg-primary/10 text-primary rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide">
+                            Popular
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="text-muted-foreground block text-xs leading-snug">
+                        {cancellationPresetSummary(
+                          preset.id,
+                          mode === 'reschedule' ? 'reschedule' : 'refund'
+                        )}
+                      </span>
                     </span>
-                  ) : null}
-                </span>
-                <span className="text-muted-foreground block text-xs leading-snug">
-                  {preset.summary}
-                </span>
-              </span>
-            </label>
-          );
-        })}
-      </RadioGroup>
+                  </label>
+                );
+              }
+            )}
+          </RadioGroup>
+        </div>
+      ) : null}
+
+      {isDateChange ? (
+        <div className="space-y-2">
+          <SettingsField id="cancellation-reschedule-window" label="New dates must be within">
+            <Select
+              value={String(policy.rescheduleWindowDays ?? DEFAULT_RESCHEDULE_WINDOW_DAYS)}
+              onValueChange={(value) =>
+                onChange({ ...policy, rescheduleWindowDays: Number(value) })
+              }
+              disabled={disabled}
+            >
+              <SelectTrigger
+                id="cancellation-reschedule-window"
+                aria-label="New dates must be within"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {RESCHEDULE_WINDOW_DAYS.map((days) => (
+                  <SelectItem key={days} value={String(days)}>
+                    {days === 90 ? '3 months' : days === 180 ? '6 months' : '12 months'}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </SettingsField>
+          <p className="text-muted-foreground text-xs">
+            Guests can change dates once. You approve every change.
+          </p>
+        </div>
+      ) : null}
 
       {policy.presetId === 'custom' && !policy.needsReview ? (
         <TierBuilder
           policy={policy}
           disabled={disabled}
           error={error}
+          remedy={isDateChange ? 'reschedule' : 'refund'}
           onChange={(tiers) => onChange({ ...policy, tiers })}
         />
       ) : null}
@@ -344,8 +492,8 @@ function PolicyFields({
         <NoticeCallout tone="warning">
           This policy was written as free text. Choose a preset to make it enforceable.
         </NoticeCallout>
-      ) : (
-        <ExampleCard policy={policy} />
+      ) : mode === 'none' ? null : (
+        <ExampleCard policy={policy} remedy={isDateChange ? 'reschedule' : 'refund'} />
       )}
     </>
   );
@@ -383,7 +531,12 @@ function PreviewCard({
       <div className="flex items-start gap-2.5">
         <Check className={cn('mt-0.5 size-4 shrink-0', subtextClasses)} aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className={cn('text-xs font-semibold leading-snug sm:text-sm sm:font-medium', textClasses)}>
+          <p
+            className={cn(
+              'text-xs font-semibold leading-snug sm:text-sm sm:font-medium',
+              textClasses
+            )}
+          >
             {display.title}
           </p>
           <p className={cn('mt-0.5 text-xs leading-snug', subtextClasses)}>{display.description}</p>
@@ -471,7 +624,7 @@ export function PropertyCancellationPolicySection({
       id="cancellation"
       title="Cancellation policy"
       icon={Shield}
-      description="Refund rules based on what the guest has paid."
+      description="What happens when a guest cannot make it."
     >
       <div className="space-y-2">
         <p className="text-muted-foreground text-xs font-medium">Guest preview</p>

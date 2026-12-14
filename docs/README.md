@@ -64,6 +64,8 @@ See epics #101–#119 in historical [`archive/todos/BACKLOG_DRAFT.md`](./archive
 | [`architecture/seo.md`](./architecture/seo.md)                                           | SEO + AI search visibility — route registry, crawler snapshot, canonical, robots, sitemap |
 | [`archive/operations/seo-runbook.md`](./archive/operations/seo-runbook.md)               | Monthly SEO checklist, console setup, IndexNow, what to do when indexing breaks           |
 | [`architecture/contextual-help.md`](./architecture/contextual-help.md)                   | Contextual help — InfoHint, How it works panels, intro cards, copy registry               |
+| [`architecture/static-analysis.md`](./architecture/static-analysis.md)                   | Fallow dead-code / dupes / health; workspace config and cleanup baselines                 |
+| [`architecture/local-evidence.md`](./architecture/local-evidence.md)                     | QA screenshots/videos outside git (`.local-evidence`, migrate/rm-tracked, CI guard)       |
 
 ## Guides (live — per-route behavior)
 
