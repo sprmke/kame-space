@@ -168,6 +168,11 @@ function BookingTableRow({
             Cancellation requested
           </span>
         ) : null}
+        {row.date_change_requested_at ? (
+          <span className="mt-1 inline-flex items-center rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-medium text-sky-700">
+            Date change requested
+          </span>
+        ) : null}
       </td>
 
       {showProperty ? (
