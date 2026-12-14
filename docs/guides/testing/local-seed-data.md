@@ -83,6 +83,26 @@ seed creates `seed-owner@example.com` with password `seed-password`, ownership o
 `.cursor/write-env-files.sh` writes both on a fresh clone. Restart `functions
 serve` after editing that file.
 
+### Reusable auth state for capture scripts
+
+Screenshot and video scripts can skip the login button and reuse a saved
+Playwright `storageState`:
+
+```bash
+bun run seed:local        # creates seed-owner@ / guest.demo@
+bun run ui                # Vite on this worktree's sticky port
+bun run auth:state        # host -> <evidence>/auth/host.json
+node scripts/dev/save-auth-state.mjs --role guest
+```
+
+`auth:state` signs in through the local test button in a headless Chromium and
+writes the state to the local evidence root (`bun run evidence:path`), outside
+every worktree. Pass it to `browser.newContext({ storageState })` before the
+first `page.goto`. The file holds local Supabase tokens, so it never enters git.
+
+`--base-url` overrides the URL when Vite runs somewhere other than this
+worktree's port, and `--out` changes the destination file.
+
 To use your own Google account locally instead:
 
 ```bash

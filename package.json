@@ -118,6 +118,7 @@
     "seed:refresh": "bash scripts/dev/seed-local.sh refresh",
     "seed:verify": "bash scripts/dev/seed-local.sh verify",
     "seed:attach-admin": "bash scripts/dev/attach-local-admin.sh",
+    "auth:state": "node scripts/dev/save-auth-state.mjs",
     "seed:search-fixtures": "./scripts/dev/run-with-ui-dev-env.sh ./scripts/dev/bunx --bun supabase@latest db query --local -f scripts/dev/seed-search-fixtures.sql",
     "check:seed-identity": "node scripts/dev/check-seed-identity.mjs",
     "seed:host-announcements": "./scripts/dev/run-with-ui-dev-env.sh ./scripts/dev/bunx --bun supabase@latest db query --local -f scripts/dev/seed-host-announcements.sql",
