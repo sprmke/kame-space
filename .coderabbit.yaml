@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit AI review, free open-source plan (public repo). See docs/architecture/ai-code-review.md.
+# Reviews are comments only: never approve, never request changes, never push commits.
+language: en-US
+inheritance: false
+early_access: false
+
+reviews:
+  profile: chill
+  # Merge approval belongs to Mike only (kame-ops rules). Keep CodeRabbit advisory.
+  auto_approvals:
+    enabled: false
+  fail_commit_status: false
+  high_level_summary: true
+  high_level_summary_in_walkthrough: true
+  sequence_diagrams: false
+  poem: false
+  in_progress_fortune: false
+  suggested_reviewers: false
+  auto_assign_reviewers: false
+  auto_apply_labels: false
+  finishing_touches:
+    unit_tests:
+      enabled: false
+  auto_review:
+    enabled: true
+    drafts: false
+    # Default branch (main) is always included; develop is where feature PRs land.
+    base_branches:
+      - '^develop$'
+    auto_incremental_review: true
+    # Free-plan rate limits are tight; pause after 5 reviewed pushes, resume with @coderabbitai review.
+    auto_pause_after_reviewed_commits: 5
+    ignore_usernames:
+      - 'dependabot[bot]'
+    ignore_title_keywords:
+      - '[skip review]'
+  path_filters:
+    - '!**/bun.lock'
+    - '!**/package-lock.json'
+    - '!**/deno.lock'
+    - '!skills-lock.json'
+    - '!**/__snapshots__/**'
+    - '!.agent/**'
+    - '!.agents/**'
+    - '!.claude/**'
+    - '!.cursor/**'
+    - '!.opencode/**'
+  path_instructions:
+    - path: 'supabase/functions/**'
+      instructions: |
+        Deno edge functions. Admin endpoints must call verifyAdminJwt, verifyOrgAccess,
+        verifyPropertyAccess or resolveScopedParkingAccess before any read or write; RLS is not
+        the access-control layer. Booking side effects (email, calendar, sheet) must go through
+        _shared/workflowOrchestrator.ts transition(), never inline in a handler. Flag logged
+        secrets, tokens or guest personal data.
+    - path: 'supabase/migrations/**'
+      instructions: |
+        Plain SQL migrations. Shipped migrations must never be edited; changes need a new file.
+        Flag SECURITY DEFINER functions granted to anon, missing RLS on new tables, and
+        destructive changes without a backfill or rollback note.
+    - path: 'ui/src/**'
+      instructions: |
+        Vite + React 18 SPA. Screens must work at 375px, 768px and 1024px+. User-visible times use
+        Asia/Manila. UI copy should be short and plain, with no em dashes. Named exports only.
