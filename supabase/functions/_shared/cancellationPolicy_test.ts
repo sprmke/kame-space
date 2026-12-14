@@ -5,12 +5,18 @@
 
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import {
+  allowsGuestDateChange,
+  allowsGuestRefund,
   buildCancellationPolicySnapshot,
   buildCancellationPreset,
   cancellationPolicyHash,
+  DEFAULT_RESCHEDULE_WINDOW_DAYS,
+  isCancellationPolicyClientOutdated,
   isCancellationPolicyNonRefundable,
   isCancellationPolicyStale,
+  isNonRefundableForGuest,
   normalizeCancellationPolicy,
+  normalizeRescheduleWindowDays,
   readCancellationPolicySnapshot,
   resolveCancellationPolicyDisplay,
   validateCancellationPolicy,
@@ -285,4 +291,176 @@ Deno.test('stale version ids and hashes are flagged', () => {
     }),
     false
   );
+});
+
+Deno.test('every existing preset hashes exactly as before Date change existed', () => {
+  // Pinned on 2026-12-06 against the pre-feature code. A Date change policy adds
+  // keys; a refund policy must stay byte-identical or every stored snapshot hash breaks.
+  const pins: Record<string, string> = {
+    flexible: 'e981644167d7a29f',
+    moderate: 'ca813c14c86953c7',
+    standard: 'dde648550cd97415',
+    limited: 'cbd878b55bcbef44',
+    firm: 'daf7aaef3d49bf1d',
+    non_refundable: '3a2e79331b7effb3',
+  };
+  for (const [id, hash] of Object.entries(pins)) {
+    assertEquals(
+      cancellationPolicyHash(buildCancellationPreset(id as 'flexible')),
+      hash,
+      `hash drift for ${id}`
+    );
+  }
+});
+
+Deno.test('date change is only written when chosen', () => {
+  const refund = buildCancellationPreset('moderate');
+  assertEquals(Object.prototype.hasOwnProperty.call(refund, 'remedy'), false);
+  assertEquals(Object.prototype.hasOwnProperty.call(refund, 'rescheduleWindowDays'), false);
+
+  const dateChange = buildCancellationPreset('moderate', { remedy: 'reschedule' });
+  assertEquals(dateChange.remedy, 'reschedule');
+  assertEquals(dateChange.rescheduleWindowDays, DEFAULT_RESCHEDULE_WINDOW_DAYS);
+
+  const explicit = buildCancellationPreset('moderate', {
+    remedy: 'reschedule',
+    rescheduleWindowDays: 365,
+  });
+  assertEquals(explicit.rescheduleWindowDays, 365);
+});
+
+Deno.test('a non-refundable preset cannot also be a date change', () => {
+  const policy = normalizeCancellationPolicy({
+    version: 2,
+    presetId: 'non_refundable',
+    tiers: [],
+    fallbackRefundPercent: 0,
+    remedy: 'reschedule',
+    rescheduleWindowDays: 90,
+  });
+  assert(policy);
+  assertEquals(policy.presetId, 'non_refundable');
+  assertEquals(policy.remedy, undefined);
+  assertEquals(policy.rescheduleWindowDays, undefined);
+});
+
+Deno.test('an invalid reschedule window normalizes to six months', () => {
+  assertEquals(normalizeRescheduleWindowDays(undefined), 180);
+  assertEquals(normalizeRescheduleWindowDays('nope'), 180);
+  assertEquals(normalizeRescheduleWindowDays(45), 180);
+  assertEquals(normalizeRescheduleWindowDays(90), 90);
+  assertEquals(normalizeRescheduleWindowDays('365'), 365);
+});
+
+Deno.test('custom Date change keeps remedy and window through save', () => {
+  const policy = normalizeCancellationPolicy({
+    version: 2,
+    presetId: 'custom',
+    tiers: [{ daysBefore: 13, refundPercent: 100 }],
+    fallbackRefundPercent: 0,
+    remedy: 'reschedule',
+    rescheduleWindowDays: 90,
+  });
+  assert(policy);
+  assertEquals(policy.remedy, 'reschedule');
+  assertEquals(policy.rescheduleWindowDays, 90);
+  assertEquals(validateCancellationPolicy(policy), null);
+});
+
+Deno.test('Date change display says date change, never free cancellation', () => {
+  const moderate = resolveCancellationPolicyDisplay(
+    buildCancellationPreset('moderate', { remedy: 'reschedule' })
+  );
+  assertEquals(moderate.remedy, 'reschedule');
+  assertEquals(moderate.windowDays, 180);
+  assertEquals(moderate.shortLabel, 'Free date change');
+  assertEquals(moderate.title, 'Free date change');
+  assertEquals(moderate.description.includes('No refunds'), true);
+  assertEquals(moderate.description.includes('3 days before check-in'), true);
+  assertEquals(moderate.showListingHighlight, true);
+
+  const firm = resolveCancellationPolicyDisplay(
+    buildCancellationPreset('firm', { remedy: 'reschedule' })
+  );
+  assertEquals(firm.description.includes('change fee of 50%'), true);
+  assertEquals(firm.description.includes('14 days before check-in'), true);
+
+  const custom = resolveCancellationPolicyDisplay(
+    buildCancellationPreset('custom', {
+      tiers: [
+        { daysBefore: 10, refundPercent: 100 },
+        { daysBefore: 2, refundPercent: 25 },
+      ],
+      remedy: 'reschedule',
+    })
+  );
+  assertEquals(custom.shortLabel, 'Free date change');
+  assertEquals(custom.description.includes('change fee of 75%'), true);
+});
+
+Deno.test('refund display is unchanged and still reads Free cancellation', () => {
+  const display = resolveCancellationPolicyDisplay(buildCancellationPreset('moderate'));
+  assertEquals(display.remedy, 'refund');
+  assertEquals(display.windowDays, null);
+  assertEquals(display.shortLabel, 'Free cancellation');
+});
+
+Deno.test('structural helpers replace the shortLabel string check', () => {
+  const refund = buildCancellationPreset('moderate');
+  const dateChange = buildCancellationPreset('moderate', { remedy: 'reschedule' });
+  const nonRefundable = buildCancellationPreset('non_refundable');
+
+  assertEquals(allowsGuestRefund(refund), true);
+  assertEquals(allowsGuestDateChange(refund), false);
+  assertEquals(isNonRefundableForGuest(refund), false);
+
+  assertEquals(allowsGuestRefund(dateChange), false);
+  assertEquals(allowsGuestDateChange(dateChange), true);
+  assertEquals(isNonRefundableForGuest(dateChange), true);
+
+  assertEquals(allowsGuestRefund(nonRefundable), false);
+  assertEquals(allowsGuestDateChange(nonRefundable), false);
+  assertEquals(isNonRefundableForGuest(nonRefundable), true);
+
+  assertEquals(allowsGuestRefund(null), false);
+  assertEquals(allowsGuestDateChange(null), false);
+});
+
+Deno.test('custom Date change with only 0% rows asks for a carry-over row', () => {
+  const policy = buildCancellationPreset('custom', {
+    tiers: [{ daysBefore: 7, refundPercent: 0 }],
+    remedy: 'reschedule',
+  });
+  assertEquals(
+    validateCancellationPolicy(policy),
+    'Add at least one deadline where the payment carries over'
+  );
+});
+
+Deno.test('an old bundle that hashed the policy without Date change is client_outdated', () => {
+  const current = buildCancellationPreset('moderate', {
+    remedy: 'reschedule',
+    rescheduleWindowDays: 365,
+  });
+  const withoutDateChange = { ...current };
+  delete withoutDateChange.remedy;
+  delete withoutDateChange.rescheduleWindowDays;
+  const oldHash = cancellationPolicyHash(withoutDateChange);
+
+  assertEquals(isCancellationPolicyClientOutdated({ clientHash: oldHash, currentPolicy: current }), true);
+  assertEquals(
+    isCancellationPolicyClientOutdated({
+      clientHash: cancellationPolicyHash(current),
+      currentPolicy: current,
+    }),
+    false
+  );
+  assertEquals(
+    isCancellationPolicyClientOutdated({
+      clientHash: oldHash,
+      currentPolicy: buildCancellationPreset('moderate'),
+    }),
+    false
+  );
+  assertEquals(isCancellationPolicyClientOutdated({ clientHash: null, currentPolicy: current }), false);
 });

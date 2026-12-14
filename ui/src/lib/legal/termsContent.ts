@@ -40,6 +40,7 @@ export const termsDocument: LegalDocument = {
       paragraphs: [
         'Submitting a booking form sends a request to the host. The host may approve, ask for documents, or decline it. Rates, fees, pet and parking rules, documents, and cancellation terms are set by the host and shown in the form, emails, or stay guide.',
         'The house rules and cancellation policy shown when you book are part of your agreement with the host. The cancellation policy you accept is saved with your booking.',
+        'Some policies offer a date change instead of a refund. Under a date change policy, what you paid carries over to the new dates if the host approves the change; it is not refunded. The terms shown when you book, including any change fee and how far ahead the new dates can start, apply to your booking.',
         'Hosts are responsible for accurate listings, local rules (including tax, safety, and building requirements), guest communication, and their decisions on approvals, cancellations, and refunds.',
       ],
     },

@@ -1202,6 +1202,18 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
         if (isAntiSpamFailure(response.status, errorData)) {
           throw new Error(antiSpamErrorMessage(response.status, errorData));
         }
+        if (errorData.error === 'client_outdated') {
+          // An old app bundle cannot render Date change terms. A refresh fixes it and
+          // every entered value stays in the form data until then.
+          toast.message('Refresh to see the latest booking terms', {
+            duration: 12000,
+            action: {
+              label: 'Refresh',
+              onClick: () => window.location.reload(),
+            },
+          });
+          return;
+        }
         if (errorData.error === 'policy_changed') {
           setCancellationAccepted(false);
           setPolicyChangedNotice(true);
