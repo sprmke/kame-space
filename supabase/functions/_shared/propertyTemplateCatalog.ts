@@ -94,6 +94,8 @@ const PLAIN_WORKFLOW: string[] = [
   'cancellation_request_message',
   'cancellation_host_intro',
   'cancellation_host_title',
+  'date_change_request_title',
+  'date_change_request_message',
 ];
 const PLAIN_GUEST_LINKS: string[] = ['trip_url', 'stay_guide_url', 'messages_url'];
 const PLAIN_FEES: string[] = ['pet_fee', 'parking_rate'];
@@ -205,6 +207,15 @@ export const PROPERTY_PLACEHOLDER_KEYS_BY_TEMPLATE: Record<string, readonly stri
     'cancellation_host_title',
     'cancellation_detail_section',
     'booking_link_cta',
+    'email_signature_section',
+  ]),
+  'email-date-change-request-guest': unique(CORE, PLAIN_GUEST_LINKS, [
+    'date_change_detail_section',
+    'trip_cta_section',
+    'email_signature_section',
+  ]),
+  'email-date-change-request-host': unique(CORE_BASE, PLAIN_BOOKING_META, [
+    'date_change_detail_section',
     'email_signature_section',
   ]),
   'email-cancellation-request-guest': unique(

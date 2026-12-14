@@ -87,3 +87,13 @@ Do not skip phases. Ship each as a separate PR that is independently deployable.
 ## Common pitfalls (seen in current code)
 
 - `compareFormData` in `_shared/utils.ts` is a hand-maintained list. **Add the new pricing + parking + SD fields** or updates will silently no-op.
+
+## Date change policies (added 2026-12-06)
+
+A **Date change** policy is a cancellation policy with `remedy: 'reschedule'`: no refund, and the guest may move the stay once before a deadline. Read `.cursor/rules/booking-workflow.mdc` §6 for the invariants, then:
+
+1. **Policy math** — `_shared/cancellationPolicy.ts` + `ui/.../org/lib/cancellationPolicy.ts` (mirror, parity test). `remedy` is only written for `'reschedule'`; the pinned hash test keeps every refund policy byte-identical.
+2. **Quote** — `_shared/dateChangeQuote.ts` (mirror in `ui/.../trip/lib/dateChangeQuote.ts`). Partial tiers are a change fee. Availability and price are inputs, never computed inside the module.
+3. **Write path** — `_shared/stayDateChange.ts#applyStayDateChange()`. Do not patch dates anywhere else. It preserves `guest_balance_paid_amount`, its receipt, `parking_rate_paid`, and the parking receipt, and returns the booking to `PENDING_REVIEW`.
+4. **Requests** — `booking_change_requests` via `_shared/dateChangeService.ts`; endpoints `guest-date-change-quote`, `guest-date-change-request`, `respond-date-change-request`. One open request per booking; mutual exclusion with cancellation requests; expiry + 24h reminder in `cancellation-refund-cron`.
+5. **Surfaces** — host settings (mode + window), booking detail `BookingDateChangeCard`, bookings list badge, trip page `GuestTripDateChangeSection`, listing/form copy from the shared display resolver.
