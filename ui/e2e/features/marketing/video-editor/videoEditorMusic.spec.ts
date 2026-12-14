@@ -21,6 +21,14 @@ async function openMusicTab(page: Page) {
   await expect(page.getByRole('group', { name: 'Music groups' })).toBeVisible();
 }
 
+/** The quiet-morning draft resolves its default Joystock clip after the timeline first paints. */
+async function timelineCountAfterDefaultMusic(page: Page) {
+  await expect(
+    page.getByRole('button', { name: /Song found-Joystock Lofi Chillout Hip Hop Beat/ })
+  ).toBeVisible();
+  return page.locator('[data-timeline-item]').count();
+}
+
 test.describe('@ci marketing video editor music picker', () => {
   test.setTimeout(120_000);
 
@@ -264,7 +272,7 @@ test.describe('@ci marketing video editor music picker on a phone', () => {
   }) => {
     await installMusicMocks(page, { groups: { trending: [mockTrack('1')] } });
     await openDraft(page);
-    const before = await page.locator('[data-timeline-item]').count();
+    const before = await timelineCountAfterDefaultMusic(page);
 
     await openMusicTool(page);
 
@@ -332,7 +340,7 @@ test.describe('@ci marketing video editor music picker on a tablet', () => {
       groups: { trending: [mockTrack('1'), mockTrack('a', 'audius')] },
     });
     await openDraft(page);
-    const before = await page.locator('[data-timeline-item]').count();
+    const before = await timelineCountAfterDefaultMusic(page);
     // Below 1024px the editor uses the phone shell, so the Music tool opens the picker.
     await page
       .getByRole('toolbar', { name: 'Editor tools' })
