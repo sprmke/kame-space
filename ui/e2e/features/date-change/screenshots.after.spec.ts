@@ -250,6 +250,12 @@ test.describe('@demo date change screenshots (after)', () => {
       el.scrollTop = el.scrollHeight;
     });
     await page.screenshot({ animations: 'disabled', path: `${OUT}/settings-sheet-example-1440.png` });
+    await page.getByLabel('Flat reschedule fee (optional)').fill('500');
+    await page.screenshot({ animations: 'disabled', path: `${OUT}/settings-sheet-flat-fee-1440.png` });
+    await page.getByLabel('New check-in can be up to').scrollIntoViewIfNeeded();
+    await page.getByLabel('New check-in can be up to').click();
+    await page.screenshot({ animations: 'disabled', path: `${OUT}/settings-window-options-1440.png` });
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Save', exact: true }).last().click();
 
     await page.setViewportSize({ width: 375, height: 812 });
@@ -319,6 +325,7 @@ test.describe('@demo date change screenshots (after)', () => {
     await expect(page.getByRole('heading', { name: 'Review new dates' })).toBeVisible();
     await page.screenshot({ animations: 'disabled', path: `${OUT}/trip-sheet-review-1440.png` });
 
+    await page.getByRole('checkbox', { name: 'I understand the reschedule terms' }).click();
     await page.setViewportSize({ width: 375, height: 812 });
     await page.screenshot({ animations: 'disabled', path: `${OUT}/trip-sheet-review-375.png` });
     await page.getByRole('button', { name: 'Back' }).click();
