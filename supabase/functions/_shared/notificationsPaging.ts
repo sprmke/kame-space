@@ -77,7 +77,9 @@ export type NotificationPage<T extends NotificationCursorRow & InboxRow> = {
   rows: T[];
   /** Cursor for the next request, or null when the feed is finished. */
   nextCursor: string | null;
-  /** Raw rows fetched across batches (for logging and tests). */
+  /** Raw rows fetched across batches, before inbox collapsing. */
+  rawRows: T[];
+  /** Raw row count fetched across batches (for logging and tests). */
   fetched: number;
 };
 
@@ -142,5 +144,5 @@ export async function fillNotificationPage<T extends NotificationCursorRow & Inb
     nextCursor = collapsed.length <= limit ? cursor : encodeNotificationCursor(last);
   }
 
-  return { rows, nextCursor, fetched };
+  return { rows, nextCursor, rawRows: collected, fetched };
 }

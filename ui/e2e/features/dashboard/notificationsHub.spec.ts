@@ -403,15 +403,16 @@ test.describe('@ci notifications hub permissions and edge states', () => {
   });
 
   test('a row with no destination is not rendered as a button', async ({ page }) => {
-    const billing = [
+    // Legacy guest request rows have no conversation id, so they have no target.
+    const rows = [
       {
-        id: 'n-billing',
-        type: 'billing_notice',
-        title: 'Card expiring soon',
-        body: 'Update your payment method before Nov 30.',
+        id: 'n-legacy-request',
+        type: 'guest_request_submitted',
+        title: 'Guest submitted a request',
+        body: 'Early check-in at 11:00.',
         booking_id: null,
         conversation_id: null,
-        property_id: 'prop-1',
+        property_id: null,
         parking_id: null,
         metadata: {},
         created_at: new Date(Date.now() - 3_600_000).toISOString(),
@@ -424,15 +425,15 @@ test.describe('@ci notifications hub permissions and edge states', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           success: true,
-          data: { notifications: billing, nextCursor: null, unreadCount: 1 },
+          data: { notifications: rows, nextCursor: null, unreadCount: 1 },
         }),
       })
     );
 
     await page.goto(HUB);
-    const row = page.getByText('Card expiring soon');
+    const row = page.getByText('Guest submitted a request');
     await expect(row).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByRole('button', { name: /Card expiring soon/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Guest submitted a request/ })).toHaveCount(0);
   });
 
   test('a failed list marks the KPIs unavailable and keeps retry centred', async ({ page }) => {

@@ -30,7 +30,13 @@ export function OrgNotificationsRedirect() {
         <p className="text-muted-foreground text-sm">
           Could not load this organization&apos;s properties.
         </p>
-        <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="min-h-11"
+          onClick={() => void refetch()}
+        >
           Retry
         </Button>
       </div>

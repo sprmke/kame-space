@@ -121,7 +121,7 @@ serveAuthenticated('notifications-list', async (req, user) => {
   const collapsedPage = filled.rows;
   const nextCursor = filled.nextCursor;
 
-  const inboxUnreadConversations = inboxUnreadConversationIds(collapsedPage);
+  const inboxUnreadConversations = inboxUnreadConversationIds(filled.rawRows);
 
   const inboxConversationIds = [
     ...new Set(
