@@ -29,6 +29,7 @@ Keep this list **small**. Heavy domain specs use globs.
 | `branch-lifecycle.mdc`          | Finished work lands on `develop`: PR, report, merge when green, delete the branch   |
 | `wip-preservation.mdc`          | Never stash/reset/delete dirty work: preserve on a `wip/` branch first              |
 | `local-evidence.mdc`            | Screenshots/videos stay off git; durable store outside worktrees (`evidence:*`)     |
+| `ui-evidence.mdc`               | UI PRs must ship before/after screenshots with red boxes around every change        |
 | `karpathy-guidelines.mdc`       | Think first, simplicity, surgical diffs, verifiable goals (Karpathy-inspired)       |
 | `agent-reporting.mdc`           | One summary/report/question format for every model (OpenCode exempt)                |
 

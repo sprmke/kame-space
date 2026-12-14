@@ -25,14 +25,20 @@ the store.
 bun run evidence:path
 bun run evidence:migrate        # copy gitignored / leftover workflow media into the store
 bun run evidence:rm-tracked     # untrack media already copied (after migrate)
+bun run evidence:annotate -- --before <dir> --after <dir> --out <dir>
 bun run check:workflow-media    # CI / pre-commit: no tracked workflow media
 ```
+
+`evidence:annotate` diffs each before/after pair, draws red boxes around the
+changed regions on both images, and writes an `index.html` viewer. Every UI PR
+uses it, per `.cursor/rules/ui-evidence.mdc`.
 
 ## Enforcement
 
 - `.gitignore`: `docs/workflow/**/*.{png,jpg,jpeg,webp,gif,mp4,webm,mov}`
 - Pre-commit + `ci-quality` / deploy gates run `check:workflow-media`
-- Always-on agent rule: `.cursor/rules/local-evidence.mdc`
+- Always-on agent rules: `.cursor/rules/local-evidence.mdc` and
+  `.cursor/rules/ui-evidence.mdc`
 
 Keep READMEs and comparison indexes in git; keep the binaries local (or a small set on the
 `agent-evidence` GitHub release for remote reviewers).

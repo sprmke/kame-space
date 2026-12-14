@@ -32,11 +32,13 @@ worktree, or removing a worktree does **not** delete it.
 
 1. Capture before/after stills and slow-mo videos into the local evidence root (or into a
    gitignored path under `docs/workflow/**`, then `bun run evidence:migrate`).
-2. In the PR body, describe findings and link **local paths** for the reviewer on this
+2. Run **`bun run evidence:annotate`** over each pair so red boxes mark the changed
+   regions, then link those images in the PR body (see `.cursor/rules/ui-evidence.mdc`).
+3. In the PR body, describe findings and link **local paths** for the reviewer on this
    machine, and/or upload a small set to the **`agent-evidence`** GitHub release and embed
    those URLs. Do **not** `git add` the binaries.
-3. Keep markdown READMEs / comparison indexes in git; keep the media out.
-4. Before claiming a UX PR is reviewable, run `bun run evidence:migrate` so copies are in
+4. Keep markdown READMEs / comparison indexes in git; keep the media out.
+5. Before claiming a UX PR is reviewable, run `bun run evidence:migrate` so copies are in
    the durable store.
 
 ## Never
@@ -51,6 +53,7 @@ worktree, or removing a worktree does **not** delete it.
 bun run evidence:path
 bun run evidence:migrate          # copy into the durable root
 bun run evidence:rm-tracked       # drop tracked workflow media from git after migrate
+bun run evidence:annotate -- --before <dir> --after <dir> --out <dir>
 ```
 
 ## Related

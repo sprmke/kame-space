@@ -1,0 +1,66 @@
+---
+description: >-
+  Every PR that changes UI must ship before/after screenshots of each changed
+  screen, with red boxes drawn around the changed regions by the shared
+  annotation tool. No UI PR is reviewable without it.
+alwaysApply: true
+---
+
+# UI evidence — before/after with red boxes
+
+**Non-negotiable:** a PR that changes anything a person sees in `ui/src/**`
+(admin, guest, public, email templates rendered as UI) must include annotated
+before/after screenshots for **every changed screen and state** before it is
+called reviewable. A screenshot without red boxes does not satisfy this rule.
+
+## What the PR must show
+
+| Requirement        | Detail                                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------ |
+| Pair per screen    | one before and one after, same route, same account, same seeded data, same scroll position |
+| Viewports          | at least **375px** and **1280px**; add 768 / 1024 when layout or navigation differs        |
+| States             | each changed state (empty, error, dialog open, permission denied) gets its own pair        |
+| Red boxes          | every pair annotated by the shared tool, on **both** sides                                 |
+| PR body            | a `## UI evidence` section with one row per pair: screen, viewport, what changed           |
+| Media location     | local evidence root or the `agent-evidence` release; never git                             |
+| Unreachable screen | name the screen and the exact blocker in the PR body; never omit silently                  |
+
+## How to produce the boxes
+
+Capture the before and after images, then run the shared tool. Do **not** draw
+boxes by hand, add arrows, or crop manually.
+
+```bash
+bun run evidence:path                     # durable store, outside every worktree
+
+bun run evidence:annotate -- \
+  --before <evidence>/docs/workflow/in-progress/<review>/before \
+  --after  <evidence>/docs/workflow/in-progress/<review>/after \
+  --out    <evidence>/docs/workflow/in-progress/<review>/annotated
+```
+
+The tool matches pairs by filename, diffs the pixels, merges nearby changes, and
+draws a red box with a white halo around each changed region on both images. It
+writes an `index.html` side-by-side viewer. Tune with `--threshold`,
+`--min-area`, `--gap` and `--padding` when a pair is noisy or too fragmented.
+
+If a pair is unchanged at that viewport, say so in the PR row; do not fake a box.
+
+## Capturing the two sides
+
+| Side   | Source                                                                    |
+| ------ | ------------------------------------------------------------------------- |
+| Before | merge base of the PR branch and `develop` (or the deployed base if asked) |
+| After  | the PR branch                                                             |
+
+Use the seeded local accounts so signed-in screens are reachable:
+`bun run seed:local`, `bun run ui`, `bun run auth:state` (see
+`docs/guides/testing/local-seed-data.md`). Reuse the saved `storageState` for
+authenticated pages instead of logging in per capture.
+
+## Related
+
+- `.cursor/rules/local-evidence.mdc` — media never enters git
+- `docs/architecture/local-evidence.md` — store layout and commands
+- `docs/guides/testing/local-seed-data.md` — seeded logins and `auth:state`
+- PR template / `pr-done-gate` checklist
