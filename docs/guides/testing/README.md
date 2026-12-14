@@ -274,6 +274,26 @@ PLAYWRIGHT_PORT=4199 PLAYWRIGHT_PWA_PORT=4200 bun run test:e2e:ci
 Or stop the other server. The same applies to `bun run ci:quality`, which starts the smoke
 and `@ci` suites one after another on the same port.
 
+## Slow-motion tours and before/after evidence
+
+`@demo` specs drive a real local stack at `slowMo`, hold each state long enough to watch, and
+write a video per scenario. They never run in CI.
+
+| Command                            | Spec                                                 | Output                                           |
+| ---------------------------------- | ---------------------------------------------------- | ------------------------------------------------ |
+| `bun run test:e2e:team:tour:video` | `ui/e2e/features/team/teamTour.slowmo.spec.ts`       | `test-results/team-videos/<scenario>/video.webm` |
+| `bun run test:e2e:team:shots`      | `ui/e2e/features/team/teamFixesShots.slowmo.spec.ts` | `test-results/team-fixes/<state>/*.png`          |
+
+`PLAYWRIGHT_SLOW_MO` sets the between-action delay and `PLAYWRIGHT_DEMO_PAUSE_MS` the hold
+time. `PLAYWRIGHT_RECORD_VIDEO=1` also sets `preserveOutput: 'always'` so passing scenarios
+keep their video.
+
+The team shot pass writes to `TEAM_SHOT_DIR`, which is how a UI change gets a true before/after
+pair: run it on the base commit into `before/`, then on the branch into `after/`. Both passes
+sign in as the seeded owner through the Supabase password grant, so they need `./dev.sh` plus
+the canonical seed, and they use `--output` to stay clear of a concurrent run in another
+worktree.
+
 ## Domain guides
 
 | Doc                                                                      | Domain                              |

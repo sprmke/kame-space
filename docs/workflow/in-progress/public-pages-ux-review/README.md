@@ -2,7 +2,7 @@
 title: 'Public Pages UI/UX review and fixes'
 status: active
 tags: [ux, ui, public-pages, property, review, qa, e2e, mobile, responsive, guest]
-updated: 2026-11-30
+updated: 2026-12-14
 ---
 
 # Public Pages UI/UX review and fixes
