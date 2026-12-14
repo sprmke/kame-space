@@ -36,6 +36,7 @@ import { usePublicPropertyDetail } from '@/features/guest/marketing/properties/h
 import type { ResolvedPropertyDetail } from '@/features/guest/marketing/properties/types/publicProperty';
 import { GuestTripArrivalSection } from '@/features/guest/trip/components/GuestTripArrivalSection';
 import { GuestTripCancellationSection } from '@/features/guest/trip/components/GuestTripCancellationSection';
+import { GuestTripDateChangeSection } from '@/features/guest/trip/components/GuestTripDateChangeSection';
 import { GuestTripDetailsSection } from '@/features/guest/trip/components/GuestTripDetailsSection';
 import { GuestTripEssentialsCard } from '@/features/guest/trip/components/GuestTripEssentialsCard';
 import {
@@ -562,6 +563,8 @@ function GuestTripContent({
           {!cancelled ? <GuestTripHostSections sections={trip.hostSections ?? []} /> : null}
 
           <GuestTripPaymentSection trip={trip} phase={phase} paymentMethods={paymentMethods} />
+
+          <GuestTripDateChangeSection trip={trip} />
 
           <GuestTripCancellationSection trip={trip} />
 

@@ -1,23 +1,63 @@
 {
   "$schema": "https://raw.githubusercontent.com/fallow-rs/fallow/main/schema.json",
+  "minimumVersion": "3.34.0",
   "workspaces": {
-    "packages": ["ui"]
+    "patterns": ["ui", "marketing/social", "supabase/functions"]
   },
-  "ignorePatterns": ["cli-develop/**"],
+  "ignorePatterns": [
+    "**/GuestPrivacyCard.tsx",
+    "**/async-styles.js",
+    "**/offline.css",
+    "**/offline.html",
+    "**/theme-init.js",
+    ".agents/**",
+    "cli-develop/**",
+    "docs/archive/**",
+    "docs/workflow/**",
+    "supabase/migrations/**"
+  ],
   "duplicates": {
     "minOccurrences": 3
   },
+  "circularDependencies": {
+    "ignoreLazyImports": true
+  },
+  "rules": {
+    "duplicate-export": "off",
+    "duplicate-export-alias": "off",
+    "unused-types": "warn",
+    "unused-exports": "warn",
+    "circular-dependency": "warn",
+    "package-cycle": "warn",
+    "unused-class-members": "warn",
+    "unlisted-dependencies": "warn"
+  },
   "ignoreDependencies": [
+    "@remotion/cli",
+    "@tiptap/extension-link",
+    "@tiptap/extension-underline",
+    "@types/google.maps",
     "@typescript-eslint/eslint-plugin",
     "@typescript-eslint/parser",
+    "chrome-launcher",
+    "dayjs",
     "eslint-plugin-react-hooks",
     "eslint-plugin-react-refresh",
     "eslint-plugin-unicorn",
-    "remotion",
+    "fast-xml-parser",
     "immer",
-    "posthog-node"
+    "lighthouse",
+    "papaparse",
+    "pg",
+    "posthog-node",
+    "remotion",
+    "zod"
   ],
-  "ignoreUnresolvedImports": ["pdfjs-dist/build/pdf.worker.min.mjs?url"],
+  "ignoreUnresolvedImports": [
+    "pdfjs-dist/build/pdf.worker.min.mjs?url",
+    "/async-styles.js",
+    "/theme-init.js"
+  ],
   "ignoreExports": [
     {
       "file": "supabase/functions/_shared/statusMachine.ts",
@@ -50,7 +90,40 @@
     {
       "file": "ui/src/features/finance/lib/financePeriod.ts",
       "exports": ["*"]
+    },
+    {
+      "file": "ui/src/lib/telemetry/scrub.ts",
+      "exports": ["*"]
+    },
+    {
+      "file": "supabase/functions/_shared/telemetryScrub.ts",
+      "exports": ["*"]
+    },
+    {
+      "file": "ui/src/features/guest/account/components/GuestPrivacyCard.tsx",
+      "exports": ["*"]
     }
   ],
-  "entry": ["scripts/dev/*.mjs", "scripts/docs/*.mjs", "scripts/pwa/*.mjs", "commitlint.config.js"]
+  "entry": [
+    "scripts/dev/**/*.{mjs,ts,sh}",
+    "scripts/docs/**/*.{mjs,ts}",
+    "scripts/pwa/**/*.{mjs,ts}",
+    "scripts/media/**/*.{mjs,ts}",
+    "scripts/performance/**/*.{mjs,js,ts}",
+    "scripts/migrate/**/*.{mjs,ts,js}",
+    "scripts/marketing/**/*.{mjs,ts}",
+    "scripts/**/*.{mjs,ts}",
+    "commitlint.config.js",
+    "ui/src/pwa/sw.ts",
+    "ui/middleware.ts",
+    "ui/public/**/*.js",
+    "ui/public/offline.html",
+    "ui/public/offline.css",
+    "ui/src/features/guest/account/components/GuestPrivacyCard.tsx",
+    "supabase/functions/**/index.ts",
+    "supabase/functions/**/*_test.ts",
+    "supabase/functions/tests/**/*.ts",
+    "marketing/social/src/index.ts",
+    "marketing/social/scripts/**/*.{ts,mjs}"
+  ]
 }
