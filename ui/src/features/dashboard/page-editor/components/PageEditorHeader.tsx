@@ -55,7 +55,7 @@ export function PageEditorHeader({
       </div>
 
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
-        <div className="flex min-w-[5.5rem] justify-end sm:min-w-[6.5rem]">
+        <div className="flex min-w-0 justify-end sm:min-w-[6.5rem]">
           {manualSave?.visible ? (
             <Button
               type="button"
