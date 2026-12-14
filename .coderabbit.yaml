@@ -42,6 +42,10 @@ reviews:
       - 'dependabot[bot]'
     ignore_title_keywords:
       - '[skip review]'
+  tools:
+    # CodeRabbit's sandbox cannot install our deps, so its ESLint run errors; CI runs `bun run lint`.
+    eslint:
+      enabled: false
   path_filters:
     - '!**/bun.lock'
     - '!**/package-lock.json'

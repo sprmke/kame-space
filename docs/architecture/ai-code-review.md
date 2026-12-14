@@ -9,7 +9,8 @@ Config: [`.coderabbit.yaml`](../../.coderabbit.yaml). Issue: [#707](https://gith
 - Reviews ready (non-draft) PRs into `develop` and `main`. It posts a summary plus line comments.
 - Re-reviews each push. It pauses after 5 reviewed pushes; comment `@coderabbitai resume` to turn automatic reviews back on.
 - Skips drafts, Dependabot PRs, titles containing `[skip review]`, lockfiles, snapshots and the mirrored agent skill folders (`.agent`, `.agents`, `.claude`, `.cursor`, `.opencode`).
-- Is **advisory only.** Auto-approval is off, it never requests changes, and unit test generation is off. Its check never fails a PR.
+- Leaves linting to CI: its own ESLint step is off because it cannot install our dependencies.
+- Is **advisory only.** Auto-approval is off, it never requests changes, and every feature that can push commits (unit tests, fix comments, fix CI, merge conflicts) is off. Its check never fails a PR.
 
 It does not replace the `st-agent review run` draft gate or Mike's merge approval.
 
