@@ -1,158 +1,158 @@
 [
   {
     "id": "intro",
-    "text": "Meet Kame Space. Everything you need to run your rentals, in one place.",
+    "text": "Hosting should not mean jumping between spreadsheets, messages, and calendars all day. Kame Space brings your properties, parking, bookings, guests, and team into one clear workspace.",
     "file": "intro.mp3",
-    "seconds": 4.44
+    "seconds": 12.26
   },
   {
     "id": "setup-guide",
-    "text": "Setup takes minutes. A guided checklist walks you through every step.",
+    "text": "Getting started is guided from the beginning. Follow one checklist to add your listing details, photos, rates, and house rules, so you can get ready to host without guessing what comes next.",
     "file": "setup-guide.mp3",
-    "seconds": 5.23
+    "seconds": 11.83
   },
   {
     "id": "portfolio",
-    "text": "See all your properties and parking spots together, with revenue and occupancy.",
+    "text": "Your organization dashboard brings every property and parking listing together. Compare revenue, bookings, and occupancy in one view, then open the listing that needs your attention.",
     "file": "portfolio.mp3",
-    "seconds": 4.94
+    "seconds": 11.71
   },
   {
     "id": "command-center",
-    "text": "Each property gets a simple home page: earnings, your calendar, and what needs you today.",
+    "text": "Inside each property, the dashboard gives you a clear plan for the day. See earnings, upcoming arrivals, the booking calendar, and anything waiting for you before it becomes a problem.",
     "file": "command-center.mp3",
-    "seconds": 5.42
+    "seconds": 11.66
   },
   {
     "id": "booking-workflow",
-    "text": "Bookings move forward on their own. Documents, receipts, and guest emails are handled for you.",
+    "text": "Every booking follows a clear path from request to check-in. You review the guest and move the stay forward, while Kame Space handles the right document requests and guest emails at each stage.",
     "file": "booking-workflow.mp3",
-    "seconds": 6.02
+    "seconds": 12.07
   },
   {
     "id": "bookings-board",
-    "text": "Prefer a board? Drag a booking to its next step, or add one by hand.",
+    "text": "The bookings board shows every stay by stage, so your team can see what is pending at a glance. Move a booking forward, or add a phone or walk-in reservation without leaving the page.",
     "file": "bookings-board.mp3",
-    "seconds": 4.85
+    "seconds": 11.62
   },
   {
     "id": "data-import",
-    "text": "Moving from a spreadsheet? Upload it, and AI fills in the right fields.",
+    "text": "Already managing bookings in a spreadsheet? Upload it instead of typing every stay again. AI suggests how the columns match, and you review the rows before anything is imported.",
     "file": "data-import.mp3",
-    "seconds": 4.27
+    "seconds": 11.86
   },
   {
     "id": "channel-sync",
-    "text": "Connect Airbnb once. Bookings and blocked dates stay in sync both ways.",
+    "text": "Connect your Airbnb calendar to keep availability in step. New reservations come in for review, busy dates can be shared back, and each guest gets a form link to complete the details you need.",
     "file": "channel-sync.mp3",
-    "seconds": 5.09
+    "seconds": 12.41
   },
   {
     "id": "pricing",
-    "text": "Set your rates on a calendar, or turn on Smart Pricing and let AI suggest them.",
+    "text": "Set nightly rates directly on the calendar, or let Smart Pricing prepare suggestions within your limits. You can preview every change first, then apply the rates only when they look right.",
     "file": "pricing.mp3",
-    "seconds": 5.38
+    "seconds": 11.23
   },
   {
     "id": "finance",
-    "text": "Income is recorded automatically. Add expenses and see your real profit.",
+    "text": "Finance puts booking income and property expenses in the same report. Choose the period you want to review, see the profit left after costs, and export the numbers when you need them.",
     "file": "finance.mp3",
-    "seconds": 5.4
+    "seconds": 11.45
   },
   {
     "id": "maintenance",
-    "text": "Schedule upkeep, get reminders, and check off tasks as you go.",
+    "text": "Keep routine upkeep from becoming an emergency. Schedule recurring work, see what is due, and mark each reminder complete so everyone knows the property is ready for the next guest.",
     "file": "maintenance.mp3",
-    "seconds": 4.34
+    "seconds": 12
   },
   {
     "id": "analytics",
-    "text": "Analytics shows how you are doing, and an AI review tells you what to improve.",
+    "text": "Analytics turns your booking history into a clearer picture of performance. Track occupancy and nightly rates, then use AI Review to find practical areas you may want to improve next.",
     "file": "analytics.mp3",
-    "seconds": 4.75
+    "seconds": 11.59
   },
   {
     "id": "guest-inbox",
-    "text": "Facebook, Instagram, and website chat land in one inbox. AI drafts the replies.",
+    "text": "Guest Inbox keeps website, Facebook, and Instagram conversations together, so messages are less likely to be missed. AI can prepare a reply, but you review and send it when you are comfortable.",
     "file": "guest-inbox.mp3",
-    "seconds": 6.1
+    "seconds": 12.89
   },
   {
     "id": "ai-receptionist",
-    "text": "Guests can call Kame, your AI receptionist. It answers questions about your place, day or night.",
+    "text": "When voice is available for your property, guests can call Kame from chat for quick answers about their stay. If they still need help, they can return to chat and message your team.",
     "file": "ai-receptionist.mp3",
-    "seconds": 6.17
+    "seconds": 10.27
   },
   {
     "id": "public-pages",
-    "text": "Your listing, stay guide, and showcase page update live as you edit.",
+    "text": "Public Pages gives you control over what guests see before and during a stay. Edit your listing, showcase, or stay guide, and check the live preview before you publish your changes.",
     "file": "public-pages.mp3",
-    "seconds": 4.68
+    "seconds": 11.54
   },
   {
     "id": "guest-booking",
-    "text": "Guests find you in search or on your own page, pick open dates, and book in a few taps.",
+    "text": "Your direct booking page gives guests a clear path from discovery to request. They can explore the listing, choose open dates, review the price, and send their booking details to you.",
     "file": "guest-booking.mp3",
-    "seconds": 5.74
+    "seconds": 11.16
   },
   {
     "id": "guest-journey",
-    "text": "Once booked, guests get a stay guide, chat with you anytime, and earn a voucher when they leave a review.",
+    "text": "After booking, guests still have one place to go. The stay guide keeps arrival details close, chat connects them with your team, and checkout collects their review and voucher reward.",
     "file": "guest-journey.mp3",
-    "seconds": 6.14
+    "seconds": 11.78
   },
   {
     "id": "templates",
-    "text": "Customize every guest email, and preview exactly what guests will see.",
+    "text": "Reusable email templates keep important guest instructions consistent. Write your check-in message once, preview it with sample guest details, and let the booking workflow send it at the right stage.",
     "file": "templates.mp3",
-    "seconds": 4.54
+    "seconds": 11.64
   },
   {
     "id": "marketing-studio",
-    "text": "Content Studio makes calendars, social posts, and short videos for your property.",
+    "text": "Content Studio helps you keep marketing moving without starting from a blank page. Plan what to share, design posts and availability calendars, and edit short videos in the same workspace.",
     "file": "marketing-studio.mp3",
-    "seconds": 4.99
+    "seconds": 12
   },
   {
     "id": "ai-photo",
-    "text": "Describe a shot, add your photos, and AI creates posts and images that look like your place.",
+    "text": "When you need a new visual, AI Photo can start from one of your property images. Choose a look, describe the result you want, and review the generated image before using it.",
     "file": "ai-photo.mp3",
-    "seconds": 5.54
+    "seconds": 10.94
   },
   {
     "id": "ai-video",
-    "text": "Pick a photo and a camera move. AI turns it into a short video clip.",
+    "text": "AI Clip turns a property photo into a short moving scene for social content. Pick a camera movement, generate the clip, and preview the result before adding it to your campaign.",
     "file": "ai-video.mp3",
-    "seconds": 4.92
+    "seconds": 10.9
   },
   {
     "id": "team",
-    "text": "Invite your team, and choose exactly what each person can see and do.",
+    "text": "You do not have to give every teammate full access. Invite people to the properties they help manage, choose a role that fits their work, and keep the rest of your organization private.",
     "file": "team.mp3",
-    "seconds": 4.61
+    "seconds": 10.51
   },
   {
     "id": "notifications",
-    "text": "Get instant Telegram alerts for bookings, messages, and maintenance.",
+    "text": "Telegram alerts help your team respond without watching the dashboard all day. Choose which booking, inbox, and maintenance updates matter, then send them to the group your team already checks.",
     "file": "notifications.mp3",
-    "seconds": 4.51
+    "seconds": 11.47
   },
   {
     "id": "ai-mode",
-    "text": "Switch to AI mode, ask in plain words, and the right page opens beside the chat.",
+    "text": "When you need an answer, ask Kame in plain language instead of searching through pages. It can find the relevant bookings and open the workspace beside the conversation for you to review.",
     "file": "ai-mode.mp3",
-    "seconds": 5.38
+    "seconds": 10.82
   },
   {
     "id": "plans-billing",
-    "text": "Simple plans, priced per property, with one bill for your whole organization.",
+    "text": "Plans and billing stay at the organization level, so there is one place to manage them. Compare what each plan includes, see the properties covered, and check your next renewal date.",
     "file": "plans-billing.mp3",
-    "seconds": 5.04
+    "seconds": 11.11
   },
   {
     "id": "outro",
-    "text": "Kame Space. Less busywork, more happy guests. Start free today.",
+    "text": "Kame Space is here to make hosting feel more organized, less repetitive, and easier for your team and guests. Start free, add your first listing, and grow when you are ready.",
     "file": "outro.mp3",
-    "seconds": 5.35
+    "seconds": 12.12
   }
 ]

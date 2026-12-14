@@ -22,8 +22,10 @@ interface MarketingImageProps {
 
 /**
  * Vite/React substitute for Next.js `Image` used by marketing components.
- * Adds a responsive `srcset` when the host supports resizing, and falls back to the
- * original URL if a resized variant fails to load.
+ * Adds a responsive `srcset` when the host supports resizing, falls back to the
+ * original URL if a resized variant fails to load, and replaces a fully broken image
+ * with a neutral placeholder so the browser's alt-text glyph never paints over a card
+ * (Public Pages UX review, F-04).
  */
 export function MarketingImage({
   src,
@@ -36,6 +38,7 @@ export function MarketingImage({
   sizes,
 }: MarketingImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [broken, setBroken] = useState(false);
   const responsive = useMemo(
     () => buildResponsiveImage(src, { storageTransforms: storageTransformsEnabled() }),
     [src]
@@ -50,8 +53,26 @@ export function MarketingImage({
     loading: priority ? ('eager' as const) : ('lazy' as const),
     fetchPriority: priority ? ('high' as const) : undefined,
     decoding: 'async' as const,
-    onError: useResponsive ? () => setFailedSrc(src) : undefined,
+    onError: () => {
+      if (useResponsive) setFailedSrc(src);
+      else setBroken(true);
+    },
   };
+
+  if (broken) {
+    return (
+      <span
+        role="img"
+        aria-label={alt}
+        style={fill ? undefined : { width, height }}
+        className={cn(
+          'from-muted to-muted/60 block bg-gradient-to-br',
+          fill ? 'absolute inset-0 h-full w-full' : 'h-full w-full',
+          className
+        )}
+      />
+    );
+  }
 
   // `alt` is in `shared`; the a11y rule cannot see through the spread, so it is repeated
   // explicitly for the linter and kept in one place for behaviour.
