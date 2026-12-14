@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { AdminTableFlagsCell } from '@/features/dashboard/bookings/components/AdminDataTable';
 import { BookingListQuickActions } from '@/features/dashboard/bookings/components/BookingListQuickActions';
+import { BookingRequestBadges } from '@/features/dashboard/bookings/components/BookingRequestBadges';
 import { BookingResourceLabel } from '@/features/dashboard/bookings/components/BookingResourceLabel';
 import { GuestAvatar } from '@/features/dashboard/bookings/components/GuestAvatar';
 import { ParkingBroadcastCountdown } from '@/features/dashboard/bookings/components/ParkingBroadcastCountdown';
@@ -134,11 +135,12 @@ function BookingCard({
               </span>
             ) : null}
           </div>
-          <div className="mt-1 flex min-w-0 items-center gap-1.5">
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
             <StatusBadge status={row.status} className="w-fit max-w-full shrink-0" />
             {row.status === 'PENDING_HOST_ACCEPTANCE' && row.parking_broadcast_expires_at ? (
               <ParkingBroadcastCountdown expiresAt={row.parking_broadcast_expires_at} />
             ) : null}
+            <BookingRequestBadges row={row} />
           </div>
           <div className="mt-1 flex min-w-0 items-center gap-1.5">
             <p className="text-muted-foreground min-w-0 flex-1 truncate text-[11px] tabular-nums leading-tight">
@@ -173,6 +175,7 @@ function BookingCard({
             {row.status === 'PENDING_HOST_ACCEPTANCE' && row.parking_broadcast_expires_at && (
               <ParkingBroadcastCountdown expiresAt={row.parking_broadcast_expires_at} />
             )}
+            <BookingRequestBadges row={row} />
           </div>
           <div className="flex items-center gap-3">
             <GuestAvatar name={name} validIdUrl={row.valid_id_url} size="lg" className="shrink-0" />

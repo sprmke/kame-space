@@ -12,7 +12,9 @@ import {
 } from '../parking/shared/propertyBookingParkingHarness';
 
 test.describe('@ci cancellation policy modes', () => {
-  test('a host picks Reschedulable, sets the window, and saves remedy + window', async ({ page }) => {
+  test('a host picks Reschedulable, sets the window, and saves remedy + window', async ({
+    page,
+  }) => {
     const parkingState = createParkingFlowState();
     const propertyState = createPropertyBookingParkingState({ linked: false });
     await installPropertyBookingParkingMocks(page, parkingState, propertyState);
@@ -74,16 +76,20 @@ test.describe('@ci cancellation policy modes', () => {
     await expect(page.getByText('Cancellation policy').first()).toBeVisible({ timeout: 20_000 });
 
     await page.locator('#section-cancellation').scrollIntoViewIfNeeded();
-    await page
-      .locator('#section-cancellation')
-      .getByRole('button', { name: 'Manage' })
-      .click();
+    await page.locator('#section-cancellation').getByRole('button', { name: 'Manage' }).click();
 
     await expect(page.getByText("If a guest can't make it, the booking is")).toBeVisible();
+    // Screen readers announce each group by its prompt.
+    await expect(
+      page.getByRole('radiogroup', { name: "If a guest can't make it, the booking is" })
+    ).toBeVisible();
     await page.getByText('Reschedulable', { exact: true }).click();
+    await expect(page.getByRole('radiogroup', { name: 'Reschedule deadline' })).toBeVisible();
 
     await expect(page.getByText('New check-in can be up to')).toBeVisible();
-    await expect(page.getByText(/Guests can reschedule once and you approve every\s+request\./)).toBeVisible();
+    await expect(
+      page.getByText(/Guests can reschedule once and you approve every\s+request\./)
+    ).toBeVisible();
 
     await page.getByLabel('New check-in can be up to').click();
     await expect(page.getByRole('option', { name: '1 month later' })).toBeVisible();
@@ -95,7 +101,10 @@ test.describe('@ci cancellation policy modes', () => {
     await expect(page.getByText('Total to pay again')).toBeVisible();
 
     await page.getByRole('button', { name: 'Save', exact: true }).last().click();
-    await page.getByRole('button', { name: /Save changes/i }).first().click();
+    await page
+      .getByRole('button', { name: /Save changes/i })
+      .first()
+      .click();
 
     await expect.poll(() => savedBody).not.toBeNull();
     const settings = (savedBody as unknown as { settings?: Record<string, unknown> }).settings;

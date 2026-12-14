@@ -1476,7 +1476,7 @@ It is a third choice under Cancellation policy, next to Refundable and Non-refun
 - audience: host
 - source: docs/guides/routes/trip.md
 
-On their trip page they open Reschedule, pick new dates, review the money, and send a request. The booking detail shows the request with the money at the old and new dates. Approve it to move the stay, or decline with a message. Approving puts the booking back in Pending review so you can confirm the price and re-send documents for the new dates. The booking list shows a Reschedule requested badge until it is answered.
+On their trip page they open Reschedule, pick new dates, review the money, confirm the terms, and send a request. The booking detail shows the request with the money at the old and new dates. Approve it to move the stay, or decline with a message. Approving puts the booking back in Pending review so you can confirm the price and re-send documents for the new dates. The booking list shows a Reschedule requested badge until it is answered. Anyone on your team whose role can edit the stay can answer it; changing the new total also needs pricing access.
 
 ### Does rescheduling refund the guest?
 

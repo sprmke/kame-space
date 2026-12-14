@@ -1,16 +1,6 @@
 import { expect, test } from '@playwright/test';
 
 import {
-  createParkingFlowState,
-  e2ePropertyAccessPayload,
-} from '../parking/shared/parkingFlowHarness';
-import {
-  PROPERTY_ID,
-  createPropertyBookingParkingState,
-  installPropertyBookingParkingMocks,
-  propertyBookingParkingPaths,
-} from '../parking/shared/propertyBookingParkingHarness';
-import {
   createRescheduleTourState,
   installGuestRescheduleTourMocks,
   installHostRescheduleTourMocks,
@@ -22,6 +12,16 @@ import {
   launchRescheduleTourWindows,
   rescheduleTourTimeoutMs,
 } from './shared/rescheduleTourVideo';
+import {
+  createParkingFlowState,
+  e2ePropertyAccessPayload,
+} from '../parking/shared/parkingFlowHarness';
+import {
+  PROPERTY_ID,
+  createPropertyBookingParkingState,
+  installPropertyBookingParkingMocks,
+  propertyBookingParkingPaths,
+} from '../parking/shared/propertyBookingParkingHarness';
 
 /**
  * Slow-motion walkthrough of the Reschedulable cancellation policy, guest and host side.
@@ -158,7 +158,7 @@ test.describe('@demo reschedule tour', () => {
         .getByRole('textbox', { name: 'Message to the guest' })
         .fill('Those dates are already held for another guest. Please try a week later.');
       await demoPause(hostPage);
-      await hostPage.getByRole('button', { name: 'Decline request' }).click();
+      await hostPage.getByRole('button', { name: 'Decline', exact: true }).click();
       await expect(hostPage.getByText('Request declined')).toBeVisible({ timeout: 15_000 });
       await demoPause(hostPage, 1.5);
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 
 import { addDays, format } from 'date-fns';
 import { CalendarDays, Check, Plus, Shield, Trash2 } from 'lucide-react';
@@ -31,18 +31,11 @@ import {
   type CancellationPolicyMode,
 } from '@/features/dashboard/org/lib/cancellationPolicyMode';
 
-import { NoticeCallout } from '@/components/help/NoticeCallout';
 import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
+import { NoticeCallout } from '@/components/help/NoticeCallout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import {
   ResponsiveModal,
   ResponsiveModalContent,
@@ -50,9 +43,16 @@ import {
   ResponsiveModalHeader,
   ResponsiveModalTitle,
 } from '@/components/ui/responsive-modal';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
-import { formatMoney } from '@/utils/format/currency';
 import { cn } from '@/lib/utils';
+import { formatMoney } from '@/utils/format/currency';
 
 type Props = {
   policy: CancellationPolicy | null;
@@ -489,6 +489,8 @@ function PolicyFields({
   onChange: (policy: CancellationPolicy) => void;
 }) {
   const mode = cancellationPolicyModeOf(policy);
+  const modeLabelId = useId();
+  const presetLabelId = useId();
   const [lastPolicy, setLastPolicy] = useState<CancellationPolicy | null>(
     policy.presetId === 'non_refundable' ? null : policy
   );
@@ -515,8 +517,11 @@ function PolicyFields({
   return (
     <>
       <div className="space-y-2">
-        <p className="text-sm font-medium">If a guest can't make it, the booking is</p>
+        <p id={modeLabelId} className="text-sm font-medium">
+          If a guest can't make it, the booking is
+        </p>
         <RadioGroup
+          aria-labelledby={modeLabelId}
           value={mode}
           onValueChange={(value) => setMode(value as CancellationPolicyMode)}
           disabled={disabled}
@@ -550,10 +555,11 @@ function PolicyFields({
 
       {mode !== 'none' ? (
         <div className="space-y-2">
-          <p className="text-sm font-medium">
+          <p id={presetLabelId} className="text-sm font-medium">
             {isDateChange ? 'Reschedule deadline' : 'Refund deadline'}
           </p>
           <RadioGroup
+            aria-labelledby={presetLabelId}
             value={policy.presetId}
             onValueChange={(value) => setPreset(value as CancellationPresetId)}
             disabled={disabled}
