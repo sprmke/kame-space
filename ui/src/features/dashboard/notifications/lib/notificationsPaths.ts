@@ -8,6 +8,7 @@ import {
   getLastTenantKind,
   parkingBookingDetailPath,
   parkingInboxPath,
+  orgPlansPath,
   parkingNotificationsPath,
   propertyInboxPath,
   propertyNotificationsPath,
@@ -42,9 +43,7 @@ const PROPERTY_SECTION_BY_TYPE: Partial<Record<string, PropertySection>> = {
   review_response_received: 'reviews',
   smart_pricing_updated: 'pricing',
   maintenance_guest_reported: 'maintenance',
-  guest_request_submitted: 'maintenance',
   analytics_review_updated: 'analytics',
-  billing_notice: 'plans',
   property_settings_copied: 'settings',
   booking_receipt_uploaded: 'finance',
 };
@@ -129,6 +128,11 @@ export function resolveNotificationPath(
   if (notification.booking_id && notification.parking_id) {
     const slug = parkingSlugById.get(notification.parking_id);
     if (slug) return parkingBookingDetailPath(orgSlug, slug, notification.booking_id);
+  }
+
+  // Billing notices are org scoped and carry no property id.
+  if (notification.type === 'billing_notice') {
+    return `${orgPlansPath(orgSlug)}?tab=billing`;
   }
 
   // Calendar sync rows have property_id but no booking/conversation.

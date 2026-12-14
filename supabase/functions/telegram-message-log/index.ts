@@ -51,6 +51,7 @@ serveAuthenticated('telegram-message-log', async (req) => {
     .select(LOG_COLUMNS)
     .gte('created_at', since)
     .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
     .limit(limit + 1);
 
   query =

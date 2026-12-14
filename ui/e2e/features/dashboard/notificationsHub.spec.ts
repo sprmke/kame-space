@@ -312,7 +312,7 @@ test.describe('@ci notifications hub', () => {
 
   test('the master switch turns delivery off', async ({ page }) => {
     await page.goto(HUB);
-    await page.getByRole('button', { name: 'Manage', exact: true }).click();
+    await page.getByRole('button', { name: /^Manage( notifications)?$/ }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('tab', { name: 'Telegram' }).click();
 
@@ -336,7 +336,7 @@ test.describe('@ci notifications hub', () => {
     );
 
     await page.goto(HUB);
-    await page.getByRole('button', { name: 'Manage', exact: true }).click();
+    await page.getByRole('button', { name: /^Manage( notifications)?$/ }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('tab', { name: 'Telegram' }).click();
 
@@ -391,7 +391,7 @@ test.describe('@ci notifications hub permissions and edge states', () => {
     await mockDeliveryControl(page);
 
     await page.goto(HUB);
-    await page.getByRole('button', { name: 'Manage', exact: true }).click();
+    await page.getByRole('button', { name: /^Manage( notifications)?$/ }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('tab', { name: 'Telegram' }).click();
 

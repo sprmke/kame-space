@@ -565,6 +565,20 @@ test.describe('@demo notifications audit', () => {
           }),
         })
       );
+      // The parking hub also reads the other Telegram settings endpoints.
+      for (const endpoint of [
+        'telegram-chat-settings',
+        'telegram-finance-settings',
+        'telegram-global-settings',
+      ]) {
+        await page.route(`**/functions/v1/${endpoint}**`, (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({ success: true, data: {} }),
+          })
+        );
+      }
     }
 
     test.describe('desktop 1440', () => {

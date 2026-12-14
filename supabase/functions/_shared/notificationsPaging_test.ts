@@ -151,7 +151,7 @@ Deno.test('the batch cap returns a cursor instead of dropping rows', async () =>
     page.rows.map((r) => r.id),
     ['m1', 'm4']
   );
-  assertEquals(page.nextCursor, encodeNotificationCursor(batches[1]![0]!));
+  assertEquals(page.nextCursor, encodeNotificationCursor(batches[1]![2]!));
 });
 
 Deno.test('an exhausted feed never hands back a cursor', async () => {

@@ -132,12 +132,15 @@ export async function fillNotificationPage<T extends NotificationCursorRow & Inb
   const last = rows[rows.length - 1] ?? null;
 
   /*
-   * Point at the last row the page actually consumed. If the batch cap left
-   * collapsed rows on the floor they are re-read next page and deduped client
-   * side, which is safer than a cursor that skips them forever.
+   * If distinct results were withheld by the slice, point at the last shown row
+   * so the next page re-reads and dedupes them. If the cap was reached but every
+   * distinct row is already shown (a chatty single conversation), advance past
+   * the last raw row consumed instead of replaying the same group.
    */
-  const nextCursor =
-    !last || (exhausted && collapsed.length <= limit) ? null : encodeNotificationCursor(last);
+  let nextCursor: string | null = null;
+  if (last && !exhausted) {
+    nextCursor = collapsed.length <= limit ? cursor : encodeNotificationCursor(last);
+  }
 
   return { rows, nextCursor, fetched };
 }

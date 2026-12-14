@@ -89,6 +89,7 @@ serveAuthenticated('notifications-list', async (req, user) => {
       .eq('organization_id', ctx.orgId)
       .eq('notification_reads.user_id', user.id)
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(batchLimit);
 
     const decoded = decodeNotificationCursor(after);

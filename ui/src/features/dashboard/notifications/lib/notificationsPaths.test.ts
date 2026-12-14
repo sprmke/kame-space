@@ -133,28 +133,39 @@ describe('resolveNotificationPath', () => {
     ).toBe('/org/acme/property/solea/reviews');
   });
 
-  it('routes maintenance and guest request rows to maintenance', () => {
-    for (const type of ['maintenance_guest_reported', 'guest_request_submitted']) {
-      expect(
-        resolveNotificationPath(
-          {
-            type,
-            booking_id: null,
-            conversation_id: null,
-            property_id: 'prop-1',
-            parking_id: null,
-          },
-          scope
-        )
-      ).toBe('/org/acme/property/solea/maintenance');
-    }
+  it('routes maintenance rows to maintenance and guest requests to their inbox thread', () => {
+    expect(
+      resolveNotificationPath(
+        {
+          type: 'maintenance_guest_reported',
+          booking_id: null,
+          conversation_id: null,
+          property_id: 'prop-1',
+          parking_id: null,
+        },
+        scope
+      )
+    ).toBe('/org/acme/property/solea/maintenance');
+
+    // The request approval card lives in the conversation, not Maintenance.
+    expect(
+      resolveNotificationPath(
+        {
+          type: 'guest_request_submitted',
+          booking_id: null,
+          conversation_id: 'c-7',
+          property_id: 'prop-1',
+          parking_id: null,
+        },
+        scope
+      )
+    ).toBe('/org/acme/property/solea/messages?conversationId=c-7');
   });
 
   it('routes pricing, analytics, billing and settings rows to their page', () => {
     const destinations: Array<[string, string]> = [
       ['smart_pricing_updated', '/org/acme/property/solea/pricing'],
       ['analytics_review_updated', '/org/acme/property/solea/analytics'],
-      ['billing_notice', '/org/acme/property/solea/plans'],
       ['property_settings_copied', '/org/acme/property/solea/settings'],
       ['booking_receipt_uploaded', '/org/acme/property/solea/finance'],
     ];
@@ -175,7 +186,7 @@ describe('resolveNotificationPath', () => {
     }
   });
 
-  it('returns null only when the row has no resolvable destination', () => {
+  it('routes billing notices to the org plans page without a property id', () => {
     expect(
       resolveNotificationPath(
         {
@@ -183,6 +194,22 @@ describe('resolveNotificationPath', () => {
           booking_id: null,
           conversation_id: null,
           property_id: null,
+          parking_id: null,
+        },
+        scope
+      )
+    ).toBe('/org/acme/plans?tab=billing');
+  });
+
+  it('returns null only when the row has no resolvable destination', () => {
+    // Legacy guest requests carry no conversation id, so they have no inbox target.
+    expect(
+      resolveNotificationPath(
+        {
+          type: 'guest_request_submitted',
+          booking_id: null,
+          conversation_id: null,
+          property_id: 'prop-1',
           parking_id: null,
         },
         scope

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNotificationPreferences } from '@/features/dashboard/notifications/hooks/useNotificationPreferences';
 import { formatQuietHoursTime } from '@/features/dashboard/notifications/lib/notificationPreferences';
 
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useConnectivity } from '@/hooks/useConnectivity';
@@ -24,9 +25,10 @@ export function QuietHoursCard() {
   const headingId = `${fieldId}-heading`;
   const startId = `${fieldId}-start`;
   const endId = `${fieldId}-end`;
-  const { preferences, loading, saving, update } = useNotificationPreferences();
+  const { preferences, loading, saving, canEdit, error, refetch, update } =
+    useNotificationPreferences();
   const { connected } = useConnectivity();
-  const disabled = !connected || saving;
+  const disabled = !connected || saving || !canEdit;
 
   const [start, setStart] = useState(preferences.quietHoursStart);
   const [end, setEnd] = useState(preferences.quietHoursEnd);
@@ -75,6 +77,29 @@ export function QuietHoursCard() {
         </div>
         <div className="bg-muted/70 mt-2 h-3 w-56 animate-pulse rounded" />
       </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <section aria-labelledby={headingId}>
+        <h3
+          id={headingId}
+          className="text-foreground text-[13px] font-semibold leading-tight sm:text-sm"
+        >
+          Quiet hours
+        </h3>
+        <p className="text-muted-foreground mt-1 text-sm">Could not load preferences.</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-2"
+          onClick={() => void refetch()}
+        >
+          Retry
+        </Button>
+      </section>
     );
   }
 
