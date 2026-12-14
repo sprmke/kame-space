@@ -110,7 +110,7 @@ export function SendCustomTemplateDialog({ templateKey, templateName, open, onOp
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="mt-2"
+                  className="mt-2 min-h-11"
                   onClick={() => void refetch()}
                 >
                   Retry

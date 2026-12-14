@@ -92,7 +92,7 @@ export function BookingDetailMobileSummary({
               'inline-flex items-center rounded-md border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide',
               isOta
                 ? toneBadgeClasses('orange')
-                : 'border-primary/25 bg-primary/10 text-primary-strong'
+                : 'border-primary/25 bg-primary/10 text-primary-strong dark:text-primary'
             )}
           >
             {source}
