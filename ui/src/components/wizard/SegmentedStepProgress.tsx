@@ -4,6 +4,8 @@ type SegmentedStepProgressProps = {
   labels: readonly string[];
   currentIndex: number;
   disabled?: boolean;
+  /** Accessible name for the progressbar (e.g. "Reminder steps"). */
+  ariaLabel?: string;
   /**
    * Render the step names under the segments. Off by default so compact modals keep their
    * height; multi-step builders where the visitor can't see how much work remains turn it
@@ -20,6 +22,7 @@ export function SegmentedStepProgress({
   labels,
   currentIndex,
   disabled,
+  ariaLabel = 'Progress',
   showLabels = false,
 }: SegmentedStepProgressProps) {
   const current = labels[currentIndex] ?? '';
@@ -30,6 +33,7 @@ export function SegmentedStepProgress({
         <div
           className="flex flex-1 items-center gap-1"
           role="progressbar"
+          aria-label={ariaLabel}
           aria-valuemin={1}
           aria-valuemax={labels.length}
           aria-valuenow={currentIndex + 1}

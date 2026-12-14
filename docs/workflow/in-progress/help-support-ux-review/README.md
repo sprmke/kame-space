@@ -2,7 +2,7 @@
 title: 'Help & Support UI/UX review — org, property and parking mounts'
 status: active
 tags: [ux, ui, help-support, tickets, faqs, guides, review, qa, e2e, property, parking, org]
-updated: 2026-11-24
+updated: 2026-12-14
 ---
 
 # Help & Support UI/UX review — org, property and parking mounts
@@ -89,7 +89,7 @@ browse [`screenshots/before/`](./screenshots/before) and
 | F7  | A failed ticket list still shows a hollow "Pick a ticket" pane          | P2       | Fixed  | Error and empty states are single pane                                                                            |
 | F8  | FAQ and ticket skeletons do not match their final layouts               | P2       | Fixed  | Topic-grid skeleton (search + tiles) and list chrome for ticket deep links                                        |
 | F9  | `help_article_viewed` fires on every expand, not the first              | P3       | Fixed  | `HelpDisclosure` guards with a ref; a view is counted once per article                                            |
-| F10 | Upstream moved theme and FAB ownership                                   | P3       | Synced | Rebased onto the new `AdminLayout`; Help now uses its FAB suppression context                                     |
+| F10 | Upstream moved theme and FAB ownership                                  | P3       | Synced | Rebased onto the new `AdminLayout`; Help now uses its FAB suppression context                                     |
 
 ### F1 · Navigation sized like a dashboard KPI
 
@@ -229,17 +229,17 @@ Slow-motion videos land in [`recordings/`](./recordings) after
 
 ## Implementation map
 
-| Concern                 | Path                                                                                |
-| ----------------------- | ----------------------------------------------------------------------------------- |
-| Shell and mobile chrome | `ui/src/features/dashboard/help-support/components/HelpSupportLayout.tsx`           |
-| Module nav              | `.../components/HelpSupportModuleNav.tsx` + `ui/src/components/shared/StatCard.tsx` |
-| FAQ home                | `.../components/HelpCenterFaqAccordion.tsx`                                         |
-| Guides                  | `.../pages/HelpDocumentationPage.tsx`                                               |
-| Tickets workspace       | `.../pages/TicketsWorkspacePage.tsx`                                                |
-| Disclosure analytics    | `.../components/HelpDisclosure.tsx`                                                 |
-| Path helpers            | `.../lib/helpSupportPaths.ts` (`isHelpSupportTicketDetailPath`)                     |
-| Copy helpers            | `.../lib/helpFaqModules.ts` (`faqQuestionCountLabel`)                               |
-| Skeletons               | `ui/src/components/skeletons/HelpSupportSkeleton.tsx`                               |
+| Concern                  | Path                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Shell and mobile chrome  | `ui/src/features/dashboard/help-support/components/HelpSupportLayout.tsx`                               |
+| Module nav               | `.../components/HelpSupportModuleNav.tsx` + `ui/src/components/shared/StatCard.tsx`                     |
+| FAQ home                 | `.../components/HelpCenterFaqAccordion.tsx`                                                             |
+| Guides                   | `.../pages/HelpDocumentationPage.tsx`                                                                   |
+| Tickets workspace        | `.../pages/TicketsWorkspacePage.tsx`                                                                    |
+| Disclosure analytics     | `.../components/HelpDisclosure.tsx`                                                                     |
+| Path helpers             | `.../lib/helpSupportPaths.ts` (`isHelpSupportTicketDetailPath`)                                         |
+| Copy helpers             | `.../lib/helpFaqModules.ts` (`faqQuestionCountLabel`)                                                   |
+| Skeletons                | `ui/src/components/skeletons/HelpSupportSkeleton.tsx`                                                   |
 | Quick Access suppression | `HelpSupportLayout.tsx` calls `useAdminLayoutSuppressFab(true)` (`bookings/lib/adminLayoutFillMain.ts`) |
 
 `plans-and-permissions`: **N/A**. No new capability, entitlement, or permission leaf. Help &

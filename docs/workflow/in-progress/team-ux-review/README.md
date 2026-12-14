@@ -3,7 +3,7 @@ title: 'Team UI/UX review — org, property and parking'
 status: active
 tags:
   [ux, ui, team, org, property, parking, review, qa, e2e, mobile, responsive, accessibility, rbac]
-updated: 2026-11-30
+updated: 2026-12-14
 ---
 
 # Team UI/UX review — org, property and parking
