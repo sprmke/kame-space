@@ -23,7 +23,7 @@ const row = {
 } as unknown as BookingRow;
 
 describe('BookingCardGrid request badges', () => {
-  it('shows the date change badge on a booking with an open request', () => {
+  it('shows the reschedule badge on a booking with an open request', () => {
     render(
       <BookingCardGrid
         rows={[{ ...row, date_change_requested_at: '2026-12-06T00:00:00.000Z' }]}
@@ -32,13 +32,13 @@ describe('BookingCardGrid request badges', () => {
       />
     );
 
-    expect(screen.getAllByText('Date change requested').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Reschedule requested').length).toBeGreaterThan(0);
   });
 
   it('shows no request badge on a booking without one', () => {
     render(<BookingCardGrid rows={[row]} isLoading={false} error={null} />);
 
-    expect(screen.queryByText('Date change requested')).toBeNull();
+    expect(screen.queryByText('Reschedule requested')).toBeNull();
     expect(screen.queryByText('Cancellation requested')).toBeNull();
   });
 });
