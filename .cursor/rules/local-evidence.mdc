@@ -35,9 +35,11 @@ worktree, or removing a worktree does **not** delete it.
 2. Every before/after pair for a **visible** UI change carries a **red box on each changed
    region**, on both frames, numbered and explained in the PR body. Full spec:
    `.cursor/rules/pr-ui-evidence.mdc`. Annotate with `bun run evidence:annotate`.
-3. In the PR body, describe findings and link **local paths** for the reviewer on this
-   machine, and/or upload a small set to the **`agent-evidence`** GitHub release and embed
-   those URLs. Do **not** `git add` the binaries.
+3. In the PR body, describe findings and embed the pairs with **raw URLs from the `evidence`
+   branch**: `https://raw.githubusercontent.com/<owner>/<repo>/evidence/pr<NNN>/<slug>-after.png`.
+   Raw URLs serve `image/png` and render inline. The `agent-evidence` GitHub release is a
+   download bucket only: its asset URLs resolve to `application/octet-stream`, so an `<img>`
+   pointing at them shows broken or empty. Do **not** `git add` the binaries to a normal branch.
 4. Keep markdown READMEs / comparison indexes in git; keep the media out.
 5. Before claiming a UX PR is reviewable, run `bun run evidence:migrate` so copies are in
    the durable store.

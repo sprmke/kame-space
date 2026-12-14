@@ -74,9 +74,22 @@ await page.screenshot({ path: out });
 
 ## Where the files go
 
-Media never enters git. Write pairs to the local evidence root and link or attach them per
-`.cursor/rules/local-evidence.mdc` (local path for a reviewer on this machine, or upload to the
-`agent-evidence` GitHub release and embed those URLs).
+Media never enters `develop`. Write pairs to the local evidence root per
+`.cursor/rules/local-evidence.mdc`, then publish them for inline display:
+
+- **Inline in the PR body:** commit them to the `evidence` branch and reference
+  `https://raw.githubusercontent.com/<owner>/<repo>/evidence/pr<NNN>/<slug>-before.png`.
+  Raw URLs serve `image/png`, so GitHub renders them as pictures.
+- **GitHub release assets do not work inline.** `agent-evidence` asset URLs resolve to
+  `application/octet-stream` with `Content-Disposition: attachment`, so the `<img>` renders
+  broken or empty. Use them only as download links, never as the visible evidence.
+
+```bash
+# publish the pairs that will appear in the PR
+git worktree add --orphan -b evidence /tmp/evidence-wt   # once
+# copy pr<NNN>/<slug>-before.png and -after.png into the worktree, then
+git commit -m "chore(*): add annotated ui evidence" && git push origin evidence
+```
 
 ## PR body block
 
@@ -91,6 +104,9 @@ ui-evidence: 3 pairs (this is required text when anything visible changed)
 | 2   | Empty state copy  | before-empty-375  | after-empty-375  |
 | 3   | Save bar on phone | before-save-375   | after-save-375   |
 ```
+
+Reference the images with raw URLs from the `evidence` branch (see "Where the files go"). A
+release-asset URL renders as a broken image.
 
 ## Checklist before requesting review
 
