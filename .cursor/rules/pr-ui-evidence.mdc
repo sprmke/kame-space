@@ -38,6 +38,17 @@ the pair rather than passing `--allow-size-mismatch`.
 ## Coverage
 
 - One pair per changed screen or region. Prefer 3-6 sharp pairs over 30 unlabelled shots.
+- **Only screens this PR actually changed.** Map each pair to a component or route in the diff. A
+  capture set usually contains far more screens than the change touches; including them makes the
+  reviewer hunt for the difference and is worse than shipping fewer pairs.
+- **Prefer the cropped composite** (`bun run evidence:annotate --pair-out`): BEFORE and AFTER side by
+  side, cropped to the changed region. A change that occupies a few percent of a full page is
+  invisible in a full-page pair.
+- Reject a pair whose change covers most of the frame. The annotator prints
+  `focus: N boxes, X% of the frame`; above roughly 55% it is a different layout or a different
+  screen, not a targeted change, so drop it rather than shipping it.
+- If a changed component has no captured screen, say so explicitly. An honest gap beats a
+  screenshot of something else.
 - Responsive changes need both phone and desktop: at minimum `375` and `1280` wide.
 - Multi-step journeys add a short slow-motion recording next to the pairs
   (`PLAYWRIGHT_RECORD_VIDEO=1 PLAYWRIGHT_SLOW_MO=500`).
@@ -49,6 +60,14 @@ Annotate an existing pair (pixel diff finds the changed regions and draws the bo
 
 ```bash
 bun run evidence:annotate --before before-1280.png --after after-1280.png --out after-annotated.png
+```
+
+Produce the side-by-side composite that goes in the PR (BEFORE left, AFTER right, cropped to the
+change, boxes numbered):
+
+```bash
+bun run evidence:annotate --before before-1280.png --after after-1280.png \
+  --out after-annotated.png --pair-out pair-1280.png
 ```
 
 Manual boxes, when the diff is noisy or the regions are known:

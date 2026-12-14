@@ -84,8 +84,7 @@ async function diffBoxes(beforePath, afterPath, opts) {
         `Frames differ: before ${bm.width}x${bm.height}, after ${am.width}x${am.height}.\n` +
           (sameWidth
             ? 'Same width but different height: pass --crop-common to compare the shared top area, '
-            : 'Re-capture the pair at the same viewport and the same crop, '
-          ) +
+            : 'Re-capture the pair at the same viewport and the same crop, ') +
           'or pass --allow-size-mismatch to override.'
       );
     }
@@ -101,11 +100,7 @@ async function diffBoxes(beforePath, afterPath, opts) {
   }
 
   const raw = (img) =>
-    img
-      .extract({ left: 0, top: 0, width, height })
-      .ensureAlpha()
-      .raw()
-      .toBuffer();
+    img.extract({ left: 0, top: 0, width, height }).ensureAlpha().raw().toBuffer();
 
   const [b, a] = await Promise.all([raw(sharp(beforePath)), raw(sharp(afterPath))]);
 
@@ -243,6 +238,87 @@ function boxSvg(boxes, width, height) {
   );
 }
 
+/**
+ * Side-by-side BEFORE | AFTER composite cropped to the changed region, so a
+ * reviewer sees the actual change at a readable size instead of hunting for a
+ * box inside a full page.
+ */
+async function pairComposite({ beforePath, afterPath, boxes, out, height = 380 }) {
+  const pad = 28;
+  const metaB = await sharp(beforePath).metadata();
+  const metaA = await sharp(afterPath).metadata();
+  const w = Math.min(metaB.width ?? 0, metaA.width ?? 0);
+  const h = Math.min(metaB.height ?? 0, metaA.height ?? 0);
+  if (!w || !h) throw new Error('Could not read image dimensions');
+
+  // clamp the crop inside the smaller of the two frames
+  const rawX = Math.min(...boxes.map((b) => b.x)) - pad;
+  const rawY = Math.min(...boxes.map((b) => b.y)) - pad;
+  const rawR = Math.max(...boxes.map((b) => b.x + b.w)) + pad;
+  const rawB = Math.max(...boxes.map((b) => b.y + b.h)) + pad;
+  const unionX = Math.min(Math.max(0, rawX), Math.max(0, w - 240));
+  const unionY = Math.min(Math.max(0, rawY), Math.max(0, h - 120));
+  const cropW = Math.max(1, Math.min(Math.max(240, rawR - unionX), w - unionX));
+  const cropH = Math.max(1, Math.min(Math.max(120, rawB - unionY), h - unionY));
+
+  const crop = (p) => sharp(p).extract({ left: unionX, top: unionY, width: cropW, height: cropH });
+  const scale = height / cropH;
+  const outW = Math.max(240, Math.round(cropW * scale));
+
+  const [bufB, bufA] = await Promise.all([
+    crop(beforePath).resize({ height }).png().toBuffer(),
+    crop(afterPath).resize({ height }).png().toBuffer(),
+  ]);
+
+  const headerH = 34;
+  const gap = 12;
+  const canvasW = outW * 2 + gap;
+  const canvasH = height + headerH;
+
+  const marks = boxes
+    .map((b, i) => {
+      const x1 = Math.max(0, (b.x - unionX) * scale);
+      const y1 = Math.max(0, (b.y - unionY) * scale);
+      const bw = Math.min(outW - x1, b.w * scale);
+      const bh = Math.min(height - y1, b.h * scale);
+      if (bw < 2 || bh < 2) return '';
+      const label = String(i + 1);
+      const labelW = 9 * label.length + 12;
+      return `
+        <rect x="${x1}" y="${y1}" width="${bw}" height="${bh}" fill="none"
+              stroke="rgb(${RED.r},${RED.g},${RED.b})" stroke-width="3" rx="3" />
+        <rect x="${x1}" y="${Math.max(0, y1 - 20)}" width="${labelW}" height="20" rx="3"
+              fill="rgb(${RED.r},${RED.g},${RED.b})" />
+        <text x="${x1 + 6}" y="${Math.max(14, y1 - 6)}" font-family="system-ui, sans-serif"
+              font-size="13" font-weight="700" fill="rgb(${WHITE.r},${WHITE.g},${WHITE.b})">${label}</text>`;
+    })
+    .join('');
+
+  const overlay = Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${canvasW}" height="${canvasH}">
+      <rect x="0" y="0" width="${outW + gap / 2}" height="${headerH}" fill="#f1f5f9"/>
+      <rect x="${outW + gap / 2}" y="0" width="${outW + gap / 2}" height="${headerH}" fill="#e2e8f0"/>
+      <text x="10" y="23" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">BEFORE</text>
+      <text x="${outW + gap / 2 + 10}" y="23" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">AFTER</text>
+      <g transform="translate(0,${headerH})">${marks}</g>
+      <g transform="translate(${outW + gap},${headerH})">${marks}</g>
+    </svg>`
+  );
+
+  await mkdir(path.dirname(out), { recursive: true });
+  await sharp({
+    create: { width: canvasW, height: canvasH, channels: 4, background: '#ffffff' },
+  })
+    .composite([
+      { input: bufB, top: headerH, left: 0 },
+      { input: bufA, top: headerH, left: outW + gap },
+      { input: overlay, top: 0, left: 0 },
+    ])
+    .png()
+    .toFile(out);
+  return out;
+}
+
 async function annotate({ source, out, boxes, width, height }) {
   const overlay = boxSvg(boxes, width, height);
   await mkdir(path.dirname(out), { recursive: true });
@@ -287,6 +363,19 @@ async function main() {
     await annotate({ source: args.after, out: outAfter, boxes, width, height });
     console.log(`after  -> ${outAfter}`);
 
+    if (args['pair-out']) {
+      await pairComposite({
+        beforePath: args.before,
+        afterPath: args.after,
+        boxes,
+        out: args['pair-out'],
+      });
+      console.log(`pair   -> ${args['pair-out']}`);
+    }
+
+    const union = boxes.reduce((sum, b) => sum + b.w * b.h, 0) / (width * height);
+    console.log(`focus: ${boxes.length} boxes, ${(union * 100).toFixed(1)}% of the frame`);
+
     if (outBefore) {
       // same boxes on the before shot: shows where to look in both frames
       const beforeMeta = await sharp(args.before).metadata();
@@ -311,7 +400,9 @@ async function main() {
     const height = meta.height ?? 0;
     if (!args.boxes.length) throw new Error('Manual mode needs at least one --box x,y,w,h');
     const boxes = args.boxes.map((b) => parseBox(b, width, height));
-    const out = args.out ?? path.join('.', `${path.basename(args.image, path.extname(args.image))}.annotated.png`);
+    const out =
+      args.out ??
+      path.join('.', `${path.basename(args.image, path.extname(args.image))}.annotated.png`);
     await annotate({ source: args.image, out, boxes, width, height });
     console.log(`-> ${out}`);
     return;
