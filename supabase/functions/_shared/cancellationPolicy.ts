@@ -16,6 +16,12 @@
 export const CANCELLATION_POLICY_VERSION = 2 as const;
 export const CANCELLATION_POLICY_MAX_TIERS = 5;
 
+/** New check-in windows a Date change policy can offer, in days. */
+export const RESCHEDULE_WINDOW_DAYS = [90, 180, 365] as const;
+export const DEFAULT_RESCHEDULE_WINDOW_DAYS = 180;
+
+export type CancellationRemedy = 'refund' | 'reschedule';
+
 export type CancellationPresetId =
   | 'flexible'
   | 'moderate'
@@ -39,6 +45,13 @@ export type CancellationPolicy = {
   tiers: CancellationTier[];
   /** Percent refunded when no tier matches. 0 for every preset and the builder. */
   fallbackRefundPercent: number;
+  /**
+   * Absent means `'refund'`. Only written for `'reschedule'`, so policies,
+   * snapshots and hashes stored before Date change existed stay byte-identical.
+   */
+  remedy?: 'reschedule';
+  /** Only with `remedy: 'reschedule'`. See `RESCHEDULE_WINDOW_DAYS`. */
+  rescheduleWindowDays?: number;
   /** Legacy free-text title, preserved for display. */
   legacyTitle?: string;
   /** Legacy free-text description, preserved for display. */
@@ -77,6 +90,10 @@ export type ResolvedCancellationPolicyDisplay = {
   shortLabel: string;
   timeline: CancellationTimelineRow[];
   fallbackRefundPercent: number;
+  /** `'refund'` (default) or `'reschedule'` (Date change). */
+  remedy: CancellationRemedy;
+  /** Date change only: days the guest has to move the stay. */
+  windowDays: number | null;
   needsReview: boolean;
   unset: boolean;
 };
@@ -85,45 +102,76 @@ export const CANCELLATION_PRESETS: {
   id: CancellationPresetId;
   label: string;
   summary: string;
+  rescheduleSummary: string;
   recommended?: boolean;
 }[] = [
   {
     id: 'flexible',
     label: 'Flexible',
     summary: 'Full refund of what the guest paid up to 1 day before check-in.',
+    rescheduleSummary: 'Free date change up to 1 day before check-in.',
   },
   {
     id: 'moderate',
     label: 'Moderate',
     summary: 'Full refund of what the guest paid up to 3 days before check-in.',
+    rescheduleSummary: 'Free date change up to 3 days before check-in.',
     recommended: true,
   },
   {
     id: 'standard',
     label: 'Standard',
     summary: 'Full refund of what the guest paid up to 5 days before check-in.',
+    rescheduleSummary: 'Free date change up to 5 days before check-in.',
   },
   {
     id: 'limited',
     label: 'Limited',
     summary: 'Full refund of what the guest paid up to 7 days before check-in.',
+    rescheduleSummary: 'Free date change up to 7 days before check-in.',
   },
   {
     id: 'firm',
     label: 'Firm',
     summary: 'Full refund of what the guest paid up to 14 days before, 50% up to 7 days before.',
+    rescheduleSummary: 'Free date change up to 14 days before, 50% change fee up to 7 days before.',
   },
   {
     id: 'non_refundable',
     label: 'Non-refundable',
     summary: 'No refund of what the guest paid after booking.',
+    rescheduleSummary: 'No refund and no date change after booking.',
   },
   {
     id: 'custom',
     label: 'Custom',
     summary: 'Build your own refund schedule.',
+    rescheduleSummary: 'Build your own date change schedule.',
   },
 ];
+
+/** The preset sentence for the mode the host is editing. */
+export function cancellationPresetSummary(
+  presetId: CancellationPresetId,
+  remedy: CancellationRemedy = 'refund'
+): string {
+  const preset = CANCELLATION_PRESETS.find((entry) => entry.id === presetId);
+  if (!preset) return '';
+  return remedy === 'reschedule' ? preset.rescheduleSummary : preset.summary;
+}
+
+/** Coerce a stored window to one of the allowed choices. Invalid values become 180. */
+export function normalizeRescheduleWindowDays(value: unknown): number {
+  const n =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : Number.NaN;
+  return (RESCHEDULE_WINDOW_DAYS as readonly number[]).includes(n)
+    ? n
+    : DEFAULT_RESCHEDULE_WINDOW_DAYS;
+}
 
 const PRESET_IDS = new Set<CancellationPresetId>(
   CANCELLATION_PRESETS.map((preset) => preset.id)
@@ -183,8 +231,24 @@ export function normalizeCancellationTiers(raw: unknown): CancellationTier[] {
     .slice(0, CANCELLATION_POLICY_MAX_TIERS);
 }
 
+/**
+ * Date change extras. Only `'reschedule'` (plus its window) is ever written; a
+ * non-refundable policy cannot also be reschedulable.
+ */
+function readRemedyExtras(
+  input: Record<string, unknown> | undefined,
+  presetId: CancellationPresetId
+): Pick<CancellationPolicy, 'remedy' | 'rescheduleWindowDays'> {
+  if (!input || input.remedy !== 'reschedule' || presetId === 'non_refundable') return {};
+  return {
+    remedy: 'reschedule',
+    rescheduleWindowDays: normalizeRescheduleWindowDays(input.rescheduleWindowDays),
+  };
+}
+
 function buildPresetPolicy(
-  presetId: Exclude<CancellationPresetId, 'custom'>
+  presetId: Exclude<CancellationPresetId, 'custom'>,
+  extras?: Record<string, unknown>
 ): CancellationPolicy {
   const def = PRESET_DEFINITIONS[presetId];
   return {
@@ -192,6 +256,7 @@ function buildPresetPolicy(
     presetId,
     tiers: def.tiers.map((tier) => ({ ...tier })),
     fallbackRefundPercent: def.fallbackRefundPercent,
+    ...readRemedyExtras(extras, presetId),
   };
 }
 
@@ -200,12 +265,13 @@ export function buildCancellationPreset(
   presetId: CancellationPresetId,
   input?: Record<string, unknown>
 ): CancellationPolicy {
-  if (presetId !== 'custom') return buildPresetPolicy(presetId);
+  if (presetId !== 'custom') return buildPresetPolicy(presetId, input);
   return {
     version: CANCELLATION_POLICY_VERSION,
     presetId: 'custom',
     tiers: normalizeCancellationTiers(input?.tiers),
     fallbackRefundPercent: 0,
+    ...readRemedyExtras(input, presetId),
   };
 }
 
@@ -294,7 +360,7 @@ export function normalizeCancellationPolicy(raw: unknown): CancellationPolicy | 
     ? (presetRaw as CancellationPresetId)
     : 'custom';
 
-  if (presetId !== 'custom') return buildPresetPolicy(presetId);
+  if (presetId !== 'custom') return buildPresetPolicy(presetId, input);
 
   const legacyTitle = readString(input.legacyTitle).trim();
   const legacyDescription = readString(input.legacyDescription).trim();
@@ -304,6 +370,7 @@ export function normalizeCancellationPolicy(raw: unknown): CancellationPolicy | 
     presetId: 'custom',
     tiers: normalizeCancellationTiers(input.tiers),
     fallbackRefundPercent: clampInt(readNumber(input.fallbackRefundPercent) ?? 0, 0, 100),
+    ...readRemedyExtras(input, presetId),
     ...(legacyTitle ? { legacyTitle } : {}),
     ...(legacyDescription ? { legacyDescription } : {}),
     ...(input.needsReview === true ? { needsReview: true } : {}),
@@ -389,6 +456,34 @@ function buildTimeline(policy: CancellationPolicy): CancellationTimelineRow[] {
   }));
 }
 
+/** Copy for a Date change policy, built from the same tiers. */
+function buildRescheduleDisplayCopy(
+  timeline: CancellationTimelineRow[],
+  legacyTitle?: string
+): Pick<
+  ResolvedCancellationPolicyDisplay,
+  'title' | 'description' | 'tone' | 'showListingHighlight' | 'shortLabel'
+> {
+  const first = timeline[0] ?? null;
+  const anyFree = timeline.some((row) => row.refundPercent >= 100);
+  const rows = timeline.map((row) =>
+    row.refundPercent >= 100
+      ? `free date change up to ${daysLabel(row.daysBefore)} before check-in`
+      : `change fee of ${100 - row.refundPercent}% of what you paid up to ${daysLabel(row.daysBefore)} before check-in`
+  );
+  const description =
+    rows.length === 0
+      ? 'No refunds. Ask your host about changing dates.'
+      : `No refunds. ${rows.join(', ')}, no changes after that.`;
+  return {
+    title: legacyTitle || (anyFree ? 'Free date change' : 'Date change'),
+    description,
+    tone: 'neutral',
+    showListingHighlight: Boolean(first && first.refundPercent >= 100),
+    shortLabel: anyFree ? 'Free date change' : 'Date change',
+  };
+}
+
 export function resolveCancellationPolicyDisplay(
   policyInput: CancellationPolicy | null | unknown
 ): ResolvedCancellationPolicyDisplay {
@@ -407,6 +502,8 @@ export function resolveCancellationPolicyDisplay(
       shortLabel: 'Ask the host',
       timeline: [],
       fallbackRefundPercent: 0,
+      remedy: 'refund',
+      windowDays: null,
       needsReview: false,
       unset: true,
     };
@@ -415,6 +512,11 @@ export function resolveCancellationPolicyDisplay(
   const timeline = buildTimeline(policy);
   const legacyTitle = policy.legacyTitle?.trim();
   const legacyDescription = policy.legacyDescription?.trim();
+  const remedy: CancellationRemedy = policy.remedy === 'reschedule' ? 'reschedule' : 'refund';
+  const windowDays =
+    remedy === 'reschedule'
+      ? normalizeRescheduleWindowDays(policy.rescheduleWindowDays)
+      : null;
 
   if (policy.needsReview) {
     return {
@@ -428,7 +530,22 @@ export function resolveCancellationPolicyDisplay(
       shortLabel: legacyTitle || 'Custom policy',
       timeline,
       fallbackRefundPercent: policy.fallbackRefundPercent,
+      remedy: 'refund',
+      windowDays: null,
       needsReview: true,
+      unset: false,
+    };
+  }
+
+  if (remedy === 'reschedule') {
+    return {
+      presetId: policy.presetId,
+      ...buildRescheduleDisplayCopy(timeline, legacyTitle),
+      timeline,
+      fallbackRefundPercent: policy.fallbackRefundPercent,
+      remedy,
+      windowDays,
+      needsReview: false,
       unset: false,
     };
   }
@@ -444,6 +561,8 @@ export function resolveCancellationPolicyDisplay(
         shortLabel: 'Free cancellation',
         timeline,
         fallbackRefundPercent: policy.fallbackRefundPercent,
+        remedy,
+        windowDays,
         needsReview: false,
         unset: false,
       };
@@ -457,6 +576,8 @@ export function resolveCancellationPolicyDisplay(
         shortLabel: 'Free cancellation',
         timeline,
         fallbackRefundPercent: policy.fallbackRefundPercent,
+        remedy,
+        windowDays,
         needsReview: false,
         unset: false,
       };
@@ -470,6 +591,8 @@ export function resolveCancellationPolicyDisplay(
         shortLabel: 'Free cancellation',
         timeline,
         fallbackRefundPercent: policy.fallbackRefundPercent,
+        remedy,
+        windowDays,
         needsReview: false,
         unset: false,
       };
@@ -483,6 +606,8 @@ export function resolveCancellationPolicyDisplay(
         shortLabel: 'Free cancellation',
         timeline,
         fallbackRefundPercent: policy.fallbackRefundPercent,
+        remedy,
+        windowDays,
         needsReview: false,
         unset: false,
       };
@@ -496,6 +621,8 @@ export function resolveCancellationPolicyDisplay(
         shortLabel: 'Partial refund',
         timeline,
         fallbackRefundPercent: policy.fallbackRefundPercent,
+        remedy,
+        windowDays,
         needsReview: false,
         unset: false,
       };
@@ -509,6 +636,8 @@ export function resolveCancellationPolicyDisplay(
         shortLabel: 'Non-refundable',
         timeline,
         fallbackRefundPercent: policy.fallbackRefundPercent,
+        remedy,
+        windowDays,
         needsReview: false,
         unset: false,
       };
@@ -523,6 +652,8 @@ export function resolveCancellationPolicyDisplay(
           shortLabel: legacyTitle || 'Custom policy',
           timeline,
           fallbackRefundPercent: policy.fallbackRefundPercent,
+          remedy,
+          windowDays,
           needsReview: false,
           unset: false,
         };
@@ -551,6 +682,8 @@ export function resolveCancellationPolicyDisplay(
         shortLabel: first.refundPercent >= 100 ? 'Free cancellation' : 'Partial refund',
         timeline,
         fallbackRefundPercent: policy.fallbackRefundPercent,
+        remedy,
+        windowDays,
         needsReview: false,
         unset: false,
       };
@@ -564,11 +697,61 @@ export function isCancellationPolicyNonRefundable(
   display: ResolvedCancellationPolicyDisplay
 ): boolean {
   if (display.unset || display.needsReview) return false;
-  if (display.shortLabel === 'Non-refundable') return true;
-  if (display.timeline.length === 0) return false;
+  if (display.remedy === 'reschedule') return true;
+  if (display.timeline.length === 0) return display.presetId === 'non_refundable';
   return (
     display.fallbackRefundPercent === 0 &&
     display.timeline.every((row) => row.refundPercent === 0)
+  );
+}
+
+function readPolicyForHelpers(policyInput: CancellationPolicy | null | unknown) {
+  if (policyInput === null || policyInput === undefined) return null;
+  return normalizeCancellationPolicy(policyInput);
+}
+
+/** True when the guest can get money back under this policy. */
+export function allowsGuestRefund(policyInput: CancellationPolicy | null | unknown): boolean {
+  const policy = readPolicyForHelpers(policyInput);
+  if (!policy || policy.needsReview) return false;
+  if (policy.remedy === 'reschedule') return false;
+  if (policy.presetId === 'non_refundable') return false;
+  return policy.fallbackRefundPercent > 0 || policy.tiers.some((tier) => tier.refundPercent > 0);
+}
+
+/** True when the guest may move the booking to new dates under this policy. */
+export function allowsGuestDateChange(policyInput: CancellationPolicy | null | unknown): boolean {
+  const policy = readPolicyForHelpers(policyInput);
+  if (!policy || policy.needsReview) return false;
+  if (policy.remedy !== 'reschedule') return false;
+  return policy.tiers.some((tier) => tier.refundPercent > 0);
+}
+
+/** True when the guest loses what they paid. A Date change policy is non-refundable too. */
+export function isNonRefundableForGuest(policyInput: CancellationPolicy | null | unknown): boolean {
+  const policy = readPolicyForHelpers(policyInput);
+  if (!policy || policy.needsReview) return false;
+  if (policy.remedy === 'reschedule') return true;
+  return !allowsGuestRefund(policy);
+}
+
+/**
+ * True when an app bundle predating Date change sent the hash of the same policy
+ * without the new fields. Refreshing fixes it; a plain `policy_changed` would not.
+ */
+export function isCancellationPolicyClientOutdated(input: {
+  clientHash?: string | null;
+  currentPolicy: CancellationPolicy | null;
+}): boolean {
+  const clientHash = input.clientHash?.trim() || null;
+  const current = input.currentPolicy;
+  if (!clientHash || !current || current.remedy !== 'reschedule') return false;
+  const withoutDateChange = { ...current };
+  delete withoutDateChange.remedy;
+  delete withoutDateChange.rescheduleWindowDays;
+  return (
+    cancellationPolicyHash(withoutDateChange) === clientHash &&
+    clientHash !== cancellationPolicyHash(current)
   );
 }
 
@@ -581,7 +764,12 @@ export function validateCancellationPolicy(policyInput: unknown): string | null 
   if (policy.needsReview) return null;
 
   if (policy.tiers.length === 0) {
-    return 'Add at least one refund deadline';
+    return policy.remedy === 'reschedule'
+      ? 'Add at least one deadline where the payment carries over'
+      : 'Add at least one refund deadline';
+  }
+  if (policy.remedy === 'reschedule' && !policy.tiers.some((tier) => tier.refundPercent > 0)) {
+    return 'Add at least one deadline where the payment carries over';
   }
 
   let previousDays = Number.POSITIVE_INFINITY;

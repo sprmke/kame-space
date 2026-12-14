@@ -93,18 +93,18 @@ test.describe('bookings workspace audit @demo', () => {
       await demoPause(page, 2.5);
       await capture(page, SHOTS, '10-desktop-detail-overview');
 
-      for (const [, name] of [
+      for (const [label, captureName] of [
         ['Guests', '11-desktop-detail-guests'],
         ['Parking', '12-desktop-detail-parking'],
         ['Pricing', '13-desktop-detail-pricing'],
         ['Files', '14-desktop-detail-files'],
         ['Activity', '15-desktop-detail-activity'],
       ] as const) {
-        const trigger = page.getByRole('tab', { name });
+        const trigger = page.getByRole('tab', { name: label });
         if (await trigger.isVisible().catch(() => false)) {
           await trigger.click();
           await demoPause(page, 1);
-          await capture(page, SHOTS, name);
+          await capture(page, SHOTS, captureName);
         }
       }
 

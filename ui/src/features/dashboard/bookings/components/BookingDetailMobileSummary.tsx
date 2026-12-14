@@ -26,6 +26,8 @@ type Props = {
   onCancelEdit?: () => void;
   /** Secondary actions (parking / pets / pay parking) — same set as the desktop header. */
   actions?: BookingDetailAction[];
+  /** `h1` when the phone hero (which owns the page `h1`) is not rendered. */
+  headingLevel?: 'h1' | 'h2';
   className?: string;
 };
 
@@ -42,6 +44,7 @@ export function BookingDetailMobileSummary({
   onEdit,
   onCancelEdit,
   actions = [],
+  headingLevel = 'h2',
   className,
 }: Props) {
   const pax = (booking.number_of_adults ?? 0) + (booking.number_of_children ?? 0);
@@ -53,6 +56,7 @@ export function BookingDetailMobileSummary({
   const fb = booking.guest_facebook_name?.trim() ?? '';
   const primary = booking.primary_guest_name?.trim() ?? '';
   const heading = fb || primary || 'Booking';
+  const HeadingTag = headingLevel;
   /* Same rule as the desktop header: only a real source earns a chip (review P2-2). */
   const source = booking.booking_source?.trim() ?? '';
   const isOta = source ? isOtaPrepaidSource(source) : false;
@@ -76,16 +80,19 @@ export function BookingDetailMobileSummary({
             Editing
           </span>
         ) : null}
-        {/* h2 - the phone brand hero ("Booking") owns the page h1. */}
-        <h2 className="text-foreground min-w-0 break-words text-base font-bold leading-tight">
+        {/* The phone brand hero owns the page h1; on tablet and stacked desktop
+            the hero is absent, so this heading becomes the h1. */}
+        <HeadingTag className="text-foreground min-w-0 break-words text-base font-bold leading-tight">
           {heading}
-        </h2>
+        </HeadingTag>
         {!editMode ? <StatusBadge status={booking.status} /> : null}
         {!editMode && source ? (
           <span
             className={cn(
               'inline-flex items-center rounded-md border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide',
-              isOta ? toneBadgeClasses('orange') : 'border-primary/25 bg-primary/10 text-primary'
+              isOta
+                ? toneBadgeClasses('orange')
+                : 'border-primary/25 bg-primary/10 text-primary-strong'
             )}
           >
             {source}

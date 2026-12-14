@@ -25,7 +25,7 @@ const markClass = (mode: WorkflowAdvanceMode) =>
   cn(
     'inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ring-1',
     mode === 'auto'
-      ? 'bg-primary/10 text-primary ring-primary/20'
+      ? 'bg-background text-foreground ring-primary/40'
       : 'bg-amber-500/10 text-amber-800 ring-amber-500/25 dark:text-amber-300 dark:ring-amber-500/30'
   );
 

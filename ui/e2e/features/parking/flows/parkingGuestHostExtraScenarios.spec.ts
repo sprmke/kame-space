@@ -26,9 +26,13 @@ async function openHostListFresh(page: import('@playwright/test').Page) {
   );
   await page.goto(parkingFlowPaths.hostBookings);
   await listResponse;
+  // The side-by-side host context is 900px wide, below the table breakpoint, so
+  // the list renders cards there. Support both shapes.
   const bookingRow = page.getByRole('row').filter({ hasText: 'Jamie Park' }).first();
-  await expect(bookingRow).toBeVisible({ timeout: 15_000 });
-  return bookingRow.getByRole('link', { name: 'Jamie Park', exact: true });
+  const bookingCard = page.getByRole('button', { name: /Open booking for Jamie Park/i }).first();
+  const target = (await bookingRow.isVisible().catch(() => false)) ? bookingRow : bookingCard;
+  await expect(target).toBeVisible({ timeout: 15_000 });
+  return target;
 }
 
 async function openHostBooking(page: import('@playwright/test').Page) {
@@ -39,7 +43,9 @@ async function openHostBooking(page: import('@playwright/test').Page) {
 test.describe('@ci parking guest and host extra scenarios', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'Side-by-side uses Chromium.');
 
-  test('auto-accept claims the top match without a host click', async ({ page: _page }, testInfo) => {
+  test('auto-accept claims the top match without a host click', async ({
+    page: _page,
+  }, testInfo) => {
     test.setTimeout(sideBySideTimeoutMs());
     test.skip(
       testInfo.project.name !== 'chromium-side-by-side',
@@ -68,7 +74,9 @@ test.describe('@ci parking guest and host extra scenarios', () => {
       await demoPause(guestPage, hostPage);
 
       await openHostBooking(hostPage);
-      await expect(hostPage.getByText(parkingHostStatusLabels.awaitingPayment).first()).toBeVisible();
+      await expect(
+        hostPage.getByText(parkingHostStatusLabels.awaitingPayment).first()
+      ).toBeVisible();
       await expect(hostPage.getByRole('button', { name: parkingFlowLabels.accept })).toHaveCount(0);
       await captureParkingScreen(hostPage, 'host-auto-accepted', { role: 'host' });
       await demoPause(hostPage);
@@ -109,7 +117,9 @@ test.describe('@ci parking guest and host extra scenarios', () => {
       await expect(
         guestPage.getByRole('heading', { name: parkingGuestStatusLabels.parkingConfirmed })
       ).toBeVisible();
-      await expect(guestPage.getByRole('button', { name: parkingFlowLabels.payNow })).toHaveCount(0);
+      await expect(guestPage.getByRole('button', { name: parkingFlowLabels.payNow })).toHaveCount(
+        0
+      );
       await expect(guestPage.getByText(parkingGuestStatusLabels.nonRefundable)).toHaveCount(0);
       await captureParkingScreen(guestPage, 'guest-free-own-slot', { role: 'guest' });
       await demoPause(guestPage, hostPage);
@@ -223,8 +233,10 @@ test.describe('@ci parking guest and host extra scenarios', () => {
       try {
         await installParkingFlowMocks(freshHostPage, state);
         await freshHostPage.goto(parkingFlowPaths.hostBookings);
-        const cancelledRow = freshHostPage.getByRole('row').filter({ hasText: 'Jamie Park' });
-        await expect(cancelledRow).toContainText('Cancelled', { timeout: 15_000 });
+        const cancelledCard = freshHostPage.getByRole('button', {
+          name: /Open booking for Jamie Park/i,
+        });
+        await expect(cancelledCard).toContainText('Cancelled', { timeout: 15_000 });
         await captureParkingScreen(freshHostPage, 'host-sees-cancelled', { role: 'host' });
       } finally {
         await freshContext.close();
@@ -400,9 +412,7 @@ test.describe('@ci parking guest and host extra scenarios', () => {
       await expect(guestPage.getByText('host@example.com')).toBeVisible();
       await captureParkingScreen(guestPage, 'guest-endorsement-retried', { role: 'guest' });
 
-      await guestPage
-        .getByRole('button', { name: parkingGuestStatusLabels.chatWithHost })
-        .click();
+      await guestPage.getByRole('button', { name: parkingGuestStatusLabels.chatWithHost }).click();
       await expect(guestPage.getByText('Hi, I am on my way to the slot.')).toBeVisible({
         timeout: 15_000,
       });
@@ -413,4 +423,3 @@ test.describe('@ci parking guest and host extra scenarios', () => {
     }
   });
 });
-

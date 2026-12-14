@@ -30,7 +30,9 @@ function petAndAdditionalFeesForGuestBalance(booking: BookingFinanceInput): numb
   return (
     petFeeForGuestBalance(booking) +
     parkingFeeForGuestBalance(booking) +
-    toMoneyNumber(booking.guest_additional_fee)
+    toMoneyNumber(booking.guest_additional_fee) +
+    // A partial date change tier is a real fee, never a refund.
+    toMoneyNumber(booking.date_change_fee_php)
   );
 }
 

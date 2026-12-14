@@ -32,9 +32,11 @@ test.describe('bookings tour @demo', () => {
     await expect(page.getByRole('heading', { name: 'Bookings', level: 1 })).toBeVisible({
       timeout: 30_000,
     });
-    await expect(page.getByRole('button', { name: 'Action Required: 5', exact: true })).toBeVisible({
-      timeout: 20_000,
-    });
+    await expect(page.getByRole('button', { name: 'Action Required: 5', exact: true })).toBeVisible(
+      {
+        timeout: 20_000,
+      }
+    );
     await demoPause(page, 2.2);
 
     // Stage cards: each click filters, second click clears.
@@ -56,7 +58,10 @@ test.describe('bookings tour @demo', () => {
     // Status + more filters
     await page.getByRole('button', { name: 'Filter by status' }).click();
     await demoPause(page, 2);
-    await page.getByRole('checkbox', { name: /Pending Review/i }).first().click();
+    await page
+      .getByRole('checkbox', { name: /Pending Review/i })
+      .first()
+      .click();
     await demoPause(page, 1.8);
     await page.getByRole('button', { name: 'Clear' }).click();
     await page.keyboard.press('Escape');
@@ -120,7 +125,10 @@ test.describe('bookings tour @demo', () => {
     }
 
     // Header overflow + edit entry point
-    await page.getByRole('button', { name: /More actions|More/i }).first().click();
+    await page
+      .getByRole('button', { name: /More actions|More/i })
+      .first()
+      .click();
     await demoPause(page, 2);
     await page.keyboard.press('Escape');
     await demoPause(page, 0.8);
@@ -172,7 +180,9 @@ test.describe('bookings tour @demo', () => {
       await demoScroll(page, -320, 0.5);
     }
 
-    // View-only teammate
+    // View-only teammate: re-install the mocks with read-only access before the
+    // navigation, otherwise the page keeps the owner permissions from above.
+    await installBookingsWorkspaceMocks(page, { plan: 'free', permissionTemplate: 'read_only' });
     await page.goto(bookingsPaths.detail(BOOKING_ROW_IDS.pendingReview));
     await expect(page.getByRole('heading', { name: 'Ana Villanueva' })).toBeVisible({
       timeout: 20_000,
@@ -206,7 +216,10 @@ test.describe('bookings tour phone @demo', () => {
 
     await page.getByRole('button', { name: 'Refine bookings' }).click();
     await demoPause(page, 2.2);
-    await page.getByRole('checkbox', { name: /Pending Review/i }).first().click();
+    await page
+      .getByRole('checkbox', { name: /Pending Review/i })
+      .first()
+      .click();
     await demoPause(page, 1.4);
     await page.getByRole('button', { name: 'Done' }).click();
     await demoPause(page, 1.6);

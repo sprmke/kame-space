@@ -376,14 +376,56 @@ function matchesSearch(row: BookingsWorkspaceRow, needle: string): boolean {
   return haystack.includes(needle.toLowerCase());
 }
 
+const STATUS_PRIORITY: Record<string, number> = {
+  PENDING_SD_REFUND: 0,
+  PENDING_REVIEW: 1,
+  PENDING_DOCUMENTS: 2,
+  PENDING_GAF: 3,
+  PENDING_PARKING_REQUEST: 4,
+  PENDING_PET_REQUEST: 5,
+  READY_FOR_CHECKOUT: 6,
+  READY_FOR_CHECKIN: 7,
+  COMPLETED: 8,
+  CANCELLED: 9,
+  IMPORTED: 10,
+};
+
+const PROXIMITY_SORT_STATUSES = new Set(['PENDING_REVIEW', 'PENDING_DOCUMENTS']);
+
+function checkInProximity(date: string | null): number {
+  const iso = isoFromGuestDate(date);
+  if (!iso) return Number.MAX_SAFE_INTEGER;
+  const days = Math.abs(
+    (new Date(`${iso}T12:00:00`).getTime() - new Date('2026-12-15T12:00:00').getTime()) / 86_400_000
+  );
+  return days;
+}
+
 function sortRows(rows: BookingsWorkspaceRow[], sort: string): BookingsWorkspaceRow[] {
   const out = [...rows];
+  if (sort === 'status_priority:asc') {
+    out.sort((a, b) => {
+      const pa = STATUS_PRIORITY[a.status] ?? 99;
+      const pb = STATUS_PRIORITY[b.status] ?? 99;
+      if (pa !== pb) return pa - pb;
+      if (PROXIMITY_SORT_STATUSES.has(a.status) && a.status === b.status) {
+        const proxA = checkInProximity(a.check_in_date);
+        const proxB = checkInProximity(b.check_in_date);
+        if (proxA !== proxB) return proxA - proxB;
+      }
+      const aIso = String(isoFromGuestDate(a.check_in_date));
+      const bIso = String(isoFromGuestDate(b.check_in_date));
+      return aIso < bIso ? -1 : aIso > bIso ? 1 : 0;
+    });
+    return out;
+  }
   if (sort === 'check_in_date:asc' || sort === 'check_in_date:desc') {
     const dir = sort.endsWith('asc') ? 1 : -1;
-    out.sort((a, b) =>
-      String(isoFromGuestDate(a.check_in_date)).localeCompare(
-        String(isoFromGuestDate(b.check_in_date))
-      ) * dir
+    out.sort(
+      (a, b) =>
+        String(isoFromGuestDate(a.check_in_date)).localeCompare(
+          String(isoFromGuestDate(b.check_in_date))
+        ) * dir
     );
     return out;
   }
@@ -417,6 +459,10 @@ export async function installBookingsWorkspaceMocks(
   };
 
   const primary = rows.find((r) => r.id === BOOKINGS_PRIMARY_ID) ?? rows[0];
+
+  // Fixtures are pinned to December 2026. Freeze the browser clock so the list's
+  // current-month range keeps showing them after that month ends.
+  await page.clock.setFixedTime(new Date('2026-12-15T09:00:00+08:00'));
 
   await installPropertyBookingParkingMocks(
     page,

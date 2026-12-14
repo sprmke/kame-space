@@ -77,7 +77,7 @@ export function GuestAccessCodeField({
     return (
       <div className="space-y-1.5">
         <p className="settings-field-label">Door code for this stay</p>
-        <p className="text-foreground text-sm">{saved || 'Uses the property code'}</p>
+        <p className="text-foreground text-sm">{saved || 'Restricted'}</p>
       </div>
     );
   }

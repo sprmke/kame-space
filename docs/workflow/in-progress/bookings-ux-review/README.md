@@ -2,7 +2,7 @@
 title: 'Bookings & Booking Detail UX/UI review'
 status: active
 tags: [ux, ui, bookings, workflow, plans, rbac, review, qa, e2e, property]
-updated: 2026-11-25
+updated: 2026-12-14
 ---
 
 # Bookings & Booking Detail — UX/UI review
@@ -112,13 +112,18 @@ Before/after stills for every surface: [`COMPARISON.md`](./COMPARISON.md).
 
 ## Evidence
 
+Media lives outside git in the local evidence store (`bun run evidence:path`); every
+`screenshots/`, `compare/` and `recordings/` path below is relative to
+`docs/workflow/in-progress/bookings-ux-review/` inside that store. The PR is the review
+record. Do not commit these files.
+
 | Item        | Value                                                                                                                                     |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | App         | `http://127.0.0.1:4195` (Vite dev, worktree `lungfish`) + mocked edge envelopes                                                           |
 | Fixtures    | `ui/e2e/features/bookings/shared/bookingsWorkspaceHarness.ts` — 12 bookings, 3 plan tiers, 3 permission sets                              |
 | Viewports   | 390×844, 768×1024, 1024×768, 1440×960, dark at 1440 (measured at 900 / 1023 / 1025 / 1100 / 1180 / 1280 too)                              |
-| Screenshots | 25, in [`screenshots/`](./screenshots)                                                                                                    |
-| Recordings  | 5 slow-motion flows, in [`recordings/`](./recordings)                                                                                     |
+| Screenshots | 25 in `screenshots/` (local evidence)                                                                                                     |
+| Recordings  | 5 slow-motion flows in `recordings/` (local evidence)                                                                                     |
 | Console     | No page errors on a stable run. Unmocked guest-portal endpoints (`get-session-context`, `guest-profile`, `org-settings`) return 401 noise |
 | Layout      | `scrollWidth == clientWidth` at 390 / 768 / 1024 / 1440 on list, kanban, calendar and detail                                              |
 | Table a11y  | 1 critical + 3 serious axe violations on a populated table (empty-table sweep never saw them, see P2-11)                                  |
@@ -281,10 +286,12 @@ out of the click target, and put `aria-sort` on the `<th>` instead of the button
   read. A read-only teammate, a narrowed role, a logging sink or a browser extension all see them.
   Fix direction: return a field allow-list per leaf, and strip tokens and account data when the
   caller lacks `bookings.detail.pricing:edit` / `stay:edit`.
-  **Landed for the property scope** (`_shared/bookingPayload.ts`). Org and parking scopes still
-  return the row unchanged: those callers are owner / org admin / assigned staff resolved through
-  the org context, not a property role-scoped teammate, so narrowing them needs its own decision
-  about which org leaf should reveal a bank account. Left open on purpose rather than guessed.
+  **Landed for the property scope** (`_shared/bookingPayload.ts`). The org scope still returns
+  the row unchanged: a read-only org member with `org.bookings:view` can receive an unredacted row
+  for any booking in the organization, because the org branch in `get-booking` checks organization
+  membership of the property, not assignment to it. Parking scope is unchanged. Narrowing the org
+  scope needs a decision about which org leaf should reveal a bank account. Left open on purpose
+  rather than guessed.
 
 ### P3 — polish and consistency
 

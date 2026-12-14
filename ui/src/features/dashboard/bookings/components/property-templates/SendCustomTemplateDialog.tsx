@@ -42,7 +42,7 @@ type Props = {
 export function SendCustomTemplateDialog({ templateKey, templateName, open, onOpenChange }: Props) {
   const [query, setQuery] = React.useState('');
   const [selectedBooking, setSelectedBooking] = React.useState<BookingRow | null>(null);
-  const { data, isLoading } = useBookings(
+  const { data, isLoading, isError, refetch } = useBookings(
     { ...DEFAULT_BOOKINGS_QUERY, bookingKind: 'property', sort: 'check_in_date:desc', limit: 80 },
     { scope: 'property' }
   );
@@ -102,6 +102,19 @@ export function SendCustomTemplateDialog({ templateKey, templateName, open, onOp
             {isLoading ? (
               <div className="px-3 py-2">
                 <ListRowsSkeleton rows={5} label="Loading bookings" />
+              </div>
+            ) : isError ? (
+              <div className="px-3 py-4 text-center text-sm">
+                <p className="text-muted-foreground">Could not load bookings.</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-2"
+                  onClick={() => void refetch()}
+                >
+                  Retry
+                </Button>
               </div>
             ) : filteredRows.length === 0 ? (
               <CommandEmpty>No bookings</CommandEmpty>

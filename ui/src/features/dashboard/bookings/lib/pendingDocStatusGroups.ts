@@ -15,7 +15,8 @@ import {
 import type { BookingRow } from '@/features/dashboard/bookings/lib/types';
 import type { PendingDocNestedKey } from '@/features/dashboard/bookings/lib/workflow';
 
-export type PendingDocRowStatus = 'missing' | 'ready' | 'on-file' | 'awaiting' | 'received' | 'rejected';
+export type PendingDocRowStatus =
+  'missing' | 'ready' | 'on-file' | 'awaiting' | 'received' | 'rejected';
 
 export type PendingDocStatusRow = {
   label: string;
@@ -132,7 +133,7 @@ function countReady(rows: PendingDocStatusRow[]): { ready: number; total: number
 
 function paidOutboundSummary(rows: PendingDocStatusRow[]): string {
   const onFile = rows.filter((row) => hasUrl(row.url)).length;
-  return `${onFile} of ${rows.length} sent`;
+  return `${onFile} of ${rows.length} on file`;
 }
 
 function freeOutboundSummary(rows: PendingDocStatusRow[], packageSent: boolean): string {

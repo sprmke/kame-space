@@ -43,7 +43,7 @@ import { cn } from '@/lib/utils';
 
 /** Right-column action link — matches `BookingCompactAssetControl` preview links. */
 const DOC_ROW_ACTION =
-  'text-primary text-xs font-semibold underline-offset-2 hover:underline hover:text-primary/90';
+  'text-primary-strong text-xs font-semibold underline-offset-2 hover:underline hover:text-primary-strong/90';
 
 /** Right-column outstanding state — workflow amber, same family as incomplete stepper nodes. */
 const DOC_ROW_PENDING = 'text-xs font-semibold text-amber-700 dark:text-amber-400';
@@ -279,9 +279,7 @@ export function PendingDocSubStatusCard({
                             : undefined
                         }
                         onRecheck={
-                          canRecheckApproval && row.approvalRow
-                            ? () => onRecheck?.(sub)
-                            : undefined
+                          canRecheckApproval && row.approvalRow ? () => onRecheck?.(sub) : undefined
                         }
                       />
                     ))}

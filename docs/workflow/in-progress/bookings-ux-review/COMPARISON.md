@@ -2,10 +2,15 @@
 title: 'Bookings UX review — before / after'
 status: active
 tags: [ux, ui, bookings, review, qa, before-after]
-updated: 2026-11-25
+updated: 2026-12-14
 ---
 
 # Before / after
+
+Media lives outside git in the local evidence store (`bun run evidence:path`); the
+`before/`, `screenshots/` and `compare/` folders below exist only there, under
+`docs/workflow/in-progress/bookings-ux-review/`. Do not commit them. The PR is the review
+record.
 
 Both sets were captured from **the same worktree, the same Vite server and the same fixture
 harness**, one commit apart, so a difference in a still is a difference this pass made:

@@ -33,8 +33,7 @@ const STAGE_COUNTS = {
 } as const;
 
 /** The desktop and mobile toolbars both mount; only one is visible per breakpoint. */
-const visibleSearch = (page: Page) =>
-  page.locator('input[type="search"]:visible').first();
+const visibleSearch = (page: Page) => page.locator('input[type="search"]:visible').first();
 
 async function openList(page: Page) {
   await installBookingsWorkspaceMocks(page);
@@ -44,9 +43,9 @@ async function openList(page: Page) {
     timeout: 30_000,
   });
   // Wait for the real cards, not the skeleton that renders the same titles.
-  await expect(
-    page.getByRole('button', { name: 'Action Required: 5', exact: true })
-  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Action Required: 5', exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
 }
 
 async function openDetail(page: Page, id: string = BOOKINGS_PRIMARY_ID) {
@@ -91,7 +90,10 @@ test.describe('bookings list @ci', () => {
     await expect(page.locator('tbody tr')).toHaveCount(rowsBefore);
 
     await page.getByRole('button', { name: 'Filter by status' }).click();
-    await page.getByRole('checkbox', { name: /Pending Review/i }).first().click();
+    await page
+      .getByRole('checkbox', { name: /Pending Review/i })
+      .first()
+      .click();
     await expect(page).toHaveURL(/status=PENDING_REVIEW/);
     await expect(page.locator('tbody tr')).toHaveCount(2);
     await page.keyboard.press('Escape');
@@ -168,7 +170,11 @@ test.describe('bookings list @ci', () => {
     );
     expect(
       serious.map(
-        (v) => `${v.id}: ${v.help} (${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')})`
+        (v) =>
+          `${v.id}: ${v.help} (${v.nodes
+            .slice(0, 3)
+            .map((n) => n.target.join(' '))
+            .join(', ')})`
       )
     ).toEqual([]);
   });
@@ -295,7 +301,11 @@ test.describe('booking detail — accessibility @ci', () => {
     );
     expect(
       serious.map(
-        (v) => `${v.id}: ${v.help} (${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(', ')})`
+        (v) =>
+          `${v.id}: ${v.help} (${v.nodes
+            .slice(0, 3)
+            .map((n) => n.target.join(' '))
+            .join(', ')})`
       )
     ).toEqual([]);
   });
@@ -327,7 +337,7 @@ test.describe('booking detail — read-only member @ci', () => {
     });
     await expect(page.getByRole('button', { name: /^Save$/ })).toHaveCount(0);
     await expect(page.getByLabel('Door code for this stay')).toHaveCount(0);
-    await expect(page.getByText('Uses the property code')).toBeVisible();
+    await expect(page.getByText('Restricted')).toBeVisible();
   });
 
   test('review gate is replaced by a view-only note', async ({ page }) => {

@@ -13,8 +13,17 @@ fallow health --hotspots    # complexity and churn hotspots
 fallow fix --dry-run        # preview safe auto-fixes
 ```
 
-Run `dead-code` before claiming a cleanup pass is done. The 2026-11-01 pass took the report
-from 1,970 findings to 0.
+Run `dead-code` before claiming a cleanup pass is done.
+
+| Pass                                 | `total_issues` | `unused_files` | Error gate                                  |
+| ------------------------------------ | -------------: | -------------: | ------------------------------------------- |
+| 2026-11-01                           |      1,970 → 0 |              — | pass                                        |
+| 2026-12-01 (before config + cleanup) |          3,354 |            530 | fail (~3,348 errors; undeclared workspaces) |
+| 2026-12-01 (after)                   |          2,626 |              0 | **pass** (0 error-severity)                 |
+
+Remaining volume is mostly intentional warn-severity surface: unused exports/types (UI↔edge twins, parity
+constants, public API), and lazily closed circular edges. Do not delete those on fallow alone.
+UX/QA screenshots and videos are out of git; see `.cursor/rules/local-evidence.mdc`.
 
 ## What the config declares, and why
 

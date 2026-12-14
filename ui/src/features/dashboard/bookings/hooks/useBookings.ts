@@ -141,9 +141,12 @@ async function fetchBookingsFromEdgeFunction(
     },
   });
 
-  const json = await res.json();
-  if (!res.ok || !json.success) {
-    throw new BookingsEndpointError(json.error ?? GENERIC_BOOKINGS_ERROR);
+  let json: { success?: boolean; error?: string; data?: unknown; total?: unknown } | null = null;
+  if (res.ok) {
+    json = await res.json().catch(() => null);
+  }
+  if (!res.ok || !json?.success) {
+    throw new BookingsEndpointError(json?.error ?? GENERIC_BOOKINGS_ERROR);
   }
 
   return { rows: json.data as BookingRow[], total: json.total as number };

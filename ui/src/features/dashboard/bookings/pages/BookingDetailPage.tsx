@@ -40,6 +40,7 @@ import { ParkingPanel } from '@/features/dashboard/bookings/components/booking-d
 import { PetsPanel } from '@/features/dashboard/bookings/components/booking-detail/panels/PetsPanel';
 import { PricingSummaryPanel } from '@/features/dashboard/bookings/components/booking-detail/panels/PricingSummaryPanel';
 import { BookingCancellationCard } from '@/features/dashboard/bookings/components/booking-detail/panels/BookingCancellationCard';
+import { BookingDateChangeCard } from '@/features/dashboard/bookings/components/booking-detail/panels/BookingDateChangeCard';
 import { BookingHelpCard } from '@/features/dashboard/bookings/components/booking-detail/panels/BookingHelpCard';
 import { StayDetailsPanel } from '@/features/dashboard/bookings/components/booking-detail/panels/StayDetailsPanel';
 import {
@@ -171,8 +172,12 @@ export function BookingDetailPage() {
     observer.observe(el);
     return () => observer.disconnect();
   }, [booking?.id]);
-  /** `56rem`, the container-query breakpoint in index.css. */
-  const stackedLayout = layoutWidth > 0 && layoutWidth < 896;
+  /** `55.99rem`, the container-query breakpoint in index.css, in root-relative px. */
+  const stackedLayout = useMemo(() => {
+    if (layoutWidth <= 0) return false;
+    const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    return layoutWidth < 55.99 * rootPx;
+  }, [layoutWidth]);
   const showCompactSummary = isBelowLg || stackedLayout;
   const showFullHeader = !isBelowLg && !stackedLayout;
   const heroRef = useRef<HTMLElement | null>(null);
@@ -504,6 +509,7 @@ export function BookingDetailPage() {
             {showCompactSummary && (
               <BookingDetailMobileSummary
                 className="order-1"
+                headingLevel={isBelowMd ? 'h2' : 'h1'}
                 variant={isBelowLg ? 'collapsible' : 'static'}
                 booking={booking}
                 detailsExpanded={detailsExpanded}
@@ -582,6 +588,10 @@ export function BookingDetailPage() {
                                   ?.cancellationPolicyVersionId ?? ''
                               ) || null
                             }
+                            canEdit={canMutateWorkflow}
+                          />
+                          <BookingDateChangeCard
+                            booking={booking as unknown as Record<string, unknown>}
                             canEdit={canMutateWorkflow}
                           />
                           <GuestReputationCard

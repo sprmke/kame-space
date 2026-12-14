@@ -53,6 +53,12 @@ function startOfToday(): Date {
   return d;
 }
 
+function isDateChangePolicy(booking: Record<string, unknown>): boolean {
+  const snapshot = booking.cancellation_policy_snapshot as
+    { policy?: { remedy?: string } | null } | null | undefined;
+  return snapshot?.policy?.remedy === 'reschedule';
+}
+
 export function RescheduleBookingModal({
   open,
   onOpenChange,
@@ -200,6 +206,12 @@ export function RescheduleBookingModal({
               />
             </div>
           </div>
+
+          {isDateChangePolicy(booking as unknown as Record<string, unknown>) ? (
+            <p className="text-muted-foreground text-xs">
+              This does not use the guest's date change.
+            </p>
+          ) : null}
 
           {datesValid ? (
             <div className="border-border/60 bg-muted/30 flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5">

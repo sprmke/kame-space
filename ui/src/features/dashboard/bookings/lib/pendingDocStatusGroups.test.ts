@@ -29,8 +29,8 @@ describe('buildPendingDocStatusGroups', () => {
     });
     expect(groups[0]?.label).toBe('Sent Docs');
     expect(groups[1]?.label).toBe('Pending Docs');
-    // Each denominator says which direction it counts: "2 of 2" alone was ambiguous.
-    expect(groups[0]?.summary).toMatch(/ sent$/);
+    // Stored files are not proof of delivery, so the count says "on file".
+    expect(groups[0]?.summary).toMatch(/ on file$/);
     expect(groups[1]?.summary).toMatch(/ received$/);
   });
 
