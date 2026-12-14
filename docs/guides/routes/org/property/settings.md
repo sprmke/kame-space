@@ -79,6 +79,10 @@ Property Settings is where you complete operational setup: basic info, capacity,
   A: No. Delete is allowed mid-period with no refund, and the slot drops off the next cycle.
 - Q: Where do guests see my cancellation policy and house rules?
   A: House rules and cancellation policy appear on your public property listing. The booking form also shows the policy with the exact deadline dates for the stay and asks the guest to agree to it. After booking, the trip page shows the policy that applied when they booked, plus their refund if they cancel. Automated email wording is edited separately on the Templates page.
+- Q: What is the Date change option?
+  A: It is a no-refund policy where the guest may move their stay once instead. You pick the same deadline presets (Flexible to Firm, or Custom) and how far ahead new dates can start (3, 6 or 12 months). If a deadline is partial, the rest is a change fee. The guest asks from their trip page and you approve or decline every request.
+- Q: Does a date change refund the guest?
+  A: No. What they already paid carries over to the new dates. If the new stay costs less, the difference is not refunded. If it costs more, the balance is due at check-in.
 - Q: If I change my cancellation policy, do existing bookings change too?
   A: No. The policy is copied onto each booking when the guest books, so a change only applies to new bookings. Existing guests keep the terms they agreed to. There is no save prompt about upcoming bookings.
 - Q: Where do I configure which documents guests must submit (GAF, pet approval, etc.)?
@@ -356,6 +360,8 @@ Public exposure: resolved via **`get-guest-payment-info`** (same request as paym
 Compact card on Property Settings with the guest preview and **Manage**. The Manage sheet has preset cards (Flexible, Moderate, Standard, Limited, Firm, Non-refundable, Custom) and an example with a sample check-in, a sample payment breakdown (down payment, pet fee, parking fee, additional fee) and the refund at each deadline ("Cancel by Nov 6 → ₱2,000 back"). **Custom** adds a tier builder (up to 5 rows, days 0–365, refund 0–100, sorted, validated); after the last row there is no refund.
 
 **Percentages apply to what the guest has actually paid** (down payment + settled balance), not the full stay value. This matches the app's payment model: guests pay a down payment at booking and the balance at check-in, so a 50% policy returns 50% of the down payment instead of wiping it out. Every paid amount follows the same policy. The security deposit is collected at check-in, so it is not part of the pre-check-in example. A host cancellation after check-in still returns it. Once the balance is paid, guest cancellations always go through host approval.
+
+**Date change** is the third answer to "what happens if a guest can't make it" (Refund / Date change / No refund). Choosing it keeps the same deadline presets but changes the remedy: no refund, the guest may move the stay once and what they paid carries over. Partial tiers become a change fee (`(100 - tier)%` of what was paid), so Firm's 50% row means half carries over and half is kept. The sheet also asks **New dates must be within** 3, 6 or 12 months of the current check-in (default 6). Stored as `remedy: 'reschedule'` plus `rescheduleWindowDays` on the same policy object; `remedy` is absent for every refund policy so old snapshots and hashes do not change. Guests see the terms on the listing, the booking form and the trip page; the host approves every change from the booking detail page. Workers never get a self-service date change.
 
 Stored in `properties.settings.cancellationPolicy` (v2 shape) with the current version id at `properties.settings.cancellationPolicyVersionId`. Every change appends a row to `property_cancellation_policy_versions` and logs `property.cancellation_policy_updated`. Existing bookings keep their snapshot; there is no save prompt about upcoming bookings.
 

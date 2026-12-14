@@ -47,7 +47,11 @@ import {
   assertStayWithinContract,
   PropertyLifecycleError,
 } from '../_shared/propertyLifecycle.ts';
-import { captureSnapshotForBooking, PolicyChangedError } from '../_shared/cancellationService.ts';
+import {
+  captureSnapshotForBooking,
+  ClientOutdatedError,
+  PolicyChangedError,
+} from '../_shared/cancellationService.ts';
 import { serveHandler } from '../_shared/serveEdge.ts';
 
 serveHandler('submit-form', async (req) => {
@@ -669,6 +673,28 @@ serveHandler('submit-form', async (req) => {
     );
   } catch (error) {
     console.error('Error processing form submission:', error);
+
+    if (error instanceof ClientOutdatedError) {
+      // The app bundle predates Date change. Refreshing the page loads the new
+      // terms; retrying the same request would fail forever.
+      await capturePostHogEvent('guest_form_rejected', {
+        logPrefix: 'submit-form',
+        request: req,
+        system: true,
+        properties: { reason: 'client_outdated' },
+      });
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'client_outdated',
+          message: error.message,
+        }),
+        {
+          status: 409,
+          headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
+        }
+      );
+    }
 
     if (error instanceof PolicyChangedError) {
       // Distinct outcome so a spike is alertable. A policy edit mid-form is

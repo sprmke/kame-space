@@ -69,6 +69,7 @@ export const PROPERTY_TEMPLATE_PLACEHOLDERS_REFERENCE: readonly string[] = [
   '{{sd_refund_details_section}}: SD refund amount + form CTA (SD refund email)',
   '{{cancellation_intro}}: cancellation intro line (guest cancellation email)',
   '{{cancellation_detail_section}}: cancellation summary table (policy, reason, refund)',
+  '{{date_change_detail_section}}: date change summary table (old and new dates, money)',
   '{{cancellation_request_title}}: request state title (received / approved / declined)',
   '{{cancellation_request_message}}: request state sentence (received / approved / declined)',
   '{{cancellation_host_intro}}: host cancellation intro for the case',

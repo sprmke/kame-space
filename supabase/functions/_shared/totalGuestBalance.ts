@@ -1,7 +1,7 @@
 /**
  * Same formula as the admin UI `computeTotalGuestBalance`:
  * booking_rate − down_payment + security_deposit
- * + (pet_fee when has_pets) + guest_additional_fee.
+ * + (pet_fee when has_pets) + guest_additional_fee + date_change_fee_php.
  *
  * **OTA prepaid (Airbnb, Agoda, Booking.com):** stay rate, down payment, and security
  * deposit are excluded — only pet fee and additional guest fees count toward guest balance
@@ -34,7 +34,9 @@ function petAndAdditionalFeesForGuestBalance(booking: Record<string, unknown>): 
   return (
     petFeeForGuestBalance(booking) +
     parkingFeeForGuestBalance(booking) +
-    num(booking.guest_additional_fee)
+    num(booking.guest_additional_fee) +
+    // A partial date change tier is a real fee, never a refund.
+    num(booking.date_change_fee_php)
   );
 }
 

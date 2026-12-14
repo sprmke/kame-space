@@ -28,6 +28,11 @@ import {
   shouldRevertGuestFieldEditsToPendingReview,
   isPostPendingDocumentsStatus,
 } from './statusMachine.ts';
+import {
+  applyStayDateChange,
+  canChangeStayDates,
+  StayDateChangeError,
+} from './stayDateChange.ts';
 import { formatTime, normalizeDateToYYYYMMDD, occupiedStayNights } from './utils.ts';
 
 /** Check-out may equal check-in (same-day stay); it may never come before it. */
@@ -203,8 +208,9 @@ const RESCHEDULABLE_STATUSES = new Set([
   'READY_FOR_CHECKIN',
 ]);
 
+/** Kept for existing callers; the date change helper owns the same list. */
 export function canRescheduleBookingAtStatus(status: string | null | undefined): boolean {
-  return RESCHEDULABLE_STATUSES.has(String(status ?? '').trim());
+  return canChangeStayDates(status);
 }
 
 const BOOKING_ASSET_URL_COLUMN: Record<BookingAssetType, string> = {
@@ -936,22 +942,30 @@ export async function applyBookingDetailsPatch(
     if (!checkInDate || !checkOutDate) {
       throw new Error('checkInDate and checkOutDate are required');
     }
-    assertStayDateOrder(checkInDate, checkOutDate);
-    await assertStayWithinContract(propertyId, checkOutDate);
-    const patch: Record<string, unknown> = {
-      check_in_date: formatDateForGuestSubmission(checkInDate),
-      check_out_date: formatDateForGuestSubmission(checkOutDate),
-      // Same-day stays occupy one night (day use).
-      number_of_nights: occupiedStayNights(checkInDate, checkOutDate),
-      ...pendingDocumentsClearPatchForGuestEditRevert(),
-      document_requirement_completions: pendingDocumentsClearCompletionsJsonbPatch(
-        body.currentDocumentRequirementCompletions ?? existing.document_requirement_completions
-      ),
-      status: 'PENDING_REVIEW',
-      status_updated_at: nowIso,
-    };
-    const booking = await updateBookingRow(bookingId, patch, { expectedStatus: currentStatus });
-    return { booking, changedColumns: Object.keys(patch) };
+    try {
+      // One write path with the guest approval flow: it preserves paid money (M3),
+      // checks contract and availability, and maps the DB overlap guard.
+      const { booking } = await applyStayDateChange({
+        booking: existing,
+        checkInDate,
+        checkOutDate,
+        expectedStatus: currentStatus,
+      });
+      return { booking, changedColumns: ['check_in_date', 'check_out_date'] };
+    } catch (err) {
+      if (err instanceof StayDateChangeError) {
+        if (err.code === 'BOOKING_DATE_CONFLICT') {
+          throw new Error(`BOOKING_DATE_CONFLICT: ${err.message}`);
+        }
+        if (err.code === 'STATUS_CONFLICT') {
+          throw new Error(`STATUS_CONFLICT: ${err.message}`);
+        }
+      }
+      if (err instanceof PropertyLifecycleError && err.code === 'STAY_EXCEEDS_CONTRACT_END') {
+        throw new Error(`CONTRACT_ENDED: ${err.message}`);
+      }
+      throw err;
+    }
   }
 
   // patch

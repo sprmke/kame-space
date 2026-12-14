@@ -61,6 +61,8 @@ export const PROPERTY_EMAIL_TEMPLATE_KEYS = [
   'email-booking-cancelled-guest',
   'email-booking-cancelled-host',
   'email-cancellation-request-guest',
+  'email-date-change-request-guest',
+  'email-date-change-request-host',
   'email-refund-sent-guest',
   'email-pre-arrival-reminder',
   'email-parking-reminder',
