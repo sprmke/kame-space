@@ -289,7 +289,7 @@ payload plus the booking's snapshot, never the property's live policy.
 
 The sheet is two steps: **Pick new dates** (the guest-safe property calendar; past dates and
 booked nights disabled) then **Review**. Review shows current total, new total estimate, the
-down payment moved, reschedule fee, a note when pet or extra fees paid are not moved (paid again), balance due, and "₱X of what you paid is not refunded" when the new
+stay payment moved, reschedule fee, a note when pet or extra fees paid are not moved (paid again), balance due, and "₱X of what you paid is not refunded" when the new
 total is lower. The guest can add a note (500 characters). **Send request** calls
 `guest-date-change-request`; the server recomputes the quote (`guest-date-change-quote`) and
 ignores any amount the client sends.

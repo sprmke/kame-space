@@ -31,7 +31,12 @@ const CASES: Fixture[] = [
   { policy: 'firm', evaluatedAt: '2027-01-15T06:00:00.000Z', newStayTotalPhp: 12000 },
   { policy: 'moderate', evaluatedAt: '2027-02-02T06:00:00.000Z', newStayTotalPhp: 12000 },
   { policy: 'moderate', evaluatedAt: '2026-12-06T06:00:00.000Z', newStayTotalPhp: 8000 },
-  { policy: 'moderate', evaluatedAt: '2027-01-25T06:00:00.000Z', newStayTotalPhp: 8000, downPayment: 10000 },
+  {
+    policy: 'moderate',
+    evaluatedAt: '2027-01-25T06:00:00.000Z',
+    newStayTotalPhp: 8000,
+    downPayment: 10000,
+  },
   { policy: 'non_refundable', evaluatedAt: '2027-01-25T06:00:00.000Z', newStayTotalPhp: 12000 },
 ];
 

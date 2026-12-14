@@ -171,7 +171,7 @@ export function BookingDateChangeCard({
             />
             <MoneyRow label="New total (estimate)" value={quoteTotal} />
             <MoneyRow
-              label="Down payment moved"
+              label="Stay payment moved"
               value={quote.carriedPhp == null ? null : Number(quote.carriedPhp)}
             />
             <MoneyRow

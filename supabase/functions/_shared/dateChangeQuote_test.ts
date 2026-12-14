@@ -235,7 +235,8 @@ Deno.test('pet and additional fees already paid are not carried to the new dates
   assertEquals(quote.feesNotCarriedPhp, 500);
   assertEquals(quote.paidForStayPhp, 2600);
   assertEquals(quote.carriedPhp, 2600);
-  assertEquals(quote.newBalancePhp, 5400);
+  // 8000 - 2600 carried, plus the 500 of pet and additional fees charged again.
+  assertEquals(quote.newBalancePhp, 5900);
 });
 
 Deno.test('a pet fee is ignored when the guest is not bringing pets', () => {
@@ -246,4 +247,30 @@ Deno.test('a pet fee is ignored when the guest is not bringing pets', () => {
   );
   assertEquals(quote.feesNotCarriedPhp, 0);
   assertEquals(quote.carriedPhp, 2300);
+});
+
+Deno.test('the security deposit cannot be read as a paid pet fee', () => {
+  // Balance paid 1000 is exactly the deposit, so no fee has been paid.
+  const quote = computeDateChangeQuote(
+    base({
+      booking: {
+        ...base().booking,
+        securityDeposit: 1000,
+        guestBalancePaid: 1000,
+        petFee: 300,
+        hasPets: true,
+      },
+    })
+  );
+  assertEquals(quote.feesNotCarriedPhp, 0);
+  assertEquals(quote.carriedPhp, 2000);
+});
+
+Deno.test('parking paid inside the down payment is not carried', () => {
+  const quote = computeDateChangeQuote(
+    base({ booking: { ...base().booking, parkingFeeInDownPayment: 500 } })
+  );
+  assertEquals(quote.parkingNotCarriedPhp, 500);
+  assertEquals(quote.carriedPhp, 1500);
+  assertEquals(quote.feesNotCarriedPhp, 0);
 });

@@ -101,7 +101,7 @@ test.describe('@ci @critical host date change approval', () => {
     await expect(page.getByRole('heading', { name: 'Reschedule' })).toBeVisible();
     await expect(page.getByText('Guest asked to reschedule')).toBeVisible();
     await expect(page.getByText('Family trip moved a week later.')).toBeVisible();
-    await expect(page.getByText('Down payment moved')).toBeVisible();
+    await expect(page.getByText('Stay payment moved')).toBeVisible();
 
     await page.getByRole('button', { name: 'Approve change' }).click();
     await expect(page.getByRole('heading', { name: 'New stay total' })).toHaveCount(0);

@@ -66,6 +66,8 @@ export type DateChangeQuoteInput = {
     petFee?: number | null;
     hasPets?: boolean;
     additionalFee?: number | null;
+    /** Parking paid inside the down payment. It is not carried either. */
+    parkingFeeInDownPayment?: number | null;
   };
   /** Property check-in time `HH:MM`, default `14:00`. */
   checkInTime: string;
@@ -95,6 +97,8 @@ export type DateChangeQuote = {
   paidForStayPhp: number;
   /** Pet and additional fees already paid. They do not move; the guest pays them again. */
   feesNotCarriedPhp: number;
+  /** Parking paid inside the down payment. It does not move; the parking step re-opens. */
+  parkingNotCarriedPhp: number;
   securityDepositPhp: number;
   carriedPhp: number;
   feePhp: number;
@@ -172,12 +176,18 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
   // stay: only the stay payment carries over, the rest is paid again.
   const petFeeDue = input.booking.hasPets ? Math.max(0, Number(input.booking.petFee) || 0) : 0;
   const extraFeesDue = petFeeDue + Math.max(0, Number(input.booking.additionalFee) || 0);
+  // The security deposit is already out of `paidForStayPhp`, so it cannot cover a fee.
   const feesNotCarriedPhp = Math.min(
     extraFeesDue,
-    Math.max(0, Number(input.booking.guestBalancePaid) || 0),
+    Math.max(0, (Number(input.booking.guestBalancePaid) || 0) - paid.securityDepositPhp),
     paid.paidForStayPhp
   );
-  const stayPaidPhp = Math.max(0, paid.paidForStayPhp - feesNotCarriedPhp);
+  const parkingNotCarriedPhp = Math.min(
+    Math.max(0, Number(input.booking.parkingFeeInDownPayment) || 0),
+    Math.max(0, Number(input.booking.downPayment) || 0),
+    Math.max(0, paid.paidForStayPhp - feesNotCarriedPhp)
+  );
+  const stayPaidPhp = Math.max(0, paid.paidForStayPhp - feesNotCarriedPhp - parkingNotCarriedPhp);
 
   const windowDays =
     remedy === 'reschedule' ? normalizeRescheduleWindowDays(policy?.rescheduleWindowDays) : null;
@@ -220,6 +230,7 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
     windowDays,
     paidForStayPhp: stayPaidPhp,
     feesNotCarriedPhp,
+    parkingNotCarriedPhp,
     securityDepositPhp: paid.securityDepositPhp,
     currentTotalPhp: input.booking.bookingRate,
     newTotalPhp: input.newStayTotalPhp,
@@ -246,7 +257,10 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
     return blocked('external', 'Reschedule on the channel where you booked');
   }
   if (remedy !== 'reschedule') {
-    return blocked('policy_not_date_change', 'This booking has a refund policy, not a reschedule policy');
+    return blocked(
+      'policy_not_date_change',
+      'This booking has a refund policy, not a reschedule policy'
+    );
   }
   if (!DATE_CHANGE_ALLOWED_STATUSES.has(String(input.booking.status ?? '').trim())) {
     return blocked('status', 'This booking can no longer be changed');
@@ -293,7 +307,9 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
   const feePhp = Math.max(0, stayPaidPhp - carriedPhp);
 
   const newTotalPhp = input.newStayTotalPhp ?? input.booking.bookingRate;
-  const newBalancePhp = newTotalPhp == null ? 0 : Math.max(0, Math.round(newTotalPhp) - carriedPhp);
+  // Pet and additional fees paid before are charged again, so they are added back to the balance.
+  const newBalancePhp =
+    newTotalPhp == null ? 0 : Math.max(0, Math.round(newTotalPhp) - carriedPhp) + feesNotCarriedPhp;
   const notRefundedPhp =
     newTotalPhp == null ? 0 : Math.max(0, stayPaidPhp - Math.round(newTotalPhp));
 
@@ -313,10 +329,7 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
     appliedRule: matched
       ? {
           kind: 'tier',
-          label:
-            carryPercent >= 100
-              ? 'Free reschedule'
-              : `${100 - carryPercent}% reschedule fee`,
+          label: carryPercent >= 100 ? 'Free reschedule' : `${100 - carryPercent}% reschedule fee`,
           deadlineIso: matched.deadlineIso,
         }
       : { kind: 'fallback', label: `${100 - carryPercent}% reschedule fee` },
@@ -342,6 +355,7 @@ export function dateChangeBookingInputFromRow(row: Record<string, unknown>): {
   petFee: number | null;
   hasPets: boolean;
   additionalFee: number | null;
+  parkingFeeInDownPayment: number | null;
 } {
   const num = (value: unknown): number | null => {
     if (value === null || value === undefined || value === '') return null;
@@ -361,5 +375,11 @@ export function dateChangeBookingInputFromRow(row: Record<string, unknown>): {
     petFee: num(row.pet_fee),
     hasPets: row.has_pets === true || row.has_pets === 'true',
     additionalFee: num(row.guest_additional_fee),
+    parkingFeeInDownPayment:
+      (row.need_parking === true || row.need_parking === 'true') &&
+      (row.parking_fee_included_in_downpayment === true ||
+        row.parking_fee_included_in_downpayment === 'true')
+        ? num(row.parking_rate_guest)
+        : null,
   };
 }

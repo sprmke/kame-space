@@ -156,7 +156,7 @@ test.describe('@ci @critical guest date change request', () => {
 
     await expect(page.getByRole('heading', { name: 'Review new dates' })).toBeVisible();
     await expect(page.getByText('New total (estimate)')).toBeVisible();
-    await expect(page.getByText('Down payment moved to new dates', { exact: true })).toBeVisible();
+    await expect(page.getByText('Stay payment moved to new dates', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Send request' }).click();
 

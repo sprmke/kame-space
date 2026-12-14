@@ -219,7 +219,7 @@ test.describe('@demo date change screenshots (after)', () => {
     await page.goto(propertyBookingParkingPaths.bookingDetail);
     const card = page.locator('section').filter({ hasText: 'Guest asked to reschedule' });
     await expect(card).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText('Down payment moved', { exact: true })).toBeVisible();
+    await expect(page.getByText('Stay payment moved', { exact: true })).toBeVisible();
     await card.screenshot({ path: `${OUT}/booking-detail-card-1440.png`, animations: 'disabled' });
     await page.screenshot({ animations: 'disabled', path: `${OUT}/booking-detail-1440.png`, fullPage: true });
 

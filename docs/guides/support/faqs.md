@@ -1484,7 +1484,7 @@ On their trip page they open Reschedule, pick new dates, review the money, and s
 - audience: guest
 - source: docs/guides/routes/trip.md
 
-No. Under a reschedulable policy, your down payment moves to your new dates instead of coming back. Pet, parking and additional fees you paid do not move, so you pay them again. If the new stay costs less, the difference is not refunded. If it costs more, the balance is due at check-in. If you cancel instead of changing dates, the policy has no refund.
+No. Under a reschedulable policy, your stay payment (usually the down payment) moves to your new dates instead of coming back. Pet, parking and additional fees you paid do not move, so you pay them again; pet and additional fees are added to your balance. If the new stay costs less, the difference is not refunded. If it costs more, the balance is due at check-in. If you cancel instead of changing dates, the policy has no refund.
 
 ### Can I change my cancellation policy without changing existing bookings?
 

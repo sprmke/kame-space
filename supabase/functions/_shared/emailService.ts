@@ -1871,7 +1871,7 @@ export async function sendDateChangeRequestGuest(
   if (input.state === 'approved' && input.newCheckIn && input.newCheckOut) {
     rows.push({ label: 'New stay', value: `${input.newCheckIn} to ${input.newCheckOut}` });
     if (input.carriedPhp != null) {
-      rows.push({ label: 'Down payment moved', value: cancellationPeso(input.carriedPhp) });
+      rows.push({ label: 'Stay payment moved', value: cancellationPeso(input.carriedPhp) });
     }
     if (input.feePhp != null && input.feePhp > 0) {
       rows.push({ label: 'Reschedule fee', value: cancellationPeso(input.feePhp) });
@@ -1956,7 +1956,7 @@ export async function sendDateChangeRequestHost(
       { label: 'Guest', value: guestName },
       { label: 'Current stay', value: `${c.displayCheckInDate} to ${c.displayCheckOutDate}` },
       { label: 'New stay', value: `${input.newCheckIn} to ${input.newCheckOut}` },
-      { label: 'Down payment moved', value: cancellationPeso(input.carriedPhp) },
+      { label: 'Stay payment moved', value: cancellationPeso(input.carriedPhp) },
       { label: 'Reschedule fee', value: cancellationPeso(input.feePhp) },
       { label: 'Balance due', value: cancellationPeso(input.newBalancePhp) },
     ],

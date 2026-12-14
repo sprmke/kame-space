@@ -40,8 +40,7 @@ function outcome(
   } = {}
 ) {
   return computeCancellationOutcome({
-    policy:
-      options.policy === undefined ? buildCancellationPreset('flexible') : options.policy,
+    policy: options.policy === undefined ? buildCancellationPreset('flexible') : options.policy,
     booking: money(options.booking),
     cancelledAt: options.cancelledAt ?? '2026-11-18T00:00:00.000Z',
     checkInTime: options.checkInTime ?? '14:00',
@@ -112,7 +111,9 @@ describe('computeCancellationOutcome', () => {
       expect(value.refundPercent).toBeNull();
     }
 
-    const migrated = outcome({ policy: { ...buildCancellationPreset('custom'), needsReview: true } });
+    const migrated = outcome({
+      policy: { ...buildCancellationPreset('custom'), needsReview: true },
+    });
     expect(migrated.mode).toBe('host_decides');
   });
 

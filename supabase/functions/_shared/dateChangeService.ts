@@ -505,7 +505,7 @@ export async function approveDateChangeRequest(input: {
     actor: input.actor,
     hostMessage: input.hostMessage?.trim()?.slice(0, 500) || null,
     approvedTotalPhp: approvedTotal,
-    approvedFeePhp: num(quote.feePhp),
+    approvedFeePhp: num(quote.feePhp) + num(quote.feesNotCarriedPhp),
   });
   if (!claimed) {
     throw new DateChangeRequestError('This request is already resolved.', 'already_resolved');
@@ -520,7 +520,7 @@ export async function approveDateChangeRequest(input: {
       actor: input.actor,
       approval: {
         approvedTotalPhp: approvedTotal,
-        approvedFeePhp: num(quote.feePhp),
+        approvedFeePhp: num(quote.feePhp) + num(quote.feesNotCarriedPhp),
         requestId: open.id,
       },
     });

@@ -62,7 +62,7 @@ export function CancellationPolicyDisplay({
                   {policy.remedy === 'reschedule'
                     ? row.refundPercent >= 100
                       ? `Free to reschedule until ${row.label}`
-                      : `${row.refundPercent}% of paid carries over up to ${row.label}`
+                      : `${100 - row.refundPercent}% reschedule fee until ${row.label}`
                     : `${row.refundPercent}% of paid at least ${row.label}`}
                 </li>
               ))}

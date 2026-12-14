@@ -200,7 +200,7 @@ function ExampleCard({
               noteTone="amber"
             />
             <PaymentRow
-              label="Parking fee"
+              label={isDateChange ? 'Parking fee' : 'Parking fee (if bundled)'}
               amount={SAMPLE_PAYMENT.parkingFee}
               note={isDateChange ? 'Not moved, paid again' : undefined}
               noteTone="amber"
@@ -212,7 +212,7 @@ function ExampleCard({
               noteTone="amber"
             />
             <div className="border-border/70 mt-1 flex items-baseline justify-between gap-3 border-t pt-2 font-medium">
-              <dt>Total paid</dt>
+              <dt>{isDateChange ? 'Total paid' : 'Total paid for stay'}</dt>
               <dd className="tabular-nums">{formatMoney(SAMPLE_TOTAL_PAID)}</dd>
             </div>
           </dl>
@@ -275,7 +275,7 @@ function ExampleCard({
       <p className="text-muted-foreground text-xs">
         {isDateChange
           ? 'Only the stay payment, usually the down payment, moves to the new dates. Pet, parking and additional fees never move, so guests pay them again.'
-          : 'Everything the guest paid follows this refund schedule. The security deposit is always returned.'}
+          : 'Down payment, pet fee, parking fee and additional fees follow this policy when they are part of the stay payment.'}
       </p>
     </div>
   );

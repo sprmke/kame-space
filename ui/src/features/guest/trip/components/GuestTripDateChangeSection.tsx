@@ -264,7 +264,7 @@ export function GuestTripDateChangeSection({
             </div>
           ) : null}
           <p className="text-muted-foreground text-xs">
-            You can reschedule once, and your host approves it. Your down payment moves to the new
+            You can reschedule once, and your host approves it. Your stay payment moves to the new
             dates. Pet, parking and extra fees are paid again.
           </p>
           <Button type="button" className="min-h-[44px]" onClick={startChange}>
@@ -338,8 +338,14 @@ export function GuestTripDateChangeSection({
                 <div className="space-y-1">
                   <MoneyLine label="Current total" value={quote.currentTotalPhp} />
                   <MoneyLine label="New total (estimate)" value={quote.newTotalPhp} />
-                  <MoneyLine label="Down payment moved to new dates" value={quote.carriedPhp} />
+                  <MoneyLine label="Stay payment moved to new dates" value={quote.carriedPhp} />
                   <MoneyLine label="Reschedule fee" value={quote.feePhp} />
+                  {(quote.feesNotCarriedPhp ?? 0) > 0 ? (
+                    <MoneyLine
+                      label="Pet and extra fees, paid again"
+                      value={quote.feesNotCarriedPhp ?? 0}
+                    />
+                  ) : null}
                   <div className="border-border/70 mt-2 flex items-baseline justify-between gap-3 border-t pt-2 text-sm">
                     <span className="font-medium">Balance due at check-in</span>
                     <span className="text-base font-semibold">
@@ -351,7 +357,7 @@ export function GuestTripDateChangeSection({
                 {(quote.feesNotCarriedPhp ?? 0) > 0 ? (
                   <NoticeCallout tone="warning">
                     {formatMoney(quote.feesNotCarriedPhp ?? 0)} you paid for pet and extra fees does
-                    not move. You pay these again for the new dates.
+                    not move. It is added to your balance, so you pay it again.
                   </NoticeCallout>
                 ) : null}
 
