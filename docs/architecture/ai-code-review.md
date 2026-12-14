@@ -7,7 +7,7 @@ Config: [`.coderabbit.yaml`](../../.coderabbit.yaml). Issue: [#707](https://gith
 ## What it does
 
 - Reviews ready (non-draft) PRs into `develop` and `main`. It posts a summary plus line comments.
-- Re-reviews each push. It pauses after 5 reviewed pushes; comment `@coderabbitai review` to resume.
+- Re-reviews each push. It pauses after 5 reviewed pushes; comment `@coderabbitai resume` to turn automatic reviews back on.
 - Skips drafts, Dependabot PRs, titles containing `[skip review]`, lockfiles, snapshots and the mirrored agent skill folders (`.agent`, `.agents`, `.claude`, `.cursor`, `.opencode`).
 - Is **advisory only.** Auto-approval is off, it never requests changes, and unit test generation is off. Its check never fails a PR.
 
@@ -15,12 +15,12 @@ It does not replace the `st-agent review run` draft gate or Mike's merge approva
 
 ## Commands (PR comments)
 
-| Comment                                 | Effect                                                            |
-| --------------------------------------- | ----------------------------------------------------------------- |
-| `@coderabbitai review`                  | Review new commits (also resumes a paused or rate-limited review) |
-| `@coderabbitai full review`             | Review the whole PR from scratch                                  |
-| `@coderabbitai pause` / `resume`        | Stop or restart automatic reviews on this PR                      |
-| `@coderabbitai ignore` (in the PR body) | Never review this PR                                              |
+| Comment                                 | Effect                                                       |
+| --------------------------------------- | ------------------------------------------------------------ |
+| `@coderabbitai review`                  | Review new commits once (also retries a rate-limited review) |
+| `@coderabbitai full review`             | Review the whole PR from scratch                             |
+| `@coderabbitai pause` / `resume`        | Stop or restart automatic reviews on this PR                 |
+| `@coderabbitai ignore` (in the PR body) | Never review this PR                                         |
 
 ## Free-plan limits
 

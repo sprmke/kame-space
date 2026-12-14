@@ -19,8 +19,15 @@ reviews:
   suggested_reviewers: false
   auto_assign_reviewers: false
   auto_apply_labels: false
+  # Every finishing touch that can push commits stays off.
   finishing_touches:
     unit_tests:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
       enabled: false
   auto_review:
     enabled: true
@@ -29,7 +36,7 @@ reviews:
     base_branches:
       - '^develop$'
     auto_incremental_review: true
-    # Free-plan rate limits are tight; pause after 5 reviewed pushes, resume with @coderabbitai review.
+    # Free-plan rate limits are tight; pause after 5 reviewed pushes, resume with @coderabbitai resume.
     auto_pause_after_reviewed_commits: 5
     ignore_usernames:
       - 'dependabot[bot]'
@@ -61,5 +68,5 @@ reviews:
         destructive changes without a backfill or rollback note.
     - path: 'ui/src/**'
       instructions: |
-        Vite + React 18 SPA. Screens must work at 375px, 768px and 1024px+. User-visible times use
+        Vite + React 19 SPA. Screens must work at 375px, 768px and 1024px+. User-visible times use
         Asia/Manila. UI copy should be short and plain, with no em dashes. Named exports only.
