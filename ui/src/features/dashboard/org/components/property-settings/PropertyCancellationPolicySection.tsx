@@ -69,7 +69,7 @@ const SAMPLE_PAYMENT = {
   downPayment: 1500,
   petFee: 300,
   parkingFee: 200,
-  additionalFee: 0,
+  additionalFee: 100,
 } as const;
 
 const SAMPLE_TOTAL_PAID =
@@ -82,11 +82,40 @@ function sampleRefund(percent: number): number {
   return Math.round((SAMPLE_TOTAL_PAID * percent) / 100);
 }
 
-function PaymentRow({ label, amount }: { label: string; amount: number }) {
+/** Only the down payment moves to new dates; fees are paid again. */
+function sampleCarryOver(percent: number): number {
+  return Math.round((SAMPLE_PAYMENT.downPayment * percent) / 100);
+}
+
+function PaymentRow({
+  label,
+  amount,
+  note,
+  noteTone,
+}: {
+  label: string;
+  amount: number;
+  note?: string;
+  noteTone?: 'green' | 'amber';
+}) {
   return (
-    <div className="flex items-baseline justify-between gap-3">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="tabular-nums">{formatMoney(amount)}</dd>
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <dt className="text-muted-foreground">{label}</dt>
+        <dd className="tabular-nums">{formatMoney(amount)}</dd>
+      </div>
+      {note ? (
+        <p
+          className={cn(
+            'text-xs',
+            noteTone === 'green'
+              ? 'text-emerald-700 dark:text-emerald-400'
+              : 'text-amber-700 dark:text-amber-400'
+          )}
+        >
+          {note}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -158,12 +187,32 @@ function ExampleCard({
         <div className="bg-background/70 rounded-xl border p-3">
           <p className="text-xs font-medium">What they paid</p>
           <dl className="mt-2 space-y-1 text-sm">
-            <PaymentRow label="Down payment" amount={SAMPLE_PAYMENT.downPayment} />
-            <PaymentRow label="Pet fee" amount={SAMPLE_PAYMENT.petFee} />
-            <PaymentRow label="Parking fee (if bundled)" amount={SAMPLE_PAYMENT.parkingFee} />
-            <PaymentRow label="Additional fee" amount={SAMPLE_PAYMENT.additionalFee} />
+            <PaymentRow
+              label="Down payment"
+              amount={SAMPLE_PAYMENT.downPayment}
+              note={isDateChange ? 'Moves to the new dates' : undefined}
+              noteTone="green"
+            />
+            <PaymentRow
+              label="Pet fee"
+              amount={SAMPLE_PAYMENT.petFee}
+              note={isDateChange ? 'Not moved, paid again' : undefined}
+              noteTone="amber"
+            />
+            <PaymentRow
+              label="Parking fee"
+              amount={SAMPLE_PAYMENT.parkingFee}
+              note={isDateChange ? 'Not moved, paid again' : undefined}
+              noteTone="amber"
+            />
+            <PaymentRow
+              label="Additional fee"
+              amount={SAMPLE_PAYMENT.additionalFee}
+              note={isDateChange ? 'Not moved, paid again' : undefined}
+              noteTone="amber"
+            />
             <div className="border-border/70 mt-1 flex items-baseline justify-between gap-3 border-t pt-2 font-medium">
-              <dt>Total paid for stay</dt>
+              <dt>Total paid</dt>
               <dd className="tabular-nums">{formatMoney(SAMPLE_TOTAL_PAID)}</dd>
             </div>
           </dl>
@@ -171,7 +220,7 @@ function ExampleCard({
 
         <div className="bg-background/70 rounded-xl border p-3">
           <p className="text-xs font-medium">
-            {isDateChange ? 'What carries over' : 'What they get back'}
+            {isDateChange ? 'Down payment moves over' : 'What they get back'}
           </p>
           <div className="mt-2 space-y-3">
             {rows.length === 0 ? (
@@ -179,21 +228,25 @@ function ExampleCard({
                 label="After booking"
                 amount={0}
                 percent={0}
-                percentLabel={isDateChange ? 'No changes' : undefined}
+                percentLabel={isDateChange ? 'Cannot reschedule' : undefined}
                 tone="muted"
               />
             ) : (
               rows.map((row) => (
                 <RefundRow
                   key={row.daysBefore}
-                  label={`${isDateChange ? 'Change' : 'Cancel'} by ${format(row.deadline, 'MMM d')}`}
-                  amount={sampleRefund(row.refundPercent)}
+                  label={`${isDateChange ? 'Reschedule' : 'Cancel'} by ${format(row.deadline, 'MMM d')}`}
+                  amount={
+                    isDateChange
+                      ? sampleCarryOver(row.refundPercent)
+                      : sampleRefund(row.refundPercent)
+                  }
                   percent={row.refundPercent}
                   percentLabel={
                     isDateChange
                       ? row.refundPercent >= 100
-                        ? 'Free change'
-                        : `${row.refundPercent}% carries over, ${100 - row.refundPercent}% fee`
+                        ? 'Free, no fee'
+                        : `${100 - row.refundPercent}% fee, ${row.refundPercent}% moves over`
                       : undefined
                   }
                   tone={
@@ -205,9 +258,13 @@ function ExampleCard({
             {lastDeadline ? (
               <RefundRow
                 label={`After ${format(lastDeadline, 'MMM d')}`}
-                amount={sampleRefund(policy.fallbackRefundPercent)}
+                amount={
+                  isDateChange
+                    ? sampleCarryOver(policy.fallbackRefundPercent)
+                    : sampleRefund(policy.fallbackRefundPercent)
+                }
                 percent={policy.fallbackRefundPercent}
-                percentLabel={isDateChange ? 'No changes, no refund' : undefined}
+                percentLabel={isDateChange ? 'Cannot reschedule, no refund' : undefined}
                 tone={policy.fallbackRefundPercent > 0 ? 'amber' : 'muted'}
               />
             ) : null}
@@ -216,8 +273,9 @@ function ExampleCard({
       </div>
 
       <p className="text-muted-foreground text-xs">
-        Down payment, pet fee, parking fee and additional fees follow this policy when they are part
-        of the stay payment.
+        {isDateChange
+          ? 'Only the stay payment, usually the down payment, moves to the new dates. Pet, parking and additional fees never move, so guests pay them again.'
+          : 'Everything the guest paid follows this refund schedule. The security deposit is always returned.'}
       </p>
     </div>
   );
@@ -253,11 +311,11 @@ function TierBuilder({
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-sm font-medium">
-            {remedy === 'reschedule' ? 'Date change deadlines' : 'Refund deadlines'}
+            {remedy === 'reschedule' ? 'Reschedule deadlines' : 'Refund deadlines'}
           </p>
           <p className="text-muted-foreground text-xs">
             {remedy === 'reschedule'
-              ? 'After the last deadline, no changes and no refund.'
+              ? 'After the last deadline, guests cannot reschedule and get no refund.'
               : 'After the last deadline, no refund.'}
           </p>
         </div>
@@ -291,7 +349,7 @@ function TierBuilder({
           </SettingsField>
           <SettingsField
             id={`cancellation-tier-percent-${index}`}
-            label={remedy === 'reschedule' ? 'Carries over %' : 'Refund %'}
+            label={remedy === 'reschedule' ? 'Down payment moved %' : 'Refund %'}
           >
             <Input
               id={`cancellation-tier-percent-${index}`}
@@ -323,9 +381,13 @@ function TierBuilder({
 }
 
 const MODE_OPTIONS: Array<{ id: CancellationPolicyMode; label: string; hint: string }> = [
-  { id: 'refund', label: 'Refund', hint: 'They cancel and get money back' },
-  { id: 'reschedule', label: 'Date change', hint: 'No refund, they move their dates' },
-  { id: 'none', label: 'No refund', hint: 'They lose what they paid' },
+  { id: 'refund', label: 'Refundable', hint: 'Guest cancels and gets money back' },
+  {
+    id: 'reschedule',
+    label: 'Reschedulable',
+    hint: 'No refund. Guest moves the stay once; the down payment moves with it',
+  },
+  { id: 'none', label: 'Non-refundable', hint: 'No refund and no rescheduling' },
 ];
 
 function PolicyFields({
@@ -366,7 +428,7 @@ function PolicyFields({
   return (
     <>
       <div className="space-y-2">
-        <p className="text-sm font-medium">If a guest can't make it</p>
+        <p className="text-sm font-medium">If a guest can't make it, the booking is</p>
         <RadioGroup
           value={mode}
           onValueChange={(value) => setMode(value as CancellationPolicyMode)}
@@ -401,7 +463,9 @@ function PolicyFields({
 
       {mode !== 'none' ? (
         <div className="space-y-2">
-          <p className="text-sm font-medium">Until when</p>
+          <p className="text-sm font-medium">
+            {isDateChange ? 'Reschedule deadline' : 'Refund deadline'}
+          </p>
           <RadioGroup
             value={policy.presetId}
             onValueChange={(value) => setPreset(value as CancellationPresetId)}
@@ -449,7 +513,7 @@ function PolicyFields({
 
       {isDateChange ? (
         <div className="space-y-2">
-          <SettingsField id="cancellation-reschedule-window" label="New dates must be within">
+          <SettingsField id="cancellation-reschedule-window" label="New check-in can be up to">
             <Select
               value={String(policy.rescheduleWindowDays ?? DEFAULT_RESCHEDULE_WINDOW_DAYS)}
               onValueChange={(value) =>
@@ -459,21 +523,26 @@ function PolicyFields({
             >
               <SelectTrigger
                 id="cancellation-reschedule-window"
-                aria-label="New dates must be within"
+                aria-label="New check-in can be up to"
               >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {RESCHEDULE_WINDOW_DAYS.map((days) => (
                   <SelectItem key={days} value={String(days)}>
-                    {days === 90 ? '3 months' : days === 180 ? '6 months' : '12 months'}
+                    {days === 90
+                      ? '3 months later'
+                      : days === 180
+                        ? '6 months later'
+                        : '12 months later'}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </SettingsField>
           <p className="text-muted-foreground text-xs">
-            Guests can change dates once. You approve every change.
+            Counted from the original check-in. Guests can reschedule once and you approve every
+            request.
           </p>
         </div>
       ) : null}

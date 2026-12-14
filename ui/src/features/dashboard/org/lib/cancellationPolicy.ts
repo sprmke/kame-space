@@ -98,44 +98,44 @@ export const CANCELLATION_PRESETS: {
     id: 'flexible',
     label: 'Flexible',
     summary: 'Full refund of what the guest paid up to 1 day before check-in.',
-    rescheduleSummary: 'Free date change up to 1 day before check-in.',
+    rescheduleSummary: 'Free to reschedule until 1 day before check-in.',
   },
   {
     id: 'moderate',
     label: 'Moderate',
     summary: 'Full refund of what the guest paid up to 3 days before check-in.',
-    rescheduleSummary: 'Free date change up to 3 days before check-in.',
+    rescheduleSummary: 'Free to reschedule until 3 days before check-in.',
     recommended: true,
   },
   {
     id: 'standard',
     label: 'Standard',
     summary: 'Full refund of what the guest paid up to 5 days before check-in.',
-    rescheduleSummary: 'Free date change up to 5 days before check-in.',
+    rescheduleSummary: 'Free to reschedule until 5 days before check-in.',
   },
   {
     id: 'limited',
     label: 'Limited',
     summary: 'Full refund of what the guest paid up to 7 days before check-in.',
-    rescheduleSummary: 'Free date change up to 7 days before check-in.',
+    rescheduleSummary: 'Free to reschedule until 7 days before check-in.',
   },
   {
     id: 'firm',
     label: 'Firm',
     summary: 'Full refund of what the guest paid up to 14 days before, 50% up to 7 days before.',
-    rescheduleSummary: 'Free date change up to 14 days before, 50% change fee up to 7 days before.',
+    rescheduleSummary: 'Free until 14 days before check-in, then a 50% fee until 7 days before.',
   },
   {
     id: 'non_refundable',
     label: 'Non-refundable',
     summary: 'No refund of what the guest paid after booking.',
-    rescheduleSummary: 'No refund and no date change after booking.',
+    rescheduleSummary: 'No refund and no rescheduling after booking.',
   },
   {
     id: 'custom',
     label: 'Custom',
     summary: 'Build your own refund schedule.',
-    rescheduleSummary: 'Build your own date change schedule.',
+    rescheduleSummary: 'Set your own reschedule deadlines and fees.',
   },
 ];
 
@@ -452,7 +452,7 @@ function buildTimeline(policy: CancellationPolicy): CancellationTimelineRow[] {
   }));
 }
 
-/** Copy for a Date change policy, built from the same tiers. */
+/** Copy for a Reschedulable policy, built from the same tiers. */
 function buildRescheduleDisplayCopy(
   timeline: CancellationTimelineRow[],
   legacyTitle?: string
@@ -464,19 +464,19 @@ function buildRescheduleDisplayCopy(
   const anyFree = timeline.some((row) => row.refundPercent >= 100);
   const rows = timeline.map((row) =>
     row.refundPercent >= 100
-      ? `free date change up to ${daysLabel(row.daysBefore)} before check-in`
-      : `change fee of ${100 - row.refundPercent}% of what you paid up to ${daysLabel(row.daysBefore)} before check-in`
+      ? `free to reschedule until ${daysLabel(row.daysBefore)} before check-in`
+      : `${100 - row.refundPercent}% reschedule fee until ${daysLabel(row.daysBefore)} before check-in`
   );
   const description =
     rows.length === 0
-      ? 'No refunds. Ask your host about changing dates.'
-      : `No refunds. ${rows.join(', ')}, no changes after that.`;
+      ? 'No refunds. Ask your host about rescheduling.'
+      : `No refunds. ${rows.join(', ')}, no rescheduling after that. Pet, parking and extra fees are paid again for the new dates.`;
   return {
-    title: legacyTitle || (anyFree ? 'Free date change' : 'Date change'),
+    title: legacyTitle || (anyFree ? 'Free to reschedule' : 'Reschedulable'),
     description,
     tone: 'neutral',
     showListingHighlight: Boolean(first && first.refundPercent >= 100),
-    shortLabel: anyFree ? 'Free date change' : 'Date change',
+    shortLabel: anyFree ? 'Free to reschedule' : 'Reschedulable',
   };
 }
 

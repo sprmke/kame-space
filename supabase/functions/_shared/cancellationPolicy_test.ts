@@ -367,14 +367,14 @@ Deno.test('custom Date change keeps remedy and window through save', () => {
   assertEquals(validateCancellationPolicy(policy), null);
 });
 
-Deno.test('Date change display says date change, never free cancellation', () => {
+Deno.test('Reschedulable display says reschedule, never free cancellation', () => {
   const moderate = resolveCancellationPolicyDisplay(
     buildCancellationPreset('moderate', { remedy: 'reschedule' })
   );
   assertEquals(moderate.remedy, 'reschedule');
   assertEquals(moderate.windowDays, 180);
-  assertEquals(moderate.shortLabel, 'Free date change');
-  assertEquals(moderate.title, 'Free date change');
+  assertEquals(moderate.shortLabel, 'Free to reschedule');
+  assertEquals(moderate.title, 'Free to reschedule');
   assertEquals(moderate.description.includes('No refunds'), true);
   assertEquals(moderate.description.includes('3 days before check-in'), true);
   assertEquals(moderate.showListingHighlight, true);
@@ -382,7 +382,7 @@ Deno.test('Date change display says date change, never free cancellation', () =>
   const firm = resolveCancellationPolicyDisplay(
     buildCancellationPreset('firm', { remedy: 'reschedule' })
   );
-  assertEquals(firm.description.includes('change fee of 50%'), true);
+  assertEquals(firm.description.includes('50% reschedule fee'), true);
   assertEquals(firm.description.includes('14 days before check-in'), true);
 
   const custom = resolveCancellationPolicyDisplay(
@@ -394,8 +394,8 @@ Deno.test('Date change display says date change, never free cancellation', () =>
       remedy: 'reschedule',
     })
   );
-  assertEquals(custom.shortLabel, 'Free date change');
-  assertEquals(custom.description.includes('change fee of 75%'), true);
+  assertEquals(custom.shortLabel, 'Free to reschedule');
+  assertEquals(custom.description.includes('75% reschedule fee'), true);
 });
 
 Deno.test('refund display is unchanged and still reads Free cancellation', () => {

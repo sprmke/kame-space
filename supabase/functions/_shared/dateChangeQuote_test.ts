@@ -217,3 +217,33 @@ Deno.test('same-day stay counts as one night', () => {
   assertEquals(quote.allowed, true);
   assertEquals(quote.nightsAfter, 1);
 });
+
+Deno.test('pet and additional fees already paid are not carried to the new dates', () => {
+  // DP 2000 + balance 1100 paid; the balance holds pet 300 and additional 200.
+  const quote = computeDateChangeQuote(
+    base({
+      booking: {
+        ...base().booking,
+        guestBalancePaid: 1100,
+        petFee: 300,
+        hasPets: true,
+        additionalFee: 200,
+      },
+    })
+  );
+  assertEquals(quote.allowed, true);
+  assertEquals(quote.feesNotCarriedPhp, 500);
+  assertEquals(quote.paidForStayPhp, 2600);
+  assertEquals(quote.carriedPhp, 2600);
+  assertEquals(quote.newBalancePhp, 5400);
+});
+
+Deno.test('a pet fee is ignored when the guest is not bringing pets', () => {
+  const quote = computeDateChangeQuote(
+    base({
+      booking: { ...base().booking, guestBalancePaid: 300, petFee: 300, hasPets: false },
+    })
+  );
+  assertEquals(quote.feesNotCarriedPhp, 0);
+  assertEquals(quote.carriedPhp, 2300);
+});

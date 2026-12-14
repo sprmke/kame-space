@@ -140,7 +140,7 @@ export function BookingDateChangeCard({
     <section className="border-border/70 space-y-4 rounded-xl border p-4">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold">Date change</h2>
+          <h2 className="text-sm font-semibold">Reschedule</h2>
           <p className="text-muted-foreground text-xs">
             {changesUsed} of 1 change used
             {windowEnd ? ` · new dates by ${format(windowEnd, 'MMM d, yyyy')}` : ''}
@@ -153,7 +153,7 @@ export function BookingDateChangeCard({
       {open ? (
         <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
           <div>
-            <p className="text-sm font-medium">Guest asked to change dates</p>
+            <p className="text-sm font-medium">Guest asked to reschedule</p>
             <p className="text-muted-foreground text-xs">
               {formatYmd(open.from_check_in)} to {formatYmd(open.from_check_out)} →{' '}
               {formatYmd(open.to_check_in)} to {formatYmd(open.to_check_out)} ·{' '}
@@ -171,11 +171,11 @@ export function BookingDateChangeCard({
             />
             <MoneyRow label="New total (estimate)" value={quoteTotal} />
             <MoneyRow
-              label="Paid carries over"
+              label="Down payment moved"
               value={quote.carriedPhp == null ? null : Number(quote.carriedPhp)}
             />
             <MoneyRow
-              label="Change fee"
+              label="Reschedule fee"
               value={quote.feePhp == null ? null : Number(quote.feePhp)}
             />
             <MoneyRow

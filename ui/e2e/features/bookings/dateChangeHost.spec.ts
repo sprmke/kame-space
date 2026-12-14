@@ -98,10 +98,10 @@ test.describe('@ci @critical host date change approval', () => {
       timeout: 15_000,
     });
 
-    await expect(page.getByRole('heading', { name: 'Date change' })).toBeVisible();
-    await expect(page.getByText('Guest asked to change dates')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Reschedule' })).toBeVisible();
+    await expect(page.getByText('Guest asked to reschedule')).toBeVisible();
     await expect(page.getByText('Family trip moved a week later.')).toBeVisible();
-    await expect(page.getByText('Paid carries over')).toBeVisible();
+    await expect(page.getByText('Down payment moved')).toBeVisible();
 
     await page.getByRole('button', { name: 'Approve change' }).click();
     await expect(page.getByRole('heading', { name: 'New stay total' })).toHaveCount(0);

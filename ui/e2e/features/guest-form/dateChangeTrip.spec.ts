@@ -139,12 +139,12 @@ test.describe('@ci @critical guest date change request', () => {
     await page.goto(`/properties/${GUEST_FORM_PROPERTY_SLUG}/trip?bookingId=${BOOKING_ID}`);
 
     // The card states the deadline and the window before any action.
-    await expect(page.getByRole('heading', { name: 'Change dates' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Reschedule' })).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByText(/One change, approved by your host/i)).toBeVisible();
+    await expect(page.getByText(/You can reschedule once, and your host approves it/i)).toBeVisible();
 
-    await page.getByRole('button', { name: 'Change dates', exact: true }).click();
+    await page.getByRole('button', { name: 'Reschedule', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Pick new dates' })).toBeVisible();
 
     // Next month is always inside the 6 month window and has selectable days.
@@ -156,11 +156,11 @@ test.describe('@ci @critical guest date change request', () => {
 
     await expect(page.getByRole('heading', { name: 'Review new dates' })).toBeVisible();
     await expect(page.getByText('New total (estimate)')).toBeVisible();
-    await expect(page.getByText('What you paid carries over', { exact: true })).toBeVisible();
+    await expect(page.getByText('Down payment moved to new dates', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Send request' }).click();
 
-    await expect(page.getByText(/Date change requested:/i)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/Reschedule requested:/i)).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('button', { name: 'Withdraw request' })).toBeVisible();
 
     expect(postedBody).not.toBeNull();
@@ -169,7 +169,7 @@ test.describe('@ci @critical guest date change request', () => {
     expect(String(postedBody!.checkOut)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
-  test('the cancel sheet says there is no refund and points to Change dates', async ({ page }) => {
+  test('the cancel sheet says there is no refund and points to Reschedule', async ({ page }) => {
     await seedSupabaseAuthSession(page, 'guest');
     await installGuestFormMocks(page);
     await page.route('**/functions/v1/get-guest-trip**', async (route) => {
@@ -183,12 +183,12 @@ test.describe('@ci @critical guest date change request', () => {
     await page.goto(`/properties/${GUEST_FORM_PROPERTY_SLUG}/trip?bookingId=${BOOKING_ID}`);
 
     await expect(
-      page.getByText('This booking is non-refundable. You can change your dates instead.')
+      page.getByText('This booking is non-refundable. You can reschedule your stay instead.')
     ).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByRole('link', { name: /Change dates instead/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Reschedule instead/i })).toBeVisible();
 
     await page.getByRole('button', { name: 'Cancel booking' }).click();
-    await expect(page.getByText(/No refund under your date change policy/i)).toBeVisible();
+    await expect(page.getByText(/No refund. This booking can be rescheduled instead/i)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Cancel booking' })).toBeVisible();
   });
 });

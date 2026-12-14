@@ -271,16 +271,16 @@ expires at check-in.
 
 ---
 
-## Change dates
+## Reschedule
 
-Under a **Date change** policy the trip page shows a **Change dates** section above the
+Under a **Reschedulable** policy the trip page shows a **Reschedule** section above the
 Cancellation section (`GuestTripDateChangeSection`). It reads the `dateChange` block of the trip
 payload plus the booking's snapshot, never the property's live policy.
 
 | State                                                   | What the guest sees                                                                                      |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Allowed, free tier                                      | Deadline and window end ("New dates must start by …"), **Change dates**                                  |
-| Allowed, fee tier                                       | "Change fee of N% of what you paid until …"                                                              |
+| Allowed, free tier                                      | Deadline and window end ("Your new check-in must be on or before …"), **Reschedule**                     |
+| Allowed, fee tier                                       | "N% reschedule fee until …"                                                                              |
 | Request open                                            | Old → new dates, "Waiting for your host", **Withdraw request**; current dates stay booked until approval |
 | Approved                                                | "Your new dates are confirmed." plus the used-change note and a documents-may-be-requested note          |
 | Declined                                                | Host message, **Try other dates** while a deadline is still open                                         |
@@ -288,8 +288,8 @@ payload plus the booking's snapshot, never the property's live policy.
 | Not allowed (deadline, used, OTA, status, unset policy) | One line why, plus **Message your host** (OTA: change on the channel)                                    |
 
 The sheet is two steps: **Pick new dates** (the guest-safe property calendar; past dates and
-booked nights disabled) then **Review**. Review shows current total, new total estimate, what
-carried over, change fee, balance due, and "₱X of what you paid is not refunded" when the new
+booked nights disabled) then **Review**. Review shows current total, new total estimate, the
+down payment moved, reschedule fee, a note when pet or extra fees paid are not moved (paid again), balance due, and "₱X of what you paid is not refunded" when the new
 total is lower. The guest can add a note (500 characters). **Send request** calls
 `guest-date-change-request`; the server recomputes the quote (`guest-date-change-quote`) and
 ignores any amount the client sends.

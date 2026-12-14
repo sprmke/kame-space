@@ -69,6 +69,10 @@ export type DateChangeQuoteInput = {
     status: string;
     externalSource: string | null;
     guestDateChangeCount: number;
+    /** Pet, additional and parking fees are never carried to the new dates. */
+    petFee?: number | null;
+    hasPets?: boolean;
+    additionalFee?: number | null;
   };
   /** Property check-in time `HH:MM`, default `14:00`. */
   checkInTime: string;
@@ -94,7 +98,10 @@ export type DateChangeQuote = {
   /** New check-in must be on or before this date. */
   windowEndYmd: string | null;
   windowDays: number | null;
+  /** What the guest paid toward the stay itself (pet and additional fees excluded). */
   paidForStayPhp: number;
+  /** Pet and additional fees already paid. They do not move; the guest pays them again. */
+  feesNotCarriedPhp: number;
   securityDepositPhp: number;
   carriedPhp: number;
   feePhp: number;
@@ -173,6 +180,17 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
     securityDeposit: input.booking.securityDeposit,
   });
 
+  // Pet and additional fees are paid inside the balance, but they belong to the old
+  // stay: only the stay payment carries over, the rest is paid again.
+  const petFeeDue = input.booking.hasPets ? Math.max(0, Number(input.booking.petFee) || 0) : 0;
+  const extraFeesDue = petFeeDue + Math.max(0, Number(input.booking.additionalFee) || 0);
+  const feesNotCarriedPhp = Math.min(
+    extraFeesDue,
+    Math.max(0, Number(input.booking.guestBalancePaid) || 0),
+    paid.paidForStayPhp
+  );
+  const stayPaidPhp = Math.max(0, paid.paidForStayPhp - feesNotCarriedPhp);
+
   const windowDays =
     remedy === 'reschedule' ? normalizeRescheduleWindowDays(policy?.rescheduleWindowDays) : null;
   const currentCheckIn = parseStayYmd(input.booking.checkInDate);
@@ -208,7 +226,8 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
     deadlines,
     windowEndYmd,
     windowDays,
-    paidForStayPhp: paid.paidForStayPhp,
+    paidForStayPhp: stayPaidPhp,
+    feesNotCarriedPhp,
     securityDepositPhp: paid.securityDepositPhp,
     currentTotalPhp: input.booking.bookingRate,
     newTotalPhp: input.newStayTotalPhp,
@@ -235,16 +254,16 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
   if (!policy) return blocked('unset_policy', 'No cancellation policy on file');
   if (policy.needsReview) return blocked('unset_policy', 'The host is still setting up the policy');
   if (input.booking.externalSource?.trim()) {
-    return blocked('external', 'Change dates on the channel where you booked');
+    return blocked('external', 'Reschedule on the channel where you booked');
   }
   if (remedy !== 'reschedule') {
-    return blocked('policy_not_date_change', 'This booking has a refund policy, not a date change');
+    return blocked('policy_not_date_change', 'This booking has a refund policy, not a reschedule policy');
   }
   if (!DATE_CHANGE_ALLOWED_STATUSES.has(String(input.booking.status ?? '').trim())) {
     return blocked('status', 'This booking can no longer be changed');
   }
   if (changesUsed >= maxChanges) {
-    return blocked('change_used', 'You have used your date change');
+    return blocked('change_used', 'You have already rescheduled this booking');
   }
   if (!newCheckIn || !newCheckOut) {
     return blocked('invalid_dates', 'Choose new dates');
@@ -268,7 +287,7 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
     return blocked('in_past', 'Choose a future check-in date');
   }
   if (windowEndYmd && newCheckInYmd > windowEndYmd) {
-    return blocked('outside_window', 'The new dates are outside the change window');
+    return blocked('outside_window', 'The new check-in is too far from the original date');
   }
 
   const matched = deadlines.find(
@@ -276,19 +295,19 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
   );
   const carryPercent = matched ? matched.refundPercent : policy.fallbackRefundPercent;
   if (carryPercent <= 0) {
-    return blocked('after_last_deadline', 'No date change is allowed at this time');
+    return blocked('after_last_deadline', 'Rescheduling is not allowed at this time');
   }
 
-  const paidCents = Math.round(paid.paidForStayPhp * 100);
+  const paidCents = Math.round(stayPaidPhp * 100);
   const carriedCents = Math.round((paidCents * carryPercent) / 100);
   const carriedPhp = roundPeso(carriedCents);
-  const feePhp = Math.max(0, paid.paidForStayPhp - carriedPhp);
+  const feePhp = Math.max(0, stayPaidPhp - carriedPhp);
 
   const newTotalPhp = input.newStayTotalPhp ?? input.booking.bookingRate;
   const newBalancePhp =
     newTotalPhp == null ? 0 : Math.max(0, Math.round(newTotalPhp) - carriedPhp);
   const notRefundedPhp =
-    newTotalPhp == null ? 0 : Math.max(0, paid.paidForStayPhp - Math.round(newTotalPhp));
+    newTotalPhp == null ? 0 : Math.max(0, stayPaidPhp - Math.round(newTotalPhp));
 
   const warnings: string[] = [];
   if (notRefundedPhp > 0) {
@@ -308,11 +327,11 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
           kind: 'tier',
           label:
             carryPercent >= 100
-              ? 'Free date change'
-              : `${carryPercent}% of what you paid carries over`,
+              ? 'Free reschedule'
+              : `${100 - carryPercent}% reschedule fee`,
           deadlineIso: matched.deadlineIso,
         }
-      : { kind: 'fallback', label: `${carryPercent}% of what you paid carries over` },
+      : { kind: 'fallback', label: `${100 - carryPercent}% reschedule fee` },
     carriedPhp,
     feePhp,
     newBalancePhp,
@@ -332,6 +351,9 @@ export function dateChangeBookingInputFromRow(row: Record<string, unknown>): {
   status: string;
   externalSource: string | null;
   guestDateChangeCount: number;
+  petFee: number | null;
+  hasPets: boolean;
+  additionalFee: number | null;
 } {
   const num = (value: unknown): number | null => {
     if (value === null || value === undefined || value === '') return null;
@@ -348,5 +370,8 @@ export function dateChangeBookingInputFromRow(row: Record<string, unknown>): {
     status: typeof row.status === 'string' ? row.status : '',
     externalSource: typeof row.external_source === 'string' ? row.external_source : null,
     guestDateChangeCount: Math.max(0, Number(row.guest_date_change_count) || 0),
+    petFee: num(row.pet_fee),
+    hasPets: row.has_pets === true || row.has_pets === 'true',
+    additionalFee: num(row.guest_additional_fee),
   };
 }

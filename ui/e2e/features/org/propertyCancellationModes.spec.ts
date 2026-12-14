@@ -12,7 +12,7 @@ import {
 } from '../parking/shared/propertyBookingParkingHarness';
 
 test.describe('@ci cancellation policy modes', () => {
-  test('a host picks Date change, sets the window, and saves remedy + window', async ({ page }) => {
+  test('a host picks Reschedulable, sets the window, and saves remedy + window', async ({ page }) => {
     const parkingState = createParkingFlowState();
     const propertyState = createPropertyBookingParkingState({ linked: false });
     await installPropertyBookingParkingMocks(page, parkingState, propertyState);
@@ -79,11 +79,11 @@ test.describe('@ci cancellation policy modes', () => {
       .getByRole('button', { name: 'Manage' })
       .click();
 
-    await expect(page.getByText("If a guest can't make it")).toBeVisible();
-    await page.getByText('Date change', { exact: true }).click();
+    await expect(page.getByText("If a guest can't make it, the booking is")).toBeVisible();
+    await page.getByText('Reschedulable', { exact: true }).click();
 
-    await expect(page.getByText('New dates must be within')).toBeVisible();
-    await expect(page.getByText('Guests can change dates once. You approve every change.')).toBeVisible();
+    await expect(page.getByText('New check-in can be up to')).toBeVisible();
+    await expect(page.getByText(/Guests can reschedule once and you approve every\s+request\./)).toBeVisible();
 
     await page.getByRole('button', { name: 'Save', exact: true }).last().click();
     await page.getByRole('button', { name: /Save changes/i }).first().click();

@@ -213,8 +213,8 @@ async function notifyOrganization(
     organizationId,
     propertyId,
     type: 'booking_date_change_requested',
-    title: 'Date change requested',
-    body: `${guestName} asked to change their dates.`,
+    title: 'Reschedule requested',
+    body: `${guestName} asked to reschedule.`,
     bookingId: str(booking.id),
     metadata: { kind: 'date_change' },
     dedupeKey: `${str(booking.id)}:date_change_requested:${requestId}`,
@@ -395,8 +395,8 @@ export async function withdrawDateChangeRequest(input: {
       organizationId,
       propertyId,
       type: 'booking_date_change_resolved',
-      title: 'Date change withdrawn',
-      body: `${str(booking.primary_guest_name) || 'The guest'} withdrew their date change request.`,
+      title: 'Reschedule withdrawn',
+      body: `${str(booking.primary_guest_name) || 'The guest'} withdrew their reschedule request.`,
       bookingId: input.bookingId,
       metadata: { status: 'withdrawn' },
       dedupeKey: `${input.bookingId}:date_change_withdrawn:${resolved.id}`,
@@ -555,7 +555,7 @@ export async function approveDateChangeRequest(input: {
         // host answered. Close the request so it cannot sit open forever.
         await closeOpenDateChangeRequest({ bookingId: input.bookingId, status: 'superseded' });
         throw new DateChangeRequestError(
-          'This booking can no longer take a date change. The request was closed.',
+          'This booking can no longer be rescheduled. The request was closed.',
           'not_reschedulable'
         );
       }
@@ -672,7 +672,7 @@ export async function expireStaleDateChangeRequests(): Promise<number> {
         organizationId,
         propertyId,
         type: 'booking_date_change_resolved',
-        title: 'Date change expired',
+        title: 'Reschedule expired',
         body: 'The guest did not get a decision before check-in, so the original dates stayed booked.',
         bookingId,
         metadata: { status: 'expired' },
@@ -782,7 +782,7 @@ export async function remindStaleDateChangeRequests(): Promise<number> {
       organizationId,
       propertyId,
       type: 'booking_date_change_requested',
-      title: 'Date change still waiting',
+      title: 'Reschedule still waiting',
       body: `${guestName} is waiting for your answer on new dates.`,
       bookingId,
       metadata: { request_id: str(row.id) },

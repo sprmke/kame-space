@@ -180,33 +180,33 @@ export function GuestTripDateChangeSection({
 
   const deadlineLabel = firstDeadline
     ? firstDeadline.refundPercent >= 100
-      ? `Free date change until ${formatManila(firstDeadline.deadlineIso)}`
-      : `Change fee of ${100 - firstDeadline.refundPercent}% of what you paid until ${formatManila(
+      ? `Free to reschedule until ${formatManila(firstDeadline.deadlineIso)}`
+      : `${100 - firstDeadline.refundPercent}% reschedule fee until ${formatManila(
           firstDeadline.deadlineIso
         )}`
     : null;
 
   const blockedCopy =
     dateChange.blockReason === 'after_last_deadline'
-      ? 'The date change deadline has passed.'
+      ? 'The deadline to reschedule has passed.'
       : dateChange.blockReason === 'change_used'
-        ? 'You have used your date change.'
+        ? 'You have already rescheduled this booking.'
         : dateChange.blockReason === 'external'
-          ? 'Change dates on the channel where you booked.'
+          ? 'Reschedule on the channel where you booked.'
           : dateChange.blockReason === 'status'
-            ? 'This booking can no longer be changed.'
+            ? 'This booking can no longer be rescheduled.'
             : dateChange.blockReason === 'unset_policy'
-              ? 'Your host has not set date change terms.'
+              ? 'Your host has not set reschedule terms.'
               : dateChange.blockReason === 'policy_not_date_change'
                 ? 'This booking has a refund policy instead.'
                 : null;
 
   return (
-    <GuestTripSection id="change-dates" title="Change dates">
+    <GuestTripSection id="change-dates" title="Reschedule">
       {openRequest ? (
         <div className="space-y-3">
           <p className="text-sm">
-            Date change requested: {formatYmd(openRequest.fromCheckIn)} to{' '}
+            Reschedule requested: {formatYmd(openRequest.fromCheckIn)} to{' '}
             {formatYmd(openRequest.fromCheckOut)} → {formatYmd(openRequest.toCheckIn)} to{' '}
             {formatYmd(openRequest.toCheckOut)}. Waiting for your host.
           </p>
@@ -228,12 +228,12 @@ export function GuestTripDateChangeSection({
         <div className="space-y-1">
           <p className="text-sm">Your new dates are confirmed.</p>
           <p className="text-muted-foreground text-xs">
-            You have used your date change. Your host may ask for documents again for the new dates.
+            You have already rescheduled. Your host may ask for documents again for the new dates.
           </p>
         </div>
       ) : lastDeclined ? (
         <div className="space-y-2">
-          <p className="text-sm">Your host could not approve the change.</p>
+          <p className="text-sm">Your host could not approve the reschedule.</p>
           {lastDeclined.hostMessage ? (
             <p className="text-muted-foreground text-sm">{lastDeclined.hostMessage}</p>
           ) : null}
@@ -256,24 +256,26 @@ export function GuestTripDateChangeSection({
                 {deadlineLabel}
                 {dateChange.windowEndYmd ? (
                   <>
-                    {'. '}New dates must start by {formatYmd(dateChange.windowEndYmd)}.
+                    {'. '}Your new check-in must be on or before{' '}
+                    {formatYmd(dateChange.windowEndYmd)}.
                   </>
                 ) : null}
               </span>
             </div>
           ) : null}
           <p className="text-muted-foreground text-xs">
-            One change, approved by your host. What you paid carries over.
+            You can reschedule once, and your host approves it. Your down payment moves to the new
+            dates. Pet, parking and extra fees are paid again.
           </p>
           <Button type="button" className="min-h-[44px]" onClick={startChange}>
-            Change dates
+            Reschedule
             <ChevronRight className="ml-1 size-4" aria-hidden />
           </Button>
         </div>
       ) : (
         <div className="space-y-2">
           <p className="text-muted-foreground text-sm">
-            {blockedCopy ?? 'Date changes are not available for this booking.'}
+            {blockedCopy ?? 'Rescheduling is not available for this booking.'}
           </p>
           {trip.contact.email ? (
             <a
@@ -336,8 +338,8 @@ export function GuestTripDateChangeSection({
                 <div className="space-y-1">
                   <MoneyLine label="Current total" value={quote.currentTotalPhp} />
                   <MoneyLine label="New total (estimate)" value={quote.newTotalPhp} />
-                  <MoneyLine label="What you paid carries over" value={quote.carriedPhp} />
-                  <MoneyLine label="Change fee" value={quote.feePhp} />
+                  <MoneyLine label="Down payment moved to new dates" value={quote.carriedPhp} />
+                  <MoneyLine label="Reschedule fee" value={quote.feePhp} />
                   <div className="border-border/70 mt-2 flex items-baseline justify-between gap-3 border-t pt-2 text-sm">
                     <span className="font-medium">Balance due at check-in</span>
                     <span className="text-base font-semibold">
@@ -345,6 +347,13 @@ export function GuestTripDateChangeSection({
                     </span>
                   </div>
                 </div>
+
+                {(quote.feesNotCarriedPhp ?? 0) > 0 ? (
+                  <NoticeCallout tone="warning">
+                    {formatMoney(quote.feesNotCarriedPhp ?? 0)} you paid for pet and extra fees does
+                    not move. You pay these again for the new dates.
+                  </NoticeCallout>
+                ) : null}
 
                 {quote.notRefundedPhp > 0 ? (
                   <NoticeCallout tone="warning">

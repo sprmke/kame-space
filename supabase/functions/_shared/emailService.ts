@@ -1846,16 +1846,16 @@ export async function sendDateChangeRequestGuest(
   const c = await loadCancellationEmailContext(booking);
   const title =
     input.state === 'received'
-      ? 'Date change request received'
+      ? 'Reschedule request received'
       : input.state === 'approved'
         ? 'Your new dates are confirmed'
         : input.state === 'declined'
-          ? 'Date change request declined'
-          : 'Date change request expired';
+          ? 'Reschedule request declined'
+          : 'Reschedule request expired';
 
   const requestMessage =
     input.state === 'received'
-      ? 'We received your request to change dates. Your host will review it and reply soon.'
+      ? 'We received your request to reschedule. Your host will review it and reply soon.'
       : input.state === 'approved'
         ? 'Your host approved the change. Your booking is back in review for the new dates, so documents and the final price may be updated.'
         : input.state === 'declined'
@@ -1871,10 +1871,10 @@ export async function sendDateChangeRequestGuest(
   if (input.state === 'approved' && input.newCheckIn && input.newCheckOut) {
     rows.push({ label: 'New stay', value: `${input.newCheckIn} to ${input.newCheckOut}` });
     if (input.carriedPhp != null) {
-      rows.push({ label: 'Paid carried over', value: cancellationPeso(input.carriedPhp) });
+      rows.push({ label: 'Down payment moved', value: cancellationPeso(input.carriedPhp) });
     }
     if (input.feePhp != null && input.feePhp > 0) {
-      rows.push({ label: 'Change fee', value: cancellationPeso(input.feePhp) });
+      rows.push({ label: 'Reschedule fee', value: cancellationPeso(input.feePhp) });
     }
     if (input.newBalancePhp != null) {
       rows.push({ label: 'Balance due', value: cancellationPeso(input.newBalancePhp) });
@@ -1951,26 +1951,26 @@ export async function sendDateChangeRequestHost(
     'A guest';
 
   const detail = buildCancellationDetailSectionHtml({
-    title: 'Date change request',
+    title: 'Reschedule request',
     rows: [
       { label: 'Guest', value: guestName },
       { label: 'Current stay', value: `${c.displayCheckInDate} to ${c.displayCheckOutDate}` },
       { label: 'New stay', value: `${input.newCheckIn} to ${input.newCheckOut}` },
-      { label: 'Paid carries over', value: cancellationPeso(input.carriedPhp) },
-      { label: 'Change fee', value: cancellationPeso(input.feePhp) },
+      { label: 'Down payment moved', value: cancellationPeso(input.carriedPhp) },
+      { label: 'Reschedule fee', value: cancellationPeso(input.feePhp) },
       { label: 'Balance due', value: cancellationPeso(input.newBalancePhp) },
     ],
     note: input.guestNote ?? null,
   });
 
-  const title = 'Date change requested';
+  const title = 'Reschedule requested';
   const placeholderVars = buildBookingPlaceholderVars(
     booking,
     c.settings,
     {
       ...c.guestLinkExtras,
       ...buildGuestFacingPlaceholderVars(c.guestContact),
-      date_change_request_title: `${guestName} asked to change dates`,
+      date_change_request_title: `${guestName} asked to reschedule`,
       date_change_request_message: 'Approve or decline it from the booking.',
       date_change_detail_section: detail,
       email_signature_section: buildEmailSignatureSectionHtml(c.settings.gafUnitOwner, c.unitLabel),

@@ -339,6 +339,8 @@ export type GuestDateChangeQuote = {
   carryPercent: number;
   carriedPhp: number;
   feePhp: number;
+  /** Pet and additional fees already paid. They do not move; the guest pays them again. */
+  feesNotCarriedPhp?: number;
   currentTotalPhp: number | null;
   newTotalPhp: number | null;
   newBalancePhp: number;
