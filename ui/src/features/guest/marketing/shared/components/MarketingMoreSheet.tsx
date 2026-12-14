@@ -34,7 +34,11 @@ import {
   BottomSheetTitle,
 } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
-import { PLATFORM_CONTACT_EMAIL, platformCopyrightLine } from '@/lib/platformBranding';
+import {
+  PLATFORM_APP_NAME,
+  PLATFORM_CONTACT_EMAIL,
+  platformCopyrightLine,
+} from '@/lib/platformBranding';
 import { cn } from '@/lib/utils';
 
 const linkGroups: { title: string; links: readonly { href: string; label: string }[] }[] = [
@@ -160,6 +164,7 @@ export function MarketingMoreSheet({ open, onOpenChange }: Props) {
             </div>
             <InstallAppEntry
               variant="menu-item"
+              label={`Install ${PLATFORM_APP_NAME}`}
               className="text-foreground hover:bg-muted/60 h-auto min-h-11 w-full justify-start gap-2 px-2.5 text-sm font-medium"
             />
             <div className="flex items-center justify-between gap-3 px-2.5">

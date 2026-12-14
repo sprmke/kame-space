@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { Building2, Car, Layers, X } from 'lucide-react';
@@ -54,6 +54,10 @@ export function ParkingFilters({
   onSortChange,
 }: ParkingFiltersProps) {
   const motionProps = useListingFilterMotion();
+  const skipEnterRef = useRef(isOpen);
+  useEffect(() => {
+    skipEnterRef.current = false;
+  }, []);
   const towers = towerOptions.length > 0 ? towerOptions : (insideTowerOptions ?? []);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     location: true,
@@ -233,10 +237,10 @@ export function ParkingFilters({
       <AnimatePresence>
         {isOpen ? (
           <motion.aside
-            initial={motionProps.asideInitial}
+            initial={skipEnterRef.current ? false : motionProps.asideInitial}
             animate={motionProps.asideAnimate}
             exit={motionProps.asideExit}
-            transition={motionProps.asideTransition}
+            transition={skipEnterRef.current ? { duration: 0 } : motionProps.asideTransition}
             className="border-border bg-background hidden shrink-0 overflow-hidden border-r lg:block"
           >
             <div className="h-full w-[320px] overflow-y-auto p-6">
