@@ -1,7 +1,7 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-import { readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 
 import { sentryVitePlugin } from '@sentry/vite-plugin';
 import react from '@vitejs/plugin-react';
@@ -240,8 +240,15 @@ function pwaPrecacheTiersPlugin(): Plugin {
   return {
     name: 'gfm-pwa-precache-tiers',
     apply: 'build',
-    async closeBundle() {
+    // writeBundle runs after Rollup has flushed assets (including `.vite/manifest.json`).
+    // closeBundle can race vite-plugin-pwa on CI and see an empty dist.
+    async writeBundle() {
       process.env.PWA_BUILD_ID = pwaBuildId;
+      const manifestPath = path.resolve(__dirname, 'dist/.vite/manifest.json');
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        if (existsSync(manifestPath)) break;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
       const { generatePrecacheTiers } = await import('../scripts/pwa/generate-precache-tiers.mjs');
       generatePrecacheTiers();
     },

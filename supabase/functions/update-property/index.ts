@@ -280,7 +280,12 @@ serveAuthenticated('update-property', async (req) => {
       targetType: 'property',
       targetId: property.id,
       targetLabel: (data.name as string | undefined) ?? property.name,
-      metadata: { version_id: cancellationPolicyVersionId },
+      metadata: {
+        version_id: cancellationPolicyVersionId,
+        // Date change is a money-relevant difference, so keep it in the summary.
+        remedy: normalizeCancellationPolicy(nextSettings.cancellationPolicy)?.remedy ?? 'refund',
+        preset_id: normalizeCancellationPolicy(nextSettings.cancellationPolicy)?.presetId ?? null,
+      },
     });
   }
 

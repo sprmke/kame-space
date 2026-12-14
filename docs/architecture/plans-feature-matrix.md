@@ -466,6 +466,8 @@ Cancellation is part of the core booking loop, so it is **available on every tie
 cron follows the same automation posture as the SD refund cron and is not a new entitlement.
 Plan: [`cancellation-policy-and-process.md`](../workflow/in-progress/cancellation-policy-and-process.md).
 
+**Date change policies** (2026-12-06) are the same feature with a different remedy, so they add **no** plan key: the guest change request is part of the core booking loop on every tier. Everyone uses the existing leaves: policy edits use `settings.cancellationPolicy:edit`; approve and decline use `bookings.detail.stay:edit` (the Reschedule leaf). The request reminder in `cancellation-refund-cron` follows the same automation posture as the refund reminder. Plan: [`reschedulable-cancellation-policy.md`](../workflow/for-testing/reschedulable-cancellation-policy.md).
+
 ## Identity verification (2026-11-07)
 
 **No new plan key.** Guest identity verification is not plan-gated (guest safety, core booking

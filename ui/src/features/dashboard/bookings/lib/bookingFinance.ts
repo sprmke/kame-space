@@ -22,6 +22,7 @@ export type BookingFinanceInput = Pick<
   | 'parking_rate_guest'
   | 'parking_rate_paid'
   | 'guest_additional_fee'
+  | 'date_change_fee_php'
   | 'guest_balance_paid_amount'
   | 'sd_refund_amount'
   | 'sd_additional_expense_items'
