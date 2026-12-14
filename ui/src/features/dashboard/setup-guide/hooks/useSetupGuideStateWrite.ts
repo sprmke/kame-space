@@ -98,10 +98,13 @@ export function useSetupGuideStateWrite(orgId: string | null | undefined) {
       }
     },
     onSuccess: (data, { orgId: id }) => {
-      const setupGuide = mergeSetupGuidePersistedState(
-        EMPTY_SETUP_GUIDE_STATE,
-        setupGuidePatchFromWriteResult(data)
-      );
+      const patch = setupGuidePatchFromWriteResult(data);
+      // A response without a usable setupGuide must not reset cached progress: merging an
+      // empty patch onto EMPTY_SETUP_GUIDE_STATE would drop reviewed steps and timestamps.
+      const setupGuide =
+        Object.keys(patch).length > 0
+          ? mergeSetupGuidePersistedState(EMPTY_SETUP_GUIDE_STATE, patch)
+          : (readCachedSetupGuide(queryClient, id) ?? EMPTY_SETUP_GUIDE_STATE);
       queryClient.setQueryData(ORGANIZATIONS_QUERY_KEY, (old) =>
         applySetupGuideToOrganizationsCache(
           old as { organizations: Organization[] } | undefined,

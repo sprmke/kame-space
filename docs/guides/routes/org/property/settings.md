@@ -376,7 +376,9 @@ Page Editor (`embedded`) shows the same controls inline. Closing the Manage shee
 
 ## Staged Manage dialogs
 
-Amenities, House Rules, Payment and Building Forms open a Manage dialog that edits the page draft. Their primary button is **Done**, with the line **Applies when you save the page.**, because the settings PATCH (and the payment OTP) runs from the page-level **Save changes**. Closing with unsaved dialog edits prompts to discard them.
+Amenities, House Rules, Payment and Building Forms open a Manage dialog that edits the page draft. Their primary button is **Done**, with the line **Applies when you save the page.**, because the settings PATCH (and the payment OTP) runs from the page-level **Save changes**. Payment and Building Forms prompt to discard unsaved dialog edits when closed. Amenities and House Rules close without that prompt; their edits stay in the page draft until the page is saved or discarded.
+
+In Building Forms the four text fields are staged, and **Discard** restores them. A signature upload saves immediately to `app_settings`, so page-level Discard does not undo a replaced signature.
 
 ## Location
 

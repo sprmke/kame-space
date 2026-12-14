@@ -2,7 +2,7 @@
 title: 'Settings (org, property, parking) UX/UI review'
 status: active
 tags: [ux, ui, settings, review, qa, e2e, org, property, parking]
-updated: 2026-11-23
+updated: 2026-12-14
 ---
 
 # Settings surfaces UX/UI review — org, property, parking
@@ -176,7 +176,7 @@ with a read-only summary plus a "Change residence and tower in Properties" actio
 | P2-15 | Parking `Code` renders `–` inside an editable-looking input.                                                                                                                                                                                                                               | [parking-desktop-01-basic](./screenshots/parking-desktop-01-basic.png)                                                                            |
 | P2-16 | The AI usage card prints the raw plan code (`Pro`) while the sidebar shows the host-facing tier (`Business plan`).                                                                                                                                                                         | [org-desktop-03-superhost](./screenshots/org-desktop-03-superhost.png)                                                                            |
 | P2-17 | **Verified not a defect.** The House Rules dialog body scrolls to the last row; the sticky footer and the new `Applies when you save the page.` hint make the boundary explicit. No clipping once scrolled.                                                                                | after dialog capture                                                                                                                              |
-| P2-18 | Listing status CTA said `Compare options` with no outcome. Fixed: **See what changes**. The whitespace below is the normal page end.                                                                                                                                                       | [after/property-desktop-listing-status](./screenshots/after/property-desktop-listing-status.png)                                                  |
+| P2-18 | Listing status CTA said `Compare options` with no outcome. Fixed: **See what changes**. The whitespace below is the normal page end.                                                                                                                                                       | [after/property-listing-status-1440](https://raw.githubusercontent.com/sprmke/kame-space/evidence/pr602/property-listing-status-1440-after.png)   |
 
 ### P3 — polish and consistency
 

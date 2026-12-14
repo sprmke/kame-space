@@ -292,9 +292,14 @@ export function PropertyLocationPicker({
           onInput={() => onFieldInteractRef.current?.('property-address')}
           onBlur={handleAddressBlur}
           aria-invalid={Boolean(addressError)}
+          aria-describedby={addressError ? 'property-location-address-error' : undefined}
           className={cn('min-h-[44px]', addressError && 'border-destructive')}
         />
-        {addressError ? <p className="text-destructive text-xs">{addressError}</p> : null}
+        {addressError ? (
+          <p id="property-location-address-error" role="alert" className="text-destructive text-xs">
+            {addressError}
+          </p>
+        ) : null}
         {!addressError && mapsUnavailable ? (
           <p className="text-muted-foreground text-xs">
             Guests get directions from the address when no pin is set.
@@ -318,9 +323,14 @@ export function PropertyLocationPicker({
               onChange({ city: event.target.value });
             }}
             aria-invalid={Boolean(cityError)}
+            aria-describedby={cityError ? 'property-location-city-error' : undefined}
             className={cn('min-h-[44px]', cityError && 'border-destructive')}
           />
-          {cityError ? <p className="text-destructive text-xs">{cityError}</p> : null}
+          {cityError ? (
+          <p id="property-location-city-error" role="alert" className="text-destructive text-xs">
+            {cityError}
+          </p>
+        ) : null}
         </div>
 
         <div className="space-y-2">
@@ -338,9 +348,14 @@ export function PropertyLocationPicker({
               onChange({ province: event.target.value });
             }}
             aria-invalid={Boolean(provinceError)}
+            aria-describedby={provinceError ? 'property-location-province-error' : undefined}
             className={cn('min-h-[44px]', provinceError && 'border-destructive')}
           />
-          {provinceError ? <p className="text-destructive text-xs">{provinceError}</p> : null}
+          {provinceError ? (
+          <p id="property-location-province-error" role="alert" className="text-destructive text-xs">
+            {provinceError}
+          </p>
+        ) : null}
         </div>
 
         <div className="space-y-2">
@@ -358,9 +373,14 @@ export function PropertyLocationPicker({
               onChange({ country: event.target.value });
             }}
             aria-invalid={Boolean(countryError)}
+            aria-describedby={countryError ? 'property-location-country-error' : undefined}
             className={cn('min-h-[44px]', countryError && 'border-destructive')}
           />
-          {countryError ? <p className="text-destructive text-xs">{countryError}</p> : null}
+          {countryError ? (
+          <p id="property-location-country-error" role="alert" className="text-destructive text-xs">
+            {countryError}
+          </p>
+        ) : null}
         </div>
 
         <div className="space-y-2">

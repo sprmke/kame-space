@@ -184,7 +184,9 @@ export function ActivityLogPanel({ scope, className }: Props) {
             />
           ) : events.length === 0 ? (
             <ActivityEmptyState
-              message={filtersActive ? 'No activity matches these filters.' : 'No activity yet.'}
+              message={
+                filtersActive ? 'No activity matches these filters.' : 'No activity in this range.'
+              }
               onClearFilters={
                 filtersActive ? () => setFilters(clearActivityFilters(filters)) : undefined
               }

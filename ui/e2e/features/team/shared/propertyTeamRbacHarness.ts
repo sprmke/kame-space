@@ -65,8 +65,6 @@ export type PropertyTeamRbacMockOpts = {
   }>;
   /** Seed an uploaded organization logo so org settings can save. */
   orgLogoUploaded?: boolean;
-  /** Add permission leaves the template omits (settings sections, new modules). */
-  extraPermissions?: string[];
 };
 
 /** Last dashboard mode PATCHed to user-ui-preferences in this test (mock server state). */
