@@ -96,7 +96,7 @@ describe('BookingDateChangeCard', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByText('Guest asked to change dates')).toBeTruthy();
+    expect(await screen.findByText('Guest asked to reschedule')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
