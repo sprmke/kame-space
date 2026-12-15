@@ -48,6 +48,8 @@ type Props<TStatus extends string> = {
   onViewModeChange: (mode: OrgListingViewMode) => void;
   onLimitChange: (limit: number) => void;
   hideTableView?: boolean;
+  /** Extra control in the view row (e.g. sort when the table is hidden). */
+  sortControl?: React.ReactNode;
 };
 
 /** Shared Bookings-style list chrome for org Properties / Parkings inventory. */
@@ -66,6 +68,7 @@ export function OrgListingToolbar<TStatus extends string>({
   onViewModeChange,
   onLimitChange,
   hideTableView = false,
+  sortControl,
 }: Props<TStatus>) {
   const [searchDraft, setSearchDraft] = useState(search);
   const [refineOpen, setRefineOpen] = useState(false);
@@ -145,6 +148,7 @@ export function OrgListingToolbar<TStatus extends string>({
           hideTableView={hideTableView}
           ariaLabel={labels.viewAriaLabel}
         />
+        {sortControl ? <div className="flex justify-end">{sortControl}</div> : null}
         <AdminListRefineSheet
           open={refineOpen}
           onOpenChange={setRefineOpen}
@@ -177,12 +181,15 @@ export function OrgListingToolbar<TStatus extends string>({
         }
         perPage={<AdminListPerPageSelect limit={limit} onChange={onLimitChange} />}
         view={
-          <OrgListingViewMenu
-            value={viewMode}
-            onChange={onViewModeChange}
-            hideTableView={hideTableView}
-            ariaLabel={labels.viewAriaLabel}
-          />
+          <div className="flex items-center gap-2">
+            {sortControl}
+            <OrgListingViewMenu
+              value={viewMode}
+              onChange={onViewModeChange}
+              hideTableView={hideTableView}
+              ariaLabel={labels.viewAriaLabel}
+            />
+          </div>
         }
       />
     </>
