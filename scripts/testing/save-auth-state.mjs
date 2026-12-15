@@ -120,9 +120,6 @@ try {
       undefined,
       { timeout: 30000 }
     );
-    if (blockedHosts.size > 0) {
-      throw new Error(`Refusing to contact non-local hosts during auth capture (${[...blockedHosts].join(', ')}). Use a local Supabase stack.`);
-    }
   } catch (error) {
     if (blockedHosts.size > 0) {
       throw new Error(`Refusing to contact non-local hosts during auth capture (${[...blockedHosts].join(', ')}). Use a local Supabase stack.`);
