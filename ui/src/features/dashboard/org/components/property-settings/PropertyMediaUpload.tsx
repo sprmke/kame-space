@@ -558,11 +558,12 @@ export function PropertyMediaUpload({
         (active instanceof HTMLElement && active.closest('[role="alertdialog"]') != null) ||
         (opener != null && active === opener && !opener.isConnected);
       if (!focusIsStranded) return;
-      mediaRootRef.current
-        ?.querySelector<HTMLElement>(
-          'button[aria-label="Preview photo"], button[aria-label="Preview video"], input[type="file"]'
-        )
-        ?.focus();
+      const root = mediaRootRef.current;
+      if (!root) return;
+      const target = root.querySelector<HTMLElement>(
+        'button[aria-label="Preview photo"]:not([disabled]), button[aria-label="Preview video"]:not([disabled]), input[type="file"]:not([disabled])'
+      );
+      (target ?? root).focus();
     });
   };
 
@@ -738,7 +739,13 @@ export function PropertyMediaUpload({
   const previewItems = previewItem?.type === 'video' ? (video ? [video] : []) : images;
 
   return (
-    <div className="space-y-3" ref={mediaRootRef}>
+    <div
+      ref={mediaRootRef}
+      role="group"
+      aria-label="Property media"
+      tabIndex={-1}
+      className="space-y-3 outline-none"
+    >
       <PropertyMediaPreviewDialog
         item={previewItem}
         items={previewItems}
