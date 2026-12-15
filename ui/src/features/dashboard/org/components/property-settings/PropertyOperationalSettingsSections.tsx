@@ -480,7 +480,9 @@ export function PropertyOperationalSettingsSections({
 
                   <ResponsiveModalFooter className="border-border/60 shrink-0 border-t px-4 py-3 sm:px-5">
                     <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                      <StagedSettingsHint />
+                      <p className="text-muted-foreground text-xs">
+                        Text fields apply when you save the page. A new signature saves immediately.
+                      </p>
                       <Button
                         type="button"
                         className="min-h-[44px] w-full sm:w-auto"

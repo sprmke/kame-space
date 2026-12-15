@@ -52,6 +52,8 @@ export function PropertyLocationPicker({
   const markerRef = useRef<google.maps.Marker | null>(null);
   const geocoderRef = useRef<google.maps.Geocoder | null>(null);
   const initialGeocodeDoneRef = useRef(false);
+  /** True once the host edits city/province/country/zip before the initial geocode returns. */
+  const manualFieldEditRef = useRef(false);
   const skipInputSyncRef = useRef(false);
   const valueRef = useRef(value);
   valueRef.current = value;
@@ -122,10 +124,24 @@ export function PropertyLocationPicker({
         if (status !== 'OK' || !results?.[0]) return;
         const location = locationFromGeocoderResult(results[0]);
         if (!location?.latitude || location.longitude == null) return;
-        skipInputSyncRef.current = true;
-        applyLocation(location, options);
-        if (inputRef.current) {
-          inputRef.current.value = location.address;
+        // An automatic geocode that returns after the host edited a text field must not
+        // overwrite those edits; keep the pin/URL only.
+        const keepManual = options?.markEdited === false && manualFieldEditRef.current;
+        if (keepManual) {
+          applyLocation(
+            {
+              latitude: location.latitude,
+              longitude: location.longitude,
+              mapsUrl: location.mapsUrl,
+            },
+            options
+          );
+        } else {
+          skipInputSyncRef.current = true;
+          applyLocation(location, options);
+          if (inputRef.current) {
+            inputRef.current.value = location.address;
+          }
         }
         syncMarkerAndMap(location.latitude, location.longitude);
       });
@@ -263,6 +279,7 @@ export function PropertyLocationPicker({
     onFieldInteractRef.current?.('property-address');
     const nextAddress = inputRef.current?.value.trim() ?? '';
     if (nextAddress === value.address.trim()) return;
+    manualFieldEditRef.current = false;
     applyLocation({ address: nextAddress });
     if (apiKeyConfigured && ready) {
       geocodeAddress(nextAddress);
@@ -320,6 +337,7 @@ export function PropertyLocationPicker({
             autoComplete="address-level2"
             onChange={(event) => {
               onFieldInteract?.(`${fieldIdPrefix}-city`);
+              manualFieldEditRef.current = true;
               onChange({ city: event.target.value });
             }}
             aria-invalid={Boolean(cityError)}
@@ -345,6 +363,7 @@ export function PropertyLocationPicker({
             autoComplete="address-level1"
             onChange={(event) => {
               onFieldInteract?.(`${fieldIdPrefix}-province`);
+              manualFieldEditRef.current = true;
               onChange({ province: event.target.value });
             }}
             aria-invalid={Boolean(provinceError)}
@@ -370,6 +389,7 @@ export function PropertyLocationPicker({
             autoComplete="country-name"
             onChange={(event) => {
               onFieldInteract?.(`${fieldIdPrefix}-country`);
+              manualFieldEditRef.current = true;
               onChange({ country: event.target.value });
             }}
             aria-invalid={Boolean(countryError)}

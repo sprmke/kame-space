@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 import { Check } from 'lucide-react';
 
@@ -34,6 +34,43 @@ export function MobileChoiceSheet({
   footer,
   className,
 }: MobileChoiceSheetProps) {
+  // Radix's modal handler does not restore focus to an opener that is not a
+  // BottomSheetTrigger, so remember the opener ourselves and focus it on close.
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      restoreFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      return;
+    }
+    const previous = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (previous && document.contains(previous)) {
+      const frame = requestAnimationFrame(() => previous.focus({ preventScroll: true }));
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [open]);
+
+  const handleListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const options = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]:not([disabled])')
+    );
+    if (options.length === 0) return;
+    event.preventDefault();
+    const current = options.indexOf(document.activeElement as HTMLButtonElement);
+    const nextIndex =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? options.length - 1
+          : event.key === 'ArrowDown'
+            ? (current + 1 + options.length) % options.length
+            : (current - 1 + options.length) % options.length;
+    options[nextIndex]?.focus();
+  };
+
   return (
     <BottomSheet open={open} onOpenChange={onOpenChange}>
       <BottomSheetContent className={cn('gap-0', className)}>
@@ -47,7 +84,12 @@ export function MobileChoiceSheet({
             <BottomSheetDescription className="sr-only">{title}</BottomSheetDescription>
           )}
         </BottomSheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">{children}</div>
+        <div
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1"
+          onKeyDown={handleListKeyDown}
+        >
+          {children}
+        </div>
         {footer ? (
           <div className="border-border/60 border-t px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
             {footer}
