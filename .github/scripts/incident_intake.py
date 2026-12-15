@@ -72,8 +72,9 @@ CREDENTIAL_KEY = (
 )
 QUOTED_VALUE = r"(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*')"
 BEARER = re.compile(
-    r"(?i)(?:[\"']?" + CREDENTIAL_KEY + r"[\"']?\s*[:=]\s*(?:(?:bearer|basic|token)\s+)?"
-    r"(?:" + QUOTED_VALUE + r"|[^\s,;\"'}]+)|(?:bearer|basic)\s+[^\s,;\"'}]+)"
+    r"(?i)(?:(?<![A-Za-z0-9_-])[\"']?" + CREDENTIAL_KEY + r"[\"']?\s*[:=]\s*"
+    r"(?:(?:bearer|basic|token)\s+)?(?:" + QUOTED_VALUE + r"|[^\s,;\"'}]+)"
+    r"|(?<![A-Za-z0-9_-])(?:bearer|basic)\s+[^\s,;\"'}]+)"
 )
 HEX = re.compile(r"\b[0-9a-fA-F]{24,}\b")
 B64 = re.compile(r"\b[A-Za-z0-9+/]{40,}={0,2}\b")
@@ -125,6 +126,16 @@ SECURITY = [
     (
         re.compile(
             r"\bFAIL\b[^\n]{0,80}\b(?:anon|authenticated)\b[^\n]{0,40}\bcan execute\b",
+            re.I,
+        ),
+        "a data access control may be broken",
+    ),
+    (
+        re.compile(
+            r"\bMISSING\b[^\n]{0,40}\b(?:PUBLIC|anon|authenticated)\b[^\n]{0,40}\brevoke\b"
+            r"[^\n]{0,60}\bSECURITY DEFINER\b"
+            r"|\bFAIL\b[^\n]{0,80}\bpublic function\b[^\n]{0,80}\b(?:anon|authenticated)\b"
+            r"[^\n]{0,40}\bgrant\b",
             re.I,
         ),
         "a data access control may be broken",
