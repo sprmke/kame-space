@@ -193,7 +193,11 @@ async function mockNotifications(page: Page, rows: unknown[], unreadCount = 3) {
           notifications: currentRows,
           nextCursor: null,
           unreadCount: currentUnread,
-          unreadSummary: { inbox: currentUnread ? 2 : 0, bookings: currentUnread ? 1 : 0, reviews: 0 },
+          unreadSummary: {
+            inbox: currentUnread ? 2 : 0,
+            bookings: currentUnread ? 1 : 0,
+            reviews: 0,
+          },
         },
       }),
     })
@@ -387,8 +391,7 @@ test.describe('@demo notifications audit', () => {
       await installMocks(page);
       await openHub(page);
       const refetched = page.waitForResponse(
-        (response) =>
-          response.url().includes('/functions/v1/notifications-list') && response.ok()
+        (response) => response.url().includes('/functions/v1/notifications-list') && response.ok()
       );
       await page.getByRole('button', { name: 'Mark all as read' }).click();
       await refetched;

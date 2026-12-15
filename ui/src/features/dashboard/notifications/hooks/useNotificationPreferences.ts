@@ -52,7 +52,9 @@ export function useNotificationPreferences() {
     (patch: Partial<NotificationPreferences>, successMessage?: string) => {
       // Reject only before the first successful load. Retained cache from an
       // earlier load is safe to merge into even if a background refetch failed.
-      if (qc.getQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_QUERY_KEY) === undefined) {
+      if (
+        qc.getQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_QUERY_KEY) === undefined
+      ) {
         toast.error('Preferences have not loaded yet. Try again.');
         return;
       }
