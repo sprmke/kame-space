@@ -113,6 +113,20 @@ export function SlidingTabsList({
   const { value, onValueChange } = useSlidingTabsContext();
   const { containerRef, setItemRef, bounds } = useSlidingActivePill(value, remeasureDeps);
 
+  // If the selected tab disappears (e.g. the last pending invitation expires), no trigger
+  // matches `value` and every tab would get tabIndex -1, stranding keyboard users. Keep the
+  // first enabled tab in the tab order so the strip stays reachable.
+  React.useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const tabs = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    if (tabs.length === 0) return;
+    const hasSelected = tabs.some((tab) => tab.getAttribute('aria-selected') === 'true');
+    if (hasSelected) return;
+    const firstEnabled = tabs.find((tab) => !tab.disabled);
+    if (firstEnabled) firstEnabled.tabIndex = 0;
+  });
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     const tabs = Array.from(

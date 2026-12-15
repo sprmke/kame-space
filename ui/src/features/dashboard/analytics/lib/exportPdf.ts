@@ -207,7 +207,15 @@ function appendDistributionsSection(doc: jsPDF, y: number, bundle: AnalyticsBund
 
   if (channelRows.length === 0 && originRows.length === 0) return y;
 
-  y = ensurePageSpace(doc, y, 62);
+  // Both tables sit side by side and must break pages together. Reserve enough room for the
+  // heading, header row and the taller table (allowing wrapped names) so neither one splits.
+  const maxRows = Math.max(channelRows.length, originRows.length);
+  const estimatedHeight = 16 + maxRows * 11;
+  y = ensurePageSpace(
+    doc,
+    y,
+    Math.min(estimatedHeight, doc.internal.pageSize.getHeight() - 40)
+  );
   y = drawSectionEyebrow(doc, y, 'Channel mix & guest origins');
 
   const shared = {

@@ -21,12 +21,18 @@ export function buildDonutPoints(
   const maxSlices = Math.max(2, options.maxSlices ?? DONUT_MAX_SLICES);
   const sorted = slices.filter((slice) => slice.count > 0).sort((a, b) => b.count - a.count);
 
+  const head = sorted.slice(0, maxSlices - 1);
+  // A real source can already be keyed "others" (e.g. referrer host "others"); do not
+  // let the folded tail collide with it.
+  let foldedKey = 'others';
+  while (head.some((slice) => slice.key === foldedKey)) foldedKey = `${foldedKey}-folded`;
+
   const visible: DonutSlice[] =
     sorted.length > maxSlices
       ? [
-          ...sorted.slice(0, maxSlices - 1),
+          ...head,
           {
-            key: 'others',
+            key: foldedKey,
             label: 'Others',
             count: sorted.slice(maxSlices - 1).reduce((sum, slice) => sum + slice.count, 0),
             color: options.othersColor ?? '#64748b',
