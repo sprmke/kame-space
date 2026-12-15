@@ -2,7 +2,7 @@
 title: 'Settings (org, property, parking) UX/UI review'
 status: active
 tags: [ux, ui, settings, review, qa, e2e, org, property, parking]
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Settings surfaces UX/UI review — org, property, parking
@@ -137,7 +137,7 @@ The failure mode also leaked Google's developer copy into the address placeholde
 details").
 
 Fixed by: editable City / Province or state / Country / ZIP in the picker, an optional map pin
-(guest directions fall back to the address), host-facing copy, and a Retry action. See
+(trip directions and the listing map embed fall back to the address; guest emails omit the map button without a pin), host-facing copy, and a Retry action. See
 [issue-parking-map-failure](./screenshots/issue-parking-map-failure.png) and
 [issue-legacy-tower-error](./screenshots/issue-legacy-tower-error.png).
 
@@ -189,7 +189,7 @@ with a read-only summary plus a "Change residence and tower in Properties" actio
 | P3-5  | Photo empty-state buttons looked disabled. Fixed: **Upload Photos** is the primary action.                                  |
 | P3-6  | Cancellation example `0% of paid` raised from muted grey to `foreground/70`.                                                |
 | P3-7  | **Verified resolved upstream.** Opening the payment modal on current main focuses the provider field, not the close button. |
-| P3-8  | Empty Activity copy now reads **No activity yet.** when no filters are active.                                              |
+| P3-8  | Empty Activity copy now reads **No activity in this range.** when no filters are active.                                    |
 | P3-9  | **Intentional.** The summary card opens the log; the rail item scrolls to it. Same pattern as Payment and Reviews.          |
 | P3-10 | `Listing status` moved to the **Listing** group.                                                                            |
 | P3-11 | Nav labels standardized to sentence case on all three pages. Card titles stay Title Case by design.                         |

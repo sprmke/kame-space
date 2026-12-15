@@ -230,7 +230,7 @@ test.describe('property settings @ci', () => {
 
     await page.locator('#section-activity').getByRole('button', { name: 'Manage' }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByText('No activity yet.')).toBeVisible();
+    await expect(dialog.getByText('No activity in this range.')).toBeVisible();
     await dialog.getByRole('button', { name: 'Close' }).click();
   });
 

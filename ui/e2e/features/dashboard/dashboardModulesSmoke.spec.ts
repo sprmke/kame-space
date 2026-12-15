@@ -308,6 +308,6 @@ test.describe('@ci dashboard module shells', () => {
     });
     await expect(page.getByRole('searchbox', { name: 'Search activity' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Export CSV' })).toBeVisible();
-    await expect(page.getByText('No activity yet.')).toBeVisible();
+    await expect(page.getByText('No activity in this range.')).toBeVisible();
   });
 });

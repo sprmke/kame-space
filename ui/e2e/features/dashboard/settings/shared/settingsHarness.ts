@@ -177,19 +177,21 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
  */
 async function installSettingsSaveMocks(page: Page): Promise<void> {
   await page.route('**/functions/v1/check-property-name*', async (route) => {
-    await fulfillJson(route, { success: true, available: true, message: null });
+    await fulfillJson(route, { success: true, data: { available: true, message: null } });
   });
 
   await page.route('**/functions/v1/setup-guide-state*', async (route) => {
     await fulfillJson(route, {
       success: true,
-      setupGuide: {
-        version: 1,
-        dismissedAt: null,
-        completedAt: null,
-        lastStepId: null,
-        skippedSteps: [],
-        reviewedSteps: [],
+      data: {
+        setupGuide: {
+          version: 1,
+          dismissedAt: null,
+          completedAt: null,
+          lastStepId: null,
+          skippedSteps: [],
+          reviewedSteps: [],
+        },
       },
     });
   });
