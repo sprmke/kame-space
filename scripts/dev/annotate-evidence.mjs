@@ -174,7 +174,8 @@ async function diffBoxes(beforePath, afterPath, opts) {
       const dr = Math.abs(b[i] - a[i]);
       const dg = Math.abs(b[i + 1] - a[i + 1]);
       const db = Math.abs(b[i + 2] - a[i + 2]);
-      if (Math.max(dr, dg, db) > threshold) {
+      const da = Math.abs(b[i + 3] - a[i + 3]);
+      if (Math.max(dr, dg, db, da) > threshold) {
         counts[gy * cols + Math.floor(x / cell)] += 1;
       }
     }
@@ -270,9 +271,16 @@ async function diffBoxes(beforePath, afterPath, opts) {
   }
 
   // No unconditional area cutoff: a small icon change that passed the pixel and
-  // coverage thresholds is real evidence.
+  // coverage thresholds is real evidence. Never drop regions silently; only an
+  // explicit --max-boxes cap may truncate, and it must fail loudly when hit.
   merged.sort((p, q) => q.w * q.h - p.w * p.h);
-  return { boxes: merged.slice(0, opts.maxBoxes ?? 12), width, height };
+  if (opts.maxBoxes !== undefined && merged.length > opts.maxBoxes) {
+    throw new Error(
+      `Found ${merged.length} changed regions, more than --max-boxes ${opts.maxBoxes}. ` +
+        'Increase --max-boxes so every changed region is boxed.'
+    );
+  }
+  return { boxes: merged, width, height };
 }
 
 function boxSvg(boxes, width, height) {

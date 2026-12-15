@@ -14,8 +14,8 @@
 ## Screenshots
 
 Required when this PR changes UI/UX. Pair Before and After for every changed surface
-at 375 and 1440 (plus 768 if tablet layout changed). Upload review images to the
-`agent-evidence` release. Do not commit the binaries.
+at 375 and 1440 (plus 768 if tablet layout changed). Publish review images on the
+`evidence` branch and link them with `raw.githubusercontent.com` URLs. Do not commit the binaries to the PR branch.
 
 ### <Surface> · 375
 

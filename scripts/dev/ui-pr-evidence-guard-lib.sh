@@ -82,13 +82,8 @@ ui_pr_body_has_screenshot_evidence() {
   [[ "$lower" == *"--fill"* && "$lower" != *"--body"* && "$lower" != *"--body-file"* ]] && return 1
   [[ "$lower" == *"before"* ]] || return 1
   [[ "$lower" == *"after"* ]] || return 1
-  if [[ "$lower" == *"!["* ]] \
-    || [[ "$lower" == *"<img"* ]] \
-    || [[ "$lower" == *"agent-evidence"* ]] \
-    || [[ "$lower" == *".local-evidence"* ]] \
-    || [[ "$lower" == *".png"* ]] \
-    || [[ "$lower" == *".webp"* ]] \
-    || [[ "$lower" == *"githubusercontent.com"* ]]; then
+  # Require a real image link, not just a hostname or the word "png" in checklist text.
+  if grep -Eqi '!\[[^]]*\]\([^)]*\.(png|jpe?g|webp|gif)([?#][^)]*)?\)|<img[^>]+src=|<https?://[^ >]+\.(png|jpe?g|webp|gif)>|https?://[^ )"'"'"']+\.(png|jpe?g|webp|gif)([?#][^ )"'"'"']*)?' <<<"$body"; then
     return 0
   fi
   return 1

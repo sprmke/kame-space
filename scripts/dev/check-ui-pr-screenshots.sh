@@ -30,6 +30,16 @@ self_test() {
     echo "FAIL: a body with no screenshots should fail"
     fail=1
   fi
+  if ui_pr_body_has_screenshot_evidence $'## UI evidence\nui-evidence: missing\n- [ ] Before\n- [ ] After\n- [ ] Images linked with raw.githubusercontent.com URLs'; then
+    echo "FAIL: checklist text alone should not count as image evidence"
+    fail=1
+  fi
+  if ui_pr_body_has_screenshot_evidence $'Before: https://raw.githubusercontent.com/sprmke/kame-space/evidence/pr1/a-before.png\nAfter: https://raw.githubusercontent.com/sprmke/kame-space/evidence/pr1/a-after.png'; then
+    :
+  else
+    echo "FAIL: raw image links should pass"
+    fail=1
+  fi
   if [[ "$fail" -ne 0 ]]; then
     exit 1
   fi

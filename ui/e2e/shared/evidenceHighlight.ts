@@ -55,6 +55,20 @@ function stateFor(page: Page): PageState {
   return state;
 }
 
+type RegionRect = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+};
+
+type PlacedRegion = {
+  rect: RegionRect;
+  caption: string | null;
+};
+
 /** Outline every region in red, numbering each one from its index in `regions`. */
 export async function markChanged(
   page: Page,
@@ -65,6 +79,8 @@ export async function markChanged(
   const numbered = regions.length > 1;
 
   await clearMarks(page);
+
+  const placed: PlacedRegion[] = [];
 
   for (let index = 0; index < regions.length; index += 1) {
     const region = regions[index];
@@ -112,42 +128,91 @@ export async function markChanged(
       offset: prior.offset,
     });
 
-    if (!caption) continue;
+    const rect = (await handle.evaluate((el) => {
+      const r = (el as HTMLElement).getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+    })) as RegionRect;
+    placed.push({ rect, caption });
+  }
 
-    // Return the badge itself as the handle we keep; disposing its wrapper would
-    // destroy the element handle we need later for cleanup.
-    const badgeHandle = await handle.evaluateHandle(
-      (el, config) => {
-        const node = el as HTMLElement;
-        const doc = node.ownerDocument;
-        const rect = node.getBoundingClientRect();
-        const badge = doc.createElement('div');
-        badge.dataset.kameEvidenceBadge = 'true';
-        badge.textContent = config.caption;
-        // Keep the badge outside the changed content: above when there is room,
-        // otherwise below the element.
-        const fitsAbove = rect.top >= config.badgeHeight;
-        const top = fitsAbove ? rect.top - config.badgeHeight : rect.bottom + 2;
-        Object.assign(badge.style, {
-          position: 'fixed',
-          left: `${Math.max(rect.left, 0)}px`,
-          top: `${Math.max(top, 0)}px`,
-          zIndex: '2147483647',
-          background: config.bg,
-          color: config.fg,
-          font: '700 13px/20px system-ui, sans-serif',
-          padding: '1px 8px',
-          borderRadius: '4px',
-          pointerEvents: 'none',
-          whiteSpace: 'nowrap',
-        } satisfies Partial<CSSStyleDeclaration>);
-        doc.body.appendChild(badge);
-        return badge;
+  if (placed.some((region) => region.caption)) {
+    await page.evaluate(
+      (config) => {
+        const doc = document;
+        // Match the outline + offset drawn around each changed region so a badge
+        // never covers a region's red stroke or content.
+        const expand = config.strokeWidth / 2 + 4 + 3;
+        const regionBoxes = config.items.map((item) => ({
+          left: item.rect.left - expand,
+          top: item.rect.top - expand,
+          right: item.rect.right + expand,
+          bottom: item.rect.bottom + expand,
+        }));
+        const placedBadges: { left: number; top: number; right: number; bottom: number }[] = [];
+        const overlaps = (a: { left: number; top: number; right: number; bottom: number }, b: { left: number; top: number; right: number; bottom: number }) =>
+          !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+
+        for (const item of config.items) {
+          if (!item.caption) continue;
+          const badge = doc.createElement('div');
+          badge.dataset.kameEvidenceBadge = 'true';
+          badge.textContent = item.caption;
+          Object.assign(badge.style, {
+            position: 'fixed',
+            left: '0px',
+            top: '0px',
+            zIndex: '2147483647',
+            background: config.bg,
+            color: config.fg,
+            font: '700 13px/20px system-ui, sans-serif',
+            padding: '1px 8px',
+            borderRadius: '4px',
+            pointerEvents: 'none',
+            whiteSpace: 'nowrap',
+          } satisfies Partial<CSSStyleDeclaration>);
+          doc.body.appendChild(badge);
+          const bw = badge.offsetWidth;
+          const bh = Math.max(badge.offsetHeight, config.badgeHeight);
+          const r = item.rect;
+          const candidates = [
+            { left: r.left, top: r.top - bh },
+            { left: r.left, top: r.bottom + 2 },
+            { left: r.right - bw, top: r.top - bh },
+            { left: r.right - bw, top: r.bottom + 2 },
+            { left: r.right + 4, top: r.top },
+            { left: r.left - bw - 4, top: r.top },
+          ].map((c) => ({
+            left: Math.max(0, Math.min(c.left, window.innerWidth - bw)),
+            top: Math.max(0, Math.min(c.top, window.innerHeight - bh)),
+          }));
+          const free = (c: { left: number; top: number }) => {
+            const box = { left: c.left, top: c.top, right: c.left + bw, bottom: c.top + bh };
+            return (
+              !regionBoxes.some((rb) => overlaps(box, rb)) &&
+              !placedBadges.some((pb) => overlaps(box, pb))
+            );
+          };
+          const chosen = candidates.find(free) ?? candidates[0];
+          badge.style.left = `${chosen.left}px`;
+          badge.style.top = `${chosen.top}px`;
+          placedBadges.push({
+            left: chosen.left,
+            top: chosen.top,
+            right: chosen.left + bw,
+            bottom: chosen.top + bh,
+          });
+        }
       },
-      { caption, bg: LABEL_BG, fg: LABEL_FG, badgeHeight: BADGE_HEIGHT }
+      {
+        items: placed,
+        badgeHeight: BADGE_HEIGHT,
+        bg: LABEL_BG,
+        fg: LABEL_FG,
+        strokeWidth,
+      }
     );
-    const badgeElement = badgeHandle.asElement();
-    if (badgeElement) state.badges.push(badgeElement as ElementHandle<Element>);
+    const state = stateFor(page);
+    state.badges = ((await page.$$('[data-kame-evidence-badge]')) ?? []) as ElementHandle<Element>[];
   }
 }
 
@@ -220,8 +285,15 @@ export async function captureEvidence(
 ): Promise<void> {
   let failure: unknown;
   try {
+    // Wait for web fonts so wrapped text has settled before positions are read.
+    await page
+      .evaluate(() => (document.fonts ? document.fonts.ready : Promise.resolve()))
+      .catch(() => undefined);
     await settleAnimations(page);
     if (regions.length) await markChanged(page, regions, options);
+    await page
+      .evaluate(() => (document.fonts ? document.fonts.ready : Promise.resolve()))
+      .catch(() => undefined);
     await page.screenshot({
       path: filePath,
       fullPage: options.fullPage ?? false,
