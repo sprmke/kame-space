@@ -48,4 +48,5 @@ Rule: `.cursor/rules/ui-pr-screenshots.mdc`. Skill: `ui-pr-screenshots`.
 Shell hooks deny `gh pr create` on a UI branch without that evidence. CI job
 `ui-pr-screenshots` fails the same PR if the body is opened or edited without it. The check judges only the files the PR itself
 changes (merge-base of the current base branch and the head commit, not the event's `base.sha`) and reads the live
-PR body, falling back to the event body. After adding Before/After images, rerun the failed job; no new push needed.
+PR body when the job passes `GH_TOKEN`, otherwise the event body. Until the workflows pass `GH_TOKEN`, a rerun after
+adding Before/After images still needs a new push.
