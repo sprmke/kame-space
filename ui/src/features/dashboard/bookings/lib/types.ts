@@ -131,6 +131,8 @@ export type BookingRow = {
   pet_fee?: number | string | null;
   guest_additional_fee?: number | string | null;
   date_change_fee_php?: number | string | null;
+  date_change_applied_credit_php?: number | string | null;
+  date_change_retained_excess_php?: number | string | null;
   guest_date_change_count?: number | null;
   approved_gaf_pdf_url?: string | null;
   approved_pet_pdf_url?: string | null;

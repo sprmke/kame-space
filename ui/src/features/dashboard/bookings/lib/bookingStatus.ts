@@ -212,12 +212,12 @@ export function shouldRevertGuestFieldEditsToPendingReview(
 }
 
 /**
- * Clears nested Pending Documents state, approved PDF URLs, admin
- * parking settlement, and guest balance settlement when sensitive guest edits
- * revert the row to `PENDING_REVIEW`. Request PDF URLs (`gaf_request_pdf_url`,
- * `pet_request_pdf_url`) are preserved unless the edit changes PDF fill content
- * — see `requestPdfClearPatchForAdminGuestEdit`. Does **not** clear pricing
- * fields — same column set as server.
+ * Clears nested Pending Documents state, approved PDF URLs, and admin parking
+ * settlement when sensitive guest edits revert the row to `PENDING_REVIEW`.
+ * Request PDF URLs (`gaf_request_pdf_url`, `pet_request_pdf_url`) are preserved
+ * unless the edit changes PDF fill content — see
+ * `requestPdfClearPatchForAdminGuestEdit`. Does **not** clear pricing fields or
+ * received guest balance payments/receipts — same column set as server.
  *
  * Named-column patch only — callers that also write `document_requirement_completions`
  * must additionally call `pendingDocumentsClearCompletionsJsonbPatch()` above with the
@@ -240,8 +240,6 @@ export function pendingDocumentsClearPatchForGuestEditRevert(): Record<string, n
     parking_payment_receipt_url: null,
     parking_receipt_ai_verdict: null,
     parking_receipt_ai_summary: null,
-    guest_balance_paid_amount: null,
-    guest_balance_payment_receipt_url: null,
     surprise_decor_staff_acknowledged: false,
   };
 }

@@ -17,7 +17,8 @@ export const CANCELLATION_POLICY_VERSION = 2 as const;
 export const CANCELLATION_POLICY_MAX_TIERS = 5;
 
 /** New check-in windows a Date change policy can offer, in days. */
-export const RESCHEDULE_WINDOW_DAYS = [90, 180, 365] as const;
+/** `0` means no limit: any new check-in date. */
+export const RESCHEDULE_WINDOW_DAYS = [30, 60, 90, 120, 150, 180, 365, 0] as const;
 export const DEFAULT_RESCHEDULE_WINDOW_DAYS = 180;
 
 export type CancellationRemedy = 'refund' | 'reschedule';
@@ -52,6 +53,8 @@ export type CancellationPolicy = {
   remedy?: 'reschedule';
   /** Only with `remedy: 'reschedule'`. See `RESCHEDULE_WINDOW_DAYS`. */
   rescheduleWindowDays?: number;
+  /** Only with `remedy: 'reschedule'`. Flat fee in pesos on top of any percent fee. Absent means none. */
+  rescheduleFeePhp?: number;
   /** Legacy free-text title, preserved for display. */
   legacyTitle?: string;
   /** Legacy free-text description, preserved for display. */
@@ -92,8 +95,10 @@ export type ResolvedCancellationPolicyDisplay = {
   fallbackRefundPercent: number;
   /** `'refund'` (default) or `'reschedule'` (Date change). */
   remedy: CancellationRemedy;
-  /** Date change only: days the guest has to move the stay. */
+  /** Date change only: days the guest has to move the stay. `0` means no limit. */
   windowDays: number | null;
+  /** Date change only: flat reschedule fee in pesos. */
+  rescheduleFeePhp?: number;
   needsReview: boolean;
   unset: boolean;
 };
@@ -109,44 +114,44 @@ export const CANCELLATION_PRESETS: {
     id: 'flexible',
     label: 'Flexible',
     summary: 'Full refund of what the guest paid up to 1 day before check-in.',
-    rescheduleSummary: 'Free date change up to 1 day before check-in.',
+    rescheduleSummary: 'Free to reschedule until 1 day before check-in.',
   },
   {
     id: 'moderate',
     label: 'Moderate',
     summary: 'Full refund of what the guest paid up to 3 days before check-in.',
-    rescheduleSummary: 'Free date change up to 3 days before check-in.',
+    rescheduleSummary: 'Free to reschedule until 3 days before check-in.',
     recommended: true,
   },
   {
     id: 'standard',
     label: 'Standard',
     summary: 'Full refund of what the guest paid up to 5 days before check-in.',
-    rescheduleSummary: 'Free date change up to 5 days before check-in.',
+    rescheduleSummary: 'Free to reschedule until 5 days before check-in.',
   },
   {
     id: 'limited',
     label: 'Limited',
     summary: 'Full refund of what the guest paid up to 7 days before check-in.',
-    rescheduleSummary: 'Free date change up to 7 days before check-in.',
+    rescheduleSummary: 'Free to reschedule until 7 days before check-in.',
   },
   {
     id: 'firm',
     label: 'Firm',
     summary: 'Full refund of what the guest paid up to 14 days before, 50% up to 7 days before.',
-    rescheduleSummary: 'Free date change up to 14 days before, 50% change fee up to 7 days before.',
+    rescheduleSummary: 'Free until 14 days before check-in, then a 50% fee until 7 days before.',
   },
   {
     id: 'non_refundable',
     label: 'Non-refundable',
     summary: 'No refund of what the guest paid after booking.',
-    rescheduleSummary: 'No refund and no date change after booking.',
+    rescheduleSummary: 'No refund and no rescheduling after booking.',
   },
   {
     id: 'custom',
     label: 'Custom',
     summary: 'Build your own refund schedule.',
-    rescheduleSummary: 'Build your own date change schedule.',
+    rescheduleSummary: 'Set your own reschedule deadlines and fees.',
   },
 ];
 
@@ -171,6 +176,24 @@ export function normalizeRescheduleWindowDays(value: unknown): number {
   return (RESCHEDULE_WINDOW_DAYS as readonly number[]).includes(n)
     ? n
     : DEFAULT_RESCHEDULE_WINDOW_DAYS;
+}
+
+/** Flat reschedule fee in whole pesos, 0 to 100,000. */
+export function normalizeRescheduleFeePhp(value: unknown): number {
+  const n =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : Number.NaN;
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(100000, Math.round(n));
+}
+
+/** Plain words for a window: "30 days", "180 days" or "any date". */
+export function rescheduleWindowLabel(days: number | null | undefined): string {
+  if (!days) return 'any date';
+  return Math.abs(days) === 1 ? '1 day' : `${days} days`;
 }
 
 const PRESET_IDS = new Set<CancellationPresetId>(
@@ -238,11 +261,13 @@ export function normalizeCancellationTiers(raw: unknown): CancellationTier[] {
 function readRemedyExtras(
   input: Record<string, unknown> | undefined,
   presetId: CancellationPresetId
-): Pick<CancellationPolicy, 'remedy' | 'rescheduleWindowDays'> {
+): Pick<CancellationPolicy, 'remedy' | 'rescheduleWindowDays' | 'rescheduleFeePhp'> {
   if (!input || input.remedy !== 'reschedule' || presetId === 'non_refundable') return {};
+  const flatFee = normalizeRescheduleFeePhp(input.rescheduleFeePhp);
   return {
     remedy: 'reschedule',
     rescheduleWindowDays: normalizeRescheduleWindowDays(input.rescheduleWindowDays),
+    ...(flatFee > 0 ? { rescheduleFeePhp: flatFee } : {}),
   };
 }
 
@@ -456,31 +481,41 @@ function buildTimeline(policy: CancellationPolicy): CancellationTimelineRow[] {
   }));
 }
 
-/** Copy for a Date change policy, built from the same tiers. */
+/** Copy for a Reschedulable policy, built from the same tiers. */
 function buildRescheduleDisplayCopy(
   timeline: CancellationTimelineRow[],
-  legacyTitle?: string
+  legacyTitle?: string,
+  windowDays: number | null = null,
+  flatFeePhp = 0
 ): Pick<
   ResolvedCancellationPolicyDisplay,
   'title' | 'description' | 'tone' | 'showListingHighlight' | 'shortLabel'
 > {
   const first = timeline[0] ?? null;
-  const anyFree = timeline.some((row) => row.refundPercent >= 100);
+  const anyFree = timeline.some((row) => row.refundPercent >= 100) && flatFeePhp <= 0;
   const rows = timeline.map((row) =>
     row.refundPercent >= 100
-      ? `free date change up to ${daysLabel(row.daysBefore)} before check-in`
-      : `change fee of ${100 - row.refundPercent}% of what you paid up to ${daysLabel(row.daysBefore)} before check-in`
+      ? flatFeePhp > 0
+        ? `your payment carries over until ${daysLabel(row.daysBefore)} before check-in`
+        : `free to reschedule until ${daysLabel(row.daysBefore)} before check-in`
+      : `${100 - row.refundPercent}% reschedule fee until ${daysLabel(row.daysBefore)} before check-in`
   );
   const description =
     rows.length === 0
-      ? 'No refunds. Ask your host about changing dates.'
-      : `No refunds. ${rows.join(', ')}, no changes after that.`;
+      ? 'No refunds. Ask your host about rescheduling.'
+      : `No refunds. ${rows.join(', ')}, no rescheduling after that. ${
+          flatFeePhp > 0 ? `A ₱${flatFeePhp.toLocaleString('en-PH')} reschedule fee applies. ` : ''
+        }${
+          windowDays === 0
+            ? 'The new check-in can be any date.'
+            : `The new check-in can be up to ${rescheduleWindowLabel(windowDays ?? DEFAULT_RESCHEDULE_WINDOW_DAYS)} after the original.`
+        } Pet, parking and extra fees are paid again for the new dates.`;
   return {
-    title: legacyTitle || (anyFree ? 'Free date change' : 'Date change'),
+    title: legacyTitle || (anyFree ? 'Free to reschedule' : 'Reschedulable'),
     description,
     tone: 'neutral',
-    showListingHighlight: Boolean(first && first.refundPercent >= 100),
-    shortLabel: anyFree ? 'Free date change' : 'Date change',
+    showListingHighlight: Boolean(first && first.refundPercent >= 100 && flatFeePhp <= 0),
+    shortLabel: anyFree ? 'Free to reschedule' : 'Reschedulable',
   };
 }
 
@@ -540,11 +575,17 @@ export function resolveCancellationPolicyDisplay(
   if (remedy === 'reschedule') {
     return {
       presetId: policy.presetId,
-      ...buildRescheduleDisplayCopy(timeline, legacyTitle),
+      ...buildRescheduleDisplayCopy(
+        timeline,
+        legacyTitle,
+        windowDays,
+        normalizeRescheduleFeePhp(policy.rescheduleFeePhp)
+      ),
       timeline,
       fallbackRefundPercent: policy.fallbackRefundPercent,
       remedy,
       windowDays,
+      rescheduleFeePhp: normalizeRescheduleFeePhp(policy.rescheduleFeePhp),
       needsReview: false,
       unset: false,
     };
@@ -749,6 +790,7 @@ export function isCancellationPolicyClientOutdated(input: {
   const withoutDateChange = { ...current };
   delete withoutDateChange.remedy;
   delete withoutDateChange.rescheduleWindowDays;
+  delete withoutDateChange.rescheduleFeePhp;
   return (
     cancellationPolicyHash(withoutDateChange) === clientHash &&
     clientHash !== cancellationPolicyHash(current)

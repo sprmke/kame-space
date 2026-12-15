@@ -72,6 +72,7 @@ export type GuestTrip = {
       fallbackRefundPercent: number;
       remedy?: 'refund' | 'reschedule';
       windowDays?: number | null;
+      rescheduleFeePhp?: number;
       needsReview: boolean;
       unset: boolean;
       capturedFrom: string | null;
@@ -130,6 +131,8 @@ export type GuestTrip = {
     enabled: boolean;
     windowEndYmd: string | null;
     windowDays: number | null;
+    /** Flat reschedule fee set by the host, in pesos. */
+    rescheduleFeePhp?: number;
     changesUsed: number;
     maxChanges: number;
     deadlines: Array<{ daysBefore: number; refundPercent: number; deadlineIso: string }>;
@@ -336,11 +339,24 @@ export type GuestDateChangeQuote = {
   blockReason: string | null;
   available: boolean;
   conflictNights: string[];
+  /** Fingerprint of the material terms the guest reviewed. */
+  fingerprint?: string;
   carryPercent: number;
   carriedPhp: number;
+  /** Percent fee plus the host's flat fee. */
   feePhp: number;
+  /** The flat part of `feePhp`. */
+  flatFeePhp?: number;
+  /** Pet and additional fees already paid. They do not move; the guest pays them again. */
+  feesNotCarriedPhp?: number;
+  /** Parking paid inside the down payment. Added to the balance and paid again. */
+  parkingNotCarriedPhp?: number;
   currentTotalPhp: number | null;
   newTotalPhp: number | null;
+  /** Voucher discount recomputed on the new stay total. */
+  voucherDiscountPhp?: number;
+  /** New stay total after the voucher discount. */
+  voucherAdjustedTotalPhp?: number | null;
   newBalancePhp: number;
   notRefundedPhp: number;
   nightsBefore: number;
@@ -382,14 +398,17 @@ export async function requestGuestDateChange(input: {
   checkIn: string;
   checkOut: string;
   guestNote?: string;
+  quoteFingerprint?: string;
 }) {
   return postGuestCancellation<{ request: { id: string } }>('guest-date-change-request', {
     bookingId: input.bookingId,
     accessToken: readGuestBookingAccessToken(input.bookingId) ?? undefined,
     action: 'create',
+    acknowledged: true,
     checkIn: input.checkIn,
     checkOut: input.checkOut,
     guestNote: input.guestNote ?? '',
+    ...(input.quoteFingerprint ? { quoteFingerprint: input.quoteFingerprint } : {}),
   });
 }
 

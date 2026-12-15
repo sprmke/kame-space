@@ -15,6 +15,7 @@ import { createServiceClient } from './orgAuth.ts';
 import { assertStayWithinContract } from './propertyLifecycle.ts';
 import { loadBookedDateKeys } from './propertyPricing.ts';
 import { resolveOrganizationIdForProperty } from './propertyScope.ts';
+import { voucherDiscountForTotal } from './dateChangeQuote.ts';
 import {
   dateChangeStatusClearPatch,
   pendingDocumentsClearCompletionsJsonbPatch,
@@ -33,6 +34,54 @@ export const STAY_DATE_CHANGE_STATUSES: ReadonlySet<string> = new Set([
 
 export function canChangeStayDates(status: string | null | undefined): boolean {
   return STAY_DATE_CHANGE_STATUSES.has(String(status ?? '').trim());
+}
+
+/** Booking money inputs that shaped the approval quote. */
+const APPROVAL_PAYMENT_GUARD_COLUMNS = [
+  'down_payment',
+  'guest_balance_paid_amount',
+  'security_deposit',
+  'has_pets',
+  'pet_fee',
+  'guest_additional_fee',
+  'need_parking',
+  'parking_fee_included_in_downpayment',
+  'parking_rate_guest',
+] as const;
+
+/**
+ * Compare-and-swap values for a guest-request approval. A payment saved after
+ * the booking was read makes the approval write match no row, so the stale
+ * allocation cannot be committed.
+ */
+export function approvalPaymentGuard(
+  booking: Record<string, unknown>
+): Array<{ column: string; value: unknown }> {
+  return APPROVAL_PAYMENT_GUARD_COLUMNS.map((column) => ({
+    column,
+    value: booking[column] ?? null,
+  }));
+}
+
+/** Store credit caps separately so received payment fields stay as cash records. */
+export function approvalCreditColumns(input: {
+  appliedCreditPhp?: number | null;
+  retainedExcessPhp?: number | null;
+}): Record<string, number> {
+  const columns: Record<string, number> = {};
+  if (input.appliedCreditPhp != null) {
+    columns.date_change_applied_credit_php = Math.max(
+      0,
+      Math.round(input.appliedCreditPhp)
+    );
+  }
+  if (input.retainedExcessPhp != null) {
+    columns.date_change_retained_excess_php = Math.max(
+      0,
+      Math.round(input.retainedExcessPhp)
+    );
+  }
+  return columns;
 }
 
 export class StayDateChangeError extends Error {
@@ -78,6 +127,10 @@ export type ApplyStayDateChangeInput = {
     approvedTotalPhp: number | null;
     approvedFeePhp: number;
     requestId?: string | null;
+    /** Credit from received payments kept against the new charges. */
+    appliedCreditPhp?: number | null;
+    /** Old credit above the new stay total; not refunded and not credited. */
+    retainedExcessPhp?: number | null;
   } | null;
   /** Reject when the row moved since it was read. */
   expectedStatus?: string | null;
@@ -92,16 +145,13 @@ export function recomputedVoucherDiscount(
   booking: Record<string, unknown>,
   newTotalPhp: number | null
 ): number | null {
-  if (newTotalPhp == null) return null;
-  const percent = Number(booking.applied_voucher_percent);
-  if (Number.isFinite(percent) && percent > 0) {
-    return Math.round((newTotalPhp * percent) / 100);
-  }
-  const fixed = Number(booking.applied_voucher_discount_php);
-  if (Number.isFinite(fixed) && fixed > 0) {
-    return Math.min(fixed, Math.round(newTotalPhp));
-  }
-  return null;
+  return voucherDiscountForTotal(
+    {
+      voucherPercent: booking.applied_voucher_percent as number | null | undefined,
+      voucherDiscountPhp: booking.applied_voucher_discount_php as number | null | undefined,
+    },
+    newTotalPhp
+  );
 }
 
 /**
@@ -201,19 +251,35 @@ export async function applyStayDateChange(
       }
     }
     patch.date_change_fee_php = Math.max(0, Math.round(input.approval.approvedFeePhp));
+    // Received payments stay as the cash records. Credit applied to the new stay
+    // and any retained excess are stored separately so balance math can cap credit.
+    Object.assign(
+      patch,
+      approvalCreditColumns({
+        appliedCreditPhp: input.approval.appliedCreditPhp,
+        retainedExcessPhp: input.approval.retainedExcessPhp,
+      })
+    );
     patch.guest_date_change_count =
       Math.max(0, Number(booking.guest_date_change_count) || 0) + 1;
   }
 
   const supabase = createServiceClient();
-  const { data, error } = await supabase
+  let updateQuery = supabase
     .from('guest_submissions')
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq('id', bookingId)
     .eq('property_id', propertyId)
-    .eq('status', expectedStatus)
-    .select('*')
-    .maybeSingle();
+    .eq('status', expectedStatus);
+  if (input.approval) {
+    for (const guard of approvalPaymentGuard(booking)) {
+      updateQuery =
+        guard.value === null
+          ? updateQuery.is(guard.column, null)
+          : updateQuery.eq(guard.column, guard.value);
+    }
+  }
+  const { data, error } = await updateQuery.select('*').maybeSingle();
 
   if (error) {
     // 23P01 = exclusion_violation from the DB stay-overlap guard.

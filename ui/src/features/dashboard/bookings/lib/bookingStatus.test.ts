@@ -5,6 +5,7 @@ import {
   canCancelBookingAtStatus,
   canGuestPublicUpdateForm,
   isStayGuideEligibleStatus,
+  pendingDocumentsClearPatchForGuestEditRevert,
   STATUS_LABELS,
   STATUS_TONE,
   TERMINAL_STATUSES,
@@ -38,5 +39,12 @@ describe('bookingStatus', () => {
     expect(TERMINAL_STATUSES.has('COMPLETED')).toBe(true);
     expect(TERMINAL_STATUSES.has('CANCELLED')).toBe(true);
     expect(TERMINAL_STATUSES.has('PENDING_REVIEW')).toBe(false);
+  });
+
+  it('review progression keeps received balance payments and receipts', () => {
+    const patch = pendingDocumentsClearPatchForGuestEditRevert();
+    expect(patch).not.toHaveProperty('guest_balance_paid_amount');
+    expect(patch).not.toHaveProperty('guest_balance_payment_receipt_url');
+    expect(patch.parking_rate_paid).toBeNull();
   });
 });

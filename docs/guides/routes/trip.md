@@ -271,28 +271,37 @@ expires at check-in.
 
 ---
 
-## Change dates
+## Reschedule
 
-Under a **Date change** policy the trip page shows a **Change dates** section above the
+Under a **Reschedulable** policy the trip page shows a **Reschedule** section above the
 Cancellation section (`GuestTripDateChangeSection`). It reads the `dateChange` block of the trip
 payload plus the booking's snapshot, never the property's live policy.
 
-| State                                                   | What the guest sees                                                                                      |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Allowed, free tier                                      | Deadline and window end ("New dates must start by …"), **Change dates**                                  |
-| Allowed, fee tier                                       | "Change fee of N% of what you paid until …"                                                              |
-| Request open                                            | Old → new dates, "Waiting for your host", **Withdraw request**; current dates stay booked until approval |
-| Approved                                                | "Your new dates are confirmed." plus the used-change note and a documents-may-be-requested note          |
-| Declined                                                | Host message, **Try other dates** while a deadline is still open                                         |
-| Expired                                                 | "Your request expired at check-in. Your original dates stayed booked."                                   |
-| Not allowed (deadline, used, OTA, status, unset policy) | One line why, plus **Message your host** (OTA: change on the channel)                                    |
+| State                                                   | What the guest sees                                                                                            |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Allowed, free tier                                      | Deadline and window end ("Your new check-in must be on or before …"), **Reschedule**                           |
+| Allowed, fee tier                                       | "N% reschedule fee until …", plus "₱X" when the host sets a flat fee; "any date" when there is no window limit |
+| Request open                                            | Old → new dates, "Waiting for your host", **Withdraw request**; current dates stay booked until approval       |
+| Approved                                                | "Your new dates are confirmed." plus the used-change note and a documents-may-be-requested note                |
+| Declined                                                | Host message, **Try other dates** while a deadline is still open                                               |
+| Expired                                                 | "Your request expired at check-in. Your original dates stayed booked."                                         |
+| Not allowed (deadline, used, OTA, status, unset policy) | One line why, plus **Message your host** (OTA: change on the channel)                                          |
 
 The sheet is two steps: **Pick new dates** (the guest-safe property calendar; past dates and
-booked nights disabled) then **Review**. Review shows current total, new total estimate, what
-carried over, change fee, balance due, and "₱X of what you paid is not refunded" when the new
-total is lower. The guest can add a note (500 characters). **Send request** calls
-`guest-date-change-request`; the server recomputes the quote (`guest-date-change-quote`) and
-ignores any amount the client sends.
+booked nights disabled) then **Review**. Review has two cards: **What happens to what you paid** (stay payment moved, unused credit when the old payment exceeds the new stay total, the percent fee
+kept, pet, extra and parking fees that do not move) and **What you pay at check-in** (new total
+estimate after any voucher discount, minus the moved payment capped at that stay total, plus pet and extra fees paid again, plus any flat reschedule
+fee, then the balance due). Bundled parking already raises the balance through the reduced moved
+payment, so it is not added a second time in that breakdown; unused credit shows separately as non-refundable. Shows "₱X of what you paid is not
+refunded" when the new total is lower. The guest must tick **I understand the reschedule terms**
+before **Send request** turns on; the checkbox clears when the dates change, the guest goes back,
+or a different quote loads. The server rejects a request without `acknowledged: true`, requires
+the `quoteFingerprint` from the reviewed quote (`409 quote_changed` when any material term
+changed), and stores `guestAcknowledgedAt` with that exact quote (the host's booking card shows
+it). The guest can add a note (500 characters). **Send request** calls `guest-date-change-request`;
+the server recomputes the quote (`guest-date-change-quote`) and ignores any amount the client
+sends. On approval, the server recomputes the fee allocation from the booking's current payments
+using the tier the guest acknowledged and the voucher-adjusted approved total. Credit above that total is stored as retained excess (not refunded), and applied credit is stored separately, while received payment fields stay unchanged, so the flat fee stays payable.
 
 One approved change per booking. A cancellation request and a date change request cannot both be
 open. Cancelling with an open date change request withdraws it in the same operation.
