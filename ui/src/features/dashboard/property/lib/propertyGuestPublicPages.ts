@@ -88,7 +88,7 @@ export function buildPropertyGuestPublicPages(
     {
       id: 'stay-guide',
       label: 'Stay Guide',
-      description: 'House rules and check-in info sent at ready-for-checkin.',
+      description: 'House rules and check-in details for guests who have booked.',
       path: guestStayGuidePreviewPath(propertySlug, propertyId),
       icon: BookOpen,
       group: 'design',
@@ -129,7 +129,7 @@ export function buildPropertyGuestPublicPages(
     {
       id: 'pay-parking',
       label: 'Find parking',
-      description: 'Stay-scoped marketplace search when a booking needs parking.',
+      description: 'Browse parking near this property on the Kame Space marketplace.',
       path: '/parkings',
       icon: Car,
       group: 'share',

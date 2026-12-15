@@ -2,7 +2,7 @@
 title: 'Curated support FAQs'
 status: active
 tags: [guides, support, faqs, help-center]
-updated: 2026-11-15
+updated: 2026-11-24
 ---
 
 # Curated support FAQs
@@ -22,6 +22,14 @@ Keep answers plain: no code, no database column names, no internal endpoint name
 em dashes.
 
 ---
+
+### Can I see the host workspace before signing up?
+
+- category: Getting Started
+- audience: host
+- source: docs/guides/routes/for-hosts.md
+
+Yes. On **For Hosts**, select **Watch demo** to open the product tour. Choose a chapter to see what the feature does, how to use it, and what happens next. Use the sound button to hear the narration. The tour uses sample listings and bookings.
 
 ### Can I own two separate organizations with one Google account?
 
@@ -722,6 +730,24 @@ Viewing reminders is included on every plan. PDF export needs the reporting feat
 - order: 50
 
 Yes. Pick Other (type your own), then type the category name and press Enter (or choose Use "..."). It saves with the reminder and works in filters, cards, and reports like the built-in categories.
+
+### What is the difference between Pending and Overdue on Maintenance?
+
+- category: Maintenance & Operations
+- audience: host
+- source: docs/guides/routes/org/property/maintenance.md
+- order: 60
+
+Pending is work due today or later. Overdue is unfinished work whose scheduled date has passed. A task you finish late counts as Completed, not Overdue. The list opens with Due soonest first, and unfinished reminders from older months stay in view.
+
+### How do I mark a maintenance task done quickly?
+
+- category: Maintenance & Operations
+- audience: host
+- source: docs/guides/routes/org/property/maintenance.md
+- order: 70
+
+Use the check icon on the reminder row, card, or calendar day. On phone, open the ... menu and choose Mark done. The confirmation has an Undo action. You can also tick Mark as done when editing.
 
 ### What can I ask the AI assistant?
 
@@ -1923,3 +1949,12 @@ Yes, from the booking's **Cancel booking** action. Choose a host reason and conf
 - source: docs/guides/routes/admin/parking-payouts.md
 
 A payout becomes eligible 24 hours after the parking start. Until then the payout shows **Payout held** and support can only disburse early with a written reason. Once eligible, **Mark disbursed** records the reference once; a second click cannot overwrite it.
+
+### I searched Help & Support and nothing matched. What now?
+
+- category: Property Settings
+- audience: host
+- source: docs/guides/routes/org/property/help-support.md
+- order: 90
+
+Choose **New ticket** under the empty result, or open Tickets and tap New. Ask AI can answer questions about your own bookings and property data, and a ticket reaches our team when you need a person.
