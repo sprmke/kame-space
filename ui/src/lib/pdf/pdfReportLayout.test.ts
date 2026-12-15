@@ -1,3 +1,4 @@
+import { jsPDF } from 'jspdf';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -79,6 +80,13 @@ describe('drawReportHeader', () => {
 describe('drawSectionEyebrow', () => {
   it('drawSectionEyebrow is exported', () => {
     expect(typeof drawSectionEyebrow).toBe('function');
+  });
+
+  it('paginates a subtitle that is taller than one page and returns inside the page', () => {
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const y = drawSectionEyebrow(doc, 20, 'AI Performance Review', 'x\n'.repeat(120), 40);
+    expect(doc.getNumberOfPages()).toBeGreaterThan(1);
+    expect(y).toBeLessThanOrEqual(doc.internal.pageSize.getHeight());
   });
 });
 

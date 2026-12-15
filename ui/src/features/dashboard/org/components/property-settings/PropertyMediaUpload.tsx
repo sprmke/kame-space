@@ -555,6 +555,7 @@ export function PropertyMediaUpload({
       const focusIsStranded =
         !active ||
         active === document.body ||
+        (active instanceof HTMLElement && active.closest('[role="alertdialog"]') != null) ||
         (opener != null && active === opener && !opener.isConnected);
       if (!focusIsStranded) return;
       mediaRootRef.current
