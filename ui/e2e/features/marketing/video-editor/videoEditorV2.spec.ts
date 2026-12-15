@@ -65,7 +65,7 @@ test.describe('@ci marketing video editor v2', () => {
     await installMediaMocks(page, [asset('s1', 'audio', 'song.mp3')]);
     await openDraft(page);
     await openMediaPanel(page);
-    await page.getByRole('tab', { name: 'Audio' }).click();
+    await page.getByLabel('Media sources').getByRole('tab', { name: 'Audio' }).click();
     await page.getByRole('button', { name: 'Use song.mp3' }).click();
     await page.locator('[data-lane]').first().locator('[data-timeline-item]').first().click();
     const button = page.getByRole('button', { name: 'Cut to the beat' });
