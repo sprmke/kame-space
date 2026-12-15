@@ -21,7 +21,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { supabase } from '@/lib/supabase/client';
 import { formatBookingDate, formatIsoDate } from '@/utils/format/bookingDisplay';
 import { formatMoney } from '@/utils/format/currency';
-import { formatManilaDateTime } from '@/utils/format/dates';
+import { formatManilaDateTime, formatManilaLongDate } from '@/utils/format/dates';
 
 /** 44px touch target on phones and tablets, the usual compact height on desktop. */
 const ACTION_BUTTON_CLASS = 'min-h-[44px] min-w-0 flex-1 whitespace-normal lg:min-h-9 lg:flex-none';
@@ -194,212 +194,218 @@ export function BookingDateChangeCard({
 
       {isLoading ? (
         <DateChangeRequestSkeleton />
-      ) : isError && !requests ? (
-        <div
-          role="alert"
-          className="border-destructive/30 bg-destructive/5 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3"
-        >
-          <p className="text-sm">Could not load date change requests.</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-[44px] lg:min-h-9"
-            disabled={isRefetching}
-            onClick={() => void refetch()}
-          >
-            Try again
-          </Button>
-        </div>
-      ) : open ? (
-        <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
-          <div>
-            <p className="text-sm font-medium">Guest asked to reschedule</p>
-            <p className="text-muted-foreground text-xs">
-              {formatYmd(open.from_check_in)} to {formatYmd(open.from_check_out)} →{' '}
-              {formatYmd(open.to_check_in)} to {formatYmd(open.to_check_out)} ·{' '}
-              {formatManilaDateTime(String(open.requested_at ?? ''))}
-            </p>
-            {open.guest_note ? (
-              <p className="text-muted-foreground mt-1 text-sm">{String(open.guest_note)}</p>
-            ) : null}
-          </div>
-
-          <dl className="space-y-1 text-sm">
-            <MoneyRow
-              label="Current total"
-              value={quote.currentTotalPhp == null ? null : Number(quote.currentTotalPhp)}
-            />
-            <MoneyRow label="New total (estimate)" value={quoteTotal} />
-            <MoneyRow
-              label="Stay payment moved"
-              value={quote.carriedPhp == null ? null : Number(quote.carriedPhp)}
-            />
-            <MoneyRow
-              label="Reschedule fee"
-              value={quote.feePhp == null ? null : Number(quote.feePhp)}
-            />
-            <MoneyRow
-              label="Pet, extra and parking fees, paid again"
-              value={
-                quote.feesNotCarriedPhp == null && quote.parkingNotCarriedPhp == null
-                  ? null
-                  : Number(quote.feesNotCarriedPhp ?? 0) + Number(quote.parkingNotCarriedPhp ?? 0)
-              }
-            />
-            <MoneyRow
-              label="Balance due at check-in"
-              value={quote.newBalancePhp == null ? null : Number(quote.newBalancePhp)}
-            />
-          </dl>
-          {typeof quote.guestAcknowledgedAt === 'string' ? (
-            <p className="text-muted-foreground text-xs">
-              The guest confirmed these terms on{' '}
-              {format(new Date(quote.guestAcknowledgedAt), 'MMM d, yyyy')}.
-            </p>
+      ) : (
+        <>
+          {isError ? (
+            <div
+              role="alert"
+              className="border-destructive/30 bg-destructive/5 flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3"
+            >
+              <p className="text-sm">Could not load date change requests.</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-[44px] lg:min-h-9"
+                disabled={isRefetching}
+                onClick={() => void refetch()}
+              >
+                Try again
+              </Button>
+            </div>
           ) : null}
-
-          {canEdit ? (
-            declineOpen ? (
-              <div className="space-y-2">
-                <Textarea
-                  value={declineMessage}
-                  rows={2}
-                  placeholder="Tell the guest why"
-                  aria-label="Message to the guest"
-                  onChange={(event) => setDeclineMessage(event.target.value)}
-                />
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className={ACTION_BUTTON_CLASS}
-                    onClick={() => setDeclineOpen(false)}
-                  >
-                    Back
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="destructive"
-                    className={ACTION_BUTTON_CLASS}
-                    disabled={!declineMessage.trim() || respond.isPending}
-                    onClick={decline}
-                  >
-                    Decline
-                  </Button>
-                </div>
+          {open ? (
+            <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+              <div>
+                <p className="text-sm font-medium">Guest asked to reschedule</p>
+                <p className="text-muted-foreground text-xs">
+                  {formatYmd(open.from_check_in)} to {formatYmd(open.from_check_out)} →{' '}
+                  {formatYmd(open.to_check_in)} to {formatYmd(open.to_check_out)} ·{' '}
+                  {formatManilaDateTime(String(open.requested_at ?? ''))}
+                </p>
+                {open.guest_note ? (
+                  <p className="text-muted-foreground mt-1 text-sm">{String(open.guest_note)}</p>
+                ) : null}
               </div>
-            ) : approveOpen ? (
-              <div className="space-y-2">
-                {canEditTotal ? (
-                  <div className="space-y-1">
-                    <Label htmlFor="date-change-total">New stay total</Label>
-                    <Input
-                      id="date-change-total"
-                      type="number"
-                      min={1}
-                      max={quoteTotal ?? undefined}
-                      value={total}
-                      placeholder={quoteTotal == null ? '' : String(quoteTotal)}
-                      onChange={(event) => setTotal(event.target.value)}
+
+              <dl className="space-y-1 text-sm">
+                <MoneyRow
+                  label="Current total"
+                  value={quote.currentTotalPhp == null ? null : Number(quote.currentTotalPhp)}
+                />
+                <MoneyRow label="New total (estimate)" value={quoteTotal} />
+                <MoneyRow
+                  label="Stay payment moved"
+                  value={quote.carriedPhp == null ? null : Number(quote.carriedPhp)}
+                />
+                <MoneyRow
+                  label="Reschedule fee"
+                  value={quote.feePhp == null ? null : Number(quote.feePhp)}
+                />
+                <MoneyRow
+                  label="Pet, extra and parking fees, paid again"
+                  value={
+                    quote.feesNotCarriedPhp == null && quote.parkingNotCarriedPhp == null
+                      ? null
+                      : Number(quote.feesNotCarriedPhp ?? 0) +
+                        Number(quote.parkingNotCarriedPhp ?? 0)
+                  }
+                />
+                <MoneyRow
+                  label="Balance due at check-in"
+                  value={quote.newBalancePhp == null ? null : Number(quote.newBalancePhp)}
+                />
+              </dl>
+              {typeof quote.guestAcknowledgedAt === 'string' ? (
+                <p className="text-muted-foreground text-xs">
+                  The guest confirmed these terms on{' '}
+                  {formatManilaLongDate(quote.guestAcknowledgedAt)}.
+                </p>
+              ) : null}
+
+              {canEdit ? (
+                declineOpen ? (
+                  <div className="space-y-2">
+                    <Textarea
+                      value={declineMessage}
+                      rows={2}
+                      placeholder="Tell the guest why"
+                      aria-label="Message to the guest"
+                      onChange={(event) => setDeclineMessage(event.target.value)}
+                    />
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className={ACTION_BUTTON_CLASS}
+                        onClick={() => setDeclineOpen(false)}
+                      >
+                        Back
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        className={ACTION_BUTTON_CLASS}
+                        disabled={!declineMessage.trim() || respond.isPending}
+                        onClick={decline}
+                      >
+                        Decline
+                      </Button>
+                    </div>
+                  </div>
+                ) : approveOpen ? (
+                  <div className="space-y-2">
+                    {canEditTotal ? (
+                      <div className="space-y-1">
+                        <Label htmlFor="date-change-total">New stay total</Label>
+                        <Input
+                          id="date-change-total"
+                          type="number"
+                          min={1}
+                          max={quoteTotal ?? undefined}
+                          value={total}
+                          placeholder={quoteTotal == null ? '' : String(quoteTotal)}
+                          onChange={(event) => setTotal(event.target.value)}
+                        />
+                        <p className="text-muted-foreground text-xs">
+                          You can approve at or below the quote.
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-muted-foreground text-xs">
+                        Approves at the quoted total. Changing it needs pricing permission.
+                      </p>
+                    )}
+                    <Textarea
+                      value={approveMessage}
+                      rows={2}
+                      placeholder="Message to the guest (optional)"
+                      aria-label="Message to the guest"
+                      onChange={(event) => setApproveMessage(event.target.value)}
                     />
                     <p className="text-muted-foreground text-xs">
-                      You can approve at or below the quote.
+                      The booking goes back to Pending review so you can confirm pricing and re-send
+                      documents for the new dates.
                     </p>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className={ACTION_BUTTON_CLASS}
+                        onClick={() => setApproveOpen(false)}
+                      >
+                        Back
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        className={ACTION_BUTTON_CLASS}
+                        disabled={respond.isPending}
+                        onClick={approve}
+                      >
+                        Approve and move dates
+                      </Button>
+                    </div>
                   </div>
                 ) : (
-                  <p className="text-muted-foreground text-xs">
-                    Approves at the quoted total. Changing it needs pricing permission.
-                  </p>
-                )}
-                <Textarea
-                  value={approveMessage}
-                  rows={2}
-                  placeholder="Message to the guest (optional)"
-                  aria-label="Message to the guest"
-                  onChange={(event) => setApproveMessage(event.target.value)}
-                />
-                <p className="text-muted-foreground text-xs">
-                  The booking goes back to Pending review so you can confirm pricing and re-send
-                  documents for the new dates.
-                </p>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className={ACTION_BUTTON_CLASS}
-                    onClick={() => setApproveOpen(false)}
-                  >
-                    Back
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className={ACTION_BUTTON_CLASS}
-                    disabled={respond.isPending}
-                    onClick={approve}
-                  >
-                    Approve and move dates
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className={ACTION_BUTTON_CLASS}
-                  onClick={() => {
-                    setTotal(quoteTotal == null ? '' : String(quoteTotal));
-                    setDeclineOpen(true);
-                  }}
-                >
-                  Decline
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  className={ACTION_BUTTON_CLASS}
-                  onClick={() => {
-                    setTotal(quoteTotal == null ? '' : String(quoteTotal));
-                    setApproveOpen(true);
-                  }}
-                >
-                  Approve change
-                </Button>
-              </div>
-            )
-          ) : (
-            <p className="text-muted-foreground text-xs">Read only for your role.</p>
-          )}
-        </div>
-      ) : last ? (
-        <div className="bg-muted/40 space-y-1 rounded-xl p-3 text-sm">
-          <p className="flex items-center gap-2 font-medium">
-            <CalendarClock className="text-muted-foreground size-4" aria-hidden />
-            {String(last.status) === 'approved'
-              ? 'Dates changed'
-              : String(last.status) === 'declined'
-                ? 'Declined'
-                : String(last.status) === 'withdrawn'
-                  ? 'Withdrawn by the guest'
-                  : String(last.status) === 'expired'
-                    ? 'Expired at check-in'
-                    : 'Superseded'}
-          </p>
-          <p className="text-muted-foreground text-xs">
-            {formatYmd(last.from_check_in)} to {formatYmd(last.from_check_out)} →{' '}
-            {formatYmd(last.to_check_in)} to {formatYmd(last.to_check_out)}
-          </p>
-          {last.host_message ? (
-            <p className="text-muted-foreground text-xs">{String(last.host_message)}</p>
+                  <div className="flex gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className={ACTION_BUTTON_CLASS}
+                      onClick={() => {
+                        setTotal(quoteTotal == null ? '' : String(quoteTotal));
+                        setDeclineOpen(true);
+                      }}
+                    >
+                      Decline
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className={ACTION_BUTTON_CLASS}
+                      onClick={() => {
+                        setTotal(quoteTotal == null ? '' : String(quoteTotal));
+                        setApproveOpen(true);
+                      }}
+                    >
+                      Approve change
+                    </Button>
+                  </div>
+                )
+              ) : (
+                <p className="text-muted-foreground text-xs">Read only for your role.</p>
+              )}
+            </div>
+          ) : last ? (
+            <div className="bg-muted/40 space-y-1 rounded-xl p-3 text-sm">
+              <p className="flex items-center gap-2 font-medium">
+                <CalendarClock className="text-muted-foreground size-4" aria-hidden />
+                {String(last.status) === 'approved'
+                  ? 'Dates changed'
+                  : String(last.status) === 'declined'
+                    ? 'Declined'
+                    : String(last.status) === 'withdrawn'
+                      ? 'Withdrawn by the guest'
+                      : String(last.status) === 'expired'
+                        ? 'Expired at check-in'
+                        : 'Superseded'}
+              </p>
+              <p className="text-muted-foreground text-xs">
+                {formatYmd(last.from_check_in)} to {formatYmd(last.from_check_out)} →{' '}
+                {formatYmd(last.to_check_in)} to {formatYmd(last.to_check_out)}
+              </p>
+              {last.host_message ? (
+                <p className="text-muted-foreground text-xs">{String(last.host_message)}</p>
+              ) : null}
+            </div>
           ) : null}
-        </div>
-      ) : null}
+        </>
+      )}
     </section>
   );
 }

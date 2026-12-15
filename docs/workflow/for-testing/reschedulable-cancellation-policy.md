@@ -182,11 +182,13 @@ Rules:
 
 ### 4.2 Booking columns (`guest_submissions`)
 
-| Column                     | Type                               | Notes                                                                                                                          |
-| -------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `guest_date_change_count`  | `INT NOT NULL DEFAULT 0`           | Approved guest-initiated changes. Max 1 enforced in the service.                                                               |
-| `date_change_fee_php`      | `NUMERIC(12,2) NOT NULL DEFAULT 0` | Fee from M1. Added to the guest balance in `computeTotalGuestBalanceFromBooking` (server `bookingFinance.ts` + client mirror). |
-| `date_change_requested_at` | `TIMESTAMPTZ`                      | Denormalized for the bookings list badge and filter, like `cancellation_requested_at`.                                         |
+| Column                            | Type                               | Notes                                                                                                                          |
+| --------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `guest_date_change_count`         | `INT NOT NULL DEFAULT 0`           | Approved guest-initiated changes. Max 1 enforced in the service.                                                               |
+| `date_change_fee_php`             | `NUMERIC(12,2) NOT NULL DEFAULT 0` | Fee from M1. Added to the guest balance in `computeTotalGuestBalanceFromBooking` (server `bookingFinance.ts` + client mirror). |
+| `date_change_requested_at`        | `TIMESTAMPTZ`                      | Denormalized for the bookings list badge and filter, like `cancellation_requested_at`.                                         |
+| `date_change_applied_credit_php`  | `NUMERIC(12,2)` nullable           | Old received payment credit applied to the new charges on approval; received payment fields stay unchanged.                    |
+| `date_change_retained_excess_php` | `NUMERIC(12,2)` nullable           | Old credit above the voucher-adjusted new stay total; not refunded or credited. Added to the guest balance cap.                |
 
 ### 4.3 New table `booking_change_requests`
 
@@ -361,7 +363,7 @@ One write path for the host Reschedule action and guest request approval:
 - Status check (`RESCHEDULABLE_STATUSES`), date order, property contract (`assertStayWithinContract`), owner blocks and bookings (`loadBookedDateKeys`, excluding the booking itself).
 - Compare-and-swap on status; maps `23P01` to `409 BOOKING_DATE_CONFLICT`.
 - Patch: dates, `number_of_nights`, status `PENDING_REVIEW`, document completion clears, request PDF clears for date-bound fields (`requestPdfClearPatchForChangedFormFields` with check-in/out), **payment records preserved** (M3).
-- Guest approval also sets `booking_rate` (approved total), recomputed voucher discount, `date_change_fee_php`, `guest_date_change_count + 1`, clears `date_change_requested_at`.
+- Guest approval also sets `booking_rate` (approved total net of the recomputed voucher discount), `date_change_fee_php`, `guest_date_change_count + 1`, clears `date_change_requested_at`, and stores `date_change_applied_credit_php` + `date_change_retained_excess_php` without rewriting received payment fields. It keeps the tier acknowledged in the quote and reconciles credit against the voucher-adjusted new total.
 - Linked marketplace parking: warning + host notification, no automatic move (same rule as cancellation E40/E41).
 - Activity log `booking.rescheduled`.
 - `update-booking-details` `reschedule` operation calls it (behavior unchanged except M3).

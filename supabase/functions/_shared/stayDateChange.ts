@@ -15,6 +15,7 @@ import { createServiceClient } from './orgAuth.ts';
 import { assertStayWithinContract } from './propertyLifecycle.ts';
 import { loadBookedDateKeys } from './propertyPricing.ts';
 import { resolveOrganizationIdForProperty } from './propertyScope.ts';
+import { voucherDiscountForTotal } from './dateChangeQuote.ts';
 import {
   dateChangeStatusClearPatch,
   pendingDocumentsClearCompletionsJsonbPatch,
@@ -62,6 +63,27 @@ export function approvalPaymentGuard(
   }));
 }
 
+/** Store credit caps separately so received payment fields stay as cash records. */
+export function approvalCreditColumns(input: {
+  appliedCreditPhp?: number | null;
+  retainedExcessPhp?: number | null;
+}): Record<string, number> {
+  const columns: Record<string, number> = {};
+  if (input.appliedCreditPhp != null) {
+    columns.date_change_applied_credit_php = Math.max(
+      0,
+      Math.round(input.appliedCreditPhp)
+    );
+  }
+  if (input.retainedExcessPhp != null) {
+    columns.date_change_retained_excess_php = Math.max(
+      0,
+      Math.round(input.retainedExcessPhp)
+    );
+  }
+  return columns;
+}
+
 export class StayDateChangeError extends Error {
   status: number;
   code: string;
@@ -105,8 +127,10 @@ export type ApplyStayDateChangeInput = {
     approvedTotalPhp: number | null;
     approvedFeePhp: number;
     requestId?: string | null;
-    /** Adjust retained payment credit when the old payment exceeds the new total. */
-    paymentCreditPatch?: { down_payment?: number; guest_balance_paid_amount?: number };
+    /** Credit from received payments kept against the new charges. */
+    appliedCreditPhp?: number | null;
+    /** Old credit above the new stay total; not refunded and not credited. */
+    retainedExcessPhp?: number | null;
   } | null;
   /** Reject when the row moved since it was read. */
   expectedStatus?: string | null;
@@ -121,16 +145,13 @@ export function recomputedVoucherDiscount(
   booking: Record<string, unknown>,
   newTotalPhp: number | null
 ): number | null {
-  if (newTotalPhp == null) return null;
-  const percent = Number(booking.applied_voucher_percent);
-  if (Number.isFinite(percent) && percent > 0) {
-    return Math.round((newTotalPhp * percent) / 100);
-  }
-  const fixed = Number(booking.applied_voucher_discount_php);
-  if (Number.isFinite(fixed) && fixed > 0) {
-    return Math.min(fixed, Math.round(newTotalPhp));
-  }
-  return null;
+  return voucherDiscountForTotal(
+    {
+      voucherPercent: booking.applied_voucher_percent as number | null | undefined,
+      voucherDiscountPhp: booking.applied_voucher_discount_php as number | null | undefined,
+    },
+    newTotalPhp
+  );
 }
 
 /**
@@ -230,15 +251,15 @@ export async function applyStayDateChange(
       }
     }
     patch.date_change_fee_php = Math.max(0, Math.round(input.approval.approvedFeePhp));
-    const creditPatch = input.approval.paymentCreditPatch;
-    if (creditPatch) {
-      if (typeof creditPatch.down_payment === 'number') {
-        patch.down_payment = Math.max(0, creditPatch.down_payment);
-      }
-      if (typeof creditPatch.guest_balance_paid_amount === 'number') {
-        patch.guest_balance_paid_amount = Math.max(0, creditPatch.guest_balance_paid_amount);
-      }
-    }
+    // Received payments stay as the cash records. Credit applied to the new stay
+    // and any retained excess are stored separately so balance math can cap credit.
+    Object.assign(
+      patch,
+      approvalCreditColumns({
+        appliedCreditPhp: input.approval.appliedCreditPhp,
+        retainedExcessPhp: input.approval.retainedExcessPhp,
+      })
+    );
     patch.guest_date_change_count =
       Math.max(0, Number(booking.guest_date_change_count) || 0) + 1;
   }

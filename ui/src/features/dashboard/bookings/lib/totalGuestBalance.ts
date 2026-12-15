@@ -65,7 +65,9 @@ export function computeTotalGuestBalance(booking: BookingFinanceInput): number |
     rate -
     toMoneyNumber(booking.down_payment) +
     toMoneyNumber(booking.security_deposit) +
-    petAndAdditional
+    petAndAdditional +
+    // Retained excess keeps the credit cap correct while received payments stay intact.
+    toMoneyNumber(booking.date_change_retained_excess_php)
   );
 }
 

@@ -77,11 +77,16 @@ export type DateChangeQuoteInput = {
     additionalFee?: number | null;
     /** Parking paid inside the down payment. It is not carried either. */
     parkingFeeInDownPayment?: number | null;
+    /** Applied next-stay voucher: percent off, or legacy fixed peso discount. */
+    voucherPercent?: number | null;
+    voucherDiscountPhp?: number | null;
   };
   /** Property check-in time `HH:MM`, default `14:00`. */
   checkInTime: string;
   /** When the request is judged. Defaults to now. */
   evaluatedAt?: string | null;
+  /** Keep the tier the guest acknowledged instead of re-reading deadlines. */
+  carryPercentOverride?: number | null;
   maxChanges?: number;
   newCheckInDate: string;
   newCheckOutDate: string;
@@ -115,9 +120,14 @@ export type DateChangeQuote = {
   /** Everything the guest pays to reschedule: percent fee plus flat fee. */
   feePhp: number;
   currentTotalPhp: number | null;
+  /** New stay total before the applied voucher discount. */
   newTotalPhp: number | null;
+  /** Voucher discount recomputed on the new stay total. */
+  voucherDiscountPhp: number;
+  /** New stay total after the voucher discount. Balance and retention use this. */
+  voucherAdjustedTotalPhp: number | null;
   newBalancePhp: number;
-  /** Paid more than the new total; the difference is not refunded (M2). */
+  /** Paid more than the voucher-adjusted new total; the difference is not refunded (M2). */
   notRefundedPhp: number;
   nightsBefore: number;
   nightsAfter: number;
@@ -129,6 +139,23 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Whole peso, half up. Matches the refund calculator. */
 function roundPeso(cents: number): number {
   return Math.round(cents / 100);
+}
+
+/** Voucher discount recomputed on a new stay total, matching `stayDateChange`. */
+export function voucherDiscountForTotal(
+  voucher: { voucherPercent?: number | null; voucherDiscountPhp?: number | null },
+  grossTotalPhp: number | null
+): number | null {
+  if (grossTotalPhp == null) return null;
+  const percent = Number(voucher.voucherPercent);
+  if (Number.isFinite(percent) && percent > 0) {
+    return Math.round((grossTotalPhp * percent) / 100);
+  }
+  const fixed = Number(voucher.voucherDiscountPhp);
+  if (Number.isFinite(fixed) && fixed > 0) {
+    return Math.min(fixed, Math.round(grossTotalPhp));
+  }
+  return null;
 }
 
 /** `YYYY-MM-DD` or legacy `MM-DD-YYYY` to a UTC midnight Date. */
@@ -234,6 +261,14 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
     : null;
   const deadlines = policy && checkInInstant ? buildCancellationDeadlines(policy, checkInInstant) : [];
 
+  const newTotalPhp = input.newStayTotalPhp ?? input.booking.bookingRate;
+  const voucherDiscountPhp =
+    input.newStayTotalPhp == null
+      ? 0
+      : Math.max(0, voucherDiscountForTotal(input.booking, input.newStayTotalPhp) ?? 0);
+  const voucherAdjustedTotalPhp =
+    newTotalPhp == null ? null : Math.max(0, Math.round(newTotalPhp) - voucherDiscountPhp);
+
   const base = {
     remedy,
     changesUsed,
@@ -246,7 +281,9 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
     parkingNotCarriedPhp,
     securityDepositPhp: paid.securityDepositPhp,
     currentTotalPhp: input.booking.bookingRate,
-    newTotalPhp: input.newStayTotalPhp,
+    newTotalPhp,
+    voucherDiscountPhp,
+    voucherAdjustedTotalPhp,
     nightsBefore,
     nightsAfter,
     warnings: [] as string[],
@@ -310,7 +347,16 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
   const matched = deadlines.find(
     (deadline) => judgedMs <= new Date(deadline.deadlineIso).getTime()
   );
-  const carryPercent = matched ? matched.refundPercent : policy.fallbackRefundPercent;
+  const overrideRaw = input.carryPercentOverride;
+  const overrideCarry =
+    overrideRaw != null &&
+    Number.isFinite(Number(overrideRaw)) &&
+    Number(overrideRaw) > 0 &&
+    Number(overrideRaw) <= 100
+      ? Math.round(Number(overrideRaw))
+      : null;
+  const carryPercent =
+    overrideCarry ?? (matched ? matched.refundPercent : policy.fallbackRefundPercent);
   if (carryPercent <= 0) {
     return blocked('after_last_deadline', 'Rescheduling is not allowed at this time');
   }
@@ -321,14 +367,15 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
   const flatFeePhp = normalizeRescheduleFeePhp(policy.rescheduleFeePhp);
   const feePhp = Math.max(0, stayPaidPhp - carriedPhp) + flatFeePhp;
 
-  const newTotalPhp = input.newStayTotalPhp ?? input.booking.bookingRate;
   // Pet and additional fees paid before are charged again, and the flat fee is new money.
   const newBalancePhp =
-    newTotalPhp == null
+    voucherAdjustedTotalPhp == null
       ? 0
-      : Math.max(0, Math.round(newTotalPhp) - carriedPhp) + feesNotCarriedPhp + flatFeePhp;
+      : Math.max(0, voucherAdjustedTotalPhp - carriedPhp) + feesNotCarriedPhp + flatFeePhp;
   const notRefundedPhp =
-    newTotalPhp == null ? 0 : Math.max(0, stayPaidPhp - Math.round(newTotalPhp));
+    voucherAdjustedTotalPhp == null
+      ? 0
+      : Math.max(0, stayPaidPhp - voucherAdjustedTotalPhp);
 
   const warnings: string[] = [];
   if (notRefundedPhp > 0) {
@@ -343,18 +390,19 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
     allowed: true,
     blockReason: null,
     carryPercent,
-    appliedRule: matched
-      ? {
-          kind: 'tier',
-          label:
-            carryPercent >= 100
-              ? flatFeePhp > 0
-                ? 'Reschedule fee'
-                : 'Free reschedule'
-              : `${100 - carryPercent}% reschedule fee`,
-          deadlineIso: matched.deadlineIso,
-        }
-      : { kind: 'fallback', label: `${100 - carryPercent}% reschedule fee` },
+    appliedRule:
+      matched && matched.refundPercent === carryPercent
+        ? {
+            kind: 'tier',
+            label:
+              carryPercent >= 100
+                ? flatFeePhp > 0
+                  ? 'Reschedule fee'
+                  : 'Free reschedule'
+                : `${100 - carryPercent}% reschedule fee`,
+            deadlineIso: matched.deadlineIso,
+          }
+        : { kind: 'fallback', label: `${100 - carryPercent}% reschedule fee` },
     carriedPhp,
     flatFeePhp,
     feePhp,
@@ -389,6 +437,8 @@ export function dateChangeQuoteFingerprint(
     feePhp: quote.feePhp,
     currentTotalPhp: quote.currentTotalPhp,
     newTotalPhp: quote.newTotalPhp,
+    voucherDiscountPhp: quote.voucherDiscountPhp,
+    voucherAdjustedTotalPhp: quote.voucherAdjustedTotalPhp,
     newBalancePhp: quote.newBalancePhp,
     notRefundedPhp: quote.notRefundedPhp,
     windowEndYmd: quote.windowEndYmd,
@@ -411,32 +461,44 @@ export type DateChangeApprovalReconciliation = {
   /** Pet, additional and bundled parking fees charged again. */
   paidAgainPhp: number;
   newBalancePhp: number;
+  /** Voucher discount recomputed on the approved total. */
+  voucherDiscountPhp: number;
+  /** Received-payment credit applied to the new charges. */
+  appliedCreditPhp: number;
+  /** Old credit above the voucher-adjusted new total; not refunded or credited. */
+  retainedExcessPhp: number;
+  /** Recorded received payments stay unchanged. */
   downPaymentPhp: number | null;
   guestBalancePaidPhp: number | null;
-  /** Payment-credit reductions only when the old credit exceeds the new total. */
-  paymentCreditPatch: { down_payment?: number; guest_balance_paid_amount?: number };
 };
 
 /**
  * Reconciles the stored fee and payment credit with the quote at approval time.
  *
- * When the old stay payment is more than the new total, the excess is not
- * refunded and cannot absorb the flat fee. Reducing the retained payment credit
- * by that excess keeps the fee payable while the booking balance still matches
- * `quote.newBalancePhp`.
+ * When the old stay payment is more than the voucher-adjusted new total, the
+ * excess is not refunded and cannot absorb the flat fee. Store that excess as
+ * retained and cap the applied credit separately, keeping received payments as
+ * the cash records and keeping the balance equal to `quote.newBalancePhp`.
  */
 export function reconcileDateChangeApproval(input: {
   quote: DateChangeQuote;
   approvedTotalPhp: number;
   downPayment?: number | null;
   guestBalancePaid?: number | null;
+  /** Discount for the approved total; defaults to the quoted total's discount. */
+  voucherDiscountPhp?: number | null;
 }): DateChangeApprovalReconciliation {
   const quote = input.quote;
   const approvedTotal = Math.max(0, Math.round(input.approvedTotalPhp));
+  const voucherDiscountPhp = Math.max(
+    0,
+    Math.round(input.voucherDiscountPhp ?? quote.voucherDiscountPhp ?? 0)
+  );
+  const adjustedApprovedTotal = Math.max(0, approvedTotal - voucherDiscountPhp);
   const paidAgainPhp =
     Math.max(0, quote.feesNotCarriedPhp) + Math.max(0, quote.parkingNotCarriedPhp);
   const approvedFeePhp = Math.max(0, quote.feePhp) + paidAgainPhp;
-  const excess = Math.max(0, Math.round(quote.carriedPhp) - approvedTotal);
+  const excess = Math.max(0, Math.round(quote.carriedPhp) - adjustedApprovedTotal);
 
   const originalDown =
     input.downPayment == null || !Number.isFinite(Number(input.downPayment))
@@ -446,32 +508,19 @@ export function reconcileDateChangeApproval(input: {
     input.guestBalancePaid == null || !Number.isFinite(Number(input.guestBalancePaid))
       ? null
       : Math.max(0, Number(input.guestBalancePaid));
-
-  let overage = excess;
-  let down = originalDown ?? 0;
-  let balance = originalBalance ?? 0;
-  const reduceDown = Math.min(down, overage);
-  down -= reduceDown;
-  overage -= reduceDown;
-  if (overage > 0) {
-    const reduceBalance = Math.min(balance, overage);
-    balance -= reduceBalance;
-    overage -= reduceBalance;
-  }
-
-  const paymentCreditPatch: { down_payment?: number; guest_balance_paid_amount?: number } = {};
-  if (excess > 0) {
-    paymentCreditPatch.down_payment = down;
-    paymentCreditPatch.guest_balance_paid_amount = balance;
-  }
+  const totalReceived = Math.max(0, (originalDown ?? 0) + (originalBalance ?? 0));
+  const retainedExcessPhp = Math.min(excess, totalReceived);
+  const appliedCreditPhp = Math.max(0, totalReceived - retainedExcessPhp);
 
   return {
     approvedFeePhp,
     paidAgainPhp,
     newBalancePhp: Math.max(0, Math.round(quote.newBalancePhp)),
-    downPaymentPhp: excess > 0 ? down : originalDown,
-    guestBalancePaidPhp: excess > 0 ? balance : originalBalance,
-    paymentCreditPatch,
+    voucherDiscountPhp,
+    appliedCreditPhp,
+    retainedExcessPhp,
+    downPaymentPhp: originalDown,
+    guestBalancePaidPhp: originalBalance,
   };
 }
 
@@ -490,6 +539,8 @@ export function dateChangeBookingInputFromRow(row: Record<string, unknown>): {
   hasPets: boolean;
   additionalFee: number | null;
   parkingFeeInDownPayment: number | null;
+  voucherPercent: number | null;
+  voucherDiscountPhp: number | null;
 } {
   const num = (value: unknown): number | null => {
     if (value === null || value === undefined || value === '') return null;
@@ -515,5 +566,7 @@ export function dateChangeBookingInputFromRow(row: Record<string, unknown>): {
         row.parking_fee_included_in_downpayment === 'true')
         ? num(row.parking_rate_guest)
         : null,
+    voucherPercent: num(row.applied_voucher_percent),
+    voucherDiscountPhp: num(row.applied_voucher_discount_php),
   };
 }

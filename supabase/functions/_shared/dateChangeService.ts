@@ -524,11 +524,19 @@ export async function approveDateChangeRequest(input: {
   // Recompute the allocation from the booking's current payments, locked to the
   // request time and the approved total. A payment recorded after the request then
   // cannot change what carries over without changing the booked fee.
+  const acknowledgedCarryRaw = Number(quote.carryPercent);
+  const acknowledgedCarryPercent =
+    Number.isFinite(acknowledgedCarryRaw) &&
+    acknowledgedCarryRaw > 0 &&
+    acknowledgedCarryRaw <= 100
+      ? acknowledgedCarryRaw
+      : null;
   const freshQuote = computeDateChangeQuote({
     policy: readBookingPolicy(booking),
     booking: dateChangeBookingInputFromRow(booking),
     checkInTime: await loadCheckInTime(propertyId),
     evaluatedAt: open.requested_at,
+    carryPercentOverride: acknowledgedCarryPercent,
     newCheckInDate: open.to_check_in,
     newCheckOutDate: open.to_check_out,
     newStayTotalPhp: approvedTotal,
@@ -540,15 +548,18 @@ export async function approveDateChangeRequest(input: {
         approvedTotalPhp: approvedTotal,
         downPayment: booking.down_payment as number | null | undefined,
         guestBalancePaid: booking.guest_balance_paid_amount as number | null | undefined,
+        voucherDiscountPhp: freshQuote.voucherDiscountPhp,
       })
     : {
         approvedFeePhp:
           num(quote.feePhp) + num(quote.feesNotCarriedPhp) + num(quote.parkingNotCarriedPhp),
         paidAgainPhp: num(quote.feesNotCarriedPhp) + num(quote.parkingNotCarriedPhp),
         newBalancePhp: num(quote.newBalancePhp),
+        voucherDiscountPhp: num(quote.voucherDiscountPhp),
+        appliedCreditPhp: null as number | null,
+        retainedExcessPhp: null as number | null,
         downPaymentPhp: null,
         guestBalancePaidPhp: null,
-        paymentCreditPatch: {},
       };
   // Pet, additional and bundled parking money is not carried, so it is charged again as part
   // of the stored fee. That keeps the saved balance equal to the quoted one.
@@ -581,7 +592,8 @@ export async function approveDateChangeRequest(input: {
         approvedTotalPhp: approvedTotal,
         approvedFeePhp: storedFeePhp,
         requestId: open.id,
-        paymentCreditPatch: reconciliation.paymentCreditPatch,
+        appliedCreditPhp: reconciliation.appliedCreditPhp,
+        retainedExcessPhp: reconciliation.retainedExcessPhp,
       },
     });
     updated = result.booking;

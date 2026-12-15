@@ -1,7 +1,8 @@
 /**
  * Same formula as the admin UI `computeTotalGuestBalance`:
  * booking_rate − down_payment + security_deposit
- * + (pet_fee when has_pets) + guest_additional_fee + date_change_fee_php.
+ * + (pet_fee when has_pets) + guest_additional_fee + date_change_fee_php
+ * + date_change_retained_excess_php.
  *
  * **OTA prepaid (Airbnb, Agoda, Booking.com):** stay rate, down payment, and security
  * deposit are excluded — only pet fee and additional guest fees count toward guest balance
@@ -52,7 +53,14 @@ export function computeTotalGuestBalanceFromBooking(
   }
 
   const rate = num(raw);
-  return rate - num(booking.down_payment) + num(booking.security_deposit) + petAndAdditional;
+  return (
+    rate -
+    num(booking.down_payment) +
+    num(booking.security_deposit) +
+    petAndAdditional +
+    // Retained excess keeps the credit cap correct while received payments stay intact.
+    num(booking.date_change_retained_excess_php)
+  );
 }
 
 /** Payment receipt is required only when the guest owes a positive balance. */

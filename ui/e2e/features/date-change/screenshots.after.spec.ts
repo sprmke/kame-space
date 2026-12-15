@@ -292,7 +292,7 @@ test.describe('@demo date change screenshots (after)', () => {
               feePhp: 0,
               currentTotalPhp: 10000,
               newTotalPhp: 12000,
-              newBalancePhp: 10000,
+              newBalancePhp: 10500,
               notRefundedPhp: 0,
               nightsBefore: 2,
               nightsAfter: 2,

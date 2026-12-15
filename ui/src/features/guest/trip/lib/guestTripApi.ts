@@ -353,6 +353,10 @@ export type GuestDateChangeQuote = {
   parkingNotCarriedPhp?: number;
   currentTotalPhp: number | null;
   newTotalPhp: number | null;
+  /** Voucher discount recomputed on the new stay total. */
+  voucherDiscountPhp?: number;
+  /** New stay total after the voucher discount. */
+  voucherAdjustedTotalPhp?: number | null;
   newBalancePhp: number;
   notRefundedPhp: number;
   nightsBefore: number;

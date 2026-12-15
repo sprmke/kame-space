@@ -63,8 +63,10 @@ const openRequest = {
 };
 
 function renderCard(props: { canEdit?: boolean; canEditTotal?: boolean } = {}) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: 0 } },
+  });
+  const view = render(
     <QueryClientProvider client={client}>
       <BookingDateChangeCard
         booking={booking}
@@ -73,6 +75,7 @@ function renderCard(props: { canEdit?: boolean; canEditTotal?: boolean } = {}) {
       />
     </QueryClientProvider>
   );
+  return { client, ...view };
 }
 
 describe('BookingDateChangeCard', () => {
@@ -100,6 +103,24 @@ describe('BookingDateChangeCard', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('shows the error and retry over cached results and keeps the open request usable', async () => {
+    queryResult
+      .mockResolvedValueOnce({ data: [openRequest], error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: 'boom' } });
+
+    const { client } = renderCard();
+
+    expect(await screen.findByText('Guest asked to reschedule')).toBeTruthy();
+    await client.refetchQueries({ queryKey: ['booking-date-change', 'b-1'] });
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Could not load date change requests'
+    );
+    expect(screen.getByText('Guest asked to reschedule')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Approve change' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
   it('shows the request time in Manila time whatever the browser time zone', async () => {
     process.env.TZ = 'UTC';
     queryResult.mockResolvedValue({ data: [openRequest], error: null });
@@ -107,6 +128,23 @@ describe('BookingDateChangeCard', () => {
     renderCard();
 
     expect(await screen.findByText(/Dec 7, 12:30 AM/)).toBeTruthy();
+  });
+
+  it('shows the acknowledgement date in Manila time whatever the browser time zone', async () => {
+    process.env.TZ = 'UTC';
+    queryResult.mockResolvedValue({
+      data: [
+        {
+          ...openRequest,
+          quote: { ...openRequest.quote, guestAcknowledgedAt: '2026-12-06T16:30:00.000Z' },
+        },
+      ],
+      error: null,
+    });
+
+    renderCard();
+
+    expect(await screen.findByText(/The guest confirmed these terms on Dec 7, 2026/)).toBeTruthy();
   });
 
   it('lets a stay editor without pricing approve at the quote only', async () => {

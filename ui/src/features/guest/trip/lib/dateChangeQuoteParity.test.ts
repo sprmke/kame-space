@@ -46,6 +46,20 @@ const CASES: Fixture[] = [
       parkingFeeInDownPayment: 400,
     },
   },
+  {
+    policy: 'moderate',
+    evaluatedAt: '2027-01-25T06:00:00.000Z',
+    newStayTotalPhp: 8000,
+    downPayment: 10000,
+    extra: { voucherDiscountPhp: 1000 },
+  },
+  {
+    policy: 'firm',
+    evaluatedAt: '2027-01-25T06:00:00.000Z',
+    newStayTotalPhp: 8000,
+    downPayment: 10000,
+    extra: { voucherPercent: 10, carryPercentOverride: 100 },
+  },
 ];
 
 describe('date change quote client/server parity', () => {

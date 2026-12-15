@@ -9,6 +9,7 @@ import {
   pendingDocumentsClearPatchForGuestEditRevert,
 } from './statusMachine.ts';
 import {
+  approvalCreditColumns,
   approvalPaymentGuard,
   canChangeStayDates,
   dateChangeRequestPdfClearPatch,
@@ -99,6 +100,16 @@ Deno.test('occupied nights are [check-in, check-out) and same-day is one night',
   assertEquals(occupiedNightKeys('2027-02-07', '2027-02-04'), []);
 });
 
+
+Deno.test('approval stores credit caps without rewriting received payment fields', () => {
+  const columns = approvalCreditColumns({ appliedCreditPhp: 7000, retainedExcessPhp: 3000.4 });
+  assertEquals(columns, {
+    date_change_applied_credit_php: 7000,
+    date_change_retained_excess_php: 3000,
+  });
+  assert(!('down_payment' in columns));
+  assert(!('guest_balance_paid_amount' in columns));
+});
 
 Deno.test('guest approval swaps on the payment fields that shaped its quote', () => {
   const guard = approvalPaymentGuard({

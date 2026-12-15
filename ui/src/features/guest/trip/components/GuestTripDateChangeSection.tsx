@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/responsive-modal';
 import { Textarea } from '@/components/ui/textarea';
 import { GuestTripSection } from '@/features/guest/trip/components/GuestTripSection';
+import { resolveDateChangeCreditDisplay } from '@/features/guest/trip/lib/dateChangeCreditDisplay';
 import { formatBookingDate, formatIsoDate } from '@/utils/format/bookingDisplay';
 import { formatMoney } from '@/utils/format/currency';
 
@@ -197,6 +198,8 @@ export function GuestTripDateChangeSection({
   const feesPaidAgain = quote?.feesNotCarriedPhp ?? 0;
   const paidAgain = feesPaidAgain + (quote?.parkingNotCarriedPhp ?? 0);
   const percentFee = Math.max(0, (quote?.feePhp ?? 0) - (quote?.flatFeePhp ?? 0));
+  const { newStayTotalPhp, movedCreditPhp, unusedCreditPhp } =
+    resolveDateChangeCreditDisplay(quote);
 
   const flatFee = dateChange.rescheduleFeePhp ?? 0;
   const deadlineLabel = firstDeadline
@@ -363,7 +366,10 @@ export function GuestTripDateChangeSection({
 
                 <div className="space-y-2 rounded-xl border p-3">
                   <p className="text-xs font-medium">What happens to what you paid</p>
-                  <MoneyLine label="Stay payment moved to new dates" value={quote.carriedPhp} />
+                  <MoneyLine label="Stay payment moved to new dates" value={movedCreditPhp} />
+                  {unusedCreditPhp > 0 ? (
+                    <MoneyLine label="Unused credit (not refunded)" value={unusedCreditPhp} />
+                  ) : null}
                   {percentFee > 0 ? (
                     <MoneyLine label="Kept as reschedule fee" value={percentFee} />
                   ) : null}
@@ -374,8 +380,8 @@ export function GuestTripDateChangeSection({
 
                 <div className="space-y-1 rounded-xl border p-3">
                   <p className="mb-1 text-xs font-medium">What you pay at check-in</p>
-                  <MoneyLine label="New total (estimate)" value={quote.newTotalPhp} />
-                  <MoneyLine label="Stay payment already moved" value={-quote.carriedPhp} />
+                  <MoneyLine label="New total (estimate)" value={newStayTotalPhp} />
+                  <MoneyLine label="Stay payment already moved" value={-movedCreditPhp} />
                   {feesPaidAgain > 0 ? (
                     <MoneyLine label="Pet and extra fees, paid again" value={feesPaidAgain} />
                   ) : null}
