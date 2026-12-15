@@ -35,6 +35,8 @@ actions. That is the right call for this module, and it works.
 
 Two remediation batches shipped in this branch. The screenshots below are the **pre-fix**
 evidence that documents the findings; the recordings were re-captured after the fixes, and
+Media for this audit lives outside git in the local evidence store (`bun run evidence:path`), under `docs/workflow/in-progress/analytics-ux-audit/`. Paths below are relative to that store.
+
 [`after/`](./after) holds the post-fix captures at 375 / 768 / 1024 / 1280 / 1440 plus dark mode, all on the real seed. [`before-after.jpg`](./before-after.jpg) is the ten-pair comparison sheet (property: KPI and
 deltas, booking sources, pace chart, AI review, 1024 KPI, phone tabs, PDF; org: KPI money, 1024
 rows, phone KPIs).
@@ -77,18 +79,18 @@ the 1024 stacking and the 1280 revenue cell.
 
 ## Evidence
 
-| Item        | Value                                                                                 |
-| ----------- | ------------------------------------------------------------------------------------- |
-| App         | `http://127.0.0.1:4187` (Vite, develop checkout) + local Supabase `:54321`            |
-| Account     | seeded owner (`seed-owner@example.com`) on the canonical local org/property           |
-| Seed        | canonical local dataset, November 2026 period                                         |
-| Viewports   | 375×812, 768×1024, 1024×768, 1280×800, 1440×960, dark mode                            |
-| Console     | 0 errors across every captured state                                                  |
-| Overflow    | no horizontal page overflow at any viewport (`scrollWidth === clientWidth`)           |
-| Screenshots | 25, in [`screenshots/`](./screenshots)                                                |
-| Recordings  | 6 walkthroughs, in [`recordings/`](./recordings); each state is held ~1.6 s           |
-| API proof   | live `analytics-summary`, `analytics-ai-review` GET + POST, and a 3-page exported PDF |
-| Tests       | 15 new `@ci` assertions, all green without a database                                 |
+| Item        | Value                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------------ |
+| App         | `http://127.0.0.1:4187` (Vite, develop checkout) + local Supabase `:54321`                 |
+| Account     | seeded owner (`seed-owner@example.com`) on the canonical local org/property                |
+| Seed        | canonical local dataset, November 2026 period                                              |
+| Viewports   | 375×812, 768×1024, 1024×768, 1280×800, 1440×960, dark mode                                 |
+| Console     | 0 errors across every captured state                                                       |
+| Overflow    | no horizontal page overflow at any viewport (`scrollWidth === clientWidth`)                |
+| Screenshots | 25, in `screenshots/` under the local evidence store                                       |
+| Recordings  | 6 walkthroughs, in `recordings/` under the local evidence store; each state is held ~1.6 s |
+| API proof   | live `analytics-summary`, `analytics-ai-review` GET + POST, and a 3-page exported PDF      |
+| Tests       | 15 new `@ci` assertions, all green without a database                                      |
 
 ## What works (verified end to end)
 
@@ -117,10 +119,10 @@ the 1024 stacking and the 1280 revenue cell.
 
 #### P1-1. Charts cannot be read without pointing at them
 
-Evidence: [01](./screenshots/01-desktop-1440-overview.png),
-[05](./screenshots/05-desktop-1440-guests.png),
-[17](./screenshots/17-mobile-375-trends.png),
-[21](./screenshots/21-mobile-375-donut-tooltip.png).
+Evidence: `screenshots/01-desktop-1440-overview.png`,
+`screenshots/05-desktop-1440-guests.png`,
+`screenshots/17-mobile-375-trends.png`,
+`screenshots/21-mobile-375-donut-tooltip.png`.
 
 **Where bookings come from** and **Listing visits** are rings with no legend, no labels and no
 ranking. Their only readable output is a hover tooltip. A single-source month renders one solid blue
@@ -142,8 +144,8 @@ the count above each bar or on the axis, and label the party/bucket axis (`guest
 
 #### P1-2. The AI review leaks internal state and mixes formats
 
-Evidence: [07](./screenshots/07-desktop-1440-ai-review.png),
-[08](./screenshots/08-desktop-1440-playbook-open.png).
+Evidence: `screenshots/07-desktop-1440-ai-review.png`,
+`screenshots/08-desktop-1440-playbook-open.png`.
 
 The generated review (live model, not a fixture) contains:
 
@@ -162,7 +164,7 @@ prompt's output rules.
 
 #### P1-3. KPI money truncates at 1024, and card titles wrap out of line
 
-Evidence: [14](./screenshots/14-laptop-1024-overview.png).
+Evidence: `screenshots/14-laptop-1024-overview.png`.
 
 At 1024 the four KPI cards are ~165 px wide. `₱3,500.00` and `₱1,400.00` render as `₱3,500....` and
 `₱1,400....`. "Avg nightly rate" and "Revenue per night" wrap to two lines while "Occupancy" and
@@ -177,8 +179,8 @@ tight surfaces.
 
 #### P1-4. A zero change renders as a green up-arrow
 
-Evidence: [01](./screenshots/01-desktop-1440-overview.png),
-[22](./screenshots/22-desktop-1440-dark-overview.png).
+Evidence: `screenshots/01-desktop-1440-overview.png`,
+`screenshots/22-desktop-1440-dark-overview.png`.
 
 `StatCard` computes `isPositive = change >= 0`, so a flat period shows `↗ 0 pts` and `↗ 0.0%` in the
 same emerald chip as a real gain. All four cards do this in the seeded month.
@@ -191,19 +193,19 @@ a shared primitive, so it fixes Bookings, Finance, Dashboard and Analytics at on
 
 ### P2 — confusing or costly, should be scheduled
 
-| #     | Finding                                                                                                                                                                                                            | Evidence                                                                                                                                           |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P2-1  | The section tab is not in the URL. Reload or Back returns to Overview, and a host cannot share "the AI review" with a co-host. `section` is local state only.                                                      | Live: select Trends, reload, `aria-selected` is back on Overview.                                                                                  |
-| P2-2  | On phone the tab strip clips the fourth tab (`AI review`) with no scroll affordance: `scrollWidth 373` vs `clientWidth 343`. The active helper tab is the one that disappears.                                     | [16](./screenshots/16-mobile-375-overview.png), [19](./screenshots/19-mobile-375-ai-review.png)                                                    |
-| P2-3  | Three of the six Overview cards carry no signal on a real month: Guest age is empty, Marketing results is empty, and the booking-source donut is one solid ring. The first viewport is half absence.               | [01](./screenshots/01-desktop-1440-overview.png), [02](./screenshots/02-desktop-1440-overview-scrolled.png)                                        |
-| P2-4  | New bookings smooths discrete counts into tall mountains. Four single-booking days read as four surges, the Y axis only has 0 and 1, and the legend shows a single "This period" row whenever last year is absent. | [03](./screenshots/03-desktop-1440-trends.png), [04](./screenshots/04-desktop-1440-trends-scrolled.png)                                            |
-| P2-5  | Guest origins prints two decimals (`16.67%`) while the donut rounds to integers, and `Math.max(pct, 2)` makes 0% and 2% identical bars. Six rows at 16.67% read as a bug.                                          | [01](./screenshots/01-desktop-1440-overview.png), [05](./screenshots/05-desktop-1440-guests.png)                                                   |
-| P2-6  | The exported PDF's last page is ~90% blank (Playbook only), the title uses an en dash, the period reads `2026-11-01 – 2026-11-30`, and KPI money has no currency symbol (`3,500.00`).                              | [23](./screenshots/23-pdf-page1.png), [25](./screenshots/25-pdf-page3.png)                                                                         |
-| P2-7  | The PDF "Booking channel / Guest origin" table cross-joins two unrelated lists, leaving six empty channel cells and implying a relationship the data does not have.                                                | [24](./screenshots/24-pdf-page2.png)                                                                                                               |
-| P2-8  | Tabs are `role="tab"` with no `aria-controls` and no tabpanel role, and there is no arrow-key navigation. Switching sections announces nothing and moves no focus.                                                 | Source: `AnalyticsSectionTabs`, `sliding-tabs.tsx`; the page renders sections conditionally instead of `SlidingTabsContent`.                       |
-| P2-9  | The Bookings/Revenue toggle exposes lowercase accessible names (`bookings`, `revenue`) inside a tablist labelled "New bookings metric", even when Revenue is selected.                                             | [03](./screenshots/03-desktop-1440-trends.png); confirmed in the Playwright accessibility snapshot.                                                |
-| P2-10 | The support FAB overlaps the chart edge / last x tick on phone and the KPI row at 1024.                                                                                                                            | [17](./screenshots/17-mobile-375-trends.png), [14](./screenshots/14-laptop-1024-overview.png), [21](./screenshots/21-mobile-375-donut-tooltip.png) |
-| P2-11 | Hit targets: the chart metric toggle is 22 px tall and the section tabs are 32 to 36 px, under the 44 px rule. Info hints pass via an invisible 44 px pad.                                                         | `BookingPaceCard` segmented control; `sliding-tabs` `h-9` / `h-8` tracks.                                                                          |
+| #     | Finding                                                                                                                                                                                                            | Evidence                                                                                                                         |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| P2-1  | The section tab is not in the URL. Reload or Back returns to Overview, and a host cannot share "the AI review" with a co-host. `section` is local state only.                                                      | Live: select Trends, reload, `aria-selected` is back on Overview.                                                                |
+| P2-2  | On phone the tab strip clips the fourth tab (`AI review`) with no scroll affordance: `scrollWidth 373` vs `clientWidth 343`. The active helper tab is the one that disappears.                                     | `screenshots/16-mobile-375-overview.png`, `screenshots/19-mobile-375-ai-review.png`                                              |
+| P2-3  | Three of the six Overview cards carry no signal on a real month: Guest age is empty, Marketing results is empty, and the booking-source donut is one solid ring. The first viewport is half absence.               | `screenshots/01-desktop-1440-overview.png`, `screenshots/02-desktop-1440-overview-scrolled.png`                                  |
+| P2-4  | New bookings smooths discrete counts into tall mountains. Four single-booking days read as four surges, the Y axis only has 0 and 1, and the legend shows a single "This period" row whenever last year is absent. | `screenshots/03-desktop-1440-trends.png`, `screenshots/04-desktop-1440-trends-scrolled.png`                                      |
+| P2-5  | Guest origins prints two decimals (`16.67%`) while the donut rounds to integers, and `Math.max(pct, 2)` makes 0% and 2% identical bars. Six rows at 16.67% read as a bug.                                          | `screenshots/01-desktop-1440-overview.png`, `screenshots/05-desktop-1440-guests.png`                                             |
+| P2-6  | The exported PDF's last page is ~90% blank (Playbook only), the title uses an en dash, the period reads `2026-11-01 – 2026-11-30`, and KPI money has no currency symbol (`3,500.00`).                              | `screenshots/23-pdf-page1.png`, `screenshots/25-pdf-page3.png`                                                                   |
+| P2-7  | The PDF "Booking channel / Guest origin" table cross-joins two unrelated lists, leaving six empty channel cells and implying a relationship the data does not have.                                                | `screenshots/24-pdf-page2.png`                                                                                                   |
+| P2-8  | Tabs are `role="tab"` with no `aria-controls` and no tabpanel role, and there is no arrow-key navigation. Switching sections announces nothing and moves no focus.                                                 | Source: `AnalyticsSectionTabs`, `sliding-tabs.tsx`; the page renders sections conditionally instead of `SlidingTabsContent`.     |
+| P2-9  | The Bookings/Revenue toggle exposes lowercase accessible names (`bookings`, `revenue`) inside a tablist labelled "New bookings metric", even when Revenue is selected.                                             | `screenshots/03-desktop-1440-trends.png`; confirmed in the Playwright accessibility snapshot.                                    |
+| P2-10 | The support FAB overlaps the chart edge / last x tick on phone and the KPI row at 1024.                                                                                                                            | `screenshots/17-mobile-375-trends.png`, `screenshots/14-laptop-1024-overview.png`, `screenshots/21-mobile-375-donut-tooltip.png` |
+| P2-11 | Hit targets: the chart metric toggle is 22 px tall and the section tabs are 32 to 36 px, under the 44 px rule. Info hints pass via an invisible 44 px pad.                                                         | `BookingPaceCard` segmented control; `sliding-tabs` `h-9` / `h-8` tracks.                                                        |
 
 ### P3 — polish and consistency
 
@@ -302,14 +304,14 @@ machine that captured them and are published on the `evidence` branch under
 before/after pairs. Reviewers do not need to re-run the tour. Each scenario holds every state for roughly 1.6 s and animates long
 scrolls.
 
-| File                                                                                    | Flow                                                                       |
-| --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `01-overview-kpis-and-period.webm`     | Hero, four KPIs, glossary hint, full overview scroll, Week → Month presets |
-| `02-trends-and-distributions.webm`     | New bookings, Revenue toggle, lead time, length of stay, reviews bars      |
+| File                                 | Flow                                                                       |
+| ------------------------------------ | -------------------------------------------------------------------------- |
+| `01-overview-kpis-and-period.webm`   | Hero, four KPIs, glossary hint, full overview scroll, Week → Month presets |
+| `02-trends-and-distributions.webm`   | New bookings, Revenue toggle, lead time, length of stay, reviews bars      |
 | `03-guests-and-booking-sources.webm` | Channel donut hover, age, party size, origins                              |
-| `04-ai-review-and-playbook.webm`         | Review body, Refresh, Playbook tip expansion, deep link                    |
-| `05-export-pdf.webm`                                 | Export PDF, disabled state, "PDF downloaded" toast                         |
-| `06-phone-layout.webm`                             | 375 layout, tab strip, donut tap tooltip, period bottom sheet              |
+| `04-ai-review-and-playbook.webm`     | Review body, Refresh, Playbook tip expansion, deep link                    |
+| `05-export-pdf.webm`                 | Export PDF, disabled state, "PDF downloaded" toast                         |
+| `06-phone-layout.webm`               | 375 layout, tab strip, donut tap tooltip, period bottom sheet              |
 
 ## Recommended remediation order
 

@@ -94,8 +94,10 @@ test.describe('@ci org analytics at 1024', () => {
 
     const kpis = page.getByRole('region', { name: 'Portfolio metrics' });
     await expect(kpis.getByText('₱46,200', { exact: true })).toBeVisible();
-    const texts = await kpis.locator('p').allInnerTexts();
-    expect(texts.some((text) => text.includes('...'))).toBe(false);
+    const clippedKpi = await kpis
+      .locator('p')
+      .evaluateAll((els) => els.some((el) => el.scrollWidth > el.clientWidth + 1));
+    expect(clippedKpi).toBe(false);
 
     await expect(page.getByText('Monaco 2604', { exact: true })).toBeVisible();
   });
@@ -118,11 +120,17 @@ test.describe('@ci org analytics at 1280', () => {
 
     // A bounding box alone cannot see CSS ellipsis; assert the overflow container itself
     // is not clipping the amount or the change.
-    const clipped = await cell.evaluate((el) => {
+    const fits = await cell.evaluate((el) => {
       const container = el.closest('.truncate');
-      if (!container) return false;
-      return container.scrollWidth > container.clientWidth + 1;
+      if (!container) return true;
+      const text = el.getBoundingClientRect();
+      const bounds = container.getBoundingClientRect();
+      return (
+        container.scrollWidth <= container.clientWidth + 1 &&
+        text.left >= bounds.left - 1 &&
+        text.right <= bounds.right + 1
+      );
     });
-    expect(clipped).toBe(false);
+    expect(fits).toBe(true);
   });
 });

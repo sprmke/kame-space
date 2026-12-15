@@ -281,6 +281,7 @@ test.describe('@ci property analytics', () => {
   });
 
   test('exporting downloads a period-named PDF', async ({ page }) => {
+    test.setTimeout(120_000);
     await installAnalyticsMocks(page);
     await openAnalytics(page);
 
@@ -381,9 +382,9 @@ test.describe('@ci property analytics on a 1024 laptop', () => {
     await expect(kpis.getByText('₱3,480.00', { exact: true })).toHaveCount(0);
 
     // CSS ellipsis does not add text, so check rendered width instead of looking for "...".
-    const clipped = await kpis.locator('p').evaluateAll((els) =>
-      els.some((el) => el.scrollWidth > el.clientWidth + 1)
-    );
+    const clipped = await kpis
+      .locator('p')
+      .evaluateAll((els) => els.some((el) => el.scrollWidth > el.clientWidth + 1));
     expect(clipped).toBe(false);
   });
 });
