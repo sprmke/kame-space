@@ -798,13 +798,9 @@ export function PolotnoDesignStudio({ document, nav, onPublish }: Props) {
         const content = input.preferences.content.trim();
         const look = input.prompt.trim();
         const posterFormat = DESIGN_AI_FORMATS.includes(format) ? format : DESIGN_AI_FORMATS[0]!;
-        const prompt = [
-          label ? `${label}:` : null,
-          content,
-          look,
-        ]
-          .filter(Boolean)
-          .join('\n');
+        // Content and Mood each allow 500 chars; keep them separate so both fit the endpoint contract.
+        const labelledLook = label ? `${label}: ${look}` : look;
+        const prompt = labelledLook.length <= 500 ? labelledLook : look;
         const preferredArchetype = posterArchetypeForDesignLayout(
           input.preferences.layoutArchetype
         );
@@ -817,6 +813,7 @@ export function PolotnoDesignStudio({ document, nav, onPublish }: Props) {
         const batch = await posterEngine.generateBatch({
           goal: posterGoal,
           prompt,
+          content,
           format: posterFormat,
           preferredArchetype,
           include,

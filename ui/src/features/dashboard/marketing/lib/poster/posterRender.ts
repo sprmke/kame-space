@@ -72,7 +72,7 @@ export function renderPosterDocument(
 ): Promise<RenderedPoster> {
   const run = async (): Promise<RenderedPoster> => {
     const store = await getRenderStore();
-    const guard = startLoadGuard(document);
+    const guard = startLoadGuard(document, { workspace: store });
     const load = async () => {
       store.loadJSON(document);
       store.history.clear();

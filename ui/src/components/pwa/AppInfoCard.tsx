@@ -122,14 +122,14 @@ function OfflineDataPanel() {
   const requestClear = () => {
     setClearing(true);
     void outboxCount()
-      .catch(() => 0)
       .then((count) => {
-        if (count > 0) {
-          setClearing(false);
-          setPendingOutbox(count);
-          return;
-        }
-        clear();
+        setClearing(false);
+        // Always confirm: another tab may queue a mutation after this count.
+        setPendingOutbox(count);
+      })
+      .catch(() => {
+        setClearing(false);
+        toast.error('Could not check unsent changes. Nothing was cleared.');
       });
   };
 
@@ -176,7 +176,9 @@ function OfflineDataPanel() {
             <AlertDialogDescription>
               {pendingOutbox === 1
                 ? '1 unsent change will be deleted and cannot be sent.'
-                : `${pendingOutbox ?? 0} unsent changes will be deleted and cannot be sent.`}
+                : (pendingOutbox ?? 0) > 1
+                  ? `${pendingOutbox} unsent changes will be deleted and cannot be sent.`
+                  : 'Offline drafts and cached pages will be removed. Any unsent changes queued since opening this dialog will also be deleted.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

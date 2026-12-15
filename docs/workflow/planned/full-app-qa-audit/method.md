@@ -165,7 +165,7 @@ A row moves from `audited` to `signed-off` only in Phase 6 or 7, after its `fail
 
 ## Drift rule
 
-Verdicts are tied to a SHA. Before sign-off, run `git diff --stat <audit SHA>..HEAD -- <recorded drift inputs>` for each page. The record lists every drift input: the page source files, every traced edge function, and each shared server dependency (`supabase/functions/_shared/**`) those functions import for authorization, validation, or side effects. If an edge function or shared dependency changed even when the page files did not, re-run Stages 2c to 4 for the affected inventory rows only.
+Verdicts are tied to a SHA. Before sign-off, run `git diff --stat <audit SHA>..HEAD -- <recorded drift inputs>` for each page. The record lists every drift input: the page source files, every traced edge function, each shared server dependency (`supabase/functions/_shared/**`) those functions import for authorization, validation, or side effects, and the database migrations relevant to the audited server results (including migrations that redefine RPCs or dependencies such as `list_bookings_page` used by `databaseService.ts`). If any edge function, shared dependency, or relevant migration changed even when the page files did not, re-run Stages 2c to 4 for the affected inventory rows only.
 
 ## Tooling
 

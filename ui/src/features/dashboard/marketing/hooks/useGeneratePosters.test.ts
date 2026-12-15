@@ -73,6 +73,22 @@ describe('generatePosters', () => {
     expect(result.specs[0]).toMatchObject({ archetype: 'minimal-title', photoIndexes: [0] });
   });
 
+  it('sends Content as a separate field from the mood prompt', async () => {
+    fetchMock.mockResolvedValueOnce(
+      respond(200, { success: true, data: { contentType: 'poster', photoUrls: [], variants: [] } })
+    );
+    await generatePosters('prop-1', {
+      goal: 'vibe',
+      prompt: 'mood '.repeat(50).trim(),
+      content: 'content '.repeat(50).trim(),
+      facts: FACTS,
+      brandColor: null,
+    });
+    const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
+    expect(body.prompt).toMatch(/^mood/);
+    expect(body.content).toMatch(/^content/);
+  });
+
   it('falls back to rule-based posters when the director fails', async () => {
     fetchMock.mockResolvedValueOnce(respond(503, { success: false, error: 'busy' }));
 

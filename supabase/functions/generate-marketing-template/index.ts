@@ -218,6 +218,8 @@ async function handlePoster(
     : 'vibe';
   const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
   if (prompt.length > 500) return jsonError(req, 'Prompt is too long', 400);
+  const content = typeof body.content === 'string' ? body.content.trim() : '';
+  if (content.length > 500) return jsonError(req, 'Content is too long', 400);
   const count =
     typeof body.count === 'number' && Number.isInteger(body.count)
       ? Math.min(4, Math.max(1, body.count))
@@ -293,6 +295,7 @@ async function handlePoster(
       actorType: 'staff',
       goal,
       prompt,
+      content: content || null,
       facts,
       brandColor: brandColor && /^#[0-9a-f]{6}$/i.test(brandColor) ? brandColor : null,
       photos,

@@ -121,6 +121,17 @@ describe('layouts', () => {
     expect(next.fontPairing).toBe(POSTER_ARCHETYPE_DEFAULT_FONTS['night-glass']);
   });
 
+  it('updates the spec version when the archetype changes and leaves v1 untouched otherwise', () => {
+    const legacy = normalizePosterSpec(
+      { version: 1, archetype: 'night-glass', copy: { headline: 'Slow mornings' }, photoIndexes: [0] },
+      facts
+    );
+    expect(legacy.version).toBe(1);
+    expect(setPosterLayout(legacy, 'night-glass')).toBe(legacy);
+    expect(setPosterLayout(legacy, 'photo-first').version).toBe(2);
+    expect(setPosterLayout(legacy, 'sky-headline').version).toBe(3);
+  });
+
   it('keeps the theme type when asked', () => {
     expect(setPosterLayout(spec, 'sky-headline', { keepFonts: true }).fontPairing).toBe(
       spec.fontPairing

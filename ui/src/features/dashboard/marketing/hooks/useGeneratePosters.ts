@@ -19,6 +19,8 @@ import { getSessionJwt } from '@/features/dashboard/org/lib/edgeClient';
 export type GeneratePostersInput = {
   goal: PosterGoal;
   prompt: string;
+  /** Optional host post copy, separate from the layout/look prompt. */
+  content?: string | null;
   facts: PosterFacts;
   brandColor: string | null;
   count?: number;
@@ -56,6 +58,7 @@ export async function requestPosterSpecs(
       contentType: 'poster',
       goal: input.goal,
       prompt: input.prompt,
+      ...(input.content ? { content: input.content } : {}),
       count: input.count ?? 4,
       brandColor: input.brandColor,
       ...(input.revise ? { revise: input.revise } : {}),

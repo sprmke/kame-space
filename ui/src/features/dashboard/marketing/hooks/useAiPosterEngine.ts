@@ -294,6 +294,7 @@ export function useAiPosterEngine(themeKey?: string | null) {
     async (input: {
       goal: PosterGoal;
       prompt: string;
+      content?: string | null;
       format: DesignTemplateFormat;
       preferredArchetype?: PosterArchetypeId | null;
       offer?: PosterOffer | null;
@@ -316,6 +317,7 @@ export function useAiPosterEngine(themeKey?: string | null) {
         generatePosters(propertyId, {
           goal: input.goal,
           prompt: input.prompt,
+          content: input.content ?? null,
           facts: usableFacts,
           brandColor,
           preferredArchetype: input.preferredArchetype ?? null,

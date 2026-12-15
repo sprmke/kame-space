@@ -3,6 +3,7 @@ import {
   POSTER_ARCHETYPE_FAMILY,
   POSTER_ARCHETYPE_IDS,
   cleanPosterCopy,
+  posterSpecVersion,
   type PosterArchetypeId,
   type PosterCopy,
   type PosterSpec,
@@ -106,6 +107,7 @@ export function setPosterLayout(
   if (spec.archetype === archetype) return spec;
   return {
     ...spec,
+    version: posterSpecVersion(archetype),
     archetype,
     fontPairing: options.keepFonts ? spec.fontPairing : POSTER_ARCHETYPE_DEFAULT_FONTS[archetype],
   };

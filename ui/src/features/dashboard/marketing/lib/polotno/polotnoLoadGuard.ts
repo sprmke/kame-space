@@ -100,19 +100,35 @@ export async function probeDocumentImages(
   return results.filter((url): url is string => Boolean(url));
 }
 
-/** The workspace's own rendered error block (ImageError) renders this text. */
-async function workspaceHasErrorPlaceholder(): Promise<boolean> {
-  if (typeof window === 'undefined') return false;
+export type LoadGuardWorkspace = {
+  pages?: Array<{ id?: unknown }>;
+};
+
+/** The guarded workspace's own rendered error block (ImageError) renders this text. */
+async function workspaceHasErrorPlaceholder(
+  workspace: LoadGuardWorkspace | undefined
+): Promise<boolean> {
+  if (typeof window === 'undefined' || !workspace) return false;
+  const pageIds = new Set(
+    (workspace.pages ?? [])
+      .map((page) => page.id)
+      .filter((id): id is string => typeof id === 'string' && id.length > 0)
+  );
+  if (pageIds.size === 0) return false;
   try {
     const loaded = await import('konva');
     const Konva = (loaded.default ?? loaded) as {
-      stages?: Array<{ find: (selector: string) => Array<{ getAttr: (key: string) => unknown }> }>;
+      stages?: Array<{
+        getAttr: (key: string) => unknown;
+        find: (selector: string) => Array<{ getAttr: (key: string) => unknown }>;
+      }>;
     };
-    return (Konva.stages ?? []).some((stage) =>
-      stage
+    return (Konva.stages ?? []).some((stage) => {
+      if (!pageIds.has(String(stage.getAttr('pageId') ?? ''))) return false;
+      return stage
         .find('Text')
-        .some((node) => String(node.getAttr('text') ?? '').includes('Can not load the image'))
-    );
+        .some((node) => String(node.getAttr('text') ?? '').includes('Can not load the image'));
+    });
   } catch {
     return false;
   }
@@ -130,7 +146,12 @@ export type LoadGuard = {
 /** Starts watching one document's photos. Cheap; safe to run concurrently. */
 export function startLoadGuard(
   document: unknown,
-  options: { loadImage?: ImageLoader; includeWorkspaceCheck?: boolean } = {}
+  options: {
+    loadImage?: ImageLoader;
+    includeWorkspaceCheck?: boolean;
+    /** The store whose mounted Konva stages belong to this render. */
+    workspace?: LoadGuardWorkspace;
+  } = {}
 ): LoadGuard {
   ensureListening();
   const urls = collectDocumentImageUrls(document, { imagesOnly: true });
@@ -143,7 +164,11 @@ export function startLoadGuard(
     const probed = await probeDocumentImages(document, options.loadImage);
     const bad = new Set([...recorded, ...probed]);
     const checkWorkspace = options.includeWorkspaceCheck ?? true;
-    if (checkWorkspace && bad.size === 0 && (await workspaceHasErrorPlaceholder())) {
+    if (
+      checkWorkspace &&
+      bad.size === 0 &&
+      (await workspaceHasErrorPlaceholder(options.workspace))
+    ) {
       for (const url of urls) bad.add(url);
     }
     return [...bad];

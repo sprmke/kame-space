@@ -299,6 +299,8 @@ export type GeneratePosterSpecsInput = {
   actorType?: AiActorType;
   goal: PosterGoal;
   prompt: string;
+  /** Optional host post copy, kept separate from the layout/look prompt. */
+  content?: string | null;
   facts: PosterFactsInput;
   brandColor: string | null;
   /** Already allow-listed and fetched (see loadPosterPhotos). Index = photoIndexes. */
@@ -503,7 +505,12 @@ export function sanitizeVariant(
       raw.archetype,
       protectedTexts
     ),
-    features: groundPosterFeatures(raw.features, raw.archetype, input.facts, input.prompt).map(
+    features: groundPosterFeatures(
+      raw.features,
+      raw.archetype,
+      input.facts,
+      [input.prompt, input.content].filter(Boolean).join('\n')
+    ).map(
       (label) => ({ label })
     ),
     photoIndexes,
@@ -531,6 +538,9 @@ function buildUserParts(input: GeneratePosterSpecsInput): LlmPart[] {
         input.prompt
           ? `Host request:\n${wrapUntrusted('host_prompt', input.prompt, 500)}`
           : 'Host request: none, choose the strongest angle for the goal.',
+        input.content
+          ? `Post content (host's copy to use):\n${wrapUntrusted('post_content', input.content, 500)}`
+          : null,
         input.trendContext
           ? `Marketing trend:\n${wrapUntrusted('trend_context', buildTrendPromptBlock(input.trendContext), 1_200)}`
           : null,

@@ -111,7 +111,6 @@ import type { MarketingGenerationJob } from '@/features/dashboard/marketing/lib/
 import { setPendingMarketingPhoto } from '@/features/dashboard/marketing/lib/marketingPhotoHandoff';
 import { useGenerateMarketingCaption } from '@/features/dashboard/marketing/lib/marketingPublishApi';
 import type { AiStudioOutput } from '@/features/dashboard/marketing/lib/marketingStudioRoute';
-import { POSTER_ARCHETYPE_DEFAULT_FONTS } from '@/features/dashboard/marketing/lib/poster/posterArchetypes';
 import { POSTER_GOAL_ARCHETYPES } from '@/features/dashboard/marketing/lib/poster/posterDefaults';
 import {
   moreLikeThisLayouts,
@@ -818,14 +817,8 @@ export function AiStudioConversation({ onPublish, onOpenInDesign, onOpenInVideo 
       prompt: null,
       note: 'New layout',
       run: async () => ({
-        spec: {
-          ...spec,
-          archetype,
-          // In a theme the type is the theme's; only the layout changes.
-          fontPairing: detail?.session.themeKey
-            ? spec.fontPairing
-            : POSTER_ARCHETYPE_DEFAULT_FONTS[archetype],
-        },
+        // In a theme the type is the theme's; only the layout (and its version) changes.
+        spec: setPosterLayout(spec, archetype, { keepFonts: Boolean(detail?.session.themeKey) }),
         photoUrls: version.post.photoUrls,
         format: version.post.format as DesignTemplateFormat,
       }),

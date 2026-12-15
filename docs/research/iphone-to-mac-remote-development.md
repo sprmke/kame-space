@@ -112,6 +112,18 @@ VITE_ALLOWED_HOSTS=macbook-pro.tailnet-name.ts.net bun run ui
 
 `ui/vite.config.ts` passes the comma-separated values to `server.allowedHosts`; never set `allowedHosts: true` or run with `--host 0.0.0.0` for this setup. Add a tailnet hostname only for the device you control.
 
+`bun run ui` and `./dev.sh --ui-only --env dev` reuse an already-running Vite server for this worktree and print “UI already running for this worktree.” without reading the new env. Check the sticky port, stop that server, then start the selected backend profile with `VITE_ALLOWED_HOSTS` set:
+
+```bash
+PORT="$(tr -d '[:space:]' < .local/vite-port)"
+# Stop only this worktree's existing Vite listener
+kill "$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t)"
+# Local backend profile
+VITE_ALLOWED_HOSTS=macbook-pro.tailnet-name.ts.net bun run ui
+# Or hosted-dev backend profile
+VITE_ALLOWED_HOSTS=macbook-pro.tailnet-name.ts.net ./dev.sh --ui-only --env dev
+```
+
 The phone also needs a reachable backend: `127.0.0.1:54321` on iPhone points at the phone, not the Mac. Either use the hosted dev env (`./dev.sh --ui-only --env dev`) or expose the local Supabase API port on its own tailnet HTTPS port, point `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` at that tailnet URL, and add the preview origin to the Auth redirect URLs (`additional_redirect_urls` in `supabase/config.toml`) and allowed origins. Forwarding only the UI port leaves phone API calls failing.
 
 Use Safari to validate the real phone layout and touch behavior. Use full remote desktop when the goal is to inspect desktop Chrome, DevTools, or another native application.

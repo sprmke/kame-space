@@ -9,6 +9,7 @@ DECLARE
   v_org uuid := '405ea07f-cc21-4bcc-b540-28729be79f0d';
   v_prop uuid := 'e5555555-5555-4555-8555-555555555501';
   v_owner uuid := 'd74b9d44-6244-40f0-9160-7c281738e8c0';
+  v_host_owner uuid := '5eed0000-0000-4000-8000-000000000006';
   v_conv uuid := '5eed5100-0000-4000-8000-000000000001';
 BEGIN
   DELETE FROM public.notification_reads WHERE notification_id::text LIKE '5eed9%';
@@ -54,17 +55,17 @@ BEGIN
   SELECT
     format('5eed9100-0000-4000-8000-%s', lpad(g.i::text, 12, '0'))::uuid,
     format('5eed9000-0000-4000-8000-%s', lpad(g.i::text, 12, '0'))::uuid,
-    v_owner,
+    v_host_owner,
     now() - ((g.i + 1) || ' hours')::interval
   FROM generate_series(6, 11) AS g(i)
-  ON CONFLICT (id) DO NOTHING;
+  ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id;
 
   INSERT INTO public.notification_preferences (
     user_id, muted_groups, quiet_hours_enabled, quiet_hours_start, quiet_hours_end,
     quiet_hours_timezone
   )
   VALUES (
-    v_owner, ARRAY['analytics']::text[], true, '22:00', '07:00', 'Asia/Manila'
+    v_host_owner, ARRAY['analytics']::text[], true, '22:00', '07:00', 'Asia/Manila'
   )
   ON CONFLICT (user_id) DO UPDATE SET
     muted_groups = EXCLUDED.muted_groups,

@@ -119,7 +119,7 @@ export async function renderDesignPresetThumbnail(
 
   const store = createThumbnailStore();
   try {
-    const guard = startLoadGuard(doc);
+    const guard = startLoadGuard(doc, { workspace: store });
     store.loadJSON(withUniquePageIds(doc));
     store.history.clear();
     await store.waitLoading();
@@ -144,7 +144,7 @@ export async function renderDesignDocumentThumbnail(doc: unknown): Promise<strin
   if (!doc || typeof doc !== 'object') return null;
   const store = createThumbnailStore();
   try {
-    const guard = startLoadGuard(doc);
+    const guard = startLoadGuard(doc, { workspace: store });
     store.loadJSON(withUniquePageIds(doc) as Record<string, unknown>);
     store.history.clear();
     await store.waitLoading();
