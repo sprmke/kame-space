@@ -30,6 +30,16 @@ async function gotoHelp(page: Page, path: string) {
   await dismissConsent(page);
 }
 
+/**
+ * Ticket pages ask for the list once the lazy route has compiled, which on a slow
+ * runner is after `load`. Wait for that answer so the 5 s checks time the UI, not the boot.
+ */
+async function gotoTickets(page: Page, path: string) {
+  const listed = page.waitForResponse((res) => res.url().includes('/list-support-tickets?'));
+  await gotoHelp(page, path);
+  await listed;
+}
+
 test.describe('@ci help & support module', () => {
   test.describe.configure({ mode: 'serial' });
 
@@ -123,7 +133,7 @@ test.describe('@ci help & support module', () => {
 
   test('ticket list shows statuses and a thread with its messages', async ({ page }) => {
     await installHelpSupportMocks(page);
-    await gotoHelp(page, `${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_OPEN}`);
+    await gotoTickets(page, `${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_OPEN}`);
 
     await expect(page.getByText('My Tickets')).toBeVisible();
     for (const status of ['Open', 'In progress', 'Resolved', 'Closed']) {
@@ -143,18 +153,18 @@ test.describe('@ci help & support module', () => {
 
   test('reply sends from the composer', async ({ page }) => {
     const state = await installHelpSupportMocks(page);
-    await gotoHelp(page, `${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_OPEN}`);
+    await gotoTickets(page, `${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_OPEN}`);
     const reply = page.getByRole('textbox', { name: 'Reply' });
     await reply.fill('Sending the console log now.');
     await page.getByRole('button', { name: 'Send reply' }).click();
 
-    await expect(page.getByText('Sending the console log now.')).toBeVisible();
+    await expect(page.locator('p', { hasText: 'Sending the console log now.' })).toBeVisible();
     await expect.poll(() => state.replies.at(0)?.message).toBe('Sending the console log now.');
   });
 
   test('a closed ticket hides the composer and reopens', async ({ page }) => {
     const state = await installHelpSupportMocks(page);
-    await gotoHelp(page, `${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_CLOSED}`);
+    await gotoTickets(page, `${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_CLOSED}`);
 
     await expect(
       page.getByText('This ticket is closed. Reopen it to send another message.')
@@ -166,9 +176,18 @@ test.describe('@ci help & support module', () => {
     expect(state.reopened).toContain(TICKET_CLOSED);
   });
 
+  test('a ticket deep link waits for a slow ticket list', async ({ page }) => {
+    await installHelpSupportMocks(page, { listDelayMs: 6_000 });
+    await gotoTickets(page, `${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_CLOSED}`);
+
+    await expect(
+      page.getByText('This ticket is closed. Reopen it to send another message.')
+    ).toBeVisible();
+  });
+
   test('a resolved ticket explains that a reply reopens it', async ({ page }) => {
     await installHelpSupportMocks(page);
-    await gotoHelp(page, `${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_RESOLVED}`);
+    await gotoTickets(page, `${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_RESOLVED}`);
     await expect(
       page.getByText('Marked resolved. Reply if you still need help and we will pick it back up.')
     ).toBeVisible();
@@ -179,7 +198,7 @@ test.describe('@ci help & support module', () => {
     page,
   }) => {
     const state = await installHelpSupportMocks(page);
-    await gotoHelp(page, `${HELP_E2E_PROPERTY_PATH}/tickets?compose=1`);
+    await gotoTickets(page, `${HELP_E2E_PROPERTY_PATH}/tickets?compose=1`);
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
 
@@ -208,10 +227,10 @@ test.describe('@ci help & support module', () => {
 
   test('parking tickets are listed and submitted at parking scope', async ({ page }) => {
     const state = await installHelpSupportMocks(page, { scope: 'parking' });
-    await gotoHelp(page, `${helpPath('parking')}/tickets`);
+    await gotoTickets(page, `${helpPath('parking')}/tickets`);
     await expect(page.getByText('My Tickets')).toBeVisible();
 
-    await gotoHelp(page, `${helpPath('parking')}/tickets?compose=1`);
+    await gotoTickets(page, `${helpPath('parking')}/tickets?compose=1`);
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: /Question/ }).click();
     await dialog.getByLabel('Subject').fill('Slot light is out');
@@ -226,7 +245,7 @@ test.describe('@ci help & support module', () => {
 
   test('org mount asks for org tickets, not a property', async ({ page }) => {
     const state = await installHelpSupportMocks(page, { scope: 'org' });
-    await gotoHelp(page, `${HELP_E2E_ORG_PATH}/tickets`);
+    await gotoTickets(page, `${HELP_E2E_ORG_PATH}/tickets`);
     await expect(page.getByText('My Tickets')).toBeVisible();
     expect(state.lastListQuery).toContain('org_slug=sample-stays-ph');
     expect(state.lastListQuery).not.toContain('property_id=');
@@ -237,19 +256,19 @@ test.describe('@ci help & support module', () => {
     await installHelpSupportMocks(page, { permissionTemplate: 'read_only' });
     await openHelpSupport(page, 'property');
     await expect(page.getByRole('textbox', { name: 'Search FAQs' })).toBeVisible();
-    await gotoHelp(page, `${HELP_E2E_PROPERTY_PATH}/tickets`);
+    await gotoTickets(page, `${HELP_E2E_PROPERTY_PATH}/tickets`);
     await expect(page.getByText('My Tickets')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('button', { name: 'New' })).toBeVisible();
   });
 
   test('empty and error states stay single-pane', async ({ page }) => {
     await installHelpSupportMocks(page, { failTickets: true });
-    await gotoHelp(page, `${HELP_E2E_PROPERTY_PATH}/tickets`);
+    await gotoTickets(page, `${HELP_E2E_PROPERTY_PATH}/tickets`);
     await expect(page.getByText("Couldn't load tickets")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Pick a ticket')).toBeHidden();
 
     await installHelpSupportMocks(page, { emptyTickets: true });
-    await gotoHelp(page, `${HELP_E2E_PROPERTY_PATH}/tickets`);
+    await gotoTickets(page, `${HELP_E2E_PROPERTY_PATH}/tickets`);
     await expect(page.getByText('No tickets yet')).toBeVisible();
     await expect(page.getByText('Pick a ticket')).toBeHidden();
   });
@@ -257,7 +276,7 @@ test.describe('@ci help & support module', () => {
   test('phone ticket thread keeps the conversation and the composer usable', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await installHelpSupportMocks(page);
-    await gotoHelp(page, `${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_OPEN}`);
+    await gotoTickets(page, `${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_OPEN}`);
 
     await expect(
       page.getByText('When I attach the guest ID photo the form stops responding.')
@@ -297,7 +316,7 @@ test.describe('@ci help & support module', () => {
     }
 
     await page.setViewportSize({ width: 1440, height: 960 });
-    await gotoHelp(page, `${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_IN_PROGRESS}`);
+    await gotoTickets(page, `${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_IN_PROGRESS}`);
     await expect(page.getByRole('textbox', { name: 'Reply' })).toBeVisible({ timeout: 30_000 });
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: width >= 768 ? 960 : 844 });
