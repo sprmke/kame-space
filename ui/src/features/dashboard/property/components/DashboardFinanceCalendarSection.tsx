@@ -20,11 +20,13 @@ import { buildFinanceChartData } from '@/features/dashboard/finance/lib/financeC
 import { FINANCE_CHART_BOOKINGS_LIMIT } from '@/features/dashboard/finance/lib/financePeriod';
 import { DEFAULT_FINANCE_QUERY, type FinanceQuery } from '@/features/dashboard/finance/lib/types';
 import { useDashboardCompactChrome } from '@/features/dashboard/lib/dashboardChromeContext';
+import { PlannerTodayCard } from '@/features/dashboard/marketing/components/planner/PlannerTodayCard';
 import { propertySectionPath } from '@/features/dashboard/org/lib/tenantPaths';
 import { DashboardAttentionCard } from '@/features/dashboard/property/components/DashboardAttentionCard';
 import { DashboardMaintenanceRemindersCard } from '@/features/dashboard/property/components/DashboardMaintenanceRemindersCard';
 import { DashboardMessagesPulseCard } from '@/features/dashboard/property/components/DashboardMessagesPulseCard';
 import { DashboardRatesPulseCard } from '@/features/dashboard/property/components/DashboardRatesPulseCard';
+import { DashboardReviewsPulseCard } from '@/features/dashboard/property/components/DashboardReviewsPulseCard';
 import { DashboardTransactionsDueCard } from '@/features/dashboard/property/components/DashboardTransactionsDueCard';
 import type {
   DashboardAttentionItem,
@@ -50,14 +52,16 @@ type Props = {
   canViewMaintenance?: boolean;
   canViewInbox?: boolean;
   canViewPricing?: boolean;
+  canViewMarketing?: boolean;
+  canViewReviews?: boolean;
   canEditRates?: boolean;
 };
 
 /**
- * Ops board after KPIs:
  * Needs attention | Calendar
+ * Cash flow       | Breakdown (same chart as Finance)
  * Messages        | Rates (open nights + quick edit)
- * Cash flow (full) when finance:view
+ * Marketing today | Reviews
  * Transactions    | Maintenance
  */
 export function DashboardFinanceCalendarSection({
@@ -73,6 +77,8 @@ export function DashboardFinanceCalendarSection({
   canViewMaintenance = true,
   canViewInbox = true,
   canViewPricing = true,
+  canViewMarketing = true,
+  canViewReviews = true,
   canEditRates = false,
 }: Props) {
   const compactChrome = useDashboardCompactChrome();
@@ -149,98 +155,118 @@ export function DashboardFinanceCalendarSection({
   const financeHref = `${propertySectionPath(orgSlug, propertySlug, 'finance')}?from=${from}&to=${to}`;
 
   return (
-    <div className="grid min-w-0 items-stretch gap-2.5 sm:gap-3 lg:grid-cols-2 lg:gap-4">
-      {/* Mobile: attention first so urgent work is not below the calendar. */}
-      <DashboardAttentionCard
-        className="h-full max-lg:order-1 lg:order-none"
-        items={opsAttentionItems}
-        recentBookings={recentBookings}
-        orgSlug={orgSlug}
-        propertySlug={propertySlug}
-        viewAllHref={bookingsHref}
-        rangeLabel={rangeLabel}
-        isLoading={attentionLoading}
-      />
-
-      <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-2 sm:p-4 lg:order-none">
-        <AdminSurfaceCardHeader
-          icon={CalendarDays}
-          title="Calendar"
-          description={`Tap a date to open booking details · ${rangeLabel}`}
-          iconClassName="bg-muted/80"
-          action={
-            showPillLabelToggle ? (
-              <BookingCalendarPillLabelToggle
-                value={calendarPillLabelMode}
-                onChange={setCalendarPillLabelMode}
-              />
-            ) : undefined
-          }
-        />
-
-        <BookingCalendarView
-          rows={bookingsQueryResult.data?.rows ?? []}
-          isLoading={bookingsQueryResult.isLoading}
-          error={bookingsQueryResult.error ? (bookingsQueryResult.error as Error).message : null}
-          isRefreshing={bookingsQueryResult.isFetching}
-          variant="mini"
-          rangeFrom={from}
-          rangeTo={to}
-          datePreset={datePreset}
-          pillLabelMode={calendarPillLabelMode}
-        />
-      </section>
-
-      {canViewInbox ? (
-        <DashboardMessagesPulseCard className="h-full max-lg:order-3 lg:order-none" />
-      ) : null}
-
-      {canViewPricing ? (
-        <DashboardRatesPulseCard
-          className="h-full max-lg:order-4 lg:order-none"
+    <>
+      <div className="grid min-w-0 items-stretch gap-2.5 sm:gap-3 lg:grid-cols-2 lg:gap-4">
+        {/* Mobile: attention first so urgent work is not below the calendar. */}
+        <DashboardAttentionCard
+          className="h-full"
+          items={opsAttentionItems}
+          recentBookings={recentBookings}
           orgSlug={orgSlug}
           propertySlug={propertySlug}
-          syncConflictItem={syncConflictItem}
-          enabled={ready}
-          canEditRates={canEditRates}
+          viewAllHref={bookingsHref}
+          rangeLabel={rangeLabel}
+          isLoading={attentionLoading}
         />
-      ) : null}
+
+        <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 sm:p-4">
+          <AdminSurfaceCardHeader
+            icon={CalendarDays}
+            title="Calendar"
+            description={`Tap a date to open booking details · ${rangeLabel}`}
+            iconClassName="bg-muted/80"
+            action={
+              showPillLabelToggle ? (
+                <BookingCalendarPillLabelToggle
+                  value={calendarPillLabelMode}
+                  onChange={setCalendarPillLabelMode}
+                />
+              ) : undefined
+            }
+          />
+
+          <BookingCalendarView
+            rows={bookingsQueryResult.data?.rows ?? []}
+            isLoading={bookingsQueryResult.isLoading}
+            error={bookingsQueryResult.error ? (bookingsQueryResult.error as Error).message : null}
+            isRefreshing={bookingsQueryResult.isFetching}
+            variant="mini"
+            rangeFrom={from}
+            rangeTo={to}
+            datePreset={datePreset}
+            pillLabelMode={calendarPillLabelMode}
+          />
+        </section>
+      </div>
 
       {canViewFinance ? (
-        <FinanceTransactionsChart
-          embedded
-          showBreakdown={false}
-          cashFlowCardClassName="max-lg:order-5 lg:col-span-2 lg:order-none"
-          isLoading={financeChartsLoading}
-          cashFlowData={chartData.cashFlowData}
-          incomeBreakdown={chartData.incomeBreakdown}
-          expenseBreakdown={chartData.expenseBreakdown}
-          financeHref={financeHref}
-        />
+        <div className="grid min-w-0 items-stretch gap-2.5 sm:gap-3 lg:grid-cols-2 lg:gap-4">
+          <FinanceTransactionsChart
+            embedded
+            showBreakdown
+            cashFlowCardClassName="h-full"
+            breakdownCardClassName="h-full"
+            isLoading={financeChartsLoading}
+            cashFlowData={chartData.cashFlowData}
+            incomeBreakdown={chartData.incomeBreakdown}
+            expenseBreakdown={chartData.expenseBreakdown}
+            financeHref={financeHref}
+          />
+        </div>
       ) : null}
 
-      {canViewFinance ? (
-        <DashboardTransactionsDueCard
-          className="max-lg:order-6 lg:order-none"
-          items={lineItemsQuery.data ?? []}
-          from={from}
-          to={to}
-          rangeLabel={rangeLabel}
-          datePreset={datePreset}
-          transactionsHref={financeHref}
-          isLoading={lineItemsQuery.isLoading}
-          isRefreshing={lineItemsQuery.isFetching}
-        />
-      ) : null}
+      <div className="grid min-w-0 items-stretch gap-2.5 sm:gap-3 lg:grid-cols-2 lg:gap-4">
+        {canViewInbox ? (
+          <DashboardMessagesPulseCard className="h-full max-lg:order-1 lg:order-none" />
+        ) : null}
 
-      {canViewMaintenance ? (
-        <DashboardMaintenanceRemindersCard
-          className="max-lg:order-7 lg:order-none"
-          from={from}
-          to={to}
-          rangeLabel={rangeLabel}
-        />
-      ) : null}
-    </div>
+        {canViewPricing ? (
+          <DashboardRatesPulseCard
+            className="h-full max-lg:order-2 lg:order-none"
+            orgSlug={orgSlug}
+            propertySlug={propertySlug}
+            syncConflictItem={syncConflictItem}
+            enabled={ready}
+            canEditRates={canEditRates}
+          />
+        ) : null}
+
+        {canViewMarketing ? (
+          <PlannerTodayCard className="h-full max-lg:order-3 lg:order-none" />
+        ) : null}
+
+        {canViewReviews ? (
+          <DashboardReviewsPulseCard
+            className="h-full max-lg:order-4 lg:order-none"
+            orgSlug={orgSlug}
+            propertySlug={propertySlug}
+            enabled={ready}
+          />
+        ) : null}
+
+        {canViewFinance ? (
+          <DashboardTransactionsDueCard
+            className="max-lg:order-5 lg:order-none"
+            items={lineItemsQuery.data ?? []}
+            from={from}
+            to={to}
+            rangeLabel={rangeLabel}
+            datePreset={datePreset}
+            transactionsHref={financeHref}
+            isLoading={lineItemsQuery.isLoading}
+            isRefreshing={lineItemsQuery.isFetching}
+          />
+        ) : null}
+
+        {canViewMaintenance ? (
+          <DashboardMaintenanceRemindersCard
+            className="max-lg:order-6 lg:order-none"
+            from={from}
+            to={to}
+            rangeLabel={rangeLabel}
+          />
+        ) : null}
+      </div>
+    </>
   );
 }

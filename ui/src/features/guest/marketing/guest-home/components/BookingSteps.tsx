@@ -20,28 +20,28 @@ import { cn } from '@/lib/utils';
 /** Pill labels match the guest trip page (`guestTripStatusLabel`). */
 const STEPS = [
   {
-    title: 'Pick your dates',
-    body: 'Choose a place, select your dates and send your booking.',
+    title: 'Choose dates, a place, and pay',
+    body: 'Pick the stay and your dates, then send the down payment with the booking.',
     pill: 'Request sent',
   },
   {
-    title: 'Get confirmed',
-    body: 'Your host says yes and you get an email right away.',
+    title: 'Host reviews and confirms',
+    body: 'Your host reviews the booking. You get an email once they confirm it.',
     pill: 'Confirmed',
   },
   {
     title: 'Paperwork done for you',
-    body: "Your host gets the building's guest pass, pet approval and parking pass for you.",
+    body: 'Your host files the guest pass, pet approval and parking pass.',
     pill: 'Confirmed',
   },
   {
     title: 'Arrive and relax',
-    body: 'Everything you need for your stay is on one trip page.',
+    body: 'Directions, Wi-Fi and house rules are ready before you arrive.',
     pill: 'Ready for check-in',
   },
   {
     title: 'Check out with ease',
-    body: 'Your deposit comes back once all is in order. Some hosts let you win a voucher for next time.',
+    body: 'Your host returns the deposit after check-out. Some hosts send a voucher for next time.',
     pill: 'Deposit refund',
   },
 ] as const;
@@ -92,7 +92,7 @@ export function BookingSteps({ stay }: { stay?: PublicPropertyListItem }) {
                 Booking made simple
               </h2>
               <p className="public-lead text-muted-foreground mt-2 hidden max-w-md text-pretty lg:block">
-                Five easy steps, from booking to check-out.
+                Five steps, from booking to check-out.
               </p>
 
               {/* Phone / tablet: compact step header */}
@@ -106,7 +106,7 @@ export function BookingSteps({ stay }: { stay?: PublicPropertyListItem }) {
                       aria-selected={i === active}
                       aria-label={s.title}
                       onClick={() => goTo(i)}
-                      className="focus-visible:ring-ring relative h-6 flex-1 rounded outline-none focus-visible:ring-2"
+                      className="focus-visible:ring-ring relative min-h-11 flex-1 rounded outline-none focus-visible:ring-2"
                     >
                       <span className="bg-border absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full">
                         <motion.span
@@ -135,7 +135,9 @@ export function BookingSteps({ stay }: { stay?: PublicPropertyListItem }) {
                       </span>
                       {step.title}
                     </p>
-                    <p className="text-muted-foreground mt-0.5 line-clamp-2 text-sm">{step.body}</p>
+                    <p className="text-muted-foreground mt-0.5 line-clamp-2 text-sm [@media(max-height:740px)]:line-clamp-1">
+                      {step.body}
+                    </p>
                   </motion.div>
                 </AnimatePresence>
               </div>
@@ -230,10 +232,10 @@ function TripPreview({
     <div className="relative w-full max-w-[400px] lg:max-w-[480px] xl:max-w-[520px]">
       {/* Double bezel: tray + card */}
       <div className="bg-foreground/[0.04] ring-foreground/[0.06] rounded-[2rem] p-2 ring-1 lg:rounded-[2.5rem] lg:p-2.5 dark:bg-white/[0.04]">
-        <div className="bg-card flex h-[min(56dvh,480px)] flex-col overflow-hidden rounded-[calc(2rem-0.5rem)] shadow-[0_40px_80px_-40px_rgba(15,23,42,0.35)] lg:h-[min(calc(100dvh-var(--public-nav-h)-3rem),590px)] lg:rounded-[calc(2.5rem-0.625rem)] dark:shadow-[0_40px_80px_-40px_rgba(0,0,0,0.7)]">
+        <div className="bg-card flex h-[min(62dvh,520px,calc(100dvh-var(--public-nav-h)-14.25rem))] flex-col overflow-hidden rounded-[calc(2rem-0.5rem)] shadow-[0_40px_80px_-40px_rgba(15,23,42,0.35)] lg:h-[min(calc(100dvh-var(--public-nav-h)-2.5rem),620px)] lg:max-h-none lg:rounded-[calc(2.5rem-0.625rem)] dark:shadow-[0_40px_80px_-40px_rgba(0,0,0,0.7)]">
           {/* Property photo, inset like the trip page hero */}
-          <div className="shrink-0 p-2.5 pb-0 lg:p-3 lg:pb-0">
-            <div className="bg-muted relative h-24 overflow-hidden rounded-[1.25rem] sm:h-32 lg:h-28 xl:h-32">
+          <div className="shrink-0 p-2.5 pb-0 lg:p-3 lg:pb-0 [@media(max-height:740px)]:max-lg:hidden">
+            <div className="bg-muted relative h-16 overflow-hidden rounded-[1.25rem] sm:h-20 lg:h-28 xl:h-32 [@media(max-height:760px)]:lg:h-[4.5rem]">
               <MarketingImage
                 src={photo}
                 alt=""
@@ -245,7 +247,7 @@ function TripPreview({
           </div>
 
           {/* Trip info */}
-          <div className="flex shrink-0 items-start justify-between gap-3 px-4 pt-3 lg:px-6 lg:pt-4">
+          <div className="flex shrink-0 items-start justify-between gap-3 px-4 pt-2.5 lg:px-6 lg:pt-4 [@media(max-height:740px)]:max-lg:pt-3.5">
             <div className="min-w-0">
               <p className="text-muted-foreground text-xs">Example trip</p>
               <p className="text-foreground truncate text-base font-semibold lg:text-xl">
@@ -270,7 +272,7 @@ function TripPreview({
           </div>
 
           {/* Progress */}
-          <div className="flex shrink-0 gap-1.5 px-4 pt-3 lg:px-6 lg:pt-4" aria-hidden>
+          <div className="flex shrink-0 gap-1.5 px-4 pt-2.5 lg:px-6 lg:pt-3" aria-hidden>
             {STEPS.map((s, i) => (
               <span
                 key={s.title}
@@ -287,7 +289,7 @@ function TripPreview({
           </div>
 
           {/* Scene */}
-          <div className="relative min-h-0 flex-1 overflow-hidden px-4 pt-4 lg:px-6 lg:pb-5 lg:pt-5">
+          <div className="relative min-h-0 flex-1 overflow-hidden px-4 pb-4 pt-3 lg:px-6 lg:pb-6 lg:pt-3 [@media(max-height:740px)]:max-lg:pt-2">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={active}
@@ -298,7 +300,7 @@ function TripPreview({
                 transition={{ duration: 0.4, ease: STEP_EASE }}
               >
                 {active === 0 ? <RequestScene reduce={reduce} /> : null}
-                {active === 1 ? <ConfirmScene reduce={reduce} stayName={stayName} /> : null}
+                {active === 1 ? <ConfirmScene reduce={reduce} /> : null}
                 {active === 2 ? <PaperworkScene reduce={reduce} /> : null}
                 {active === 3 ? <CheckInScene reduce={reduce} /> : null}
                 {active === 4 ? <RefundScene reduce={reduce} /> : null}

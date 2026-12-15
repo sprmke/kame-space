@@ -7,7 +7,6 @@ import {
   useDateNavigation,
   useSyncDateRangeWithQuery,
 } from '@/features/dashboard/bookings/hooks/useDateNavigation';
-import { PlannerTodayCard } from '@/features/dashboard/marketing/components/planner/PlannerTodayCard';
 import { useOrgContext } from '@/features/dashboard/org/components/RequireOrgContext';
 import { usePropertyCalendarConflictAttentionItem } from '@/features/dashboard/org/hooks/usePropertyCalendarConflictAttentionItem';
 import { usePropertyRejectedExternalReviewsAttentionItem } from '@/features/dashboard/org/hooks/usePropertyRejectedExternalReviewsAttentionItem';
@@ -32,11 +31,12 @@ import { useRouteContentReady } from '@/hooks/useRouteContentReady';
 import { detectPresetFromRange, fromIsoDate } from '@/lib/date/navigation';
 
 /**
- * THESIS: Period KPIs, then blockers + calendar; Messages + Rates; slim money.
+ * THESIS: Period KPIs, then blockers + calendar; Messages + Rates; cash flow + breakdown;
+ * marketing + reviews; transactions + maintenance.
  * OWN-WORLD: Kame surface-card peers, Plus Jakarta admin density.
- * STORY: Period pulse first, then work and next-week rates.
+ * STORY: Period pulse first, then work, money, and guest sentiment, all in even 2-up rows.
  * FIRST VIEWPORT: KPI strip (attention before calendar on phone).
- * FORM: ops-first board (2026-11-23 redesign).
+ * FORM: ops-first board, cash flow/breakdown moved up, Reviews added (2026-12-14 redesign).
  */
 export function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -47,6 +47,8 @@ export function DashboardPage() {
   const canViewMaintenance = hasPropertyPermission(access?.permissions, 'maintenance:view');
   const canViewInbox = hasPropertyPermission(access?.permissions, 'inbox:view');
   const canViewPricing = hasPropertyPermission(access?.permissions, 'pricing:view');
+  const canViewMarketing = hasPropertyPermission(access?.permissions, 'marketing:view');
+  const canViewReviews = hasPropertyPermission(access?.permissions, 'reviews:view');
   const canEditRates = hasPropertyPermission(access?.permissions, 'pricing.rates:edit');
   const { data, isLoading, error, refetch } = useDashboardStats();
 
@@ -136,6 +138,8 @@ export function DashboardPage() {
           showMaintenance={canViewMaintenance}
           showInbox={canViewInbox}
           showPricing={canViewPricing}
+          showMarketing={canViewMarketing}
+          showReviews={canViewReviews}
         />
       ) : error ? (
         <FloatingPanel
@@ -158,8 +162,6 @@ export function DashboardPage() {
         <div className="native-stagger flex min-w-0 flex-col gap-2.5 sm:gap-3 lg:gap-4">
           <DashboardStatCards stats={data} />
 
-          <PlannerTodayCard />
-
           {period.from && period.to ? (
             <DashboardFinanceCalendarSection
               from={period.from}
@@ -174,6 +176,8 @@ export function DashboardPage() {
               canViewMaintenance={canViewMaintenance}
               canViewInbox={canViewInbox}
               canViewPricing={canViewPricing}
+              canViewMarketing={canViewMarketing}
+              canViewReviews={canViewReviews}
               canEditRates={canEditRates}
             />
           ) : null}

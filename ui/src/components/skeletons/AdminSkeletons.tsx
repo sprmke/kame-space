@@ -19,6 +19,7 @@ import {
   LayoutGrid,
   ListChecks,
   Mail,
+  Megaphone,
   MessageSquare,
   PencilLine,
   Percent,
@@ -760,9 +761,7 @@ export function FinanceOperatingTabSkeleton({
           <AdminTableTh className="pl-4 pr-3 sm:pl-5">Date</AdminTableTh>
           <AdminTableTh className="px-3 sm:px-4">Label</AdminTableTh>
           <AdminTableTh className="hidden md:table-cell">Category</AdminTableTh>
-          {showStatus ? (
-            <AdminTableTh className="hidden md:table-cell">Status</AdminTableTh>
-          ) : null}
+          {showStatus ? <AdminTableTh className="hidden md:table-cell">Status</AdminTableTh> : null}
           <AdminTableTh className="hidden sm:table-cell">Notes</AdminTableTh>
           <AdminTableActionsTh />
         </AdminTableHeadRow>
@@ -965,11 +964,15 @@ export function DashboardSkeleton({
   showMaintenance = true,
   showInbox = true,
   showPricing = true,
+  showMarketing = true,
+  showReviews = true,
 }: {
   showFinance?: boolean;
   showMaintenance?: boolean;
   showInbox?: boolean;
   showPricing?: boolean;
+  showMarketing?: boolean;
+  showReviews?: boolean;
 } = {}) {
   return (
     <div
@@ -992,7 +995,7 @@ export function DashboardSkeleton({
       </section>
 
       <div className="grid min-w-0 items-stretch gap-2.5 sm:gap-3 lg:grid-cols-2 lg:gap-4">
-        <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-1 sm:p-4">
+        <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 sm:p-4">
           <DashboardChartCardHeaderSkeleton
             action="badge"
             title="Needs attention"
@@ -1014,7 +1017,7 @@ export function DashboardSkeleton({
           </div>
         </section>
 
-        <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-2 sm:p-4">
+        <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 sm:p-4">
           <DashboardChartCardHeaderSkeleton
             action="toggle"
             title="Calendar"
@@ -1030,9 +1033,37 @@ export function DashboardSkeleton({
             ))}
           </div>
         </section>
+      </div>
 
+      {showFinance ? (
+        <div className="grid min-w-0 items-stretch gap-2.5 sm:gap-3 lg:grid-cols-2 lg:gap-4">
+          <section className="surface-card flex h-full min-w-0 flex-col p-3 sm:p-4">
+            <DashboardChartCardHeaderSkeleton
+              action="view"
+              title="Cash flow"
+              icon={BarChart3}
+              descriptionWidthClass="w-48"
+            />
+            <Skeleton className="h-[180px] w-full min-w-0 rounded-xl sm:h-[220px]" />
+          </section>
+
+          <section className="surface-card flex h-full min-w-0 flex-col p-3 sm:p-4">
+            <DashboardChartCardHeaderSkeleton
+              action="segment"
+              title="Breakdown"
+              icon={PieChart}
+              descriptionWidthClass="w-28"
+            />
+            <div className="flex min-h-[180px] flex-1 items-center justify-center sm:min-h-[220px]">
+              <Skeleton className="size-32 shrink-0 rounded-full sm:size-40" />
+            </div>
+          </section>
+        </div>
+      ) : null}
+
+      <div className="grid min-w-0 items-stretch gap-2.5 sm:gap-3 lg:grid-cols-2 lg:gap-4">
         {showInbox ? (
-          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-3 sm:p-4">
+          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-1 sm:p-4">
             <DashboardChartCardHeaderSkeleton
               action="view"
               title="Messages"
@@ -1051,35 +1082,58 @@ export function DashboardSkeleton({
         ) : null}
 
         {showPricing ? (
-          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-4 sm:p-4">
+          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-2 sm:p-4">
             <DashboardChartCardHeaderSkeleton
               action="view"
               title="Rates"
               icon={CalendarRange}
               descriptionWidthClass="w-28"
             />
-            <div className="space-y-2">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={`rate-${i}`} className="h-12 w-full rounded-xl" />
+            <div className="space-y-1.5">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={`rate-${i}`} className="h-11 w-full rounded-xl" />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {showMarketing ? (
+          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-3 sm:p-4">
+            <DashboardChartCardHeaderSkeleton
+              action="view"
+              title="Marketing"
+              icon={Megaphone}
+              descriptionWidthClass="w-28"
+            />
+            <div className="flex min-h-0 flex-1 flex-col space-y-2">
+              {Array.from({ length: 2 }).map((_, i) => (
+                <DashboardListRowSkeleton key={`mkt-${i}`} />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {showReviews ? (
+          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-4 sm:p-4">
+            <DashboardChartCardHeaderSkeleton
+              action="view"
+              title="Reviews"
+              icon={Star}
+              descriptionWidthClass="w-28"
+            />
+            <div className="mb-3 flex flex-wrap gap-2">
+              <Skeleton className="h-7 w-20 rounded-full" />
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col space-y-2">
+              {Array.from({ length: 2 }).map((_, i) => (
+                <DashboardListRowSkeleton key={`rev-${i}`} tall />
               ))}
             </div>
           </section>
         ) : null}
 
         {showFinance ? (
-          <section className="surface-card flex h-full min-w-0 flex-col p-3 max-lg:order-5 sm:p-4 lg:col-span-2">
-            <DashboardChartCardHeaderSkeleton
-              action="view"
-              title="Cash flow"
-              icon={BarChart3}
-              descriptionWidthClass="w-48"
-            />
-            <Skeleton className="h-[180px] w-full min-w-0 rounded-xl sm:h-[220px]" />
-          </section>
-        ) : null}
-
-        {showFinance ? (
-          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-6 sm:p-4">
+          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-5 sm:p-4">
             <DashboardChartCardHeaderSkeleton
               action="view"
               title="Transactions"
@@ -1099,7 +1153,7 @@ export function DashboardSkeleton({
         ) : null}
 
         {showMaintenance ? (
-          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-7 sm:p-4">
+          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-6 sm:p-4">
             <DashboardChartCardHeaderSkeleton
               action="view"
               title="Maintenance"

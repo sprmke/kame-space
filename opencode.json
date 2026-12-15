@@ -19,6 +19,8 @@
     ".cursor/rules/mobile-native-ui.mdc",
     ".cursor/rules/branch-lifecycle.mdc",
     ".cursor/rules/wip-preservation.mdc",
+    ".cursor/rules/local-evidence.mdc",
+    ".cursor/rules/ui-pr-screenshots.mdc",
     ".cursor/rules/karpathy-guidelines.mdc",
     "DESIGN.md"
   ],

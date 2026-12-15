@@ -42,6 +42,7 @@ import {
   buildPropertyFilterChips,
   removePropertyFilterChip,
 } from '@/features/guest/marketing/shared/lib/listingFilterChips';
+import { useListingFiltersOpen } from '@/features/guest/marketing/shared/lib/listingFiltersOpen';
 import {
   parseBboxFromSearchParams,
   type MapBbox,
@@ -107,7 +108,7 @@ export function PropertiesListPage() {
   const placeGroups = usePublicPlaceGroups<PublicPropertyListItem>('properties', groupedBrowse);
   const reduceMotion = useReducedMotion();
 
-  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useListingFiltersOpen();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const patchQuery = useCallback(
