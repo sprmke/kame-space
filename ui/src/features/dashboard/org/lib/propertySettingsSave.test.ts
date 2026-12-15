@@ -250,6 +250,18 @@ describe('buildProfilePatchForSections', () => {
   it('buildProfilePatchForSections is exported', () => {
     expect(typeof buildProfilePatchForSections).toBe('function');
   });
+
+  it('omits the derived total capacity when the details section is not saved', () => {
+    // Residence/unit type changed (basic) and the derived split (details) is not editable.
+    const draft = baseProfile({ residenceName: 'Azure North', unitTypeId: 'studio', maxAdults: 4, maxChildren: 1, maxGuests: 5 });
+    const basicOnly = buildProfilePatchForSections(draft, 'prop-1', ['basic']);
+    expect(basicOnly?.residenceName).toBe('Azure North');
+    expect(basicOnly?.maxGuests).toBeUndefined();
+
+    const withDetails = buildProfilePatchForSections(draft, 'prop-1', ['basic', 'details']);
+    expect(withDetails?.maxGuests).toBe(5);
+    expect(withDetails?.settings?.maxAdults).toBe(4);
+  });
 });
 
 describe('buildAppSettingsPatchForSections', () => {

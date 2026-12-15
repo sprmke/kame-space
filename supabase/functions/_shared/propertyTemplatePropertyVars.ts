@@ -157,7 +157,9 @@ export async function buildPropertyPlaceholderVars(
     property?.mapsUrl ||
     (property?.latitude != null && property?.longitude != null
       ? `https://www.google.com/maps/search/?api=1&query=${property.latitude},${property.longitude}`
-      : '');
+      : address.trim()
+        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address.trim())}`
+        : '');
   const hostName = property?.host.ownerName ?? '';
   const orgName = property?.host.organizationName ?? formSettings?.organizationName ?? '';
 

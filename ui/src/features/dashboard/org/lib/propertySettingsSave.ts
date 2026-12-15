@@ -773,7 +773,9 @@ export function buildProfilePatchForSections(
       if (dbPatch.tower) payload.tower = dbPatch.tower;
       if (dbPatch.unitNumber) payload.unitNumber = dbPatch.unitNumber;
       if (dbPatch.residenceName) payload.residenceName = dbPatch.residenceName;
-      if (dbPatch.maxGuests) payload.maxGuests = dbPatch.maxGuests;
+      // The total is derived from the unit type and adult/child split, which live in
+      // `details`. Sending it without those fields leaves total != split on the server.
+      if (sectionSet.has('details') && dbPatch.maxGuests) payload.maxGuests = dbPatch.maxGuests;
     }
     if (sectionSet.has('location') && dbPatch.address) {
       payload.address = dbPatch.address;

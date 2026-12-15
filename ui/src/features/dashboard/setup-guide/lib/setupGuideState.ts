@@ -48,6 +48,21 @@ export function setupGuidePatchFromWriteResult(result: unknown): SetupGuideState
   return setupGuide as SetupGuideStatePatch;
 }
 
+/**
+ * State to keep after a guide write. A response that carries a `setupGuide` replaces the
+ * cached state from it; a response without one keeps the current cached state instead of
+ * resetting progress to the empty defaults.
+ */
+export function nextSetupGuideAfterWrite(
+  current: SetupGuidePersistedState,
+  result: unknown
+): SetupGuidePersistedState {
+  const patch = setupGuidePatchFromWriteResult(result);
+  return Object.keys(patch).length > 0
+    ? mergeSetupGuidePersistedState(EMPTY_SETUP_GUIDE_STATE, patch)
+    : current;
+}
+
 /** Patch shape accepted by the future `setup-guide-state` edge function. */
 export type SetupGuideStatePatch = Partial<{
   dismissedAt: string | null;

@@ -6,6 +6,7 @@ import {
   readSetupGuidePersistedState,
   mergeSetupGuidePersistedState,
   setupGuidePatchFromWriteResult,
+  nextSetupGuideAfterWrite,
   setupGuideSessionSnoozeKey,
   isSetupGuideSessionSnoozed,
   setSetupGuideSessionSnoozed,
@@ -51,6 +52,30 @@ describe('setupGuidePatchFromWriteResult', () => {
     };
     expect(mergeSetupGuidePersistedState(current, undefined)).toEqual(current);
     expect(mergeSetupGuidePersistedState(current, null)).toEqual(current);
+  });
+});
+
+describe('nextSetupGuideAfterWrite', () => {
+  const current: SetupGuidePersistedState = {
+    version: 1,
+    dismissedAt: '2026-01-01T00:00:00.000Z',
+    completedAt: null,
+    lastStepId: 'listing',
+    skippedSteps: [],
+    reviewedSteps: ['profile'],
+  };
+
+  it('keeps the cached state when the response has no setupGuide', () => {
+    expect(nextSetupGuideAfterWrite(current, undefined)).toEqual(current);
+    expect(nextSetupGuideAfterWrite(current, {})).toEqual(current);
+  });
+
+  it('replaces the state from a valid setupGuide response', () => {
+    const next = nextSetupGuideAfterWrite(current, {
+      setupGuide: { completedAt: '2026-01-03T00:00:00.000Z' },
+    });
+    expect(next.completedAt).toBe('2026-01-03T00:00:00.000Z');
+    expect(next.version).toBe(1);
   });
 });
 

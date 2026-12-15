@@ -7,7 +7,7 @@ import { callEdgeFunction } from '@/features/dashboard/org/lib/edgeClient';
 import type { Organization } from '@/features/dashboard/org/types';
 import {
   mergeSetupGuidePersistedState,
-  setupGuidePatchFromWriteResult,
+  nextSetupGuideAfterWrite,
   type SetupGuideStatePatch,
 } from '@/features/dashboard/setup-guide/lib/setupGuideState';
 import {
@@ -98,13 +98,11 @@ export function useSetupGuideStateWrite(orgId: string | null | undefined) {
       }
     },
     onSuccess: (data, { orgId: id }) => {
-      const patch = setupGuidePatchFromWriteResult(data);
-      // A response without a usable setupGuide must not reset cached progress: merging an
-      // empty patch onto EMPTY_SETUP_GUIDE_STATE would drop reviewed steps and timestamps.
-      const setupGuide =
-        Object.keys(patch).length > 0
-          ? mergeSetupGuidePersistedState(EMPTY_SETUP_GUIDE_STATE, patch)
-          : (readCachedSetupGuide(queryClient, id) ?? EMPTY_SETUP_GUIDE_STATE);
+      // A response without a usable setupGuide must not reset cached progress.
+      const setupGuide = nextSetupGuideAfterWrite(
+        readCachedSetupGuide(queryClient, id) ?? EMPTY_SETUP_GUIDE_STATE,
+        data
+      );
       queryClient.setQueryData(ORGANIZATIONS_QUERY_KEY, (old) =>
         applySetupGuideToOrganizationsCache(
           old as { organizations: Organization[] } | undefined,
