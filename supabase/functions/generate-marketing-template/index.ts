@@ -132,13 +132,6 @@ serveAuthenticated('generate-marketing-template', async (req, user) => {
   const includePropertyName = includeContext.propertyName !== false;
   const includeCta = includeContext.cta !== false;
 
-  // The design editor has no separate offer field: a Promo Content like
-  // "20% off this weekend" is the host-supplied offer, validated with the same
-  // limits as the offer form. Without one, the director still forbids discounts.
-  if (!facts.offer && goal === 'promo' && content) {
-    facts.offer = readPosterOffer({ text: content });
-  }
-
   const sb = createServiceClient();
   const { data: propertyRow, error } = await sb
     .from('properties')
@@ -250,6 +243,13 @@ async function handlePoster(
       : [],
     offer: readPosterOffer(rawFacts.offer),
   };
+
+  // The design editor has no separate offer field: a Promo Content like
+  // "20% off this weekend" is the host-supplied offer, validated with the same
+  // limits as the offer form. Without one, the director still forbids discounts.
+  if (!facts.offer && goal === 'promo' && content) {
+    facts.offer = readPosterOffer({ text: content });
+  }
   let revise: { spec: Record<string, unknown>; instruction: string } | null = null;
   if (body.revise !== undefined && body.revise !== null) {
     const raw = body.revise as Record<string, unknown>;
