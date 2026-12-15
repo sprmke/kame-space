@@ -543,13 +543,12 @@ export function PropertyDetailPage() {
             )}
           >
             <div
-              className={cn(
-                '@xl:space-y-10 min-w-0 space-y-7',
-                !forceMobileChrome && '@5xl:col-span-2'
-              )}
+              className={cn('min-w-0', !forceMobileChrome && '@5xl:col-span-2')}
             >
-              <ListingBreadcrumbs items={breadcrumbItems} className="-mb-1" />
-              {bodySections.map((sectionId, index) => renderBodySection(sectionId, index))}
+              <ListingBreadcrumbs items={breadcrumbItems} className="mb-1.5" />
+              <div className="@xl:space-y-10 min-w-0 space-y-7">
+                {bodySections.map((sectionId, index) => renderBodySection(sectionId, index))}
+              </div>
             </div>
 
             <div
