@@ -52,7 +52,7 @@ type Args = {
   canEditParking?: boolean;
   /** When false, hide Add/Edit pets. */
   canEditPets?: boolean;
-  /** When false, hide Copy guest form link (issuing the token needs stay edit). */
+  /** When false, hide Copy guest form link (issuing the token needs workflow edit). */
   canShareGuestForm?: boolean;
   /** When false, hide Find parking / guest parking link actions. */
   canManagePayParking?: boolean;

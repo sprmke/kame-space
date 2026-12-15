@@ -433,7 +433,7 @@ export function BookingDetailPage() {
             canRunAiSummary: canEditStay,
             canEditParking,
             canEditPets,
-            canShareGuestForm: canEditStay,
+            canShareGuestForm: canMutateWorkflow,
             canManagePayParking: canEditParking,
             canReschedule,
             hasOwnDefaultParking,

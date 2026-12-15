@@ -77,7 +77,9 @@ export function DashboardReviewsPulseCard({
       ) : query.isError ? (
         <div className="border-border/60 flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center">
           <AlertCircle className="text-destructive size-6" aria-hidden />
-          <p className="text-foreground text-sm font-semibold">Could not load reviews</p>
+          <p role="alert" className="text-foreground text-sm font-semibold">
+            Could not load reviews
+          </p>
           <button
             type="button"
             className="border-border bg-card text-foreground hover:bg-muted inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold"

@@ -204,8 +204,9 @@ export function drawSectionEyebrow(
     y += 5;
     setPdfFont(doc, 'semibold', PDF_TYPE.caption);
     setPdfText(doc, PDF_COLORS.muted);
-    doc.text(subtitle, m, y);
-    return y + PDF_LAYOUT.afterSectionTitle;
+    const lines = doc.splitTextToSize(subtitle, contentWidth(doc));
+    doc.text(lines, m, y);
+    return y + Math.max(0, lines.length - 1) * PDF_LAYOUT.metaLine + PDF_LAYOUT.afterSectionTitle;
   }
 
   return y + PDF_LAYOUT.afterSectionTitle + 2;

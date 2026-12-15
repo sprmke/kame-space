@@ -64,6 +64,7 @@ export function InstallAppEntry({
     canPrompt,
     promptCheckSettled,
     hasHostFallback: hostFallback,
+    inAppBrowser: env.platform.isInAppBrowser,
   });
 
   if (offer === 'hidden') return null;

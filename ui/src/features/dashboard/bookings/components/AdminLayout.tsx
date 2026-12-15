@@ -957,7 +957,7 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
                   }
                   setToolsOpen(open);
                 }}
-                showFab={!aiMode && (!isBelowLg || !fabSuppressed) && !hideQuickAccessFab}
+                showFab={!aiMode && !fabSuppressed && !hideQuickAccessFab}
                 unreadCount={unreadNotificationCount}
                 showAssistant={!aiMode && showAssistantFab}
                 messagesHref={quickAccessPaths.messagesHref}

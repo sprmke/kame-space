@@ -550,6 +550,13 @@ export function PropertyMediaUpload({
 
   const focusSurvivingMediaControl = () => {
     window.requestAnimationFrame(() => {
+      const active = document.activeElement;
+      const opener = removeOpenerRef.current;
+      const focusIsStranded =
+        !active ||
+        active === document.body ||
+        (opener != null && active === opener && !opener.isConnected);
+      if (!focusIsStranded) return;
       mediaRootRef.current
         ?.querySelector<HTMLElement>(
           'button[aria-label="Preview photo"], button[aria-label="Preview video"], input[type="file"]'

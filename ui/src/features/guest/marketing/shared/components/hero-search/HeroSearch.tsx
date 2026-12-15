@@ -581,6 +581,24 @@ export function HeroSearch({
 
   useEffect(() => {
     if (!activeField) return;
+    let stopped = false;
+    let retryFrame = 0;
+    let attempts = 0;
+
+    /* The calendar is lazy, so its day buttons may mount after this effect runs. */
+    const focusFirstDay = () => {
+      if (stopped) return;
+      const target = contentRef.current?.querySelector<HTMLElement>(
+        '[data-day] button:not([disabled])'
+      );
+      if (target) {
+        target.focus();
+        return;
+      }
+      attempts += 1;
+      if (attempts < 180) retryFrame = window.requestAnimationFrame(focusFirstDay);
+    };
+
     const id = window.requestAnimationFrame(() => {
       if (activeField === 'where') {
         locationInputRef.current?.focus();
@@ -588,15 +606,21 @@ export function HeroSearch({
       }
       if (!liftSearch) return;
       /* When/Who controls move into the portal; focus their replacement control. */
-      const panel = contentRef.current;
-      if (!panel) return;
-      const target =
-        activeField === 'when'
-          ? panel.querySelector<HTMLElement>('button[data-day]:not([disabled])')
-          : panel.querySelector<HTMLElement>('button[aria-label^="Increase "]');
-      target?.focus();
+      if (activeField === 'when') {
+        focusFirstDay();
+        return;
+      }
+      contentRef.current
+        ?.querySelector<HTMLElement>(
+          'button[aria-label^="Increase "]:not([disabled]), button[aria-label^="Decrease "]:not([disabled])'
+        )
+        ?.focus();
     });
-    return () => window.cancelAnimationFrame(id);
+    return () => {
+      stopped = true;
+      window.cancelAnimationFrame(id);
+      window.cancelAnimationFrame(retryFrame);
+    };
   }, [activeField, liftSearch]);
 
   useEffect(() => {

@@ -77,21 +77,36 @@ export function TicketThreadPanel({ ticketId, onBack }: { ticketId: string; onBa
 
   if (isError || !data) {
     return (
-      <div className="flex h-full min-h-0 items-center justify-center p-4">
-        <HelpEmptyState
-          icon={Ticket}
-          title="Couldn't load this ticket"
-          action={
+      <div className="flex h-full min-h-0 flex-col p-4">
+        {onBack ? (
+          <div className="flex w-full shrink-0 justify-start">
             <Button
               type="button"
-              variant="outline"
-              className="min-h-11"
-              onClick={() => void refetch()}
+              variant="ghost"
+              className="min-h-11 gap-1.5 px-2 lg:hidden"
+              onClick={onBack}
             >
-              Try again
+              <ArrowLeft className="size-4" aria-hidden />
+              Back to list
             </Button>
-          }
-        />
+          </div>
+        ) : null}
+        <div className="flex min-h-0 flex-1 items-center justify-center">
+          <HelpEmptyState
+            icon={Ticket}
+            title="Couldn't load this ticket"
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11"
+                onClick={() => void refetch()}
+              >
+                Try again
+              </Button>
+            }
+          />
+        </div>
       </div>
     );
   }
