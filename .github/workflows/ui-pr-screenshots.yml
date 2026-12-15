@@ -4,10 +4,6 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
 
-permissions:
-  contents: read
-  pull-requests: read
-
 jobs:
   ui-pr-screenshots:
     name: ui-pr-screenshots
@@ -20,5 +16,4 @@ jobs:
       - name: Require before/after screenshots on UI PRs
         env:
           GITHUB_EVENT_NAME: pull_request
-          GH_TOKEN: ${{ github.token }}
         run: bash scripts/dev/check-ui-pr-screenshots.sh

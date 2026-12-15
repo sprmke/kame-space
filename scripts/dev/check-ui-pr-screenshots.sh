@@ -150,7 +150,7 @@ files="$(git -C "$ROOT" diff --name-only "origin/$base_ref...$head_sha")"
 
 # The live body, so a rerun sees evidence added after the event. The event body is the fallback.
 body="$event_body"
-if [[ -n "$pr_number" ]] && command -v gh >/dev/null 2>&1; then
+if [[ -n "$pr_number" && -n "${GH_TOKEN:-}" ]] && command -v gh >/dev/null 2>&1; then
   if live_body="$(gh pr view "$pr_number" ${GITHUB_REPOSITORY:+--repo "$GITHUB_REPOSITORY"} --json body --jq '.body // ""' 2>/dev/null)"; then
     body="$live_body"
   fi
