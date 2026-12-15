@@ -59,7 +59,9 @@ Older fetch call sites throw plain `Error`s without a status for expected produc
 `Access restricted`, and `Unsupported file type ...`. A real server fault must therefore return
 5xx instead of reusing one of these messages: `loadDateOverrides` (called by
 `loadPropertyPricing`) and the parking lookup in `loadPublicParkingBySlug` throw
-`internalError(...)` (500) on a database error so the client still reports it.
+`internalError(...)` (500) on a database error. The public property and parking fetch helpers
+drop the status, so `reportQueryError` classifies these failures by message only. Keep the
+message outside its expected-outcome list, or the failure is not reported.
 
 ### Ownership between the edge wrapper and QueryCache
 

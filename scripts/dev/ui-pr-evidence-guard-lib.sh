@@ -78,7 +78,8 @@ ui_pr_extract_body() {
 # `ui-evidence: N/A — <why>` instead of screenshots. Require a non-empty reason.
 ui_pr_body_has_ui_evidence_exemption() {
   local body="$1"
-  grep -Eqi '^[[:space:]]*ui-evidence:[[:space:]]*n/a[[:space:]]+(([-:.(]|–|—)[[:space:]]*)?[[:alnum:]]' <<<"$body"
+  # Match line-start bodies and a complete declaration inside an inline --body value.
+  grep -Eqi '(^|[^[:alnum:]_-])ui-evidence:[[:space:]]*n/a[[:space:]]+(([-:.(]|–|—)[[:space:]]*)?[[:alnum:]]' <<<"$body"
 }
 
 ui_pr_body_has_screenshot_evidence() {
