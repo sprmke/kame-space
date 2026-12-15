@@ -67,9 +67,13 @@ KEY = re.compile(
     r"\bgithub_pat_[A-Za-z0-9_]{10,}\b",
     re.I,
 )
+CREDENTIAL_KEY = (
+    r"(?:[A-Za-z0-9_-]*?(?:token|secret|password|passwd|api[_-]?key|credential)|authorization)"
+)
+QUOTED_VALUE = r"(?:\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*')"
 BEARER = re.compile(
-    r"(?i)\b(?:authorization\s*[:=]\s*(?:(?:bearer|basic|token)\s+)?|(?:bearer|basic)\s+|"
-    r"(?:token|api[_-]?key|secret|password)\s*[:=]\s*)[^\s,;\"']+"
+    r"(?i)(?:[\"']?" + CREDENTIAL_KEY + r"[\"']?\s*[:=]\s*(?:(?:bearer|basic|token)\s+)?"
+    r"(?:" + QUOTED_VALUE + r"|[^\s,;\"'}]+)|(?:bearer|basic)\s+[^\s,;\"'}]+)"
 )
 HEX = re.compile(r"\b[0-9a-fA-F]{24,}\b")
 B64 = re.compile(r"\b[A-Za-z0-9+/]{40,}={0,2}\b")
@@ -114,6 +118,13 @@ SECURITY = [
     (
         re.compile(
             r"\bRLS\b[^\n]{0,40}\b(?:fail|broken|missing|leak)\w*\b|\b(?:missing|fail\w*|broken|leak\w*)\b[^\n]{0,40}\bRLS\b",
+            re.I,
+        ),
+        "a data access control may be broken",
+    ),
+    (
+        re.compile(
+            r"\bFAIL\b[^\n]{0,80}\b(?:anon|authenticated)\b[^\n]{0,40}\bcan execute\b",
             re.I,
         ),
         "a data access control may be broken",
@@ -330,8 +341,10 @@ def labels_for(source, priority):
 
 
 def safe_url(url):
-    """A GitHub/Vercel link with its query removed; do not run it through the number scrubber."""
-    return re.sub(r"\?.*$", "", str(url or ""))[:800]
+    """A GitHub/Vercel link without userinfo, query, or fragment; do not run it through the number scrubber."""
+    parts = urllib.parse.urlsplit(str(url or ""))
+    netloc = parts.netloc.rpartition("@")[2]
+    return urllib.parse.urlunsplit((parts.scheme, netloc, parts.path, "", ""))[:800]
 
 
 LAST_FAILURE_RE = re.compile(r"<!-- incident-last-failure: ([^\s]*) -->")
@@ -339,22 +352,33 @@ SOURCE_LINE_RE = re.compile(r"(?m)^<!-- incident-source: [^\n]*-->$")
 FP_LINE_RE = re.compile(r"(?m)^<!-- incident-fp: [^\n]*-->$")
 
 
-def failure_event_token(event_at, event_id):
-    """Sortable identity of a source event: its timestamp and id, both safe for a hidden marker."""
+def failure_event_token(event_at, event_id, attempt=None):
+    """Sortable identity of a source event: timestamp, id, and optional attempt, safe for a hidden marker."""
     at = re.sub(r"[^0-9A-Za-z:+\-.]", "", str(event_at or ""))
     ident = re.sub(r"[^0-9]", "", str(event_id if event_id is not None else ""))
+    try:
+        number = int(attempt or 0)
+    except (TypeError, ValueError):
+        number = 0
     if not at and not ident:
         return ""
+    if number:
+        return f"{at}|{ident}|{number}"
     return f"{at}|{ident}"
 
 
 def event_sort_key(token):
-    at, _, ident = str(token or "").partition("|")
+    parts = str(token or "").split("|")
+    at = parts[0] if parts else ""
     try:
-        number = int(ident)
+        ident = int(parts[1]) if len(parts) > 1 and parts[1] else 0
     except ValueError:
-        number = 0
-    return (at, number)
+        ident = 0
+    try:
+        attempt = int(parts[2]) if len(parts) > 2 and parts[2] else 0
+    except ValueError:
+        attempt = 0
+    return (at, ident, attempt)
 
 
 def failure_event_from_body(body):
@@ -512,6 +536,18 @@ def update_occurrence(issue, url, sha, source, priority, failure_event=""):
     new_body = with_failure_event(new_body, failure_event)
     if new_body != latest_body:
         write("PATCH", f"/repos/{REPO}/issues/{issue['number']}", {"body": new_body})
+    # A recovery label may have landed after the initial read; a newer failure must leave the incident active.
+    try:
+        _, _, final = api("GET", f"/repos/{REPO}/issues/{issue['number']}")
+    except Exception:
+        final = None
+    final_labels = {label["name"] for label in (final or {}).get("labels") or []}
+    if final is not None and "incident:recovered" in final_labels:
+        try:
+            api("DELETE", f"/repos/{REPO}/issues/{issue['number']}/labels/incident:recovered")
+        except RuntimeError as exc:
+            if not is_not_found(exc):
+                raise
 
 
 def file_issue(source, title, body, priority):
@@ -577,7 +613,18 @@ def dedupe(fp, mine):
     ]
     if len(same) < 2:
         return mine
-    keep = min(issue["number"] for issue in same)
+    survivor = min(same, key=lambda issue: issue["number"])
+    keep = survivor["number"]
+    survivor_body = survivor.get("body") or ""
+    latest_token = failure_event_from_body(survivor_body)
+    for issue in same:
+        token = failure_event_from_body(issue.get("body") or "")
+        if token and (not latest_token or event_sort_key(token) > event_sort_key(latest_token)):
+            latest_token = token
+    if latest_token and latest_token != failure_event_from_body(survivor_body):
+        merged_body = with_failure_event(survivor_body, latest_token)
+        if merged_body != survivor_body:
+            write("PATCH", f"/repos/{REPO}/issues/{keep}", {"body": merged_body})
     for issue in same:
         if issue["number"] == keep:
             continue
@@ -610,35 +657,76 @@ def create_advisory(reason):
     raise SystemExit(3)
 
 
-def recover(source, workflow, branch, success_at="", success_id=""):
+def recover(source, workflow, branch, success_at="", success_id="", success_attempt=None):
     """A later success of the same workflow/branch marks still-new incidents as recovered. Nothing is closed by code.
 
     An incident is only recovered when the success follows its latest recorded failure event; a delayed success
-    must not recover a newer failure.
+    must not recover a newer failure. The issue is re-read right before and right after the label write so a
+    concurrent newer failure cannot leave the recovered label behind.
     """
-    success_token = failure_event_token(success_at, success_id)
+    success_token = failure_event_token(success_at, success_id, success_attempt)
     success_key = event_sort_key(success_token) if success_token else None
-    for issue in open_incidents():
+
+    def eligible(issue):
         labels = {label["name"] for label in issue.get("labels") or []}
         if "incident:new" not in labels or "incident:recovered" in labels:
-            continue
+            return False
         body = issue.get("body") or ""
         if f"<!-- incident-source: {source} -->" not in body:
-            continue
+            return False
         if workflow and f"- Workflow: `{workflow}`" not in body:
-            continue
+            return False
         if branch and f"- Branch: `{branch}`" not in body:
-            continue
+            return False
         failure_token = failure_event_from_body(body)
         if failure_token:
             if success_key is None or success_key <= event_sort_key(failure_token):
-                continue
+                return False
+        return True
+
+    for issue in open_incidents():
+        if not eligible(issue):
+            continue
+        number = issue["number"]
+        try:
+            _, _, fresh = api("GET", f"/repos/{REPO}/issues/{number}")
+        except Exception:
+            fresh = None
+        if fresh is not None and not eligible(fresh):
+            continue
         write(
             "POST",
-            f"/repos/{REPO}/issues/{issue['number']}/labels",
+            f"/repos/{REPO}/issues/{number}/labels",
             {"labels": ["incident:recovered"]},
         )
-        print(f"marked {issue['number']} recovered")
+        print(f"marked {number} recovered")
+        try:
+            _, _, check = api("GET", f"/repos/{REPO}/issues/{number}")
+        except Exception:
+            check = None
+        if check is not None and not eligible_with_recovered(check, source, workflow, branch, success_key):
+            try:
+                api("DELETE", f"/repos/{REPO}/issues/{number}/labels/incident:recovered")
+            except RuntimeError as exc:
+                if not is_not_found(exc):
+                    raise
+            print(f"cleared stale recovery on {number}")
+
+
+def eligible_with_recovered(issue, source, workflow, branch, success_key):
+    """After marking recovered, keep it only if the issue's latest failure is still older than the success."""
+    body = issue.get("body") or ""
+    if f"<!-- incident-source: {source} -->" not in body:
+        return False
+    if workflow and f"- Workflow: `{workflow}`" not in body:
+        return False
+    if branch and f"- Branch: `{branch}`" not in body:
+        return False
+    failure_token = failure_event_from_body(body)
+    if failure_token:
+        if success_key is None or success_key <= event_sort_key(failure_token):
+            return False
+    return True
 
 
 # --------------------------------------------------------------------------- failures
@@ -759,7 +847,7 @@ def workflow_failure(run):
         priority = "P0" if name == "uptime" else "P2"
     else:
         priority = "P1"
-    failure_event = failure_event_token(run_event_at(run), run.get("id"))
+    failure_event = failure_event_token(run_event_at(run), run.get("id"), run_attempt(run))
     body = body_for(
         "ci",
         f'{run.get("name")} > {job} > "{step}" failed on `{run.get("head_branch")}`.',
@@ -781,6 +869,7 @@ def workflow_failure(run):
             run.get("head_branch") or "",
             run_event_at(success),
             success.get("id"),
+            run_attempt(success),
         )
 
 
@@ -793,13 +882,22 @@ def run_event_at(run):
     )
 
 
+def run_attempt(run):
+    try:
+        return int(run.get("run_attempt") or 1)
+    except (TypeError, ValueError):
+        return 1
+
+
 def newer_success_run(run):
     """A later success may have been processed before this failure; return the newest one to reconcile with."""
     workflow_id = run.get("workflow_id")
     branch = run.get("head_branch") or ""
     if not workflow_id or not branch:
         return None
-    failure_key = event_sort_key(failure_event_token(run_event_at(run), run.get("id")))
+    failure_key = event_sort_key(
+        failure_event_token(run_event_at(run), run.get("id"), run_attempt(run))
+    )
     newest, newest_key = None, None
     try:
         _, _, data = api(
@@ -807,11 +905,15 @@ def newer_success_run(run):
             f"/repos/{REPO}/actions/workflows/{workflow_id}/runs?branch={urllib.parse.quote(branch)}&per_page=20",
         )
         for other in (data or {}).get("workflow_runs") or []:
-            if other.get("id") == run.get("id"):
-                continue
             if (other.get("conclusion") or "") != "success":
                 continue
-            other_key = event_sort_key(failure_event_token(run_event_at(other), other.get("id")))
+            if (other.get("head_repository") or {}).get("full_name") not in (None, REPO):
+                continue
+            if other.get("event") not in ("push", "schedule", "workflow_dispatch"):
+                continue
+            other_key = event_sort_key(
+                failure_event_token(run_event_at(other), other.get("id"), run_attempt(other))
+            )
             if other_key <= failure_key:
                 continue
             if newest_key is None or other_key > newest_key:
@@ -865,9 +967,7 @@ def deployment_failure(status, deployment=None):
         state,
         status.get("description") or state,
     )
-    failure_event = failure_event_token(
-        status_event_at(status, deployment), status.get("id")
-    )
+    failure_event = failure_event_token(status_event_at(status, deployment), status.get("id"))
     body = body_for(
         "deploy",
         f"Production deploy failed in {environment or 'production'} on `{deployment.get('ref') or ''}`.",
@@ -886,6 +986,52 @@ def deployment_failure(status, deployment=None):
         body,
         "P0",
     )
+    success = newer_success_deployment(status, deployment, environment or "production")
+    if success:
+        success_status, success_deployment = success
+        recover(
+            "deploy",
+            environment or "production",
+            "",
+            status_event_at(success_status, success_deployment),
+            success_status.get("id"),
+        )
+
+
+def newer_success_deployment(status, deployment, environment):
+    """A later production deploy success may have been processed before this failure; find the newest one."""
+    failure_key = event_sort_key(
+        failure_event_token(status_event_at(status, deployment), status.get("id"))
+    )
+    newest, newest_key = None, None
+    try:
+        _, _, rows = api(
+            "GET",
+            f"/repos/{REPO}/deployments?environment={urllib.parse.quote(environment)}&per_page=20",
+        )
+        for candidate in rows or []:
+            if DEPLOY_ENVS and not production_env(candidate.get("environment") or environment):
+                continue
+            deployment_id = candidate.get("id")
+            if not deployment_id:
+                continue
+            _, _, statuses = api(
+                "GET",
+                f"/repos/{REPO}/deployments/{deployment_id}/statuses?per_page=100",
+            )
+            for other in statuses or []:
+                if (other.get("state") or "").lower() != "success":
+                    continue
+                other_key = event_sort_key(
+                    failure_event_token(status_event_at(other, candidate), other.get("id"))
+                )
+                if other_key <= failure_key:
+                    continue
+                if newest_key is None or other_key > newest_key:
+                    newest, newest_key = (other, candidate), other_key
+    except Exception:
+        return None
+    return newest
 
 
 def main():
@@ -904,8 +1050,11 @@ def main():
             same_repo = (run.get("head_repository") or {}).get("full_name") in (None, REPO)
             if same_repo and run.get("event") in ("push", "schedule", "workflow_dispatch"):
                 event_at, event_id = run_event_at(run), run.get("id")
-                if failure_event_token(event_at, event_id):
-                    recover("ci", run.get("name"), run.get("head_branch"), event_at, event_id)
+                event_attempt = run_attempt(run)
+                if failure_event_token(event_at, event_id, event_attempt):
+                    recover(
+                        "ci", run.get("name"), run.get("head_branch"), event_at, event_id, event_attempt
+                    )
                 else:
                     recover("ci", run.get("name"), run.get("head_branch"))
         else:
