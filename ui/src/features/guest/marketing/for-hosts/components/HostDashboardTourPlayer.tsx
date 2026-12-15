@@ -240,7 +240,10 @@ export function HostDashboardTourPlayer({
   const [currentFrame, setCurrentFrame] = useState(inlineStartFrame);
   const [isPlaying, setIsPlaying] = useState(false);
   const [narrationMuted, setNarrationMuted] = useState(true);
-  const filmProps = useMemo(() => ({ narrationMuted }), [narrationMuted]);
+  const filmProps = useMemo(
+    () => ({ narrationMuted, cameraMotion: !prefersReducedMotion }),
+    [narrationMuted, prefersReducedMotion]
+  );
   const compact = variant === 'compact';
   const chapterNav = chapterNavigation ?? (compact ? 'minimal' : 'strip');
   const canExpandPreview = expandablePreview ?? true;
@@ -417,8 +420,9 @@ export function HostDashboardTourPlayer({
   const restart = useCallback(() => {
     const player = getActivePlayer();
     if (!player) return;
-    player.seekTo(0);
-    setCurrentFrame(0);
+    const target = prefersReducedMotion ? reducedMotionHoldFrame(0) : 0;
+    player.seekTo(target);
+    setCurrentFrame(target);
     if (!prefersReducedMotion) {
       userPausedRef.current = false;
       void player.play();
