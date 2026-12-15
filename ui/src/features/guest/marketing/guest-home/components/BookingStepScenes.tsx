@@ -6,7 +6,6 @@ import {
   Check,
   CreditCard,
   Building2,
-  KeyRound,
   MapPin,
   Minus,
   PawPrint,
@@ -47,7 +46,7 @@ function Row({ className, children }: { className?: string; children: ReactNode 
   return (
     <div
       className={cn(
-        'bg-muted/60 flex items-center gap-3 rounded-2xl px-4 py-3 lg:gap-4',
+        'bg-muted/60 flex items-center gap-3 rounded-2xl px-3.5 py-2 lg:gap-4 lg:px-4 lg:py-2.5 [@media(max-height:740px)]:max-lg:py-1.5',
         className
       )}
     >
@@ -90,12 +89,13 @@ function DoneDot({ delay, reduce }: { delay: number; reduce: boolean }) {
   );
 }
 
-/* 1. Request: dates land, guest count ticks, ID slides in, request goes out. */
+/* 1. Request: dates land, guest count ticks, ID and down payment attach, booking goes out. */
 export function RequestScene({ reduce }: { reduce: boolean }) {
   const twoGuests = useBeat(700, reduce);
-  const sent = useBeat(1800, reduce);
+  const paid = useBeat(1500, reduce);
+  const sent = useBeat(2200, reduce);
   return (
-    <div className="space-y-2.5 lg:space-y-3">
+    <div className="space-y-1.5 lg:space-y-2.5 [@media(max-height:740px)]:max-lg:space-y-1">
       <motion.div {...rise(0.05, reduce)}>
         <Row>
           <div className="flex-1">
@@ -147,26 +147,36 @@ export function RequestScene({ reduce }: { reduce: boolean }) {
           </motion.span>
           <div className="min-w-0 flex-1">
             <Value>Valid ID</Value>
-            <Label>Added to your request</Label>
+            <Label>Added to your booking</Label>
           </div>
           <DoneDot delay={1.2} reduce={reduce} />
         </Row>
       </motion.div>
       <motion.div {...rise(0.42, reduce)}>
+        <Row>
+          <IconTile icon={CreditCard} />
+          <div className="min-w-0 flex-1">
+            <Value>Down payment</Value>
+            <Label>{paid ? 'Receipt attached' : 'Upload your receipt'}</Label>
+          </div>
+          {paid ? <DoneDot delay={0} reduce={reduce} /> : null}
+        </Row>
+      </motion.div>
+      <motion.div {...rise(0.54, reduce)}>
         <motion.div
           animate={sent && !reduce ? { scale: [1, 0.97, 1] } : undefined}
           transition={{ duration: 0.28 }}
           className={cn(
-            'flex h-12 items-center justify-center gap-2 rounded-full text-[15px] font-semibold transition-colors duration-500 lg:h-[52px]',
+            'flex h-11 items-center justify-center gap-2 rounded-full text-[15px] font-semibold transition-colors duration-500 lg:h-[52px] [@media(max-height:740px)]:max-lg:h-10',
             'bg-primary-strong text-primary-foreground'
           )}
         >
           {sent ? (
             <>
-              <Check className="size-4" strokeWidth={2.5} aria-hidden /> Request sent
+              <Check className="size-4" strokeWidth={2.5} aria-hidden /> Booking sent
             </>
           ) : (
-            'Send request'
+            'Send booking'
           )}
         </motion.div>
       </motion.div>
@@ -174,14 +184,17 @@ export function RequestScene({ reduce }: { reduce: boolean }) {
   );
 }
 
-/* 2. Confirm: email notification drops in, a check draws itself. */
-export function ConfirmScene({ reduce, stayName }: { reduce: boolean; stayName: string }) {
+/* 2. Confirm: the host review holds, then the confirmation email drops in and a check draws itself. */
+export function ConfirmScene({ reduce }: { reduce: boolean }) {
+  const confirmed = useBeat(1100, reduce);
   return (
     <div className="flex h-full flex-col">
       <motion.div
-        initial={reduce ? false : { y: -48, opacity: 0, scale: 0.96 }}
-        animate={{ y: 0, opacity: 1, scale: 1 }}
-        transition={{ delay: 0.1, type: 'spring', stiffness: 260, damping: 22 }}
+        initial={reduce ? false : { y: -28, opacity: 0, scale: 0.98 }}
+        animate={
+          confirmed ? { y: 0, opacity: 1, scale: 1 } : { y: -8, opacity: 0.45, scale: 0.98 }
+        }
+        transition={{ type: 'spring', stiffness: 260, damping: 22 }}
         className="bg-background ring-border/70 flex items-start gap-3 rounded-2xl p-3.5 shadow-[0_16px_36px_-18px_rgba(15,23,42,0.3)] ring-1 lg:p-4"
       >
         <span className="bg-primary-strong text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold">
@@ -190,18 +203,17 @@ export function ConfirmScene({ reduce, stayName }: { reduce: boolean; stayName: 
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <p className="text-muted-foreground text-xs font-semibold">Email</p>
-            <p className="text-muted-foreground text-xs">now</p>
+            <p className="text-muted-foreground text-xs">{confirmed ? 'now' : 'waiting'}</p>
           </div>
-          <Value>Your stay is confirmed</Value>
-          <p className="text-muted-foreground truncate text-sm">{stayName} · Fri to Sun</p>
+          <Value>{confirmed ? 'Your stay is confirmed' : 'Confirmation email'}</Value>
         </div>
       </motion.div>
 
-      <div className="flex flex-1 flex-col items-center justify-center gap-3 py-4">
+      <div className="flex flex-1 flex-col items-center justify-center py-4">
         <motion.div
           initial={reduce ? false : { scale: 0.6, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ delay: 0.45, duration: 0.6, ease: STEP_EASE }}
+          animate={confirmed ? { scale: 1, opacity: 1 } : { scale: 0.92, opacity: 0.28 }}
+          transition={{ duration: 0.45, ease: STEP_EASE }}
           className="bg-primary/10 flex size-20 items-center justify-center rounded-full lg:size-24"
         >
           <svg viewBox="0 0 48 48" className="text-primary-strong size-11 lg:size-12" aria-hidden>
@@ -213,8 +225,8 @@ export function ConfirmScene({ reduce, stayName }: { reduce: boolean; stayName: 
               stroke="currentColor"
               strokeWidth="2.5"
               initial={reduce ? false : { pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ delay: 0.6, duration: 0.7, ease: STEP_EASE }}
+              animate={{ pathLength: confirmed ? 1 : 0.2 }}
+              transition={{ duration: 0.7, ease: STEP_EASE }}
             />
             <motion.path
               d="M15 24.5l6 6 12-13"
@@ -224,14 +236,10 @@ export function ConfirmScene({ reduce, stayName }: { reduce: boolean; stayName: 
               strokeLinecap="round"
               strokeLinejoin="round"
               initial={reduce ? false : { pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ delay: 1.1, duration: 0.45, ease: STEP_EASE }}
+              animate={{ pathLength: confirmed ? 1 : 0 }}
+              transition={{ delay: confirmed && !reduce ? 0.35 : 0, duration: 0.45, ease: STEP_EASE }}
             />
           </svg>
-        </motion.div>
-        <motion.div {...rise(1.2, reduce, 6)} className="text-center">
-          <Value>Confirmed by your host</Value>
-          <Label>Next: your paperwork</Label>
         </motion.div>
       </div>
     </div>
@@ -289,28 +297,12 @@ export function CheckInScene({ reduce }: { reduce: boolean }) {
   ];
   return (
     <div className="space-y-2.5 lg:space-y-3">
-      <motion.div {...rise(0.05, reduce)}>
-        <Row className="bg-primary/10">
-          <motion.span
-            initial={reduce ? false : { rotate: -80, scale: 0.8 }}
-            animate={{ rotate: 0, scale: 1 }}
-            transition={{ delay: 0.3, type: 'spring', stiffness: 200, damping: 14 }}
-            className="bg-primary-strong text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-xl lg:size-11"
-          >
-            <KeyRound className="size-5" {...ICON} />
-          </motion.span>
-          <div className="min-w-0 flex-1">
-            <Value>Check-in details unlocked</Value>
-            <Label>In your stay guide before you arrive</Label>
-          </div>
-        </Row>
-      </motion.div>
       {items.map((item, i) => (
-        <motion.div key={item.label} {...rise(0.55 + i * 0.12, reduce, 10)}>
+        <motion.div key={item.label} {...rise(0.08 + i * 0.12, reduce, 10)}>
           <Row>
             <IconTile icon={item.icon} />
             <span className="text-foreground flex-1 text-[15px] lg:text-base">{item.label}</span>
-            <DoneDot delay={0.8 + i * 0.12} reduce={reduce} />
+            <DoneDot delay={0.35 + i * 0.12} reduce={reduce} />
           </Row>
         </motion.div>
       ))}

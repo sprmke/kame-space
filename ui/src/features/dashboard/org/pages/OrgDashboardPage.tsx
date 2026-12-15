@@ -10,6 +10,7 @@ import {
   useDateNavigation,
   useSyncDateRangeWithQuery,
 } from '@/features/dashboard/bookings/hooks/useDateNavigation';
+import { useDashboardCompactChrome } from '@/features/dashboard/lib/dashboardChromeContext';
 import { AddEntityDialog } from '@/features/dashboard/org/components/AddEntityDialog';
 import { OrgBookingStatusDonut } from '@/features/dashboard/org/components/org-dashboard/OrgBookingStatusDonut';
 import { OrgDashboardStatCards } from '@/features/dashboard/org/components/org-dashboard/OrgDashboardStatCards';
@@ -42,7 +43,6 @@ import { MobileHeroActionButton } from '@/components/mobile/MobileHeroActionButt
 import { OrgDashboardSkeleton } from '@/components/skeletons/AdminSkeletons';
 import { Button } from '@/components/ui/button';
 import { useIsBelowMd } from '@/hooks/useMediaQuery';
-import { useDashboardCompactChrome } from '@/features/dashboard/lib/dashboardChromeContext';
 import { detectPresetFromRange, formatDateRangeDisplay, fromIsoDate } from '@/lib/date/navigation';
 
 /**
@@ -164,7 +164,7 @@ export function OrgDashboardPage() {
         ) : error ? (
           <FloatingPanel
             padding="lg"
-            className="flex flex-col items-center gap-3 py-8 sm:py-12 text-center"
+            className="flex flex-col items-center gap-3 py-8 text-center sm:py-12"
           >
             <p className="text-foreground text-sm font-semibold">Could not load dashboard</p>
             <p className="text-caption max-w-sm">

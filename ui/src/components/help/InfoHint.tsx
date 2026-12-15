@@ -44,35 +44,47 @@ const CONTENT_MAX_WIDTH_PX = 288;
 const HOVER_OPEN_DELAY_MS = 120;
 const HOVER_CLOSE_DELAY_MS = 120;
 
-function viewportAllowsWidth(trigger: DOMRect, side: 'left' | 'right'): boolean {
-  const needed = Math.min(CONTENT_MAX_WIDTH_PX, window.innerWidth - VIEWPORT_PAD_PX * 2);
+function viewportAllowsWidth(
+  trigger: DOMRect,
+  side: 'left' | 'right',
+  boundary?: DOMRect
+): boolean {
+  const left = boundary?.left ?? 0;
+  const right = boundary?.right ?? window.innerWidth;
+  const pad = boundary ? 8 : VIEWPORT_PAD_PX;
+  const needed = Math.min(CONTENT_MAX_WIDTH_PX, right - left - pad * 2);
   const isRtl = document.documentElement.dir === 'rtl';
   const inlineEnd = isRtl ? 'left' : 'right';
   const inlineStart = isRtl ? 'right' : 'left';
   const endSpace =
     inlineEnd === 'right'
-      ? window.innerWidth - trigger.right - VIEWPORT_PAD_PX - SIDE_OFFSET_PX
-      : trigger.left - VIEWPORT_PAD_PX - SIDE_OFFSET_PX;
+      ? right - trigger.right - pad - SIDE_OFFSET_PX
+      : trigger.left - left - pad - SIDE_OFFSET_PX;
   const startSpace =
     inlineStart === 'right'
-      ? window.innerWidth - trigger.right - VIEWPORT_PAD_PX - SIDE_OFFSET_PX
-      : trigger.left - VIEWPORT_PAD_PX - SIDE_OFFSET_PX;
+      ? right - trigger.right - pad - SIDE_OFFSET_PX
+      : trigger.left - left - pad - SIDE_OFFSET_PX;
 
   return (side === inlineEnd ? endSpace : startSpace) >= needed;
 }
 
 /** Prefer the inline end, fall back to the inline start, then above. RTL aware. */
-function pickSide(trigger: DOMRect, preferred: HelpHintSide): HelpHintSide {
+function pickSide(
+  trigger: DOMRect,
+  preferred: HelpHintSide,
+  boundary?: DOMRect
+): HelpHintSide {
   if (preferred === 'top' || preferred === 'bottom') return preferred;
 
   const isRtl = document.documentElement.dir === 'rtl';
   const inlineEnd: HelpHintSide = isRtl ? 'left' : 'right';
   const inlineStart: HelpHintSide = isRtl ? 'right' : 'left';
 
-  if (viewportAllowsWidth(trigger, preferred)) return preferred;
-  if (viewportAllowsWidth(trigger, inlineEnd)) return inlineEnd;
-  if (viewportAllowsWidth(trigger, inlineStart)) return inlineStart;
-  if (trigger.top >= 48) return 'top';
+  if (viewportAllowsWidth(trigger, preferred, boundary)) return preferred;
+  if (viewportAllowsWidth(trigger, inlineEnd, boundary)) return inlineEnd;
+  if (viewportAllowsWidth(trigger, inlineStart, boundary)) return inlineStart;
+  const topLimit = boundary ? boundary.top + 48 : 48;
+  if (trigger.top >= topLimit) return 'top';
   return inlineEnd;
 }
 
@@ -124,7 +136,13 @@ export function InfoHint({
 
       const dialog = trigger.closest('[role="dialog"]');
       setContainer(dialog instanceof HTMLElement ? dialog : null);
-      setResolvedSide(pickSide(trigger.getBoundingClientRect(), side));
+      setResolvedSide(
+        pickSide(
+          trigger.getBoundingClientRect(),
+          side,
+          dialog instanceof HTMLElement ? dialog.getBoundingClientRect() : undefined
+        )
+      );
       pinnedRef.current = pin;
       setOpen(true);
     },
