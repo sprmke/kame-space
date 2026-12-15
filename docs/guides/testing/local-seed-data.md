@@ -92,7 +92,7 @@ Playwright `storageState`:
 bun run seed:local        # creates seed-owner@ / guest.demo@
 bun run ui                # Vite on this worktree's sticky port
 bun run auth:state        # host -> <evidence>/auth/host.json
-node scripts/dev/save-auth-state.mjs --role guest
+node scripts/testing/save-auth-state.mjs --role guest
 ```
 
 `auth:state` signs in through the local test button in a headless Chromium and
