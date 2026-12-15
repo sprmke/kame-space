@@ -30,10 +30,6 @@ async function gotoHelp(page: Page, path: string) {
   await dismissConsent(page);
 }
 
-/**
- * Ticket pages ask for the list once the lazy route has compiled, which on a slow
- * runner is after `load`. Wait for that answer so the 5 s checks time the UI, not the boot.
- */
 async function gotoTickets(page: Page, path: string) {
   const listed = page.waitForResponse((res) => res.url().includes('/list-support-tickets?'));
   await gotoHelp(page, path);
