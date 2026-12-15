@@ -93,6 +93,12 @@ STUB
     out="$(run_check STUB_GH_BODY="")" || { echo "FAIL: scripts-only PR must pass when develop moved on with UI files"; echo "$out"; exit 1; }
     [[ "$out" == *"skipped"* ]] || { echo "FAIL: scripts-only PR should report the check skipped"; echo "$out"; exit 1; }
 
+    # 1b. Same on a depth-1 checkout of the merge ref (the static-guards job), with no origin/develop yet.
+    git push -q origin "HEAD:refs/heads/merge-ref"
+    git clone -q --depth 1 --branch merge-ref "file://$tmp/origin.git" "$tmp/shallow" 2>/dev/null
+    out="$(cd "$tmp/shallow" && run_check STUB_GH_BODY="")" || { echo "FAIL: scripts-only PR must pass on a shallow checkout"; echo "$out"; exit 1; }
+    [[ "$out" == *"skipped"* ]] || { echo "FAIL: shallow scripts-only PR should report the check skipped"; echo "$out"; exit 1; }
+
     # 2. A UI PR changes ui/src itself; live body with evidence beats an event body without it.
     git checkout -q -b ui-pr-branch "$head_sha"
     mkdir -p ui/src
@@ -145,7 +151,12 @@ fi
 
 # The PR's own changes: merge-base of the current base branch and the head commit, so commits
 # that landed on the base after the event do not count.
-git -C "$ROOT" fetch --no-tags origin "$base_ref" >/dev/null 2>&1 || true
+# A shallow checkout (depth 1 of the merge ref) has neither the base branch nor the head commit.
+fetch_args=(--no-tags)
+if [[ "$(git -C "$ROOT" rev-parse --is-shallow-repository)" == "true" ]]; then
+  fetch_args+=(--unshallow)
+fi
+git -C "$ROOT" fetch "${fetch_args[@]}" origin "+refs/heads/$base_ref:refs/remotes/origin/$base_ref" "$head_sha" >/dev/null 2>&1 || true
 files="$(git -C "$ROOT" diff --name-only "origin/$base_ref...$head_sha")"
 
 # The live body, so a rerun sees evidence added after the event. The event body is the fallback.
