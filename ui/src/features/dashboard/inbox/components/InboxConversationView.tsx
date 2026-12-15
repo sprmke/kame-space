@@ -772,6 +772,7 @@ export function InboxConversationView({
             title={name}
             subtitle={platformLabel(conversation.platform)}
             onBack={onBack}
+            backLabel="Back to list"
             actionLabel={reservationHref ? 'Reservation' : undefined}
             onAction={reservationHref ? () => navigate(reservationHref) : undefined}
           />

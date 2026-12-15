@@ -51,6 +51,8 @@ type AppBarDetailProps = {
   titleId?: string;
   subtitle?: string;
   onBack: () => void;
+  /** Accessible name for the back control; defaults to "Back". */
+  backLabel?: string;
   status?: { tone: PillTone; label: string };
   actionLabel?: string;
   onAction?: () => void;
@@ -179,6 +181,7 @@ function AppBarDetail({
   titleId = 'native-appbar-title',
   subtitle,
   onBack,
+  backLabel = 'Back',
   status,
   actionLabel,
   onAction,
@@ -190,7 +193,7 @@ function AppBarDetail({
         <button
           type="button"
           onClick={onBack}
-          aria-label="Back"
+          aria-label={backLabel}
           className="native-v3-press inline-flex size-11 shrink-0 items-center justify-center rounded-full"
         >
           <ChevronLeft className="size-6" strokeWidth={1.75} />
