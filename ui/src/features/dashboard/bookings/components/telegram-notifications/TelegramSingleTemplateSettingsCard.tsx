@@ -81,6 +81,7 @@ export function TelegramSingleTemplateSettingsCard<TDto extends TelegramSingleTe
 }: Props<TDto>) {
   const {
     draft,
+    baseline,
     setDraft,
     isDirty,
     discardDraft,
@@ -124,11 +125,18 @@ export function TelegramSingleTemplateSettingsCard<TDto extends TelegramSingleTe
   const persistSettings = React.useCallback(async (): Promise<boolean> => {
     if (!draft) return false;
     try {
-      const result = await update.mutateAsync({
-        enabled: draft.enabled,
-        defaultReminderTemplate: draft.defaultReminderTemplate,
-        dailyCheckTimeManila: draft.dailyCheckTimeManila,
-      });
+      const patch: Parameters<typeof update.mutateAsync>[0] = {};
+      if (!baseline || draft.enabled !== baseline.enabled) patch.enabled = draft.enabled;
+      if (!baseline || draft.defaultReminderTemplate !== baseline.defaultReminderTemplate) {
+        patch.defaultReminderTemplate = draft.defaultReminderTemplate;
+      }
+      if (
+        !baseline ||
+        JSON.stringify(draft.dailyCheckTimeManila) !== JSON.stringify(baseline.dailyCheckTimeManila)
+      ) {
+        patch.dailyCheckTimeManila = draft.dailyCheckTimeManila;
+      }
+      const result = await update.mutateAsync(patch);
       markDraftSaved(draft);
       const { cronSync } = (result ?? {}) as { cronSync?: { ok?: boolean } };
       toast.success('Settings saved');
@@ -140,7 +148,7 @@ export function TelegramSingleTemplateSettingsCard<TDto extends TelegramSingleTe
       toast.error(friendlyToastError(e, 'Could not save settings'));
       return false;
     }
-  }, [draft, markDraftSaved, update]);
+  }, [baseline, draft, markDraftSaved, update]);
 
   useUnsavedChangesGuard({ isDirty, onSave: persistSettings, enabled: !templatesOpen });
 

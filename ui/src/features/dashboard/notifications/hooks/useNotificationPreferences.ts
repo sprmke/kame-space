@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -15,6 +15,8 @@ import {
  * Instant-save preferences. Toggles have no Save button: each change writes once
  * and the previous value comes back if the request fails.
  */
+let sharedWriteQueue: Promise<unknown> = Promise.resolve();
+
 export function useNotificationPreferences() {
   const qc = useQueryClient();
 
@@ -25,7 +27,6 @@ export function useNotificationPreferences() {
   });
 
   const hasData = query.data !== undefined;
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   const save = useMutation({
     mutationFn: ({ next }: { next: NotificationPreferences; successMessage?: string }) =>
@@ -62,7 +63,7 @@ export function useNotificationPreferences() {
        * Serialize writes. Each payload is built when the write runs, not when it
        * is queued, so a save from the other card cannot overwrite a newer edit.
        */
-      queue.current = queue.current
+      sharedWriteQueue = sharedWriteQueue
         .then(() => {
           const current =
             qc.getQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_QUERY_KEY) ??

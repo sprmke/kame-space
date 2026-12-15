@@ -118,6 +118,15 @@ export function InboxPage({
   });
   // `?search=` lets other screens (bookings list) open the inbox with the guest name typed in.
   const [searchInput, setSearchInput] = useState(() => searchParams.get('search') ?? '');
+  const deepLinkProtectedRef = useRef(Boolean(searchParams.get('conversationId')));
+  const firstFilterEffect = useRef(true);
+  useEffect(() => {
+    if (firstFilterEffect.current) {
+      firstFilterEffect.current = false;
+      return;
+    }
+    deepLinkProtectedRef.current = false;
+  }, [statusFilter, platformFilter, searchInput]);
   const debouncedSearchInput = useDebouncedValue(searchInput, 300);
   const search = debouncedSearchInput.trim();
   const inboxShellRef = useRef<HTMLDivElement | null>(null);
@@ -325,7 +334,7 @@ export function InboxPage({
     const nextId = resolveInboxAutoSelectId(
       conversationIds,
       selectedId,
-      searchParams.has('conversationId')
+      deepLinkProtectedRef.current
     );
     if (!nextId || nextId === selectedId) return;
     selectConversation(nextId, { openMobile: false });

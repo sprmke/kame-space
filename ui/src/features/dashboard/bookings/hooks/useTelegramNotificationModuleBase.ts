@@ -78,11 +78,20 @@ export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsD
   );
   const saveCredentials = useTelegramCredentialAutoSave(botToken, chatId, update);
 
+  const draftRef = React.useRef(draft);
+  draftRef.current = draft;
+  const baselineRef = React.useRef(baseline);
+  baselineRef.current = baseline;
+
   React.useEffect(() => {
-    if (data) {
-      setDraft(data);
-      setBaseline(data);
-    }
+    if (!data) return;
+    const dirty =
+      draftRef.current != null &&
+      baselineRef.current != null &&
+      telegramDraftSnapshot(draftRef.current) !== telegramDraftSnapshot(baselineRef.current);
+    setBaseline(data);
+    // A background refresh updates the baseline, but never replaces a dirty draft.
+    if (!dirty) setDraft(data);
   }, [data]);
 
   const isDirty = React.useMemo(
@@ -185,6 +194,7 @@ export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsD
 
   return {
     draft,
+    baseline,
     setDraft,
     isDirty,
     discardDraft,
