@@ -8,6 +8,8 @@ import {
 } from '@/features/dashboard/pricing/lib/weekendPremium';
 
 import { InfoHint } from '@/components/help/InfoHint';
+import { MetricStrip } from '@/components/mobile/native/MetricStrip';
+import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
 import { formatMoneyCompact } from '@/utils/format/currency';
 
@@ -29,6 +31,20 @@ export function PricingStatsRow({
 }: Props) {
   const weekendPremium = weekendPremiumPercent(weekdayRate, weekendRate);
   const showSmart = smartDatesCount > 0;
+  const isMobile = useIsBelowLg();
+
+  if (isMobile) {
+    const metrics = [
+      { label: 'Base', value: formatMoneyCompact(weekdayRate) },
+      { label: 'Weekend', value: `+${weekendPremium}%` },
+      { label: 'Custom', value: String(customDatesCount) },
+      { label: 'Fees', value: formatMoneyCompact(enabledFeesTotal) },
+    ];
+    if (showSmart) {
+      metrics.push({ label: 'Smart', value: String(smartDatesCount) });
+    }
+    return <MetricStrip metrics={metrics} />;
+  }
 
   return (
     <section

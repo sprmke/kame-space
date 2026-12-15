@@ -723,6 +723,7 @@ export async function installParkingHostSession(page: Page) {
       window.localStorage.setItem('kame-last-org-slug', orgSlug);
       window.localStorage.setItem('kame-last-parking-slug', parkingSlug);
       window.localStorage.setItem('kame-last-tenant-kind', 'parking');
+      window.sessionStorage.setItem('kame-first-entry-welcome', '1');
     },
     {
       authKey: 'kame:e2e-admin-session',

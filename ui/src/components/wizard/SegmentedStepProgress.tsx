@@ -50,10 +50,7 @@ export function SegmentedStepProgress({
             />
           ))}
         </div>
-        <span
-          className="text-muted-foreground shrink-0 text-xs font-medium tabular-nums"
-          aria-hidden
-        >
+        <span className="text-foreground/80 shrink-0 text-xs font-medium tabular-nums" aria-hidden>
           {currentIndex + 1}/{labels.length}
         </span>
       </div>

@@ -1137,6 +1137,9 @@ export async function applyTeamMemberSessionStorage(page: Page) {
     window.localStorage.setItem('kame-last-org-slug', payload.orgSlug);
     window.localStorage.setItem('kame-last-property-slug', payload.propertySlug);
     window.localStorage.setItem('kame-last-tenant-kind', 'property');
+    // FirstEntryWelcome opens once per session on phone; seed it dismissed so
+    // harness flows reach the tab bar and page chrome directly.
+    window.sessionStorage.setItem('kame-first-entry-welcome', '1');
   }, teamMemberSessionStoragePayload());
 }
 
@@ -1150,6 +1153,7 @@ export async function installTeamMemberSession(page: Page) {
     window.localStorage.setItem('kame-last-org-slug', payload.orgSlug);
     window.localStorage.setItem('kame-last-property-slug', payload.propertySlug);
     window.localStorage.setItem('kame-last-tenant-kind', 'property');
+    window.sessionStorage.setItem('kame-first-entry-welcome', '1');
   }, teamMemberSessionStoragePayload());
 }
 
@@ -2041,21 +2045,48 @@ export function adminNav(page: Page) {
   return page.getByRole('navigation', { name: 'Main menu' });
 }
 
-function moreNav(page: Page) {
-  return page.getByRole('navigation', { name: 'More' });
+/** Work hub holds module links that used to live in the More sheet. */
+function workHub(page: Page) {
+  return page.getByRole('heading', { name: 'Work', exact: true }).or(page.getByLabel('Work'));
+}
+
+function youHub(page: Page) {
+  return page.getByRole('heading', { name: 'You', exact: true });
 }
 
 function adminNavEntry(root: ReturnType<typeof adminNav>, label: string) {
   return root.getByRole('link', { name: label }).or(root.getByRole('listitem', { name: label }));
 }
 
+/** Open the Work tab (replaces the retired More sheet for module links). */
 export async function openAdminMoreSheet(page: Page) {
-  if (await moreNav(page).isVisible()) return;
   await dismissInstallPromptIfPresent(page);
-  await adminNav(page)
-    .getByRole('listitem', { name: /^More\b/ })
-    .click();
-  await expect(moreNav(page)).toBeVisible({ timeout: 10_000 });
+  const nav = adminNav(page);
+  await expect(nav).toBeVisible({ timeout: 20_000 });
+  if (usesCompactAdminNav(page)) {
+    // v3 re-tap: the first tap on an already-active tab scrolls to top, the next opens its root.
+    const tab = nav.getByRole('listitem', { name: /^Work\b/ });
+    await tab.click();
+    await tab.click();
+  } else {
+    await nav.getByRole('link', { name: /^Work\b/ }).click();
+  }
+  await expect(workHub(page).first()).toBeVisible({ timeout: 10_000 });
+}
+
+/** Open the You tab (account, theme, AI mode). */
+export async function openAdminYouHub(page: Page) {
+  await dismissInstallPromptIfPresent(page);
+  const nav = adminNav(page);
+  await expect(nav).toBeVisible({ timeout: 20_000 });
+  if (usesCompactAdminNav(page)) {
+    const tab = nav.getByRole('listitem', { name: /^You\b/ });
+    await tab.click();
+    await tab.click();
+  } else {
+    await nav.getByRole('link', { name: /^You\b/ }).click();
+  }
+  await expect(youHub(page).first()).toBeVisible({ timeout: 10_000 });
 }
 
 async function dismissInstallPromptIfPresent(page: Page) {
@@ -2095,7 +2126,7 @@ export async function expectNavLinkVisible(page: Page, label: string) {
   }
 
   await openAdminMoreSheet(page);
-  await expect(moreNav(page).getByRole('link', { name: label })).toBeVisible();
+  await expect(page.getByRole('link', { name: label }).first()).toBeVisible();
 }
 
 export async function expectNavLinkHidden(page: Page, label: string) {
@@ -2108,7 +2139,7 @@ export async function expectNavLinkHidden(page: Page, label: string) {
   await expect(adminNavEntry(root, label)).toHaveCount(0);
 
   await openAdminMoreSheet(page);
-  await expect(moreNav(page).getByRole('link', { name: label })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: label })).toHaveCount(0);
 }
 
 /** One operating expense for the finance ledger when `financeSeeded` is set. */

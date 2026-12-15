@@ -18,9 +18,11 @@ import { RouteGuardLoading } from '@/components/skeletons/RouteGuardLoading';
 type Props = {
   section: PropertySection;
   children: ReactNode;
+  /** Only require active property membership (used by Work / You hubs). */
+  membershipOnly?: boolean;
 };
 
-export function RequirePropertyPermission({ section, children }: Props) {
+export function RequirePropertyPermission({ section, children, membershipOnly = false }: Props) {
   const { org, orgSlug, propertySlug } = useOrgContext();
   const { data, isLoading, isError, error } = usePropertyPermissions();
 
@@ -43,6 +45,25 @@ export function RequirePropertyPermission({ section, children }: Props) {
 
   // Help & Support and Announcements are baseline access for every active property member (plan intent).
   if ((section === 'help-support' || section === 'announcements') && data && !data.planLimited) {
+    return children;
+  }
+
+  if (membershipOnly) {
+    if (isError || !data) {
+      return (
+        <TenantAccessDenied
+          scope="property"
+          reason={resolveAccessDenialReason({
+            planLimited: org.planLimited === true || data?.planLimited === true,
+            checkFailed: isError || !data,
+            error: isError ? error : undefined,
+          })}
+          orgSlug={orgSlug}
+          propertySlug={propertySlug}
+          propertyName={data?.propertyName}
+        />
+      );
+    }
     return children;
   }
 

@@ -2,7 +2,7 @@
 title: 'Route inventory for agents'
 status: active
 tags: [audit, routes, inventory, agents]
-updated: 2026-11-19
+updated: 2026-12-15
 ---
 
 # Route inventory

@@ -68,6 +68,7 @@
     "minimal-ui-copy",
     "mobile-responsive",
     "multi-tenancy",
+    "native-mobile-redesign",
     "notifications",
     "observability",
     "pdf",
@@ -291,6 +292,11 @@
       "scope": "- 'ui/src/**/*.tsx"
     },
     {
+      "path": ".cursor/rules/kame-mascot.mdc",
+      "always": false,
+      "scope": "- 'ui/src/**/*.tsx"
+    },
+    {
       "path": ".cursor/rules/karpathy-guidelines.mdc",
       "always": true,
       "scope": "Task-specific; read when relevant"
@@ -314,6 +320,11 @@
       "path": ".cursor/rules/mobile-native-ui.mdc",
       "always": true,
       "scope": "Task-specific; read when relevant"
+    },
+    {
+      "path": ".cursor/rules/mobile-native-v3.mdc",
+      "always": false,
+      "scope": "- 'ui/src/**/*.tsx"
     },
     {
       "path": ".cursor/rules/mobile-responsive.mdc",

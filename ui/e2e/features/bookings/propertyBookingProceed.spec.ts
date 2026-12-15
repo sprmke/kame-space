@@ -29,7 +29,7 @@ test.describe('@smoke @critical property booking workflow proceed', () => {
     });
 
     await page.goto(propertyBookingParkingPaths.bookingDetail);
-    await expect(page.getByRole('heading', { name: 'Maria Santos' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Maria Santos' }).first()).toBeVisible({
       timeout: 20_000,
     });
     await expect(page.getByText(/Pending Review/i).first()).toBeVisible({ timeout: 15_000 });
@@ -52,7 +52,7 @@ test.describe('@smoke @critical property booking workflow proceed', () => {
     });
 
     await page.goto(propertyBookingParkingPaths.bookingDetail);
-    await expect(page.getByRole('heading', { name: 'Maria Santos' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Maria Santos' }).first()).toBeVisible({
       timeout: 20_000,
     });
 
@@ -82,7 +82,7 @@ test.describe('@smoke @critical property booking workflow proceed', () => {
     });
 
     await page.goto(propertyBookingParkingPaths.bookingDetail);
-    await expect(page.getByRole('heading', { name: 'Maria Santos' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Maria Santos' }).first()).toBeVisible({
       timeout: 20_000,
     });
 

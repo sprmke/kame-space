@@ -2,7 +2,7 @@
 title: 'Audit 29: issue register'
 status: active
 tags: [audit, register, priority, ui-change, public]
-updated: 2026-11-19
+updated: 2026-12-15
 ---
 
 # 29: Issue register

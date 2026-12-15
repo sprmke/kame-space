@@ -1,14 +1,13 @@
 import { expect, type Page } from '@playwright/test';
 
-/** Quick Access FAB (aria-label may include an unread count). */
+/** Desktop AI assistant launcher (v3 retired the Quick Access hub). */
 export function quickAccessFab(page: Page) {
-  return page.getByRole('button', { name: /Quick access/i });
+  return page.getByRole('button', { name: 'Open AI assistant' });
 }
 
-/** Open the Advanced-mode AI assistant panel via the Quick Access toolbar. */
+/** Open the Advanced-mode AI assistant panel from the desktop FAB. */
 export async function openAssistantFromQuickAccess(page: Page) {
-  const hub = quickAccessFab(page);
-  await expect(hub).toBeVisible({ timeout: 20_000 });
-  await hub.click();
-  await page.getByRole('button', { name: 'AI assistant' }).click();
+  const launcher = quickAccessFab(page);
+  await expect(launcher).toBeVisible({ timeout: 20_000 });
+  await launcher.click();
 }

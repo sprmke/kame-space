@@ -2,7 +2,7 @@
 title: 'Audit 01: guest experience'
 status: active
 tags: [audit, guest, ux]
-updated: 2026-11-19
+updated: 2026-12-15
 ---
 
 # 01: Guest experience (operational flows)
