@@ -70,6 +70,9 @@ export const APP_ANALYTICS_EVENTS = [
   'org_plan_checkout_started',
   'org_plan_checkout_completed',
   'org_plan_checkout_cancelled',
+  'org_plan_change_scheduled',
+  'org_plan_cancel_scheduled',
+  'org_plan_intent_cleared',
   'org_plan_checkout_failed',
   // Host adoption
   'inbox_reply_sent',
@@ -98,6 +101,8 @@ export const APP_ANALYTICS_EVENTS = [
   'pricing_rates_saved',
   'smart_pricing_applied',
   'calendar_sync_connected',
+  'calendar_sync_echo_detected',
+  'calendar_sync_export_never_read',
   'settings_saved',
   'property_lifecycle_changed',
   'analytics_module_viewed',
@@ -172,6 +177,8 @@ export const APP_ANALYTICS_EVENTS = [
   'pwa_update_applied',
   'pwa_kill_switch',
   'pwa_launch_fallback',
+  // Security
+  'csp_violation',
   'media_optimized',
   // Marketing trends
   'marketing_trends_run',

@@ -2,7 +2,7 @@
 title: 'Property Settings — operator guide'
 status: active
 tags: [guides, routes, org, property]
-updated: 2026-09-27
+updated: 2026-11-18
 ---
 
 # Property Settings — operator guide
@@ -28,7 +28,9 @@ Route: `/org/:orgSlug/property/:propertySlug/settings`
 | Payment            | Done      | Done       | Done | Compact method rows + Manage modal (account/QR editor)                                                                          |
 | Building Forms     | Done      | Done       | Done | Compact summary + Manage modal (form + live PDF preview)                                                                        |
 | Email automations  | Done      | Done       | Done | Team email + read-only building admin email; check-out timing; automated sends as a summary row + Manage modal                  |
+| Search preview     | Done      | Done       | Done | Own section above Integrations; stacked title/description + Google-style preview                                                |
 | Integrations       | Done      | Done       | Done | Telegram + AI optional; GAF/pet via Resend inbound                                                                              |
+| Guest experience   | Done      | Done       | Done | Summary + Manage modal for essentials; Templates link for check-in/out; unit read-only from Basic Info when set                 |
 | AI features        | Moved     | n/a        | Done | Removed from property settings; configured in org Settings → AI features                                                        |
 | Activity           | Read-only | n/a        | Done | Summary row + **Manage** → modal with full property activity feed (`ActivityLogPanel`). Section shown only with `activity:view` |
 | Listing status     | Done      | Done       | Done | Last section; layout-matched skeleton while lifecycle loads; confirm sheets for pause, archive, restore, and delete             |
@@ -44,6 +46,8 @@ Living operator spec for property settings: what each section does, how data is 
 Many section values can also be **seeded from another property** via org **Properties → Copy settings** (4-step wizard). Payment methods are not included.
 
 **Listing status** is the last section in the page and section nav (after Activity when visible). It is not the first item. Destructive actions stay at the bottom with setup and operational sections above.
+
+Desktop section nav (`AdminSectionNavLayout`): labelled groups **Listing** → **Guest setup** → **Connections** → **Account** (scroll order matches). Scroll-spy highlights the section in view; on short laptops the rail scrolls inside its own `max-h` port and keeps the active row visible (same keep-in-view as horizontal tab strips).
 
 ### Permissions (Phase 5)
 
@@ -75,6 +79,10 @@ Property Settings is where you complete operational setup: basic info, capacity,
   A: No. Delete is allowed mid-period with no refund, and the slot drops off the next cycle.
 - Q: Where do guests see my cancellation policy and house rules?
   A: House rules and cancellation policy appear on your public property listing. The booking form also shows the policy with the exact deadline dates for the stay and asks the guest to agree to it. After booking, the trip page shows the policy that applied when they booked, plus their refund if they cancel. Automated email wording is edited separately on the Templates page.
+- Q: What is the Date change option?
+  A: It is a no-refund policy where the guest may move their stay once instead. You pick the same deadline presets (Flexible to Firm, or Custom) and how far ahead new dates can start (3, 6 or 12 months). If a deadline is partial, the rest is a change fee. The guest asks from their trip page and you approve or decline every request.
+- Q: Does a date change refund the guest?
+  A: No. What they already paid carries over to the new dates. If the new stay costs less, the difference is not refunded. If it costs more, the balance is due at check-in.
 - Q: If I change my cancellation policy, do existing bookings change too?
   A: No. The policy is copied onto each booking when the guest books, so a change only applies to new bookings. Existing guests keep the terms they agreed to. There is no save prompt about upcoming bookings.
 - Q: Where do I configure which documents guests must submit (GAF, pet approval, etc.)?
@@ -87,6 +95,10 @@ Property Settings is where you complete operational setup: basic info, capacity,
   A: In **Property Settings** - Amenities, House Rules, and Cancellation use **Manage** for the full editor - or in **Public Pages → Property → Edit** if you want a live preview. Both save the same data. The Amenities and House Rules cards show your first few picks with a **+N** badge for the rest, so you can see what is on without opening the editor.
 - Q: Where do I fill Building Forms (GAF owner and signature)?
   A: **Property Settings → Building Forms → Manage**. Enter owner and contact details, add the signature, and check the live PDF preview. Save in the modal, then use page **Save Changes** for the text fields.
+- Q: Where do I set Wi-Fi and the door code for guests?
+  A: **Property Settings → Guest experience → Manage**. Add Wi-Fi, the door code, contacts, and when codes appear before check-in. Unit and floor come from Basic Info when that is already filled. Check-in and check-out steps are under Templates. Quiet hours are under House rules.
+- Q: Where do I change what Google shows for my listing?
+  A: **Property Settings → Search preview**. Leave title and description blank to use the generated text, or type your own. The preview updates as you type.
 - Q: Where do I upload listing photos?
   A: **Property Settings → Photos & Videos**, or the listing Page Editor gallery. Photos are shared across the listing, property cards, and Marketing.
 - Q: Where is listing verification?
@@ -152,8 +164,8 @@ Logic: `ui/src/features/dashboard/org/lib/propertySettingsCompletion.ts`, `ui/sr
 **Actions**
 
 - **Pause / Resume** → `POST property-lifecycle { action: "pause" | "resume" }`
-- **Archive** → `POST property-lifecycle { action: "archive" }`. Blocked (409 `ARCHIVE_BLOCKED`) while a booking is in `PENDING_REVIEW`, `PENDING_DOCUMENTS`, `PENDING_GAF`, `PENDING_PARKING_REQUEST`, `PENDING_PET_REQUEST`, `READY_FOR_CHECKIN`, `READY_FOR_CHECKOUT`, or `PENDING_SD_REFUND`, or while a cancellation request or refund is open. The 409 `details` carry the booking list. On success it disables iCal feeds and export, cancels scheduled publications, and un-slots the property from the org subscription.
-- **Restore** → `POST property-lifecycle { action: "restore" }`. Re-runs `canHostActivate` (listing authorization approved, contract not locked, no active tower/unit peer) and re-slots the property into the subscription. Automations and iCal stay off until the host turns them back on.
+- **Archive** → `POST property-lifecycle { action: "archive" }`. Blocked (409 `ARCHIVE_BLOCKED`) while a booking is in `PENDING_REVIEW`, `PENDING_DOCUMENTS`, `PENDING_GAF`, `PENDING_PARKING_REQUEST`, `PENDING_PET_REQUEST`, `READY_FOR_CHECKIN`, `READY_FOR_CHECKOUT`, or `PENDING_SD_REFUND`, or while a cancellation request or refund is open. The 409 `details` carry the booking list. On success it disables iCal feeds and export, cancels scheduled publications, and un-slots the property from the org subscription. There is no credit for the unused part of the period; the next renewal is priced on the new count.
+- **Restore** → `POST property-lifecycle { action: "restore" }`. Re-runs `canHostActivate` (listing authorization approved, contract not locked, no active tower/unit peer) and re-covers the property on the org subscription the same way a new property is covered: at once, with the prorated share for the rest of the period added to the next payment as a true-up (`billing.property_covered`). While the plan is overdue or suspended it stays on Free until paid. Automations and iCal stay off until the host turns them back on.
 - **Delete** → owner only, `DELETE delete-property { propertyId, confirmName }`.
 
 `update-property` rejects `status` with 400. Team members are read-only on an archived
@@ -163,33 +175,21 @@ property except for the listing-status leaf, so they can restore but not edit ot
 
 ## Basic Information
 
-### Search preview
-
-Under the slug field, **Search preview** shows the listing as it appears in Google and in AI answers, with two optional fields: **Title** and **Description**, each with a character counter that turns amber past the recommended length.
-
-- Empty means automatic: the placeholder shows the exact title and description the page generates from the listing name, unit type, city, guests, bedrooms and amenities, so the host can see what they are overriding.
-- The preview updates as you type and reflects the real result line, title and description.
-- Pasted markup is stripped, and a title that already contains the brand is used verbatim.
-- Rides the normal Basic Information save, so it appears in Activity as a property edit. Leaving the card with unsaved text asks Save / Discard / Keep editing.
-- Parking's Basic Information has the same card with its own generated title (slot name plus residence).
-
 ### Fields
 
-| Field              | Storage                              | Validation                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ------------------ | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Property name      | `properties.name`                    | 2–120 chars; **globally unique** (case-insensitive); **reserved names blocked** (see [onboarding.md](../../onboarding.md) § Reserved organization / property names); availability checked after typing pauses                                                                                                                                                                                                                                        |
-| URL slug           | `properties.slug`                    | Auto-derived from name on save; globally unique. Read-only beside the name on desktop (`sm` 50/50 row); copy button copies the absolute public property URL (`/properties/:slug`). Toast: **Public URL copied**. On rename, the settings URL is updated with `replace: true`, and a **session** old→new remap (`tenantSlugRemap.ts`) rewrites any Back/Forward hit on the old `/property/:slug/…` path to the new slug (avoids "No property access") |
-| Property type      | `properties.type`                    | **Read-only** in settings (set at property creation). Condo enables residence / tower / unit display                                                                                                                                                                                                                                                                                                                                                 |
-| Residence          | `properties.residence_name`          | **Read-only** in settings. Known residences apply defaults at creation (see below)                                                                                                                                                                                                                                                                                                                                                                   |
-| Tower              | `properties.tower`                   | **Read-only** in settings. Options from residence config (Azure North: Monaco, Bali, Barbados)                                                                                                                                                                                                                                                                                                                                                       |
-| Unit               | `properties.unit_number`             | **Read-only** in settings. 4-digit. Unique per tower among **`ACTIVE`** properties only ([#120](https://github.com/sprmke/kame-space/issues/120)); many `INACTIVE` peers allowed (succession). Republish / stay ACTIVE with an ACTIVE peer → **409**.                                                                                                                                                                                                |
-| Contact name       | `properties.settings.contactName`    | Required; full name when non-empty; inline error on blur                                                                                                                                                                                                                                                                                                                                                                                             |
-| Contact role       | `properties.settings.contactRole`    | Required                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Phone              | `properties.settings.contactPhone`   | Required; PH mobile `09XXXXXXXXX`                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| Email              | `properties.settings.contactEmail`   | Required; valid email                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Brand color        | `app_settings.brand_color`           | Optional override; empty = inherit org. Preset swatches, **From photos** (enabled after gallery images are uploaded — extracts accent from property photos), custom picker, Reset. Changing it marks Settings dirty and shows **Save Changes** (saved with operational basic section via `PATCH app-settings`)                                                                                                                                       |
-| Search title       | `properties.settings.seoTitle`       | Optional; max 70 characters (60 recommended). Blank removes the key and the generated title is used. A value that already contains the brand is used verbatim, so it is not double-branded                                                                                                                                                                                                                                                           |
-| Search description | `properties.settings.seoDescription` | Optional; max 170 characters (160 recommended). Blank removes the key and the generated description is used                                                                                                                                                                                                                                                                                                                                          |
+| Field         | Storage                            | Validation                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Property name | `properties.name`                  | 2–120 chars; **globally unique** (case-insensitive); **reserved names blocked** (see [onboarding.md](../../onboarding.md) § Reserved organization / property names); availability checked after typing pauses                                                                                                                                                                                                                                        |
+| URL slug      | `properties.slug`                  | Auto-derived from name on save; globally unique. Read-only beside the name on desktop (`sm` 50/50 row); copy button copies the absolute public property URL (`/properties/:slug`). Toast: **Public URL copied**. On rename, the settings URL is updated with `replace: true`, and a **session** old→new remap (`tenantSlugRemap.ts`) rewrites any Back/Forward hit on the old `/property/:slug/…` path to the new slug (avoids "No property access") |
+| Property type | `properties.type`                  | **Read-only** in settings (set at property creation). Condo enables residence / tower / unit display                                                                                                                                                                                                                                                                                                                                                 |
+| Residence     | `properties.residence_name`        | **Read-only** in settings. Known residences apply defaults at creation (see below)                                                                                                                                                                                                                                                                                                                                                                   |
+| Tower         | `properties.tower`                 | **Read-only** in settings. Options from residence config (Azure North: Monaco, Bali, Barbados)                                                                                                                                                                                                                                                                                                                                                       |
+| Unit          | `properties.unit_number`           | **Read-only** in settings. 4-digit. Unique per tower among **`ACTIVE`** properties only ([#120](https://github.com/sprmke/kame-space/issues/120)); many `INACTIVE` peers allowed (succession). Republish / stay ACTIVE with an ACTIVE peer → **409**.                                                                                                                                                                                                |
+| Contact name  | `properties.settings.contactName`  | Required; full name when non-empty; inline error on blur                                                                                                                                                                                                                                                                                                                                                                                             |
+| Contact role  | `properties.settings.contactRole`  | Required                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Phone         | `properties.settings.contactPhone` | Required; PH mobile `09XXXXXXXXX`                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Email         | `properties.settings.contactEmail` | Required; valid email                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Brand color   | `app_settings.brand_color`         | Optional override; empty = inherit org. Preset swatches, **From photos** (enabled after gallery images are uploaded — extracts accent from property photos), custom picker, Reset. Changing it marks Settings dirty and shows **Save Changes** (saved with operational basic section via `PATCH app-settings`)                                                                                                                                       |
 
 ### Save path
 
@@ -279,55 +279,47 @@ Compact card on Property Settings: names the first rules plus **Manage** in the 
 ## Guest experience
 
 The arrival content a guest sees on their trip page and in the stay guide (guest journey plan
-D7). Sits between **Email Automations** and **Activity** in the section rail.
+D7). Compact **summary + Manage** card (same pattern as Payment / Guest Form). Check-in and
+check-out steps stay on **Templates**. Quiet hours stay on **House rules**. Payment and
+cancellation stay on their own settings cards.
 
-### Readiness card
+### Card
 
-First thing in the section. Lists the guest-facing inputs and flags what is missing:
+Summary chips for filled essentials (Wi-Fi, door code, unit, contact, reveal hours) plus
+**Manage**. Empty state: "No arrival essentials yet" with attention on Manage. A one-line note
+links to Templates for check-in / check-out steps.
 
-| Row                               | Ready when                        | Missing means                           |
-| --------------------------------- | --------------------------------- | --------------------------------------- |
-| Check-in steps                    | the host saved their own copy     | the shipped default is doing the work   |
-| Check-out steps                   | the host saved their own copy     | the shipped default is doing the work   |
-| Essentials                        | any essentials field is filled in | the guest has no Wi-Fi, code or contact |
-| Payment methods                   | at least one method               | the guest cannot pay the balance        |
-| House rules / Cancellation policy | —                                 | opens the editor; no status is claimed  |
+### Manage modal
 
-Rows a host can read from the page (`missing`) show **Fix** and scroll to the editor. Rows that
-are only links show **Open**. Readiness never nags about default copy — it has nothing to fix.
+`ResponsiveModal` bottom sheet on phone. Fields:
 
-### Fields
+| Group          | Fields                                                  |
+| -------------- | ------------------------------------------------------- |
+| Wi-Fi          | network name, password (secret)                         |
+| Getting in     | door or lock code (secret), unit and floor, parking tip |
+| Contacts       | emergency contact name + phone, building security phone |
+| Building notes | garbage schedule                                        |
+| Reveal         | hours before check-in (default 24, 0-720)               |
 
-Stored in `property_guest_essentials`, **not** `properties.settings`, because every public
-listing read returns `settings` and a Wi-Fi password must not leak there.
+**Unit and floor:** when Basic Info already has tower/unit (`listingUnitLabel`), the field is
+**read-only** from the listing. Otherwise it is editable. Quiet hours are not edited here.
 
-| Group          | Fields                                                   |
-| -------------- | -------------------------------------------------------- |
-| Wi-Fi          | network name, password (secret)                          |
-| Getting in     | door or lock code (secret), unit and floor, parking slot |
-| Contacts       | emergency contact name + phone, building security phone  |
-| Building notes | garbage schedule, quiet hours                            |
+**Secrets:** password and door code use a masked input with a reveal toggle. Guests see them
+only from check-in minus reveal hours.
 
-**Secrets:** the password and door code render masked with a reveal toggle. They reach a guest
-only from **check-in minus `Reveal codes before check-in` hours** (default 24, 0-720). Before
-then `get-guest-trip` and `get-guest-stay-guide` return `null` for the value and only the
-timestamp, and the guest sees "Available {date, time}".
+Stored in `property_guest_essentials`, **not** `properties.settings`.
 
-A **per-booking** code override lives on the booking detail's Guest view card, for rotating
-locks. It wins over the property default and never changes the reveal timing.
+A **per-booking** door-code override lives on the booking detail Guest view card.
 
 ### Save path
 
-`PATCH property-guest-essentials` with `{ property_id, essentials }`. Sends only the fields that
-changed, so one edit cannot clear the rest. `templates:standard:edit` is required (the same leaf
-as check-in and check-out instructions). `GET` uses `templates:view`.
+`PATCH property-guest-essentials` with `{ property_id, essentials }`. Sends only changed fields.
+`templates.standard:edit` required; `GET` uses `templates:view`.
 
-**Activity:** `settings.updated` with `area: "guest essentials"` and the **field names only**. A
-`changes` diff would put the Wi-Fi password and door code into the activity feed, which hosts
-and org admins can read.
+**Activity:** `settings.updated` with `area: "guest essentials"` and **field names only** (no
+secret values).
 
-The section is guarded by `useUnsavedChangesGuard`: leaving with unsaved edits prompts Save /
-Discard / Keep editing.
+Modal close uses `useGuardedClose` (Save / Discard / Keep editing when dirty).
 
 ---
 
@@ -369,6 +361,8 @@ Compact card on Property Settings with the guest preview and **Manage**. The Man
 
 **Percentages apply to what the guest has actually paid** (down payment + settled balance), not the full stay value. This matches the app's payment model: guests pay a down payment at booking and the balance at check-in, so a 50% policy returns 50% of the down payment instead of wiping it out. Every paid amount follows the same policy. The security deposit is collected at check-in, so it is not part of the pre-check-in example. A host cancellation after check-in still returns it. Once the balance is paid, guest cancellations always go through host approval.
 
+**Date change** is the third answer to "what happens if a guest can't make it" (Refund / Date change / No refund). Choosing it keeps the same deadline presets but changes the remedy: no refund, the guest may move the stay once and what they paid carries over. Partial tiers become a change fee (`(100 - tier)%` of what was paid), so Firm's 50% row means half carries over and half is kept. The sheet also asks **New dates must be within** 3, 6 or 12 months of the current check-in (default 6). Stored as `remedy: 'reschedule'` plus `rescheduleWindowDays` on the same policy object; `remedy` is absent for every refund policy so old snapshots and hashes do not change. Guests see the terms on the listing, the booking form and the trip page; the host approves every change from the booking detail page. Workers never get a self-service date change.
+
 Stored in `properties.settings.cancellationPolicy` (v2 shape) with the current version id at `properties.settings.cancellationPolicyVersionId`. Every change appends a row to `property_cancellation_policy_versions` and logs `property.cancellation_policy_updated`. Existing bookings keep their snapshot; there is no save prompt about upcoming bookings.
 
 Legacy v1 shapes are mapped on read (no data migration): `grace_period` → Flexible, `full_before_checkin(N)` → 100% at N days, `moderate(h,N)` → 100% at N days, `partial_before_checkin(N,p)` → p% at N days, `non_refundable` → Non-refundable, free text → custom with `needsReview` and request mode. A property with no saved policy resolves to **unset** (listing says "Ask the host about cancellation") instead of a silent default.
@@ -377,7 +371,7 @@ Page Editor (`embedded`) shows the same controls inline. Closing the Manage shee
 
 ## Location
 
-Compact summary on Property Settings: address line (or “No address set”) + icon actions (**Open in Google Maps** / **Copy link**, when pinned) + **Manage**. Opens a `ResponsiveModal` with address search and map pin only (no footer Pinned row). Autocomplete requests `name` and stores **`formatPlaceDisplayAddress`** (`Name, formatted_address`) so development names are kept (not Plus Code / city-only). Session edits stay local until **Save**, which **persists immediately** via `update-property` (location section only — draft + baseline updated; no separate page Save required). Closing without **Save** while dirty prompts **Discard unsaved changes?**. UI: `PropertyLocationSettingsBlock.tsx` + `PropertyLocationPicker.tsx`.
+Compact summary on Property Settings: address line (or “No address set”) + icon actions (**Open in Google Maps** / **Copy link**, when pinned) + **Manage**. Opens a `ResponsiveModal` with address search and map pin only (no footer Pinned row). Autocomplete requests `name` and stores **`formatPlaceDisplayAddress`** (`Name, formatted_address`) so development names are kept (not Plus Code / city-only). The map + Places Autocomplete instances stay mounted for the modal session (callbacks via refs) so typing and pin updates are not torn down by parent re-renders. Session edits stay local until **Save**, which **persists immediately** via `update-property` (location section only — draft + baseline updated; no separate page Save required). Closing without **Save** while dirty prompts **Discard unsaved changes?**. UI: `PropertyLocationSettingsBlock.tsx` + `PropertyLocationPicker.tsx`.
 
 | Field                        | Storage                 |
 | ---------------------------- | ----------------------- |
@@ -504,9 +498,32 @@ Per-property operational settings in `app_settings` (below Building Forms in the
 
 ### Automated sends
 
-Compact summary row on the Email automations card (`N of 8 on`) with **Manage**. **Manage** opens a `ResponsiveModal` (bottom sheet below `lg`) with the grouped list (`PropertyEmailAutomationTogglePanel`): **Your team**, **Building admin**, **Guest**, **Guest reviews**. Each row shows the recipient and a one-line **When** trigger, for example "When a guest submits the booking form." Toggles edit the page draft live; the modal footer is **Done**, so the save still happens through the page **Save Changes**. Master switches in `app_settings.automation_toggles` (JSONB). Missing keys default to **enabled**, and a stored retired key (`emailParkingBroadcast`) is ignored. Saved via **`app-settings` PATCH**.
+Compact summary row on the Email automations card (`N of 12 on`) with **Manage**. **Manage** opens a `ResponsiveModal` (bottom sheet below `lg`) with the grouped list (`PropertyEmailAutomationTogglePanel`): **Your team**, **Building admin**, **Guest**, **Guest reviews**. Each row shows the recipient, a one-line **When** trigger, and an **Edit template** link straight to that email in Templates. Toggles edit the page draft live; the modal footer is **Done**, so the save still happens through the page **Save Changes**. Master switches in `app_settings.automation_toggles` (JSONB). Missing keys default to **enabled**, and a stored retired key (`emailParkingBroadcast`) is ignored. Saved via **`app-settings` PATCH**.
 
-Five rows are plan-gated (`emailGafRequest`, `emailBookingAcknowledgement`, `emailPetRequest`, `emailReadyForCheckin`, `emailSdRefundCheckout`): they show a plan pill and a disabled switch that opens the upgrade modal. **New booking alert**, **Review request**, and **Review reminder** stay free.
+Five rows are plan-gated (`emailGafRequest`, `emailBookingAcknowledgement`, `emailPetRequest`, `emailPreArrivalReminder`, `emailBuildingAdminCancellation`): they show a plan pill and a disabled switch that opens the upgrade modal. **New booking alert**, **Review request**, **Review reminder**, **Parking reminder**, **Ready-for-check-in** and **Check-out/SD refund** stay free. The last two are guest-critical: a downgrade never silences them for a guest who already booked.
+
+---
+
+## Search preview
+
+Own nav section above **Integrations** (`PropertySearchSettingsSection`). Stacked **Title** and **Description** (not side-by-side), with a Google-style result preview above the fields so hosts judge the outcome first.
+
+| Field       | Column                               | Notes                                                                                                                                 |
+| ----------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Title       | `properties.settings.seoTitle`       | Optional; max 70 characters (60 recommended). Blank removes the key; generated title is used. No double brand when brand already set. |
+| Description | `properties.settings.seoDescription` | Optional; max 170 characters (160 recommended). Blank removes the key; generated description is used.                                 |
+
+- Placeholders show the exact generated title and description from name, unit type, city, guests, bedrooms, and amenities.
+- Preview updates as you type (result line, title, description). Pasted markup is stripped.
+- Saves with the normal Settings save as section `search` (`settings.basicInfo:edit`). Dirty Search preview alone is enough to enable **Save Changes**.
+- Unsaved leave prompts Save / Discard / Keep editing.
+- Parking still shows the same card under Basic Information (`SearchPreviewFields`).
+
+### Implementation map
+
+- UI: `PropertySearchSettingsSection.tsx`, `SearchPreviewFields.tsx`
+- Save / dirty: `propertySettingsSave.ts` (`search` in `PROFILE_SECTIONS`)
+- Permission: `SETTINGS_SECTION_EDIT_PERMISSION.search` → `settings.basicInfo:edit`
 
 ---
 

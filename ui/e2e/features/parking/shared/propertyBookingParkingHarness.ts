@@ -355,11 +355,12 @@ export async function installPropertyBookingParkingMocks(
         status_updated_at: new Date().toISOString(),
       });
     }
+    // The check-out/SD refund email is deliberately not plan-gated, so Free still sends it.
     await fulfillJson(route, {
       success: true,
       transitioned,
-      checkoutEmailsSent: workflow.freePlan ? 0 : transitioned,
-      transitionedSdEmailSuppressed: workflow.freePlan && transitioned ? 1 : 0,
+      checkoutEmailsSent: transitioned,
+      transitionedSdEmailSuppressed: 0,
     });
   });
 
@@ -422,6 +423,28 @@ export async function installPropertyBookingParkingMocks(
           automationSkippedByPlan: [...skipped],
         },
       },
+    });
+  });
+
+  // Booking detail reads `get-booking?format=row` (edge), not browser PostgREST.
+  await page.route('**/functions/v1/get-booking**', async (route) => {
+    const url = new URL(route.request().url());
+    const bookingId = url.searchParams.get('booking_id');
+    if (bookingId === E2E_PROPERTY_BOOKING_ID || bookingId === String(workflow.booking.id)) {
+      await fulfillJson(route, { success: true, data: { ...workflow.booking } });
+      return;
+    }
+    await fulfillJson(route, { success: false, error: 'Booking not found' }, 404);
+  });
+
+  await page.route('**/functions/v1/booking-help**', async (route) => {
+    if (route.request().method() === 'GET') {
+      await fulfillJson(route, { success: true, data: { request: null } });
+      return;
+    }
+    await fulfillJson(route, {
+      success: true,
+      data: { request: { id: 'e2e-help-request', status: 'resolved' } },
     });
   });
 

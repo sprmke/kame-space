@@ -8,7 +8,11 @@ import { DateCalendarView } from '@/features/dashboard/bookings/components/calen
 import type { StatusTone } from '@/features/dashboard/bookings/lib/bookingStatus';
 import { FinanceLedgerStatusBadge } from '@/features/dashboard/finance/components/FinanceLedgerStatusBadge';
 import { StayFinanceModal } from '@/features/dashboard/finance/components/StayFinanceModal';
-import type { FinanceLedgerEntry } from '@/features/dashboard/finance/lib/financeLedger';
+import {
+  ledgerAmountClassName,
+  ledgerAmountTone,
+  type FinanceLedgerEntry,
+} from '@/features/dashboard/finance/lib/financeLedger';
 import { recurrenceIntervalLabel } from '@/features/dashboard/finance/lib/recurrence';
 import type { FinanceBookingLedgerRow } from '@/features/dashboard/finance/lib/types';
 
@@ -102,18 +106,27 @@ function LedgerCalendarDayCard({
     <div className="border-border/50 bg-card rounded-xl border p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-foreground truncate text-sm font-semibold">{entry.description}</p>
-          <p className="text-muted-foreground text-xs">
+          <p className="text-foreground truncate text-base font-semibold">{entry.description}</p>
+          <p className="text-muted-foreground mt-0.5 text-sm">
             {format(parseISO(entry.date), 'MMM d, yyyy')} · {entry.category}
           </p>
         </div>
-        <FinanceLedgerStatusBadge status={entry.status} />
+        <FinanceLedgerStatusBadge
+          status={entry.status}
+          label={entry.statusLabel}
+          size="comfortable"
+        />
       </div>
+      {entry.subDescription ? (
+        <p className="text-muted-foreground mt-1.5 truncate text-sm leading-snug">
+          {entry.subDescription}
+        </p>
+      ) : null}
       <div className="mt-3 flex items-center justify-between gap-2">
         <span
           className={cn(
             'text-sm font-semibold tabular-nums tracking-tight sm:text-base',
-            isIncome ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-600 dark:text-red-400'
+            ledgerAmountClassName(ledgerAmountTone(entry))
           )}
         >
           {isIncome ? '+' : '−'}
@@ -133,7 +146,7 @@ function LedgerCalendarDayCard({
                 <ArrowDownRight className="size-4" />
               )}
             </button>
-          ) : (
+          ) : entry.source === 'transaction' ? (
             <>
               {entry.transaction?.recurrence_series_id && onOpenSeries ? (
                 <button
@@ -162,7 +175,7 @@ function LedgerCalendarDayCard({
                 <Trash2 className="size-4" />
               </button>
             </>
-          )}
+          ) : null}
         </div>
       </div>
       {entry.transaction?.recurrence_series_id ? (

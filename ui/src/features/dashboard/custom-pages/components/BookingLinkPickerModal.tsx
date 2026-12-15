@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 import { Copy, Wallet, Star } from 'lucide-react';
 
@@ -83,20 +83,29 @@ export function BookingLinkPickerModal({ open, onOpenChange, propertySlug, kind 
 
   const Icon = kind === 'sd-refund' ? Wallet : Star;
 
+  // Radix focuses the close control on open, which rings the X instead of the list.
+  // Put focus on the body so the dialog title and the stays are what gets announced.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) bodyRef.current?.focus();
+  }, [open]);
+
   return (
     <ResponsiveModal open={open} onOpenChange={onOpenChange}>
       <ResponsiveModalContent
         sheetLayout="split"
         className="flex max-h-[min(92dvh,44rem)] w-full max-w-[min(calc(100vw-1.5rem),36rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
       >
-        <ResponsiveModalHeader className="border-separator shrink-0 space-y-1 border-b px-4 pb-3 pt-1 sm:px-5">
+        <ResponsiveModalHeader className="border-separator shrink-0 border-b px-4 pb-3 pt-1 sm:px-5">
           <ResponsiveModalTitle className="text-left">{copy.title}</ResponsiveModalTitle>
-          <ResponsiveModalDescription className="text-muted-foreground text-xs">
-            {copy.description}
-          </ResponsiveModalDescription>
+          <ResponsiveModalDescription>{copy.description}</ResponsiveModalDescription>
         </ResponsiveModalHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
+        <div
+          ref={bodyRef}
+          tabIndex={-1}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 outline-none sm:px-5"
+        >
           {isLoading ? (
             <ul className="space-y-3 py-2" aria-label="Loading bookings">
               {[0, 1, 2].map((index) => (

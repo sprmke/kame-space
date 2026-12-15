@@ -27,6 +27,12 @@ jobs:
       - name: Filename conventions
         run: bash scripts/dev/check-ui-filename-conventions.sh
 
+      - name: UI PR before/after screenshots
+        if: github.event_name == 'pull_request'
+        env:
+          GITHUB_EVENT_NAME: pull_request
+        run: bash scripts/dev/check-ui-pr-screenshots.sh
+
       - name: Brand guard (retired product name)
         run: bun scripts/brand/check-brand.ts --check
 
@@ -43,6 +49,9 @@ jobs:
         run: |
           bash scripts/dev/check-migration-versions.sh
           bash scripts/dev/check-migration-security.sh
+
+      - name: Deploy retry helper self-test (transient network errors only)
+        run: bash scripts/dev/test-deploy-retry.sh
 
       - name: servePublic rate-limit coverage
         run: bash scripts/dev/check-serve-public-rate-limit.sh

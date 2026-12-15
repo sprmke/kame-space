@@ -15,7 +15,7 @@ export const FAQ_MODULE_IDS = [
   'guest',
 ] as const;
 
-/** Common FAQs shown before a host searches or browses a category. */
+/** Cap for `pickCommonFaqs` helpers/tests. FAQs home uses category tiles, not this list. */
 export const COMMON_FAQ_LIMIT = 10;
 
 export type FaqModuleId = (typeof FAQ_MODULE_IDS)[number];
@@ -203,6 +203,11 @@ export function faqModuleById(id: FaqModuleId): FaqModule {
 
 export function isGuestOnlyCategory(category: string): boolean {
   return GUEST_ONLY_CATEGORIES.has(category);
+}
+
+/** Topic tile meta: "1 question" / "3 questions". */
+export function faqQuestionCountLabel(count: number): string {
+  return `${count} ${count === 1 ? 'question' : 'questions'}`;
 }
 
 function scopeFromRouteGuidePath(path: string): HelpSupportAdminScope {

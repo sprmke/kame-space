@@ -35,6 +35,7 @@ import {
 } from '@/features/dashboard/inbox/components/ChatTemplateMessage';
 import { GuestRequestCard } from '@/features/dashboard/inbox/components/GuestRequestCard';
 import { InboxInsertMenu } from '@/features/dashboard/inbox/components/InboxInsertMenu';
+import { InboxSlowLoadNote } from '@/features/dashboard/inbox/components/InboxSlowLoadNote';
 import {
   InboxMediaPreviewDialog,
   InboxMessageMediaTile,
@@ -49,14 +50,18 @@ import {
   isMessagingWindowOpen,
   messagingWindowLabel,
   platformLabel,
+  quickReplyPreview,
 } from '@/features/dashboard/inbox/lib/inboxFormat';
 import { readPropertyMapsUrl } from '@/features/dashboard/inbox/lib/inboxInsertContent';
-import { fetchChatTemplatePreview } from '@/features/dashboard/inbox/lib/inboxApi';
+import {
+  fetchChatTemplatePlainText,
+  fetchChatTemplatePreview,
+} from '@/features/dashboard/inbox/lib/inboxApi';
 import {
   inboxAttachmentPreviews,
   type InboxAttachmentPreview,
 } from '@/features/dashboard/inbox/lib/inboxMessageAttachments';
-import { readInboxPinnedSnippets } from '@/features/dashboard/inbox/lib/inboxPinnedSnippets';
+import { resolvePinnedSnippets } from '@/features/dashboard/inbox/lib/inboxPinnedSnippets';
 import { mockChatTemplatePreview } from '@/features/dashboard/inbox/lib/inboxMockStore';
 import { applyInboxQuickReplyMerge } from '@/features/dashboard/inbox/lib/inboxQuickReplyMerge';
 import { templatesForConversationPlatform } from '@/features/dashboard/inbox/lib/quickReplyGroups';
@@ -82,10 +87,7 @@ import {
   type ChatTemplateSnapshot,
   readChatTemplateSnapshot,
 } from '@/components/chat/chatTemplateSnapshot';
-import {
-  ChatMessageActionItem,
-  ChatMessageActionsMenu,
-} from '@/components/chat/ChatMessageActionsMenu';
+import { ChatMessageActionsMenu } from '@/components/chat/ChatMessageActionsMenu';
 import { ChatMessageBubble } from '@/components/chat/ChatMessageBubble';
 import { ChatMessageList } from '@/components/chat/ChatMessageList';
 import { ChatThreadSearchPanel, ChatThreadSearchTrigger } from '@/components/chat/ChatThreadSearch';
@@ -121,6 +123,12 @@ import { useFeatureAvailability } from '@/lib/featureAvailability/useFeatureAvai
 import { cn } from '@/lib/utils';
 import { formatStayDateRange } from '@/utils/format/dates';
 import { useQueryClient } from '@tanstack/react-query';
+
+/**
+ * Drafts are kept per open thread for the browser session so switching threads to check
+ * something does not throw away a half-written reply. Memory only: never persisted.
+ */
+const composerDrafts = new Map<string, { text: string; attachments: InboxChatAttachment[] }>();
 
 const MESSAGE_SKELETON_ROWS = [
   { outbound: false, widthClass: 'w-2/3' },
@@ -195,6 +203,15 @@ type Props = {
   guestRequests?: GuestRequestDto[];
   onResolveGuestRequest?: (requestId: string, status: 'approved' | 'declined') => Promise<void>;
   resolvingGuestRequest?: boolean;
+  /**
+   * When set (notification / deep link), scroll that chat pill into view once
+   * messages are ready instead of jumping to the thread bottom.
+   */
+  focusMessageId?: string | null;
+  /** Fired after a focus scroll attempt (found or not) so the caller can clear `?messageId=`. */
+  onFocusMessageHandled?: () => void;
+  /** The message skeleton has been up long enough to offer a retry. */
+  slowLoading?: boolean;
 };
 
 export function InboxConversationView({
@@ -224,6 +241,9 @@ export function InboxConversationView({
   onLoadOlder,
   loadError = null,
   onRetryLoad,
+  focusMessageId = null,
+  onFocusMessageHandled,
+  slowLoading = false,
 }: Props) {
   const [draft, setDraft] = useState('');
   const [pendingAttachments, setPendingAttachments] = useState<InboxChatAttachment[]>([]);
@@ -256,7 +276,13 @@ export function InboxConversationView({
   const pendingComposerFocusRef = useRef<ComposerFocusMode | null>(null);
   const shouldSmoothScrollRef = useRef(false);
   const prevTailKeyRef = useRef('');
+  /** Thread the composer currently belongs to, so a switch can save/restore its draft. */
+  const composerConversationIdRef = useRef<string | null>(null);
+  /** Screen-reader announcement for a newly arrived guest message. */
+  const [liveMessage, setLiveMessage] = useState('');
   const prevScrollHeightRef = useRef(0);
+  /** `${conversationId}:${messageId}` once we have attempted a deep-link focus scroll. */
+  const focusMessageHandledRef = useRef<string | null>(null);
   const loadingOlderRef = useRef(loadingOlder);
   loadingOlderRef.current = loadingOlder;
 
@@ -314,8 +340,8 @@ export function InboxConversationView({
   );
 
   const pinnedSnippets = useMemo(
-    () => readInboxPinnedSnippets(orgContext?.property.settings),
-    [orgContext?.property.settings]
+    () => resolvePinnedSnippets(orgContext?.property.settings, templates),
+    [orgContext?.property.settings, templates]
   );
 
   const isWeb = conversation?.platform === 'web';
@@ -345,18 +371,35 @@ export function InboxConversationView({
   }, [messages]);
 
   useEffect(() => {
+    const previousId = composerConversationIdRef.current;
+    if (previousId && previousId !== conversation?.id) {
+      if (draft.trim() || pendingAttachments.length > 0) {
+        composerDrafts.set(previousId, { text: draft, attachments: pendingAttachments });
+      } else {
+        composerDrafts.delete(previousId);
+      }
+    }
+    const restored =
+      conversation?.id && conversation.id !== previousId
+        ? composerDrafts.get(conversation.id)
+        : undefined;
+    composerConversationIdRef.current = conversation?.id ?? null;
+
     if (aiDraftRef.current && !aiDraftRef.current.editedReported) {
       captureAppEvent('inbox_ai_suggest_used', { action: 'discarded' });
     }
     aiDraftRef.current = null;
-    setDraft('');
-    setPendingAttachments([]);
+    setDraft(restored?.text ?? '');
+    setPendingAttachments(restored?.attachments ?? []);
     threadSearch.close();
     setComposerMode({ kind: 'compose' });
     setDraftFromAi(false);
     setDraftAiFlagged(false);
     setUseHumanAgentTag(false);
     shouldSmoothScrollRef.current = false;
+    focusMessageHandledRef.current = null;
+    // `draft` and `pendingAttachments` are read once per switch; adding them would loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversation?.id, threadSearch.close]);
 
   useEffect(() => {
@@ -371,6 +414,24 @@ export function InboxConversationView({
     if (isLoading || !conversation || messages.length === 0) return;
     const node = scrollContainerRef.current;
     if (!node) return;
+
+    const focusId = focusMessageId?.trim() ?? '';
+    const focusKey = focusId ? `${conversation.id}:${focusId}` : '';
+    if (focusKey && focusMessageHandledRef.current !== focusKey) {
+      const el = node.querySelector(`[data-chat-message-id="${focusId}"]`);
+      if (el) {
+        focusMessageHandledRef.current = focusKey;
+        shouldSmoothScrollRef.current = true;
+        prevTailKeyRef.current = messageTailKey;
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        prevScrollHeightRef.current = node.scrollHeight;
+        onFocusMessageHandled?.();
+        return;
+      }
+      // Latest-page load finished without the pill (deleted / wrong id): fall through to bottom.
+      focusMessageHandledRef.current = focusKey;
+      onFocusMessageHandled?.();
+    }
 
     const tailChanged = messageTailKey !== prevTailKeyRef.current;
     const hadTail = prevTailKeyRef.current.length > 0;
@@ -387,7 +448,15 @@ export function InboxConversationView({
     shouldSmoothScrollRef.current = true;
     node.scrollTo({ top: node.scrollHeight, behavior });
     prevScrollHeightRef.current = node.scrollHeight;
-  }, [messageTailKey, conversation?.id, isLoading, conversation, messages.length]);
+  }, [
+    messageTailKey,
+    conversation?.id,
+    isLoading,
+    conversation,
+    messages.length,
+    focusMessageId,
+    onFocusMessageHandled,
+  ]);
 
   useEffect(() => {
     const sentinel = topSentinelRef.current;
@@ -436,6 +505,13 @@ export function InboxConversationView({
     }
     window.open(att.url, '_blank', 'noopener,noreferrer');
   };
+
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (!last || last.direction !== 'inbound') return;
+    const sender = conversation?.participant_name?.trim() || 'Guest';
+    setLiveMessage(`${sender} said ${last.body_text ?? 'a new message'}`);
+  }, [messages, conversation?.participant_name]);
 
   if (!conversation) {
     return (
@@ -514,6 +590,9 @@ export function InboxConversationView({
           attachments: pendingAttachments.length > 0 ? pendingAttachments : undefined,
           aiDrafted: draftFromAi,
         });
+      }
+      if (composerConversationIdRef.current) {
+        composerDrafts.delete(composerConversationIdRef.current);
       }
       clearComposerMode();
     } catch (e) {
@@ -595,6 +674,26 @@ export function InboxConversationView({
     }
   };
 
+  const handleInsertTemplateText = async (template: ChatTemplateListItem) => {
+    try {
+      const text = inboxMockActive
+        ? mockChatTemplatePreview(template.templateKey)
+            .html.replace(/<[^>]+>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+        : await fetchChatTemplatePlainText(
+            orgContext?.orgSlug ?? null,
+            orgContext?.org.id ?? null,
+            propertyId ? { propertyId } : null,
+            template.templateKey,
+            { conversationId: conversation?.id, bookingId: matchedBooking?.id ?? null }
+          );
+      if (text.trim()) appendToDraft(text.trim());
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
+
   const handleSendTemplate = async () => {
     if (!composeTemplate) return;
     try {
@@ -611,6 +710,9 @@ export function InboxConversationView({
 
   return (
     <div className="bg-muted/20 flex min-h-0 flex-1 flex-col">
+      <p className="sr-only" aria-live="polite">
+        {liveMessage}
+      </p>
       <InboxMediaPreviewDialog
         attachment={previewAttachment}
         open={!!previewAttachment}
@@ -771,6 +873,7 @@ export function InboxConversationView({
                 widthClass={row.widthClass}
               />
             ))}
+            {slowLoading ? <InboxSlowLoadNote onRetry={onRetryLoad} /> : null}
           </div>
         ) : (
           <div className="space-y-4">
@@ -878,33 +981,44 @@ export function InboxConversationView({
                     !isUnsent && outbound ? resolveOutboundDeliveryStatus(msg) : null;
 
                   const messageActions = showMessageMenu ? (
-                    <ChatMessageActionsMenu outbound={outbound}>
-                      <ChatMessageActionItem onSelect={() => startReply(msg)}>
-                        <Reply className="size-3.5" aria-hidden />
-                        Reply
-                      </ChatMessageActionItem>
-                      {showEdit ? (
-                        <ChatMessageActionItem onSelect={() => startEdit(msg)}>
-                          <Pencil className="size-3.5" aria-hidden />
-                          Edit
-                        </ChatMessageActionItem>
-                      ) : null}
-                      {showUnsend ? (
-                        <ChatMessageActionItem
-                          destructive
-                          onSelect={() => {
-                            void onUnsend?.(msg.id).catch((e) => {
-                              const message = (e as Error).message;
-                              if (isChatActionEligibilityError(message)) return;
-                              toast.error(message);
-                            });
-                          }}
-                        >
-                          <Undo2 className="size-3.5" aria-hidden />
-                          Unsend
-                        </ChatMessageActionItem>
-                      ) : null}
-                    </ChatMessageActionsMenu>
+                    <ChatMessageActionsMenu
+                      outbound={outbound}
+                      actions={[
+                        {
+                          key: 'reply',
+                          label: 'Reply',
+                          icon: <Reply className="size-3.5" aria-hidden />,
+                          onSelect: () => startReply(msg),
+                        },
+                        ...(showEdit
+                          ? [
+                              {
+                                key: 'edit',
+                                label: 'Edit',
+                                icon: <Pencil className="size-3.5" aria-hidden />,
+                                onSelect: () => startEdit(msg),
+                              },
+                            ]
+                          : []),
+                        ...(showUnsend
+                          ? [
+                              {
+                                key: 'unsend',
+                                label: 'Unsend',
+                                icon: <Undo2 className="size-3.5" aria-hidden />,
+                                destructive: true,
+                                onSelect: () => {
+                                  void onUnsend?.(msg.id).catch((e) => {
+                                    const message = (e as Error).message;
+                                    if (isChatActionEligibilityError(message)) return;
+                                    toast.error(message);
+                                  });
+                                },
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
                   ) : null;
 
                   const templateSnapshot = isUnsent
@@ -1147,6 +1261,7 @@ export function InboxConversationView({
                 setDraftAiFlagged(false);
                 if (isWeb) signalTyping();
               }}
+              aria-label="Message"
               placeholder={
                 channelDisconnected
                   ? 'Reconnect Meta to reply'
@@ -1163,7 +1278,7 @@ export function InboxConversationView({
                   conversation.conversation_type === 'dm')
               }
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
                   if (canSend) void handleSend();
                 }
@@ -1238,6 +1353,7 @@ export function InboxConversationView({
                               <MobileChoiceItem
                                 key={template.id}
                                 label={template.title}
+                                description={quickReplyPreview(template.body_text)}
                                 onSelect={() => {
                                   applyQuickReply(template);
                                   setQuickReplyOpen(false);
@@ -1274,8 +1390,12 @@ export function InboxConversationView({
                             <DropdownMenuItem
                               key={template.id}
                               onClick={() => applyQuickReply(template)}
+                              className="flex-col items-start gap-0.5"
                             >
                               <span className="font-medium">{template.title}</span>
+                              <span className="text-muted-foreground line-clamp-1 text-[11px] font-normal">
+                                {quickReplyPreview(template.body_text)}
+                              </span>
                             </DropdownMenuItem>
                           ))}
                         </DropdownMenuContent>
@@ -1320,6 +1440,7 @@ export function InboxConversationView({
                       onInsertUrl={appendToDraft}
                       onInsertText={appendToDraft}
                       onSelectTemplate={(template) => void handleSelectTemplate(template)}
+                      onInsertTemplateText={(template) => void handleInsertTemplateText(template)}
                     />
                   ) : null}
                 </div>
@@ -1329,7 +1450,7 @@ export function InboxConversationView({
                 <Button
                   type="button"
                   size="sm"
-                  className="h-9 min-h-[36px] gap-1.5 rounded-lg px-3"
+                  className="h-11 min-h-[44px] gap-1.5 rounded-lg px-3 lg:h-9 lg:min-h-[36px]"
                   disabled={!canSend}
                   onClick={() => void handleSend()}
                 >

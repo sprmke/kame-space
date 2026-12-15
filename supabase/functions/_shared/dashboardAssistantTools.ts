@@ -14,6 +14,7 @@
  * `index.ts`). Do not add a fake tool for functionality that doesn't exist.
  */
 
+import { PARKING_MIN_NIGHTLY_RATE } from './parkingGuestFee.ts';
 import {
   pendingTasksForBooking,
   sdRefundAmountForBooking,
@@ -142,6 +143,14 @@ import {
   humanizeTransitionError,
 } from './dashboardAssistantActionDisplay.ts';
 import { WorkflowOrchestrator } from './workflowOrchestrator.ts';
+import {
+  cancelBooking,
+  computeOutcomeForBooking,
+  ensureBookingSnapshot,
+  isCancellationReasonCode,
+  loadPropertyCancellationContext,
+  type CancellationReasonCode,
+} from './cancellationService.ts';
 import { buildActorContext, logActivity } from './activityLog.ts';
 import {
   classifyActionRisk,
@@ -2143,6 +2152,15 @@ async function toolProposeCancelBooking(
   if (!bookingId) return { ok: false, error: 'bookingId is required' };
   const propertyId = await resolveBookingProperty(ctx, bookingId, 'bookings.detail.workflow:edit');
 
+  const reasonCodeRaw = str(args, 'reasonCode');
+  const reasonCode: CancellationReasonCode = isCancellationReasonCode(reasonCodeRaw)
+    ? reasonCodeRaw
+    : 'other';
+  const reasonNote = str(args, 'reasonNote').slice(0, 300);
+  if (reasonCode === 'other' && !reasonNote) {
+    return { ok: false, error: 'Add a short reason for the cancellation.' };
+  }
+
   // Always Tier 2 — TIER2_ONLY_TOOL_NAMES short-circuits classifyActionRisk before any edge check.
   const tier = classifyActionRisk({
     toolName: 'propose_cancel_booking',
@@ -2153,13 +2171,20 @@ async function toolProposeCancelBooking(
     isBulk: ctx.isBulk,
   });
 
+  const reasonLabel = reasonCode === 'other' ? reasonNote : reasonCode.replace(/_/g, ' ');
   return {
     ok: true,
     proposed: true,
     riskTier: tier,
     auditPropertyId: propertyId,
     auditBookingId: bookingId,
-    data: { bookingId, toStatus: 'CANCELLED', summary: 'Cancel this booking.' },
+    data: {
+      bookingId,
+      toStatus: 'CANCELLED',
+      reasonCode,
+      reasonNote,
+      summary: `Cancel this booking (${reasonLabel}). The guest gets a full refund and an email.`,
+    },
   };
 }
 
@@ -3058,6 +3083,11 @@ async function toolProposeUpdateParkingBaseRate(
     if (typeof args[key] === 'number') patch[key] = args[key] as number;
   }
   if (Object.keys(patch).length === 0) return { ok: false, error: 'No valid fields to update' };
+  if (
+    Object.values(patch).some((rate) => !Number.isFinite(rate) || rate < PARKING_MIN_NIGHTLY_RATE)
+  ) {
+    return { ok: false, error: `Parking rates must be at least ₱${PARKING_MIN_NIGHTLY_RATE}` };
+  }
 
   await verifyParkingTeamAccess(ctx.req, parkingId, 'pricing:edit');
 
@@ -3087,11 +3117,14 @@ async function toolProposeSetParkingDateRateOverride(
   const parkingId = str(args, 'parkingId');
   const date = str(args, 'date');
   const rate = Number(args.rate);
-  if (!parkingId || !date || !isValidCalendarDateKey(date) || !Number.isFinite(rate) || rate < 0) {
+  if (!parkingId || !date || !isValidCalendarDateKey(date) || !Number.isFinite(rate)) {
     return {
       ok: false,
-      error: 'parkingId, a valid date (YYYY-MM-DD), and a non-negative rate are required',
+      error: 'parkingId, a valid date (YYYY-MM-DD), and a rate are required',
     };
+  }
+  if (rate < PARKING_MIN_NIGHTLY_RATE) {
+    return { ok: false, error: `Parking rates must be at least ₱${PARKING_MIN_NIGHTLY_RATE}` };
   }
 
   await verifyParkingTeamAccess(ctx.req, parkingId, 'pricing:edit');
@@ -3413,21 +3446,44 @@ export async function executeConfirmedAction(
       expectedTier: 'tier2_confirmed',
     });
 
-    const result = await WorkflowOrchestrator.transition(
-      bookingId,
-      'CANCELLED',
-      {},
-      {},
-      true,
-      assistantActorContext(ctx)
-    );
-    return {
-      ok: true,
-      riskTier: 'tier2_confirmed',
-      auditPropertyId: propertyId,
-      auditBookingId: bookingId,
-      data: result,
-    };
+    const booking = await DatabaseService.getBookingById(bookingId);
+    if (!booking) return { ok: false, error: 'Booking not found' };
+
+    const reasonCodeRaw = str(inputPayload, 'reasonCode');
+    const reasonCode: CancellationReasonCode = isCancellationReasonCode(reasonCodeRaw)
+      ? reasonCodeRaw
+      : 'other';
+    const reasonNote = str(inputPayload, 'reasonNote').slice(0, 300);
+
+    try {
+      // Same service as the host's Cancellation action: reason, refund row, voucher release,
+      // started-stay block and guest email. Never a raw orchestrator write.
+      const result = await cancelBooking({
+        booking: booking as Record<string, unknown>,
+        initiator: 'host',
+        reasonCode,
+        reasonNote: reasonNote || 'Cancelled by the host from the assistant.',
+        notifyGuest: true,
+        actor: assistantActorContext(ctx),
+      });
+      return {
+        ok: true,
+        riskTier: 'tier2_confirmed',
+        auditPropertyId: propertyId,
+        auditBookingId: bookingId,
+        data: {
+          bookingId,
+          status: 'CANCELLED',
+          refundDuePhp: result.refund?.amount_due_php ?? result.outcome.refundDuePhp,
+          guestNotified: true,
+        },
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Could not cancel this booking.',
+      };
+    }
   }
 
   if (toolName === 'propose_transition_booking') {
@@ -4907,10 +4963,33 @@ export const TOOL_DECLARATIONS = [
   },
   {
     name: 'propose_cancel_booking',
-    description: 'Cancel a booking. Always requires host confirmation.',
+    description:
+      'Cancel a booking. Always requires host confirmation. The guest is refunded in full and emailed.',
     parameters: {
       type: 'object',
-      properties: { bookingId: { type: 'string' } },
+      properties: {
+        bookingId: { type: 'string' },
+        reasonCode: {
+          type: 'string',
+          enum: [
+            'change_of_plans',
+            'found_another_place',
+            'travel_issue',
+            'emergency',
+            'no_show',
+            'no_payment',
+            'duplicate_or_test',
+            'host_unavailable',
+            'request_expired',
+            'other',
+          ],
+          description: 'Why the booking is being cancelled. Use "other" with a note.',
+        },
+        reasonNote: {
+          type: 'string',
+          description: 'Short human reason, required when reasonCode is "other".',
+        },
+      },
       required: ['bookingId'],
     },
   },
@@ -5101,7 +5180,7 @@ export const TOOL_DECLARATIONS = [
         cancellationPolicy: {
           type: 'object',
           description:
-            'Cancellation policy settings object - read current value via get_property_settings first.',
+            'Cancellation policy settings object - read current value via get_property_settings first. Keep remedy and rescheduleWindowDays when the current policy has them.',
         },
       },
     },

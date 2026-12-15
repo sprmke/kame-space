@@ -20,6 +20,8 @@ export type NotificationType =
   | 'booking_guest_form_completed'
   | 'booking_cancellation_requested'
   | 'booking_cancellation_request_resolved'
+  | 'booking_date_change_requested'
+  | 'booking_date_change_resolved'
   | 'booking_cancelled_by_guest'
   | 'booking_refund_due'
   | 'smart_pricing_updated'
@@ -30,8 +32,10 @@ export type NotificationType =
   | 'review_response_received'
   | 'maintenance_guest_reported'
   | 'guest_request_submitted'
+  | 'booking_help_requested'
   | 'booking_receipt_uploaded'
-  | 'booking_trip_viewed';
+  | 'booking_trip_viewed'
+  | 'billing_notice';
 
 export type NotificationRecord = {
   id: string;

@@ -35,10 +35,12 @@ run_step() {
 run_step "type-check" bun run type-check
 run_step "lint (ESLint errors block CD — warnings OK)" bun run lint
 run_step "check:filenames" bun run check:filenames
+run_step "no tracked workflow media" bash scripts/dev/check-no-workflow-media.sh
 run_step "brand guard (retired product name)" bun scripts/brand/check-brand.ts --check
 run_step "AI knowledge coverage" bun run check:ai-knowledge-coverage
 run_step "support content format" bun run check:support-content
 run_step "support content parser tests" bun run test:support-content
+run_step "ops and security script tests" bun test scripts/captchaProbe.test.ts scripts/dev/assert-no-csp-violations.test.mjs
 run_step "seo route registry" bun run check:seo-routes
 run_step "migration versions" bash scripts/dev/check-migration-versions.sh
 run_step "migration security" bash scripts/dev/check-migration-security.sh
@@ -58,6 +60,7 @@ run_step "sentry has one import surface" bash scripts/dev/check-sentry-imports.s
 run_step "cache class guard" bash scripts/dev/check-cache-class.sh
 run_step "select('*') guard" bash scripts/dev/check-select-star.sh
 run_step "public static asset size" bash scripts/dev/check-public-asset-size.sh
+run_step "no tracked workflow media" bash scripts/dev/check-no-workflow-media.sh
 run_step "e2e auth storage key (one definition)" node scripts/dev/check-e2e-auth-key.mjs
 run_step "page coverage manifests" bun scripts/dev/check-test-coverage.ts
 run_step "playwright lane tags (one tag per spec)" node scripts/dev/check-e2e-lane-tags.mjs
@@ -66,9 +69,12 @@ run_step "unit test quality (no new export-only tests)" node scripts/dev/check-u
 run_step "edge handler coverage ratchet" node scripts/dev/check-edge-test-coverage.mjs
 run_step "route guides point at real specs" node scripts/dev/check-guide-spec-refs.mjs
 run_step "migration versions do not collide" bash scripts/dev/check-migration-version-collisions.sh
+run_step "deploy retry helper self-test" bash scripts/dev/test-deploy-retry.sh
 run_step "vercel cache/security headers" bash scripts/dev/check-vercel-headers.sh
 run_step "CSP theme script hash (production-readiness doc 22)" bash scripts/dev/check-csp-theme-hash.sh
 run_step "storage upload cacheControl" node scripts/dev/check-storage-cache-control.mjs
+run_step "storage upload magic-byte validation" bash scripts/dev/check-storage-upload-sniff.sh
+run_step "outbound fetch SSRF guard" bash scripts/dev/check-outbound-fetch-ssrf.sh
 run_step "edge serve-wrapper allowlist" node scripts/dev/audit-edge-functions.mjs --check
 run_step "AI gateway guard" node scripts/dev/check-ai-gateway.mjs
 run_step "auth matrix — zero-authz-signal guard (production-readiness doc 21)" \

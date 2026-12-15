@@ -22,7 +22,6 @@ import {
   CardHeader,
   Chip,
   countTo,
-  Cursor,
   ease,
   FilmScene,
   Field,
@@ -58,12 +57,7 @@ export function SetupGuideScene() {
   const done = 3 + progress;
 
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 70, x: 0.55, y: 0.46, zoom: 1.05 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell
         context="property"
         active="Dashboard"
@@ -141,7 +135,7 @@ export function SetupGuideScene() {
               </span>
             </div>
             {saved ? (
-              <div className="space-y-4" style={reveal(frame, 136)}>
+              <div className="relative space-y-4 rounded-xl" style={reveal(frame, 128)}>
                 <Field label="Check-in time" value="2:00 PM" />
                 <Field label="Check-out time" value="12:00 PM" />
                 <Field label="Max guests" value="4 adults, 2 children" />
@@ -162,18 +156,12 @@ export function SetupGuideScene() {
           </div>
           <div className="border-border flex items-center justify-end gap-2 border-t px-7 py-4">
             <Btn variant="ghost">Back</Btn>
-            <Btn variant="primary">Save & continue</Btn>
+            <Btn variant="primary" clickAt={124}>
+              Save & continue
+            </Btn>
           </div>
         </div>
       </div>
-
-      <Cursor
-        path={[
-          { at: 70, x: 760, y: 470 },
-          { at: 118, x: 1060, y: 622, click: true },
-          { at: 170, x: 1010, y: 560 },
-        ]}
-      />
     </FilmScene>
   );
 }
@@ -190,12 +178,7 @@ const LISTINGS = [
 export function PortfolioScene() {
   const frame = useCurrentFrame();
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 96, x: 0.62, y: 0.66, zoom: 1.2 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell
         context="org"
         active="Dashboard"
@@ -301,12 +284,7 @@ const ATTENTION = [
 export function CommandCenterScene() {
   const frame = useCurrentFrame();
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 100, x: 0.8, y: 0.62, zoom: 1.24 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell
         context="property"
         active="Dashboard"
@@ -391,13 +369,6 @@ export function CommandCenterScene() {
           </Card>
         </div>
       </FilmShell>
-      <Cursor
-        path={[
-          { at: 104, x: 1060, y: 560 },
-          { at: 140, x: 930, y: 412 },
-          { at: 170, x: 1176, y: 302, click: true },
-        ]}
-      />
     </FilmScene>
   );
 }

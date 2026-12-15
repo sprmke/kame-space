@@ -6,9 +6,11 @@ import {
   OrgAnalyticsAttention,
   OrgAnalyticsKindBadge,
   OrgAnalyticsOutlook,
+  OrgAnalyticsPromoteHint,
   OrgAnalyticsRevenueChange,
   orgAnalyticsListingHref,
 } from '@/features/dashboard/analytics/components/OrgAnalyticsListingParts';
+import type { PromotionCandidate } from '@/features/dashboard/analytics/lib/marketingPortfolio';
 import type {
   OrgAnalyticsSort,
   OrgAnalyticsSortKey,
@@ -21,6 +23,7 @@ import {
 } from '@/features/dashboard/analytics/lib/types';
 import {
   AdminDataTable,
+  AdminTableActionsTh,
   AdminTableHeadRow,
   AdminTableRowAffordance,
   AdminTableTh,
@@ -38,12 +41,14 @@ type Props = {
   orgSlug: string;
   sort: OrgAnalyticsSort;
   onSortChange: (key: OrgAnalyticsSortKey) => void;
+  promoteById: ReadonlyMap<string, PromotionCandidate>;
 };
 
 /** Match `adminTableCell` horizontal padding so headers sit over their cells. */
 const HEAD_PAD = {
   listing: 'pl-3 pr-2 sm:pl-5 sm:pr-3',
-  body: 'px-2 sm:px-4',
+  body: 'px-2 sm:px-3',
+  money: 'px-2 sm:px-3',
   action: 'pl-1 pr-2 sm:pl-2 sm:pr-4',
 } as const;
 
@@ -82,7 +87,13 @@ function SortHead({
   );
 }
 
-export function OrgAnalyticsListingsTable({ rows, orgSlug, sort, onSortChange }: Props) {
+export function OrgAnalyticsListingsTable({
+  rows,
+  orgSlug,
+  sort,
+  onSortChange,
+  promoteById,
+}: Props) {
   const navigate = useNavigate();
 
   return (
@@ -102,21 +113,21 @@ export function OrgAnalyticsListingsTable({ rows, orgSlug, sort, onSortChange }:
           sortKey="occupancy"
           sort={sort}
           onSortChange={onSortChange}
-          className={HEAD_PAD.body}
+          className={HEAD_PAD.money}
         />
         <SortHead
           label="Revenue"
           sortKey="revenue"
           sort={sort}
           onSortChange={onSortChange}
-          className={HEAD_PAD.body}
+          className={HEAD_PAD.money}
         />
         <SortHead
           label="Bookings"
           sortKey="bookings"
           sort={sort}
           onSortChange={onSortChange}
-          className={HEAD_PAD.body}
+          className={HEAD_PAD.money}
         />
         <SortHead
           label="Outlook"
@@ -125,15 +136,15 @@ export function OrgAnalyticsListingsTable({ rows, orgSlug, sort, onSortChange }:
           onSortChange={onSortChange}
           className={HEAD_PAD.body}
         />
-        <AdminTableTh className={cn(HEAD_PAD.action, 'w-12')}>
-          <span className="sr-only">Open</span>
-        </AdminTableTh>
+        <AdminTableTh className={HEAD_PAD.body}>Promote</AdminTableTh>
+        <AdminTableActionsTh>Open</AdminTableActionsTh>
       </AdminTableHeadRow>
       <tbody>
         {rows.map((row, index) => {
           const kind = orgPortfolioListingKind(row);
           const name = orgPortfolioListingName(row);
           const href = orgAnalyticsListingHref(orgSlug, row);
+          const promote = promoteById.get(orgPortfolioListingId(row));
           return (
             <tr
               key={`${kind}-${orgPortfolioListingId(row)}`}
@@ -148,27 +159,32 @@ export function OrgAnalyticsListingsTable({ rows, orgSlug, sort, onSortChange }:
               }}
             >
               <td className={adminTableCell.status}>
-                <p className={cn(adminTableBodyText.primary, 'max-w-[14rem] truncate')}>{name}</p>
+                <p
+                  className={cn(adminTableBodyText.primary, 'max-w-[16rem] truncate leading-snug')}
+                  title={name}
+                >
+                  {name}
+                </p>
               </td>
               <td className={adminTableCell.body}>
                 <OrgAnalyticsKindBadge kind={kind} />
               </td>
               {row.locked ? (
-                <td colSpan={5} className={cn(adminTableCell.body, adminTableBodyText.secondary)}>
+                <td colSpan={6} className={cn(adminTableCell.body, adminTableBodyText.secondary)}>
                   Unavailable on your plan
                 </td>
               ) : (
                 <>
-                  <td className={cn(adminTableCell.body, 'min-w-[12rem] max-w-[18rem]')}>
-                    <OrgAnalyticsAttention row={row} />
+                  <td className={cn(adminTableCell.body, 'min-w-[9rem] max-w-[14rem]')}>
+                    <OrgAnalyticsAttention row={row} hideOutlookReasons />
                   </td>
                   <td className={adminTableCell.money}>
                     <span className={adminTableMoneyClass('text-foreground')}>
                       {row.occupancyRate}%
                     </span>
                   </td>
-                  <td className={adminTableCell.money}>
-                    <div className="flex flex-col items-start">
+                  <td className={cn(adminTableCell.money, 'whitespace-nowrap')}>
+                    <div className="flex flex-col items-start gap-0.5">
                       <span className={adminTableMoneyClass('text-foreground')}>
                         {formatMoney(row.grossRevenue)}
                       </span>
@@ -180,8 +196,15 @@ export function OrgAnalyticsListingsTable({ rows, orgSlug, sort, onSortChange }:
                       {row.reservations}
                     </span>
                   </td>
-                  <td className={adminTableCell.body}>
+                  <td className={cn(adminTableCell.body, 'min-w-[7.5rem]')}>
                     <OrgAnalyticsOutlook row={row} />
+                  </td>
+                  <td className={cn(adminTableCell.body, 'min-w-[6.5rem]')}>
+                    {promote ? (
+                      <OrgAnalyticsPromoteHint candidate={promote} orgSlug={orgSlug} />
+                    ) : (
+                      <span className={adminTableBodyText.secondary}>-</span>
+                    )}
                   </td>
                 </>
               )}

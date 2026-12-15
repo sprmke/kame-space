@@ -17,7 +17,7 @@ Personal providers/models live in `~/.config/opencode/opencode.json` — not com
 
 | Concern          | Canonical source                                                                                                                      | OpenCode path                                           |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Project rules    | `CLAUDE.md` + always-on `.cursor/rules/*.mdc` (incl. **`karpathy-guidelines.mdc`**)                                                   | Auto `CLAUDE.md` + `opencode.json` → `instructions`     |
+| Project rules    | `CLAUDE.md` + always-on `.cursor/rules/*.mdc` (incl. **`karpathy-guidelines.mdc`**, **`ui-pr-screenshots.mdc`**)                      | Auto `CLAUDE.md` + `opencode.json` → `instructions`     |
 | Agent behavior   | skill **`karpathy-guidelines`**                                                                                                       | `.agent/skills/karpathy-guidelines/` via `skills.paths` |
 | Team skills      | `.agent/skills/` (includes **`support-content`**: route guides + Host-facing Q&A + `docs/guides/support/faqs.md`)                     | `skills.paths` + Claude-compat `.claude/skills/`        |
 | Ecosystem skills | `.agents/skills/` (`skills-lock.json`: Taste, Caveman, Graphify, Ponytail, Vercel, Anthropic, Matt Pocock, Superpowers, and the rest) | `skills.paths` + auto `.agents/skills`                  |
@@ -48,7 +48,7 @@ Same slash commands as Cursor / Claude Code (wired via symlinks):
 `.opencode/plugins/gfm-ai-tooling.ts` reinjects the same session + tool guards:
 
 - Superpowers opt-in context, AI tooling sync status, workflow in-progress list
-- Shell: prod Supabase deploy blocked unless **`kamewave`** (via `.claude/hooks/guard-shell.sh` + `prod-deploy-guard-lib.sh`)
+- Shell: prod Supabase deploy blocked unless **`kamewave`**; local stop/kill/restart blocked unless **`localstop`**; UI/UX `gh pr create` blocked unless the body has before/after screenshot evidence (via `.claude/hooks/guard-shell.sh` + `prod-deploy-guard-lib.sh` / `local-dev-guard-lib.sh` / `ui-pr-evidence-guard-lib.sh`)
 - Edit: no modifying existing files under `supabase/migrations/`
 - After edit: Prettier format + wrong-stack (Next.js / tRPC / Drizzle) warning
 

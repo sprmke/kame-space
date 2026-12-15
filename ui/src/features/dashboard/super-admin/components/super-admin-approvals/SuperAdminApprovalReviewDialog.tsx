@@ -15,7 +15,6 @@ import { VerificationDocThumbnail } from '@/features/dashboard/org/components/ve
 import { VerificationStatusBadge } from '@/features/dashboard/org/components/verification/VerificationStatusBadge';
 import { ORG_SOCIAL_PROOF_PLATFORMS } from '@/features/dashboard/org/lib/orgVerification';
 import { VERIFICATION_TIER2_DOC_LABELS } from '@/features/dashboard/org/lib/verificationCopy';
-import { IdentityPreScreenBlock } from '@/features/verification/components/IdentityPreScreenBlock';
 import {
   formatSuperAdminApprovalDate,
   superAdminApprovalDialogBodyClass,
@@ -53,6 +52,8 @@ import type {
   OrgApprovalSummary,
   OrgApprovalVerification,
 } from '@/features/dashboard/super-admin/types/approval';
+
+import { IdentityPreScreenBlock } from '@/features/verification/components/IdentityPreScreenBlock';
 
 import { ReviewDialogSkeleton } from '@/components/skeletons/AdminSkeletons';
 import { Button } from '@/components/ui/button';
@@ -354,7 +355,7 @@ export function SuperAdminApprovalReviewDialog({ approval, onOpenChange }: Props
               </div>
             ) : panel === 'reject' ? (
               <div className="flex items-start gap-3">
-                <span className="bg-destructive/10 text-destructive flex size-10 shrink-0 items-center justify-center rounded-full">
+                <span className="bg-destructive/10 text-destructive-strong flex size-10 shrink-0 items-center justify-center rounded-full">
                   <Ban className="size-5" aria-hidden />
                 </span>
                 <div className="min-w-0 space-y-1">
@@ -397,7 +398,7 @@ export function SuperAdminApprovalReviewDialog({ approval, onOpenChange }: Props
               <div className="space-y-5">
                 <fieldset className="space-y-2">
                   <legend className="text-foreground text-xs font-semibold">
-                    Reason <span className="text-destructive">*</span>
+                    Reason <span className="text-destructive-strong">*</span>
                   </legend>
                   <div className="space-y-1.5">
                     {HOST_REQUEST_CHANGES_REASON_OPTIONS.map((option) => {
@@ -524,7 +525,7 @@ export function SuperAdminApprovalReviewDialog({ approval, onOpenChange }: Props
                     htmlFor="reject-reason-select"
                     className="text-foreground text-xs font-semibold"
                   >
-                    Rejection reason <span className="text-destructive">*</span>
+                    Rejection reason <span className="text-destructive-strong">*</span>
                   </label>
                   <Select
                     value={rejectReasonId || undefined}
@@ -737,6 +738,26 @@ export function SuperAdminApprovalReviewDialog({ approval, onOpenChange }: Props
                       </>
                     )}
                   </div>
+                  {(() => {
+                    const urls = detail.assetUrls;
+                    const uploaded =
+                      reviewTier === 'enhanced'
+                        ? [
+                            urls.socialProofUrl,
+                            urls.selfieWithIdUrl,
+                            urls.platformAdminProofUrl,
+                            urls.legitimacyCheckProofUrl,
+                            urls.businessPermitOrBirUrl,
+                          ].filter(Boolean).length
+                        : [urls.validIdUrl, urls.socialProofUrl].filter(Boolean).length;
+                    if (uploaded > 0) return null;
+                    return (
+                      <p className="text-muted-foreground text-xs">
+                        No documents were uploaded for this request. Approval is still allowed,
+                        but nothing backs the claim.
+                      </p>
+                    );
+                  })()}
                 </section>
 
                 <OrgListingVerificationRollup
@@ -752,7 +773,7 @@ export function SuperAdminApprovalReviewDialog({ approval, onOpenChange }: Props
                       'rounded-lg border px-3 py-2.5 text-xs leading-relaxed',
                       rejectionKind === 'changes'
                         ? 'border-orange-500/25 bg-orange-500/5 text-orange-950'
-                        : 'border-destructive/25 bg-destructive/5 text-destructive'
+                        : 'border-destructive/25 bg-destructive/5 text-destructive-strong'
                     )}
                   >
                     <p className="font-semibold">

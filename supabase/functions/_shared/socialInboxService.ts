@@ -12,6 +12,7 @@ import type {
   SocialMessageRow,
   SocialPlatform,
 } from './socialInboxTypes.ts';
+import { webGuestConversationLookup } from './webGuestThreadLookup.ts';
 
 export { socialInboxDb, upsertChannelConnection };
 
@@ -341,6 +342,24 @@ const UPSERT_PRESERVE_NULL_FIELDS = [
   'linked_post_url',
 ] as const;
 
+async function getWebConversationForGuest(
+  fields: Parameters<typeof upsertConversation>[0]
+): Promise<SocialConversationRow | null> {
+  const lookup = webGuestConversationLookup(fields);
+  if (!lookup) return null;
+  const sb = socialInboxDb();
+  const { data, error } = await sb
+    .from('social_conversations')
+    .select('*')
+    .eq('organization_id', fields.organization_id)
+    .eq('platform', 'web')
+    .eq('guest_user_id', fields.guest_user_id!)
+    .eq(lookup.column, lookup.value)
+    .limit(1);
+  if (error) return null;
+  return (data?.[0] as SocialConversationRow | undefined) ?? null;
+}
+
 function buildConversationUpdatePayload(payload: Record<string, unknown>): Record<string, unknown> {
   const update = { ...payload };
   for (const key of UPSERT_PRESERVE_NULL_FIELDS) {
@@ -398,7 +417,21 @@ export async function upsertConversation(
         fields.external_thread_id
       );
       if (created) return created;
-    } else if (insertError.code !== '23505') {
+    } else if (insertError.code === '23505') {
+      // A legacy / imported website chat for this guest already exists. Adopt it and
+      // rewrite the thread id to the canonical one so the fast lookup wins next time.
+      const forGuest = await getWebConversationForGuest(fields);
+      if (forGuest) {
+        const updatePayload = buildConversationUpdatePayload(payload);
+        for (const key of Object.keys(insertOnly)) delete updatePayload[key];
+        const { error: adoptError } = await sb
+          .from('social_conversations')
+          .update(updatePayload)
+          .eq('id', forGuest.id);
+        if (adoptError) throw new Error(adoptError.message);
+        return { ...forGuest, ...updatePayload } as SocialConversationRow;
+      }
+    } else {
       throw new Error(insertError.message);
     }
 
@@ -484,7 +517,7 @@ export async function fillMissingMetaParticipantIdentity(
   const guestId = conv.external_participant_id?.trim();
   if (!guestId) return conv;
 
-  const { fetchMetaMessengerParticipantProfile, getPageAccessToken } =
+  const { getPageAccessToken, resolveMetaDmParticipantIdentity } =
     await import('./metaInboxGraph.ts');
   const sb = socialInboxDb();
   const { data: connRow } = await sb
@@ -494,14 +527,21 @@ export async function fillMissingMetaParticipantIdentity(
     .maybeSingle();
   if (!connRow?.encrypted_access_token) return conv;
 
+  const connection = connRow as SocialChannelConnectionRow;
   let token: string;
   try {
-    token = await getPageAccessToken(connRow as SocialChannelConnectionRow);
+    token = await getPageAccessToken(connection);
   } catch {
     return conv;
   }
 
-  const profile = await fetchMetaMessengerParticipantProfile(guestId, token, conv.platform);
+  const profile = await resolveMetaDmParticipantIdentity({
+    guestId,
+    pageAccessToken: token,
+    platform: conv.platform,
+    pageId: connection.meta_page_id,
+    selfIds: metaSelfAccountIds(connection),
+  });
   if (!profile.name && !profile.profilePic) return conv;
 
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
@@ -657,7 +697,8 @@ export async function completeOutboundMetaSend(
     .delete()
     .eq('client_message_id', row.clientMessageId)
     .like('external_message_id', 'kame:%');
-  if (deleteError) console.warn('[completeOutboundMetaSend] placeholder cleanup:', deleteError.message);
+  if (deleteError)
+    console.warn('[completeOutboundMetaSend] placeholder cleanup:', deleteError.message);
 }
 
 /** Mark a send that Meta did not accept. The thread shows "Not sent" with a Retry action. */
@@ -803,9 +844,10 @@ export async function resolveMetaHasMore(orgId: string): Promise<boolean> {
  * The chunk caller fetches the connection for the token, so reading the phase and cursor
  * from that row saves the second lookup `getMetaBackfillState` used to cost.
  */
-export function metaBackfillStateFromConnection(
-  connection: SocialChannelConnectionRow | null
-): { phase: 'messenger' | 'instagram'; nextCursor: string | null } {
+export function metaBackfillStateFromConnection(connection: SocialChannelConnectionRow | null): {
+  phase: 'messenger' | 'instagram';
+  nextCursor: string | null;
+} {
   const phase = connection?.meta_backfill_phase;
   if (phase === 'messenger' || phase === 'instagram') {
     return { phase, nextCursor: connection?.meta_backfill_cursor ?? null };

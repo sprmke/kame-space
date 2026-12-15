@@ -67,6 +67,18 @@ ALLOWLIST=(
   # Pre-arrival reminder: one booking row per due reminder, read by primary key and passed
   # whole to the email renderer (dates, guests, contact, payment, parking, pet).
   '_shared/preArrivalReminderCron.ts'
+  # Parking reminder: one booking row per due reminder, read by primary key and passed whole
+  # to the template renderer, same fields as the pre-arrival reminder.
+  '_shared/parkingReminderCron.ts'
+  # Review request/reminder: one booking row by id + property, passed whole to the template
+  # renderer for guest, stay, payment and link placeholders.
+  '_shared/reviewEmails.ts'
+  # Date change requests: single-row reads and single-row update-returning reads on
+  # guest_submissions. The whole row is needed because it feeds the booking write patch
+  # (voucher, paid amounts, document completions), the approval email renderer (guest,
+  # stay, unit, links), and the quote/change counters. List queries use explicit columns.
+  '_shared/dateChangeService.ts'
+  '_shared/stayDateChange.ts'
 
   # Two-way reviews: single-row reads of the full review/window row (status + notes).
   '_shared/guestReviewService.ts'
@@ -134,6 +146,9 @@ ALLOWLIST=(
   '_shared/telegramStaff.ts'
   '_shared/voiceReceptionistService.ts'
   '_shared/webGuestChatService.ts'
+  # Host-first booking chat: single-row conversation lookups / update-returning
+  # (`.maybeSingle()` / `.limit(1).single()`); full row returned to the inbox client.
+  '_shared/hostWebChatFromBooking.ts'
   '_shared/webInboxAutoReply.ts'
   'approve-org-verification/index.ts'
   'create-development/index.ts'

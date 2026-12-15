@@ -28,7 +28,7 @@ Master-detail inbox hub for all of a guest's **web chat** threads with hosts acr
 
 Bookings themselves are listed under **Trips** ([trips.md](./trips.md)), which opens each booking's [trip page](../trip.md).
 
-Desktop: thread list (left) + selected conversation (right), first thread auto-selected on wide screens. Mobile: thread list, then conversation with a back button — no side-by-side split.
+Desktop: thread list (left) + selected conversation (right), first thread auto-selected on wide screens. Mobile: thread list, then conversation with a back button — no side-by-side split. On phone/tablet the hub measures its own top edge, the floating tab bar and any first-visit consent bar, so the composer and the thread header stay on screen instead of falling under the dock. The browser tab reads **Messages**, the page exposes a hidden `h1`, and unread threads are announced to screen readers (not just shown as a dot).
 
 ---
 
@@ -71,7 +71,7 @@ Guests have one **Messages** inbox that lists every conversation they've had wit
 
 1. Page mount → **`guest-messages`** (GET, guest JWT) — lists **`social_conversations`** rows where `platform = 'web'`, the guest owns the thread (`guest_user_id` or linked participant), and at least one message exists (`subject_preview` set).
 2. Selecting a thread loads its message history via the same web-chat hooks/API used by the property-scoped chat page (`useGuestChatMessages`). For property threads, `guest-web-chat-resume` also supplies `stayGuideUrl` when the guest has an active stay guide, and inquiry dates are passed into the composer Insert / resource hub.
-3. Empty state ("No messages yet.") links to **Browse properties** (`/properties`).
+3. Empty state: library mascot `guest-inbox`, title **No messages yet**, short description, **Browse properties** (`/properties`). Load error uses `gentle-failure`.
 
 ### Compose / edit / unsend path
 

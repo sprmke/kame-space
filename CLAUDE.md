@@ -14,6 +14,14 @@ Stack: **Vite + React 18 SPA** (`ui/`) + **Supabase Edge Functions** (Deno, `sup
 
 ## AI session hygiene
 
+**Uncommitted work is sacred.** Never `git stash`, `reset --hard`, `clean -fd`, `branch -D`,
+or `worktree remove --force` while any worktree is dirty. Run `bun run wip:save <name>` first,
+which commits the changes to a `wip/<date>-<name>` branch and returns to the original branch.
+A stash is not storage: label it and move it to a `wip/` branch in the same session. Before
+cleanup, run `bun run wip:audit`. Shell hooks deny the destructive commands. Full policy:
+`.cursor/rules/wip-preservation.mdc` + skill **`wip-preservation`**; unlock word **`wipsafe`**
+only when the owner says the work is disposable.
+
 **Karpathy guidelines (always-on):** **`.cursor/rules/karpathy-guidelines.mdc`** / skill **`karpathy-guidelines`** ([upstream](https://github.com/multica-ai/andrej-karpathy-skills)). Think before coding, simplicity first, surgical changes, goal-driven verification.
 
 See **`.cursor/rules/ai-usage.mdc`** (always-on in Cursor; follow here too):
@@ -82,7 +90,7 @@ Root `bun run *:supabase` wrappers source `ui/.env.development` before invoking 
 
 ### Local dev gotchas
 
-- **502 on `/functions/v1/*`**: Kong stuck on a stale Docker edge-runtime IP after `db:reset`/a partial restart. Fix: `bun run stop:supabase` then `./dev.sh`.
+- **502 / 503 on `/functions/v1/*`**: often a half-up local stack (edge runtime missing) after agent restarts, or Kong on a stale edge IP. **Do not** stop/restart Supabase on your own — ask the user, then use unlock **`localstop`** (`.cursor/rules/local-dev-lifecycle.mdc`). Prefer diagnose: `curl` health + `docker ps`.
 - Never run a second `supabase functions serve` in parallel (Docker name conflict).
 - **PWA / service worker**: the SW is **off** under `vite` dev (it would fight HMR). Test it with `bun run build && cd ui && bun run preview`, or set `VITE_PWA_DEV=true`. If a stale SW causes weird caching, DevTools → Application → Service Workers → **Unregister**, then hard-reload. Full reference: `docs/architecture/pwa.md`; rule: `.cursor/rules/pwa.mdc`.
 
@@ -154,6 +162,7 @@ Prefer `serveAdmin`/`servePublic`/`serveCronPost` (`_shared/serveEdge.ts`) over 
 - `compareFormData` (`_shared/utils.ts`) **omits `petType`** — changing only pet type silently skips the update/revert pipeline.
 - Two PDF template copies must be hand-synced: Storage bucket `templates` (workflow generation) vs `ui/public/templates` (admin preview).
 - Legacy static email HTML still references a dead `{{urgentBlock}}` placeholder — live sends use per-property templates + `configurable-template-send.html` instead.
+- **Tailwind text sizes in `ui/src/index.css` and showcase typography files:** never `@apply text-base|sm|lg|xl` in the base `h1` to `h4` rules (it copies `.showcase-scope .text-*` and shrinks every showcase heading to body size), and never build a class with `${}` (Tailwind cannot see it, so no CSS is generated). `showcaseLiteralClasses.test.ts` guards the second.
 - RLS is **not** the access-control layer today — it's edge-function checks (`verifyAdminJwt`/`verifyOrgAccess`/`verifyPropertyAccess`/`resolveScopedParkingAccess`). Don't assume a table is protected just because the query goes through Supabase.
 
 ## Plan mode
@@ -175,7 +184,9 @@ Whenever you implement or materially change behavior (features, routes, validati
 1. Invoke / follow the **`documentation-maintenance`** skill (write checklist).
 2. If any page, section, or route UX changed → also invoke **`route-guides`** (no exceptions).
 3. If any UI in `ui/src/**` changed → invoke **`mobile-responsive`** skill (native mobile gate: bottom sheets, bottom nav, density).
+   3c. If a PR will include a UI/UX change → invoke **`ui-pr-screenshots`**: capture Before and After of every changed surface, put the pairs in the PR body, and do not open the PR without them. Rule: **`.cursor/rules/ui-pr-screenshots.mdc`**.
    3a. If the change adds or edits any form, settings card, editor, or modal with editable fields and a manual Save → invoke **`unsaved-changes-guard`**: wire `useUnsavedChangesGuard` (pages/cards) or `useGuardedClose` (modals) so leaving with unsaved edits prompts Save / Discard / Keep editing. Never hand-roll `beforeunload`/`useBlocker`/leave dialogs.
+   3b. If the change adds or changes a loading state, empty state, list chrome, stat card, tab, or table header → invoke **`skeleton-loaders`**: fixed labels/icons immediately; empty vs list via layout hint; update skeleton + Suspense fallback + `docs/architecture/skeleton-loaders.md` in the same change.
 4. If the change mutates org / property / parking state (edge write, workflow transition, cron, webhook, direct-write surface, or a guest/public action worth recording) → invoke **`audit-logging`**: emit an `activity_log` event or write `activity-log: N/A — <why>`.
 5. If the change alters what a host or guest sees or can do → invoke **`support-content`**: update Host-facing knowledge Q&A and `docs/guides/support/faqs.md`, then run `check:support-content` + `check:ai-knowledge-coverage`.
 6. Confirm the matching files below were updated, or explicitly note why the change is docs-exempt (typo / rename-only).
@@ -189,6 +200,8 @@ SessionStart and PostToolUse hooks also inject this reminder — do not ignore t
 | **Page/section behavior, save flows, validation, per-route UX**                                    | **`docs/guides/routes/*.md`** — invoke the `route-guides` skill for **every** route/page/section change, no exceptions. Mirrors a **second, separate** always-on Cursor rule (`.cursor/rules/route-guides.mdc`) — read it for the full route→file mapping, per-page section checklist, and Host-facing-knowledge writing rules. |
 | **New / changed form, settings card, editor or modal with a manual Save**                          | **`unsaved-changes-guard`** skill + always-on **`.cursor/rules/unsaved-changes.mdc`** — guard with `useUnsavedChangesGuard` / `useGuardedClose`; architecture in `docs/architecture/unsaved-changes.md`                                                                                                                         |
 | **UI layout, modals, menus, navigation** in `ui/src/**`                                            | Invoke **`mobile-responsive`** skill; follow **`mobile-native-ui.mdc`** (always-on) + **`mobile-responsive.mdc`**                                                                                                                                                                                                               |
+| **UI/UX pull request**                                                                             | **`ui-pr-screenshots`** skill + always-on **`.cursor/rules/ui-pr-screenshots.mdc`** — before/after shots of every changed surface in the PR body; `gh pr create --fill` is blocked for UI branches                                                                                                                              |
+| **Loading / empty / list chrome** in `ui/src/**`                                                   | Invoke **`skeleton-loaders`** + **`.cursor/rules/skeleton-loaders.mdc`** — match final layout; empty vs list via hint; update skeleton + Suspense fallback in the same change                                                                                                                                                   |
 | **Pricing plans / tier catalog / `planPresentation` / entitlements**                               | **`/for-hosts/pricing`** (live via `list-public-pricing-plans` + shared `planPresentation.ts`) **and** **`docs/architecture/plans-feature-matrix.md`** + host Plans route guides (`org/plans.md` — the only in-app Plans page, billing is org-level only; `for-hosts.md`)                                                       |
 | **New host feature (Plans and/or Team RBAC)**                                                      | **`plans-and-permissions`** skill + always-on **`.cursor/rules/plans-and-permissions.mdc`** — decide both or mark N/A in the same change                                                                                                                                                                                        |
 | **New / changed mutating capability (edge write, transition, cron, webhook, guest/public action)** | **`audit-logging`** skill + always-on **`.cursor/rules/audit-logging.mdc`** — emit an `activity_log` event via `_shared/activityLog.ts`, or mark `activity-log: N/A — <why>`, in the same change                                                                                                                                |
@@ -200,7 +213,7 @@ SessionStart and PostToolUse hooks also inject this reminder — do not ignore t
 | Backlog / shipped work                                                                             | GitHub Issues + `docs/README.md` (Product backlog section); shipped history in `docs/archive/todos/shipped/`                                                                                                                                                                                                                    |
 | Booking-flow redesign decisions                                                                    | `docs/archive/planning/NEW_FLOW_PLAN.md`                                                                                                                                                                                                                                                                                        |
 
-Trivial fixes (typos, internal renames with no behavior/API/UX impact) don't need doc updates — everything else does. Doc index: `docs/README.md`. Full rules/skills index: `.cursor/rules/README.md` · Claude: `.claude/README.md`. Skills: `documentation-maintenance`, `docs-first`, `route-guides`, `plans-and-permissions`, `audit-logging`, `support-content`, `unsaved-changes-guard`.
+Trivial fixes (typos, internal renames with no behavior/API/UX impact) don't need doc updates — everything else does. Doc index: `docs/README.md`. Full rules/skills index: `.cursor/rules/README.md` · Claude: `.claude/README.md`. Skills: `documentation-maintenance`, `docs-first`, `route-guides`, `plans-and-permissions`, `audit-logging`, `support-content`, `unsaved-changes-guard`, `skeleton-loaders`, `ui-pr-screenshots`.
 
 ## Agent tooling
 
@@ -214,6 +227,7 @@ Full index: `.claude/README.md` (Claude Code) · `.cursor/rules/README.md` (Curs
 - `?testing=true` / a test-booking pipeline — use local or staging Supabase.
 - Co-author trailers or AI commit/PR attribution — `.cursor/rules/git-commits.mdc` and **`git-commits`** skill; `.husky/commit-msg` strips `Co-authored-by` lines automatically.
 - **Production Supabase/DB deploys without unlock** — `.cursor/rules/no-prod-deploy.mdc`. Never run or recommend `deploy:supabase`, `db push`, `functions deploy`, or remote migrations unless the user said **`kamewave`** in the same message. Shell hooks enforce this.
+- **Local stack stop/kill/restart without unlock** — `.cursor/rules/local-dev-lifecycle.mdc`. Never `stop:supabase`, `pkill` Vite/`dev.sh`, or bounce Docker while the user is working unless they asked; unlock word **`localstop`** in the command. Shell hooks enforce this.
 - Trusting a skill just because it's in the picker — if `property-management-app` (a separate Next.js/tRPC/Drizzle repo) is also open this session, its skills will appear too; ignore them here.
 
 <!-- global-agent-skills -->

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { OrgPortfolioRow } from '@/features/dashboard/analytics/lib/types';
 import {
   orgPropertyPlanHref,
+  promotionHintsByListingId,
   rankListingsForPromotion,
 } from '@/features/dashboard/analytics/lib/marketingPortfolio';
 
@@ -70,10 +71,21 @@ describe('rankListingsForPromotion', () => {
   });
 });
 
+describe('promotionHintsByListingId', () => {
+  it('maps the ranked candidates by listing id', () => {
+    const hints = promotionHintsByListingId([
+      property({ id: 'a', name: 'A', slug: 'a', adr: 2000, forwardOccupancyRate30d: 50 }),
+      property({ id: 'b', name: 'B', slug: 'b', adr: 5000, forwardOccupancyRate30d: 20 }),
+    ]);
+    expect([...hints.keys()]).toEqual(['b', 'a']);
+    expect(hints.get('b')?.openNights).toBe(24);
+  });
+});
+
 describe('orgPropertyPlanHref', () => {
   it('points at the plan tab with the today window', () => {
     expect(orgPropertyPlanHref('sample-stays', 'solea')).toBe(
-      '/org/sample-stays/property/solea/marketing?tab=plan&range=today'
+      '/org/sample-stays/property/solea/marketing?plan=1&range=today'
     );
   });
 });

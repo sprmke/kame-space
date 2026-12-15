@@ -1,11 +1,32 @@
-import { useRef, useState, type FormEvent, type MouseEvent, type ReactElement } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type MouseEvent,
+  type ReactElement,
+} from 'react';
 
-import { CalendarRange, Check, Copy, Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  CalendarOff,
+  CalendarPlus,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Info,
+  Loader2,
+  RefreshCw,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
-import { FeatureAvailabilityButton } from '@/components/feature-availability/FeatureAvailabilityButton';
-import { FeatureUnavailableNotice } from '@/components/feature-availability/FeatureUnavailableNotice';
-import { FeatureUnavailablePanel } from '@/components/feature-availability/FeatureUnavailablePanel';
 import { TierBadge, TierBadgeAnchor } from '@/features/dashboard/plans/components/TierBadge';
 import { useUpgradeModal } from '@/features/dashboard/plans/components/UpgradeModalProvider';
 import { useFeatureGate } from '@/features/dashboard/plans/hooks/useFeatureGate';
@@ -18,13 +39,36 @@ import {
   useSyncFeedNow,
 } from '@/features/dashboard/pricing/hooks/useCalendarSync';
 import {
+  buildCalendarSyncActivityRows,
+  buildChannelReadActivityRow,
+  mergeChannelActivity,
+  type CalendarSyncActivityTone,
+} from '@/features/dashboard/pricing/lib/calendarSyncActivity';
+import {
   CALENDAR_PROVIDER_LABELS,
-  validateAirbnbCalendarUrl,
-  type CalendarSyncEvent,
+  validateChannelCalendarUrl,
   type CalendarSyncFeed,
 } from '@/features/dashboard/pricing/lib/calendarSyncApi';
+import {
+  buildChannelRows,
+  CHANNEL_COPY,
+  CHANNEL_STATUS_LABEL,
+  directionText,
+  getStepTitle,
+  HUB_TIP,
+  SHARE_HELP,
+  showHubChecklist,
+  type ChannelRow,
+  type ChannelStatus,
+  type DialogChannel,
+  type DirectionHealth,
+} from '@/features/dashboard/pricing/lib/channelSyncView';
 
-import { FieldLabel } from '@/components/forms/FieldLabel';
+import { FeatureAvailabilityButton } from '@/components/feature-availability/FeatureAvailabilityButton';
+import { FeatureUnavailableNotice } from '@/components/feature-availability/FeatureUnavailableNotice';
+import { FeatureUnavailablePanel } from '@/components/feature-availability/FeatureUnavailablePanel';
+import { FieldHelpTooltip } from '@/components/forms/FieldLabel';
+import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,10 +79,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import {
   ResponsiveModal,
   ResponsiveModalContent,
@@ -48,55 +92,83 @@ import {
 } from '@/components/ui/responsive-modal';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { toastFeatureUnavailable } from '@/lib/featureAvailability/featureUnavailableError';
 import { useFeatureAvailability } from '@/lib/featureAvailability/useFeatureAvailability';
 import { cn } from '@/lib/utils';
 import { formatRelative } from '@/utils/format/bookingDisplay';
 
-const HEALTH_TONE: Record<
-  CalendarSyncFeed['health'],
-  { label: string; variant: 'secondary' | 'outline' | 'destructive' }
-> = {
-  ok: { label: 'Synced', variant: 'secondary' },
-  warning: { label: 'Retrying', variant: 'outline' },
-  error: { label: 'Needs fix', variant: 'destructive' },
+/** One line about a feed: what a host needs to know at a glance. */
+function feedStatus(feed: CalendarSyncFeed): { text: string; tone: 'ok' | 'warn' | 'error' } {
+  if (feed.health === 'error') {
+    return { text: feed.lastError ? `Needs fix: ${feed.lastError}` : 'Needs fix', tone: 'error' };
+  }
+  if (feed.health === 'warning') return { text: 'Retrying', tone: 'warn' };
+  if (feed.lastSuccessAt)
+    return { text: `Synced ${formatRelative(feed.lastSuccessAt)}`, tone: 'ok' };
+  return { text: 'Waiting for first sync', tone: 'warn' };
+}
+
+const STATUS_DOT: Record<ChannelStatus, string> = {
+  not_connected: 'bg-muted-foreground/40',
+  finish_setup: 'bg-blue-500',
+  two_way: 'bg-emerald-500',
+  needs_attention: 'bg-destructive',
+  paused: 'bg-amber-500',
 };
 
-function ChannelSyncBodySkeleton() {
+/** One direction of a channel on the list row: arrow + a few words. */
+function DirectionLine({
+  direction,
+  text,
+  health,
+}: {
+  direction: 'receive' | 'send';
+  text: string;
+  health: DirectionHealth;
+}) {
+  const Icon = direction === 'receive' ? ArrowDown : ArrowUp;
+  const bad = health.state === 'error' || health.state === 'stale';
   return (
-    <div className="space-y-5" role="status" aria-live="polite" aria-label="Loading channel sync">
-      <div
-        className="bg-muted grid h-10 w-full grid-cols-2 gap-1 rounded-lg p-1 max-lg:h-9"
-        aria-hidden
-      >
-        <Skeleton className="bg-background h-full rounded-md" />
-        <Skeleton className="h-full rounded-md" />
-      </div>
-      <div className="divide-border divide-y overflow-hidden rounded-xl border" aria-hidden>
-        {Array.from({ length: 2 }).map((_, i) => (
-          <div key={i} className="flex items-start gap-2 p-3">
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-3 w-24" />
-            </div>
-            <Skeleton className="size-11 shrink-0 rounded-md" />
-          </div>
-        ))}
-      </div>
-      <Skeleton className="min-h-[44px] w-full rounded-lg" aria-hidden />
-    </div>
+    <span className={cn('inline-flex items-center gap-1', bad && 'text-destructive')}>
+      <Icon className="size-3 shrink-0" aria-hidden />
+      <span className="sr-only">{direction === 'receive' ? 'Receive: ' : 'Send: '}</span>
+      {text}
+    </span>
   );
 }
 
-const FROM_AIRBNB_URL_HELP =
-  'In Airbnb: open the listing Calendar → Availability → Connect calendars → Export calendar. Copy the link (starts with airbnb.com/calendar/ical/) and paste it here so those booked dates block here.';
+function StatusLabel({ status, className }: { status: ChannelStatus; className?: string }) {
+  return (
+    <span
+      className={cn(
+        'text-muted-foreground inline-flex items-center gap-1.5 text-xs font-medium',
+        className
+      )}
+    >
+      <span className={cn('size-1.5 rounded-full', STATUS_DOT[status])} aria-hidden />
+      {CHANNEL_STATUS_LABEL[status]}
+    </span>
+  );
+}
 
-const SHARE_WITH_AIRBNB_HELP =
-  'Turns on a private calendar link for this property. Airbnb can then import your booked and blocked dates from our app.';
-
-const PASTE_INTO_AIRBNB_HELP =
-  'In Airbnb: listing Calendar → Availability → Connect calendars → Import calendar. Paste this link, name it, and save. Airbnb refreshes every few hours.';
+function ChannelSyncBodySkeleton() {
+  return (
+    <div role="status" aria-live="polite" aria-label="Loading channel sync">
+      <div className="divide-border divide-y overflow-hidden rounded-xl border" aria-hidden>
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="flex min-h-[60px] items-center gap-3 px-4 py-3">
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-3 w-20" />
+            </div>
+            <Skeleton className="h-3 w-16" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -122,32 +194,65 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
-function eventLine(e: CalendarSyncEvent): string {
-  const range = e.start_date && e.end_date ? ` ${e.start_date} → ${e.end_date}` : '';
-  switch (e.action) {
-    case 'block_created':
-      return `Imported reservation${range}`;
-    case 'block_updated':
-      return `Reservation dates changed${range}`;
-    case 'block_removed':
-      return `Reservation removed${range}`;
-    case 'booking_created':
-      return `Booking added${range}`;
-    case 'booking_linked':
-      return `Existing booking linked${range}`;
-    case 'booking_rescheduled':
-      return `Booking dates changed${range}`;
-    case 'booking_cancelled':
-      return `Booking cancelled${range}`;
-    case 'conflict_detected':
-      return `Conflict: overlaps another booking${range}`;
-    case 'error':
-      return `Sync error: ${String(e.detail?.reason ?? 'unknown')}`;
-    case 'skipped':
-      return `Skipped: ${String(e.detail?.reason ?? 'no change')}`;
+const ACTIVITY_TONE_CLASS: Record<CalendarSyncActivityTone, string> = {
+  neutral: 'bg-muted text-muted-foreground',
+  success: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
+  warning: 'bg-amber-500/10 text-amber-800 dark:text-amber-400',
+  danger: 'bg-destructive/10 text-destructive',
+};
+
+function ActivityToneIcon({ tone }: { tone: CalendarSyncActivityTone }) {
+  const className = 'size-3.5 shrink-0';
+  switch (tone) {
+    case 'success':
+      return <CalendarPlus className={className} aria-hidden />;
+    case 'warning':
+      return <CalendarOff className={className} aria-hidden />;
+    case 'danger':
+      return <XCircle className={className} aria-hidden />;
     default:
-      return `${e.action}${range}`;
+      return <RefreshCw className={className} aria-hidden />;
   }
+}
+
+/** Section title with its ? help. Everything that explains a step lives in the ?. */
+function SectionTitle({
+  id,
+  children,
+  help,
+  step,
+  done = false,
+  trailing,
+}: {
+  id: string;
+  children: string;
+  help: string;
+  step: number;
+  done?: boolean;
+  trailing?: React.ReactNode;
+}) {
+  return (
+    <div className="flex min-h-[44px] items-center justify-between gap-3">
+      <div className="flex items-center gap-2">
+        <span
+          className={cn(
+            'flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+            done
+              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+              : 'bg-muted text-muted-foreground'
+          )}
+          aria-hidden
+        >
+          {done ? <Check className="size-3.5" /> : step}
+        </span>
+        <h3 id={id} className="text-sm font-semibold">
+          {children}
+        </h3>
+        <FieldHelpTooltip label={children} help={help} />
+      </div>
+      {trailing}
+    </div>
+  );
 }
 
 type ChannelSyncDialogProps = {
@@ -166,6 +271,14 @@ export function ChannelSyncDialog({
   const { open: openUpgradeModal } = useUpgradeModal();
   const channelSyncAvailability = useFeatureAvailability('pricing.channel_sync');
   const importAvailability = useFeatureAvailability('pricing.channel_sync.import');
+  const airbnbAvailability = useFeatureAvailability('pricing.channel_sync.airbnb');
+  const agodaAvailability = useFeatureAvailability('pricing.channel_sync.agoda');
+  const bookingComAvailability = useFeatureAvailability('pricing.channel_sync.booking_com');
+  const channelAvailability: Record<DialogChannel, typeof airbnbAvailability> = {
+    airbnb: airbnbAvailability,
+    agoda: agodaAvailability,
+    booking_com: bookingComAvailability,
+  };
   const showChannelSyncTierBadge =
     channelSyncAvailability.available && !channelSyncAvailability.isLoading;
   const settings = useCalendarSyncSettings({
@@ -178,27 +291,61 @@ export function ChannelSyncDialog({
   const setCreateBookings = useSetCreateBookings();
   const syncNow = useSyncFeedNow();
 
-  const [tab, setTab] = useState<'import' | 'export'>('import');
-  const [adding, setAdding] = useState(false);
+  const [selected, setSelected] = useState<DialogChannel | null>(null);
   const [icsUrl, setIcsUrl] = useState('');
   const [urlTouched, setUrlTouched] = useState(false);
   const [pendingRemove, setPendingRemove] = useState<CalendarSyncFeed | null>(null);
+  const [confirmBack, setConfirmBack] = useState(false);
+  const [confirmShareOff, setConfirmShareOff] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
-  /** Nested AlertDialog dismiss can bubble and close the parent modal — suppress briefly. */
+  /** Nested AlertDialog dismiss can bubble and close the parent modal, so suppress briefly. */
   const suppressParentCloseRef = useRef(false);
-  const nestedConfirmOpen = !!pendingRemove;
+  const nestedConfirmOpen = !!pendingRemove || confirmShareOff;
+  const backButtonRef = useRef<HTMLButtonElement | null>(null);
+  const lastSelectedRef = useRef<DialogChannel | null>(null);
 
   const data = settings.data;
   const feeds = data?.feeds ?? [];
-  const exportUrl = data?.export.urls?.airbnb ?? '';
   const exportEnabled = data?.export.enabled ?? false;
-  const recentEvents = data?.recentEvents ?? [];
-  const showAddForm = !readOnly && (adding || feeds.length === 0);
-  const validationError = validateAirbnbCalendarUrl(icsUrl);
-  /** Show errors only after the host types/changes the field (not on tab switch / blur). */
+  const rows = buildChannelRows(data, {
+    airbnb: !airbnbAvailability.available && !airbnbAvailability.isLoading,
+    agoda: !agodaAvailability.available && !agodaAvailability.isLoading,
+    booking_com: !bookingComAvailability.available && !bookingComAvailability.isLoading,
+  });
+  const row: ChannelRow | null = selected
+    ? (rows.find((r) => r.provider === selected) ?? null)
+    : null;
+  const copy = selected ? CHANNEL_COPY[selected] : null;
+  const exportUrl = selected ? (data?.export.urls?.[selected] ?? '') : '';
+  const channelFeeds = useMemo(() => row?.feeds ?? [], [row?.feeds]);
+  const showAddForm = !readOnly && !!row?.connectable && channelFeeds.length === 0;
+  const validationError = selected ? validateChannelCalendarUrl(selected, icsUrl) : null;
+  /** Show errors only after the host types/changes the field (not on view switch / blur). */
   const urlError = urlTouched ? validationError : null;
-  /** Connect stays disabled until the URL passes Airbnb validation. */
   const canConnect = !validationError && !addFeed.isPending;
+  const selectedPaused = row?.status === 'paused';
+  const anyActiveFeed = feeds.some((f) => f.isActive);
+
+  // Activity for the open channel, both directions: what we imported from it, and the latest
+  // time it read our link. Closed by default.
+  const activityRows = useMemo(() => {
+    const ids = new Set(channelFeeds.map((f) => f.id));
+    const events = (data?.recentEvents ?? []).filter((e) => ids.has(e.feed_id));
+    return mergeChannelActivity(
+      buildCalendarSyncActivityRows(events, formatRelative, 4),
+      buildChannelReadActivityRow(row?.label ?? '', row?.lastReadAt, formatRelative)
+    );
+  }, [data?.recentEvents, channelFeeds, row?.label, row?.lastReadAt]);
+
+  // Keep focus where the host expects it when the view changes.
+  useEffect(() => {
+    if (selected) {
+      lastSelectedRef.current = selected;
+      backButtonRef.current?.focus();
+    } else if (lastSelectedRef.current) {
+      document.getElementById(`channel-row-${lastSelectedRef.current}`)?.focus();
+    }
+  }, [selected]);
 
   type ImportActionButton = ReactElement<{
     className?: string;
@@ -214,6 +361,15 @@ export function ChannelSyncDialog({
         </FeatureAvailabilityButton>
       );
     }
+    if (selected && !channelAvailability[selected].available) {
+      return (
+        <FeatureAvailabilityButton
+          featureKey={`pricing.channel_sync.${selected}` as 'pricing.channel_sync.airbnb'}
+        >
+          {button}
+        </FeatureAvailabilityButton>
+      );
+    }
     if (!gate.canUse) {
       return <TierBadgeAnchor feature="calendarSync">{button}</TierBadgeAnchor>;
     }
@@ -225,6 +381,10 @@ export function ChannelSyncDialog({
       toastFeatureUnavailable(importAvailability.message);
       return false;
     }
+    if (selected && !channelAvailability[selected].available) {
+      toastFeatureUnavailable(channelAvailability[selected].message);
+      return false;
+    }
     if (gate.canUse) return true;
     if (!gate.isLoading) openUpgradeModal('calendarSync');
     return false;
@@ -233,7 +393,6 @@ export function ChannelSyncDialog({
   const resetAddForm = () => {
     setIcsUrl('');
     setUrlTouched(false);
-    setAdding(false);
   };
 
   const closeNestedConfirm = (close: () => void) => {
@@ -244,17 +403,50 @@ export function ChannelSyncDialog({
     }, 150);
   };
 
+  const finishClose = (next: boolean) => {
+    if (!next) {
+      resetAddForm();
+      setSelected(null);
+      setActivityOpen(false);
+    }
+    onOpenChange(next);
+  };
+
+  // A pasted link is the only editable draft here. Closing with one typed asks first.
+  const guarded = useGuardedClose({
+    open,
+    onOpenChange: finishClose,
+    isDirty: icsUrl.trim().length > 0,
+    onDiscard: resetAddForm,
+  });
+
+  const selectChannel = (provider: DialogChannel) => {
+    resetAddForm();
+    setActivityOpen(false);
+    setSelected(provider);
+  };
+
+  const handleBack = () => {
+    // A typed link is an unsaved draft: leaving the channel view asks first, same as closing.
+    if (icsUrl.trim()) {
+      setConfirmBack(true);
+      return;
+    }
+    setSelected(null);
+  };
+
   const handleAdd = (e: FormEvent) => {
     e.preventDefault();
+    if (!selected) return;
     setUrlTouched(true);
-    const error = validateAirbnbCalendarUrl(icsUrl);
+    const error = validateChannelCalendarUrl(selected, icsUrl);
     if (error) {
       toast.error(error);
       return;
     }
     if (!requireCalendarSyncPlan()) return;
     addFeed.mutate(
-      { provider: 'airbnb', icsUrl: icsUrl.trim() },
+      { provider: selected, icsUrl: icsUrl.trim() },
       { onSuccess: () => resetAddForm() }
     );
   };
@@ -266,64 +458,360 @@ export function ChannelSyncDialog({
         return;
       }
       if (!requireCalendarSyncPlan()) return;
+    } else if (anyActiveFeed) {
+      // Turning sharing off stops every channel from learning about new bookings.
+      setConfirmShareOff(true);
+      return;
     }
     setEnabled.mutate(enabled);
   };
 
-  const addForm = (
-    <form
-      className={cn('space-y-3', feeds.length > 0 && 'border-border rounded-xl border p-3')}
-      onSubmit={handleAdd}
-      noValidate
-    >
-      <div className="space-y-1.5">
-        <FieldLabel
-          htmlFor="channel-url"
-          label="Airbnb calendar URL"
-          required
-          help={FROM_AIRBNB_URL_HELP}
-        />
-        <Input
-          id="channel-url"
-          value={icsUrl}
-          onChange={(e) => {
-            setIcsUrl(e.target.value);
-            setUrlTouched(true);
-          }}
-          placeholder="https://www.airbnb.com/calendar/ical/…"
-          className="h-11"
-          inputMode="url"
-          autoFocus={showAddForm && tab === 'import'}
-          error={!!urlError}
-          aria-invalid={urlError ? true : undefined}
-          aria-describedby={urlError ? 'channel-url-error' : undefined}
-        />
-        {urlError ? (
-          <p id="channel-url-error" className="text-destructive text-xs">
-            {urlError}
-          </p>
-        ) : null}
+  // ── Channel list ─────────────────────────────────────────────────────────
+  const channelList = (
+    <div className="space-y-4">
+      <ul className="divide-border divide-y overflow-hidden rounded-xl border">
+        {rows.map((r) => {
+          const showDirections = r.status !== 'not_connected' && r.status !== 'paused';
+          const invite = r.status === 'not_connected' && r.connectable && !readOnly;
+          return (
+            <li key={r.provider}>
+              <button
+                id={`channel-row-${r.provider}`}
+                type="button"
+                onClick={() => selectChannel(r.provider)}
+                className="hover:bg-muted/50 focus-visible:ring-ring flex min-h-[60px] w-full items-center gap-3 px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                aria-label={`${r.label}, ${CHANNEL_STATUS_LABEL[r.status]}`}
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">{r.label}</p>
+                  {showDirections ? (
+                    <p className="text-muted-foreground mt-0.5 flex flex-col gap-0.5 text-xs">
+                      <DirectionLine
+                        direction="receive"
+                        health={r.receive}
+                        text={directionText('receive', r.label, r.receive, formatRelative)}
+                      />
+                      <DirectionLine
+                        direction="send"
+                        health={r.send}
+                        text={directionText('send', r.label, r.send, formatRelative, true)}
+                      />
+                    </p>
+                  ) : null}
+                </div>
+                {invite ? (
+                  <span className="text-primary text-xs font-medium">Connect</span>
+                ) : (
+                  <StatusLabel status={r.status} />
+                )}
+                <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="flex min-h-[52px] items-center justify-between gap-3 rounded-xl border px-4">
+        <div className="flex items-center gap-1">
+          <Label htmlFor="channel-share-dates" className="text-sm font-medium">
+            Send dates to channels
+          </Label>
+          <FieldHelpTooltip label="Send dates to channels" help={SHARE_HELP} />
+        </div>
+        <div className="flex items-center gap-2">
+          {showChannelSyncTierBadge ? <TierBadge feature="calendarSync" /> : null}
+          <Switch
+            id="channel-share-dates"
+            checked={exportEnabled}
+            onCheckedChange={handleExportEnabledChange}
+            disabled={
+              readOnly ||
+              setEnabled.isPending ||
+              !data?.export.urls ||
+              (!channelSyncAvailability.available && !channelSyncAvailability.isLoading)
+            }
+          />
+        </div>
       </div>
-      <div className="flex gap-2 pt-1">
-        {feeds.length > 0 ? (
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-[44px] flex-1"
-            onClick={resetAddForm}
-            disabled={addFeed.isPending}
-          >
-            Cancel
-          </Button>
-        ) : null}
-        {wrapImportAction(
-          <Button type="submit" className="min-h-[44px] w-full" disabled={!canConnect}>
-            {addFeed.isPending ? <Loader2 className="size-4 animate-spin" /> : 'Connect'}
-          </Button>
-        )}
-      </div>
-    </form>
+      {showHubChecklist(rows) ? (
+        <p className="text-muted-foreground flex items-start gap-2 text-xs">
+          <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          {HUB_TIP}
+        </p>
+      ) : null}
+    </div>
   );
+
+  // ── One channel ──────────────────────────────────────────────────────────
+  const channelDetail =
+    row && copy ? (
+      <div className="divide-border divide-y [&>section:first-child]:pt-0 [&>section:last-child]:pb-0 [&>section]:py-4">
+        {selectedPaused || (!importAvailability.available && !importAvailability.isLoading) ? (
+          <section className="space-y-3">
+            {selectedPaused && selected ? (
+              <FeatureUnavailableNotice
+                title={channelAvailability[selected].label}
+                label={channelAvailability[selected].message || `${row.label} sync is paused.`}
+                expectedBackLabel={channelAvailability[selected].expectedBackLabel}
+                tone={channelAvailability[selected].tone}
+              />
+            ) : null}
+            {!importAvailability.available && !importAvailability.isLoading ? (
+              <FeatureUnavailableNotice
+                title={importAvailability.label}
+                label={importAvailability.message || 'Calendar imports are paused.'}
+                expectedBackLabel={importAvailability.expectedBackLabel}
+                tone={importAvailability.tone}
+              />
+            ) : null}
+          </section>
+        ) : null}
+
+        {row.warnings.length > 0 ? (
+          <section>
+            <ul
+              className="bg-destructive/5 text-destructive space-y-1.5 rounded-lg px-3 py-2.5 text-xs"
+              aria-label={`${row.label} warnings`}
+            >
+              {row.warnings.map((w) => (
+                <li key={w.kind} className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                  <span>{w.message}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <section aria-labelledby="channel-from">
+          <SectionTitle
+            id="channel-from"
+            step={1}
+            done={row.receive.state === 'ok'}
+            help={copy.importHelp}
+          >
+            {getStepTitle('receive', row.label)}
+          </SectionTitle>
+
+          {channelFeeds.length === 0 ? (
+            showAddForm ? (
+              <form onSubmit={handleAdd} noValidate className="space-y-1.5">
+                <Label htmlFor="channel-url" className="sr-only">
+                  {`${row.label} calendar link`}
+                </Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="channel-url"
+                    value={icsUrl}
+                    onChange={(e) => {
+                      setIcsUrl(e.target.value);
+                      setUrlTouched(true);
+                    }}
+                    placeholder={copy.importPlaceholder}
+                    className="h-11 min-w-0 flex-1"
+                    inputMode="url"
+                    error={!!urlError}
+                    aria-invalid={urlError ? true : undefined}
+                    aria-describedby={urlError ? 'channel-url-error' : undefined}
+                  />
+                  {wrapImportAction(
+                    <Button type="submit" className="h-11 shrink-0 px-4" disabled={!canConnect}>
+                      {addFeed.isPending ? <Loader2 className="size-4 animate-spin" /> : 'Connect'}
+                    </Button>
+                  )}
+                </div>
+                {urlError ? (
+                  <p id="channel-url-error" className="text-destructive text-xs">
+                    {urlError}
+                  </p>
+                ) : null}
+              </form>
+            ) : (
+              <p className="text-muted-foreground text-sm">No calendar connected</p>
+            )
+          ) : (
+            <ul className="space-y-1">
+              {channelFeeds.map((feed) => {
+                const status = feedStatus(feed);
+                const name = feed.label || CALENDAR_PROVIDER_LABELS[feed.provider];
+                return (
+                  <li key={feed.id}>
+                    <div className="flex items-center gap-2">
+                      <p
+                        className={cn(
+                          'line-clamp-2 min-w-0 flex-1 text-sm',
+                          status.tone === 'error' && 'text-destructive',
+                          status.tone === 'warn' && 'text-muted-foreground'
+                        )}
+                      >
+                        {status.text}
+                      </p>
+                      {!readOnly ? (
+                        <div className="-mr-2 flex shrink-0 items-center">
+                          {wrapImportAction(
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-11"
+                              disabled={syncNow.isPending && syncNow.variables === feed.id}
+                              onClick={() => syncNow.mutate(feed.id)}
+                              aria-label={`Sync ${name} now`}
+                            >
+                              {syncNow.isPending && syncNow.variables === feed.id ? (
+                                <Loader2 className="size-4 animate-spin" />
+                              ) : (
+                                <RefreshCw className="size-4" />
+                              )}
+                            </Button>
+                          )}
+                          {wrapImportAction(
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="text-muted-foreground hover:text-destructive size-11"
+                              onClick={() => setPendingRemove(feed)}
+                              aria-label={`Remove ${name}`}
+                            >
+                              <Trash2 className="size-4" />
+                            </Button>
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="flex min-h-[44px] items-center justify-between gap-3">
+                      <div className="flex items-center gap-1">
+                        <Label
+                          htmlFor={`create-bookings-${feed.id}`}
+                          className="text-sm font-normal"
+                        >
+                          Create bookings
+                        </Label>
+                        <FieldHelpTooltip label="Create bookings" help={copy.createBookingsHelp} />
+                      </div>
+                      <Switch
+                        id={`create-bookings-${feed.id}`}
+                        checked={feed.createBookings}
+                        disabled={
+                          readOnly ||
+                          (setCreateBookings.isPending &&
+                            setCreateBookings.variables?.feedId === feed.id)
+                        }
+                        onCheckedChange={(checked) => {
+                          if (!requireCalendarSyncPlan()) return;
+                          setCreateBookings.mutate({
+                            feedId: feed.id,
+                            enabled: checked,
+                            provider: feed.provider,
+                          });
+                        }}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <section aria-labelledby="channel-to">
+          <SectionTitle
+            id="channel-to"
+            step={2}
+            done={row.send.state === 'ok'}
+            help={copy.exportHelp}
+          >
+            {getStepTitle('send', row.label)}
+          </SectionTitle>
+          {!data?.export.urls ? (
+            <p className="text-muted-foreground text-sm">Link unavailable</p>
+          ) : exportEnabled && exportUrl ? (
+            <div className="space-y-1.5">
+              <div className="flex gap-2">
+                <Input
+                  readOnly
+                  value={exportUrl}
+                  aria-label={`${row.label} export link`}
+                  className="h-11 min-w-0 flex-1 font-mono text-xs"
+                />
+                <CopyButton value={exportUrl} label={`Copy ${row.label} export link`} />
+              </div>
+              <p
+                className={cn(
+                  'text-xs',
+                  row.send.state === 'stale' ? 'text-destructive' : 'text-muted-foreground'
+                )}
+              >
+                {directionText('send', row.label, row.send, formatRelative)}
+              </p>
+            </div>
+          ) : (
+            <div className="flex min-h-[44px] items-center justify-between gap-3">
+              <p className="text-muted-foreground text-sm">Sending is off</p>
+              {!readOnly ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 shrink-0"
+                  disabled={setEnabled.isPending}
+                  onClick={() => handleExportEnabledChange(true)}
+                >
+                  Turn on
+                </Button>
+              ) : null}
+            </div>
+          )}
+        </section>
+
+        {channelFeeds.length > 0 || activityRows.length > 0 ? (
+          <section>
+            <Collapsible open={activityOpen} onOpenChange={setActivityOpen}>
+              <CollapsibleTrigger className="text-muted-foreground hover:text-foreground flex min-h-[44px] w-full items-center justify-between text-sm font-medium">
+                Recent activity
+                <ChevronDown
+                  className={cn('size-4 transition-transform', activityOpen && 'rotate-180')}
+                  aria-hidden
+                />
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                {activityRows.length === 0 ? (
+                  <p className="text-muted-foreground pb-2 text-sm">No activity yet</p>
+                ) : null}
+                <ul className="divide-border divide-y">
+                  {activityRows.map((its) => (
+                    <li key={its.id} className="flex items-start gap-2.5 py-2.5">
+                      <span
+                        className={cn(
+                          'mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full',
+                          ACTIVITY_TONE_CLASS[its.tone]
+                        )}
+                        aria-hidden
+                      >
+                        <ActivityToneIcon tone={its.tone} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm leading-snug">{its.title}</p>
+                        {its.rangeLabel ? (
+                          <p className="text-muted-foreground text-xs">{its.rangeLabel}</p>
+                        ) : null}
+                      </div>
+                      <time
+                        dateTime={its.createdAt}
+                        className="text-muted-foreground shrink-0 text-[11px] tabular-nums"
+                      >
+                        {its.relativeAt}
+                      </time>
+                    </li>
+                  ))}
+                </ul>
+              </CollapsibleContent>
+            </Collapsible>
+          </section>
+        ) : null}
+      </div>
+    ) : null;
+
+  const unavailableLink = data?.export.urls?.airbnb ?? '';
 
   return (
     <>
@@ -331,18 +819,13 @@ export function ChannelSyncDialog({
         open={open}
         onOpenChange={(next) => {
           if (!next && (suppressParentCloseRef.current || nestedConfirmOpen)) return;
-          if (!next) {
-            resetAddForm();
-            setTab('import');
-            setActivityOpen(false);
-          }
-          onOpenChange(next);
+          guarded.onOpenChange(next);
         }}
       >
         <ResponsiveModalContent
           sheetLayout="split"
           className={cn(
-            'flex max-h-[min(92dvh,44rem)] w-[min(calc(100vw-1.5rem),36rem)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(95vw,36rem)] sm:p-0'
+            'flex max-h-[min(92dvh,44rem)] w-[min(calc(100vw-1.5rem),32rem)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(95vw,32rem)] sm:p-0'
           )}
           onEscapeKeyDown={(event) => {
             if (nestedConfirmOpen) event.preventDefault();
@@ -357,12 +840,28 @@ export function ChannelSyncDialog({
             if (nestedConfirmOpen) event.preventDefault();
           }}
         >
-          <ResponsiveModalHeader className="border-border/60 shrink-0 space-y-0 border-b px-4 py-3 text-left sm:px-5 sm:py-3">
-            <ResponsiveModalTitle className="text-base sm:text-lg">
-              Channel sync
-            </ResponsiveModalTitle>
+          <ResponsiveModalHeader className="border-border/60 shrink-0 space-y-0 border-b px-4 py-2 text-left sm:px-5">
+            <div className="flex min-h-[44px] items-center gap-1 pr-10">
+              {row ? (
+                <Button
+                  ref={backButtonRef}
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="-ml-2 size-11 shrink-0"
+                  onClick={handleBack}
+                  aria-label="All channels"
+                >
+                  <ChevronLeft className="size-5" aria-hidden />
+                </Button>
+              ) : null}
+              <ResponsiveModalTitle className="text-base sm:text-lg">
+                {row ? row.label : 'Channel sync'}
+              </ResponsiveModalTitle>
+              {row ? <StatusLabel status={row.status} className="ml-2" /> : null}
+            </div>
             <ResponsiveModalDescription className="sr-only">
-              Connect your Airbnb calendar so availability stays in sync.
+              Keep your dates in sync both ways with each channel.
             </ResponsiveModalDescription>
           </ResponsiveModalHeader>
 
@@ -378,21 +877,19 @@ export function ChannelSyncDialog({
                   reason={channelSyncAvailability.reason}
                   tone={channelSyncAvailability.tone}
                 />
-                {exportUrl ? (
+                {unavailableLink ? (
                   <div className="space-y-1.5">
-                    <FieldLabel
-                      htmlFor="channel-export-url-readonly"
-                      label="Airbnb export link"
-                      help={PASTE_INTO_AIRBNB_HELP}
-                    />
+                    <Label htmlFor="channel-export-url-readonly" className="text-sm">
+                      Airbnb export link
+                    </Label>
                     <div className="flex gap-2">
                       <Input
                         id="channel-export-url-readonly"
                         readOnly
-                        value={exportUrl}
+                        value={unavailableLink}
                         className="h-11 min-w-0 flex-1 font-mono text-xs"
                       />
-                      <CopyButton value={exportUrl} label="Copy Airbnb export link" />
+                      <CopyButton value={unavailableLink} label="Copy Airbnb export link" />
                     </div>
                   </div>
                 ) : null}
@@ -407,237 +904,52 @@ export function ChannelSyncDialog({
                 </Button>
               </div>
             ) : (
-              <Tabs
-                value={tab}
-                onValueChange={(v) => {
-                  const next = v as 'import' | 'export';
-                  setTab(next);
-                  // Blur/tab switch must not leave a Required error on an empty field.
-                  if (next !== 'import' && !icsUrl.trim()) setUrlTouched(false);
-                }}
-                className="space-y-5"
-              >
-                <TabsList className="grid h-10 w-full grid-cols-2 max-lg:h-9">
-                  <TabsTrigger value="import" className="h-8 max-lg:h-7 max-lg:text-xs">
-                    From Airbnb
-                    {feeds.length > 0 ? (
-                      <span className="text-muted-foreground ml-1.5 tabular-nums">
-                        {feeds.length}
-                      </span>
-                    ) : null}
-                  </TabsTrigger>
-                  <TabsTrigger value="export" className="h-8 max-lg:h-7 max-lg:text-xs">
-                    To Airbnb
-                  </TabsTrigger>
-                </TabsList>
-
-                <TabsContent value="import" className="mt-0 space-y-4 focus-visible:ring-0">
-                  {!importAvailability.available && !importAvailability.isLoading ? (
-                    <FeatureUnavailableNotice
-                      title={importAvailability.label}
-                      label={importAvailability.message || 'Imports from Airbnb are paused.'}
-                      expectedBackLabel={importAvailability.expectedBackLabel}
-                      tone={importAvailability.tone}
-                    />
-                  ) : null}
-                  <div className="border-primary/20 bg-primary/5 rounded-xl border p-3">
-                    <p className="text-foreground text-xs font-medium">How Airbnb sync works</p>
-                    <ol className="text-muted-foreground mt-1 list-decimal space-y-0.5 pl-4 text-xs">
-                      <li>Airbnb dates block here within 30 minutes.</li>
-                      <li>New reservations become bookings you can review.</li>
-                      <li>Open one on the calendar to copy its guest form link.</li>
-                    </ol>
-                  </div>
-                  {feeds.length === 0 && readOnly ? (
-                    <div className="flex flex-col items-center gap-3 py-8 text-center">
-                      <div className="bg-muted/80 flex size-12 items-center justify-center rounded-full">
-                        <CalendarRange className="text-muted-foreground size-5" aria-hidden />
-                      </div>
-                      <p className="text-foreground text-sm font-medium">No Airbnb calendar</p>
-                      <p className="text-muted-foreground max-w-[18rem] text-xs">
-                        No Airbnb calendar is connected for this property.
-                      </p>
-                    </div>
-                  ) : (
-                    <>
-                      {feeds.length > 0 ? (
-                        <ul className="divide-border divide-y overflow-hidden rounded-xl border">
-                          {feeds.map((feed) => {
-                            const tone = HEALTH_TONE[feed.health];
-                            const name = feed.label || CALENDAR_PROVIDER_LABELS[feed.provider];
-                            return (
-                              <li key={feed.id} className="flex items-start gap-2 p-3">
-                                <div className="min-w-0 flex-1 space-y-1">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span className="text-sm font-medium">{name}</span>
-                                    <Badge variant={tone.variant}>{tone.label}</Badge>
-                                  </div>
-                                  <p className="text-muted-foreground text-xs">
-                                    {feed.lastSuccessAt
-                                      ? `Synced ${formatRelative(feed.lastSuccessAt)}`
-                                      : 'Not synced yet'}
-                                    {feed.health === 'error' && feed.lastError
-                                      ? ` · ${feed.lastError}`
-                                      : ''}
-                                  </p>
-                                  <div className="flex items-center justify-between gap-3 pt-1.5">
-                                    <span className="text-muted-foreground text-xs">
-                                      Create bookings
-                                    </span>
-                                    <Switch
-                                      checked={feed.createBookings}
-                                      disabled={
-                                        readOnly ||
-                                        (setCreateBookings.isPending &&
-                                          setCreateBookings.variables?.feedId === feed.id)
-                                      }
-                                      onCheckedChange={(checked) => {
-                                        if (!requireCalendarSyncPlan()) return;
-                                        setCreateBookings.mutate({
-                                          feedId: feed.id,
-                                          enabled: checked,
-                                        });
-                                      }}
-                                      aria-label={`Create bookings from ${name}`}
-                                    />
-                                  </div>
-                                </div>
-                                {!readOnly ? (
-                                  <div className="flex shrink-0 items-center gap-0.5">
-                                    {wrapImportAction(
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon"
-                                        className="size-11"
-                                        disabled={
-                                          syncNow.isPending && syncNow.variables === feed.id
-                                        }
-                                        onClick={() => syncNow.mutate(feed.id)}
-                                        aria-label={`Sync ${name} now`}
-                                      >
-                                        {syncNow.isPending && syncNow.variables === feed.id ? (
-                                          <Loader2 className="size-4 animate-spin" />
-                                        ) : (
-                                          <RefreshCw className="size-4" />
-                                        )}
-                                      </Button>
-                                    )}
-                                    {wrapImportAction(
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon"
-                                        className="text-muted-foreground hover:text-destructive size-11"
-                                        onClick={() => setPendingRemove(feed)}
-                                        aria-label={`Remove ${name}`}
-                                      >
-                                        <Trash2 className="size-4" />
-                                      </Button>
-                                    )}
-                                  </div>
-                                ) : null}
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      ) : null}
-
-                      {showAddForm
-                        ? addForm
-                        : !readOnly
-                          ? wrapImportAction(
-                              <Button
-                                type="button"
-                                variant="outline"
-                                className="min-h-[44px] w-full gap-1.5"
-                                onClick={() => setAdding(true)}
-                              >
-                                <Plus className="size-4" aria-hidden />
-                                Connect Airbnb
-                              </Button>
-                            )
-                          : null}
-                    </>
-                  )}
-
-                  {recentEvents.length > 0 ? (
-                    <Collapsible open={activityOpen} onOpenChange={setActivityOpen}>
-                      <CollapsibleTrigger className="text-muted-foreground hover:text-foreground flex min-h-[44px] w-full items-center justify-between text-left text-sm font-medium">
-                        Recent activity
-                        <span className="text-xs tabular-nums">{recentEvents.length}</span>
-                      </CollapsibleTrigger>
-                      <CollapsibleContent>
-                        <ul className="space-y-1.5 pb-1">
-                          {recentEvents.slice(0, 8).map((e) => (
-                            <li
-                              key={e.id}
-                              className="text-muted-foreground flex justify-between gap-3 text-xs"
-                            >
-                              <span className="truncate">{eventLine(e)}</span>
-                              <span className="shrink-0">{formatRelative(e.created_at)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </CollapsibleContent>
-                    </Collapsible>
-                  ) : null}
-                </TabsContent>
-
-                <TabsContent value="export" className="mt-0 space-y-5 focus-visible:ring-0">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <FieldLabel
-                        htmlFor="channel-export-enabled"
-                        label="Share with Airbnb"
-                        help={SHARE_WITH_AIRBNB_HELP}
-                        className="mb-0"
-                      />
-                      {showChannelSyncTierBadge ? <TierBadge feature="calendarSync" /> : null}
-                    </div>
-                    <Switch
-                      id="channel-export-enabled"
-                      checked={exportEnabled}
-                      onCheckedChange={handleExportEnabledChange}
-                      disabled={
-                        readOnly ||
-                        setEnabled.isPending ||
-                        !data?.export.urls ||
-                        (!channelSyncAvailability.available && !channelSyncAvailability.isLoading)
-                      }
-                    />
-                  </div>
-
-                  {exportEnabled && exportUrl ? (
-                    <div className="space-y-1.5">
-                      <FieldLabel
-                        htmlFor="channel-export-url"
-                        label="Paste into Airbnb"
-                        help={PASTE_INTO_AIRBNB_HELP}
-                      />
-                      <div className="flex gap-2">
-                        <Input
-                          id="channel-export-url"
-                          readOnly
-                          value={exportUrl}
-                          className="h-11 min-w-0 flex-1 font-mono text-xs"
-                        />
-                        <CopyButton value={exportUrl} label="Copy Airbnb export link" />
-                      </div>
-                    </div>
-                  ) : data?.export.urls ? (
-                    <p className="text-muted-foreground text-sm">
-                      Turn on to copy a link for Airbnb’s import calendar.
-                    </p>
-                  ) : (
-                    <p className="text-muted-foreground text-sm">Export link unavailable.</p>
-                  )}
-                </TabsContent>
-              </Tabs>
+              (channelDetail ?? channelList)
             )}
           </div>
         </ResponsiveModalContent>
       </ResponsiveModal>
+
+      <UnsavedChangesDialog {...guarded.dialogProps} />
+      <UnsavedChangesDialog
+        open={confirmBack}
+        action="leave"
+        onKeepEditing={() => setConfirmBack(false)}
+        onDiscard={() => {
+          resetAddForm();
+          setConfirmBack(false);
+          setSelected(null);
+        }}
+      />
+
+      <AlertDialog
+        open={confirmShareOff}
+        onOpenChange={(next) => {
+          if (!next) closeNestedConfirm(() => setConfirmShareOff(false));
+        }}
+      >
+        <AlertDialogContent onCloseAutoFocus={(event) => event.preventDefault()}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Stop sharing dates?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Connected channels stop getting your bookings and can be double booked.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep sharing</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                setEnabled.mutate(false, {
+                  onSettled: () => closeNestedConfirm(() => setConfirmShareOff(false)),
+                });
+              }}
+            >
+              Stop sharing
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog
         open={!!pendingRemove}

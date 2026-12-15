@@ -40,6 +40,8 @@ type AdminSectionNavLayoutProps = {
   header?: React.ReactNode;
   /** Optional action row — pinned under the main content column on desktop (not under the section nav); scrolls with content on mobile. */
   footer?: React.ReactNode;
+  /** Render a compact "jump to section" control on phones (the rail is desktop-only). */
+  mobileSectionNav?: boolean;
 };
 
 function flattenSectionGroups(groups: AdminSectionNavGroup[]): AdminSectionNavItem[] {
@@ -111,7 +113,8 @@ function createSectionNavStore(
   };
 
   const scrollToSection = (sectionId: string) => {
-    // Never scrollIntoView the rail itself — that jumps the menu list. Content scrolls only.
+    // Scroll the content column only. The rail keeps the active row in view via
+    // `scrollActiveItemIntoView` on its own overflow port (not window scrollIntoView).
     setActiveSection(sectionId);
     programmaticTarget = sectionId;
     isProgrammaticScroll = true;
@@ -256,9 +259,9 @@ const SectionNavButton = React.forwardRef<
   );
 });
 
-function SectionNavGroupLabel({ label }: { label: string }) {
+function SectionNavGroupLabel({ label, first }: { label: string; first?: boolean }) {
   return (
-    <div className="px-3 py-2">
+    <div className={cn('px-3 pb-1.5', first ? 'pt-1' : 'pt-2.5')}>
       <p className="text-muted-foreground text-xs font-medium uppercase tracking-wider">{label}</p>
     </div>
   );
@@ -293,6 +296,7 @@ const SectionNavList = React.memo(function SectionNavList({ className }: { class
     return (
       <nav
         ref={containerRef}
+        data-section-nav-scroll
         className={cn('relative space-y-1', className)}
         aria-label="Page sections"
       >
@@ -302,7 +306,7 @@ const SectionNavList = React.memo(function SectionNavList({ className }: { class
         {sectionGroups.map((group, groupIndex) => (
           <React.Fragment key={group.label}>
             {groupIndex > 0 ? <SectionNavSeparator /> : null}
-            <SectionNavGroupLabel label={group.label} />
+            <SectionNavGroupLabel label={group.label} first={groupIndex === 0} />
             {group.sections.map((section) => (
               <SectionNavButton
                 key={section.id}
@@ -321,6 +325,7 @@ const SectionNavList = React.memo(function SectionNavList({ className }: { class
   return (
     <nav
       ref={containerRef}
+      data-section-nav-scroll
       className={cn('relative space-y-1', className)}
       aria-label="Page sections"
     >
@@ -347,6 +352,7 @@ export function AdminSectionNavLayout({
   className,
   header,
   footer,
+  mobileSectionNav = false,
 }: AdminSectionNavLayoutProps) {
   useAdminLayoutFillMain(true);
 
@@ -392,11 +398,13 @@ export function AdminSectionNavLayout({
               className="bg-background relative z-10 hidden w-56 shrink-0 lg:block lg:self-start"
             >
               <Card>
-                <CardContent
-                  data-section-nav-scroll
-                  className="max-h-[calc(100dvh-10rem)] overflow-y-auto overscroll-contain p-2 sm:p-2"
-                >
-                  <SectionNavList />
+                {/*
+                  Overflow lives on the nav (SlidingActivePill container), not this
+                  padding wrapper, so scroll-spy can keep the active row in view on
+                  short laptops without window.scrollIntoView jumping the page.
+                */}
+                <CardContent className="p-2 sm:p-2">
+                  <SectionNavList className="max-h-[calc(100dvh-10rem)] overflow-y-auto overscroll-contain" />
                 </CardContent>
               </Card>
             </aside>
@@ -417,6 +425,11 @@ export function AdminSectionNavLayout({
                 )}
               >
                 {header ? <div className="pb-3 lg:hidden">{header}</div> : null}
+                {mobileSectionNav ? (
+                  <div className="pb-3 lg:hidden">
+                    <MobileSectionJump />
+                  </div>
+                ) : null}
                 <div className="mx-auto w-full max-w-4xl space-y-6">{children}</div>
                 {footer ? (
                   <div className="border-separator mx-auto mt-3 w-full max-w-4xl border-t pt-3 lg:hidden">
@@ -437,6 +450,32 @@ export function AdminSectionNavLayout({
     </SectionNavStoreContext.Provider>
   );
 }
+
+/** Phone-only section jumper. The desktop rail is hidden below lg. */
+const MobileSectionJump = React.memo(function MobileSectionJump() {
+  const store = useSectionNavStore();
+  const sections = React.useSyncExternalStore(store.subscribe, store.getSections);
+  const activeSection = React.useSyncExternalStore(store.subscribe, store.getActiveSection);
+
+  if (sections.length < 2) return null;
+
+  return (
+    <label className="block">
+      <span className="sr-only">Jump to section</span>
+      <select
+        value={activeSection}
+        onChange={(event) => store.scrollToSection(event.target.value)}
+        className="border-border bg-card text-foreground h-10 w-full rounded-lg border px-3 text-sm font-medium"
+      >
+        {sections.map((section) => (
+          <option key={section.id} value={section.id}>
+            {section.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+});
 
 type AdminSectionGroupHeadingProps = {
   title: string;

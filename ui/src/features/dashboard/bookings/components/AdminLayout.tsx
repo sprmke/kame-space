@@ -2,7 +2,9 @@ import {
   Suspense,
   lazy,
   useCallback,
+  useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -13,7 +15,7 @@ import type { ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { motion } from 'framer-motion';
-import { ChevronUp, ChevronLeft, ChevronRight, LogOut, User } from 'lucide-react';
+import { ChevronDown, ChevronUp, ChevronLeft, ChevronRight, LogOut, User } from 'lucide-react';
 
 import { AccountAvatar } from '@/features/guest/account/components/AccountAvatar';
 import { GuestProfileModal } from '@/features/guest/account/components/GuestProfileModal';
@@ -23,14 +25,16 @@ import { ModeSwitcher } from '@/features/guest/marketing/shared/components/ModeS
 
 import { AiAssistantLauncherButton } from '@/features/dashboard/ai-assistant/components/AiAssistantLauncherButton';
 import { AiAssistantSessionProvider } from '@/features/dashboard/ai-assistant/components/AiAssistantSessionProvider';
+import { AiAssistantUnavailableDialog } from '@/features/dashboard/ai-assistant/components/AiAssistantUnavailableDialog';
 import { DashboardModeProvider } from '@/features/dashboard/ai-assistant/components/DashboardModeProvider';
 import { DashboardModeToggle } from '@/features/dashboard/ai-assistant/components/DashboardModeToggle';
 import { useAiAssistantAccess } from '@/features/dashboard/ai-assistant/hooks/useAiAssistantAccess';
 import { useCanvasResize } from '@/features/dashboard/ai-assistant/hooks/useCanvasResize';
 import {
-  isAiAssistantFabVisible,
-  notificationFabStackedBottomClassName,
-} from '@/features/dashboard/ai-assistant/lib/assistantFabLayout';
+  resolveAssistantOpenRequest,
+  type AssistantUnavailableReason,
+} from '@/features/dashboard/ai-assistant/lib/assistantAccess';
+import { isAiAssistantFabVisible } from '@/features/dashboard/ai-assistant/lib/assistantFabLayout';
 import { assistantSpring } from '@/features/dashboard/ai-assistant/lib/assistantMotion';
 import {
   getAssistantOpenRequestId,
@@ -49,19 +53,24 @@ import {
   useAdminBrandThemeStyle,
 } from '@/features/dashboard/bookings/components/AdminBrandTheme';
 import { AdminMoreSheet } from '@/features/dashboard/bookings/components/AdminMoreSheet';
+import { AdminQuickAccessHub } from '@/features/dashboard/bookings/components/AdminQuickAccessHub';
 import { useAdminSession } from '@/features/dashboard/bookings/hooks/useAdminSession';
 import {
-  ASSISTANT_TAB_KEY,
-  NOTIFICATIONS_TAB_KEY,
   resolveBottomTabActiveKey,
   splitAdminBottomNav,
 } from '@/features/dashboard/bookings/lib/adminBottomNav';
 import {
+  AdminLayoutFabSuppressedActiveContext,
+  AdminLayoutFabSuppressedContext,
   AdminLayoutFillMainActiveContext,
   AdminLayoutFillMainContext,
 } from '@/features/dashboard/bookings/lib/adminLayoutFillMain';
 import { resolveAdminNavPrefetch } from '@/features/dashboard/bookings/lib/adminNavPrefetch';
 import { adminPageTransitionKey } from '@/features/dashboard/bookings/lib/adminPageTransitionKey';
+import {
+  resolveQuickAccessPaths,
+  resolveQuickAccessScope,
+} from '@/features/dashboard/bookings/lib/adminQuickAccess';
 import {
   buildOrgNavSections,
   buildParkingNavSections,
@@ -85,8 +94,8 @@ import { useNotificationsList } from '@/features/dashboard/notifications/hooks/u
 import { ListingContractRenewalProvider } from '@/features/dashboard/org/components/listing-authorization/ListingContractRenewalProvider';
 import { ListingVerificationSidebarCta } from '@/features/dashboard/org/components/listing-authorization/ListingVerificationSidebarCta';
 import { OrgSettingsIssuesSync } from '@/features/dashboard/org/components/OrgSettingsIssuesSync';
-import { PropertyLifecycleBanner } from '@/features/dashboard/org/components/PropertyLifecycleBanner';
 import { SectionNavIssueDot } from '@/features/dashboard/org/components/property-settings/PropertySettingsFields';
+import { PropertyLifecycleBanner } from '@/features/dashboard/org/components/PropertyLifecycleBanner';
 import {
   type OrgContextValue,
   useOptionalOrgContext,
@@ -116,8 +125,12 @@ import {
   hasParkingSettingsIssues,
   subscribeParkingSettingsIssues,
 } from '@/features/dashboard/parking/lib/parkingSettingsIssuesStore';
+import { BillingStatusBanner } from '@/features/dashboard/plans/components/BillingStatusBanner';
 import { OrgPlanSidebarEntry } from '@/features/dashboard/plans/components/OrgPlanSidebarEntry';
-import { UpgradeModalProvider } from '@/features/dashboard/plans/components/UpgradeModalProvider';
+import {
+  UpgradeModalProvider,
+  useUpgradeModal,
+} from '@/features/dashboard/plans/components/UpgradeModalProvider';
 import { SetupGuideProvider } from '@/features/dashboard/setup-guide/components/SetupGuideProvider';
 import { SetupGuideSidebarEntry } from '@/features/dashboard/setup-guide/components/SetupGuideSidebarEntry';
 import { SuperAdminSidebarScope } from '@/features/dashboard/super-admin/components/SuperAdminSidebarScope';
@@ -125,14 +138,13 @@ import { useOrgPermissions } from '@/features/dashboard/team/hooks/useOrgPermiss
 import { useParkingPermissions } from '@/features/dashboard/team/hooks/useParkingPermissions';
 import { usePropertyPermissions } from '@/features/dashboard/team/hooks/usePropertyPermissions';
 
+import { FeatureAvailabilityBanner } from '@/components/feature-availability/FeatureAvailabilityBanner';
+import { LegalFooterLinks } from '@/components/legal/LegalFooterLinks';
 import { BottomBarSlotProvider } from '@/components/mobile/BottomBarSlot';
 import { BottomTabBar } from '@/components/mobile/BottomTabBar';
 import { MobileAppShell } from '@/components/mobile/ContextualActionBar';
 import { PageTransition } from '@/components/mobile/PageTransition';
 import { AiAssistantPanelSkeleton } from '@/components/skeletons/AiAssistantSkeleton';
-import { ThemeToggle } from '@/components/theme/ThemeToggle';
-import { FeatureAvailabilityBanner } from '@/components/feature-availability/FeatureAvailabilityBanner';
-import { LegalFooterLinks } from '@/components/legal/LegalFooterLinks';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SlidingActivePill } from '@/components/ui/SlidingActivePill';
 import { useAfterFirstPaint } from '@/hooks/useAfterFirstPaint';
@@ -172,6 +184,25 @@ const SIDEBAR_TOGGLE_TOP_COLLAPSED = 32;
 function readSidebarCollapsed(): boolean {
   if (typeof window === 'undefined') return false;
   return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true';
+}
+
+const SIDEBAR_GROUPS_KEY = 'kame-admin-sidebar-collapsed-groups';
+
+function readCollapsedGroups(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(SIDEBAR_GROUPS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeCollapsedGroups(value: Record<string, boolean>) {
+  try {
+    localStorage.setItem(SIDEBAR_GROUPS_KEY, JSON.stringify(value));
+  } catch {
+    // Storage can be unavailable in private mode; collapsing is cosmetic.
+  }
 }
 
 function resolveAdminPageTitle(
@@ -245,6 +276,7 @@ export function AdminLayout({ children, fillMain: fillMainProp = false }: Props)
     setFillMainOptIn(fillCountRef.current > 0);
   }, []);
   const fillMain = fillMainProp || fillMainOptIn;
+  const [fabSuppressed, setFabSuppressed] = useState(false);
   const location = useLocation();
   const { session } = useAdminSession();
   const superAdmin = isSuperAdminPath(location.pathname);
@@ -253,22 +285,29 @@ export function AdminLayout({ children, fillMain: fillMainProp = false }: Props)
   return (
     <AdminLayoutFillMainContext.Provider value={setFill}>
       <AdminLayoutFillMainActiveContext.Provider value={fillMain}>
-        <AdminBrandTheme>
-          <UpgradeModalProvider>
-            <ListingContractRenewalProvider>
-              <SetupGuideProvider>
-                <DashboardModeProvider userId={session?.user.id ?? null} superAdmin={superAdmin}>
-                  {/* One assistant session per shell, shared by the sheet and AI mode. */}
-                  {superAdmin ? (
-                    shell
-                  ) : (
-                    <AiAssistantSessionProvider>{shell}</AiAssistantSessionProvider>
-                  )}
-                </DashboardModeProvider>
-              </SetupGuideProvider>
-            </ListingContractRenewalProvider>
-          </UpgradeModalProvider>
-        </AdminBrandTheme>
+        <AdminLayoutFabSuppressedContext.Provider value={setFabSuppressed}>
+          <AdminLayoutFabSuppressedActiveContext.Provider value={fabSuppressed}>
+            <AdminBrandTheme>
+              <UpgradeModalProvider>
+                <ListingContractRenewalProvider>
+                  <SetupGuideProvider>
+                    <DashboardModeProvider
+                      userId={session?.user.id ?? null}
+                      superAdmin={superAdmin}
+                    >
+                      {/* One assistant session per shell, shared by the sheet and AI mode. */}
+                      {superAdmin ? (
+                        shell
+                      ) : (
+                        <AiAssistantSessionProvider>{shell}</AiAssistantSessionProvider>
+                      )}
+                    </DashboardModeProvider>
+                  </SetupGuideProvider>
+                </ListingContractRenewalProvider>
+              </UpgradeModalProvider>
+            </AdminBrandTheme>
+          </AdminLayoutFabSuppressedActiveContext.Provider>
+        </AdminLayoutFabSuppressedContext.Provider>
       </AdminLayoutFillMainActiveContext.Provider>
     </AdminLayoutFillMainContext.Provider>
   );
@@ -278,6 +317,7 @@ export function AdminLayout({ children, fillMain: fillMainProp = false }: Props)
 export function AdminLayoutOutlet() {
   return (
     <AdminLayout>
+      <BillingStatusBanner />
       <PropertyLifecycleBannerSlot />
       <Outlet />
     </AdminLayout>
@@ -291,8 +331,15 @@ function PropertyLifecycleBannerSlot() {
 }
 
 function AdminLayoutShell({ children, fillMain = false }: Props) {
+  const fabSuppressed = useContext(AdminLayoutFabSuppressedActiveContext);
   const brandStyle = useAdminBrandThemeStyle();
   const location = useLocation();
+  /**
+   * Booking detail owns its own action surfaces (Edit + ⋯ + the Progress rail) and the
+   * floating Quick access pill sits exactly over the rail's primary CTA on phone and tablet
+   * (review P2-10). The same actions stay one tap away in the bottom bar's More sheet.
+   */
+  const hideQuickAccessFab = /\/property\/[^/]+\/bookings\/[^/]+$/.test(location.pathname);
   const navigate = useNavigate();
   const {
     orgSlug: routeOrgSlug,
@@ -309,11 +356,17 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
   const tenant = useOptionalOrgContext();
   const parkingTenant = useOptionalParkingContext();
   const { data: orgsData } = useOrganizations();
-  const orgSlugForLists = tenant?.orgSlug ?? parkingTenant?.orgSlug ?? routeOrgSlug;
+  // `/admin/orgs/:orgSlug` reuses the `:orgSlug` param name for a *super-admin* org.
+  // It is not a tenant route, so never resolve tenant properties/parkings from it.
+  const tenantRouteOrgSlug = isSuperAdminPath(location.pathname) ? undefined : routeOrgSlug;
+  const orgSlugForLists = tenant?.orgSlug ?? parkingTenant?.orgSlug ?? tenantRouteOrgSlug;
   const { data: propertiesData } = useProperties(orgSlugForLists);
   const { data: parkingsData } = useParkings(orgSlugForLists, { enabled: afterFirstPaint });
   const { email, signOut } = useAdminSession();
-  const { displayName, avatarUrl, initials } = useAccountIdentity();
+  // Super admins read their name from the session; the guest profile is a guest surface.
+  const { displayName, avatarUrl, initials } = useAccountIdentity({
+    profileEnabled: !isSuperAdminPath(location.pathname),
+  });
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const propertyPermissionsQuery = usePropertyPermissions();
   const parkingPermissionsQuery = useParkingPermissions();
@@ -324,7 +377,7 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
       return buildSuperAdminNavSections();
     }
 
-    const orgSlug = tenant?.orgSlug ?? parkingTenant?.orgSlug ?? routeOrgSlug;
+    const orgSlug = tenant?.orgSlug ?? parkingTenant?.orgSlug ?? tenantRouteOrgSlug;
     const propertySlug = tenant?.propertySlug ?? routePropertySlug;
     const parkingSlug = parkingTenant?.parkingSlug ?? routeParkingSlug;
 
@@ -369,6 +422,7 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
   }, [
     tenant,
     parkingTenant,
+    tenantRouteOrgSlug,
     routeOrgSlug,
     routePropertySlug,
     routeParkingSlug,
@@ -412,7 +466,11 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
   const lastHandledAssistantOpenRequestIdRef = useRef(assistantOpenRequestId);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantUnavailableReason, setAssistantUnavailableReason] =
+    useState<AssistantUnavailableReason | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const { open: openUpgradeModal } = useUpgradeModal();
   // One collapse preference for both modes, so a mode switch never resizes the sidebar.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
   const { mode, availability, transitioning, onTransitionEnd } = useDashboardMode();
@@ -427,7 +485,11 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
     accessible: assistantAccessible,
     planGate,
     permissionAllowed: assistantPermissionAllowed,
+    permissionLoading: assistantPermissionLoading,
     settings: assistantSettings,
+    isPending: assistantAccessPending,
+    isFetched: assistantSettingsFetched,
+    isError: assistantSettingsError,
   } = useAiAssistantAccess(propertyId);
   // Non-critical chrome: the notification preview and the announcement unread dot only
   // decorate the shell, so they start after the first paint instead of competing with the
@@ -448,36 +510,74 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
   useEffect(() => {
     setMoreSheetOpen(false);
     setNotificationsOpen(false);
+    setToolsOpen(false);
   }, [location.pathname]);
+
+  const quickAccessPaths = useMemo(() => {
+    const orgSlug = tenant?.orgSlug ?? parkingTenant?.orgSlug ?? routeOrgSlug;
+    return resolveQuickAccessPaths({
+      scope: resolveQuickAccessScope(location.pathname),
+      orgSlug,
+      propertySlug: tenant?.propertySlug ?? routePropertySlug,
+      parkingSlug: parkingTenant?.parkingSlug ?? routeParkingSlug,
+    });
+  }, [
+    location.pathname,
+    tenant?.orgSlug,
+    tenant?.propertySlug,
+    parkingTenant?.orgSlug,
+    parkingTenant?.parkingSlug,
+    routeOrgSlug,
+    routePropertySlug,
+    routeParkingSlug,
+  ]);
 
   useEffect(() => {
     if (assistantOpenRequestId === 0) return;
     if (assistantOpenRequestId === lastHandledAssistantOpenRequestIdRef.current) return;
+
+    const outcome = resolveAssistantOpenRequest({
+      accessPending:
+        assistantAccessPending ||
+        assistantPermissionLoading ||
+        planGate.isLoading ||
+        (!assistantSettings && !assistantSettingsFetched && !assistantSettingsError),
+      accessible: assistantAccessible,
+      permissionAllowed: assistantPermissionAllowed,
+      planAllowed: planGate.allowed,
+      settings: assistantSettings,
+      settingsSettled: assistantSettingsFetched || assistantSettingsError,
+      propertyId,
+    });
+    if (outcome.kind === 'wait') return;
+
     lastHandledAssistantOpenRequestIdRef.current = assistantOpenRequestId;
     setMoreSheetOpen(false);
     setNotificationsOpen(false);
+    setToolsOpen(false);
 
-    if (assistantAccessible) {
+    if (outcome.kind === 'open') {
       setAssistantOpen(true);
       return;
     }
-
-    // Kill-switch layers (platform/org toggle) hide the assistant entirely — nothing to open.
-    const killSwitchOff = Boolean(
-      assistantSettings && (!assistantSettings.platformEnabled || !assistantSettings.enabled)
-    );
-    if (killSwitchOff) return;
-
-    // Blocked only by plan tier: open the panel read-only (past history) instead of a hard block.
-    if (!planGate.isLoading && !planGate.allowed) {
-      setAssistantOpen(true);
+    if (outcome.kind === 'upgrade') {
+      openUpgradeModal('aiDashboardAssistant');
+      return;
     }
+    setAssistantUnavailableReason(outcome.reason);
   }, [
     assistantOpenRequestId,
     assistantAccessible,
+    assistantAccessPending,
+    assistantPermissionAllowed,
+    assistantPermissionLoading,
     assistantSettings,
+    assistantSettingsFetched,
+    assistantSettingsError,
+    openUpgradeModal,
     planGate.isLoading,
     planGate.allowed,
+    propertyId,
   ]);
 
   const pageTitle = useMemo(
@@ -539,56 +639,33 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
   const openMoreSheet = useCallback(() => {
     setAssistantOpen(false);
     setNotificationsOpen(false);
+    setToolsOpen(false);
     setMoreSheetOpen(true);
   }, []);
 
-  const toggleAssistant = useCallback(() => {
+  const openNotificationsFromHub = useCallback(() => {
     setMoreSheetOpen(false);
-    setNotificationsOpen(false);
-    setAssistantOpen((open) => !open);
-  }, []);
-
-  const toggleNotifications = useCallback(() => {
-    setMoreSheetOpen(false);
+    setToolsOpen(false);
     setAssistantOpen(false);
-    setNotificationsOpen((open) => !open);
+    setNotificationsOpen(true);
   }, []);
 
-  const { tabItems, moreItems, primaryHrefs } = useMemo(
+  const openAssistantFromHub = useCallback(() => {
+    setMoreSheetOpen(false);
+    setToolsOpen(false);
+    setNotificationsOpen(false);
+    setAssistantOpen(true);
+  }, []);
+
+  const { tabItems, moreSections, moreItems, primaryHrefs } = useMemo(
     () =>
       splitAdminBottomNav(navSections, {
         onMoreClick: openMoreSheet,
-        assistant: !superAdmin && showAssistantFab ? { onClick: toggleAssistant } : undefined,
-        notifications: !superAdmin
-          ? {
-              onClick: toggleNotifications,
-              badge: unreadNotificationCount > 0 ? unreadNotificationCount : undefined,
-            }
-          : undefined,
       }),
-    [
-      navSections,
-      openMoreSheet,
-      superAdmin,
-      showAssistantFab,
-      toggleAssistant,
-      toggleNotifications,
-      unreadNotificationCount,
-    ]
+    [navSections, openMoreSheet]
   );
 
-  const overlayTabKey = assistantOpen
-    ? ASSISTANT_TAB_KEY
-    : notificationsOpen
-      ? NOTIFICATIONS_TAB_KEY
-      : null;
-
-  const tabActiveKey = resolveBottomTabActiveKey(
-    activeNavHref,
-    primaryHrefs,
-    moreSheetOpen,
-    overlayTabKey
-  );
+  const tabActiveKey = resolveBottomTabActiveKey(activeNavHref, primaryHrefs, moreSheetOpen, null);
 
   const settingsIssueOnTabs =
     (propertySettingsHasIssues && isPropertyAdminPath(location.pathname)) ||
@@ -663,6 +740,22 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
   const railCollapsed = aiMode ? canvasResize.railCollapsed : sidebarCollapsed;
   const sidebarWidth = railCollapsed ? RAIL_COLLAPSED_PX : RAIL_EXPANDED_PX;
   const showCollapseToggle = !(aiMode && canvasResize.railLocked);
+
+  // Publish rail width for app-root overlays (cookie consent) so they track the
+  // content column while the sidebar animates. Zero below `lg` (rail is hidden).
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const apply = () => {
+      root.style.setProperty('--admin-rail-width', mq.matches ? `${sidebarWidth}px` : '0px');
+    };
+    apply();
+    mq.addEventListener('change', apply);
+    return () => {
+      mq.removeEventListener('change', apply);
+      root.style.setProperty('--admin-rail-width', '0px');
+    };
+  }, [sidebarWidth]);
 
   return (
     <>
@@ -824,9 +917,10 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
               if (open) {
                 setAssistantOpen(false);
                 setNotificationsOpen(false);
+                setToolsOpen(false);
               }
             }}
-            moreItems={moreItems}
+            moreSections={moreSections}
             activeNavHref={activeNavHref}
             pathname={location.pathname}
             propertySettingsHasIssues={propertySettingsHasIssues}
@@ -849,33 +943,59 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
           <GuestProfileModal open={profileModalOpen} onOpenChange={setProfileModalOpen} />
 
           {!superAdmin ? (
-            <NotificationBell
-              variant="fab"
-              open={notificationsOpen}
-              onOpenChange={(open) => {
-                if (open) {
-                  setMoreSheetOpen(false);
-                  setAssistantOpen(false);
-                }
-                setNotificationsOpen(open);
-              }}
-              className={
-                !aiMode && showAssistantFab ? notificationFabStackedBottomClassName : undefined
-              }
-            />
+            <>
+              <AdminQuickAccessHub
+                open={toolsOpen}
+                onOpenChange={(open) => {
+                  if (open) {
+                    setMoreSheetOpen(false);
+                    setAssistantOpen(false);
+                    setNotificationsOpen(false);
+                  }
+                  setToolsOpen(open);
+                }}
+                showFab={!aiMode && !fabSuppressed && !hideQuickAccessFab}
+                unreadCount={unreadNotificationCount}
+                showAssistant={!aiMode && showAssistantFab}
+                messagesHref={quickAccessPaths.messagesHref}
+                helpHref={quickAccessPaths.helpHref}
+                onOpenNotifications={openNotificationsFromHub}
+                onOpenAssistant={openAssistantFromHub}
+              />
+              <NotificationBell
+                variant="panel"
+                open={notificationsOpen}
+                onOpenChange={(open) => {
+                  if (open) {
+                    setMoreSheetOpen(false);
+                    setToolsOpen(false);
+                    setAssistantOpen(false);
+                  }
+                  setNotificationsOpen(open);
+                }}
+              />
+            </>
           ) : null}
           {!superAdmin && !aiMode ? (
             <AiAssistantLauncherButton
               open={assistantOpen}
+              showFab={false}
               onOpenChange={(open) => {
                 if (open) {
                   setMoreSheetOpen(false);
+                  setToolsOpen(false);
                   setNotificationsOpen(false);
                 }
                 setAssistantOpen(open);
               }}
             />
           ) : null}
+          <AiAssistantUnavailableDialog
+            reason={assistantUnavailableReason}
+            onOpenChange={(open) => {
+              if (!open) setAssistantUnavailableReason(null);
+            }}
+          />
         </BottomBarSlotProvider>
       </DashboardChromeProvider>
     </>
@@ -1044,7 +1164,6 @@ function AdminSidebarContent({
 
       <AdminProfileFooter
         collapsed={collapsed}
-        showThemeToggle={!onClose}
         displayName={displayName}
         avatarUrl={avatarUrl}
         initials={initials}
@@ -1084,16 +1203,28 @@ function AdminSidebarNav({
   collapsed,
   superAdmin,
 }: AdminSidebarNavProps) {
+  const [collapsedGroups, setCollapsedGroups] =
+    useState<Record<string, boolean>>(readCollapsedGroups);
+  const collapsedGroupsKey = Object.keys(collapsedGroups)
+    .filter((key) => collapsedGroups[key])
+    .sort()
+    .join('|');
   const {
     containerRef,
     setItemRef,
     bounds: navPillBounds,
-  } = useSlidingActivePill(activeNavHref, [collapsed, navHrefsKey]);
+  } = useSlidingActivePill(activeNavHref, [collapsed, navHrefsKey, collapsedGroupsKey]);
+  const toggleGroup = (label: string) =>
+    setCollapsedGroups((prev) => {
+      const next = { ...prev, [label]: !prev[label] };
+      writeCollapsedGroups(next);
+      return next;
+    });
 
   return (
     <>
       <nav
-        className={cn('flex-1 overflow-y-auto py-4', collapsed ? 'px-2' : 'px-3')}
+        className={cn('flex-1 overflow-y-auto py-3', collapsed ? 'px-2' : 'px-3')}
         aria-label="Main menu"
       >
         <div ref={containerRef} className="relative space-y-1.5">
@@ -1103,17 +1234,42 @@ function AdminSidebarNav({
               className="bg-primary-strong rounded-xl shadow-sm"
             />
           ) : null}
-          {navSections.map((section) => {
+          {navSections.map((section, sectionIndex) => {
             const showHeading =
               !collapsed && navSections.length > 1 && Boolean(section.label) && !section.hideLabel;
+            // Only the super-admin console has enough destinations to need collapsing.
+            // Tenant sidebars keep plain headings so their labels never collide with page actions.
+            const canCollapse = showHeading && superAdmin;
+            const groupCollapsed = canCollapse && Boolean(collapsedGroups[section.label]);
             return (
-              <div key={section.label} className={showHeading ? 'pt-3 first:pt-0' : undefined}>
+              <div
+                key={section.label}
+                className={showHeading && sectionIndex > 0 ? 'pt-2.5' : undefined}
+              >
                 {showHeading ? (
-                  <p className="text-sidebar-muted px-3 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wider">
-                    {section.label}
-                  </p>
+                  canCollapse ? (
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(section.label)}
+                      aria-expanded={!groupCollapsed}
+                      className="text-sidebar-muted hover:text-sidebar-foreground bg-sidebar sticky top-0 z-[1] flex min-h-8 w-full items-center gap-1 px-3 py-1 text-left text-[0.6875rem] font-semibold uppercase tracking-wider"
+                    >
+                      <span className="flex-1">{section.label}</span>
+                      <ChevronDown
+                        className={cn(
+                          'size-3.5 shrink-0 transition-transform',
+                          groupCollapsed && '-rotate-90'
+                        )}
+                        aria-hidden
+                      />
+                    </button>
+                  ) : (
+                    <p className="text-sidebar-muted px-3 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wider">
+                      {section.label}
+                    </p>
+                  )
                 ) : null}
-                <div className="space-y-1">
+                <div className={cn('space-y-1', groupCollapsed && 'hidden')}>
                   {section.items.map((item) => {
                     const { label, href, Icon, disabled } = item;
                     const active = href ? href === activeNavHref : false;
@@ -1216,7 +1372,6 @@ function AdminSidebarNav({
 
 type AdminProfileFooterProps = {
   collapsed: boolean;
-  showThemeToggle: boolean;
   displayName: string;
   avatarUrl: string | null;
   initials: string;
@@ -1230,10 +1385,10 @@ type AdminProfileFooterProps = {
  * Account menu at the bottom of each sidebar instance. State is per-instance
  * because desktop and mobile drawers both mount SidebarContent — a shared ref
  * would point at the hidden drawer and break outside-click / sign-out.
+ * Theme lives on Quick Access (icon) and the Profile modal (segmented), not here.
  */
 function AdminProfileFooter({
   collapsed,
-  showThemeToggle,
   displayName,
   avatarUrl,
   initials,
@@ -1306,15 +1461,6 @@ function AdminProfileFooter({
       </div>
       <div className={cn('border-sidebar-border space-y-2 border-t', collapsed ? 'p-2' : 'p-3')}>
         <DashboardModeToggle variant={collapsed ? 'icon' : 'row'} />
-
-        {showThemeToggle && (
-          <div className={cn(collapsed ? 'flex justify-center px-0' : 'px-1')}>
-            <ThemeToggle
-              variant={collapsed ? 'icon' : 'segmented'}
-              className={collapsed ? undefined : 'w-full'}
-            />
-          </div>
-        )}
 
         <div ref={profileRef} className="relative">
           {profileOpen && (

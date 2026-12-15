@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 
 import { motion } from 'framer-motion';
-import { ChevronDown } from 'lucide-react';
+import { Check, ChevronDown } from 'lucide-react';
 
 import { ShowcaseCanvas } from '@/features/guest/marketing/showcase/components/ShowcaseCanvas';
 import {
@@ -41,6 +41,7 @@ import {
   resolveShowcaseParallaxEnabled,
   resolveShowcaseMotionReduced,
 } from '@/features/guest/marketing/showcase/lib/showcaseStyleConfig';
+import { showcaseSectionHeadingClass } from '@/features/guest/marketing/showcase/lib/showcaseTypographyScale';
 import {
   AuroraParallaxContainer,
   AuroraParallaxLayer,
@@ -82,12 +83,17 @@ function ProgressRail({ data }: { data: ShowcaseData }) {
             key={section.id}
             type="button"
             onClick={() => scrollToAnchor(section.id)}
-            className={cn(
-              'h-8 w-1.5 cursor-pointer rounded-full transition-all duration-300',
-              active === section.id ? tokens.progressActive : tokens.progressInactive
-            )}
+            className="group flex h-8 w-6 cursor-pointer items-center justify-center"
             aria-label={`Go to ${section.heading}`}
-          />
+            aria-current={active === section.id ? 'true' : undefined}
+          >
+            <span
+              className={cn(
+                'h-8 w-1.5 rounded-full transition-all duration-300 group-hover:w-2',
+                active === section.id ? tokens.progressActive : tokens.progressInactive
+              )}
+            />
+          </button>
         ))}
       </div>
     </aside>
@@ -213,7 +219,7 @@ function AuroraHero({ data, section }: { data: ShowcaseData; section: ShowcaseRe
           <motion.h1
             className={cn(
               displayFontClass,
-              '@sm:text-5xl @lg:text-[5rem] @lg:leading-[0.95] max-w-4xl text-[clamp(1.75rem,8vw,2.5rem)] font-semibold tracking-[-0.03em] text-white'
+              '@sm:text-5xl @lg:text-[5rem] @lg:leading-[0.95] max-w-4xl text-[clamp(2.25rem,10vw,3rem)] font-semibold tracking-[-0.03em] text-white'
             )}
             variants={
               heroEnter ? { hidden: { opacity: 0, y: 28 }, show: { opacity: 1, y: 0 } } : undefined
@@ -361,6 +367,7 @@ export function AuroraSections({ data }: { data: ShowcaseData }) {
                 key={section.id}
                 data={data}
                 section={section}
+                headingSizeClassName={showcaseSectionHeadingClass}
                 containerClassName="@sm:px-6 @lg:px-8 mx-auto max-w-6xl px-4"
               />
             );
@@ -422,7 +429,14 @@ export function AuroraSections({ data }: { data: ShowcaseData }) {
                         )}
                       >
                         <AuroraParallaxReveal layer="content" delay={Math.min(index * 0.04, 0.28)}>
-                          {item}
+                          <span className="flex items-center gap-2.5">
+                            <Check
+                              className="text-primary size-4 shrink-0"
+                              strokeWidth={2.5}
+                              aria-hidden
+                            />
+                            <span className="min-w-0">{item}</span>
+                          </span>
                         </AuroraParallaxReveal>
                       </li>
                     ))}

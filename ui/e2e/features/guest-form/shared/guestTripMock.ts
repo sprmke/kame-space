@@ -53,7 +53,7 @@ export function guestTripMock(overrides: Partial<GuestTrip> = {}): GuestTrip {
       totalBalance: null,
       balancePaid: 0,
       amountDue: null,
-      isAirbnb: false,
+      isOtaPrepaid: false,
     },
     refund: { amount: null, settledAt: null },
     cancellation: {
@@ -96,6 +96,7 @@ export function guestTripMock(overrides: Partial<GuestTrip> = {}): GuestTrip {
       sdFormAvailable: false,
       reviewAvailable: false,
       reviewSubmitted: false,
+      helpAvailable: false,
     },
     review: {
       state: 'unavailable',

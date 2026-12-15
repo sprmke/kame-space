@@ -82,6 +82,18 @@ export const SCHEDULED_JOBS: ScheduledJobDef[] = [
     features: ['AI assistant'],
   },
   {
+    fn: 'meta-inbox-worker',
+    label: 'Meta inbox worker',
+    secretEnv: 'META_INBOX_WORKER_SECRET',
+    features: ['Guest inbox'],
+  },
+  {
+    fn: 'data-subject-requests-cron',
+    label: 'Data deletion due dates',
+    secretEnv: 'DATA_SUBJECT_REQUESTS_CRON_SECRET',
+    features: ['Privacy and data'],
+  },
+  {
     fn: 'meta-inbox-webhook-healthcheck',
     label: 'Meta webhook check',
     secretEnv: 'META_INBOX_WEBHOOK_HEALTHCHECK_CRON_SECRET',

@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { AdminTableFlagsCell } from '@/features/dashboard/bookings/components/AdminDataTable';
+import { BookingListQuickActions } from '@/features/dashboard/bookings/components/BookingListQuickActions';
 import { BookingResourceLabel } from '@/features/dashboard/bookings/components/BookingResourceLabel';
 import { GuestAvatar } from '@/features/dashboard/bookings/components/GuestAvatar';
 import { ParkingBroadcastCountdown } from '@/features/dashboard/bookings/components/ParkingBroadcastCountdown';
@@ -122,10 +123,11 @@ function BookingCard({
           className="mt-0.5 shrink-0"
         />
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             <p className="text-foreground min-w-0 flex-1 truncate text-[13px] font-semibold leading-tight">
               {name}
             </p>
+            <BookingListQuickActions row={row} className="-mr-1" />
             {row.booking_rate != null ? (
               <span className="text-foreground shrink-0 text-[13px] font-semibold tabular-nums leading-none">
                 {formatMoney(row.booking_rate)}
@@ -176,7 +178,9 @@ function BookingCard({
             <GuestAvatar name={name} validIdUrl={row.valid_id_url} size="lg" className="shrink-0" />
             <div className="min-w-0">
               <p className="text-foreground truncate text-sm font-bold leading-tight">{name}</p>
-              <p className="text-data-secondary mt-0.5 truncate">{row.guest_email}</p>
+              <p title={row.guest_email} className="text-data-secondary mt-0.5 truncate">
+                {row.guest_email}
+              </p>
               {showProperty ? (
                 <BookingResourceLabel row={row} className="mt-0.5 font-medium" />
               ) : null}
@@ -207,13 +211,14 @@ function BookingCard({
                 guest_requests_surprise_decor={row.guest_requests_surprise_decor}
                 has_invalid_receipt_ai={hasInvalidReceiptAi}
               />
-            ) : (
-              <span className="text-caption text-muted-foreground/50">No flags</span>
-            )}
+            ) : null}
           </div>
-          {row.booking_rate != null && (
-            <span className="text-table-amount shrink-0">{formatMoney(row.booking_rate)}</span>
-          )}
+          <div className="flex shrink-0 items-center gap-1">
+            <BookingListQuickActions row={row} />
+            {row.booking_rate != null ? (
+              <span className="text-table-amount">{formatMoney(row.booking_rate)}</span>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>

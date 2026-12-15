@@ -36,12 +36,14 @@ import { usePublicPropertyDetail } from '@/features/guest/marketing/properties/h
 import type { ResolvedPropertyDetail } from '@/features/guest/marketing/properties/types/publicProperty';
 import { GuestTripArrivalSection } from '@/features/guest/trip/components/GuestTripArrivalSection';
 import { GuestTripCancellationSection } from '@/features/guest/trip/components/GuestTripCancellationSection';
+import { GuestTripDateChangeSection } from '@/features/guest/trip/components/GuestTripDateChangeSection';
 import { GuestTripDetailsSection } from '@/features/guest/trip/components/GuestTripDetailsSection';
 import { GuestTripEssentialsCard } from '@/features/guest/trip/components/GuestTripEssentialsCard';
 import {
   GuestTripHostSections,
   GuestTripStepsSection,
 } from '@/features/guest/trip/components/GuestTripHostContent';
+import { GuestTripHelpButton } from '@/features/guest/trip/components/GuestTripHelpButton';
 import { GuestTripHostRow } from '@/features/guest/trip/components/GuestTripHostRow';
 import { GuestTripNowCard } from '@/features/guest/trip/components/GuestTripNowCard';
 import { GuestTripPaymentSection } from '@/features/guest/trip/components/GuestTripPaymentSection';
@@ -360,13 +362,13 @@ function GuestTripContent({
   });
 
   const nextActionKind = guestTripNextAction({
-      phase,
-      amountDue: owes ? amountDue : 0,
-      sdFormAvailable: trip.actions.sdFormAvailable,
-      reviewAvailable: trip.actions.reviewAvailable,
-      reviewSubmitted: trip.actions.reviewSubmitted,
-      stayGuideAvailable: Boolean(trip.stayGuidePath),
-      directionsAvailable: Boolean(directionsUrl),
+    phase,
+    amountDue: owes ? amountDue : 0,
+    sdFormAvailable: trip.actions.sdFormAvailable,
+    reviewAvailable: trip.actions.reviewAvailable,
+    reviewSubmitted: trip.actions.reviewSubmitted,
+    stayGuideAvailable: Boolean(trip.stayGuidePath),
+    directionsAvailable: Boolean(directionsUrl),
     parkingFindAvailable: Boolean(trip.parking.findPath),
   });
 
@@ -529,6 +531,7 @@ function GuestTripContent({
                 : null
             }
           />
+          {trip.actions.helpAvailable ? <GuestTripHelpButton bookingId={trip.bookingId} /> : null}
           <GuestTripReviewCard trip={trip} />
           <GuestTripShortcuts
             items={shortcuts}
@@ -560,6 +563,8 @@ function GuestTripContent({
           {!cancelled ? <GuestTripHostSections sections={trip.hostSections ?? []} /> : null}
 
           <GuestTripPaymentSection trip={trip} phase={phase} paymentMethods={paymentMethods} />
+
+          <GuestTripDateChangeSection trip={trip} />
 
           <GuestTripCancellationSection trip={trip} />
 

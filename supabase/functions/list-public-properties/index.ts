@@ -2,7 +2,7 @@
  * list-public-properties — Public GET for /properties browse + /search property filters.
  * Auth: anon key (verify_jwt=false).
  * Query: where, type[], minPrice, maxPrice, bedrooms, amenities[], development[],
- *        checkIn, checkOut, adults, children, lat, lng, locationSlug, sort, page, pageSize,
+ *        checkIn, checkOut, flex, adults, children, lat, lng, locationSlug, sort, page, pageSize,
  *        swLat, swLng, neLat, neLng (map viewport — capped markers, page ignored)
  *
  * Filtering, sorting, facets, and pagination run in Postgres (`search_public_properties`
@@ -22,9 +22,11 @@ import { jsonError, jsonResponse } from '../_shared/httpResponse.ts';
 import { MAP_MARKER_CAP, readGeoOrigin, readMapBbox } from '../_shared/publicGeoScope.ts';
 import { amenityLabelForId, propertyTypeLabel } from '../_shared/publicListingFacets.ts';
 import { loadPropertyCards } from '../_shared/publicListingCards.ts';
-import { listingCacheKey, withListingCache } from '../_shared/publicListingCache.ts';
+import { listingCacheKey } from '../_shared/publicListingCache.ts';
+import { cachedPublicListingRead } from '../_shared/publicCachedRead.ts';
 import {
   parseBoundedCsv,
+  parseFlexDays,
   parseNonNegInt,
   parseOptionalNumber,
   parsePage,
@@ -35,7 +37,6 @@ import {
   type PropertySearchParams,
 } from '../_shared/publicListingSearch.ts';
 import { servePublic } from '../_shared/serveEdge.ts';
-import { publicGetRateLimitGate } from '../_shared/publicEndpointRateLimit.ts';
 
 type SortKey = 'recommended' | 'rating' | 'reviews' | 'newest';
 
@@ -53,9 +54,6 @@ servePublic('list-public-properties', async (req) => {
   if (req.method !== 'GET') {
     return jsonError(req, 'Method not allowed', 405);
   }
-
-  const limited = await publicGetRateLimitGate(req, 'list-public-properties');
-  if (limited) return limited;
 
   const url = new URL(req.url);
   const sp = url.searchParams;
@@ -88,18 +86,25 @@ servePublic('list-public-properties', async (req) => {
     neLng: mapBbox?.neLng ?? null,
     checkIn: range?.checkIn ?? null,
     checkOut: range?.checkOut ?? null,
+    // ± days around the stay (`/search` flexible dates); ignored without a range.
+    flexDays: range ? parseFlexDays(sp.get('flex')) || undefined : undefined,
     order: origin != null && !sortExplicit ? 'nearest' : sort,
     facets: true,
   };
 
   try {
-    const body = await withListingCache(
+    const read = await cachedPublicListingRead(
+      req,
+      'list-public-properties',
       listingCacheKey('list-public-properties', { ...base, requestedPage, pageSize, mapMode }),
       { families: ['property'], bypass: range != null },
       async () => {
-        const { result, page, pageSize: effectivePageSize } = await runPagedSearch(
-          ({ limit, offset, facets }) =>
-            searchPublicProperties({ ...base, limit, offset, facets }),
+        const {
+          result,
+          page,
+          pageSize: effectivePageSize,
+        } = await runPagedSearch(
+          ({ limit, offset, facets }) => searchPublicProperties({ ...base, limit, offset, facets }),
           { page: requestedPage, pageSize, mapMode, mapCap: MAP_MARKER_CAP }
         );
 
@@ -129,6 +134,8 @@ servePublic('list-public-properties', async (req) => {
         };
       }
     );
+    if ('limited' in read) return read.limited;
+    const body = read.value;
 
     return jsonResponse(req, body, 200, range ? 'publicAvailability' : 'publicDynamic');
   } catch (error) {

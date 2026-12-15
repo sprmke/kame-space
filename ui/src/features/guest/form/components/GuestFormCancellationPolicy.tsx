@@ -45,6 +45,11 @@ export function GuestFormCancellationPolicy({
 
   const checkIn = parseISO(checkInDate);
   const validCheckIn = !Number.isNaN(checkIn.getTime());
+  const isDateChange = policy.remedy === 'reschedule';
+  const windowEnd =
+    validCheckIn && isDateChange && policy.windowDays
+      ? format(addDays(checkIn, policy.windowDays), 'MMM d, yyyy')
+      : null;
 
   return (
     <div className="border-border/80 bg-card rounded-xl border px-4 py-4 shadow-sm">
@@ -58,13 +63,25 @@ export function GuestFormCancellationPolicy({
       <p className="text-muted-foreground mt-1 text-xs">
         {policy.needsReview
           ? 'Your host will confirm cancellation terms.'
-          : 'Percentages apply to what you have paid.'}
+          : isDateChange
+            ? 'One change, approved by your host.'
+            : 'Percentages apply to what you have paid.'}
       </p>
 
-      {isCancellationPolicyNonRefundable(policy) ? (
+      {isDateChange ? (
+        <NoticeCallout tone="warning" className="mt-3">
+          This booking is non-refundable. You can change your dates instead.
+        </NoticeCallout>
+      ) : isCancellationPolicyNonRefundable(policy) ? (
         <NoticeCallout tone="warning" className="mt-3">
           This booking is non-refundable. You will not get back what you paid.
         </NoticeCallout>
+      ) : null}
+
+      {windowEnd ? (
+        <p className="text-muted-foreground mt-2 text-xs">
+          New dates must start by {windowEnd}.
+        </p>
       ) : null}
 
       {policy.timeline.length > 0 ? (
@@ -82,7 +99,13 @@ export function GuestFormCancellationPolicy({
                 aria-hidden
               />
               <span>
-                <span className="text-foreground font-medium">{row.refundPercent}% of paid</span>{' '}
+                <span className="text-foreground font-medium">
+                  {isDateChange
+                    ? row.refundPercent >= 100
+                      ? 'Free date change'
+                      : `Change fee of ${100 - row.refundPercent}% of paid`
+                    : `${row.refundPercent}% of paid`}
+                </span>{' '}
                 until{' '}
                 {validCheckIn
                   ? format(addDays(checkIn, -row.daysBefore), 'MMM d, yyyy')
@@ -94,15 +117,19 @@ export function GuestFormCancellationPolicy({
       ) : null}
 
       {showAgreement ? (
-        <label className="border-border/70 mt-4 flex items-start gap-3 border-t pt-4 text-sm">
+        <label className="border-border/70 mt-4 flex min-h-[44px] items-start gap-3 border-t pt-4 text-sm">
           <Checkbox
             checked={accepted}
             onCheckedChange={(checked) => onAcceptedChange(checked === true)}
             aria-describedby="cancellation-agreement-hint"
+            className="mt-0.5 size-5"
           />
           <span>
             <span className="block font-medium">I agree to the cancellation policy</span>
-            <span id="cancellation-agreement-hint" className="text-muted-foreground mt-0.5 block text-xs">
+            <span
+              id="cancellation-agreement-hint"
+              className="text-muted-foreground mt-0.5 block text-xs"
+            >
               This is the policy that applies to this booking.
             </span>
           </span>

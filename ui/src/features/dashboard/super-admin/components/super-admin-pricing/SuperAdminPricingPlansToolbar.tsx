@@ -1,4 +1,4 @@
-import { Filter, Search } from 'lucide-react';
+import { Filter } from 'lucide-react';
 
 import { AdminListPerPageSelect } from '@/features/dashboard/bookings/components/AdminListToolbar';
 import { SuperAdminListViewToggle } from '@/features/dashboard/super-admin/components/shared/SuperAdminListViewToggle';
@@ -8,7 +8,7 @@ import type {
   SuperAdminPricingPlansViewMode,
 } from '@/features/dashboard/super-admin/lib/superAdminPricingFilters';
 
-import { Input } from '@/components/ui/input';
+import { AdminSearchInput } from '@/components/navigation/AdminSearchInput';
 import {
   Select,
   SelectContent,
@@ -40,20 +40,13 @@ export function SuperAdminPricingPlansToolbar({
 }: Props) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div className="relative min-w-[min(100%,16rem)] flex-1 sm:max-w-xs">
-          <Search
-            className="text-muted-foreground pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2"
-            aria-hidden
-          />
-          <Input
-            value={filters.search}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Search plans…"
-            className="h-10 pl-9"
-            aria-label="Search plans"
-          />
-        </div>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        <AdminSearchInput
+          value={filters.search}
+          onChange={onSearchChange}
+          placeholder="Search plans…"
+          ariaLabel="Search plans"
+        />
 
         <Select value={filters.status} onValueChange={onStatusChange}>
           <SelectTrigger

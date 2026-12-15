@@ -2,7 +2,7 @@
 title: 'Bookings List — operator guide'
 status: active
 tags: [guides, routes, org, property]
-updated: 2026-11-05
+updated: 2026-11-18
 ---
 
 # Bookings List — operator guide
@@ -33,7 +33,7 @@ Layout (top → bottom):
 
 1. **Mobile (`max-lg`):** brand hero with tenant switcher + **Import** icon + **New booking** icon (property scope); overlapping floating toolbar with **date range** only (same as Finance / Maintenance); layout frosted header hidden on this route.
 2. **Desktop (`lg+`):** page header — **date range** (top right) + **Import** (outline) + **New booking** → opens `AdminNewBookingModal` (in-dashboard modal; see below). On the first list load, before a range is in the URL, the date button keeps its icon and chevron and shows a skeleton in place of the **Date** label. The route skeleton mounts this same header (title, subtitle, and action placeholders) before the page chunk loads, so the summary cards do not drop when the header appears.
-3. **Summary cards** — Action Required, Pending Docs, Confirmed Stays, History (Finance-style `surface-card`; count + inline status hints; click toggles `?stage=` filter)
+3. **Summary cards** — Action Required, Pending Docs, Confirmed Stays, History (Finance-style `surface-card`; count + inline status hints; click toggles `?stage=` filter). Labels are identical in every view; the route skeleton renders the same titles and hints, so nothing rewrites itself on hydrate.
 4. **Toolbar** (`BookingFilters` in page body — always visible, matches Finance / Maintenance):
    - **Mobile (`max-lg`):** search + refine icon (opens sheet for status / more filters / sort / per-page) + view toggle (**Kanban** hidden below `md` / phone width)
    - **Desktop (`lg+`):** **Status** · **Filters** (more only) · **search (flex)** · sort · per-page · **View**. Filters left of search; presentation controls on the right. Toolbar controls match Team height (`h-10` + `min-h-[44px]` → 44px). Status/Filters popovers omit redundant titles and use comfortable row spacing.
@@ -53,6 +53,8 @@ This page is your main dashboard for all bookings at this property. Summary card
   A: Yes on **tablet and desktop** (Kanban view). Drag bookings between columns - the board auto-scrolls near the edges, and status chips above the board stay visible (valid ones highlight green while you drag). You can also click a card to open a quick workflow panel with the same actions as the full booking page. On phone, use card or table (desktop) and open a booking for workflow actions.
 - Q: How do I create a new booking?
   A: Use **New booking** in the page header. It opens the same guest booking form in a dialog, right in the dashboard - fill it out on the guest's behalf. After you submit, you can add another booking or jump straight to the new booking's detail page.
+- Q: What does the chat icon on a booking do?
+  A: It opens that guest's conversation in **Messages**. If the guest has one chat, you land right in it. If they have several (website Chat plus Facebook or Instagram), you pick which one. If nothing matches yet and you can reply, it starts a new website Chat for that booking so you can message first. The guest gets an email when you send. View-only team members still see a search tip instead. Facebook and Instagram chats match by guest name when they are not linked to the booking. The icon only shows if you can view Messages.
 - Q: Can I bulk-import bookings from a spreadsheet?
   A: Yes on **Starter and above**. Use **Import** beside **New booking** (property bookings only). You can open the wizard and upload a file on Free to try it, but continuing past the first step asks you to upgrade. On a paid plan, confirm column mapping, then review the rows. Select **Need fixing** to see problem rows; **Fix** opens the complete row so you can correct every invalid value together. **Skipped** rows stay openable the same way, so use **Restore** to bring them back, or **Fix** to correct them. Past stays commit as **Imported**; today and future stays show **Pending Review** but still appear when you filter by **Imported**. No new-booking emails or calendar events on import.
 - Q: How do Airbnb bookings appear here?
@@ -62,7 +64,7 @@ This page is your main dashboard for all bookings at this property. Summary card
 - Q: I already entered an Airbnb booking by hand. Will it duplicate?
   A: No. When the dates and Airbnb source match, the sync links your existing booking instead of creating a second one.
 - Q: How do I read the calendar view?
-  A: Use **Month**, **Week**, or **Day** in the calendar toolbar. Month shows stays as colored pills across nights - click a pill to open that booking, or click a day for the side list. If a day has more stays than fit in the cell, you’ll see a **+N** chip - click the day to review them all. Week and Day show an hour grid so you can see checkout/check-in gaps; multi-night stays read as one continuous block. Hover uses a darker shade of that booking’s status color (not the brand primary). A pricing-style tip appears on hover. In week view, tap a day header to zoom into that day.
+  A: Use **Month**, **Week**, or **Day** in the calendar toolbar. Month shows stays as status-colored bars across nights - click a bar to open that booking. On phone, tap a day for a sheet listing every stay that night (names + status); on desktop, the side list does the same. Bar text scales to fit: full name, then first name, then two-letter initials, then a single letter on the narrowest phone cells (never cut-off ellipsis). Price mode scales too: full peso amount, then ₱7k, then 7k, then color-only on the tightest cells. If a day has more stays than fit, you’ll see a **+N** chip - click the day to review them all. Week and Day show an hour grid so you can see checkout/check-in gaps; multi-night stays read as one continuous block. Hover uses a darker shade of that booking’s status color (not the brand primary). A pricing-style tip appears on hover. In week view, tap a day header to zoom into that day.
 - Q: Why don’t I see past / completed bookings in the table?
   A: The default list focuses on active work (review, docs, check-in/out). Completed and cancelled stays are counted on the **History** card but stay out of the table until you tap **History** (or pick Completed / Cancelled under Status). The Done / Cancelled labels under History are a legend, not separate filters. Year / month in the header still limits what shows by check-in date.
 
@@ -89,13 +91,13 @@ Submission goes through the same `submit-form` edge function and side effects (e
 
 **Entry:** **Import** button in the page header (desktop) or hero icon (mobile). Opens `ImportWizardModal` — no route change. Target property is fixed from the current page context (no property picker).
 
-> **Legal notice:** The Upload step shows "Only import guest data you are allowed to use for running your stays" (links Terms#host-data). Pattern and full list: [legal.md](../../legal.md#in-app-notices).
+> **Legal notice:** Upload copy ends with **Only import guest data you are allowed to use (host data terms)** linking Terms#host-data. Pattern and full list: [legal.md](../../legal.md#in-app-notices).
 
 **Steps:**
 
 1. **Upload** — CSV or Excel (`.csv`, `.xlsx`, `.xls`), max 2,000 rows / 15 MB. Calls `import-parse-file` (CSV via PapaParse; Excel via SheetJS, **first worksheet only**). File is held in storage until commit or cancel. **Continue** stays disabled until the file parses successfully; no toast on success. **Back** from later steps returns here with the same file — use **Replace** to pick a different file.
    - **Google Sheets:** not a native upload — in Sheets use **File → Download → Microsoft Excel (.xlsx)** or **CSV**, then upload that file.
-   - **Download template** first opens a short confirmation explaining that existing CSV or spreadsheet files can be uploaded as-is because column matching is automatic. **Download template** confirms and builds a CSV client-side (`lib/importCsvTemplate.ts`); **Cancel** returns to Upload. The file has one header row of 21 canonical columns (starting with `guest_display_name`, which commits to DB column `guest_facebook_name`) plus one example row showing the expected date (`YYYY-MM-DD`), time (`HH:mm`), and yes/no shapes. It must stay uploadable as-is — no note lines and no second table, or every row's column count disagrees with the header and the upload fails. Legacy header `guest_facebook_name` still auto-maps.
+   - **template** (inline link in the Upload step copy) and footer **Download template** both open the same **Template is optional** confirmation. Existing CSV or spreadsheet files can be uploaded as-is because column matching is automatic. Confirming downloads a CSV client-side (`lib/importCsvTemplate.ts`); **Cancel** returns to Upload. The file has one header row of 21 canonical columns (starting with `guest_display_name`, which commits to DB column `guest_facebook_name`) plus one example row showing the expected date (`YYYY-MM-DD`), time (`HH:mm`), and yes/no shapes. It must stay uploadable as-is — no note lines and no second table, or every row's column count disagrees with the header and the upload fails. Legacy header `guest_facebook_name` still auto-maps.
    - **QA fixtures:** run `node scripts/dev/generate-import-booking-fixtures.mjs` — writes scenario CSVs and matching `.xlsx` samples under `temp/import-booking/` (gitignored; see README there).
    - **Parse tolerance:** a UTF-8 BOM is stripped, blank lines are skipped, and ragged rows (a trailing note, a short row, an over-wide row) are accepted — they arrive as fixable rows in Preview instead of rejecting the file. Only unparseable input (e.g. an unterminated quoted field) aborts the upload.
 2. **Match** — AI suggests column → field matches (`import-ai-map-columns`). Requires `import_column_map` in the platform AI allowlist (`/admin/settings`); when the feature is disabled or AI keys are unavailable, matching degrades to **basic mode** (exact header matches only) with a warning. The same step uses the Preview-style clickable summary cards, ordered **Matched** then **Need input**. It auto-selects Need input whenever unresolved columns exist; otherwise it selects Matched. Need input shows every ambiguous/unmatched header with sample values and a booking-field selector; Matched shows the confirmed source → target pairs. Continue stays on this four-step flow, requires every mandatory booking field to be mapped, then persists the complete mapping with `import-save-mapping`. Save failures (including local edge 502 while functions restart) show an inline error with **Try again**.
@@ -105,6 +107,8 @@ Submission goes through the same `submit-form` edge function and side effects (e
 **Leave / discard:** Closing the wizard (X, Escape, overlay) after a file is parsed asks for confirm (**Leave this import?**). **Discard import** runs `import-cancel` (deletes batch + storage) and closes; **Keep working** or Escape dismisses only the confirm and returns to the current step. Both dismiss paths are blocked while a network action is in flight.
 
 **Manual override after commit:** from booking detail, admin can move **`IMPORTED → PENDING_REVIEW`** or **`IMPORTED → CANCELLED`** (manual-only). Future imports already start at **`PENDING_REVIEW`**.
+
+**Request badges:** the status cell shows **Cancellation requested** while `cancellation_requested_at` is set and **Date change requested** while `date_change_requested_at` is set. Both columns are cleared when the request is resolved or superseded.
 
 **Filters:** **Imported** in the status filter (explicit chip) matches literal **`IMPORTED`** rows **and** batch-linked rows (including future **`PENDING_REVIEW`** imports). **History** stage includes past **`IMPORTED`** only (not future imports). Past **`IMPORTED`** rows are excluded from Action Required, SD-refund cron, and guest calendar availability; future import rows block availability like normal pending bookings.
 
@@ -133,12 +137,30 @@ When a stage is active, the list query sends the matching `status[]` values to `
 
 ## Views
 
-| View     | URL               | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| -------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Table    | default (desktop) | `BookingTable`                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Card     | `?view=card`      | Mobile default. Phone list rows: guest name + amount; full status badge on its own line; stay dates with optional flags trailing (no chevron, no `Nn`/`Ng`). Property label only when org-scoped. Email omitted on phone (on booking detail). `sm+` keeps the taller stacked card with email, nights/guests, and footer flags.                                                                                                                                 |
-| Kanban   | `?view=kanban`    | **Property scope only**, **`md+`** (768px+). Hidden on phone and at org-wide scope. Reuses card styling; workflow modal                                                                                                                                                                                                                                                                                                                                        |
-| Calendar | `?view=calendar`  | **Month** (default): square day cells; occupancy pills inset from cell edges with status-tone borders; multi-week join sides open; stacked lanes + `+N` overflow chips. **Week** / **Day**: hourly time grid; stay blocks use status-tone borders only (no brand-primary / destructive clash rings); hover darkens the same status tone across the whole stay; pricing-style tooltips. Month \| Week \| Day toggle (`limit=100`, `showCompletedBookings=true`) |
+| View     | URL               | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| -------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Table    | default (desktop) | `BookingTable`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Card     | `?view=card`      | Mobile default. Phone list rows: guest name + amount; full status badge on its own line; stay dates with optional flags trailing (no chevron, no `Nn`/`Ng`). Property label only when org-scoped. Email omitted on phone (on booking detail). `sm+` keeps the taller stacked card with email, nights/guests, and footer flags.                                                                                                                                                                                                                                                                                                                                   |
+| Kanban   | `?view=kanban`    | **Property scope only**, **`md+`** (768px+). Hidden on phone and at org-wide scope. Reuses card styling; workflow modal                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Calendar | `?view=calendar`  | **Month** (default): same `BookingCalendarView` as the property dashboard mini calendar; square day cells; status-tone occupancy bars on every breakpoint (not `sm+` only); adaptive guest labels (full → first → initials → single letter) with no ellipsis; day sheet below `lg`, day rail on desktop; multi-week join sides open; stacked lanes + `+N` overflow chips. **Week** / **Day**: hourly time grid; stay blocks use status-tone borders only (no brand-primary / destructive clash rings); hover darkens the same status tone across the whole stay; pricing-style tooltips. Month \| Week \| Day toggle (`limit=100`, `showCompletedBookings=true`) |
+
+---
+
+## Chat shortcut
+
+Table **Actions**, card, kanban, and calendar day-detail cards carry a **chat icon** (`BookingListQuickActions`). Month-grid occupancy pills stay icon-free (too small).
+
+| Matches for the booking | Result                                                                                                                                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One                     | Navigates to this property's Messages with `?conversationId=&platform=` so that thread is open. A lone **name-only** match with a one-word name (a Page called "Cruz") asks first in the picker (**Is this …?**) instead of opening         |
+| Several                 | **Open chat** picker (bottom sheet below `lg`, dialog on desktop): channel icon, name, channel, last activity, unread count                                                                                                                 |
+| None                    | If the host has **`inbox:reply`**, creates a **web (Chat)** thread for the booking (`social-inbox-ensure-booking-chat`) and opens it in Messages. View-only hosts still see toast **No chat for this booking yet** with **Search Messages** |
+
+- The icon is hidden unless the viewer has `inbox:view` for that property (parking rows: parking `inbox:view`). It shows a spinner while the lookup runs; a second tap within 15 seconds reuses the answer.
+- Matching (`social-inbox-booking-chats`), strongest first: thread linked to the booking (`booking_id`), the booking's signed-in guest, then guest name or Facebook name (whole-name tokens only, Chat, Facebook, Instagram). Up to 10, never outside this property.
+- **Host-first Chat:** ensure always uses platform **`web`**. If the booking already has a signed-in guest, the thread uses that identity; otherwise a booking-scoped shell is created and claimed when the guest opens chat from their trip. The first host reply emails the guest (account email, or booking email when they have no account yet).
+- Always opens Messages inside Guest Inbox, never facebook.com. Linking a Facebook or Instagram thread to a booking by hand is not built yet.
+- Errors: no access to Messages (403) and a missing booking (404) show a toast and stay on the list.
 
 ---
 
@@ -146,9 +168,9 @@ When a stage is active, the list query sends the matching `status[]` values to `
 
 - **Availability:** property bookings only, viewport **`md` and up** (tablet → desktop). The view toggle omits Kanban on phone; `?view=kanban` redirects to card when the viewport is below `md`.
 - Columns follow workflow order: Pending Review → GAF / Parking / Pet → Ready for Check-in → Ready for Check-out → Pending SD Refund → Completed. There is **no** separate **Pending Documents** column — bookings with `status = PENDING_DOCUMENTS` appear in the first incomplete nested step (GAF, then parking, then pet; all complete → Ready for Check-in). **Cancelled** bookings are omitted from the board. Columns are slightly narrower so more stages fit before horizontal scroll.
-- **Click** a card → opens the workflow sheet with stage-specific forms and actions (no progress stepper). **Drop** on a valid column (or on a sticky destination chip in the always-visible jump rail) → skips the intermediate guest-summary / Proceed shell and opens the **transition confirm** directly when no sub-form is required; otherwise opens only the required sub-form sheet (pricing, guest balance, etc.) and then the confirm once the form is complete. Uses `WorkflowPanel` `variant="modal"`. Forms use `WorkflowFormShell` `variant="modal"` (section title, no nested card chrome). From **Pending Review**, the only docs drop target is **Pending GAF Request** (not Parking / Pet) — that drop still runs **Proceed to Pending Documents**. **Pending Review → Ready for Check-in** is only valid when the property has **no** document requirements (D2 empty list).
+- **Click** a card → opens the workflow sheet with stage-specific forms and actions (no progress stepper). Legacy `PENDING_GAF` / parking / pet rows open the same nested doc cards as `PENDING_DOCUMENTS` (`gaf` / `pet` / parking), not an empty body. **Drop** on a valid column (or on a sticky destination chip in the always-visible jump rail) → skips the intermediate guest-summary / Proceed shell and opens the **transition confirm** directly when no sub-form is required; otherwise opens only the required sub-form sheet (pricing, guest balance, etc.) and then the confirm once the form is complete. Uses `WorkflowPanel` `variant="modal"`. Forms use `WorkflowFormShell` `variant="modal"` (section title, no nested card chrome). From **Pending Review**, the only docs drop target is **Pending GAF Request** (not Parking / Pet) — that drop still runs **Proceed to Pending Documents**. **Pending Review → Ready for Check-in** is only valid when the property has **no** document requirements (D2 empty list).
 - Destination chips stay mounted above the board (no show/hide jump). Idle: every column is a muted scroll shortcut. While dragging, allowed chips turn green (`cursor-copy`) and disallowed chips mute; columns also get a green/red wash. Chips always **wrap** (icon + short label, no horizontal scrollbar at any width — the board below owns horizontal scroll). Full status names are in each chip’s tooltip / `aria-label`. Drag overlay stays opaque (`bg-card`); the grip is a small corner control that does not reserve a left column.
-- The kanban workflow dialog is a **single custom shell**: header with guest name + status subtitle + close, scrollable body, sticky action footer. Drop confirm-only hides that shell via CSS so `WorkflowPanel` stays mounted while `WorkflowConfirmModal` portals on top.
+- The kanban workflow dialog is a **single custom shell**: header with guest name + status subtitle + close, **content-sized** body (no fixed/`min` height and no flex-grow/`mt-auto` spacer; capped at `max-h-[min(92dvh,40rem)]` so only oversized stage forms scroll). Action footer sits directly under the form. Drop confirm-only hides that shell via CSS so `WorkflowPanel` stays mounted while `WorkflowConfirmModal` portals on top. Cards use drag-and-drop only (no separate → move menu on the card).
 - Drag uses `@dnd-kit` with **edge auto-scroll**. Valid drops use the same confirm flow as `/bookings/:bookingId` (automation triggers stay on the detail page). Drag-drop does **not** auto-transition without confirm.
 
 ---
@@ -168,6 +190,7 @@ New: `stage` (see above).
 ## API
 
 - `list-bookings` edge function — admin JWT; see [[PROJECT|Guest Form Management — Project Documentation]] API table. Filtering, sorting, and pagination run in Postgres via `list_bookings_page` (`supabase/migrations/20261318171000_list_bookings_page_rpc.sql`), so a tenant's full history never loads into the edge isolate. The legacy PostgREST paths remain as a fallback if the RPC is unavailable.
+- Chat icon: `GET social-inbox-booking-chats?booking_id=&property_id=` (or `parking_id=`) — `inbox:view`, read-only, returns `{ conversations: [{ id, platform, participant_name, last_message_at, last_message_preview, unread_count, booking_id, match }] }`. When empty and the host has `inbox:reply`, `POST social-inbox-ensure-booking-chat` `{ booking_id }` creates or reuses the web thread and returns `{ conversation, created }`.
 - CSV import: `import-parse-file`, `import-ai-map-columns`, `import-save-mapping`, `import-preview`, `import-update-row`, `import-commit`, `import-cancel` — all require **`bookings.import:add`** (or org owner/admin) + `?property_id=`. Match / preview / commit paths also require plan **`bookingImport`** (Starter+).
 
 ---
@@ -186,33 +209,43 @@ Kanban card open still works without workflow permission (Progress rail read-onl
 
 ## Implementation map
 
-| Concern               | Path                                                                                                           |
-| --------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Page                  | `ui/src/features/dashboard/bookings/pages/BookingsListPage.tsx`                                                |
-| New booking modal     | `ui/src/features/dashboard/bookings/components/AdminNewBookingModal.tsx`                                       |
-| Success summary       | `ui/src/features/dashboard/bookings/components/AdminBookingSuccessSummary.tsx`                                 |
-| Guest form (embedded) | `ui/src/features/guest/form/components/GuestForm.tsx` (`embed.skipAuthGate`, `embed.onSubmitSuccess`)          |
-| Import wizard modal   | `ui/src/features/dashboard/import/components/ImportWizardModal.tsx`                                            |
-| Shared modal chrome   | `ui/src/features/dashboard/import/components/ImportModalChrome.tsx`                                            |
-| Import hooks / types  | `ui/src/features/dashboard/import/hooks/`, `lib/`, `types/`                                                    |
-| Stage mapping         | `ui/src/features/dashboard/bookings/lib/bookingStages.ts`                                                      |
-| Copy guest form link  | `ui/src/features/dashboard/bookings/lib/bookingDetailActions.ts`, `hooks/useBookingGuestFormCompletionLink.ts` |
-| Summary cards         | `ui/src/features/dashboard/bookings/components/BookingsSummaryCards.tsx`                                       |
-| Kanban board          | `ui/src/features/dashboard/bookings/components/BookingKanban.tsx`                                              |
-| Kanban workflow modal | `ui/src/features/dashboard/bookings/components/BookingKanbanWorkflowModal.tsx`                                 |
-| Workflow (reused)     | `ui/src/features/dashboard/bookings/components/WorkflowPanel.tsx`                                              |
-| Filters               | `ui/src/features/dashboard/bookings/components/BookingFilters.tsx`                                             |
-| Mobile page shell     | `ui/src/components/mobile/MobileBrandHero.tsx` (`AdminMobilePage`)                                             |
-| Routes                | `ui/src/features/dashboard/routes/index.tsx`                                                                   |
+| Concern               | Path                                                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Page                  | `ui/src/features/dashboard/bookings/pages/BookingsListPage.tsx`                                                                      |
+| New booking modal     | `ui/src/features/dashboard/bookings/components/AdminNewBookingModal.tsx`                                                             |
+| Success summary       | `ui/src/features/dashboard/bookings/components/AdminBookingSuccessSummary.tsx`                                                       |
+| Guest form (embedded) | `ui/src/features/guest/form/components/GuestForm.tsx` (`embed.skipAuthGate`, `embed.onSubmitSuccess`)                                |
+| Import wizard modal   | `ui/src/features/dashboard/import/components/ImportWizardModal.tsx`                                                                  |
+| Shared modal chrome   | `ui/src/features/dashboard/import/components/ImportModalChrome.tsx`                                                                  |
+| Import hooks / types  | `ui/src/features/dashboard/import/hooks/`, `lib/`, `types/`                                                                          |
+| Stage mapping         | `ui/src/features/dashboard/bookings/lib/bookingStages.ts`                                                                            |
+| Copy guest form link  | `ui/src/features/dashboard/bookings/lib/bookingDetailActions.ts`, `hooks/useBookingGuestFormCompletionLink.ts`                       |
+| Summary cards         | `ui/src/features/dashboard/bookings/components/BookingsSummaryCards.tsx`                                                             |
+| Kanban board          | `ui/src/features/dashboard/bookings/components/BookingKanban.tsx`                                                                    |
+| Kanban workflow modal | `ui/src/features/dashboard/bookings/components/BookingKanbanWorkflowModal.tsx`                                                       |
+| Workflow (reused)     | `ui/src/features/dashboard/bookings/components/WorkflowPanel.tsx`                                                                    |
+| Filters               | `ui/src/features/dashboard/bookings/components/BookingFilters.tsx`                                                                   |
+| Chat shortcut         | `ui/src/features/dashboard/bookings/components/BookingListQuickActions.tsx`, `BookingChatPickerDialog.tsx`, `lib/bookingChatLink.ts` |
+| Calendar view         | `ui/src/features/dashboard/bookings/components/BookingCalendarView.tsx` (+ shared `calendar/` month grid, day sheet, pill labels)    |
+| Mobile page shell     | `ui/src/components/mobile/MobileBrandHero.tsx` (`AdminMobilePage`)                                                                   |
+| Routes                | `ui/src/features/dashboard/routes/index.tsx`                                                                                         |
 
 ---
 
 ## Testing
 
-| Layer | Path / spec                                            | Manual |
-| ----- | ------------------------------------------------------ | ------ |
-| Unit  | `workflow.test.ts`                                     | —      |
-| E2E   | `dashboardModulesSmoke.spec.ts` bookings shell (`@ci`) | —      |
+| Layer  | Path / spec                                                                                                                                                                                                                                                     | Manual |
+| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Unit   | `workflow.test.ts`                                                                                                                                                                                                                                              | —      |
+| Unit   | `components/calendar/calendarPillLabel.test.ts`                                                                                                                                                                                                                 | —      |
+| Unit   | `lib/bookingChatLink.test.ts`, `supabase/functions/_shared/inboxBookingChats_test.ts`                                                                                                                                                                           | —      |
+| DOM    | `components/BookingListQuickActions.test.tsx` — visibility, one/several/none (create web chat when reply allowed), errors, busy, cache, row click isolation                                                                                                     | —      |
+| Live   | `supabase/functions/tests/inboxBookingChatsLocal.integration_test.ts` — real handler + Postgres (`bun run test:booking-chats:live`, needs `./dev.sh`)                                                                                                           | —      |
+| E2E    | `ui/e2e/features/bookings/bookingChatShortcut.spec.ts` (`@ci`) — one / several / none, property + org lists, no `inbox:view`, 403, row click, Escape, 375px sheet, icon in view at 1024/1280px, axe                                                             | —      |
+| E2E    | `dashboardModulesSmoke.spec.ts` bookings shell (`@ci`)                                                                                                                                                                                                          | —      |
+| E2E    | `ui/e2e/features/bookings/bookingsWorkspace.spec.ts` (`@ci`, `bun run test:e2e:bookings`) — stage counts + filtering, search, status filter, completed/cancelled visibility, row → detail, kanban + calendar, error state, phone card view + touch targets, axe | —      |
+| Demo   | `ui/e2e/features/bookings/bookingsWorkspaceAudit.spec.ts` (25 stills) + `bookingsTour.slowmo.spec.ts` (5 recordings), `bun run test:e2e:bookings:screens` / `:tour:video`                                                                                       | —      |
+| Review | `docs/workflow/in-progress/bookings-ux-review/README.md` — open P1/P2 list before changing this page                                                                                                                                                            | —      |
 
 ---
 

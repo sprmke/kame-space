@@ -115,6 +115,8 @@ export type BookingRow = {
   status_updated_at?: string | null;
   /** Set while a guest cancellation request is open; cleared on resolve. */
   cancellation_requested_at?: string | null;
+  /** Set while a guest date change request is open; cleared on resolve. */
+  date_change_requested_at?: string | null;
 
   // Phase 0 additive columns — may be absent on prod until migration applied.
   booking_rate?: number | string | null;
@@ -128,6 +130,8 @@ export type BookingRow = {
   parking_owner?: string | null;
   pet_fee?: number | string | null;
   guest_additional_fee?: number | string | null;
+  date_change_fee_php?: number | string | null;
+  guest_date_change_count?: number | null;
   approved_gaf_pdf_url?: string | null;
   approved_pet_pdf_url?: string | null;
   gaf_request_pdf_url?: string | null;
@@ -178,7 +182,7 @@ export type BookingRow = {
   settled_at?: string | null;
 
   // Calendar sync — OTA-ingested reservation provenance + guest-form completion link (Phase 2)
-  external_source?: 'airbnb' | 'booking_com' | 'vrbo' | 'other' | null;
+  external_source?: 'airbnb' | 'agoda' | 'booking_com' | null;
   external_uid?: string | null;
   external_feed_id?: string | null;
   guest_form_token?: string | null;

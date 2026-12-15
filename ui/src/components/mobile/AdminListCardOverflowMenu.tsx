@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { MoreHorizontal } from 'lucide-react';
 
-import { MobileChoiceItem, MobileChoiceSheet } from '@/components/mobile/MobileChoiceSheet';
+import { ResponsiveOverflowMenu } from '@/components/mobile/ResponsiveOverflowMenu';
 import { cn } from '@/lib/utils';
 
 export type AdminListCardOverflowAction = {
@@ -22,8 +22,7 @@ type Props = {
 };
 
 /**
- * Phone list-card overflow: one compact ⋯ control → bottom sheet of actions.
- * Prefer over inline edit/delete icon clusters that crowd dense rows.
+ * List-card overflow. Bottom sheet below `lg`; dropdown on desktop card view.
  */
 export function AdminListCardOverflowMenu({
   label,
@@ -31,45 +30,20 @@ export function AdminListCardOverflowMenu({
   actions,
   className,
 }: Props) {
-  const [open, setOpen] = useState(false);
-
   if (actions.length === 0) return null;
 
   return (
     <div className={cn('shrink-0', className)} onClick={(e) => e.stopPropagation()}>
-      <button
-        type="button"
-        className="admin-overflow-trigger"
-        aria-label={label}
-        aria-expanded={open}
-        aria-haspopup="dialog"
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen(true);
-        }}
-      >
-        <MoreHorizontal className="size-3.5" aria-hidden />
-      </button>
-      <MobileChoiceSheet open={open} onOpenChange={setOpen} title={sheetTitle}>
-        <div role="listbox" aria-label={sheetTitle}>
-          {actions.map((action) => (
-            <MobileChoiceItem
-              key={action.key}
-              label={action.label}
-              icon={action.icon}
-              className={
-                action.destructive
-                  ? 'text-destructive [&_.text-foreground]:text-destructive [&_.text-muted-foreground]:text-destructive'
-                  : undefined
-              }
-              onSelect={() => {
-                action.onSelect();
-                setOpen(false);
-              }}
-            />
-          ))}
-        </div>
-      </MobileChoiceSheet>
+      <ResponsiveOverflowMenu
+        label={label}
+        sheetTitle={sheetTitle}
+        actionGroups={[actions]}
+        trigger={
+          <button type="button" className="admin-overflow-trigger" aria-label={label}>
+            <MoreHorizontal className="size-3.5" aria-hidden />
+          </button>
+        }
+      />
     </div>
   );
 }

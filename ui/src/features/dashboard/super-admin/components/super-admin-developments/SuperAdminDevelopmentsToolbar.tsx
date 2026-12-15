@@ -1,4 +1,4 @@
-import { Filter, Landmark, Search } from 'lucide-react';
+import { Filter, Landmark } from 'lucide-react';
 
 import { AdminListPerPageSelect } from '@/features/dashboard/bookings/components/AdminListToolbar';
 import { SuperAdminListViewToggle } from '@/features/dashboard/super-admin/components/shared/SuperAdminListViewToggle';
@@ -11,7 +11,7 @@ import type {
   SuperAdminDevelopmentsViewMode,
 } from '@/features/dashboard/super-admin/lib/superAdminDevelopmentsFilters';
 
-import { Input } from '@/components/ui/input';
+import { AdminSearchInput } from '@/components/navigation/AdminSearchInput';
 import {
   Select,
   SelectContent,
@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+
 
 type Props = {
   filters: SuperAdminDevelopmentsFilters;
@@ -46,20 +47,13 @@ export function SuperAdminDevelopmentsToolbar({
 }: Props) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div className="relative min-w-[min(100%,16rem)] flex-1 sm:max-w-xs">
-          <Search
-            className="text-muted-foreground pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2"
-            aria-hidden
-          />
-          <Input
-            value={filters.search}
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Search developments…"
-            className="h-10 pl-9"
-            aria-label="Search developments"
-          />
-        </div>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+        <AdminSearchInput
+          value={filters.search}
+          onChange={onSearchChange}
+          placeholder="Search developments…"
+          ariaLabel="Search developments"
+        />
 
         <Select
           value={filters.status}
@@ -67,7 +61,10 @@ export function SuperAdminDevelopmentsToolbar({
             onStatusChange(value as SuperAdminDevelopmentsFilters['status'])
           }
         >
-          <SelectTrigger className="h-10 w-[min(100%,9.5rem)] shrink-0 sm:w-[9.5rem]">
+          <SelectTrigger
+            className="h-10 w-[min(100%,9.5rem)] shrink-0 sm:w-[9.5rem]"
+            aria-label="Filter by status"
+          >
             <Filter className="size-4 shrink-0 opacity-70" aria-hidden />
             <SelectValue placeholder="Status" />
           </SelectTrigger>
@@ -82,7 +79,10 @@ export function SuperAdminDevelopmentsToolbar({
         </Select>
 
         <Select value={filters.type} onValueChange={onTypeChange}>
-          <SelectTrigger className="h-10 w-[min(100%,9.5rem)] shrink-0 sm:w-[9.5rem]">
+          <SelectTrigger
+            className="h-10 w-[min(100%,9.5rem)] shrink-0 sm:w-[9.5rem]"
+            aria-label="Filter by type"
+          >
             <Landmark className="size-4 shrink-0 opacity-70" aria-hidden />
             <SelectValue placeholder="Type" />
           </SelectTrigger>

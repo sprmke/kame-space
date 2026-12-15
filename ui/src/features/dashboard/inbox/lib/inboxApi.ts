@@ -1,4 +1,5 @@
 import type {
+  BookingChatMatch,
   ChatTemplateListItem,
   GuestRequestDto,
   GuestRequestStatus,
@@ -329,6 +330,62 @@ export async function fetchInboxThreads(
   };
 }
 
+/** Inbox threads for one booking: linked thread first, then name matches. Never throws on "none". */
+export async function fetchBookingChats(
+  orgSlug: string | null,
+  orgId: string | null,
+  bookingId: string,
+  scope: InboxApiScope
+): Promise<BookingChatMatch[]> {
+  const jwt = await getJwt();
+  const base = withInboxScope(orgUrl('/social-inbox-booking-chats', orgSlug, orgId), scope);
+  const res = await fetch(`${base}&${new URLSearchParams({ booking_id: bookingId })}`, {
+    headers: { Authorization: `Bearer ${jwt}` },
+  });
+  const json = (await res.json()) as EdgeJson;
+  const payload = unwrapEdgePayload(json, res.status);
+  return (payload.conversations as BookingChatMatch[] | undefined) ?? [];
+}
+
+/**
+ * Open or create the web (Chat) thread for a booking so the host can message first.
+ * Requires inbox:reply. Always platform=web.
+ */
+export async function ensureBookingWebChat(
+  orgSlug: string | null,
+  orgId: string | null,
+  bookingId: string,
+  scope: InboxApiScope
+): Promise<BookingChatMatch> {
+  const jwt = await getJwt();
+  const res = await fetch(
+    withInboxScope(orgUrl('/social-inbox-ensure-booking-chat', orgSlug, orgId), scope),
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${jwt}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ booking_id: bookingId, ...inboxScopeBody(scope) }),
+    }
+  );
+  const json = (await res.json()) as EdgeJson;
+  const payload = unwrapEdgePayload(json, res.status);
+  const conversation = payload.conversation as BookingChatMatch | undefined;
+  if (!conversation?.id) throw new Error('Could not open chat');
+  return {
+    id: conversation.id,
+    platform: 'web',
+    participant_name: conversation.participant_name ?? null,
+    participant_avatar_url: conversation.participant_avatar_url ?? null,
+    last_message_at: conversation.last_message_at ?? new Date().toISOString(),
+    last_message_preview: conversation.last_message_preview ?? null,
+    unread_count: conversation.unread_count ?? 0,
+    booking_id: conversation.booking_id ?? bookingId,
+    match: 'booking',
+  };
+}
+
 export async function fetchInboxMessages(
   orgSlug: string | null,
   orgId: string | null,
@@ -465,6 +522,25 @@ export async function fetchChatTemplatePreview(
   const snapshot = payload.snapshot as ChatTemplateSnapshot | undefined;
   if (!snapshot) throw new Error('Template preview failed');
   return snapshot;
+}
+
+/** Flattened text for a message template, inserted into the composer as editable text. */
+export async function fetchChatTemplatePlainText(
+  orgSlug: string | null,
+  orgId: string | null,
+  scope: InboxApiScope | null | undefined,
+  templateKey: string,
+  opts?: { conversationId?: string | null; bookingId?: string | null }
+): Promise<string> {
+  const jwt = await getJwt();
+  const url = new URL(withInboxScope(orgUrl('/chat-templates', orgSlug, orgId), scope));
+  url.searchParams.set('template_key', templateKey);
+  if (opts?.conversationId) url.searchParams.set('conversation_id', opts.conversationId);
+  if (opts?.bookingId) url.searchParams.set('booking_id', opts.bookingId);
+  const res = await fetch(url.toString(), { headers: { Authorization: `Bearer ${jwt}` } });
+  const json = (await res.json()) as EdgeJson;
+  const payload = unwrapEdgePayload(json, res.status);
+  return String(payload.plainText ?? '').trim();
 }
 
 /** Scoped `social-inbox-send` URL — for the offline outbox, which needs a concrete URL. */

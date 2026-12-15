@@ -7,6 +7,10 @@ import type { ReactNode } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 
 import { HOST_ANNOUNCEMENTS_PAGE_SUBTITLE } from '@/features/dashboard/announcements/lib/hostAnnouncementCopy';
+import {
+  ADMIN_MODULE_INBOX_LABEL,
+  ADMIN_MODULE_PRICING_LABEL,
+} from '@/features/dashboard/bookings/lib/adminModuleLabels';
 import { AdminPageHeader } from '@/features/dashboard/bookings/components/AdminPageHeader';
 import { helpSupportSectionFromPath } from '@/features/dashboard/help-support/lib/helpSupportPaths';
 import { isMarketingStudioTab } from '@/features/dashboard/marketing/lib/theme/marketingStudioNav';
@@ -93,9 +97,8 @@ import {
 import { SlidingTabsListSkeleton } from '@/components/skeletons/SlidingTabsListSkeleton';
 import { cn } from '@/lib/utils';
 
-/** Reviews `?tab=` → skeleton variant. `properties` is org-only. */
-function reviewsSkeletonTab(raw: string | null, allowProperties: boolean): ReviewsSkeletonTab {
-  if (allowProperties && raw === 'properties') return 'properties';
+/** Reviews `?tab=` → skeleton variant. Legacy `properties` maps to received. */
+function reviewsSkeletonTab(raw: string | null): ReviewsSkeletonTab {
   if (raw === 'written' || raw === 'to_write') return raw;
   return 'received';
 }
@@ -139,15 +142,8 @@ function BookingsHeaderActionsSkeleton() {
 function BookingsListBodySkeleton({ view }: { view: string | null }) {
   return (
     <>
-      <BookingsStageSummarySkeleton
-        hideStatusFooter
-        stageLabels={{
-          action_required: 'Needs action',
-          pending_docs: 'Pending',
-          confirmed: 'Active',
-          history: 'Completed',
-        }}
-      />
+      {/* Same labels and hints as BookingsSummaryCards, so nothing rewrites itself on hydrate. */}
+      <BookingsStageSummarySkeleton />
       <AdminListToolbarSkeleton sort />
       {view === 'calendar' ? (
         <FloatingPanel padding="md" className="overflow-hidden">
@@ -328,7 +324,7 @@ export function OrgPlansRouteSkeleton() {
 
 export function OrgReviewsRouteSkeleton() {
   const [searchParams] = useSearchParams();
-  const tab = reviewsSkeletonTab(searchParams.get('tab'), true);
+  const tab = reviewsSkeletonTab(searchParams.get('tab'));
   const view = searchParams.get('view') === 'card' ? 'card' : 'table';
 
   return (
@@ -338,7 +334,7 @@ export function OrgReviewsRouteSkeleton() {
       titleId="reviews-heading"
     >
       <ReviewsPageSkeleton
-        tabs={['From guests', 'To write', 'About guests', 'By property']}
+        tabs={['From guests', 'To write', 'About guests']}
         tab={tab}
         view={view}
       />
@@ -548,7 +544,7 @@ export function PropertyMaintenanceRouteSkeleton() {
 export function PropertyPricingRouteSkeleton() {
   return (
     <AdminMobilePage
-      title="Pricing"
+      title={ADMIN_MODULE_PRICING_LABEL}
       subtitle="Manage pricing and availability."
       titleId="pricing-heading"
       desktopActions={
@@ -666,7 +662,7 @@ export function PropertyTeamRouteSkeleton() {
 
 export function PropertyReviewsRouteSkeleton() {
   const [searchParams] = useSearchParams();
-  const tab = reviewsSkeletonTab(searchParams.get('tab'), false);
+  const tab = reviewsSkeletonTab(searchParams.get('tab'));
   const view = searchParams.get('view') === 'card' ? 'card' : 'table';
 
   return (
@@ -685,7 +681,7 @@ export function PropertyReviewsRouteSkeleton() {
 export function PropertyInboxRouteSkeleton() {
   return (
     <AdminMobilePage
-      title="Guest Inbox"
+      title={ADMIN_MODULE_INBOX_LABEL}
       subtitle="View and reply to guest messages from connected channels."
       titleId="inbox-heading"
       desktopActions={
@@ -862,11 +858,11 @@ export function ParkingFinanceRouteSkeleton() {
 export function ParkingPricingRouteSkeleton() {
   return (
     <AdminMobilePage
-      title="Pricing"
+      title={ADMIN_MODULE_PRICING_LABEL}
       subtitle="Manage pricing and availability."
       titleId="parking-pricing-heading"
     >
-      <PricingPageBodySkeleton statsCount={3} showDirectLinkCard />
+      <PricingPageBodySkeleton statsCount={4} showDirectLinkCard />
     </AdminMobilePage>
   );
 }
@@ -916,7 +912,7 @@ export function ParkingSettingsRouteSkeleton() {
 export function ParkingInboxRouteSkeleton() {
   return (
     <AdminMobilePage
-      title="Guest Inbox"
+      title={ADMIN_MODULE_INBOX_LABEL}
       subtitle="View and reply to guest messages from connected channels."
       titleId="inbox-heading"
       desktopActions={

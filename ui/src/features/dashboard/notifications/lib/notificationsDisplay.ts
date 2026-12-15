@@ -1,14 +1,17 @@
 import {
-  Eye,
   AlertTriangle,
   BarChart3,
   CalendarCheck,
   CalendarPlus,
   CalendarX,
+  CalendarClock,
   Car,
   ClipboardCheck,
   Copy,
+  CreditCard,
+  Eye,
   FileCheck,
+  LifeBuoy,
   LogIn,
   LogOut,
   MessageCircle,
@@ -18,9 +21,9 @@ import {
   Reply,
   Sparkles,
   Star,
+  type LucideIcon,
   Wallet,
   Wrench,
-  type LucideIcon,
 } from 'lucide-react';
 
 import { platformLabel } from '@/features/dashboard/inbox/lib/inboxFormat';
@@ -64,6 +67,8 @@ const NOTIFICATION_ICONS: Record<NotificationType, LucideIcon> = {
   booking_cancellation_requested: CalendarX,
   booking_trip_viewed: Eye,
   booking_cancellation_request_resolved: CalendarCheck,
+  booking_date_change_requested: CalendarClock,
+  booking_date_change_resolved: CalendarCheck,
   booking_cancelled_by_guest: CalendarX,
   booking_refund_due: Wallet,
   smart_pricing_updated: Sparkles,
@@ -74,7 +79,9 @@ const NOTIFICATION_ICONS: Record<NotificationType, LucideIcon> = {
   review_response_received: Reply,
   maintenance_guest_reported: Wrench,
   guest_request_submitted: CalendarPlus,
+  booking_help_requested: LifeBuoy,
   booking_receipt_uploaded: Receipt,
+  billing_notice: CreditCard,
 };
 
 /** Category glyph shared by the bell list, Activity page, and realtime toast. */

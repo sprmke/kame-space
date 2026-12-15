@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 
 import {
   AdminDataTable,
+  AdminTableActionsTh,
   AdminTableFlagsCell,
   AdminTableGuestCell,
   AdminTableHeadRow,
@@ -13,11 +14,12 @@ import {
   adminTableMoneyClass,
   adminTableRowClass,
 } from '@/features/dashboard/bookings/components/AdminDataTable';
+import { BookingListQuickActions } from '@/features/dashboard/bookings/components/BookingListQuickActions';
 import { BookingResourceLabel } from '@/features/dashboard/bookings/components/BookingResourceLabel';
 import { BookingStayDatesCell } from '@/features/dashboard/bookings/components/BookingStayDatesCell';
 import { BookingStaySortControl } from '@/features/dashboard/bookings/components/BookingStaySortControl';
 import { bookingHasInvalidReceiptAi } from '@/features/dashboard/bookings/lib/bookingFlags';
-import { bookingListDisplayName } from '@/features/dashboard/bookings/lib/bookingListDisplay';
+import { isStaySort } from '@/features/dashboard/bookings/lib/bookingsListSort';
 import type { BookingRow, BookingsSort } from '@/features/dashboard/bookings/lib/types';
 
 import { BookingsTableSkeleton } from '@/components/skeletons/AdminSkeletons';
@@ -102,15 +104,22 @@ export function BookingTable({
           <AdminTableTh className="hidden px-3 sm:table-cell sm:px-4">Listing</AdminTableTh>
         ) : null}
         <AdminTableTh className="px-3 sm:px-4">Guest</AdminTableTh>
-        <AdminTableTh className="px-3 sm:px-4">
+        <AdminTableTh
+          className="px-3 sm:px-4"
+          sort={
+            isStaySort(sort)
+              ? sort === 'check_in_date:desc'
+                ? 'descending'
+                : 'ascending'
+              : 'none'
+          }
+        >
           <BookingStaySortControl sort={sort} onChange={onStaySortChange} variant="header" />
         </AdminTableTh>
         <AdminTableTh className="hidden px-3 sm:px-4 md:table-cell">Pax</AdminTableTh>
         <AdminTableTh className="hidden px-3 sm:table-cell sm:px-4">Flags</AdminTableTh>
         <AdminTableTh className="hidden px-3 sm:px-4 lg:table-cell">Amount</AdminTableTh>
-        <AdminTableTh className="pl-2 pr-3 sm:pl-3 sm:pr-4">
-          <span className="sr-only">View</span>
-        </AdminTableTh>
+        <AdminTableActionsTh />
       </AdminTableHeadRow>
       <tbody>
         {rows.map((row, i) => (
@@ -120,6 +129,7 @@ export function BookingTable({
             index={i}
             showProperty={showProperty}
             onOpen={() => openRow(row)}
+            href={resolveBookingHref ? resolveBookingHref(row) : `/bookings/${row.id}`}
           />
         ))}
       </tbody>
@@ -132,31 +142,24 @@ function BookingTableRow({
   index,
   showProperty,
   onOpen,
+  href,
 }: {
   row: BookingRow;
   index: number;
   showProperty: boolean;
   onOpen: () => void;
+  href: string;
 }) {
-  const name = bookingListDisplayName(row);
   const pax = (row.number_of_adults ?? 0) + (row.number_of_children ?? 0);
 
-  const handleKey = (e: React.KeyboardEvent<HTMLTableRowElement>) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onOpen();
-    }
-  };
-
   return (
-    <tr
-      role="button"
-      tabIndex={0}
-      onClick={onOpen}
-      onKeyDown={handleKey}
-      aria-label={`Open booking for ${name}`}
-      className={adminTableRowClass(index)}
-    >
+    /**
+     * A data row stays a row: `role="button"` here replaced the row semantics a screen
+     * reader needs and wrapped the chat/open controls in a second interactive layer
+     * (axe: nested-interactive, label-content-name-mismatch). The guest name is the real
+     * link; the row still opens on click for pointer users.
+     */
+    <tr onClick={onOpen} className={cn(adminTableRowClass(index), 'cursor-pointer')}>
       {/* Status */}
       <td className={adminTableCell.status}>
         <AdminTableStatusBadge
@@ -166,6 +169,11 @@ function BookingTableRow({
         {row.cancellation_requested_at ? (
           <span className="mt-1 inline-flex items-center rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-700">
             Cancellation requested
+          </span>
+        ) : null}
+        {row.date_change_requested_at ? (
+          <span className="mt-1 inline-flex items-center rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-medium text-sky-700">
+            Date change requested
           </span>
         ) : null}
       </td>
@@ -185,6 +193,7 @@ function BookingTableRow({
           guest_facebook_name={row.guest_facebook_name}
           guest_email={row.guest_email}
           valid_id_url={row.valid_id_url}
+          href={href}
         />
       </td>
 
@@ -223,9 +232,12 @@ function BookingTableRow({
         </span>
       </td>
 
-      {/* Action - chevron only, click is handled by the whole row */}
+      {/* Chat + chevron; row click still opens the booking */}
       <td className={adminTableCell.action}>
-        <AdminTableRowAffordance />
+        <div className="inline-flex items-center justify-end gap-0.5">
+          <BookingListQuickActions row={row} />
+          <AdminTableRowAffordance />
+        </div>
       </td>
     </tr>
   );

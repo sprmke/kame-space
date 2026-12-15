@@ -2,7 +2,7 @@
 title: 'Notifications — operator guide'
 status: active
 tags: [guides, routes, org, property]
-updated: 2026-11-05
+updated: 2026-11-16
 ---
 
 # Notifications — operator guide
@@ -42,12 +42,12 @@ Page subtitle: "Manage in-app notifications and Telegram alerts for this propert
 
 **Manage sheet.** Header **Manage** (gear icon in the phone hero) opens one sheet with two tabs:
 
-- **Activity** — **Push notifications**, **Push preferences** (one switch per group), and **Quiet hours** (its own section with a From/To window).
+- **Activity** — one bordered card: **Push notifications** (master), then **Push preferences** (one switch per group) and **Quiet hours** (From/To window) as sections inside that same card. No separate nested card around only the master toggle.
 - **Telegram** — the **Telegram delivery** master switch, **Setup Guide**, the shared bot token card and the six module cards (enable, credentials, schedules, templates).
 
 Saving is instant, no Save button. Closing the sheet or leaving the Telegram tab with unsaved card edits prompts Save / Discard / Keep editing. Keeping all of this behind Manage is what lets the page tabs stay read-only.
 
-**Off states.** Both tabs lead with a master switch. While its state is being read the row shows a skeleton instead of "not available"; a browser that cannot receive push says so in red with the switch disabled. When a channel is off, its controls are hidden and replaced with a short panel explaining what turning it back on gives you; both master switches are independent.
+**Off states.** Both tabs lead with a master switch. While its state is being read the row shows a skeleton instead of "not available"; a browser that cannot receive push says so in red with the switch disabled. When a channel is off, its controls are hidden and replaced with a short panel explaining what turning it back on gives you (still inside the Activity card when push is off); both master switches are independent.
 
 **How it works** lives beside the page title (the `?` next to "Notifications"), not inside the sheet. The Telegram bot walkthrough is the **Setup Guide** action in the Telegram group heading.
 
@@ -62,7 +62,7 @@ Telegram module settings (and optional credentials) are bulk-copyable via org **
 The page **Telegram** tab is a read-only copy of what each Telegram group received: one row per send with the module, relative time, the message text (clamped, **Show more** expands), and a **Failed** badge with Telegram's reason when a send was rejected.
 
 - **15-day window.** Reads only cover the last 15 days; a daily job prunes older rows, so storage stays bounded.
-- **Paginated.** 20 per page with **Newer** / **Older**; only the page on screen is loaded.
+- **Paginated.** Scroll loads older pages (20 at a time); only fetched pages stay in memory.
 - **Scoped to this asset.** Unlike the org-wide Activity feed, history shows the sends for this property.
 - **No Telegram calls.** The list reads our own table, so browsing history costs no bot API quota.
 - **Delivery off.** When the master switch is off, a notice explains that messages are not being sent.
@@ -70,7 +70,7 @@ The page **Telegram** tab is a read-only copy of what each Telegram group receiv
 
 ### This device (PWA)
 
-In the header **Manage** sheet, **Activity** tab:
+In the header **Manage** sheet only (**Activity** tab). The page Activity feed does not repeat this toggle.
 
 - **Push notifications** — a single toggle to receive OS push notifications (booking, message, and workflow alerts) on this device even when the app is closed. Per **device**, not per account. Turning it on asks the browser for permission; turning it off unsubscribes. A toast confirms the switch is on or off (or says permission was not granted, so it stayed off). Delivered for **every** Notification Center event to the org owner + active org team members who opted in.
   - **Desktop Chrome/Edge/Firefox and Android**: works in a normal browser tab too.
@@ -84,14 +84,15 @@ In the header **Manage** sheet, **Activity** tab:
 
 - **Activity** section lists org-wide in-app notifications (same data as the bell).
 - Desktop: the bell floats above the AI assistant button and opens a **slide-over panel**. Phone: tap **Notifications** in the bottom menu for the same sheet. **View all** opens this page at **Activity** when more than five items exist.
-- Rows open the related booking or inbox thread; **Mark all as read** on the full list.
+- Rows open the related booking or inbox thread. When a row has both `conversation_id` and `booking_id` (linked stay), **Messages wins** so Activity chat taps never land on booking detail. Inbox rows deep-link with `?conversationId=` (and `?platform=` / `?messageId=` when known) so the conversation opens and scrolls to that chat pill; **Mark all as read** on the full list.
 - With unread items, the desktop bell uses a soft periodic ring nudge and the count badge a gentle pulse (paused while the panel is open; respects `prefers-reduced-motion`). The mobile **Notifications** tab badge uses the same pulse.
 - Inbox rows show the guest **participant name** as the title with an inline **channel pill** (**Chat**, **Facebook**, or **Instagram**), matching the Inbox thread list — **one row per conversation**, not per message.
 - **`booking_trip_viewed`** — one row per booking, the first time the guest opens their trip page. Title is the guest's first name ("Maria opened their trip"), body names what they can now see. It is the only booking event that never repeats: `guest_submissions.guest_trip_first_viewed_at` is stamped by a conditional update, so a refresh, a second device or two tabs at once still produce one row. The deep link goes to the booking.
 - The bell **unread badge** uses the same collapse rule as the list: one unread per inbox conversation (plus each unread booking event). Legacy per-message `inbox_new_message` rows for one thread count as **1**, not N. `notifications-list` computes `unreadCount` from the recent capped window with `type` + `conversation_id` selected so collapse can run.
 - When available, a **stay date range** appears under the name (e.g. `Aug 14 - 15, 2026` for inquiry or booked dates).
 - The realtime **toast** uses the same guest name as the title with an inline **channel pill** (**Chat**, **Facebook**, or **Instagram**) for inbox rows, a **channel glyph** for inbox or a **category glyph** for booking events, the message preview in the body, and the stay range beneath it. Its **View** action uses the brand primary colour, and repeat messages in one conversation replace the open toast instead of stacking.
-- The feed is capped in height inside the **Activity** card and pages on scroll (20 per request) — not a full-page dump. Phone rows are dense (13px title, single-line body preview, tighter padding); card chrome uses shared `text-card-title` / `text-card-description` tokens so Telegram headings and in-app descriptions stay the same size.
+- The **Activity** title and **Mark all as read** stay pinned at the top of the card; only the feed scrolls. Pages load 20 at a time on scroll (not a full dump). Unread rows use a primary left rail, soft tint, stronger title weight, and a status dot. Separators use the full `border` token so rows stay distinct. Phone rows stay dense (13px title, single-line body preview, tighter padding); card chrome uses shared `text-card-title` / `text-card-description` tokens so Telegram headings and in-app descriptions stay the same size.
+- **Telegram** history matches that pattern: delivery switch pinned, list scrolls and loads older pages (20) on scroll. History only fetches while the Telegram tab is open (Activity does not load it).
 
 ### Telegram notifications
 
@@ -105,7 +106,7 @@ If the shared token field is empty but a module already has a saved token (e.g. 
 
 ### Per-module flow (all six bots)
 
-**Telegram notifications** group heading includes **Setup Guide** (BotFather + chat ID setup). **Shared bot token** card: **Save and test** validates via Telegram `getMe`, then saves; when saved, the card shows **Saved** instead of the button. When you enable a module, the bot token field pre-fills from this value (still editable per module).
+**Telegram notifications** group heading includes **Setup Guide** (BotFather + chat ID setup). The guide opens as a nested modal with the same chrome and size as **Manage notifications** (higher stacking so Manage does not show through). **Shared bot token** card: **Save and test** validates via Telegram `getMe`, then saves; when saved, the card shows **Saved** instead of the button. When you enable a module, the bot token field pre-fills from this value (still editable per module).
 
 1. **Enable notifications** — master toggle (**off by default**; opt-in per module). When off, only this toggle is shown.
 
@@ -117,7 +118,7 @@ If the shared token field is empty but a module already has a saved token (e.g. 
 
 3. **Manage cards** — after connect, shown inside a bordered group (Chat: **New message**; Marketing/Staff: **Notification controls**; Operations: **Workflow alerts**; Finance/Maintenance: **Reminder message**), same card pattern as **Telegram connection**:
 
-- **Chat:** New message template for every inbound guest message (placeholders include `{{chat_source}}`, `{{chat_content}}`, attachment helpers, and `{{conversation_link}}` → `/org/:orgSlug/property/:propertySlug/inbox?conversationId=…&platform=web|facebook|instagram`)
+- **Chat:** New message template for every inbound guest message (placeholders include `{{chat_source}}`, `{{chat_content}}`, attachment helpers, and `{{conversation_link}}` → `/org/:orgSlug/property/:propertySlug/messages?conversationId=…&platform=web|facebook|instagram`)
 - **Marketing:** Schedule alerts (daily times + calendar rules) · Message templates
 - **Staff:** Schedule alerts · Message templates
 - **Operations:** Message templates (6 scenarios)
@@ -151,15 +152,13 @@ Legacy URLs redirect here — see [previous guide version](./notifications.md) r
 
 **Tabs:** **Activity** (unread count badge) then **Telegram**. Switching tabs replaces the URL `?view=` value and prompts first if a Telegram card has unsaved edits (Save / Discard / Keep editing).
 
-**Activity tab:** the **Activity** card with the bounded feed. Delivery settings live in the header **Manage** sheet, not on the tab.
+**Activity tab:** the **Activity** card with a pinned header and scroll-paged feed (plus **Offline changes** when needed). No push toggle on the tab. Delivery settings live only in the header **Manage** sheet. An empty feed is centered (icon, title, one short line).
 
-**Telegram tab:** the **Telegram delivery** master switch (white card, on/off for every module at once) followed by the sent-message history described above.
+**Telegram tab:** the **Telegram** card with a pinned header matching Activity (no delivery switch on the tab; that lives in **Manage**). Below the header: paused empty (delivery off), centered empty (delivery on, nothing sent yet), or the sent-message history.
 
-**Activity tab device card:** a fixed **Push notifications** row sits above the feed. It skeletons while the browser state is read, then shows the live switch. The row only ever talks about push; every unavailable state also says **In-app notifications still arrive in Activity**, so nobody mistakes a push problem for a dead notification center.
+**Unavailable push (Manage → Activity).** When this device cannot subscribe (browser support missing, or a build without the VAPID key) the switch is **disabled** and the reason is shown in red. While a fresh service worker is still starting the row says **"Preparing notifications on this device…"** in muted text; if it does not come up, that becomes **"Notifications are not available on this device right now."** with no reload instruction. The row never invites a click that would fail, and it re-checks by itself once the worker becomes active. Unavailable copy also notes that in-app alerts still arrive in Activity.
 
-**Unavailable push.** When this device cannot subscribe (browser support missing, or a build without the VAPID key) the switch is **disabled** and the reason is shown in red. While a fresh service worker is still starting the row says **"Preparing notifications on this device…"** in muted text; if it does not come up, that becomes **"Notifications are not available on this device right now."** with no reload instruction. The row never invites a click that would fail, and it re-checks by itself once the worker becomes active. The same row and rules apply in the Manage sheet.
-
-**Manage → Telegram:** **Telegram delivery** master switch, then **Telegram notifications** with **Get Help**, the shared bot token card, and one card per module. Cards stack on every screen width; the old desktop-only sidebar is gone.
+**Manage → Telegram:** one bordered card matching Activity: **Telegram delivery** master switch on top, then (when on) **Telegram notifications** with Setup Guide, the shared bot token card, and one card per module inside the same surface. When delivery is off, the paused panel sits under the switch. Standard modal chrome (header divider, body padding, footer **Done**).
 
 ---
 
@@ -170,15 +169,19 @@ Notifications is the one place to review in-app alerts and set up Telegram for t
 **Common host questions**
 
 - Q: How do I get alerts on my phone when the app is closed?
-  A: Turn on **Push notifications** at the top of this page. On iPhone/iPad you first need to **Add to Home Screen** (Share → Add to Home Screen), then open the installed app and turn it on there.
+  A: Open **Manage**, stay on **Activity**, and turn on **Push notifications**. On iPhone/iPad you first need to **Add to Home Screen** (Share → Add to Home Screen), then open the installed app and turn it on there.
 - Q: I turned it on but get nothing.
   A: Check the phone's notification settings for the app/site, make sure you didn't block notifications, and confirm you opened the **installed** app (not a browser tab) on iPhone. Each device opts in separately.
 - Q: I replied to a guest with no signal - did it send?
   A: It's queued. The **Offline changes** card shows it "waiting to sync" and it sends automatically when you're back online. If it fails, the card shows why and you can retry or discard.
 - Q: Where do I see everything the bell showed me?
   A: Open **Notifications** from the sidebar or **More** on a phone. The page opens on **Activity**. Or tap **View all** in the bell when you have more than five items.
+- Q: What happens when I tap a Facebook or Chat row in Activity?
+  A: It opens **Messages**, selects that conversation, and scrolls to the message from the notification when we know which one it was.
 - Q: Where did the phone-push settings go?
   A: Tap **Manage** in the Notifications header. The sheet holds **Push notifications**, **Push preferences** and the way into Telegram settings.
+- Q: Why does Activity or Telegram look empty?
+  A: Activity stays empty until a booking or message event lands. On Telegram, if delivery is off you see a paused state that points to Manage; if delivery is on but nothing was sent yet, you see a short centered empty state.
 - Q: What do the four cards at the top mean?
   A: **Unread** and **Messages** count what is waiting for you. **Telegram on** and **Connected** show how many Telegram modules are switched on and how many have a bot token plus chat ID. Tap a card to jump to that tab.
 - Q: Does the activity list only show this property?
@@ -196,7 +199,7 @@ Notifications is the one place to review in-app alerts and set up Telegram for t
 - Q: Can I turn off just one type of alert?
   A: Yes. **Push preferences** has one switch per group (Bookings, Messages, Reviews, Pricing, Finance, Maintenance, Analytics, System). Muting a group stops the phone buzz; the item still appears in **Activity**. **Quiet hours** is a separate section below it: turn it on, then set **From** and **To**. It uses Asia/Manila time and still lets calendar-sync failures through. The toggles save instantly.
 - Q: Do these preferences follow me to another device?
-  A: Yes. Push preferences belong to your account; the **Push notifications** switch at the top is per device, so turning off one phone does not silence the others.
+  A: Yes. Push preferences belong to your account; the **Push notifications** switch in **Manage** is per device, so turning off one phone does not silence the others.
 - Q: Do I need a different bot for every module?
   A: No, one shared bot token is enough. Save it once at the top and each module can reuse it, or override with its own token if you'd rather. Use different **Chat IDs** so each module posts to the right group.
 - Q: How do I pick a Telegram group?
