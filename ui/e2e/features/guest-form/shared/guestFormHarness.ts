@@ -193,6 +193,38 @@ export function guestCalendarPath() {
   return `/properties/${GUEST_FORM_PROPERTY_SLUG}/calendar`;
 }
 
+const VALID_ID_FIXTURE = new URL('../../../../public/icons/pwa-192.png', import.meta.url);
+
+/**
+ * Dev sample seed can finish with a guest name and age and still leave that guest's
+ * Valid ID empty. Continue stays disabled until every adult slot has an ID.
+ */
+export async function attachMissingGuestValidIds(page: Page): Promise<void> {
+  const continueButton = page.getByRole('button', { name: 'Continue' });
+  // A later sample-seed pass can clear an ID after the first attach, which leaves
+  // Continue disabled. Reattach until the step is actually ready to advance.
+  await expect
+    .poll(
+      async () => {
+        if (await continueButton.isEnabled()) return true;
+        const button = page.getByRole('button', { name: 'Upload a photo' }).first();
+        if ((await button.count()) === 0) return false;
+        const heading = await button.evaluate(
+          (el) => el.closest('section')?.querySelector('h3')?.textContent?.trim() ?? ''
+        );
+        await button.click();
+        const section = page
+          .locator('section')
+          .filter({ has: page.getByRole('heading', { name: heading, exact: true }) });
+        await section.locator('input[type="file"]').setInputFiles(VALID_ID_FIXTURE.pathname);
+        await expect(section.getByRole('img', { name: 'Valid ID preview' })).toBeVisible();
+        return continueButton.isEnabled();
+      },
+      { timeout: 20_000, intervals: [100, 250, 500] }
+    )
+    .toBe(true);
+}
+
 /**
  * Fill a field and keep it filled.
  *

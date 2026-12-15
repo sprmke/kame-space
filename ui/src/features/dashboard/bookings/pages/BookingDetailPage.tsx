@@ -220,15 +220,18 @@ export function BookingDetailPage() {
 
   /**
    * Landing tab per visit: AI Summary when a run exists, else Stay. Applied once per
-   * booking (after the review query settles) so a later manual tab choice — or a run
-   * finishing while the host reads another tab — never yanks them elsewhere.
+   * booking (after the review query settles) and only while the host is still on Stay.
+   * A tab opened before that settle, or a later manual choice, stays selected.
    */
   useEffect(() => {
     if (!bookingId || !booking) return;
     if (defaultTabAppliedFor.current === bookingId) return;
     if (!aiReviewLoaded && !aiReviewFailed) return;
     defaultTabAppliedFor.current = bookingId;
-    setViewTab(hasAiSummaryRun ? 'ai_summary' : 'overview');
+    // A tab chosen before the review query settles must stay selected.
+    setViewTab((tab) =>
+      tab === 'overview' ? (hasAiSummaryRun ? 'ai_summary' : 'overview') : tab
+    );
   }, [bookingId, booking, aiReviewLoaded, aiReviewFailed, hasAiSummaryRun]);
 
   useEffect(() => {

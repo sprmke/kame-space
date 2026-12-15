@@ -35,6 +35,7 @@ import {
   buildParkingFilterChips,
   removeParkingFilterChip,
 } from '@/features/guest/marketing/shared/lib/listingFilterChips';
+import { useListingFiltersOpen } from '@/features/guest/marketing/shared/lib/listingFiltersOpen';
 
 import { ListingLocationRowsSkeleton } from '@/components/skeletons/ListingGridSkeleton';
 import { Button } from '@/components/ui/button';
@@ -84,7 +85,7 @@ export function ParkingsListPage() {
   const placeGroups = usePublicPlaceGroups<PublicParkingListItem>('parkings', groupedBrowse);
   const reduceMotion = useReducedMotion();
 
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useListingFiltersOpen();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const patchQuery = useCallback(

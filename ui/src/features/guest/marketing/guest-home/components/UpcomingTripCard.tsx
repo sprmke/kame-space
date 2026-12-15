@@ -33,6 +33,10 @@ function rememberDismissed(bookingId: string): void {
  *
  * The most useful thing a returning guest can see is the stay they already have. Dismissed
  * per booking for the session, so it does not get in the way of browsing for the next one.
+ *
+ * Width is `.public-shell`, same edges as the hero and the catalog. The negative margin
+ * cancels `ExploreCatalog`'s `public-section-y` top padding so the gap under the card
+ * matches the gap above it. Dismissing the card removes that margin with the section.
  */
 export function UpcomingTripCard({
   trip,
@@ -57,7 +61,7 @@ export function UpcomingTripCard({
   return (
     <section
       aria-labelledby="upcoming-trip-title"
-      className="container mx-auto px-4 pb-2 pt-6 sm:px-6"
+      className="public-shell -mb-8 py-6 md:-mb-12 md:py-8 lg:-mb-[4.5rem]"
     >
       <div className="border-border bg-card flex items-center gap-3 rounded-2xl border p-3 shadow-sm">
         <div className="bg-muted relative size-14 shrink-0 overflow-hidden rounded-xl">

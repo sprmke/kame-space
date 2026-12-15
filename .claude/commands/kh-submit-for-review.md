@@ -47,6 +47,14 @@ bun run ci:quality
 
 If it fails, fix or report errors; do not open a broken PR unless the user insists.
 
+4b. **UI/UX screenshots** (required when the branch changes a user-visible surface):
+
+Follow **`.cursor/rules/ui-pr-screenshots.mdc`** and skill **`ui-pr-screenshots`**.
+Capture Before and After for every changed surface at 375 and 1440 (plus 768 if
+tablet layout changed). Store under `bun run evidence:path`, upload the review set
+to the `agent-evidence` release, and put the pairs in the PR body. Do not use
+`gh pr create --fill` for a UI PR. If capture is blocked, do not open the PR.
+
 5. **Push** (needs network):
 
 ```bash
@@ -63,10 +71,14 @@ gh pr create --base develop --title "…" --body "$(cat <<'EOF'
 ## Related
 - Fixes #N   <!-- or Relates to #N -->
 
+## Screenshots
+<!-- Required for UI/UX PRs: paired Before/After images for every changed surface. -->
+
 ## Test plan
 - [ ] Steps a reviewer or QA can follow
 - [ ] Route(s) checked: `/…`
 - [ ] Desktop + mobile smoke (if UI)
+- [ ] Before/after screenshots attached (UI/UX) or N/A
 
 EOF
 )"
