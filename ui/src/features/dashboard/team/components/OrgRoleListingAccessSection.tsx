@@ -33,6 +33,12 @@ type Props = {
   onAllListingsChange: (value: boolean) => void;
   onAssignmentsChange: (value: OrgListingAssignments) => void;
   disabled?: boolean;
+  /**
+   * Shown under the scope options when the current pick is not usable yet (for example
+   * "Choose listings" with nothing selected). Lives here so it stays visible without
+   * scrolling to the bottom of a long dialog.
+   */
+  hint?: string | null;
   className?: string;
 };
 
@@ -43,6 +49,7 @@ export function OrgRoleListingAccessSection({
   onAllListingsChange,
   onAssignmentsChange,
   disabled = false,
+  hint = null,
   className,
 }: Props) {
   const mode: ListingMode = allListings ? 'all' : 'selected';
@@ -87,6 +94,12 @@ export function OrgRoleListingAccessSection({
             );
           })}
         </RadioGroup>
+
+        {hint ? (
+          <p className="text-muted-foreground mt-2 text-xs" role="status">
+            {hint}
+          </p>
+        ) : null}
 
         {!allListings ? (
           <div className="border-border/60 mt-4 border-t pt-4">
