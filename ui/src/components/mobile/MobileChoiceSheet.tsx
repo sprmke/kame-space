@@ -54,6 +54,12 @@ export function MobileChoiceSheet({
 
   const handleListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (
+      target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
+    ) {
+      return;
+    }
     const options = Array.from(
       event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]:not([disabled])')
     );

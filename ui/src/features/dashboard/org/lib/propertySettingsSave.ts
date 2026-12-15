@@ -755,7 +755,8 @@ export function planPropertySettingsSave(input: {
 export function buildProfilePatchForSections(
   draft: PropertyProfileDraft,
   propertyId: string,
-  sections: PropertySettingsSectionId[]
+  sections: PropertySettingsSectionId[],
+  baseline?: PropertyProfileDraft
 ): PropertyProfileUpdatePayload | null {
   if (sections.length === 0) return null;
 
@@ -769,10 +770,23 @@ export function buildProfilePatchForSections(
   if (sectionSet.has('basic') || sectionSet.has('location')) {
     const dbPatch = propertyProfileDraftToUpdatePayload(draft, propertyId);
     if (sectionSet.has('basic')) {
-      if (dbPatch.name) payload.name = dbPatch.name;
-      if (dbPatch.tower) payload.tower = dbPatch.tower;
-      if (dbPatch.unitNumber) payload.unitNumber = dbPatch.unitNumber;
-      if (dbPatch.residenceName) payload.residenceName = dbPatch.residenceName;
+      // Send identity only when it changed; an unrelated Basic Information edit must not
+      // overwrite a unit move another editor saved after this form loaded.
+      if (dbPatch.name && (!baseline || draft.name.trim() !== baseline.name.trim())) {
+        payload.name = dbPatch.name;
+      }
+      if (dbPatch.tower && (!baseline || draft.tower !== baseline.tower)) {
+        payload.tower = dbPatch.tower;
+      }
+      if (dbPatch.unitNumber && (!baseline || draft.unitNumber !== baseline.unitNumber)) {
+        payload.unitNumber = dbPatch.unitNumber;
+      }
+      if (
+        dbPatch.residenceName &&
+        (!baseline || draft.residenceName.trim() !== baseline.residenceName.trim())
+      ) {
+        payload.residenceName = dbPatch.residenceName;
+      }
       // The total is derived from the unit type and adult/child split, which live in
       // `details`. Sending it without those fields leaves total != split on the server.
       if (sectionSet.has('details') && dbPatch.maxGuests) payload.maxGuests = dbPatch.maxGuests;

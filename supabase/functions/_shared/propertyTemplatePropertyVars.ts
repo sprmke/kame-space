@@ -92,6 +92,39 @@ function ctaButtonHtml(label: string, url: string): string {
   return `<div class="cta-wrap" style="margin:16px 0 8px 0;text-align:center;"><a class="cta-btn" href="${escapeHtml(url)}" target="_blank" rel="noopener" style="display:inline-block;padding:12px 22px;border-radius:10px;background-color:#2DAA97;color:#ffffff;font-weight:700;text-decoration:none;">${escapeHtml(label)}</a></div>`;
 }
 
+/** Same complete-address rule as the public page's directions fallback. */
+function formatPropertyFullAddress(
+  property: {
+    address?: string | null;
+    city?: string | null;
+    province?: string | null;
+    zipCode?: string | null;
+    country?: string | null;
+  } | null
+): string {
+  const street = str(property?.address);
+  if (street.includes(',') && street.split(',').filter((part) => part.trim()).length >= 2) {
+    return street;
+  }
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const part of [
+    street,
+    property?.city,
+    property?.province,
+    property?.zipCode,
+    property?.country,
+  ]) {
+    const trimmed = str(part);
+    if (!trimmed) continue;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    parts.push(trimmed);
+  }
+  return parts.join(', ');
+}
+
 function peso(amount: number | null | undefined): string {
   if (amount == null || !Number.isFinite(Number(amount))) return '';
   return `₱${Number(amount).toLocaleString('en-PH', {
@@ -153,12 +186,13 @@ export async function buildPropertyPlaceholderVars(
 
   const propertyName = property?.name ?? formSettings?.propertyName ?? '';
   const address = property?.address || property?.locationLabel || '';
+  const directionsAddress = formatPropertyFullAddress(property) || address.trim();
   const mapsUrl =
     property?.mapsUrl ||
     (property?.latitude != null && property?.longitude != null
       ? `https://www.google.com/maps/search/?api=1&query=${property.latitude},${property.longitude}`
-      : address.trim()
-        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address.trim())}`
+      : directionsAddress
+        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(directionsAddress)}`
         : '');
   const hostName = property?.host.ownerName ?? '';
   const orgName = property?.host.organizationName ?? formSettings?.organizationName ?? '';

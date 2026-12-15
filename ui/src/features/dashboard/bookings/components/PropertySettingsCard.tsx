@@ -598,7 +598,12 @@ export function usePropertySettingsController() {
         mapsUrl: fields.mapsUrl,
         placeId: fields.placeId,
       };
-      const payload = buildProfilePatchForSections(nextDraft, property.id, ['location']);
+      const payload = buildProfilePatchForSections(
+        nextDraft,
+        property.id,
+        ['location'],
+        profileBaseline
+      );
       if (!payload) {
         toast.error('Could not save location');
         throw new Error('empty location payload');
@@ -729,7 +734,8 @@ export function usePropertySettingsController() {
       const profilePayload = buildProfilePatchForSections(
         profileDraft,
         property.id,
-        savedProfileSections
+        savedProfileSections,
+        profileBaseline
       );
       if (profilePayload) {
         const result = await updateProperty.mutateAsync(profilePayload);

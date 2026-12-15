@@ -20,7 +20,6 @@ import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { AdminSection } from '@/features/dashboard/bookings/components/AdminSectionNavLayout';
 import {
   applyUnitTypeDefaultsToProfile,
-  defaultUnitTypesForResidence,
   findUnitTypeById,
 } from '@/features/dashboard/bookings/lib/unitTypes';
 import { PropertyAmenitiesManageDialog } from '@/features/dashboard/org/components/property-settings/PropertyAmenitiesManageDialog';
@@ -206,10 +205,9 @@ export function PropertyProfileMainSections({
     markFieldInteracted('property-residence');
     onChange('residenceName', residenceName);
     // Tower and unit type are residence-scoped. Clear them so the host re-picks
-    // instead of saving a pair the server rejects.
+    // from the loaded catalog instead of saving a pair the server rejects.
     onChange('tower', '');
-    const nextUnitType = defaultUnitTypesForResidence(residenceName)[0];
-    onChange('unitTypeId', nextUnitType?.id ?? '');
+    onChange('unitTypeId', '');
   };
 
   const handleTowerChange = (tower: string) => {
@@ -591,7 +589,9 @@ export function PropertyProfileMainSections({
                       >
                         <SelectValue
                           placeholder={
-                            towerOptions.length === 0 ? 'Select a residence first' : 'Select a tower'
+                            towerOptions.length === 0
+                              ? 'Select a residence first'
+                              : 'Select a tower'
                           }
                         />
                       </SelectTrigger>

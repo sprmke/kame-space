@@ -253,7 +253,13 @@ describe('buildProfilePatchForSections', () => {
 
   it('omits the derived total capacity when the details section is not saved', () => {
     // Residence/unit type changed (basic) and the derived split (details) is not editable.
-    const draft = baseProfile({ residenceName: 'Azure North', unitTypeId: 'studio', maxAdults: 4, maxChildren: 1, maxGuests: 5 });
+    const draft = baseProfile({
+      residenceName: 'Azure North',
+      unitTypeId: 'studio',
+      maxAdults: 4,
+      maxChildren: 1,
+      maxGuests: 5,
+    });
     const basicOnly = buildProfilePatchForSections(draft, 'prop-1', ['basic']);
     expect(basicOnly?.residenceName).toBe('Azure North');
     expect(basicOnly?.maxGuests).toBeUndefined();
@@ -261,6 +267,27 @@ describe('buildProfilePatchForSections', () => {
     const withDetails = buildProfilePatchForSections(draft, 'prop-1', ['basic', 'details']);
     expect(withDetails?.maxGuests).toBe(5);
     expect(withDetails?.settings?.maxAdults).toBe(4);
+  });
+
+  it('omits unchanged identity fields from a Basic Information save', () => {
+    const baseline = baseProfile();
+    const draft = baseProfile({ description: 'Updated listing copy' });
+    const patch = buildProfilePatchForSections(draft, 'prop-1', ['basic'], baseline);
+    expect(patch?.settings?.description).toBe('Updated listing copy');
+    expect(patch).not.toHaveProperty('name');
+    expect(patch).not.toHaveProperty('tower');
+    expect(patch).not.toHaveProperty('unitNumber');
+    expect(patch).not.toHaveProperty('residenceName');
+
+    const condoBaseline = baseProfile({ type: 'condo' });
+    const moved = buildProfilePatchForSections(
+      baseProfile({ type: 'condo', unitNumber: '2605', description: 'Updated listing copy' }),
+      'prop-1',
+      ['basic'],
+      condoBaseline
+    );
+    expect(moved?.unitNumber).toBe('2605');
+    expect(moved).not.toHaveProperty('tower');
   });
 });
 
