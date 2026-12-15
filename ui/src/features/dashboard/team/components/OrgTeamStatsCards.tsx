@@ -63,7 +63,7 @@ export function OrgTeamStatsCards({ members, invitations, customRoles }: Props) 
     <div
       className={cn(
         'grid grid-cols-2 gap-2.5 sm:gap-3 lg:gap-4',
-        metricCards.length <= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-5'
+        metricCards.length <= 4 ? 'md:grid-cols-4' : 'md:grid-cols-3 lg:grid-cols-5'
       )}
     >
       {metricCards.map((card) => (
