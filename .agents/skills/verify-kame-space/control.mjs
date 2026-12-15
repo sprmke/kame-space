@@ -518,7 +518,11 @@ async function servedEnv(uiUrl) {
     signal: AbortSignal.timeout(10_000),
   }).catch(() => null);
   const match = res && (await res.text()).match(/import\.meta\.env = (\{.*?\});/);
-  return match ? JSON.parse(match[1]) : null;
+  try {
+    return match ? JSON.parse(match[1]) : null;
+  } catch {
+    return null;
+  }
 }
 
 async function doctor() {
@@ -579,7 +583,9 @@ async function doctor() {
     'start the shared stack once with ./dev.sh'
   );
 
-  if (local && env.VITE_SUPABASE_ANON_KEY) {
+  if (local && !env.VITE_SUPABASE_ANON_KEY) {
+    add('seed-owner-signs-in', false, 'no anon key in the served env', 'check ui/.env.development');
+  } else if (local) {
     const res = await fetch(`${STACK_API}/auth/v1/token?grant_type=password`, {
       method: 'POST',
       headers: { apikey: env.VITE_SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
@@ -623,7 +629,9 @@ async function withPage(width, action) {
   const context = browser.contexts()[0];
   const page =
     context.pages().find((p) => !p.url().startsWith('devtools:')) ?? (await context.newPage());
+  const resized = await page.evaluate((w) => innerWidth !== w, viewportWidth);
   await page.setViewportSize({ width: viewportWidth, height: viewportWidth < 768 ? 812 : 800 });
+  if (resized) await waitForStableLayout(page);
   const betweenCommands = await page
     .evaluate(() => window.__verifyErrors?.splice(0) ?? [])
     .catch(() => []);
@@ -640,7 +648,15 @@ async function withPage(width, action) {
   });
 
   try {
-    const result = await action(page, state);
+    const result = await action(page, state).catch((error) => {
+      error.context = {
+        url: page.url(),
+        consoleErrors,
+        httpErrors,
+        errorsBeforeCommand: betweenCommands,
+      };
+      throw error;
+    });
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     return {
       ok: true,
@@ -687,6 +703,31 @@ function collectErrorsBetweenCommands() {
   }).observe({ type: 'resource' });
 }
 
+async function waitForStableLayout(page) {
+  return page
+    .waitForFunction(
+      () => {
+        const signature = [...document.querySelectorAll('body *')]
+          .slice(0, 4000)
+          .filter((el) => el.getAnimations().length === 0)
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            return `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}`;
+          })
+          .join('|');
+        const stable = signature === window.__verifyLayout;
+        window.__verifyLayout = signature;
+        return stable;
+      },
+      undefined,
+      { polling: 250, timeout: 5000 }
+    )
+    .then(
+      () => true,
+      () => false
+    );
+}
+
 async function settle(page) {
   const idle = await page
     .waitForLoadState('networkidle', { timeout: 10_000 })
@@ -718,7 +759,16 @@ async function target(page, candidates, what, { nth }) {
 }
 
 function evidencePath({ file, pr, name, width }) {
-  if (file) return resolve(process.cwd(), file);
+  if (file) {
+    const path = resolve(process.cwd(), file);
+    if (insideDir(ROOT, path)) {
+      throw new CliError(
+        `${path} is inside the worktree; media is never committed`,
+        'drop the path (durable evidence root) or pass --pr <n>'
+      );
+    }
+    return path;
+  }
   const base = `${name ?? 'verify'}${width ? `-${width}` : ''}.png`;
   if (pr) {
     const dir = resolve(
@@ -768,8 +818,9 @@ async function run({ command, args, flags }) {
       return withPage(flags.width, async (page) => {
         const path = evidencePath({ ...flags, file: args.file });
         mkdirSync(dirname(path), { recursive: true });
+        const stable = await waitForStableLayout(page);
         await page.screenshot({ path, fullPage: Boolean(flags.full), animations: 'disabled' });
-        return { file: path };
+        return { file: path, stable };
       });
     case 'click':
       return withPage(undefined, async (page) => {
@@ -878,12 +929,13 @@ async function main() {
     process.exit(result.ok ? 0 : 1);
   } catch (error) {
     process.stdout.write(
-      `${JSON.stringify({ ok: false, command: parsed.command, error: error.message, hint: error.hint ?? null }, null, 2)}\n`
+      `${JSON.stringify({ ok: false, command: parsed.command, error: error.message, hint: error.hint ?? null, ...error.context }, null, 2)}\n`
     );
     process.exit(1);
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+const entry = process.argv[1];
+if (entry && existsSync(entry) && import.meta.url === pathToFileURL(realpathSync(entry)).href) {
   await main();
 }
