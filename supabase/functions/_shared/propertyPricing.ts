@@ -307,7 +307,7 @@ async function loadDateOverrides(propertyId: string): Promise<Record<string, num
     .eq('property_id', propertyId);
 
   if (error) {
-    throw new Error(`Failed to load pricing overrides: ${error.message}`);
+    throw internalError(`Failed to load pricing overrides: ${error.message}`);
   }
 
   const map: Record<string, number> = {};

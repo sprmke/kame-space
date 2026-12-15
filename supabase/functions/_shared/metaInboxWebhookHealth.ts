@@ -170,19 +170,29 @@ export function auditMetaAppSubscriptions(
   const normalize = (url: string | null) => (url ?? '').trim().replace(/\/+$/, '');
 
   for (const object of ['page', 'instagram'] as const) {
+    const manualNote =
+      object === 'instagram' ? ' Fix manually in the Meta App Dashboard.' : '';
     const row = subscriptions.find((entry) => entry.object === object);
     if (!row) {
-      problems.push({ object, reason: 'missing', detail: `No app subscription for ${object}.` });
+      problems.push({
+        object,
+        reason: 'missing',
+        detail: `No app subscription for ${object}.${manualNote}`,
+      });
       continue;
     }
     if (!row.active) {
-      problems.push({ object, reason: 'inactive', detail: `App subscription for ${object} is off.` });
+      problems.push({
+        object,
+        reason: 'inactive',
+        detail: `App subscription for ${object} is off.${manualNote}`,
+      });
     }
     if (normalize(row.callbackUrl) !== normalize(opts.expectedCallbackUrl)) {
       problems.push({
         object,
         reason: 'wrong_callback_url',
-        detail: `App subscription for ${object} points at ${row.callbackUrl ?? '(none)'}.`,
+        detail: `App subscription for ${object} points at ${row.callbackUrl ?? '(none)'}.${manualNote}`,
       });
     }
     const required = Array.isArray(opts.requiredFields)
@@ -193,7 +203,7 @@ export function auditMetaAppSubscriptions(
       problems.push({
         object,
         reason: 'missing_fields',
-        detail: `App subscription for ${object} is missing ${missing.join(', ')}.`,
+        detail: `App subscription for ${object} is missing ${missing.join(', ')}.${manualNote}`,
       });
     }
   }
@@ -225,21 +235,21 @@ export async function fetchMetaAppSubscriptions(): Promise<MetaAppSubscription[]
 }
 
 /**
- * Create or refresh an app-level webhook subscription for one object (`page` / `instagram`).
+ * Create or refresh the app-level `page` webhook subscription.
  *
- * App-level and Page-level subscriptions are separate. Page `subscribed_apps` can look
- * complete while the app itself is missing fields or still pointing at a tunnel.
+ * Meta's `/{app-id}/subscriptions` edge only supports `page`; Instagram app subscriptions
+ * must be set in the App Dashboard, so drift there is reported for manual correction instead
+ * of retried here. App-level and Page-level subscriptions are separate: Page
+ * `subscribed_apps` can look complete while the app itself is missing fields or still
+ * pointing at a tunnel.
  */
-export async function subscribeMetaAppWebhook(object: 'page' | 'instagram'): Promise<void> {
+export async function subscribeMetaAppWebhook(object: 'page'): Promise<void> {
   const { appId, appSecret } = getMetaAppCredentials();
   const verifyToken = metaWebhookVerifyToken();
   const url = new URL(`${META_GRAPH_BASE}/${appId}/subscriptions`);
   url.searchParams.set('object', object);
   url.searchParams.set('callback_url', expectedMetaWebhookCallbackUrl());
-  url.searchParams.set(
-    'fields',
-    object === 'instagram' ? META_INSTAGRAM_WEBHOOK_SUBSCRIBED_FIELDS : META_WEBHOOK_SUBSCRIBED_FIELDS
-  );
+  url.searchParams.set('fields', META_WEBHOOK_SUBSCRIBED_FIELDS);
   url.searchParams.set('verify_token', verifyToken);
   url.searchParams.set('access_token', `${appId}|${appSecret}`);
   const res = await fetch(url.toString(), { method: 'POST' });
@@ -253,24 +263,24 @@ export async function subscribeMetaAppWebhook(object: 'page' | 'instagram'): Pro
 }
 
 /**
- * Repair app-level subscription drift found by {@link auditMetaAppSubscriptions}.
+ * Repair app-level `page` subscription drift found by {@link auditMetaAppSubscriptions}.
  *
+ * Instagram app-level drift is left untouched for manual App Dashboard correction.
  * Returns how many objects were re-subscribed. Callers should re-audit after this.
  */
 export async function reconcileMetaAppSubscriptions(
   problems: MetaAppSubscriptionProblem[]
 ): Promise<{ attempted: number; repaired: string[]; failed: Array<{ object: string; error: string }> }> {
-  const objects = new Set<'page' | 'instagram'>();
+  const objects = new Set<'page'>();
   for (const problem of problems) {
-    if (problem.object === 'page' || problem.object === 'instagram') {
-      if (
-        problem.reason === 'missing' ||
-        problem.reason === 'missing_fields' ||
-        problem.reason === 'inactive' ||
-        problem.reason === 'wrong_callback_url'
-      ) {
-        objects.add(problem.object);
-      }
+    if (problem.object !== 'page') continue;
+    if (
+      problem.reason === 'missing' ||
+      problem.reason === 'missing_fields' ||
+      problem.reason === 'inactive' ||
+      problem.reason === 'wrong_callback_url'
+    ) {
+      objects.add('page');
     }
   }
 

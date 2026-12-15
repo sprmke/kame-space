@@ -57,9 +57,9 @@ report. Filtering belongs in those two modules, not in per-feature catches.
 Older fetch call sites throw plain `Error`s without a status for expected product outcomes.
 `reportQueryError` drops exactly these messages: `Property not found`, `Parking not found`,
 `Access restricted`, and `Unsupported file type ...`. A real server fault must therefore return
-5xx instead of reusing one of these messages: `loadPropertyPricing` and
-`loadPublicParkingBySlug` throw `internalError(...)` (500) on a database error so the client
-still reports it.
+5xx instead of reusing one of these messages: `loadPropertyPricing` (including its
+`loadDateOverrides` query) and `loadPublicParkingBySlug` throw `internalError(...)` (500) on a
+database error so the client still reports it.
 
 ### Ownership between the edge wrapper and QueryCache
 

@@ -2,6 +2,7 @@ import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import {
   auditMetaAppSubscriptions,
   META_OUTAGE_RECOVERY_HOURS,
+  reconcileMetaAppSubscriptions,
   requiredMetaAppFields,
   type MetaAppSubscription,
 } from './metaInboxWebhookHealth.ts';
@@ -95,6 +96,23 @@ Deno.test('auditMetaAppSubscriptions: missing fields list every required field o
   assertEquals(problems.length, 2);
   assertEquals(problems[0]!.detail.includes('message_echoes'), true);
   assertEquals(problems[0]!.detail.includes('standby'), true);
+});
+
+Deno.test('auditMetaAppSubscriptions: instagram drift asks for manual App Dashboard fix', () => {
+  const problems = auditMetaAppSubscriptions([subs()[0]!], opts);
+  assertEquals(problems.length, 1);
+  assertEquals(problems[0]!.object, 'instagram');
+  assertEquals(problems[0]!.detail.includes('Meta App Dashboard'), true);
+});
+
+Deno.test('reconcileMetaAppSubscriptions: Instagram drift is not auto-repaired', async () => {
+  const result = await reconcileMetaAppSubscriptions([
+    { object: 'instagram', reason: 'missing', detail: 'No app subscription for instagram.' },
+    { object: 'instagram', reason: 'missing_fields', detail: 'missing fields' },
+  ]);
+  assertEquals(result.attempted, 0);
+  assertEquals(result.repaired, []);
+  assertEquals(result.failed, []);
 });
 
 Deno.test('requiredMetaAppFields: instagram uses instagram field names, page keeps page names', () => {

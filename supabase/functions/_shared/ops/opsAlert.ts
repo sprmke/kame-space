@@ -63,6 +63,7 @@ const RE_NOTIFY_MS: Record<OpsAlertTier, number> = {
 const STORM_WINDOW_MS = 5 * 60 * 1000;
 const STORM_THRESHOLD = 10;
 const SEND_TIMEOUT_MS = 5000;
+const CLAIM_TTL_MS = 60 * 1000;
 const MAX_TEXT = 280;
 
 const OPS_ALERT_COLUMNS =
@@ -327,15 +328,21 @@ export async function raiseOpsAlert(input: OpsAlertInput): Promise<OpsAlertOutco
       return { notified: false };
     }
 
-    // Claim notification ownership atomically: only one concurrent request can move
-    // last_notified_at to `now`, so two expired-interval requests cannot both send.
-    const previousLastNotifiedAt = row.last_notified_at ?? null;
-    let claim = supabase.from('ops_alerts').update({ last_notified_at: nowIso }).eq('id', row.id);
-    if (input.tier === 'drill') {
-      claim = claim.or(`last_notified_at.is.null,last_notified_at.lt.${nowIso}`);
+    // Claim notification ownership atomically with an expiring lease. `last_notified_at`
+    // stays untouched until delivery succeeds, so a failed send or crashed worker remains
+    // retryable. The observed `last_notified_at` is part of the condition so two stale
+    // readers cannot both claim the same notification.
+    const claimId = crypto.randomUUID();
+    const claimExpiresAt = new Date(now.getTime() + CLAIM_TTL_MS).toISOString();
+    let claim = supabase
+      .from('ops_alerts')
+      .update({ notify_claim_id: claimId, notify_claim_expires_at: claimExpiresAt })
+      .eq('id', row.id)
+      .or(`notify_claim_id.is.null,notify_claim_expires_at.lt.${nowIso}`);
+    if (row.last_notified_at) {
+      claim = claim.eq('last_notified_at', row.last_notified_at);
     } else {
-      const staleBefore = new Date(now.getTime() - reNotifyIntervalMs(input.tier)).toISOString();
-      claim = claim.or(`last_notified_at.is.null,last_notified_at.lte.${staleBefore}`);
+      claim = claim.is('last_notified_at', null);
     }
     const { data: claimed } = await claim.select(OPS_ALERT_COLUMNS).maybeSingle();
     if (!claimed) {
@@ -358,18 +365,26 @@ export async function raiseOpsAlert(input: OpsAlertInput): Promise<OpsAlertOutco
     const message = storm ? formatStormMessage(recentRows) : formatOpsAlertMessage(row);
     const delivered = await deliver(row, message);
     if (!delivered) {
-      // Release the claim so the next occurrence can retry notification.
+      // Release only the claim owned by this invocation; a newer claim stays intact.
       await supabase
         .from('ops_alerts')
-        .update({ last_notified_at: previousLastNotifiedAt })
-        .eq('id', row.id);
+        .update({ notify_claim_id: null, notify_claim_expires_at: null })
+        .eq('id', row.id)
+        .eq('notify_claim_id', claimId);
       return { notified: false, skipped: 'error' };
     }
 
+    // Completion is separate from ownership: record delivery only for our own claim.
     await supabase
       .from('ops_alerts')
-      .update({ notify_count: (row.notify_count ?? 0) + 1 })
-      .eq('id', row.id);
+      .update({
+        last_notified_at: new Date().toISOString(),
+        notify_count: (row.notify_count ?? 0) + 1,
+        notify_claim_id: null,
+        notify_claim_expires_at: null,
+      })
+      .eq('id', row.id)
+      .eq('notify_claim_id', claimId);
 
     return { notified: true, storm };
   } catch (error) {
