@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
  * Three reasons to book direct. Titles are Mike's (2026-11-30). The bodies keep each claim
  * honest against `docs/product-positioning.md`: hosts *can* give a better price (not always
  * cheaper), and 24/7 answers apply to stays with the AI assistant, not every listing.
- * The coordinated poses enter from the left, bottom center, and right edges of their panels.
+ * The coordinated poses sit at the left, center, and right of their panels.
  */
 const REASONS: {
   title: string;
@@ -87,6 +87,7 @@ function Card({
   reduce,
   title,
   body,
+  edge,
   children,
 }: {
   index: number;
@@ -94,6 +95,7 @@ function Card({
   reduce: boolean;
   title: string;
   body: string;
+  edge: (typeof REASONS)[number]['edge'];
   children: ReactNode;
 }) {
   return (
@@ -105,7 +107,10 @@ function Card({
     >
       <div
         aria-hidden
-        className="bg-primary/[0.07] relative flex h-60 items-end justify-center rounded-[1.25rem] lg:h-64"
+        className={cn(
+          'bg-primary/[0.07] relative flex h-60 items-end justify-center rounded-[1.25rem] lg:h-64',
+          edge !== 'right' && 'overflow-hidden'
+        )}
       >
         {children}
       </div>
@@ -119,7 +124,7 @@ function Card({
   );
 }
 
-/** Kame rising into the panel from a card-specific edge. */
+/** Kame rising into a card-specific position in the panel. */
 function MascotScene({
   pose,
   edge,
@@ -134,9 +139,10 @@ function MascotScene({
   reduce: boolean;
 }) {
   const positionClassName = {
-    left: '-bottom-4 left-4 w-56 md:bottom-0 md:left-3 md:w-52 lg:-bottom-4 lg:left-4 lg:w-60',
-    bottom:
-      '-bottom-8 left-1/2 z-10 w-60 -translate-x-1/2 md:bottom-0 md:w-52 lg:-bottom-8 lg:w-64',
+    // Match the receptionist's mirrored crop and scale on the opposite edge.
+    left: '-bottom-1 left-0 w-52 -translate-x-[7.5%] lg:w-56',
+    // The verified sprite has transparent padding beneath its gripping paws.
+    bottom: '-bottom-3 left-1/2 w-56 max-w-[calc(100%-2rem)] -translate-x-1/2 lg:w-60',
     // The existing receptionist art has a little transparent canvas after its cut edge.
     right: 'bottom-0 right-0 w-52 translate-x-[7.5%] lg:w-56',
   }[edge];
@@ -152,7 +158,10 @@ function MascotScene({
         <KameMascotImage
           pose={pose}
           lazy
-          className="drop-shadow-[0_16px_22px_rgba(15,23,42,0.16)]"
+          className={cn(
+            'drop-shadow-[0_16px_22px_rgba(15,23,42,0.16)]',
+            edge === 'left' && '-scale-x-100'
+          )}
         />
       </motion.div>
     </div>

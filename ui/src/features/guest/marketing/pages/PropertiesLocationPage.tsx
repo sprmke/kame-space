@@ -39,6 +39,7 @@ import { ListingResultsPagination } from '@/features/guest/marketing/shared/comp
 import { useListingUrlQuery } from '@/features/guest/marketing/shared/hooks/useListingUrlQuery';
 import { formatListingCount } from '@/features/guest/marketing/shared/lib/listingCountLabel';
 import { buildPropertyFilterChips } from '@/features/guest/marketing/shared/lib/listingFilterChips';
+import { useListingFiltersOpen } from '@/features/guest/marketing/shared/lib/listingFiltersOpen';
 import { humanizeLocationSlug } from '@/features/guest/marketing/shared/lib/locationSlug';
 
 import {
@@ -59,7 +60,7 @@ export function PropertiesLocationPage() {
   const { location = '' } = useParams<{ location: string }>();
   const locationSlug = location.trim().toLowerCase();
   const reduceMotion = useReducedMotion();
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useListingFiltersOpen();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const resultsRef = useRef<HTMLElement>(null);
   const {
