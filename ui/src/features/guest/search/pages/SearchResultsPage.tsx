@@ -34,6 +34,7 @@ import {
   buildParkingFilterChips,
   buildPropertyFilterChips,
 } from '@/features/guest/marketing/shared/lib/listingFilterChips';
+import { useListingFiltersOpen } from '@/features/guest/marketing/shared/lib/listingFiltersOpen';
 import {
   parseBboxFromSearchParams,
   type MapBbox,
@@ -211,7 +212,7 @@ export function SearchResultsPage() {
   useCaptureParkingLinkStay();
   const [searchParams, setSearchParams] = useSearchParams();
   const [locationRequesting, setLocationRequesting] = useState(false);
-  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useListingFiltersOpen();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [viewMode, setViewMode] = useState<SearchViewMode>('grid');
 

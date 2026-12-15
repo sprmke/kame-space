@@ -10,6 +10,8 @@ source "$ROOT/scripts/dev/prod-deploy-guard-lib.sh"
 source "$ROOT/scripts/dev/local-dev-guard-lib.sh"
 # shellcheck source=scripts/dev/wip-guard-lib.sh
 source "$ROOT/scripts/dev/wip-guard-lib.sh"
+# shellcheck source=scripts/dev/ui-pr-evidence-guard-lib.sh
+source "$ROOT/scripts/dev/ui-pr-evidence-guard-lib.sh"
 
 input=$(cat)
 if command -v jq >/dev/null 2>&1; then
@@ -36,6 +38,10 @@ elif wip_guard_is_blocked "$command_str" "${cwd_str:-$ROOT}"; then
   permission="deny"
   user_message="Blocked: this can lose uncommitted work. Run 'bun run wip:save <name>' first, or include wipsafe to override."
   agent_message=$(wip_guard_reason)
+elif ui_pr_create_is_blocked "$command_str"; then
+  permission="deny"
+  user_message="Blocked: UI/UX PRs need before and after screenshots in the PR body."
+  agent_message=$(ui_pr_evidence_block_reason)
 else
   case "$command_str" in
     *"rm -rf /"*|*"rm -rf /*"*|*"rm -rf ~"*)

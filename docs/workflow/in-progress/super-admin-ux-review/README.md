@@ -2,7 +2,7 @@
 title: 'Super admin UI/UX review — every width'
 status: active
 tags: [ux, ui, super-admin, admin, review, qa, e2e, mobile, responsive, accessibility]
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # Super admin UI/UX review — every width

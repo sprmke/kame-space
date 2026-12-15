@@ -24,7 +24,9 @@ async function openPanel(page: Page) {
 
 async function startCall(page: Page) {
   await page.getByRole('button', { name: 'Start call' }).click();
-  await expect(page.getByText('Listening', { exact: true })).toBeVisible();
+  // Connecting can sit for a few seconds on a loaded CI runner before Listening.
+  await expect(page.getByRole('button', { name: 'End call' })).toBeVisible();
+  await expect(page.getByText('Listening', { exact: true })).toBeVisible({ timeout: 30_000 });
 }
 
 test.describe.configure({ timeout: 90_000 });

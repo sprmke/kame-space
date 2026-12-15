@@ -36,3 +36,14 @@ bun run check:workflow-media    # CI / pre-commit: no tracked workflow media
 
 Keep READMEs and comparison indexes in git; keep the binaries local (or a small set on the
 `agent-evidence` GitHub release for remote reviewers).
+
+## UI/UX pull requests
+
+Any PR that changes a user-visible surface must include before and after screenshots of
+every changed page, modal, sheet, or state. Capture 375 and 1440, plus 768 when tablet
+layout changed. Put the pairs in the PR body. `gh pr create` is blocked for UI branches
+whose body has no before/after screenshot evidence.
+
+Rule: `.cursor/rules/ui-pr-screenshots.mdc`. Skill: `ui-pr-screenshots`.
+Shell hooks deny `gh pr create` on a UI branch without that evidence. CI job
+`ui-pr-screenshots` fails the same PR if the body is opened or edited without it.
