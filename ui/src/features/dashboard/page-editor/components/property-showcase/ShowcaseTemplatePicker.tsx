@@ -96,7 +96,7 @@ export function ShowcaseTemplatePicker({ value, onChange, property, config }: Pr
               </div>
               <p
                 className={cn(
-                  'truncate px-0.5 text-center text-[10px] font-medium leading-none',
+                  'truncate px-0.5 text-center text-[11px] font-medium leading-tight',
                   selected ? 'text-primary' : 'text-foreground'
                 )}
               >

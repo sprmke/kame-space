@@ -98,9 +98,10 @@ export function GuestReviewPage() {
 
   if (!bookingId) {
     return (
-      <div className="guest-inner-enter mx-auto max-w-lg px-4 py-12 text-center">
-        <p className="text-muted-foreground text-sm">Missing booking link.</p>
-      </div>
+      <GuestLinkUnavailable
+        className="guest-inner-enter mx-auto max-w-lg space-y-4 px-4 py-12 text-center"
+        propertySlug={propertySlug}
+      />
     );
   }
 

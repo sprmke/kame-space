@@ -38,6 +38,8 @@ worktree, or removing a worktree does **not** delete it.
 3. Keep markdown READMEs / comparison indexes in git; keep the media out.
 4. Before claiming a UX PR is reviewable, run `bun run evidence:migrate` so copies are in
    the durable store.
+5. UI/UX PRs also follow **`ui-pr-screenshots.mdc`**: every changed surface needs paired
+   Before and After shots in the PR body.
 
 ## Never
 

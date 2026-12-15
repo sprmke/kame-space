@@ -11,6 +11,8 @@ source "$ROOT/scripts/dev/prod-deploy-guard-lib.sh"
 source "$ROOT/scripts/dev/local-dev-guard-lib.sh"
 # shellcheck source=scripts/dev/wip-guard-lib.sh
 source "$ROOT/scripts/dev/wip-guard-lib.sh"
+# shellcheck source=scripts/dev/ui-pr-evidence-guard-lib.sh
+source "$ROOT/scripts/dev/ui-pr-evidence-guard-lib.sh"
 
 input=$(cat)
 if command -v jq >/dev/null 2>&1; then
@@ -33,6 +35,9 @@ elif local_dev_stop_is_blocked "$command_str"; then
 elif wip_guard_is_blocked "$command_str" "${cwd_str:-$ROOT}"; then
   decision="deny"
   reason=$(wip_guard_reason)
+elif ui_pr_create_is_blocked "$command_str"; then
+  decision="deny"
+  reason=$(ui_pr_evidence_block_reason)
 else
   case "$command_str" in
     *"rm -rf /"*|*"rm -rf /*"*|*"rm -rf ~"*)

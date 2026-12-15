@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
-import { ChevronRight, Download, Smartphone } from 'lucide-react';
+import { Download, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { InstallGuideSheet } from '@/components/pwa/InstallGuideSheet';
@@ -13,8 +13,10 @@ import {
   ResponsiveModalHeader,
   ResponsiveModalTitle,
 } from '@/components/ui/responsive-modal';
+import { Skeleton } from '@/components/ui/skeleton';
 import { PLATFORM_APP_NAME } from '@/lib/platformBranding';
-import { canPromptInstall, promptInstall } from '@/lib/pwa/installPrompt';
+import { INSTALL_PROMPT_WAIT_MS, installEntryOffer } from '@/lib/pwa/installEntryOffer';
+import { canPromptInstall, promptInstall, subscribeInstallPrompt } from '@/lib/pwa/installPrompt';
 import { installGuideFor } from '@/lib/pwa/platform';
 import { pwaTelemetry } from '@/lib/pwa/pwaTelemetry';
 import { cn } from '@/lib/utils';
@@ -26,11 +28,15 @@ type InstallAppEntryProps = {
   label?: string;
 };
 
+function useCanPromptInstall(): boolean {
+  return useSyncExternalStore(subscribeInstallPrompt, canPromptInstall, () => false);
+}
+
 /**
- * Permanent "Install app" entry point (2.2). Hidden when the app is already
- * installed. Opens the native prompt when one is available, otherwise the platform
- * guide; inside an in-app browser it explains why installation has to happen in a
- * real browser.
+ * Permanent "Install app" entry point. Shown only when this browser can install
+ * the app, either through the native prompt or a platform guide. While a
+ * guide-less browser is still waiting for that prompt, a skeleton holds the
+ * space. Already-installed and unsupported browsers render nothing.
  */
 export function InstallAppEntry({
   variant = 'button',
@@ -38,12 +44,38 @@ export function InstallAppEntry({
   label = 'Install app',
 }: InstallAppEntryProps) {
   const env = usePwaEnvironment();
+  const canPrompt = useCanPromptInstall();
+  const [promptCheckSettled, setPromptCheckSettled] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [inAppOpen, setInAppOpen] = useState(false);
 
-  if (env.standalone) return null;
+  useEffect(() => {
+    const timer = window.setTimeout(() => setPromptCheckSettled(true), INSTALL_PROMPT_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const guide = installGuideFor(env.platform);
+  const offer = installEntryOffer({
+    standalone: env.standalone,
+    hasGuide: guide !== null,
+    canPrompt,
+    promptCheckSettled,
+  });
+
+  if (offer === 'hidden') return null;
+
+  if (offer === 'checking') {
+    return (
+      <Skeleton
+        className={cn(
+          variant === 'footer' && 'h-11 w-full max-w-[15rem] rounded-lg',
+          variant === 'menu-item' && 'h-11 w-full rounded-lg',
+          variant === 'button' && 'h-10 w-28 rounded-lg',
+          className
+        )}
+      />
+    );
+  }
 
   const open = async () => {
     pwaTelemetry('install-prompt-shown', { variant: 'manual' });
@@ -91,29 +123,19 @@ export function InstallAppEntry({
   );
 
   if (variant === 'footer') {
+    const footerLabel = label === 'Install app' ? `Install ${PLATFORM_APP_NAME}` : label;
     return (
       <>
         <button
           type="button"
           className={cn(
-            'border-border/70 bg-background hover:border-primary/35 hover:bg-background group inline-flex min-h-[44px] w-full max-w-[16rem] items-center gap-3 rounded-2xl border px-3 py-2.5 text-left shadow-sm transition-colors',
+            'border-border bg-background text-foreground hover:border-primary/40 hover:bg-background focus-visible:ring-ring inline-flex h-11 w-full max-w-[15rem] items-center justify-center gap-2 rounded-lg border px-4 text-sm font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2',
             className
           )}
           onClick={() => void open()}
         >
-          <span
-            className="bg-primary/12 text-primary flex size-9 shrink-0 items-center justify-center rounded-xl"
-            aria-hidden
-          >
-            <Smartphone className="size-4" strokeWidth={1.75} />
-          </span>
-          <span className="text-foreground min-w-0 flex-1 text-sm font-medium leading-none">
-            {label}
-          </span>
-          <ChevronRight
-            className="text-muted-foreground group-hover:text-foreground size-4 shrink-0 transition-colors"
-            aria-hidden
-          />
+          <Smartphone className="text-primary size-4 shrink-0" strokeWidth={1.75} aria-hidden />
+          <span className="min-w-0 truncate">{footerLabel}</span>
         </button>
         {sheets}
       </>
@@ -123,11 +145,15 @@ export function InstallAppEntry({
   const content = (
     <>
       {variant === 'menu-item' ? (
-        <Smartphone className="text-muted-foreground size-4 shrink-0" aria-hidden />
+        <Smartphone className="text-primary size-4 shrink-0" aria-hidden />
       ) : (
         <Download className="size-3.5" aria-hidden />
       )}
-      <span>{label}</span>
+      <span>
+        {label === 'Install app' && variant === 'menu-item'
+          ? `Install ${PLATFORM_APP_NAME}`
+          : label}
+      </span>
     </>
   );
 
@@ -135,8 +161,12 @@ export function InstallAppEntry({
     <>
       <Button
         type="button"
-        variant={variant === 'menu-item' ? 'ghost' : 'outline'}
-        className={className}
+        variant={variant === 'menu-item' ? 'outline' : 'outline'}
+        className={cn(
+          variant === 'menu-item' &&
+            'border-border bg-background text-foreground h-11 w-full justify-start gap-2.5 rounded-lg px-3 text-sm font-semibold shadow-sm',
+          className
+        )}
         onClick={() => void open()}
       >
         {content}

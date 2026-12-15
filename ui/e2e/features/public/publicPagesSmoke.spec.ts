@@ -53,11 +53,36 @@ test.describe('@smoke @critical public marketing pages', () => {
     // The hero opens on the AI panel, one feature at a time, with no selector under it.
     await expect(page.getByText('Ask or tell AI')).toBeVisible();
     await expect(page.getByLabel('What you get')).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.getByRole('button', { name: 'Watch demo' }).click();
     const tourDialog = page.getByRole('dialog', { name: 'Product tour' });
     await expect(tourDialog).toBeVisible();
+    const receptionist = tourDialog.getByRole('button', { name: 'AI receptionist', exact: true });
+    await receptionist.click();
+    await expect(receptionist).toHaveAttribute('aria-current', 'step');
+    await expect(tourDialog.getByText('Continue with the host in chat')).toBeVisible();
+    await expect(tourDialog.getByText('Why it helps', { exact: true })).toHaveCount(0);
+    await expect(tourDialog.getByText('How it works', { exact: true })).toHaveCount(0);
+    await expect(tourDialog.getByText('What you get', { exact: true })).toHaveCount(0);
+    const publicPages = tourDialog.getByRole('button', { name: 'Public pages', exact: true });
+    await publicPages.click();
+    await expect(publicPages).toHaveAttribute('aria-current', 'step');
+    const pageFill = await tourDialog.locator('[data-film-page]:visible').evaluate((pageBody) => {
+      const body = pageBody.getBoundingClientRect();
+      const content = pageBody.lastElementChild?.getBoundingClientRect();
+      return {
+        bottomGap: content ? body.bottom - content.bottom : body.height,
+        contentRatio: content ? content.height / body.height : 0,
+      };
+    });
+    expect(pageFill.bottomGap).toBeLessThanOrEqual(32);
+    expect(pageFill.contentRatio).toBeGreaterThan(0.6);
+    await expect(tourDialog.getByRole('button', { name: 'Play dashboard tour' })).toBeVisible();
+    await tourDialog.getByRole('button', { name: 'Restart dashboard tour' }).click();
+    await expect(tourDialog.getByText('hosting.', { exact: true })).toHaveCSS('opacity', '1');
     await page.keyboard.press('Escape');
     await expect(tourDialog).toBeHidden();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await expect(
       page.getByRole('heading', { name: 'AI-first property management.' })
     ).toBeVisible();
@@ -78,8 +103,14 @@ test.describe('@smoke @critical public marketing pages', () => {
     await expect(kept).toHaveCount(8);
 
     // Picking an AI job stops the auto-play and leaves the approve step to a real tap.
-    await page.getByRole('button', { name: 'Pricing', exact: true }).click();
-    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    // Tablet chrome covers the nearest-edge scroll position, so center each control first.
+    const pricing = page.getByRole('button', { name: 'Pricing', exact: true });
+    await pricing.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+    await pricing.click();
+    const apply = page.getByRole('button', { name: 'Apply', exact: true });
+    await expect(apply).toBeVisible();
+    await apply.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+    await apply.click();
     await expect(page.getByRole('button', { name: 'Rate applied' })).toBeVisible();
     await expectPublicPageReady(page);
   });

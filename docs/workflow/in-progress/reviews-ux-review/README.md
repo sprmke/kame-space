@@ -2,7 +2,7 @@
 title: 'Org & Property Reviews UX/UI review and fixes'
 status: active
 tags: [ux, ui, reviews, review, qa, e2e, property, org]
-updated: 2026-11-29
+updated: 2026-11-30
 ---
 
 # Org & Property Reviews — UX/UI review and fixes

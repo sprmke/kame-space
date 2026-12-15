@@ -8,6 +8,7 @@ import {
 import { formatParkingDimensionMeters } from '@/features/guest/marketing/parkings/lib/parkingDimensions';
 import { parkingTypeLabel } from '@/features/guest/marketing/parkings/lib/parkingTypeLabel';
 import { ListingExpandableText } from '@/features/guest/marketing/shared/components/ListingExpandableText';
+import { ListingFactPanel } from '@/features/guest/marketing/shared/components/ListingFactPanel';
 import {
   ListingHostCard,
   type ListingHostInfo,
@@ -40,24 +41,6 @@ type Props = {
   recommendedBadge?: boolean;
   onContactHost?: () => void;
 };
-
-function DimensionChip({
-  icon: Icon,
-  value,
-  label,
-}: {
-  icon: typeof Ruler;
-  value: string;
-  label: string;
-}) {
-  return (
-    <div className="flex min-w-0 items-center gap-2">
-      <Icon className="text-muted-foreground h-4 w-4 shrink-0" aria-hidden />
-      <span className="text-foreground text-sm font-medium tabular-nums">{value}</span>
-      <span className="text-muted-foreground text-sm">{label}</span>
-    </div>
-  );
-}
 
 export function ParkingOverview({
   name,
@@ -92,17 +75,16 @@ export function ParkingOverview({
       className="space-y-8"
     >
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="bg-primary/10 text-primary inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          <h1 className="text-foreground min-w-0 break-words text-xl font-bold tracking-tight sm:text-2xl lg:text-3xl">
+            {name}
+          </h1>
+          <span className="bg-primary/10 text-brand-ink inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium sm:px-3 sm:py-1 sm:text-sm">
             <Car className="h-3.5 w-3.5" aria-hidden />
             {parkingTypeLabel(parkingType)}
           </span>
           {recommendedBadge ? <ListingRecommendedBadge size="md" /> : null}
         </div>
-
-        <h1 className="text-foreground text-xl font-bold tracking-tight sm:text-2xl lg:text-3xl">
-          {name}
-        </h1>
 
         <ListingPlaceMeta
           development={
@@ -115,23 +97,16 @@ export function ParkingOverview({
         />
       </div>
 
-      <div className="border-border/70 flex flex-wrap gap-x-6 gap-y-3 border-y py-4">
-        <DimensionChip icon={Ruler} value={lengthLabel} label="length" />
-        <DimensionChip icon={MoveHorizontal} value={widthLabel} label="width" />
-        <DimensionChip icon={ArrowUpFromLine} value={heightLabel} label="clearance" />
-        <div
-          className="text-muted-foreground bg-border hidden h-5 w-px self-center sm:block"
-          aria-hidden
-        />
-        <div className="flex min-w-0 items-center gap-2">
-          <Clock className="text-muted-foreground h-4 w-4 shrink-0" aria-hidden />
-          <span className="text-foreground text-sm font-medium">{checkInTime}</span>
-          <span className="text-muted-foreground text-sm">in</span>
-          <span className="text-muted-foreground text-sm">·</span>
-          <span className="text-foreground text-sm font-medium">{checkOutTime}</span>
-          <span className="text-muted-foreground text-sm">out</span>
-        </div>
-      </div>
+      <ListingFactPanel
+        facts={[
+          { id: 'length', icon: Ruler, label: 'Length', value: lengthLabel },
+          { id: 'width', icon: MoveHorizontal, label: 'Width', value: widthLabel },
+          { id: 'clearance', icon: ArrowUpFromLine, label: 'Clearance', value: heightLabel },
+          { id: 'check-in', icon: Clock, label: 'Check-in', value: checkInTime },
+          { id: 'check-out', icon: Clock, label: 'Check-out', value: checkOutTime },
+        ]}
+        motionDelay={0.15}
+      />
 
       {host ? <ListingHostCard host={host} onContactHost={onContactHost} /> : null}
 
