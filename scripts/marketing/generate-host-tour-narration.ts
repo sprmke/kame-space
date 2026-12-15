@@ -25,7 +25,7 @@ const OUT_DIR = join(ROOT, 'ui/public', HOST_TOUR_NARRATION_PUBLIC_DIR.replace(/
 
 function parseArgs(argv: string[]) {
   let voice = 'en-US-AvaMultilingualNeural';
-  let rate = '+4%';
+  let rate = '-4%';
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--voice') {
@@ -86,8 +86,7 @@ async function synthesize(opts: {
       opts.edgeTts,
       '--voice',
       opts.voice,
-      '--rate',
-      opts.rate,
+      `--rate=${opts.rate}`,
       '--text',
       opts.text,
       '--write-media',

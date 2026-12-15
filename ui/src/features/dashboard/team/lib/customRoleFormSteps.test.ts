@@ -56,15 +56,24 @@ describe('customRoleFormSteps', () => {
     expect(canSubmitCustomRole('Co-host', ['org.dashboard:view'])).toBe(true);
   });
 
-  it('defaults baseline permissions from Full Access', () => {
+  it('defaults baseline permissions to the seeded Read Only template', () => {
     expect(
       defaultBaselineRolePermissions([
-        { name: 'Operations', permissions: ['a'] },
-        { name: 'Full Access', permissions: ['x', 'y'] },
+        { name: 'Full Access', permissions: ['x', 'y', 'z'] },
+        { name: 'Operations', permissions: ['a', 'b'] },
+        { name: 'Read Only', permissions: ['v'] },
       ])
-    ).toEqual(['x', 'y']);
-    expect(defaultBaselineRolePermissions([{ name: 'Operations', permissions: ['a'] }])).toEqual(
-      []
-    );
+    ).toEqual(['v']);
+  });
+
+  it('falls back to the narrowest template, then to empty', () => {
+    expect(
+      defaultBaselineRolePermissions([
+        { name: 'Full Access', permissions: ['x', 'y'] },
+        { name: 'Desk', permissions: ['a'] },
+      ])
+    ).toEqual(['a']);
+    expect(defaultBaselineRolePermissions([])).toEqual([]);
+    expect(defaultBaselineRolePermissions([{ name: 'Read Only', permissions: [] }])).toEqual([]);
   });
 });
