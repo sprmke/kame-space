@@ -50,12 +50,18 @@ export function AdminSortMenu<T extends string>({
     triggerRef.current?.focus();
   };
 
-  // Desktop listbox: focus the selected option on open and support arrow/Home/End/Escape.
+  // Desktop listbox: focus the selected option when the menu opens or switches to the
+  // desktop layout. Options/sort are read from refs so a re-render that recreates the
+  // options array does not pull focus away from wherever the user moved it.
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+  const sortRef = useRef(sort);
+  sortRef.current = sort;
   useEffect(() => {
     if (!open || isMobileLayout) return;
-    const start = options.findIndex((option) => option.value === sort);
+    const start = optionsRef.current.findIndex((option) => option.value === sortRef.current);
     optionRefs.current[start >= 0 ? start : 0]?.focus();
-  }, [open, isMobileLayout, options, sort]);
+  }, [open, isMobileLayout]);
 
   const onMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const items = optionRefs.current.filter((el): el is HTMLButtonElement => Boolean(el));

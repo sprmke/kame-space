@@ -121,7 +121,14 @@ export function SlidingTabsList({
     if (!container) return;
     const tabs = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
     if (tabs.length === 0) return;
-    const hasSelected = tabs.some((tab) => tab.getAttribute('aria-selected') === 'true');
+    // Normalise every tab first: a fallback tabIndex we set earlier is not reset by React
+    // when the prop stays -1, which would leave two tabs in the tab order.
+    let hasSelected = false;
+    for (const tab of tabs) {
+      const selected = tab.getAttribute('aria-selected') === 'true';
+      tab.tabIndex = selected ? 0 : -1;
+      if (selected) hasSelected = true;
+    }
     if (hasSelected) return;
     const firstEnabled = tabs.find((tab) => !tab.disabled);
     if (firstEnabled) firstEnabled.tabIndex = 0;
