@@ -117,6 +117,9 @@ test.describe('@ci property analytics', () => {
   test('the section lives in the URL and survives reload and Back', async ({ page }) => {
     await installAnalyticsMocks(page);
     await page.goto(`${analyticsTourPaths.analytics}?section=trends`);
+    await expect(page.getByRole('region', { name: 'Key metrics' })).toBeVisible({
+      timeout: 25_000,
+    });
     await expect(page.getByRole('tab', { name: 'Trends' })).toHaveAttribute(
       'aria-selected',
       'true'
