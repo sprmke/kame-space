@@ -2,7 +2,7 @@
 title: 'Parking notifications — operator guide'
 status: active
 tags: [guides, routes, org, parking]
-updated: 2026-11-05
+updated: 2026-11-11
 ---
 
 # Parking notifications — operator guide
@@ -20,13 +20,13 @@ Deep links:
 
 ## Progress overview
 
-| Section     | E2E save | Docs       | Notes                                       |
-| ----------- | -------- | ---------- | ------------------------------------------- |
-| This device | ⏳       | Documented | PWA OS-push opt-in + offline-changes queue  |
-| Activity    | ✓        | Documented | In-app bell feed (org-wide, paginated)      |
-| Chat        | ✓        | Documented | Inbound guest web chat Telegram alerts      |
-| Parking     | ✓        | Documented | Ops alerts (reservation, check-in, payment) |
-| Finance     | ✓        | Documented | Due-date reminders for parking transactions |
+| Section     | E2E save | Docs       | Notes                                                                |
+| ----------- | -------- | ---------- | -------------------------------------------------------------------- |
+| This device | ⏳       | Documented | PWA OS-push opt-in + offline-changes queue                           |
+| Activity    | ✓        | Documented | In-app bell feed (org-wide, paginated)                               |
+| Chat        | ✓        | Documented | Inbound guest web chat Telegram alerts                               |
+| Parking     | ✓        | Documented | Ops alerts (request, check-in, payment, cancel, expiry, endorsement) |
+| Finance     | ✓        | Documented | Due-date reminders for parking transactions                          |
 
 ---
 
@@ -38,11 +38,11 @@ Page subtitle: "Manage in-app notifications and Telegram alerts for this parking
 
 **Hub layout.** Four KPI cards above the tabs: **Unread**, **Messages**, **Telegram on** (modules enabled / total) and **Connected** (modules with a bot token and chat ID / total). Each card jumps to the tab it describes. **Activity** and **Telegram** follow, and the activity list is the first thing on the tab. The Activity feed is **org-wide**, not limited to this slot.
 
-**Manage sheet.** Header **Manage** (gear icon in the phone hero) has two tabs. **Activity** holds **Push notifications**, **Push preferences** and **Quiet hours**. **Telegram** holds the **Telegram delivery** master switch, Setup Guide, the shared bot token card and the three module cards.
+**Manage sheet.** Header **Manage** (gear icon in the phone hero) has two tabs with standard modal chrome. **Activity** uses one card for **Push notifications**, **Push preferences** and **Quiet hours**. **Telegram** uses the same one-card pattern: **Telegram delivery** on top, then Setup Guide, shared bot token, and module cards underneath when delivery is on.
 
 **Off states.** Each tab leads with a master switch. While it loads the row skeletons instead of claiming the channel is unavailable. With a channel off, its controls are hidden and replaced by a short panel describing what turning it back on restores.
 
-**Telegram tab.** The page **Telegram** tab keeps the **Telegram delivery** master switch on a white card, followed by a read-only history of what each group received: module, time, text (expandable), **Failed** badge with the reason. 20 per page with Newer / Older, 15-day window, scoped to this parking slot, and no Telegram API calls.
+**Telegram tab.** One card with a pinned **Telegram** header (delivery switch lives in **Manage** only). Then either the paused empty (off), the centered empty (on, nothing sent), or the read-only history (module, time, text, **Failed** badge). 20 per page with scroll load-more, 15-day window, scoped to this parking slot, and no Telegram API calls. Activity empty matches the same centered pattern as property.
 
 **How it works** is the **?** beside the **Notifications** page title (phone hero and desktop header), with the same copy as the property page: in-app, phone push and Telegram, plus the per-channel mute rule and Manila quiet hours.
 
@@ -59,7 +59,7 @@ In the header **Manage** sheet: **Push notifications** (OS push opt-in — per d
 - **Activity** tab lists in-app notifications for the org (booking + inbox events). The **Activity** heading carries a hint saying so.
 - Desktop: the bell floats above the AI assistant button. Phone: tap **Notifications** in the bottom menu. Both open the same sheet; **View all** opens this page at **Activity** when more than five items exist.
 - **Activity** card scrolls inside a max height; additional pages load as you scroll (20 per request). Switching tabs with a dirty Telegram card prompts Save / Discard / Keep editing.
-- Rows show guest name with an inline inbox **channel pill** (**Chat** / **Facebook** / **Instagram**) when applicable, and stay dates (inquiry or booked) when available; realtime toasts match the same layout (channel logo + inline pill for inbox).
+- Rows show guest name with an inline inbox **channel pill** (**Chat** / **Facebook** / **Instagram**) when applicable, and stay dates (inquiry or booked) when available; realtime toasts match the same layout (channel logo + inline pill for inbox). Inbox rows open Messages with the conversation selected (and scroll to the message when `message_id` is in metadata). If both `conversation_id` and `booking_id` are set, Messages wins over booking detail.
 
 ### Telegram sections
 
@@ -83,7 +83,7 @@ Deep links: `?module=finance` scrolls to the Finance section.
 
 Parking **Notifications** has two tabs: **Activity** for what already happened, and **Telegram** for where alerts are delivered. Four cards at the top show unread counts and how many Telegram modules are on and connected; tapping one opens its tab. The **Activity** feed covers your whole organization, same as the bell.
 
-Parking **Notifications** configures Telegram alerts for this slot. The **Chat** section sends a Telegram alert on every inbound guest web chat message. The **Parking** section covers reservation-style alerts (new request, check-in reminder, payment received) once those flows are fully live. The **Finance** section sends due-date reminders for expense lines you track on parking finance. Each section needs a Telegram bot token and chat ID, plus a test send to confirm delivery.
+Parking **Notifications** configures Telegram alerts for this slot. The **Chat** section sends a Telegram alert on every inbound guest web chat message. The **Parking** section covers new requests, check-in reminders, payments received, guest cancellations, expired payment windows, and failed PMO endorsements. The **Finance** section sends due-date reminders for expense lines you track on parking finance. Each section needs a Telegram bot token and chat ID, plus a test send to confirm delivery.
 
 **Common host questions**
 
@@ -92,7 +92,7 @@ Parking **Notifications** configures Telegram alerts for this slot. The **Chat**
 - Q: Do I need a separate Telegram bot for chat, parking, and finance alerts?
   A: No, one shared token is enough for all three. Use separate **Chat IDs** if you want chat alerts, parking ops alerts, and finance reminders posted to different groups, or override the bot token per module if you ever need to split them further.
 - Q: Why aren’t I getting parking reservation alerts yet?
-  A: Reservation Telegram templates are wired for this slot, but some reservation events depend on the parking booking flow shipping. Finance due-date reminders work today when finance Telegram is enabled and transactions have due dates.
+  A: Check that **Telegram delivery** is on, the **Parking** section is enabled, and the specific alert toggle is on. Each of the six parking alerts has its own switch, so one can be off without stopping the others.
 - Q: How do I jump straight to finance reminders?
   A: Open notifications with the finance module selected in the URL, or scroll to the **Finance** card on this page.
 - Q: Can I test a notification section before turning it on?
@@ -129,7 +129,9 @@ DB: `telegram_chat_settings.parking_id` (one row per parking slot). Seeded on fi
 
 POST actions: `verify_parking_telegram_env`, `send_draft_preview`, `render_draft_preview`
 
-DB: `telegram_parking_settings` (one row per parking slot). Seeded on first GET.
+Templates/toggles: reservation request, check-in reminder, payment received, guest cancelled, payment window expired, endorsement failed. Each toggle defaults on; the master **Telegram delivery** switch and the Parking section enable switch still gate all sends.
+
+DB: `telegram_parking_settings` (one row per parking slot). Seeded on first GET. New alert columns added by `20261328000000_parking_telegram_alert_templates.sql`.
 
 ---
 

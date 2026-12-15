@@ -15,19 +15,20 @@ import {
   formatVoucherOfferLabel,
 } from '@/features/guest/account/lib/voucherDiscount';
 import { useGuestAuth } from '@/features/guest/auth/context/GuestAuthContext';
+import { firstTouchPayload, sessionStorageSafe } from '@/features/guest/lib/firstTouchUtm';
 import { guestEdgeAuthHeaders } from '@/features/guest/auth/lib/guestEdgeAuthHeaders';
 import {
   maxAllowedCheckOutTime,
   minAllowedCheckInTime,
 } from '@/features/guest/calendar/lib/guestCalendarAvailability';
 import { GuestBookingsClosedNotice } from '@/features/guest/form/components/GuestBookingsClosedNotice';
+import { GuestFormCancellationPolicy } from '@/features/guest/form/components/GuestFormCancellationPolicy';
 import { GuestFormGuestsSection } from '@/features/guest/form/components/GuestFormGuestsSection';
 import {
   GuestFormInfoCallout,
   GuestFormOptionCard,
 } from '@/features/guest/form/components/GuestFormOptionCard';
 import { GuestFormPaymentStepContent } from '@/features/guest/form/components/GuestFormPaymentStepContent';
-import { GuestFormCancellationPolicy } from '@/features/guest/form/components/GuestFormCancellationPolicy';
 import { GuestFormStepNavigation } from '@/features/guest/form/components/GuestFormStepNavigation';
 import { GuestFormStepper } from '@/features/guest/form/components/GuestFormStepper';
 import { GuestFormVoucherPicker } from '@/features/guest/form/components/GuestFormVoucherPicker';
@@ -45,10 +46,13 @@ import {
 } from '@/features/guest/form/lib/bookingFormatter';
 import {
   bookingSourceFromUrlSearchParams,
+  formSourceFromStoredSource,
+  type BookingSource,
   hasStrippedGuestQueryKeys,
   stripLegacyFromQueryParam,
 } from '@/features/guest/form/lib/bookingSourceFromSearchParams';
 import { FIND_US_OPTIONS } from '@/features/guest/form/lib/findUsOptions';
+import { bookingChannelLabel, isOtaPrepaidSource } from '@/lib/bookingChannel';
 import {
   appendGuestBookingAccess,
   captureGuestBookingAccessFromSearchParams,
@@ -91,7 +95,7 @@ import {
 import {
   guestCalendarPath,
   guestFormPath,
-  guestSuccessPath,
+  guestTripWelcomePath,
 } from '@/features/guest/lib/guestPublicPaths';
 import { usePublicPropertyDetail } from '@/features/guest/marketing/properties/hooks/usePublicPropertyDetail';
 import { GuestStayContextBar } from '@/features/guest/property/components/GuestStayContextBar';
@@ -102,6 +106,10 @@ import {
 } from '@/features/dashboard/pricing/lib/pricingCompute';
 
 import { GuestFormBrandHeader } from '@/components/branding/GuestFormBrandHeader';
+import {
+  BookingSubmitLegalNotice,
+  StayPaymentLegalNotice,
+} from '@/components/legal/LegalNoticePresets';
 import { bottomTabBarOffsetClassName } from '@/components/mobile/BottomTabBar';
 import { useAntiSpamSubmit } from '@/components/security/useAntiSpamSubmit';
 import { GuestFormPageSkeleton } from '@/components/skeletons/GuestPageSkeletons';
@@ -170,33 +178,33 @@ import {
   handleFileUpload,
 } from '@/utils/text/helpers';
 
-function guestContactChannelLabel(isAirbnb: boolean, isFacebook: boolean): string {
-  if (isAirbnb) return 'on Airbnb';
+function guestContactChannelLabel(otaLabel: string | null, isFacebook: boolean): string {
+  if (otaLabel) return `on ${otaLabel}`;
   if (isFacebook) return 'on Facebook';
   return 'to contact us';
 }
 
-function guestNameFieldLabel(isAirbnb: boolean, isFacebook: boolean): string {
-  if (isAirbnb) return 'Airbnb Name';
+function guestNameFieldLabel(otaLabel: string | null, isFacebook: boolean): string {
+  if (otaLabel) return `${otaLabel} Name`;
   if (isFacebook) return 'Facebook Name';
   return 'Full Name';
 }
 
-function guestNamePlaceholder(isAirbnb: boolean, isFacebook: boolean): string {
-  if (isAirbnb || isFacebook) {
-    return `Your exact full name in ${isAirbnb ? 'Airbnb' : 'Facebook'}`;
+function guestNamePlaceholder(otaLabel: string | null, isFacebook: boolean): string {
+  if (otaLabel || isFacebook) {
+    return `Your exact full name in ${otaLabel ?? 'Facebook'}`;
   }
   return 'Your exact full name';
 }
 
-function decorPlatformLabel(isAirbnb: boolean, isFacebook: boolean): string | null {
-  if (isAirbnb) return 'Airbnb';
+function decorPlatformLabel(otaLabel: string | null, isFacebook: boolean): string | null {
+  if (otaLabel) return otaLabel;
   if (isFacebook) return 'Facebook';
   return null;
 }
 
-function guestEarlyLateContactLabel(isAirbnb: boolean, isFacebook: boolean): string {
-  if (isAirbnb) return 'Message host via Airbnb.';
+function guestEarlyLateContactLabel(otaLabel: string | null, isFacebook: boolean): string {
+  if (otaLabel) return `Message host via ${otaLabel}.`;
   if (isFacebook) return 'Message us on Facebook.';
   return 'Contact us to arrange.';
 }
@@ -207,6 +215,10 @@ const apiUrl = import.meta.env.VITE_API_URL;
 /** Step actions lifted into a host footer (e.g. GuestDialogShell). */
 export type GuestFormEmbedNav = {
   currentStep: GuestFormStepId;
+  /** 1-based position among the steps this property actually shows. */
+  currentIndex: number;
+  /** Title of the current step ("Guest", "Stay", ...). */
+  currentTitle: string;
   stepCount: number;
   isSubmitting: boolean;
   canProceed: boolean;
@@ -248,6 +260,11 @@ export type GuestFormEmbed = {
   checkOutDate?: string | null;
   numberOfAdults?: number;
   numberOfChildren?: number;
+  /**
+   * Host/org New booking: target listing when the URL has no `/properties/:slug`
+   * (e.g. org Bookings). Wins over route/`?property=` for submit and payment info.
+   */
+  propertySlug?: string | null;
   /** Tighter outer padding when hosted inside a dialog. */
   compactChrome?: boolean;
   /** When set, step nav is omitted inline and reported here for a modal footer. */
@@ -281,6 +298,7 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
   const [currentStep, setCurrentStep] = useState<GuestFormStepId>(1);
   const [submitReady, setSubmitReady] = useState(false);
   const [cancellationAccepted, setCancellationAccepted] = useState(false);
+  const [policyChangedNotice, setPolicyChangedNotice] = useState(false);
   const stepPanelRef = useRef<HTMLDivElement>(null);
   const pendingSubmitAfterAuthRef = useRef(false);
   const guestFormStartedRef = useRef(false);
@@ -289,8 +307,16 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
   const petImageInputRef = useRef<HTMLInputElement>(null);
   const [searchParams] = useSearchParams();
   const location = useLocation();
-  const propertySlug = useGuestPropertySlug();
-  const scopedSearchParams = useGuestPropertySearchParams();
+  const routePropertySlug = useGuestPropertySlug();
+  const propertySlug = embed?.propertySlug?.trim() || routePropertySlug;
+  const routeScopedSearchParams = useGuestPropertySearchParams();
+  const scopedSearchParams = useMemo(() => {
+    const override = embed?.propertySlug?.trim();
+    if (!override) return routeScopedSearchParams;
+    const next = new URLSearchParams(routeScopedSearchParams);
+    next.set('property', override);
+    return next;
+  }, [embed?.propertySlug, routeScopedSearchParams]);
   const { data: publicProperty, refetch: refetchPublicProperty } = usePublicPropertyDetail(
     propertySlug ?? ''
   );
@@ -334,15 +360,21 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
 
   // `?source=airbnb` → Airbnb labels + DB `booking_source`. The completion link (§6.5) is
   // always for an Airbnb/OTA booking → same visibility (no payment step, no receipt).
-  const bookingSource = isCompletionMode
-    ? 'Airbnb'
+  // Completion mode takes the channel from the stored booking (`get-form-completion`), so an
+  // Agoda guest sees Agoda copy. Until it loads, or for a channel the form has no copy for,
+  // it falls back to Airbnb wording, the original completion behaviour.
+  const [completionSource, setCompletionSource] = useState<BookingSource>('Airbnb');
+  const bookingSource: BookingSource = isCompletionMode
+    ? completionSource
     : bookingSourceFromUrlSearchParams(searchParams);
-  const isAirbnb = bookingSource === 'Airbnb';
+  const isOta = isOtaPrepaidSource(bookingSource);
+  const otaLabel = isOta ? bookingChannelLabel(bookingSource) : null;
   const isFacebook = bookingSource === 'Facebook';
 
   const visibilityFlags = useMemo<GuestFormVisibilityFlags>(
     () => ({
-      isAirbnb,
+      isOta,
+      otaLabel,
       allowParking: guestPaymentInfo.allowParking,
       allowPets: guestPaymentInfo.allowPets,
       allowSurpriseDecor: guestPaymentInfo.allowSurpriseDecor,
@@ -354,7 +386,8 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
       currentBookingId,
     }),
     [
-      isAirbnb,
+      isOta,
+      otaLabel,
       guestPaymentInfo.allowParking,
       guestPaymentInfo.allowPets,
       guestPaymentInfo.allowSurpriseDecor,
@@ -408,8 +441,8 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
     if (embed?.numberOfChildren != null && embed.numberOfChildren >= 0) {
       defaults.numberOfChildren = embed.numberOfChildren;
     }
-    if (isAirbnb) {
-      defaults.findUs = 'Airbnb';
+    if (otaLabel) {
+      defaults.findUs = otaLabel;
     }
     seededDefaultsRef.current = defaults;
   }
@@ -476,8 +509,17 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
           JSON.stringify((form.getValues() as Record<string, unknown>)[key])
       );
       if (!differing) return;
+      const savedAt = new Intl.DateTimeFormat('en-PH', {
+        timeZone: 'Asia/Manila',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      }).format(new Date(draft.savedAt));
+      // Bottom placement keeps the phone header and the listing identity visible behind it.
       toast('Continue where you left off?', {
-        description: `Saved ${new Date(draft.savedAt).toLocaleString()}`,
+        position: 'bottom-center',
+        description: `Saved ${savedAt}`,
         duration: 15000,
         action: {
           label: 'Restore',
@@ -642,6 +684,8 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
         if (typeof stay.numberOfNights === 'number' && stay.numberOfNights > 0) {
           form.setValue('numberOfNights', stay.numberOfNights);
         }
+        const storedSource = formSourceFromStoredSource(prefill.bookingSource);
+        if (storedSource) setCompletionSource(storedSource);
         if (prefill.primaryGuestName && !form.getValues('primaryGuestName')) {
           form.setValue('primaryGuestName', prefill.primaryGuestName);
         }
@@ -1004,12 +1048,19 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
 
       formData.append('bookingSource', bookingSource);
 
+      const attribution = firstTouchPayload(sessionStorageSafe());
+      if (attribution) formData.append('attribution', attribution);
+
       if (!bookingId && !isCompletionMode && publicProperty) {
-        formData.append(
-          'cancellationPolicyVersionId',
-          publicProperty.cancellationPolicyVersionId ?? ''
-        );
-        formData.append('cancellationPolicyHash', publicProperty.cancellationPolicyHash ?? '');
+        if (publicProperty.cancellationPolicyVersionId) {
+          formData.append(
+            'cancellationPolicyVersionId',
+            publicProperty.cancellationPolicyVersionId
+          );
+        }
+        if (publicProperty.cancellationPolicyHash) {
+          formData.append('cancellationPolicyHash', publicProperty.cancellationPolicyHash);
+        }
         formData.append('cancellationPolicyAccepted', String(cancellationAccepted));
       }
 
@@ -1023,7 +1074,7 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
           prefix: 'paymentReceipt',
           file: values.paymentReceipt,
           guestName: values.primaryGuestName,
-          required: !isAirbnb,
+          required: !isOta,
         },
         {
           prefix: 'validId',
@@ -1151,13 +1202,26 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
         if (isAntiSpamFailure(response.status, errorData)) {
           throw new Error(antiSpamErrorMessage(response.status, errorData));
         }
+        if (errorData.error === 'client_outdated') {
+          // An old app bundle cannot render Date change terms. A refresh fixes it and
+          // every entered value stays in the form data until then.
+          toast.message('Refresh to see the latest booking terms', {
+            duration: 12000,
+            action: {
+              label: 'Refresh',
+              onClick: () => window.location.reload(),
+            },
+          });
+          return;
+        }
         if (errorData.error === 'policy_changed') {
           setCancellationAccepted(false);
+          setPolicyChangedNotice(true);
           await refetchPublicProperty();
-          toast.error(
-            'The host updated the cancellation policy. Review it and tick the box again.'
-          );
-          throw new Error('The cancellation policy changed. Review the new terms and try again.');
+          toast.message('Cancellation policy updated', {
+            description: 'Review the new terms and tick the box again.',
+          });
+          return;
         }
         throw new Error(
           errorData.error ||
@@ -1191,7 +1255,7 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
 
       // Check if submission was skipped due to no changes
       if (result.skipped) {
-        console.log('ℹ️ No changes detected, redirecting to success page');
+        console.log('ℹ️ No changes detected, redirecting to the trip page');
         clearGuestFormStartedMarker();
         clearDraft();
 
@@ -1203,17 +1267,11 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
           return;
         }
 
-        // Redirect to success page with booking data
+        // Redirect to the trip page with booking data
         runUnguarded(() =>
-          navigate(
-            guestSuccessPath(
-              propertySlug,
-              new URLSearchParams({ bookingId: currentBookingId ?? '' })
-            ),
-            {
-              state: { bookingData },
-            }
-          )
+          navigate(guestTripWelcomePath(propertySlug, currentBookingId ?? ''), {
+            state: { bookingData },
+          })
         );
         return;
       }
@@ -1239,17 +1297,11 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
         return;
       }
 
-      // Redirect to success page with bookingId and booking data
+      // Redirect to the trip page with bookingId and booking data
       runUnguarded(() =>
-        navigate(
-          guestSuccessPath(
-            propertySlug,
-            new URLSearchParams({ bookingId: currentBookingId ?? '' })
-          ),
-          {
-            state: { bookingData },
-          }
-        )
+        navigate(guestTripWelcomePath(propertySlug, currentBookingId ?? ''), {
+          state: { bookingData },
+        })
       );
     } catch (error: unknown) {
       console.error('Error submitting form:', {
@@ -1317,7 +1369,7 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
       } else if (errorMessage.includes('GUEST_FORM_LOCKED')) {
         toast.error('Booking already reviewed', {
           id: 'guest-form-locked',
-          description: formatGuestLockedChangeHint(isAirbnb, isFacebook),
+          description: formatGuestLockedChangeHint(otaLabel, isFacebook),
           duration: 7000,
         });
         setGuestCanUpdate(false);
@@ -1358,7 +1410,7 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
                 {cleanedMessage}
               </p>
               <p className="text-muted-foreground text-sm leading-relaxed">
-                {formatGuestCopyPasteHint(isAirbnb, isFacebook)}
+                {formatGuestCopyPasteHint(otaLabel, isFacebook)}
               </p>
               <Button
                 type="button"
@@ -1533,8 +1585,17 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
     return () => window.clearTimeout(timer);
   }, [currentStep]);
 
+  /**
+   * The last step's Submit stays disabled until the guest ticks the cancellation agreement,
+   * so a click never silently does nothing.
+   */
+  const agreementRequired = Boolean(
+    !bookingId && !isCompletionMode && publicProperty && !publicProperty.cancellationPolicy.unset
+  );
+  const submitUnlocked = submitReady && (!agreementRequired || cancellationAccepted);
+
   const handleSubmitGuestForm = () => {
-    if (!submitReady || isSubmitting || !canProceed) return;
+    if (!submitUnlocked || isSubmitting || !canProceed) return;
     if (skipAuthGate) {
       pendingSubmitAfterAuthRef.current = false;
       void form.handleSubmit(onSubmit)();
@@ -1560,10 +1621,12 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
     const show = !bookingId || guestCanUpdate;
     report({
       currentStep,
+      currentIndex: currentStep,
+      currentTitle: guestFormSteps[currentStep - 1]?.title ?? '',
       stepCount: guestFormStepCount,
       isSubmitting,
       canProceed,
-      submitReady,
+      submitReady: submitUnlocked,
       show,
       onBack: handleBackStep,
       onNext: () => {
@@ -1575,10 +1638,11 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
     bookingId,
     guestCanUpdate,
     currentStep,
+    guestFormSteps,
     guestFormStepCount,
     isSubmitting,
     canProceed,
-    submitReady,
+    submitUnlocked,
     onNavChange,
   ]);
 
@@ -1687,7 +1751,7 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
               </h2>
               <p className="text-muted-foreground max-w-md">
                 Invalid booking link or no form data. Screenshot this and contact us{' '}
-                {guestContactChannelLabel(isAirbnb, isFacebook)}.
+                {guestContactChannelLabel(otaLabel, isFacebook)}.
               </p>
             </div>
             <div className="flex gap-2">
@@ -1727,8 +1791,8 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
                 className="text-foreground rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm"
                 role="status"
               >
-                {isAirbnb
-                  ? 'This booking was already reviewed. Contact your host on Airbnb to change details.'
+                {otaLabel
+                  ? `This booking was already reviewed. Contact your host on ${otaLabel} to change details.`
                   : isFacebook
                     ? 'This booking was already reviewed. Contact your host on Facebook to change details.'
                     : 'This booking was already reviewed. Contact your host to change details.'}
@@ -1790,12 +1854,12 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel>
-                            {guestNameFieldLabel(isAirbnb, isFacebook)}{' '}
+                            {guestNameFieldLabel(otaLabel, isFacebook)}{' '}
                             <span className="text-destructive">*</span>
                           </FormLabel>
                           <FormControl>
                             <Input
-                              placeholder={guestNamePlaceholder(isAirbnb, isFacebook)}
+                              placeholder={guestNamePlaceholder(otaLabel, isFacebook)}
                               {...field}
                               onChange={(e) =>
                                 handleNameInputChange(e, field.onChange, toCapitalCase)
@@ -1920,7 +1984,7 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
                   <div className="space-y-4">
                     {isCompletionMode ? (
                       <div className="border-primary/25 bg-primary/5 dark:border-primary/30 dark:bg-primary/10 space-y-1 rounded-lg border-2 px-4 py-3">
-                        <p className="text-sm font-semibold">Your Airbnb stay</p>
+                        <p className="text-sm font-semibold">Your {otaLabel ?? 'Airbnb'} stay</p>
                         <p className="text-sm">
                           {formatStayDateRange(
                             form.watch('checkInDate'),
@@ -2024,7 +2088,7 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
                             >
                               <p className="text-sm font-medium">
                                 Check-in is {propertyCheckInLabel}. Early arrival needs approval and
-                                may cost extra. {guestEarlyLateContactLabel(isAirbnb, isFacebook)}
+                                may cost extra. {guestEarlyLateContactLabel(otaLabel, isFacebook)}
                               </p>
                             </div>
                           )}
@@ -2127,7 +2191,7 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
                               <p className="text-sm font-medium">
                                 Check-out is {propertyCheckOutLabel}. Late departure needs approval
                                 and may cost extra.{' '}
-                                {guestEarlyLateContactLabel(isAirbnb, isFacebook)}
+                                {guestEarlyLateContactLabel(otaLabel, isFacebook)}
                               </p>
                             </div>
                           )}
@@ -2241,11 +2305,11 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
                                     role="status"
                                   >
                                     <p className="text-foreground text-sm leading-relaxed">
-                                      {decorPlatformLabel(isAirbnb, isFacebook) ? (
+                                      {decorPlatformLabel(otaLabel, isFacebook) ? (
                                         <>
                                           You confirm you messaged us on{' '}
                                           <span className="font-semibold">
-                                            {decorPlatformLabel(isAirbnb, isFacebook)}
+                                            {decorPlatformLabel(otaLabel, isFacebook)}
                                           </span>{' '}
                                           and agreed on theme and price before your stay.
                                         </>
@@ -2505,7 +2569,7 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
                                         src={
                                           petImagePreview || (value && URL.createObjectURL(value))
                                         }
-                                        alt="Pet Image Preview"
+                                        alt="Uploaded pet document preview"
                                         className="h-full w-full object-cover"
                                       />
                                       <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
@@ -2654,6 +2718,7 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
                     <GuestFormPaymentStepContent
                       form={form}
                       estimatedStayPhp={estimatedStayPhp}
+                      securityDepositPhp={publicProperty?.pricing?.securityDeposit ?? null}
                       voucherDiscountPhp={estimatedVoucherDiscount}
                       voucherLabel={
                         selectedVoucher
@@ -2742,6 +2807,7 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
                         </FormItem>
                       )}
                     />
+                    {!skipAuthGate ? <StayPaymentLegalNotice /> : null}
                   </div>
                 )}
 
@@ -2868,9 +2934,21 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
                 policy={publicProperty.cancellationPolicy}
                 checkInDate={watchedValues.checkInDate ?? ''}
                 accepted={cancellationAccepted}
-                onAcceptedChange={setCancellationAccepted}
+                onAcceptedChange={(accepted) => {
+                  setCancellationAccepted(accepted);
+                  if (accepted) setPolicyChangedNotice(false);
+                }}
                 showAgreement={!publicProperty.cancellationPolicy.unset}
+                showPolicyChangedNotice={policyChangedNotice}
               />
+            ) : null}
+
+            {/* Host-entered bookings (admin New booking) skip the guest-facing agreement line. */}
+            {!bookingId &&
+            !isCompletionMode &&
+            !skipAuthGate &&
+            currentStep === guestFormStepCount ? (
+              <BookingSubmitLegalNotice />
             ) : null}
 
             {antiSpam.render}
@@ -2883,7 +2961,7 @@ export function GuestForm({ embed }: GuestFormProps = {}) {
                 stepCount={guestFormStepCount}
                 isSubmitting={isSubmitting}
                 canProceed={canProceed}
-                submitReady={submitReady}
+                submitReady={submitUnlocked}
                 onBack={handleBackStep}
                 onNext={handleNextStep}
                 onSubmit={handleSubmitGuestForm}

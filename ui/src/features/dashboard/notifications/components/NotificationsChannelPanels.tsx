@@ -1,4 +1,4 @@
-import { BellRing, Check, Send } from 'lucide-react';
+import { Bell, BellRing, Check, Send } from 'lucide-react';
 
 import { NotificationMasterSwitchRow } from '@/features/dashboard/notifications/components/NotificationMasterSwitchRow';
 import {
@@ -12,9 +12,14 @@ import { cn } from '@/lib/utils';
 import type { LucideIcon } from 'lucide-react';
 
 /** Matches the master switch rows so the layout does not move when data lands. */
-export function ChannelSwitchSkeleton() {
+export function ChannelSwitchSkeleton({ embedded = false }: { embedded?: boolean }) {
   return (
-    <div className="border-border bg-card flex items-center justify-between gap-3 rounded-xl border px-3 py-3 sm:px-4">
+    <div
+      className={cn(
+        'flex items-center justify-between gap-3 px-3 py-3 sm:px-4',
+        !embedded && 'border-border bg-card rounded-xl border'
+      )}
+    >
       <div className="flex min-w-0 items-center gap-2.5">
         <Skeleton className="size-8 shrink-0 rounded-lg" />
         <div className="min-w-0 space-y-1.5">
@@ -101,7 +106,7 @@ export function ChannelPausedPanel({
 }
 
 /** Paused copy for this device's phone push. */
-export function DevicePushPausedPanel() {
+export function DevicePushPausedPanel({ className }: { className?: string }) {
   return (
     <ChannelPausedPanel
       icon={BellRing}
@@ -112,12 +117,68 @@ export function DevicePushPausedPanel() {
         'Quiet hours in Philippine time',
         'Per device, so your phone and laptop opt in separately',
       ]}
+      className={className}
     />
   );
 }
 
-/** Paused copy for Telegram delivery. */
-export function TelegramPausedPanel() {
+type FeedEmptyProps = {
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+  className?: string;
+};
+
+/**
+ * Centered empty / paused state for Activity and Telegram hub feeds.
+ * Keep copy to a title + optional one line (no checklist essays).
+ */
+export function NotificationsFeedEmpty({
+  icon: Icon,
+  title,
+  description,
+  className,
+}: FeedEmptyProps) {
+  return (
+    <div
+      className={cn(
+        'flex min-h-[min(50dvh,22rem)] flex-col items-center justify-center gap-3 px-6 py-12 text-center',
+        className
+      )}
+    >
+      <span className="bg-muted text-muted-foreground flex size-12 items-center justify-center rounded-full">
+        <Icon className="size-5" aria-hidden />
+      </span>
+      <div className="max-w-sm space-y-1">
+        <p className="text-foreground text-sm font-semibold">{title}</p>
+        {description ? (
+          <p className="text-muted-foreground text-sm leading-relaxed">{description}</p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** Paused copy for Telegram delivery (Manage sheet + hub when delivery is off). */
+export function TelegramPausedPanel({
+  className,
+  variant = 'manage',
+}: {
+  className?: string;
+  /** Hub feed uses the centered empty; Manage keeps the checklist card. */
+  variant?: 'manage' | 'feed';
+}) {
+  if (variant === 'feed') {
+    return (
+      <NotificationsFeedEmpty
+        icon={Send}
+        title="Telegram is paused"
+        description="Turn delivery back on in Manage."
+        className={className}
+      />
+    );
+  }
+
   return (
     <ChannelPausedPanel
       icon={Send}
@@ -128,6 +189,37 @@ export function TelegramPausedPanel() {
         'One bot token shared by every module, or one per module',
         'Schedules and message templates per module',
       ]}
+      className={className}
+    />
+  );
+}
+
+/** Empty Activity feed on the hub tab. */
+export function ActivityEmptyPanel({ className }: { className?: string }) {
+  return (
+    <NotificationsFeedEmpty
+      icon={Bell}
+      title="No activity yet"
+      description="Booking and message events show up here."
+      className={className}
+    />
+  );
+}
+
+/** Empty Telegram history while delivery is on. */
+export function TelegramHistoryEmptyPanel({
+  retentionDays = 15,
+  className,
+}: {
+  retentionDays?: number;
+  className?: string;
+}) {
+  return (
+    <NotificationsFeedEmpty
+      icon={Send}
+      title="Nothing sent yet"
+      description={`Sent alerts from the last ${retentionDays} days show up here.`}
+      className={className}
     />
   );
 }
@@ -135,6 +227,8 @@ export function TelegramPausedPanel() {
 type TelegramSwitchProps = {
   /** Render the paused copy under the switch when delivery is off. */
   showPausedPanel?: boolean;
+  /** Nest inside a parent card (hub Telegram tab). */
+  embedded?: boolean;
   className?: string;
 };
 
@@ -144,27 +238,35 @@ type TelegramSwitchProps = {
  */
 export function TelegramDeliverySwitchRow({
   showPausedPanel = false,
+  embedded = false,
   className,
 }: TelegramSwitchProps) {
   const { data, isLoading } = useTelegramDeliveryControl();
   const update = useUpdateTelegramDeliveryControl();
 
-  if (isLoading) return <ChannelSwitchSkeleton />;
+  if (isLoading) return <ChannelSwitchSkeleton embedded={embedded} />;
 
   const enabled = data?.enabled !== false;
 
   return (
-    <div className="space-y-2">
+    <div className={cn(!embedded && showPausedPanel && !enabled && 'space-y-2')}>
       <NotificationMasterSwitchRow
         icon={Send}
         title="Telegram delivery"
         description="Turn every Telegram alert on or off at once. Your module settings stay saved."
         checked={enabled}
         disabled={update.isPending}
+        embedded={embedded}
         onCheckedChange={(next) => update.mutate(next)}
         className={className}
       />
-      {!enabled && showPausedPanel ? <TelegramPausedPanel /> : null}
+      {!enabled && showPausedPanel ? (
+        <TelegramPausedPanel
+          className={
+            embedded ? 'border-border rounded-none border-0 border-t bg-transparent' : undefined
+          }
+        />
+      ) : null}
     </div>
   );
 }

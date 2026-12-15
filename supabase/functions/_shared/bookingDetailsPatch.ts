@@ -4,9 +4,14 @@
  */
 
 import dayjs from 'dayjs';
+import { isOtaPrepaidSource } from './bookingChannel.ts';
 import type { DocumentRequirement, DocumentRequirementCompletion } from './documentRequirements.ts';
 import { parseDocRejectionReason, resolveDocumentRequirements } from './documentRequirements.ts';
 import { createServiceClient } from './orgAuth.ts';
+import {
+  assertStayWithinContract as assertStayWithinPropertyContract,
+  PropertyLifecycleError,
+} from './propertyLifecycle.ts';
 import type { PropertyAccessContext } from './orgAuth.ts';
 import {
   bookingAssetPermission,
@@ -23,6 +28,11 @@ import {
   shouldRevertGuestFieldEditsToPendingReview,
   isPostPendingDocumentsStatus,
 } from './statusMachine.ts';
+import {
+  applyStayDateChange,
+  canChangeStayDates,
+  StayDateChangeError,
+} from './stayDateChange.ts';
 import { formatTime, normalizeDateToYYYYMMDD, occupiedStayNights } from './utils.ts';
 
 /** Check-out may equal check-in (same-day stay); it may never come before it. */
@@ -42,7 +52,9 @@ export type BookingDetailsOperation =
   | 'clear_asset'
   | 'review_document'
   | 'save_parking_rate_guest'
-  | 'ensure_need_parking';
+  | 'ensure_need_parking'
+  /** Per-booking arrival code override (guest journey plan D7 / task 7.3). */
+  | 'save_guest_access_code';
 
 /** Columns clients may send on `patch` — strict allowlist. */
 export const BOOKING_PATCH_ALLOWED_COLUMNS = new Set([
@@ -196,8 +208,9 @@ const RESCHEDULABLE_STATUSES = new Set([
   'READY_FOR_CHECKIN',
 ]);
 
+/** Kept for existing callers; the date change helper owns the same list. */
 export function canRescheduleBookingAtStatus(status: string | null | undefined): boolean {
-  return RESCHEDULABLE_STATUSES.has(String(status ?? '').trim());
+  return canChangeStayDates(status);
 }
 
 const BOOKING_ASSET_URL_COLUMN: Record<BookingAssetType, string> = {
@@ -251,7 +264,7 @@ export function bookingAssetClearPatch(assetType: BookingAssetType): Record<stri
 /** Columns the server writes in addition to the client payload. */
 export function impliedBookingPatchColumns(patch: Record<string, unknown>): string[] {
   const extra: string[] = [];
-  if (patch.booking_source === 'Airbnb') {
+  if (isOtaPrepaidSource(patch.booking_source)) {
     extra.push('down_payment', 'security_deposit');
     if (patch.booking_rate != null && patch.balance === undefined) {
       extra.push('balance');
@@ -333,10 +346,7 @@ function parsePayloadRecord(raw: unknown, fieldName: string): Record<string, unk
   return raw as Record<string, unknown>;
 }
 
-function computeBalance(
-  bookingRate?: number | null,
-  downPayment?: number | null
-): number | null {
+function computeBalance(bookingRate?: number | null, downPayment?: number | null): number | null {
   if (bookingRate == null || downPayment == null) return null;
   return Math.round((bookingRate - downPayment) * 100) / 100;
 }
@@ -438,12 +448,11 @@ function validatePatchValue(column: string, value: unknown): unknown {
     case 'parking_rate_guest':
     case 'guest_additional_fee':
     case 'parking_rate_paid':
-    case 'sd_refund_amount':
-      {
-        const amount = parseFiniteNumber(value, column);
-        if (amount < 0) throw new Error(`${column} must not be negative`);
-        return amount;
-      }
+    case 'sd_refund_amount': {
+      const amount = parseFiniteNumber(value, column);
+      if (amount < 0) throw new Error(`${column} must not be negative`);
+      return amount;
+    }
     case 'balance':
     case 'guest_balance_paid_amount': {
       const amount = parseOptionalFiniteNumber(value, column);
@@ -616,9 +625,7 @@ export function requestPdfClearPatchForAdminPayload(
     patch.gaf_request_pdf_url = null;
   } else if (!sameText(baseline.guest_email as string, draft.guest_email as string)) {
     patch.gaf_request_pdf_url = null;
-  } else if (
-    !sameText(baseline.guest_phone_number as string, draft.guest_phone_number as string)
-  ) {
+  } else if (!sameText(baseline.guest_phone_number as string, draft.guest_phone_number as string)) {
     patch.gaf_request_pdf_url = null;
   } else if (!sameText(baseline.guest2_name as string, draft.guest2_name as string)) {
     patch.gaf_request_pdf_url = null;
@@ -636,7 +643,9 @@ export function requestPdfClearPatchForAdminPayload(
     patch.gaf_request_pdf_url = null;
   } else if (!sameNumber(baseline.guest5_age as number, draft.guest5_age as number)) {
     patch.gaf_request_pdf_url = null;
-  } else if (normDate(baseline.check_in_date as string) !== normDate(draft.check_in_date as string)) {
+  } else if (
+    normDate(baseline.check_in_date as string) !== normDate(draft.check_in_date as string)
+  ) {
     patch.gaf_request_pdf_url = null;
   } else if (
     normDate(baseline.check_out_date as string) !== normDate(draft.check_out_date as string)
@@ -709,6 +718,17 @@ export type ApplyBookingDetailsPatchResult = {
   changedColumns: string[];
 };
 
+async function assertStayWithinContract(propertyId: string, checkOutDate: string): Promise<void> {
+  try {
+    await assertStayWithinPropertyContract(propertyId, checkOutDate);
+  } catch (error) {
+    if (error instanceof PropertyLifecycleError && error.code === 'STAY_EXCEEDS_CONTRACT_END') {
+      throw new Error(`CONTRACT_ENDED: ${error.message}`);
+    }
+    throw error;
+  }
+}
+
 async function updateBookingRow(
   bookingId: string,
   patch: Record<string, unknown>,
@@ -726,7 +746,16 @@ async function updateBookingRow(
   }
 
   const { data, error } = await query.select('*').maybeSingle();
-  if (error) throw new Error(`Failed to update booking: ${error.message}`);
+  if (error) {
+    // 23P01 = exclusion_violation from the DB stay-overlap guard (migration 20261345000000).
+    // The handler maps this prefix to 409 so a reschedule race gets a clear message.
+    if (error.code === '23P01') {
+      throw new Error(
+        'BOOKING_DATE_CONFLICT: Those dates overlap another booking on this property.'
+      );
+    }
+    throw new Error(`Failed to update booking: ${error.message}`);
+  }
   if (!data) {
     throw new Error('STATUS_CONFLICT: Booking status changed. Refresh and try again.');
   }
@@ -772,16 +801,43 @@ export async function applyBookingDetailsPatch(
       return { booking: existing, skipped: true, changedColumns: [] };
     }
     const patch: Record<string, unknown> = { need_parking: true };
-    if (
-      existing.parking_completed_at ||
-      isPostPendingDocumentsStatus(existingStatus)
-    ) {
+    if (existing.parking_completed_at || isPostPendingDocumentsStatus(existingStatus)) {
       patch.parking_completed_at = null;
     }
     const booking = await updateBookingRow(bookingId, patch, {
       expectedStatus: existingStatus,
     });
     return { booking, changedColumns: Object.keys(patch) };
+  }
+
+  if (operation === 'save_guest_access_code') {
+    // A rotating lock code for this one stay. An empty value clears the override, so the
+    // property default applies again.
+    const raw = body.doorCode;
+    if (raw !== null && raw !== undefined && typeof raw !== 'string') {
+      throw new Error('Door code must be text');
+    }
+    const doorCode = typeof raw === 'string' ? raw.trim() : '';
+    if (doorCode.length > 60) throw new Error('Door code is too long');
+    if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(doorCode)) {
+      throw new Error('Door code contains invalid characters');
+    }
+
+    const currentOverride =
+      existing.guest_essentials_override &&
+      typeof existing.guest_essentials_override === 'object' &&
+      !Array.isArray(existing.guest_essentials_override)
+        ? { ...(existing.guest_essentials_override as Record<string, unknown>) }
+        : {};
+    if (doorCode) currentOverride.doorCode = doorCode;
+    else delete currentOverride.doorCode;
+
+    const booking = await updateBookingRow(
+      bookingId,
+      { guest_essentials_override: currentOverride },
+      { expectedStatus: existingStatus }
+    );
+    return { booking, changedColumns: ['guest_essentials_override'] };
   }
 
   if (operation === 'save_parking_rate_guest') {
@@ -804,10 +860,7 @@ export async function applyBookingDetailsPatch(
       parking_check_out_date: formatDateForGuestSubmission(parkingCheckOutDate),
       need_parking: true,
     };
-    if (
-      existing.parking_completed_at ||
-      isPostPendingDocumentsStatus(existingStatus)
-    ) {
+    if (existing.parking_completed_at || isPostPendingDocumentsStatus(existingStatus)) {
       patch.parking_completed_at = null;
     }
     const booking = await updateBookingRow(bookingId, patch, {
@@ -889,21 +942,30 @@ export async function applyBookingDetailsPatch(
     if (!checkInDate || !checkOutDate) {
       throw new Error('checkInDate and checkOutDate are required');
     }
-    assertStayDateOrder(checkInDate, checkOutDate);
-    const patch: Record<string, unknown> = {
-      check_in_date: formatDateForGuestSubmission(checkInDate),
-      check_out_date: formatDateForGuestSubmission(checkOutDate),
-      // Same-day stays occupy one night (day use).
-      number_of_nights: occupiedStayNights(checkInDate, checkOutDate),
-      ...pendingDocumentsClearPatchForGuestEditRevert(),
-      document_requirement_completions: pendingDocumentsClearCompletionsJsonbPatch(
-        body.currentDocumentRequirementCompletions ?? existing.document_requirement_completions
-      ),
-      status: 'PENDING_REVIEW',
-      status_updated_at: nowIso,
-    };
-    const booking = await updateBookingRow(bookingId, patch, { expectedStatus: currentStatus });
-    return { booking, changedColumns: Object.keys(patch) };
+    try {
+      // One write path with the guest approval flow: it preserves paid money (M3),
+      // checks contract and availability, and maps the DB overlap guard.
+      const { booking } = await applyStayDateChange({
+        booking: existing,
+        checkInDate,
+        checkOutDate,
+        expectedStatus: currentStatus,
+      });
+      return { booking, changedColumns: ['check_in_date', 'check_out_date'] };
+    } catch (err) {
+      if (err instanceof StayDateChangeError) {
+        if (err.code === 'BOOKING_DATE_CONFLICT') {
+          throw new Error(`BOOKING_DATE_CONFLICT: ${err.message}`);
+        }
+        if (err.code === 'STATUS_CONFLICT') {
+          throw new Error(`STATUS_CONFLICT: ${err.message}`);
+        }
+      }
+      if (err instanceof PropertyLifecycleError && err.code === 'STAY_EXCEEDS_CONTRACT_END') {
+        throw new Error(`CONTRACT_ENDED: ${err.message}`);
+      }
+      throw err;
+    }
   }
 
   // patch
@@ -912,19 +974,19 @@ export async function applyBookingDetailsPatch(
 
   let patch = sanitizeBookingPatchPayload(body.payload);
 
-  if (patch.booking_source === 'Airbnb') {
+  if (isOtaPrepaidSource(patch.booking_source)) {
     patch.down_payment = 0;
     patch.security_deposit = 0;
   }
 
   if (
     patch.booking_rate != null &&
-    (patch.down_payment != null || patch.booking_source === 'Airbnb') &&
+    (patch.down_payment != null || isOtaPrepaidSource(patch.booking_source)) &&
     patch.balance === undefined
   ) {
     patch.balance = computeBalance(
       patch.booking_rate as number,
-      patch.booking_source === 'Airbnb' ? 0 : (patch.down_payment as number)
+      isOtaPrepaidSource(patch.booking_source) ? 0 : (patch.down_payment as number)
     );
   }
 
@@ -942,6 +1004,7 @@ export async function applyBookingDetailsPatch(
       touchesCheckOut ? patch.check_out_date : (existing.check_out_date ?? '')
     );
     assertStayDateOrder(mergedCheckIn, mergedCheckOut);
+    await assertStayWithinContract(propertyId, mergedCheckOut);
     if (!Object.prototype.hasOwnProperty.call(patch, 'number_of_nights')) {
       patch.number_of_nights = occupiedStayNights(mergedCheckIn, mergedCheckOut);
     }
@@ -990,6 +1053,9 @@ export function requiredPermissionsForOperation(
   switch (operation) {
     case 'reschedule':
       return ['bookings.detail.stay:edit'];
+    case 'save_guest_access_code':
+      // The code is arrival information on the stay, so it follows the stay leaf.
+      return ['bookings.detail.stay:edit'];
     case 'save_parking_rate_guest':
     case 'ensure_need_parking':
       return ['bookings.detail.parking:edit'];
@@ -1022,7 +1088,8 @@ export function parseBookingDetailsOperation(value: unknown): BookingDetailsOper
     op === 'clear_asset' ||
     op === 'review_document' ||
     op === 'save_parking_rate_guest' ||
-    op === 'ensure_need_parking'
+    op === 'ensure_need_parking' ||
+    op === 'save_guest_access_code'
   ) {
     return op;
   }

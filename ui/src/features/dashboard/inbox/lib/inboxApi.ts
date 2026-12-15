@@ -1,4 +1,5 @@
 import type {
+  BookingChatMatch,
   ChatTemplateListItem,
   GuestRequestDto,
   GuestRequestStatus,
@@ -77,8 +78,6 @@ function inboxScopeBody(scope?: InboxApiScope | null): Record<string, string> {
 }
 
 export const INBOX_THREAD_PAGE_SIZE = 40;
-
-export type InboxThreadsPageParam = string | { mode: 'sync'; cursor: string | null } | null;
 
 export async function fetchInboxConnections(
   orgSlug: string | null,
@@ -220,53 +219,75 @@ export async function completeMetaOAuthPage(
   return { pageName: typeof payload.pageName === 'string' ? payload.pageName : '' };
 }
 
-export type MetaBackfillChunkPhase = 'messenger' | 'instagram';
-
-export type MetaBackfillChunkResult = {
-  done: boolean;
-  phase: MetaBackfillChunkPhase | 'complete';
-  nextUrl: string | null;
-  syncedInChunk: number;
-  metaHasMore: boolean;
-};
-
-export async function runMetaInboxBackfillChunk(
+/**
+ * Nudge the server-side Meta sync.
+ *
+ * The browser no longer runs the import: the cursor and the schedule live on the server, so
+ * this only says "a host is looking at this inbox" or "load one more page of older chats".
+ */
+export async function requestMetaInboxSync(
   orgSlug: string | null,
   orgId: string | null,
-  state?: {
-    phase?: MetaBackfillChunkPhase;
-    nextUrl?: string | null;
-    finalize?: boolean;
-    light?: boolean;
-  },
+  action: 'status' | 'check_now' | 'load_older',
   scope?: InboxApiScope | null
-): Promise<MetaBackfillChunkResult> {
+): Promise<Record<string, unknown>> {
   const jwt = await getJwt();
-  const res = await fetch(orgUrl('/meta-inbox-backfill', orgSlug, orgId), {
+  const res = await fetch(orgUrl('/meta-inbox-sync', orgSlug, orgId), {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${jwt}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      phase: state?.phase ?? 'messenger',
-      nextUrl: state?.nextUrl ?? null,
-      finalize: state?.finalize === true,
-      light: state?.light === true,
-      ...inboxScopeBody(scope),
-    }),
+    headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, ...inboxScopeBody(scope) }),
+  });
+  const json = (await res.json()) as EdgeJson;
+  return unwrapEdgePayload(json, res.status);
+}
+
+/**
+ * Threads that changed since the cursor.
+ *
+ * Returns ids-and-content rows for the threads in the caller's scope, plus `serverTime` so
+ * the next call can move the cursor forward without trusting the client clock.
+ */
+export async function fetchInboxThreadDelta(
+  orgSlug: string | null,
+  orgId: string | null,
+  since: string,
+  scope?: InboxApiScope | null
+): Promise<{ conversations: InboxConversation[]; serverTime: string }> {
+  const jwt = await getJwt();
+  const params = new URLSearchParams({ changed_since: since });
+  const base = withInboxScope(orgUrl('/social-inbox-threads', orgSlug, orgId), scope);
+  const res = await fetch(`${base}&${params.toString()}`, {
+    headers: { Authorization: `Bearer ${jwt}` },
   });
   const json = (await res.json()) as EdgeJson;
   const payload = unwrapEdgePayload(json, res.status);
   return {
-    done: !!payload.done,
-    phase:
-      payload.phase === 'instagram' || payload.phase === 'messenger' || payload.phase === 'complete'
-        ? (payload.phase as MetaBackfillChunkResult['phase'])
-        : 'complete',
-    nextUrl: typeof payload.nextUrl === 'string' ? payload.nextUrl : null,
-    syncedInChunk: typeof payload.syncedInChunk === 'number' ? payload.syncedInChunk : 0,
-    metaHasMore: !!payload.metaHasMore,
+    conversations: (payload.conversations as InboxConversation[] | undefined) ?? [],
+    serverTime:
+      typeof payload.serverTime === 'string' ? payload.serverTime : new Date().toISOString(),
+  };
+}
+
+/** Messages inserted or updated since the cursor, for one open thread. */
+export async function fetchInboxMessageDelta(
+  orgSlug: string | null,
+  orgId: string | null,
+  conversationId: string,
+  since: string,
+  scope?: InboxApiScope | null
+): Promise<{ messages: InboxMessage[]; serverTime: string }> {
+  const jwt = await getJwt();
+  const base = withInboxScope(orgUrl('/social-inbox-messages', orgSlug, orgId), scope);
+  const params = new URLSearchParams({ conversation_id: conversationId, after: since });
+  const res = await fetch(`${base}&${params.toString()}`, {
+    headers: { Authorization: `Bearer ${jwt}` },
+  });
+  const json = (await res.json()) as EdgeJson;
+  const payload = unwrapEdgePayload(json, res.status);
+  return {
+    messages: (payload.messages as InboxMessage[] | undefined) ?? [],
+    serverTime:
+      typeof payload.serverTime === 'string' ? payload.serverTime : new Date().toISOString(),
   };
 }
 
@@ -284,6 +305,8 @@ export async function fetchInboxThreads(
   conversations: InboxConversation[];
   nextCursor: string | null;
   metaHasMore: boolean;
+  /** False when the caller has no org-wide inbox Realtime and the list must poll. */
+  realtimeSupported: boolean;
 }> {
   const jwt = await getJwt();
   const params = new URLSearchParams();
@@ -303,6 +326,63 @@ export async function fetchInboxThreads(
     conversations: (payload.conversations as InboxConversation[] | undefined) ?? [],
     nextCursor: (payload.nextCursor as string | null | undefined) ?? null,
     metaHasMore: !!payload.metaHasMore,
+    realtimeSupported: payload.realtimeSupported !== false,
+  };
+}
+
+/** Inbox threads for one booking: linked thread first, then name matches. Never throws on "none". */
+export async function fetchBookingChats(
+  orgSlug: string | null,
+  orgId: string | null,
+  bookingId: string,
+  scope: InboxApiScope
+): Promise<BookingChatMatch[]> {
+  const jwt = await getJwt();
+  const base = withInboxScope(orgUrl('/social-inbox-booking-chats', orgSlug, orgId), scope);
+  const res = await fetch(`${base}&${new URLSearchParams({ booking_id: bookingId })}`, {
+    headers: { Authorization: `Bearer ${jwt}` },
+  });
+  const json = (await res.json()) as EdgeJson;
+  const payload = unwrapEdgePayload(json, res.status);
+  return (payload.conversations as BookingChatMatch[] | undefined) ?? [];
+}
+
+/**
+ * Open or create the web (Chat) thread for a booking so the host can message first.
+ * Requires inbox:reply. Always platform=web.
+ */
+export async function ensureBookingWebChat(
+  orgSlug: string | null,
+  orgId: string | null,
+  bookingId: string,
+  scope: InboxApiScope
+): Promise<BookingChatMatch> {
+  const jwt = await getJwt();
+  const res = await fetch(
+    withInboxScope(orgUrl('/social-inbox-ensure-booking-chat', orgSlug, orgId), scope),
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${jwt}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ booking_id: bookingId, ...inboxScopeBody(scope) }),
+    }
+  );
+  const json = (await res.json()) as EdgeJson;
+  const payload = unwrapEdgePayload(json, res.status);
+  const conversation = payload.conversation as BookingChatMatch | undefined;
+  if (!conversation?.id) throw new Error('Could not open chat');
+  return {
+    id: conversation.id,
+    platform: 'web',
+    participant_name: conversation.participant_name ?? null,
+    participant_avatar_url: conversation.participant_avatar_url ?? null,
+    last_message_at: conversation.last_message_at ?? new Date().toISOString(),
+    last_message_preview: conversation.last_message_preview ?? null,
+    unread_count: conversation.unread_count ?? 0,
+    booking_id: conversation.booking_id ?? bookingId,
+    match: 'booking',
   };
 }
 
@@ -442,6 +522,25 @@ export async function fetchChatTemplatePreview(
   const snapshot = payload.snapshot as ChatTemplateSnapshot | undefined;
   if (!snapshot) throw new Error('Template preview failed');
   return snapshot;
+}
+
+/** Flattened text for a message template, inserted into the composer as editable text. */
+export async function fetchChatTemplatePlainText(
+  orgSlug: string | null,
+  orgId: string | null,
+  scope: InboxApiScope | null | undefined,
+  templateKey: string,
+  opts?: { conversationId?: string | null; bookingId?: string | null }
+): Promise<string> {
+  const jwt = await getJwt();
+  const url = new URL(withInboxScope(orgUrl('/chat-templates', orgSlug, orgId), scope));
+  url.searchParams.set('template_key', templateKey);
+  if (opts?.conversationId) url.searchParams.set('conversation_id', opts.conversationId);
+  if (opts?.bookingId) url.searchParams.set('booking_id', opts.bookingId);
+  const res = await fetch(url.toString(), { headers: { Authorization: `Bearer ${jwt}` } });
+  const json = (await res.json()) as EdgeJson;
+  const payload = unwrapEdgePayload(json, res.status);
+  return String(payload.plainText ?? '').trim();
 }
 
 /** Scoped `social-inbox-send` URL — for the offline outbox, which needs a concrete URL. */

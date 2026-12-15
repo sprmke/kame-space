@@ -2,7 +2,7 @@
 title: 'Properties (guest marketing) — operator guide'
 status: active
 tags: [guides, routes, properties]
-updated: 2026-11-05
+updated: 2026-11-15
 ---
 
 # Properties (guest marketing) — operator guide
@@ -27,6 +27,7 @@ Routes:
 | Detail page       | —        | —          | Documented | Live API + mock fallback; see below                                 |
 | Property calendar | —        | —          | Documented | Live `get-booked-dates` via `PublicPropertyCalendar`                |
 | Mobile shell      | —        | —          | Documented | `MarketingLayoutShell` bottom tabs; Reserve → `ContextualActionBar` |
+| Phone results     | —        | —          | Documented | One sticky row (count + filter badge); `Map` pill + full-screen map |
 
 ---
 
@@ -34,7 +35,7 @@ Routes:
 
 Browse and view rental listings. Ported from PMA `features/marketing/properties/**`. Uses **`MarketingLayoutShell`**.
 
-**Reserve / booking:** `BookingCard` and mobile sticky **Reserve** call **`usePropertyReserve`**. With check-in and check-out selected, **Reserve** runs **`requireGuestAuth`** when anonymous (same as Contact host), then opens **`GuestBookingFormModal`** on the listing — the same reusable **`GuestForm`** as `/properties/:propertySlug/form`, seeded with the selected dates (no page navigation). OAuth return uses `?reserveForm=open` (+ dates/guests). Without dates, opens the booking calendar modal first (desktop + mobile). After a full range is selected in **`BookingCalendarModal`**, **Continue** closes the calendar and opens the guest form modal (same auth/resume path as **Reserve**). Listing modals (calendar, guest form, house rules, amenities) share **`GuestDialogShell`** (header + optional action footer with separators). Direct `/form` links and calendar **Book Now** navigate to the standalone form page, which opens **`GuestAuthModal`** on entry when anonymous (same as **`/messages`**).
+**Reserve / booking:** `BookingCard` and mobile sticky **Reserve** call **`usePropertyReserve`**. With check-in and check-out selected, **Reserve** runs **`requireGuestAuth`** when anonymous (same as Contact host), then opens **`GuestBookingFormModal`** on the listing — the same reusable **`GuestForm`** as `/properties/:propertySlug/form`, seeded with the selected dates (no page navigation). The modal header carries the compact step position (`Guest · 1 of 5`, from `GuestFormEmbedNav.currentTitle` / `currentIndex`), so the sheet and the full page tell the same story. OAuth return uses `?reserveForm=open` (+ dates/guests). Without dates, opens the booking calendar modal first (desktop + mobile); its primary CTA is **disabled until a full range is picked** and renders on the neutral disabled surface, not the brand gradient. After a full range is selected in **`BookingCalendarModal`**, **Continue** closes the calendar and opens the guest form modal (same auth/resume path as **Reserve**). Listing modals (calendar, guest form, house rules, amenities) share **`GuestDialogShell`** (header + optional action footer with separators). Direct `/form` links and calendar **Book Now** navigate to the standalone form page, which opens **`GuestAuthModal`** on entry when anonymous (same as **`/messages`**).
 
 **Contact host:** **`ListingHostCard`** → auth if needed → **`ContactHostSheet`** centered modal (text thread + **Talk to receptionist** when enabled). See **[chat.md](./properties/chat.md)**.
 
@@ -45,6 +46,17 @@ Browse and view rental listings. Ported from PMA `features/marketing/properties/
 **Unknown slug:** detail redirects to **`/properties`**.
 
 ---
+
+## Existing trip banner
+
+A signed-in guest who already has a stay at this property sees a **You have a trip here** banner
+with the date range and a **View trip** link:
+
+- **Phone and tablet:** under the gallery, above the title.
+- **Desktop (`@5xl`):** above the booking card in the right column.
+
+Reserve stays for new dates. The banner appears only for a non-cancelled stay whose check-out is
+today or later, read from the cached `guest-trips` query.
 
 ## Host-facing knowledge
 
@@ -64,6 +76,10 @@ This is where guests browse homes, open a listing, save favorites, contact the h
   A: The main booking flow uses the standard reservation form after guests pick dates. Separate form links are for custom questionnaires or previews, and they don't replace the official booking form yet.
 - Q: Why doesn't my inactive property show on my public host page?
   A: Only active listings appear there. A paused listing keeps its page but shows "Not taking new bookings"; archived, suspended, and unapproved listings stay out of public view until they go live again.
+- Q: If a guest hides the filter panel, does it stay hidden on Developments or Parkings?
+  A: Yes. The desktop filter panel keeps the last Show or Hide choice across Properties, Developments, Parkings, and search. It does not slide open again when they change pages.
+- Q: How do guests filter or switch to the map on a phone?
+  A: Under the search bar there is one row with the number of homes and a round filter button. The filter button holds every filter and the sort order, and shows how many filters are on. A **Map** button floats at the bottom of the list and opens a full-screen map.
 - Q: Will cheaper listings bury mine in search?
   A: Guests cannot sort by lowest price. The default is **Recommended** (ratings / reviews). Budget guests use price-range filters instead, and those still keep Recommended order inside their budget.
 - Q: How do I change photos, amenities, or which sections show on my listing?
@@ -98,17 +114,18 @@ This is where guests browse homes, open a listing, save favorites, contact the h
 
 ## List (`/properties`)
 
-| UI           | Component / data                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Search       | `ListingHeroSearch` (`HeroSearch`), `PropertiesToolbar`                                                                                                                                                                                                                                                                                                                                                                                |
-| Scroll dock  | On scroll, search morphs into header center (Airbnb-style); nav links slide up and fade via `useListingNavMorph`                                                                                                                                                                                                                                                                                                                       |
-| Where field  | Empty on `/properties`; `Tagaytay` on `/properties/in/tagaytay` (`listingSearchDefaultLocation.ts`). Placeholder: **Search properties** (`listingSearchFields.ts`)                                                                                                                                                                                                                                                                     |
-| Grid         | **`PropertiesByLocation`** — rows by place (`Homes in {place}`), carousel cards, title → View all. Default unfiltered browse loads six groups at a time from `list-public-place-groups`; **Show more places** appends the next window.                                                                                                                                                                                                 |
-| List / map   | Flat `PropertyListItem` / real Google Maps `PropertiesMap` → shared `ListingMapView`. Opening map view frames the results without writing bounds; a guest pan/zoom writes `swLat`/`swLng`/`neLat`/`neLng` once it settles, and **Reset area** drops them again. In map view, sidebar facets are scoped to the **visible map pool**, so options update as the viewport moves. Full map contract: [`search.md`](./search.md) § Map view. |
-| Sort / view  | URL `sort` + toolbar grid/list/map; sort also in mobile Filters & Sort sheet. Below `lg` the toolbar is the single sticky row under the nav: **Filters & Sort** button, result count, grid/list/map toggle (sort lives in the Filters & Sort sheet); from `lg` the inline toolbar returns                                                                                                                                              |
-| Applied      | Dismissible filter chips under toolbar; filtered empty state with **Clear filters**; empty facet sections show **None**. Facets are **disjunctive**: type, price, bedrooms and development options are counted with every _other_ filter applied, so picking **Condo** still lists **House** for multi-select. Amenities are AND-ed, so their counts reflect the full filtered set                                                     |
-| Pagination   | Filtered grid and list views show **Previous / Next** (`ListingResultsPagination`, URL `page`, 24 per page). Page changes push history (Back returns to the previous page) and scroll the results into view. The unfiltered grouped grid uses **Show more places** instead                                                                                                                                                             |
-| Mobile sheet | `PropertiesFilters` bottom sheet is a flex column (`z-[100]`/`z-[101]`, above the scroll-morph search bar): pinned header + **Show results** / **Clear all** footer with a safe-area inset, scrolling option list between                                                                                                                                                                                                              |
+| UI           | Component / data                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Search       | `ListingHeroSearch` (`HeroSearch`), `PropertiesToolbar`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Scroll dock  | On scroll, search morphs into header center (Airbnb-style); nav links slide up and fade via `useListingNavMorph`. On phones and tablets (below 1024px) the bar is a single **Start your search** pill that opens the full-screen search (Where / When / Who, category tabs, recent searches). Full contract: [`search.md`](./search.md) § Phone and tablet search.                                                                                                                                                                                                                                                                                                                                                                   |
+| Where field  | Empty on `/properties`; `Tagaytay` on `/properties/in/tagaytay` (`listingSearchDefaultLocation.ts`). Placeholder: **Search properties** (`listingSearchFields.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Grid         | **`PropertiesByLocation`** — rows by place (`Homes in {place}`), carousel cards, title → View all. Default unfiltered browse loads six groups at a time from `list-public-place-groups`; **Show more places** appends the next window.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| List / map   | Flat `PropertyListItem` / real Google Maps `PropertiesMap` → shared `ListingMapView`. Opening map view frames the results without writing bounds; a guest pan/zoom writes `swLat`/`swLng`/`neLat`/`neLng` once it settles, and **Reset area** drops them again. In map view, sidebar facets are scoped to the **visible map pool**, so options update as the viewport moves. Full map contract: [`search.md`](./search.md) § Map view.                                                                                                                                                                                                                                                                                               |
+| Filters      | Desktop sidebar starts closed. **Show Filters** / **Hide Filters** is remembered for the tab and reused on Developments, Parkings, search, and nested listing pages. An already-open sidebar does not replay the width animation on remount. Phone sheets stay closed until the guest opens them.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Sort / view  | URL `sort` + toolbar grid/list/map from `lg`. Below `lg` one sticky row under the nav (`ListingMobileResultsBar`): result count (placeholder until the first page loads) and a round filter button with an applied-filter badge that opens the **Filters & Sort** sheet (sort lives there on `/properties`, `/properties/in/:location` and `/developments/:slug/properties`). Applied-filter chips are `lg+` only. The sheet header count and **Clear all** cover only the sheet's own filters (dates and guests stay in the search bar). A floating **Map** pill opens the full-screen phone map (`ListingMobileMapStage`); its bottom handle (drag up or tap) returns to the list. Contract: [`search.md`](./search.md) § Map view |
+| Applied      | Dismissible filter chips under toolbar; filtered empty state with **Clear filters**; empty facet sections show **None**. Facets are **disjunctive**: type, price, bedrooms and development options are counted with every _other_ filter applied, so picking **Condo** still lists **House** for multi-select. Amenities are AND-ed, so their counts reflect the full filtered set                                                                                                                                                                                                                                                                                                                                                   |
+| Pagination   | Filtered grid and list views show **Previous / Next** (`ListingResultsPagination`, URL `page`, 24 per page). Page changes push history (Back returns to the previous page) and scroll the results into view. The unfiltered grouped grid uses **Show more places** instead                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Mobile sheet | `PropertiesFilters` bottom sheet is a flex column (`z-[100]`/`z-[101]`, above the scroll-morph search bar): pinned header + **Show results** / **Clear all** footer with a safe-area inset, scrolling option list between                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 Query params mirror PMA where implemented (location, dates, guests).
 
@@ -144,20 +161,22 @@ Gap analysis (ratings, nearby POIs, etc.): **[[public-property-catalog|Public pr
 
 **Responsive layout** — listing chrome uses **CSS container queries** (`@container` / `@5xl:` ≈ 1024px content width), not only viewport `lg:` / `md:`. Below that width: single column, hero gallery, 2-col stats, floating **Reserve** bar. At `@5xl+`: `BookingCard` sidebar + collage gallery. Page Editor preview frames (mobile ≤420px or a narrow desktop pane) therefore match real phone/tablet layouts even when the host browser is wide.
 
-**Loading** — `PropertyDetailPageSkeleton` (also the marketing route fallback for `/properties/:propertySlug`) uses the same shell, gallery height, and section spacing as the loaded page. The overview placeholder is a title with the type pill beside it, a stats card, a host card, and a check-in/out card with the cancellation note on the right (stacked inside the card on a narrow column). The booking column appears at `@5xl`. Below `lg`, the reserve dock claims the same bottom bar as the loaded page.
+**Loading** — `PropertyDetailPageSkeleton` (also the marketing route fallback for `/properties/:propertySlug`) uses the same shell, gallery height, breadcrumb bar, and section spacing as the loaded page. The overview placeholder is a title with the type pill beside it, one fact panel (`ListingFactPanel`), and a host card with its trust line. The booking column appears at `@5xl`. Below `lg`, the reserve dock claims the same bottom bar as the loaded page.
+
+**Content grouping (2026-12-14)** — the main column has exactly two container styles: a bordered `bg-card` panel for grouped facts, and unboxed prose for everything else. Guests, bedrooms, bathrooms, floors, check-in, check-out and the cancellation name are **one** `ListingFactPanel` (1 / 2 / 3 columns by container width), not three stacked boxes. House rules and safety features are plain icon rows, never one bordered card per item. House rules drop `check_in_after` / `check_out_before`, since the fact panel already states those times. Each heading in the rules section (House rules, Safety & property, Cancellation policy) is separated by the same `<hr>` the top-level sections use.
 
 **Mobile Reserve bar (2026-09-10)** — real end-user usage claims the shared bottom band via `ContextualActionBar` (the same floating pill dock as the marketing bottom tab bar; auto-hides it while open). The Page Editor's simulated mobile-frame preview keeps a literal `sticky` bar instead — a real `fixed` bar would escape the preview iframe and dock to the actual browser viewport.
 
-| Section     | Component                                                                | Data                                                                                                                                                                                                                                                                      |
-| ----------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Gallery     | `PropertyGallery`                                                        | API media URLs or mock images                                                                                                                                                                                                                                             |
-| Overview    | `PropertyOverview`                                                       | API profile; property type sits beside the title; **`ListingPlaceMeta`** (development link → `/developments/:slug` from the API `development` field, tower · floor, geo); host card; cancellation highlight inside the check-in/out card; ratings mock-only               |
-| Amenities   | `PropertyAmenities`                                                      | Resolved amenity labels; preview grid + modal for full list                                                                                                                                                                                                               |
-| Location    | `PropertyLocation` + `PropertyMapEmbed`                                  | Google/OSM iframe when pinned; decorative fallback if no pin                                                                                                                                                                                                              |
-| Rules       | `PropertyRules`                                                          | House rules preview (6) + modal; cancellation live with the full tier timeline; safety mock-only                                                                                                                                                                          |
-| Reviews     | `PropertyReviews`                                                        | Headline from merged Kame + approved external avg/count ("New" until 3 ratings). Kame category averages when ≥ 3 categorized Kame reviews. Sort Newest/Highest/Lowest (bottom sheet). Host responses under published Kame reviews. Source badges, tags, photos, See more. |
-| Booking     | `BookingCard` + `GuestBookingFormModal`                                  | API pricing; Reserve → in-page `GuestForm` modal                                                                                                                                                                                                                          |
-| Similar     | `SimilarProperties`                                                      | live `list-public-properties` (same development/type/city); hidden when empty                                                                                                                                                                                             |
+| Section     | Component                                                                | Data                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Gallery     | `PropertyGallery`                                                        | API media URLs or mock images                                                                                                                                                                                                                                                                                                                                                  |
+| Overview    | `PropertyOverview`                                                       | API profile; property type sits beside the title; **`ListingPlaceMeta`** (development link → `/developments/:slug` from the API `development` field, tower · floor, geo); one `ListingFactPanel` (space + stay times, plus a **Cancellation** row when the policy opts into the listing highlight); host card carries the Superhost / experienced-host line; ratings mock-only |
+| Amenities   | `PropertyAmenities`                                                      | Resolved amenity labels; preview grid + modal for full list                                                                                                                                                                                                                                                                                                                    |
+| Location    | `PropertyLocation` + `PropertyMapEmbed`                                  | Google/OSM iframe when pinned; decorative fallback if no pin                                                                                                                                                                                                                                                                                                                   |
+| Rules       | `PropertyRules`                                                          | House rules preview (6) + modal; cancellation live with the full tier timeline (a **Date change** policy reads "Free date change up to N days before check-in" and never "Free cancellation"); safety mock-only                                                                                                                                                                |
+| Reviews     | `PropertyReviews`                                                        | Headline from merged Kame + approved external avg/count ("New" until 3 ratings). Kame category averages when ≥ 3 categorized Kame reviews. Sort Newest/Highest/Lowest: bottom sheet below `lg`, dropdown at `lg+`. Host responses under published Kame reviews. Source badges, tags, photos, See more.                                                                         |
+| Booking     | `BookingCard` + `GuestBookingFormModal`                                  | API pricing; Reserve → in-page `GuestForm` modal                                                                                                                                                                                                                                                                                                                               |
+| Similar     | `SimilarProperties`                                                      | live `list-public-properties` (same development/type/city); hidden when empty                                                                                                                                                                                                                                                                                                  |
 | Parking CTA | Marketplace **`/parkings`** browse or linked slot detail when configured |
 
 ---
@@ -180,6 +199,29 @@ Same route and component as the operational booking picker — see **[calendar.m
 Full field map + dashboard gaps: **[[public-property-catalog|Public property catalog — reference]]**.
 
 ---
+
+## Breadcrumbs
+
+Detail pages render `Home / Stays / <development or city> / <name>` under the gallery
+and just above the title (`ListingBreadcrumbs`). Linked crumbs are green with no underline. Hover keeps the green and adds an underline. The
+current page is muted plain text. The trail wraps on a narrow screen and does not
+scroll sideways. The middle crumb is a link only when the listing belongs to a
+development; otherwise it is muted plain text. The same items feed the page's
+`BreadcrumbList` JSON-LD.
+
+## SEO
+
+- Registry entries: `properties` (list), `properties-place` (`/properties/in/:location`),
+  `property-detail` (`/properties/:propertySlug`).
+- Canonical: self, on the apex origin, query string dropped. Detail pages canonicalize
+  themselves only once the edge payload resolves the slug.
+- Sitemap: the list page is static; each ACTIVE listing and each place page is added from
+  `public_listing_search`.
+- Crawler HTML: detail pages get a snapshot with one `<h1>`, price-from, guest and bedroom
+  facts, gallery images with alt, a breadcrumb trail, and links to the place, development and
+  host page. Place pages list the first 12 listings as real links.
+- A slug the catalogue does not have answers crawlers with 404 and `noindex`.
+- Reference: [`architecture/seo.md`](../../architecture/seo.md).
 
 ## Implementation map
 
@@ -212,11 +254,12 @@ Full field map + dashboard gaps: **[[public-property-catalog|Public property cat
 
 ## Testing
 
-| Layer | Path / spec                                                                             | Manual |
-| ----- | --------------------------------------------------------------------------------------- | ------ |
-| Unit  | Amenity/facet helpers when pure                                                         | —      |
-| E2E   | `ui/e2e/features/public/publicPagesSmoke.spec.ts` list + detail mock (`@smoke` / `@ci`) | —      |
-| N/A   | —                                                                                       | —      |
+| Layer | Path / spec                                                                                                  | Manual |
+| ----- | ------------------------------------------------------------------------------------------------------------ | ------ |
+| Unit  | Amenity/facet helpers when pure                                                                              | —      |
+| E2E   | `ui/e2e/features/public/publicPagesSmoke.spec.ts` list + detail mock (`@smoke` / `@ci`)                      | —      |
+| E2E   | `ui/e2e/features/guest-form/guestJourneyEndToEnd.spec.ts` — listing → reservation sheet (`@smoke @critical`) | —      |
+| N/A   | —                                                                                                            | —      |
 
 ---
 

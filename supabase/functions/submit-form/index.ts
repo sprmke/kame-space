@@ -1,14 +1,17 @@
-import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { minutesBetweenTimes } from '../_shared/cleaningBuffer.ts';
 import { corsHeaders } from '../_shared/cors.ts';
 import { DatabaseService } from '../_shared/databaseService.ts';
-import { sendNewBookingRequestNotify } from '../_shared/emailService.ts';
+import {
+  sendBookingRequestReceived,
+  sendNewBookingRequestNotify,
+} from '../_shared/emailService.ts';
 import { resolveGuestFormSettings } from '../_shared/guestFormSettings.ts';
 import { propertyAutomationEnabled } from '../_shared/propertyAutomationToggles.ts';
 import { notifyTelegramNewBookingRequest } from '../_shared/telegramMarketing.ts';
 import { notifyTelegramAdminNewBooking } from '../_shared/telegramAdmin.ts';
 import { notifyTelegramStaffSameDayCheckIn } from '../_shared/telegramStaff.ts';
 import { compareFormData, shouldRevertReadyForCheckinToPendingReview } from '../_shared/utils.ts';
+import { sanitizeAttribution } from '../_shared/marketingTrackedLinks.ts';
 import {
   shouldRevertGuestFieldEditsToPendingReview,
   canGuestPublicUpdateForm,
@@ -41,11 +44,17 @@ import { maintenanceModeResponse } from '../_shared/platformSettingsCache.ts';
 import { captureFaultIfServerError } from '../_shared/httpResponse.ts';
 import {
   assertPropertyAcceptsNewBookings,
+  assertStayWithinContract,
   PropertyLifecycleError,
 } from '../_shared/propertyLifecycle.ts';
-import { captureSnapshotForBooking, PolicyChangedError } from '../_shared/cancellationService.ts';
+import {
+  captureSnapshotForBooking,
+  ClientOutdatedError,
+  PolicyChangedError,
+} from '../_shared/cancellationService.ts';
+import { serveHandler } from '../_shared/serveEdge.ts';
 
-serve(async (req) => {
+serveHandler('submit-form', async (req) => {
   // Handle CORS preflight requests
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders(req) });
@@ -159,10 +168,15 @@ serve(async (req) => {
     const existingBookingRow =
       isSaveToDatabaseEnabled && bookingId ? await DatabaseService.getRawData(bookingId) : null;
 
-    if (isSaveToDatabaseEnabled && propertyId && !existingBookingRow) {
-      // New bookings only. An existing booking keeps editing while the listing is paused or
-      // archived; the lifecycle gate lives in one place and is mirrored by a DB trigger.
-      await assertPropertyAcceptsNewBookings(propertyId);
+    if (isSaveToDatabaseEnabled && propertyId) {
+      if (!existingBookingRow) {
+        // New bookings only. An existing booking keeps editing while the listing is paused or
+        // archived; the lifecycle gate lives in one place and is mirrored by a DB trigger.
+        await assertPropertyAcceptsNewBookings(propertyId, checkOutDate);
+      } else {
+        // An edit can still extend the stay past the host's authorization window.
+        await assertStayWithinContract(propertyId, checkOutDate);
+      }
     }
 
     // Check for overlapping bookings (only if saving to database)
@@ -378,6 +392,28 @@ serve(async (req) => {
         revertReadyForCheckinToPendingReview ? guestFormChangedFields : []
       );
 
+    // First-touch attribution: campaign values only, allow-listed and length-capped. A bad
+    // payload never fails the submission; it is simply not stored.
+    if (isSaveToDatabaseEnabled && submissionData?.id) {
+      const rawAttribution = formData.get('attribution');
+      if (typeof rawAttribution === 'string' && rawAttribution.trim()) {
+        try {
+          const attribution = sanitizeAttribution(JSON.parse(rawAttribution));
+          if (attribution) {
+            const attributionError = await createServiceClient()
+              .from('guest_submissions')
+              .update({ attribution })
+              .eq('id', submissionData.id);
+            if (attributionError.error) {
+              console.warn('[submit-form] attribution not stored:', attributionError.error.message);
+            }
+          }
+        } catch {
+          // Malformed JSON: ignore, the booking itself is valid.
+        }
+      }
+    }
+
     let voucherApplied = false;
     let voucherWarning: string | null = null;
 
@@ -482,6 +518,44 @@ serve(async (req) => {
     }
 
     if (isNewGuestSubmission && isSaveToDatabaseEnabled && submissionData?.id) {
+      // Guest receipt for the request (plan D10). Not a workflow transition — no status
+      // change, so it does not go through the orchestrator. Only for genuine new
+      // submissions: an edit or a no-op re-submit must not send a second receipt.
+      const guestReceiptAllowed = await propertyAutomationEnabled(
+        propertyId,
+        'emailBookingRequestReceived'
+      );
+      if (guestReceiptAllowed) {
+        try {
+          const receiptResult = await sendBookingRequestReceived({
+            ...notifyBooking,
+            property_id: notifyBooking.property_id ?? propertyId,
+          });
+          console.log(
+            '[submit-form] Guest booking request receipt ok, Resend id:',
+            (receiptResult as { id?: string })?.id ?? JSON.stringify(receiptResult)
+          );
+          // Record the send so support can answer "did the guest get their receipt?"
+          // without reading Resend logs. Non-fatal.
+          const { error: stampError } = await createServiceClient()
+            .from('guest_submissions')
+            .update({ request_received_emailed_at: new Date().toISOString() })
+            .eq('id', String(submissionData.id));
+          if (stampError) {
+            console.error(
+              '[submit-form] receipt timestamp write failed (non-fatal):',
+              stampError.message
+            );
+          }
+        } catch (receiptErr) {
+          console.error(
+            '[submit-form] Guest booking request receipt failed (non-fatal):',
+            receiptErr
+          );
+        }
+      } else {
+        console.log('[submit-form] Guest booking request receipt skipped (org automation off)');
+      }
       try {
         await notifyTelegramNewBookingRequest({ propertyId });
       } catch (tgErr) {
@@ -600,11 +674,56 @@ serve(async (req) => {
   } catch (error) {
     console.error('Error processing form submission:', error);
 
+    if (error instanceof ClientOutdatedError) {
+      // The app bundle predates Date change. Refreshing the page loads the new
+      // terms; retrying the same request would fail forever.
+      await capturePostHogEvent('guest_form_rejected', {
+        logPrefix: 'submit-form',
+        request: req,
+        system: true,
+        properties: { reason: 'client_outdated' },
+      });
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'client_outdated',
+          message: error.message,
+        }),
+        {
+          status: 409,
+          headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
+        }
+      );
+    }
+
     if (error instanceof PolicyChangedError) {
+      // Distinct outcome so a spike is alertable. A policy edit mid-form is
+      // normal; a spike means the version/hash check is blocking guests.
+      await capturePostHogEvent('guest_form_rejected', {
+        logPrefix: 'submit-form',
+        request: req,
+        system: true,
+        properties: { reason: 'policy_changed' },
+      });
       return new Response(
         JSON.stringify({
           success: false,
           error: 'policy_changed',
+          message: error.message,
+        }),
+        {
+          status: 409,
+          headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
+        }
+      );
+    }
+
+    if (error instanceof PropertyLifecycleError && error.code === 'STAY_EXCEEDS_CONTRACT_END') {
+      console.warn('[submit-form] rejected: stay extends past the listing contract end');
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: 'stay_exceeds_contract_end',
           message: error.message,
         }),
         {

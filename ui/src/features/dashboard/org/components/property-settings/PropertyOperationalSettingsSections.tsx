@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { ClipboardList, Globe, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
@@ -77,6 +77,10 @@ type Props = {
   visibleSectionIds?: readonly PropertySettingsSectionId[];
   /** Inline payment editor (Setup Guide). */
   embedded?: boolean;
+  /** Rendered above Integrations (Search preview card). */
+  beforeIntegrations?: ReactNode;
+  /** Rendered after Email automations and before Integrations. */
+  afterEmailAutomations?: ReactNode;
 };
 
 export function PropertyOperationalSettingsSections({
@@ -94,6 +98,8 @@ export function PropertyOperationalSettingsSections({
   issueSectionIds = [],
   visibleSectionIds,
   embedded = false,
+  beforeIntegrations,
+  afterEmailAutomations,
 }: Props) {
   const sectionIsVisible = (sectionId: PropertySettingsSectionId) =>
     !visibleSectionIds || visibleSectionIds.includes(sectionId);
@@ -365,7 +371,7 @@ export function PropertyOperationalSettingsSections({
                     'flex max-h-[min(92dvh,52rem)] w-[min(calc(100vw-1.5rem),40rem)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(95vw,40rem)] sm:p-0'
                   )}
                 >
-                  <ResponsiveModalHeader className="border-border/60 shrink-0 space-y-0 border-b px-4 py-3 sm:px-5 sm:py-4">
+                  <ResponsiveModalHeader className="border-border/60 shrink-0 space-y-0 border-b px-4 py-3 sm:px-5 sm:py-3">
                     <ResponsiveModalTitle className="pr-8 text-base sm:text-lg">
                       Payment
                     </ResponsiveModalTitle>
@@ -456,7 +462,7 @@ export function PropertyOperationalSettingsSections({
                     'flex max-h-[min(92dvh,56rem)] w-[min(calc(100vw-1.5rem),64rem)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(95vw,64rem)] sm:p-0'
                   )}
                 >
-                  <ResponsiveModalHeader className="border-border/60 shrink-0 space-y-0 border-b px-4 py-3 sm:px-5 sm:py-4">
+                  <ResponsiveModalHeader className="border-border/60 shrink-0 space-y-0 border-b px-4 py-3 sm:px-5 sm:py-3">
                     <ResponsiveModalTitle className="pr-8 text-base sm:text-lg">
                       Building Forms
                     </ResponsiveModalTitle>
@@ -510,6 +516,10 @@ export function PropertyOperationalSettingsSections({
         />
       ) : null}
 
+      {beforeIntegrations}
+
+      {afterEmailAutomations}
+
       {sectionIsVisible('integrations') ? (
         <AdminSection
           id="integrations"
@@ -522,13 +532,16 @@ export function PropertyOperationalSettingsSections({
               message={propertySettingsSectionBanner('integrations', sectionMessages)!}
             />
           ) : null}
-          <PropertyIntegrationsPanel
-            status={data.propertyIntegrations}
-            aiKeys={{
-              primaryKeysConfigured: data.platformSecrets.geminiApiKeyConfigured,
-              fallbackKeyConfigured: data.platformSecrets.groqApiKeyConfigured,
-            }}
-          />
+          {/* The settings controller always requests the full payload; a lean one carries null. */}
+          {data.propertyIntegrations ? (
+            <PropertyIntegrationsPanel
+              status={data.propertyIntegrations}
+              aiKeys={{
+                primaryKeysConfigured: data.platformSecrets.geminiApiKeyConfigured,
+                fallbackKeyConfigured: data.platformSecrets.groqApiKeyConfigured,
+              }}
+            />
+          ) : null}
         </AdminSection>
       ) : null}
     </>

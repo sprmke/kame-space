@@ -9,12 +9,14 @@ import {
   getDaysInMonth,
 } from 'date-fns';
 import { CalendarRange, Wand2 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import {
   CalendarBookingCelebration,
   type CalendarBookingCelebrationTrigger,
 } from '@/features/dashboard/bookings/components/calendar/CalendarBookingCelebration';
+import { ADMIN_MODULE_PRICING_LABEL } from '@/features/dashboard/bookings/lib/adminModuleLabels';
 import { buildOccupancyByDay } from '@/features/dashboard/bookings/components/calendar/calendarDateUtils';
 import { FeatureStatusDot } from '@/components/feature-availability/FeatureStatusDot';
 import { TierBadge, TierBadgeAnchor } from '@/features/dashboard/plans/components/TierBadge';
@@ -26,6 +28,7 @@ import { PricingRatesFormCard } from '@/features/dashboard/pricing/components/Pr
 import { PricingSaveDialog } from '@/features/dashboard/pricing/components/PricingSaveDialog';
 import { PricingStatsRow } from '@/features/dashboard/pricing/components/PricingStatsRow';
 import { useFeatureAvailability } from '@/lib/featureAvailability/useFeatureAvailability';
+import { CHANNEL_SYNC_OPEN_PARAM } from '@/features/dashboard/notifications/lib/notificationsPaths';
 import { pricingCalendarFormGridClassName } from '@/features/dashboard/pricing/lib/pricingCalendarLayout';
 import { useDashboardCompactChrome } from '@/features/dashboard/lib/dashboardChromeContext';
 import { SmartPricingDialog } from '@/features/dashboard/pricing/components/SmartPricingDialog';
@@ -84,6 +87,7 @@ const BUSY_MONTH_CELEBRATION_THRESHOLD = 20;
 
 export function PropertyPricingPage() {
   const compactChrome = useDashboardCompactChrome();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { data: access } = usePropertyPermissions();
   const permissions = access?.permissions;
   const canEditRates = hasPropertyPermission(permissions, 'pricing.rates:edit');
@@ -100,6 +104,16 @@ export function PropertyPricingPage() {
 
   const [channelSyncOpen, setChannelSyncOpen] = useState(false);
   const [smartPricingOpen, setSmartPricingOpen] = useState(false);
+
+  // Deep link from calendar_conflict / calendar_sync_failing notifications.
+  useEffect(() => {
+    if (!canViewChannels) return;
+    if (searchParams.get(CHANNEL_SYNC_OPEN_PARAM) !== '1') return;
+    setChannelSyncOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete(CHANNEL_SYNC_OPEN_PARAM);
+    setSearchParams(next, { replace: true });
+  }, [canViewChannels, searchParams, setSearchParams]);
 
   const [currentMonth, setCurrentMonth] = useState(() => new Date());
   const { data: pricingData, isLoading, isError, error } = usePropertyPricing(currentMonth);
@@ -595,7 +609,7 @@ export function PropertyPricingPage() {
   if (isLoading && !hydratedRef.current) {
     return (
       <AdminMobilePage
-        title="Pricing"
+        title={ADMIN_MODULE_PRICING_LABEL}
         subtitle="Manage pricing and availability."
         titleId="pricing-heading"
         heroTrailing={
@@ -710,7 +724,7 @@ export function PropertyPricingPage() {
   return (
     <>
       <AdminMobilePage
-        title="Pricing"
+        title={ADMIN_MODULE_PRICING_LABEL}
         subtitle="Manage pricing and availability."
         titleId="pricing-heading"
         heroTrailing={heroTrailing}

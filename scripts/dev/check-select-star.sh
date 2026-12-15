@@ -36,6 +36,13 @@ cd "$ROOT"
 # narrow or the row is single-record — a list endpoint over a wide/growing table
 # should select explicit columns instead of being added here.
 ALLOWLIST=(
+  # Added 2026-11-10: single-row reads on the Meta inbox pipeline. Every one is a
+  # `.maybeSingle()` for one connection, one conversation, one sync-state row or one
+  # message, and the full row is what the caller needs (token, watermark, attachments).
+  'meta-inbox-sync/index.ts'
+  '_shared/metaInboxSync.ts'
+  '_shared/metaInboxProcessor.ts'
+  'social-inbox-messages/index.ts'
   # Added 2026-10-19: insert/update-returning single rows (`.single()`/`.maybeSingle()`)
   # on narrow tables; marketing_themes list is capped at 40 per property and every
   # column is serialized; system_health_probe_results holds one row per probe id.
@@ -48,7 +55,30 @@ ALLOWLIST=(
   # Weekly ops report: single-row reads of ops_reports by id; the full row includes
   # the JSON summary and Markdown body. The list query uses explicit columns.
   'ops-report/index.ts'
+  # Marketing planner tables are narrow and every read is property-scoped and bounded:
+  # settings is one row per property, plans/items are capped at 200, and each insert or
+  # update returns the single row just written. Column lists here fight the typed client
+  # (a non-literal select string degrades to GenericStringError), so '*' is deliberate.
+  '_shared/marketingPlanner.ts'
+  # Same planner tables, read-only loader: property row, planner settings, calendar
+  # events (capped at 200) and first-touch publications (capped at 30).
+  '_shared/marketingSignalsData.ts'
   '_shared/opsReportRunner.ts'
+  # Pre-arrival reminder: one booking row per due reminder, read by primary key and passed
+  # whole to the email renderer (dates, guests, contact, payment, parking, pet).
+  '_shared/preArrivalReminderCron.ts'
+  # Parking reminder: one booking row per due reminder, read by primary key and passed whole
+  # to the template renderer, same fields as the pre-arrival reminder.
+  '_shared/parkingReminderCron.ts'
+  # Review request/reminder: one booking row by id + property, passed whole to the template
+  # renderer for guest, stay, payment and link placeholders.
+  '_shared/reviewEmails.ts'
+  # Date change requests: single-row reads and single-row update-returning reads on
+  # guest_submissions. The whole row is needed because it feeds the booking write patch
+  # (voucher, paid amounts, document completions), the approval email renderer (guest,
+  # stay, unit, links), and the quote/change counters. List queries use explicit columns.
+  '_shared/dateChangeService.ts'
+  '_shared/stayDateChange.ts'
 
   # Two-way reviews: single-row reads of the full review/window row (status + notes).
   '_shared/guestReviewService.ts'
@@ -116,6 +146,9 @@ ALLOWLIST=(
   '_shared/telegramStaff.ts'
   '_shared/voiceReceptionistService.ts'
   '_shared/webGuestChatService.ts'
+  # Host-first booking chat: single-row conversation lookups / update-returning
+  # (`.maybeSingle()` / `.limit(1).single()`); full row returned to the inbox client.
+  '_shared/hostWebChatFromBooking.ts'
   '_shared/webInboxAutoReply.ts'
   'approve-org-verification/index.ts'
   'create-development/index.ts'
@@ -134,10 +167,16 @@ ALLOWLIST=(
   'list-org-listing-verifications/index.ts'
   'list-organizations/index.ts'
   'list-parkings/index.ts'
-  'list-properties/index.ts'
+  # Parkings for one organization; `*` is deliberate because `serializeParking` reads every column
+  # and sends them to the client. Moved here from `list-parkings/index.ts` when the loader was
+  # extracted so the bootstrap and the dedicated endpoint share one query.
+  '_shared/listParkings.ts'
+  # Properties for one organization; `*` is deliberate because every column is serialized
+  # to the client. Moved here from `list-properties/index.ts` when the loader was extracted
+  # for the session bootstrap.
+  '_shared/listProperties.ts'
   'list-support-tickets/index.ts'
   'marketing-templates/index.ts'
-  'meta-inbox-backfill/index.ts'
   'org-subscriptions-admin/index.ts'
   'parking-settings/index.ts'
   'platform-parking-settings/index.ts'

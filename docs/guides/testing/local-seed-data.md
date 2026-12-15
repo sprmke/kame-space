@@ -11,6 +11,13 @@ One canonical dataset for local development: **one organization, one property, o
 
 Files live in [`scripts/dev/seed/`](../../../scripts/dev/seed/) and load automatically on `bun run db:reset` via `supabase/config.toml` `[db.seed]`.
 
+## Marketing Trends
+
+`22-marketing-trends.sql` publishes one run for today with six `today` topics and the same six in
+the `week` window, plus a source-health map that shows Netflix as stale. The rail, the sheet and
+`/admin/marketing-trends` all render without waiting for the cron. `99-verify.sql` asserts the
+published run exists for today, has at least five topics, and has a non-empty week window.
+
 ## Canonical identity
 
 | Entity       | Value                                                                                                    |
@@ -58,13 +65,36 @@ The seed creates email/password logins, so Google OAuth is not required:
 - Owner: `seed-owner@example.com` / `seed-password`
 - Guest portal: `guest.demo@example.com` / `seed-password`
 
-For the real super-admin account (`/admin/*`):
+On `/for-hosts/login` and `/for-guests/login`, local dev shows a **Use local test
+account** button under Google. It signs in with those passwords, which bypasses
+Google's embedded-browser restrictions and gives each Orca browser tab its own
+working session. The button only renders with `import.meta.env.DEV`, so it never
+appears in a production build.
+
+- Host button email: `VITE_LOCAL_TEST_EMAIL`, else `seed-owner@example.com`
+  (the seeded org owner, platform super admin, and `/admin` account)
+- Guest button email: `VITE_LOCAL_GUEST_EMAIL`, else `guest.demo@example.com`
+
+If the host button returns `Invalid login credentials`, the local seed owner is
+not in this database yet: run `bun run seed:local` (or `bun run db:reset`). The
+seed creates `seed-owner@example.com` with password `seed-password`, ownership of
+`kame-homes`, and the platform super-admin row. That email must also be in
+`ADMIN_ALLOWED_EMAILS` and `SUPER_ADMIN_EMAILS` in `supabase/.env.local`;
+`.cursor/write-env-files.sh` writes both on a fresh clone. Restart `functions
+serve` after editing that file.
+
+To use your own Google account locally instead:
 
 ```bash
 bun run seed:attach-admin
 ```
 
-This reads `ADMIN_ALLOWED_EMAILS` / `VITE_SUPER_ADMIN_EMAILS` from the local env, creates the auth user if it does not exist yet (password `seed-password`), and grants org admin + property Full Access + parking MANAGER + super admin. No personal email is committed. Re-run it after `db reset`, because a reset drops the auth user.
+This reads `ADMIN_ALLOWED_EMAILS` / `VITE_SUPER_ADMIN_EMAILS` from the local env,
+creates the auth user if it does not exist yet (password `seed-password`), resets
+the password when the user already exists through Google, and grants org admin +
+property Full Access + parking MANAGER + super admin. No personal email is
+committed. `bun run seed:local`, `bun run seed:refresh`, and `bun run db:reset`
+run it for you; re-run it standalone only if you changed the allow-list emails.
 
 ## What is seeded
 

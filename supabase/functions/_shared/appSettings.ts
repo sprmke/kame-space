@@ -199,7 +199,8 @@ export type AppSettingsDto = AppSettingsResolved & {
     | 'tiktokUrl',
     AppSettingsFieldSource
   >;
-  propertyIntegrations: PropertyIntegrationStatus;
+  /** `null` when the caller asked for the lean payload (`?lean=1`). */
+  propertyIntegrations: PropertyIntegrationStatus | null;
   platformSecrets: PlatformSecretsStatus;
 };
 
@@ -590,27 +591,70 @@ export async function getApprovalSenderAllowList(propertyId?: string | null): Pr
 }
 
 export async function serializeAppSettingsForAdmin(
-  propertyId?: string | null
+  propertyId?: string | null,
+  /**
+   * `includeIntegrations: false` skips the Telegram credential status block.
+   *
+   * That block is six reads and is rendered by exactly one section of the property settings page.
+   * Every other caller paid for it on each dashboard load. Default stays `true` so nothing that
+   * reads the field changes behaviour unless it asks to.
+   */
+  options?: { includeIntegrations?: boolean }
 ): Promise<AppSettingsDto> {
-  const row = await loadSettingsRow(propertyId);
-  const orgRow = propertyId ? await loadOrgSettingsRowByPropertyId(propertyId) : null;
-  const resolved = await resolveAppSettings(propertyId);
+  const includeIntegrations = options?.includeIntegrations ?? true;
+  // Every read below is keyed on `propertyId` or on the resolved property id, and none of them
+  // reads another's result. They used to run one after another, which cost the admin settings
+  // page eight sequential round trips (measured 2.4-3.7s in the handler). Resolving the id
+  // first lets the rest fan out, so the same work runs in one wave instead of eight.
+  const resolvedPropertyIdPromise: Promise<string> = propertyId
+    ? Promise.resolve(propertyId)
+    : getDefaultPropertyId();
+  const residenceNamePromise = resolvedPropertyIdPromise.then((id) =>
+    propertyId ? loadPropertyResidenceName(id) : Promise.resolve(DEFAULT_RESIDENCE_NAME)
+  );
+
+  const [
+    row,
+    orgRow,
+    resolved,
+    residenceName,
+    orgSettingsRaw,
+    resolvedDocumentRequirements,
+    residenceDefaultDocumentRequirements,
+    propertyIntegrations,
+  ] = await Promise.all([
+    loadSettingsRow(propertyId),
+    propertyId ? loadOrgSettingsRowByPropertyId(propertyId) : Promise.resolve(null),
+    resolveAppSettings(propertyId),
+    residenceNamePromise,
+    resolvedPropertyIdPromise.then((id) =>
+      id ? loadOrganizationSettingsByPropertyId(id) : Promise.resolve(null)
+    ),
+    resolvedPropertyIdPromise.then((id) =>
+      resolveDocumentRequirements(id).catch((e) => {
+        console.warn('[appSettings] resolveDocumentRequirements failed:', e);
+        return [];
+      })
+    ),
+    resolvedPropertyIdPromise.then((id) =>
+      resolveResidenceDefaultDocumentRequirements(id).catch((e) => {
+        console.warn('[appSettings] resolveResidenceDefaultDocumentRequirements failed:', e);
+        return [];
+      })
+    ),
+    includeIntegrations
+      ? buildPropertyIntegrationStatus(propertyId!)
+      : Promise.resolve(null),
+  ]);
+
   const org = pickOrgSettingsFieldsFromRow(orgRow);
   const originBase = resolvePublicGuestAppOrigin(org.origin.value || null);
-  const resolvedPropertyId = propertyId ?? (await getDefaultPropertyId());
-  const residenceName = propertyId
-    ? await loadPropertyResidenceName(resolvedPropertyId)
-    : DEFAULT_RESIDENCE_NAME;
   const developmentPmoEmail = await loadDevelopmentPmoEmailByName(
     createServiceClient(),
     residenceName
   );
   const property = pickPropertyFieldsFromRow(row, originBase, residenceName, developmentPmoEmail);
   const branding = pickPropertyBrandingFromRow(row);
-
-  const orgSettingsRaw = resolvedPropertyId
-    ? await loadOrganizationSettingsByPropertyId(resolvedPropertyId)
-    : null;
   const inheritedBrandColor = resolveOrgBrandColorFromSettings(orgSettingsRaw);
 
   return {
@@ -630,18 +674,8 @@ export async function serializeAppSettingsForAdmin(
     documentRequirementsOverride: Array.isArray(row?.document_requirements_override)
       ? parseDocumentRequirements(row.document_requirements_override)
       : null,
-    resolvedDocumentRequirements: await resolveDocumentRequirements(resolvedPropertyId).catch(
-      (e) => {
-        console.warn('[appSettings] resolveDocumentRequirements failed:', e);
-        return [];
-      }
-    ),
-    residenceDefaultDocumentRequirements: await resolveResidenceDefaultDocumentRequirements(
-      resolvedPropertyId
-    ).catch((e) => {
-      console.warn('[appSettings] resolveResidenceDefaultDocumentRequirements failed:', e);
-      return [];
-    }),
+    resolvedDocumentRequirements,
+    residenceDefaultDocumentRequirements,
     updatedAt: row?.updated_at ?? null,
     fieldSources: {
       emailTo: property.emailTo.source,
@@ -673,7 +707,7 @@ export async function serializeAppSettingsForAdmin(
       gafOwnerContactNumber: property.gaf.picks.gafOwnerContactNumber.source,
       gafUnitOwnerSignatureUrl: property.gaf.picks.gafUnitOwnerSignatureUrl.source,
     },
-    propertyIntegrations: await buildPropertyIntegrationStatus(propertyId!),
+    propertyIntegrations,
     platformSecrets: buildPlatformSecretsStatus(),
   };
 }

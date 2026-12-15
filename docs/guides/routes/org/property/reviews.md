@@ -2,7 +2,7 @@
 title: 'Property Reviews — operator guide'
 status: active
 tags: [guides, routes, org, property, reviews]
-updated: 2026-10-22
+updated: 2026-11-11
 ---
 
 # Property Reviews — operator guide
@@ -30,7 +30,7 @@ Route: `/org/:orgSlug/property/:propertySlug/reviews`
 
 Property operators manage stay reviews here: published guest reviews of this listing, reviews they wrote about guests, and guests still waiting for a host review during the 14-day window.
 
-Page order matches every other admin list (Bookings, Finance, Maintenance): **KPI cards → tabs → toolbar → table or cards → pagination**.
+Page order matches every other admin list (Bookings, Finance, Maintenance): **KPI cards → tabs → toolbar → table or cards → pagination**. Every band is spaced by the one page rhythm (`MobilePageStack`: 14 / 16 / 20px at phone / tablet / desktop), so the tab row and the toolbar sit the same distance apart as the toolbar and the table. `FloatingToolbar` only stacks its children on phone/tablet — on desktop a toolbar renders a single row, so it adds no top margin.
 
 This page and the [org rollup](../reviews.md) are the same component — `ReviewsListPage` with `scope="property"` / `scope="org"`, the way Bookings does it. Changes to the tabs, toolbar, tables, cards or detail sheet land on both; keep that in mind when editing either. Auto-review settings are **not** in the page body; they live in a sheet opened from the page header, so the list stays a list.
 
@@ -99,6 +99,8 @@ Four stat cards, the same row every other property list page opens with: **Avera
 
 Two of them are controls: **Average rating** opens the rating breakdown sheet, and **To write** switches to that tab (and highlights while it is open).
 
+The summary is the same for every tab: the cards describe published reviews of this listing, not the active tab. If the review summary or the feed fails to load the cards are replaced by the error state rather than showing `0` / `–`, so a failed request never looks like an empty portfolio.
+
 ## Rating breakdown
 
 A sheet, not a page band: the 5→1 star distribution with counts and the six guest category averages (Cleanliness, Accuracy, Check-in, Communication, Location, Value). Opened from the Average rating card.
@@ -113,12 +115,14 @@ One toolbar for all three tabs, built from the shared admin list controls.
 | **Ratings**  | Multi-select 1–5 stars                   | —                      | Multi-select 1–5 stars             |
 | **Filters**  | Responded / Awaiting response            | —                      | Would host again / Would not       |
 | **Sort**     | Newest · Oldest · Highest · Lowest rated | Closing soonest · last | Newest · Oldest · Highest · Lowest |
-| **Per page** | 31 · 50 · 100                            | same                   | same                               |
+| **Per page** | 25 · 50 · 100                            | same                   | same                               |
 | **View**     | Table · Card                             | same                   | same                               |
 
 Every control is in the URL (`q`, `ratings`, `responded`, `hostAgain`, `sort`, `page`, `limit`, `view`), so a filtered list is shareable and survives a reload. Switching tab keeps the view and page size and resets the tab-specific filters and sort. Search is debounced 300 ms and resets to page 1, as do all filters.
 
-Phone and tablet get the standard compact chrome: search + a **Refine** sheet holding filters, sort and per page. Card is the only phone view, so no view toggle is drawn there.
+Phone and tablet get the standard compact chrome: search + a **Refine** sheet holding filters, sort and per page. Card is the only phone view, so no view toggle is drawn there. The Refine sheet only draws a **Filters** section when the tab actually has a filter (To write on a single-listing property has none).
+
+At `lg` the toolbar keeps a minimum width for the search field and wraps the sort / per-page / view controls onto a second row instead of squeezing the search to a couple of characters.
 
 ## Table and card views
 
@@ -130,7 +134,9 @@ Desktop defaults to **Table**; phone and tablet always render **Cards**. Both op
 | **To write**     | Guest · Stay · Window · actions                            |
 | **About guests** | Guest · Rating · Review · Host again · Submitted · actions |
 
-Columns drop progressively below `xl` / `lg` / `md`; the guest cell carries the dates on narrow screens. Row actions are Respond (From guests), Write review (To write), and an overflow menu with Open booking, Use in marketing and Report.
+Columns drop progressively: **Response** and **Stay** appear from `xl` (1280), **Review** from `md`. Between `lg` and `xl` the guest cell carries the stay date (or the submitted date on About guests) under the name, so a laptop never loses it. Row actions are Respond (From guests), Write review (To write), and an overflow menu with Open booking, Use in marketing and Report.
+
+Cards carry the same actions inline: **Reply** / **Edit reply** in the card footer for anyone with `reviews.responses:edit`, plus the ⋯ menu (bottom sheet below `lg`, dropdown at `lg+`) with Open booking, Use in marketing and Report. A reader without the response leaf sees no reply control.
 
 ## Tabs
 
@@ -144,7 +150,7 @@ Tab labels name the subject, not the voice. Query values are unchanged (`receive
 
 ### From guests
 
-Published guest reviews. The row (or card) carries guest, stars, an excerpt and whether it has a response; opening it shows the full review in a sheet: review text (clamped past ~320 characters with **Show more**), the guest's feedback tags, any attached photos or clips (open in a new tab), that stay's category scores, the host-only **Private note** (neutral surface) and the public **Your response** (brand surface, so the two do not read alike). The sheet's actions are **Report**, **Open booking** and **Respond** / **Edit response**; **Use in marketing** stays in the row and card overflow menus.
+Published guest reviews. The row (or card) carries guest, stars, an excerpt and whether it has a response; opening it shows the full review in a sheet, titled with the guest's name: review text (clamped past ~320 characters with **Show more**), the guest's feedback tags, any attached photos or clips (open in a new tab), that stay's category scores, the host-only **Private note** (neutral surface) and the public **Your response** (brand surface, so the two do not read alike). The sheet's actions are **Report**, **Open booking** and **Respond** / **Edit response**; **Use in marketing** stays in the row and card overflow menus.
 
 Unpublished counterpart reviews never appear here.
 
@@ -158,13 +164,13 @@ Open review windows (not expired, not published) with no host review yet, soones
 
 Reviews the team wrote about guests (submitted or published). Rows show stars, the submitted date and a **Would host again** / **Would not host again** chip; opening one shows the review text, the guest's reply when there is one, and **Open booking**. Rows still waiting are marked **Hidden until publish** with the remaining window.
 
-Loading keeps the page chrome mounted and shows KPI and table or card skeletons; paging keeps the previous page on screen while the next one loads. A failed load shows **Try again**. The guest-review sheet keeps what the host typed when the saved draft refetches in the background.
+Loading keeps the page chrome mounted and shows KPI cards plus the active tab's real column labels with skeleton rows. The list skeleton follows `?view=` and `?tab=`; switching tabs never shows the previous tab's rows. When the summary already says the tab is empty (To write = 0), a quiet empty-state placeholder replaces the row skeleton. Paging keeps the previous page on screen while the next one loads. A failed load shows **Try again**. The guest-review sheet keeps what the host typed when the saved draft refetches in the background.
 
 ---
 
 ## Save path
 
-1. Respond → `POST respond-to-guest-review` (`bookingId`, `responseText`)
+1. Respond → `POST respond-to-guest-review` (`bookingId`, `responseText`). The sheet shows the review being answered, disables Save until the text changes, and asks for confirmation before removing an existing response.
 2. Report → `POST report-review` (`reviewKind`, `reviewId`, `reason`, `details` ≥ 30 chars)
 3. Write guest review → `POST submit-host-guest-review` (same as booking Stay tab)
 4. Auto-review rules → `PATCH review-automation-settings` `{ action: 'saveRules', ... }`
@@ -193,32 +199,33 @@ Guest names live on the stay, not on the review, so a name search first resolves
 
 ## Implementation map
 
-| Concern      | Path                                                                                                                           |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| Page         | `ui/src/features/reviews/pages/PropertyReviewsPage.tsx` → shared `ReviewsListPage.tsx` (`scope="property"`)                    |
-| Loading      | `PropertyReviewsRouteSkeleton` → `ReviewsPageSkeleton` (`AdminSkeletons.tsx`) — summary cards, tab row, responsive review list |
-| KPI cards    | `ui/src/features/reviews/components/ReviewsSummaryCards.tsx`                                                                   |
-| Breakdown    | `ui/src/features/reviews/components/ReviewsRatingSheet.tsx`                                                                    |
-| Toolbar      | `ReviewsToolbar.tsx`, `ReviewsFilters.tsx`, `ReviewsViewToggle.tsx`                                                            |
-| Table / card | `ReviewsTable.tsx`, `ReviewsCardGrid.tsx`, shared `ReviewCardContent.tsx`                                                      |
-| Detail sheet | `ui/src/features/reviews/components/ReviewDetailSheet.tsx`                                                                     |
-| List state   | `ui/src/features/reviews/lib/propertyReviewsApi.ts` (URL ⇄ query ⇄ API params)                                                 |
-| Auto-review  | `ReviewAutomationSheet.tsx` (page header)                                                                                      |
-| Sheets       | `ui/src/features/reviews/components/`                                                                                          |
-| Hooks        | `ui/src/features/reviews/hooks/usePropertyReviews.ts`                                                                          |
-| List service | `supabase/functions/_shared/propertyReviewList.ts`, `reviewListParams.ts` (query vocabulary shared with the org rollup)        |
-| Edge         | `list-property-reviews`, `respond-to-guest-review`, `report-review`, `review-automation-settings`, `draft-review-with-ai`      |
-| Super-admin  | `moderate-review-report`, `list-super-admin-approvals` (reported)                                                              |
+| Concern      | Path                                                                                                                                                                                                       |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Page         | `ui/src/features/reviews/pages/PropertyReviewsPage.tsx` → shared `ReviewsListPage.tsx` (`scope="property"`)                                                                                                |
+| Loading      | `PropertyReviewsRouteSkeleton` → `ReviewsPageSkeleton` (`AdminSkeletons.tsx`) — tab/view-aware `ReviewsTableSkeleton` / `ReviewsCardGridSkeleton`, plus `ReviewsEmptySkeleton` when the tab is known empty |
+| KPI cards    | `ui/src/features/reviews/components/ReviewsSummaryCards.tsx`                                                                                                                                               |
+| Breakdown    | `ui/src/features/reviews/components/ReviewsRatingSheet.tsx`                                                                                                                                                |
+| Toolbar      | `ReviewsToolbar.tsx`, `ReviewsFilters.tsx`, `ReviewsViewToggle.tsx`                                                                                                                                        |
+| Table / card | `ReviewsTable.tsx`, `ReviewsCardGrid.tsx`, shared `ReviewCardContent.tsx`                                                                                                                                  |
+| Detail sheet | `ui/src/features/reviews/components/ReviewDetailSheet.tsx`                                                                                                                                                 |
+| List state   | `ui/src/features/reviews/lib/propertyReviewsApi.ts` (URL ⇄ query ⇄ API params)                                                                                                                             |
+| Auto-review  | `ReviewAutomationSheet.tsx` (page header)                                                                                                                                                                  |
+| Sheets       | `ui/src/features/reviews/components/`                                                                                                                                                                      |
+| Hooks        | `ui/src/features/reviews/hooks/usePropertyReviews.ts`                                                                                                                                                      |
+| List service | `supabase/functions/_shared/propertyReviewList.ts`, `reviewListParams.ts` (query vocabulary shared with the org rollup)                                                                                    |
+| Edge         | `list-property-reviews`, `respond-to-guest-review`, `report-review`, `review-automation-settings`, `draft-review-with-ai`                                                                                  |
+| Super-admin  | `moderate-review-report`, `list-super-admin-approvals` (reported)                                                                                                                                          |
 
 ---
 
 ## Testing
 
-| Layer   | Path / spec                                                                                     | Manual                                                    |
-| ------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| Handler | `supabase/functions/tests/propertyReviews.test.ts`, `reviewReports.test.ts`                     | —                                                         |
-| E2E     | `ui/e2e/features/reviews/hostReviewsPage.spec.ts` (`@ci`)                                       | —                                                         |
-| Live    | `bun run test:reviews:live` (local stack: double-blind, publish, report, moderation, org scope) | [`reviews-manual.md`](../../../testing/reviews-manual.md) |
+| Layer   | Path / spec                                                                                                                   | Manual                                                    |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Unit    | `ui/src/features/reviews/lib/reviewsListLoadState.test.ts` (tab skeleton state)                                               | —                                                         |
+| Handler | `supabase/functions/tests/propertyReviews.test.ts`, `reviewReports.test.ts`                                                   | —                                                         |
+| E2E     | `ui/e2e/features/reviews/hostReviewsPage.spec.ts`, `reviewsUxReview.spec.ts` (`@ci`)                                          | —                                                         |
+| Live    | `supabase/functions/tests/reviewsLifecycleLocal.integration_test.ts` (local stack: double-blind, publish, report, moderation) | [`reviews-manual.md`](../../../testing/reviews-manual.md) |
 
 ---
 

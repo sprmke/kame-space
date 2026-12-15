@@ -4,11 +4,11 @@
  * per-property last tab.
  */
 
-/** Display order: AI Studio first, daily tools next, the monthly calendar last. */
+/** Display order: AI Studio first, then Posts / Videos / Calendar. Plan is a page action. */
 export const MARKETING_STUDIO_TABS = ['generate', 'design', 'video', 'calendar'] as const;
 export type MarketingStudioTab = (typeof MARKETING_STUDIO_TABS)[number];
 
-/** Tabs that open an editor on a saved item (`?item=`). AI Studio has no items. */
+/** Tabs that open an editor on a saved item (`?item=`). AI Studio has no library items. */
 export type MarketingEditorTab = Exclude<MarketingStudioTab, 'generate'>;
 
 export const MARKETING_STUDIO_TAB_LABELS: Record<MarketingStudioTab, string> = {
@@ -28,14 +28,14 @@ export function isMarketingEditorTab(value: unknown): value is MarketingEditorTa
 
 /**
  * Tab to open when the URL has none: the last tab used on this property, else
- * AI Studio when the host can generate anything, else Posts.
+ * AI Studio (Plan opens from the header button via `?plan=1`).
  */
 export function resolveDefaultMarketingStudioTab(input: {
   lastTab: string | null;
   aiAvailable: boolean;
 }): MarketingStudioTab {
   if (isMarketingStudioTab(input.lastTab)) return input.lastTab;
-  return input.aiAvailable ? 'generate' : 'design';
+  return 'generate';
 }
 
 export function normalizeMarketingStudioTab(

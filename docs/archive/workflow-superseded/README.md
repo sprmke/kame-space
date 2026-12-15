@@ -2,7 +2,7 @@
 title: 'Workflow docs — superseded copies'
 status: archived
 tags: [archive, workflow, superseded]
-updated: 2026-11-07
+updated: 2026-11-16
 kind: reference
 ---
 
@@ -27,5 +27,18 @@ Stale duplicate copies removed from `docs/workflow/` on 2026-11-04 during the wo
 | [`kamespace-04-domain-move-kamespace-com.md`](./kamespace-04-domain-move-kamespace-com.md)                     | [`kamespace-04-domain-move-kamespace-com.md`](../../workflow/done/kamespace-04-domain-move-kamespace-com.md)                                                       |
 | [`legacy-prod-to-mt-prod-cutover.md`](./legacy-prod-to-mt-prod-cutover.md)                                     | [`kamespace-02-legacy-prod-to-mt-prod-cutover.md`](../../workflow/done/kamespace-02-legacy-prod-to-mt-prod-cutover.md)                                             |
 | [`rebrand-kame-homes-to-kame-space.md`](./rebrand-kame-homes-to-kame-space.md)                                 | [`kamespace-03-rebrand-kame-homes-to-kame-space.md`](../../workflow/done/kamespace-03-rebrand-kame-homes-to-kame-space.md)                                         |
+
+| [`full-app-test-architecture.md`](./full-app-test-architecture.md) | [`../../workflow/in-progress/full-app-test-architecture.md`](../../workflow/in-progress/full-app-test-architecture.md) |
+| [`app-speed-root-cause-overhaul.md`](./app-speed-root-cause-overhaul.md) | [`../../workflow/in-progress/app-speed-root-cause-overhaul.md`](../../workflow/in-progress/app-speed-root-cause-overhaul.md) |
+| [`mobile-search-airbnb-flow.md`](./mobile-search-airbnb-flow.md) | [`../../workflow/for-testing/mobile-search-airbnb-flow.md`](../../workflow/for-testing/mobile-search-airbnb-flow.md) |
+| [`mascot-empty-states-design.md`](./mascot-empty-states-design.md) | [`../../workflow/done/mascot-empty-states-design.md`](../../workflow/done/mascot-empty-states-design.md) |
+
+## 2026-11-21 sync
+
+The two copies above were stale duplicates left behind after a stage move. The archived
+copies are the older revisions; the links in the right column are canonical. The
+`for-testing/feature-availability-controls.md` QA companion was renamed to
+`feature-availability-controls-manual-qa.md` so it no longer shares a slug with the
+`done/` plan.
 
 Back to [docs index](../README.md).

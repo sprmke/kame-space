@@ -4,6 +4,7 @@ import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { motion, useReducedMotion } from 'framer-motion';
 
+import { useGuestTripAtProperty } from '@/features/guest/account/hooks/useGuestNextTrip';
 import { useGuestAuth } from '@/features/guest/auth/context/GuestAuthContext';
 import { ContactHostSheet } from '@/features/guest/chat/components/ContactHostSheet';
 import {
@@ -25,6 +26,7 @@ import {
   GuestBookingFormModal,
   SimilarProperties,
 } from '@/features/guest/marketing/properties/components/property-detail';
+import { PropertyExistingTripBanner } from '@/features/guest/marketing/properties/components/property-detail/PropertyExistingTripBanner';
 import { usePropertyContactHost } from '@/features/guest/marketing/properties/hooks/usePropertyContactHost';
 import { usePropertyPageViewTracking } from '@/features/guest/marketing/properties/hooks/usePropertyPageViewTracking';
 import { usePropertyReserve } from '@/features/guest/marketing/properties/hooks/usePropertyReserve';
@@ -47,10 +49,20 @@ import { Button } from '@/components/ui/button';
 import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { publicPageTitle, usePageTitle } from '@/lib/pageTitle';
 import { captureAppEvent } from '@/lib/posthog/capture';
-import { buildPropertyJsonLd } from '@/lib/seo/seoMeta';
+import { absoluteCanonicalUrl, siteOrigin } from '@/lib/seo/canonicalOrigin';
+import {
+  buildBreadcrumbJsonLdFromItems,
+  buildPageTitle,
+  buildPropertyJsonLd,
+  combineJsonLd,
+  listingDescription,
+  propertyTitle,
+} from '@/lib/seo/seoMeta';
+import { descriptionFromOverride, titleFromOverride } from '@/lib/seo/seoPrimitives';
 import { usePageMeta } from '@/lib/seo/usePageMeta';
 import { cn } from '@/lib/utils';
 import { parseGuestInquiryDateRange, formatDateToYYYYMMDD } from '@/utils/format/dates';
+import { ListingBreadcrumbs } from '@/features/guest/marketing/shared/components/ListingBreadcrumbs';
 
 export function PropertyDetailPage() {
   const { propertySlug = '' } = useParams<{ propertySlug: string }>();
@@ -62,6 +74,9 @@ export function PropertyDetailPage() {
   const forceMobileChrome = previewViewport === 'mobile';
   const isBelowLg = useIsBelowLg();
   const propertySlugForActions = propertySlug || (isEditorPreview ? previewOverride.data.slug : '');
+  // A signed-in guest who already booked this property sees their trip above Reserve
+  // (plan 2.6, finding A5).
+  const existingTrip = useGuestTripAtProperty(isEditorPreview ? null : propertySlugForActions);
   const { data: propertyData, isLoading, isError } = usePublicPropertyDetail(propertySlug);
   const similarResult = usePublicProperties(
     {
@@ -80,33 +95,76 @@ export function PropertyDetailPage() {
         .map(toPropertyCard),
     [similarResult.data?.data, propertySlug, propertyData?.id]
   );
-  usePageTitle(publicPageTitle(propertyData?.name ? `${propertyData.name}` : 'Property'));
+  const propertyPageTitle = propertyData
+    ? (titleFromOverride(propertyData.seoTitle) ??
+      buildPageTitle(
+        propertyTitle({
+          name: propertyData.name,
+          unitType: propertyData.type,
+          city: propertyData.city,
+        })
+      ))
+    : publicPageTitle('Property');
+  usePageTitle(propertyPageTitle);
+
+  const propertyDescription = propertyData
+    ? (descriptionFromOverride(propertyData.seoDescription) ??
+      listingDescription({
+        name: propertyData.name,
+        unitType: propertyData.type,
+        city: propertyData.city,
+        guests: propertyData.guests,
+        bedrooms: propertyData.bedrooms,
+        amenities: propertyData.amenities,
+        priceFrom: propertyData.pricing.baseRate,
+        hostDescription: propertyData.description,
+      }))
+    : undefined;
+
   const propertyCanonicalPath = `/properties/${propertyData?.slug ?? propertySlug}`;
+  // Middle crumb links the development when the listing belongs to one. A city is shown as
+  // text rather than a guessed place slug, so a crumb can never 404.
+  const breadcrumbItems = propertyData
+    ? [
+        { label: 'Home', to: '/' },
+        { label: 'Stays', to: '/properties' },
+        ...(propertyData.development?.slug
+          ? [
+              {
+                label: propertyData.development.name,
+                to: `/developments/${propertyData.development.slug}`,
+              },
+            ]
+          : propertyData.city
+            ? [{ label: propertyData.city }]
+            : []),
+        { label: propertyData.name },
+      ]
+    : [];
   usePageMeta(
     {
-      title: propertyData?.name,
-      description:
-        propertyData?.description ||
-        (propertyData
-          ? `${propertyData.name} in ${propertyData.location}. Check dates and book online.`
-          : null),
+      title: propertyPageTitle,
+      description: propertyDescription ?? null,
       canonicalPath: propertyCanonicalPath,
       image: propertyData?.images[0] ?? null,
       jsonLd: propertyData
-        ? buildPropertyJsonLd({
-            name: propertyData.name,
-            url: `${window.location.origin}${propertyCanonicalPath}`,
-            description: propertyData.description,
-            images: propertyData.images,
-            address: {
-              city: propertyData.city,
-              province: propertyData.state,
-              country: propertyData.country,
-            },
-            rating: propertyData.rating ?? null,
-            reviewCount: propertyData.reviews ?? 0,
-            priceFrom: propertyData.pricing.baseRate,
-          })
+        ? combineJsonLd([
+            buildPropertyJsonLd({
+              name: propertyData.name,
+              url: absoluteCanonicalUrl(propertyCanonicalPath),
+              description: propertyData.description,
+              images: propertyData.images,
+              address: {
+                city: propertyData.city,
+                province: propertyData.state,
+                country: propertyData.country,
+              },
+              rating: propertyData.rating ?? null,
+              reviewCount: propertyData.reviews ?? 0,
+              priceFrom: propertyData.pricing.baseRate,
+            }),
+            buildBreadcrumbJsonLdFromItems(breadcrumbItems, siteOrigin()),
+          ])
         : null,
     },
     Boolean(propertyData) && !isEditorPreview
@@ -468,6 +526,16 @@ export function PropertyDetailPage() {
         ) : null}
 
         <div className="@xl:px-6 @5xl:px-8 @xl:py-8 container mx-auto px-4 py-5">
+          {/* Phone and tablet: the booking card column is hidden, so the trip banner needs
+              its own slot or a returning guest never sees it (plan 2.6). */}
+          {existingTrip ? (
+            <PropertyExistingTripBanner
+              className="@5xl:hidden mb-4"
+              tripPath={existingTrip.path}
+              checkInDate={existingTrip.checkInDate}
+              checkOutDate={existingTrip.checkOutDate}
+            />
+          ) : null}
           <div
             className={cn(
               '@xl:gap-8 grid grid-cols-1 gap-6',
@@ -475,12 +543,12 @@ export function PropertyDetailPage() {
             )}
           >
             <div
-              className={cn(
-                '@xl:space-y-10 min-w-0 space-y-7',
-                !forceMobileChrome && '@5xl:col-span-2'
-              )}
+              className={cn('min-w-0', !forceMobileChrome && '@5xl:col-span-2')}
             >
-              {bodySections.map((sectionId, index) => renderBodySection(sectionId, index))}
+              <ListingBreadcrumbs items={breadcrumbItems} className="mb-1.5" />
+              <div className="@xl:space-y-10 min-w-0 space-y-7">
+                {bodySections.map((sectionId, index) => renderBodySection(sectionId, index))}
+              </div>
             </div>
 
             <div
@@ -496,6 +564,14 @@ export function PropertyDetailPage() {
                     Contact the host if you want to plan a stay later.
                   </p>
                 </div>
+              ) : null}
+              {existingTrip ? (
+                <PropertyExistingTripBanner
+                  className="@5xl:flex mb-3 hidden"
+                  tripPath={existingTrip.path}
+                  checkInDate={existingTrip.checkInDate}
+                  checkOutDate={existingTrip.checkOutDate}
+                />
               ) : null}
               <BookingCard
                 baseRate={propertyData.pricing.baseRate}

@@ -18,7 +18,7 @@ Routes:
 Unknown sections (`/admin/health/foo`) redirect to `/admin/health`.
 
 > **Status:** Route shell only. `/admin/health` and its section tabs render, and unknown sections redirect home. Check data, the edge function, and job heartbeats are not in the tree yet. Plan: [`super-admin-system-health.md`](../../../workflow/in-progress/super-admin-system-health.md).
-> Page title: `System health` (`appPageTitle`). Page description under the title matches the active tab (overview, configuration, integrations, jobs, usage). Sidebar: **Platform → System health** (Activity icon).
+> Page title: `System health` (`appPageTitle`). Page description under the title matches the active tab (overview, configuration, integrations, jobs, usage). On a non-production stack the subtitle adds **Local environment: Vault and cron checks may read as missing**, so the expected Vault/pg_cron gaps are not mistaken for incidents. Sidebar: **Platform → System health** (Activity icon).
 
 ## Progress overview
 
@@ -28,7 +28,17 @@ Unknown sections (`/admin/health/foo`) redirect to `/admin/health`.
 | Configuration | pending | n/a        | Spec | Tab only. Checks are not wired yet. |
 | Integrations  | pending | n/a        | Spec | Tab only. Checks are not wired yet. |
 | Jobs          | pending | n/a        | Spec | Tab only. Checks are not wired yet. |
-| Usage         | pending | n/a        | Spec | Tab only. Checks are not wired yet. |
+
+**Marketing trends list.** The Jobs tab carries a `Marketing trends list` row beyond the heartbeat
+checks. The job registry already warns when `marketing-trends-cron` stops running; this row covers
+the other failure, where the cron runs but nothing gets published so hosts silently fall back to
+seasonal ideas. It reads the latest `published` `marketing_trend_runs` row: `ok` under 36 h,
+`warn` past 36 h, `error` past 72 h (at which point the client shows evergreen), `warn` when the
+newest attempt failed, and `warn` when no list has ever published. The row lists each source with
+its item count or its failure reason, so a broken feed is named rather than guessed at. Fix link
+goes to `/admin/marketing-trends`.
+
+| Usage | pending | n/a | Spec | Tab only. Checks are not wired yet. |
 
 ---
 
@@ -45,7 +55,7 @@ System health is a super-admin-only page. Hosts never see it.
 - Q: A scheduled job shows "No runs recorded yet". Is it broken?
   A: Not necessarily. Jobs report in after their next run. If it stays that way past the job's interval, check that the job's Vault secret and edge secret match.
 - Q: A token shows as expiring. What do I do?
-  A: For Meta page tokens, the host must reconnect the page in Inbox settings. For platform keys (Resend, Gemini, PayMongo, Turnstile), create a new key in that provider's dashboard and update the edge secret.
+  A: For Meta page tokens, the host must reconnect the page in Inbox settings. For **Meta inbox outbox** dead letters, replay them with the query in `docs/archive/operations/meta-inbox-sync-runbook.md`; the write is idempotent, so a replay cannot duplicate a message. For platform keys (Resend, Gemini, PayMongo, Turnstile), create a new key in that provider's dashboard and update the edge secret.
 - Q: Why does a setting show "Missing" here but things seem to work?
   A: Recommended settings have fallbacks. The hint explains what is degraded without it.
 - Q: How do I fix an issue from here?
@@ -177,3 +187,9 @@ Super admin only (`serveSuperAdmin`). Plans: **N/A** (platform operator tool). T
 **Adding a new env var or cron:** add a row to `EDGE_ENV_REGISTRY` (edge) or `UI_ENV_REGISTRY` (UI), and
 a `SCHEDULED_JOBS` entry for a new scheduled function (its cron secret is added to the env registry
 automatically).
+
+---
+
+## Testing
+
+Health dedupe, job status copy and the local-environment subtitle are covered by `adminSystemHealth.spec.ts` plus the axe sweep.

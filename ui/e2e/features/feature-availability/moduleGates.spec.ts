@@ -13,7 +13,7 @@ const MAINTENANCE = "We're working on this right now. It'll be back soon.";
 const propertyPath = (segment: string) =>
   `/org/${TEAM_E2E_ORG_SLUG}/property/${TEAM_E2E_PROPERTY_SLUG}/${segment}`;
 
-test.describe('@ci feature availability - host surfaces', () => {
+test.describe('@ci @critical feature availability - host surfaces', () => {
   test('marketing AI studio tab shows maintenance panel when off', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await installPropertyTeamRbacMocks(page, 'full_access', {
@@ -23,6 +23,7 @@ test.describe('@ci feature availability - host surfaces', () => {
     await expect(page.getByRole('heading', { name: 'Marketing' })).toBeVisible({
       timeout: 20_000,
     });
+    // AI Studio is the default creative tab; the gate only shows on its own tab.
     await expect(page.getByText('Under maintenance').first()).toBeVisible();
     await expect(page.getByText(MAINTENANCE).first()).toBeVisible();
   });
@@ -32,7 +33,7 @@ test.describe('@ci feature availability - host surfaces', () => {
       featureAvailabilityOff: ['pricing.channel_sync'],
     });
     await page.goto(propertyPath('pricing'));
-    await expect(page.getByRole('heading', { name: 'Pricing' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Pricing & availability' })).toBeVisible({
       timeout: 20_000,
     });
     await page
@@ -73,8 +74,8 @@ test.describe('@ci feature availability - host surfaces', () => {
     await installPropertyTeamRbacMocks(page, 'full_access', {
       featureAvailabilityOff: ['inbox.meta'],
     });
-    await page.goto(propertyPath('inbox'));
-    await expect(page.getByRole('heading', { name: 'Inbox' })).toBeVisible({
+    await page.goto(propertyPath('messages'));
+    await expect(page.getByRole('heading', { name: 'Messages' })).toBeVisible({
       timeout: 20_000,
     });
     await expect(page.getByText('Under maintenance').first()).toBeVisible();

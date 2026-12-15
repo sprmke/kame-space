@@ -56,10 +56,11 @@ import type {
   ShowcaseResolvedSection,
 } from '@/features/guest/marketing/showcase/types/showcase';
 
+import { buildListingImageAlt } from '@/lib/seo/listingImageAlt';
 import { cn } from '@/lib/utils';
 
 const DISPLAY = 'font-jost font-medium tracking-[-0.02em]';
-const LABEL = 'font-jost text-[11px] font-semibold uppercase tracking-[0.36em]';
+const LABEL = 'font-jost text-xs font-semibold uppercase tracking-[0.36em]';
 const CONTAINER = 'mx-auto max-w-6xl px-5 @md:px-8';
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -438,7 +439,12 @@ function VersoPinnedGallery({
               style={{ width: '100cqw' }}
             >
               <div className="aspect-[3/4] max-h-[min(72vh,560px)] w-full">
-                <img src={src} alt="" loading="lazy" className="size-full object-cover" />
+                <img
+                  src={src}
+                  alt={buildListingImageAlt({ listingName: data.propertyName, index: i })}
+                  loading="lazy"
+                  className="size-full object-cover"
+                />
               </div>
               <figcaption
                 className={cn(
@@ -534,6 +540,7 @@ export function VersoSections({ data }: { data: ShowcaseData }) {
               section={section}
               alt={index % 2 === 1}
               headingClassName={DISPLAY}
+              headingSizeClassName={versoChapterTitleClass}
               containerClassName={CONTAINER}
             />
           );
@@ -562,7 +569,7 @@ export function VersoSections({ data }: { data: ShowcaseData }) {
                 }
                 frameClassName="rounded-none border"
                 mapAspectClassName="aspect-[16/10] @md:aspect-[21/9]"
-                actionClassName="rounded-none text-[11px] uppercase tracking-[0.24em]"
+                actionClassName="rounded-none text-xs uppercase tracking-[0.24em]"
               />
             </div>
           );

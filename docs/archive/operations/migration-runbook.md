@@ -294,6 +294,12 @@ The linked database’s **`supabase_migrations.schema_migrations`** lists a **ve
 3. **If the history row is wrong** but live schema matches your committed migrations (**`supabase db diff --linked`**): **`bunx supabase@latest migration repair <VERSION> --status reverted`** then **`db push`**. **`repair`** only adjusts the history table — it **does not** roll back DDL; if that migration created objects your chain would recreate, you may hit **already exists**.
 4. **`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` warnings** from the CLI during push/dump: harmless if OAuth is configured in Dashboard for hosted projects.
 
+**Never rename a migration the linked database has already applied.** Renaming it leaves the remote history row with no local file, so every later `db push` aborts with this error (it happened on 2026-11-19: `20261342000600_function_privileges_parity.sql` was applied to production through the `cd-prod` `include_all` dispatch, then renamed to `20261343001100`, and the next deploy failed). Keep the version the database recorded. When an applied-then-new migration sorts **before** the latest applied version, re-run the workflow with the repair input instead of renumbering:
+
+```bash
+gh workflow run cd-prod.yml --ref develop -f include_all=true
+```
+
 After **`repair --status reverted`**, if **`db push`** says **found local migrations to insert before the last migration on remote** — run **`bunx supabase@latest db push --include-all`**, or **`migration repair <MISSING_VERSION> --status applied`** when live schema already matches that file (**`migration list`** to see gaps). Prefer eyeballing the SQL (**`IF NOT EXISTS`** migrations are safest to replay).
 
 ### 5.2 `db push`: duplicate key on `schema_migrations_pkey`
@@ -550,6 +556,97 @@ Notes:
 - `…120000` must precede any code that reads `external_source` (the `workflowOrchestrator` no-guest-side-effect guard keys on `guest_email` blank, so it is safe even before the column exists, but `calendarSyncRun` writes the columns).
 - Verify: `\d guest_submissions` shows the 7 new columns; `SELECT conname FROM pg_constraint WHERE conname = 'notifications_type_check'` then check the definition includes the 12 types.
 - No new edge secrets. The completion link reuses `publicGuestAppOrigin` resolution; the token endpoints are `verify_jwt = false` (`config.toml`).
+
+## 11b-2. Additive: multi-channel calendar sync Phase 1a (November 2026)
+
+Plan: [`docs/workflow/in-progress/multi-channel-calendar-sync.md`](../../workflow/in-progress/multi-channel-calendar-sync.md) §5. Additive only; no shipped migration edited. Ship the six migrations **in order** and deploy the edge functions in the same release: the code writes `external_kind` and `calendar_sync_runs`, and reads `calendar_export_reads`.
+
+| Migration                                                  | What it does                                                                                                                                                                                                                                                                                             | Rollback                                                                                                |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `20261343000000_calendar_sync_agoda_provider.sql`          | Widens `property_calendar_feeds_provider_check` and `guest_submissions_external_source_check` to include `agoda`. Constraint names verified against local Postgres.                                                                                                                                      | Re-add the previous CHECKs (fails only if `agoda` rows exist).                                          |
+| `20261343000100_calendar_sync_external_kind.sql`           | `property_blocked_dates.external_kind` with values `reservation` and `block`, plus a backfill: existing `ical_import` rows with `SUMMARY = Reserved` become `reservation`, everything else `block`.                                                                                                      | `ALTER TABLE ... DROP COLUMN external_kind`.                                                            |
+| `20261343000200_calendar_export_reads.sql`                 | New `calendar_export_reads` (per property and channel served ranges, `ranges_hash`, `first_read_at`, `last_read_at`, `read_count`). RLS on, no policies, `GRANT ALL TO service_role`.                                                                                                                    | `DROP TABLE public.calendar_export_reads`.                                                              |
+| `20261343000300_calendar_sync_runs.sql`                    | New `calendar_sync_runs` (one row per feed run: `status`, `error_code`, `duration_ms`, `started_at`).                                                                                                                                                                                                    | `DROP TABLE public.calendar_sync_runs`.                                                                 |
+| `20261343000400_calendar_sync_retention_cron.sql`          | `public.prune_calendar_sync_history()` plus daily `pg_cron` job `calendar-sync-retention-daily` (events 90 d, runs 14 d, reads 14 d). Safe no-op without `pg_cron`.                                                                                                                                      | `cron.unschedule('calendar-sync-retention-daily'); DROP FUNCTION public.prune_calendar_sync_history();` |
+| `20261343000500_calendar_sync_cron_every_10m.sql`          | Replaces `sync_calendar_sync_cron_job()` so it schedules `calendar-sync-every-10m` (`*/10`) and unschedules `calendar-sync-every-30m`. The 30 min per-feed minimum is unchanged in the edge handler.                                                                                                     | Re-run the previous function body from `20261213120500_calendar_sync_cron.sql`.                         |
+| `20261343000600_calendar_sync_read_grants.sql`             | Revokes the default `anon` and `authenticated` grants on the two new tables (TRUNCATE is not covered by RLS) and adds `public.record_calendar_export_read(uuid, text, text, jsonb)` for one atomic read upsert.                                                                                          | `DROP FUNCTION public.record_calendar_export_read(...)`; re-grant if needed.                            |
+| `20261343000700_calendar_sync_echo_warning.sql`            | `property_calendar_feeds.echo_warning_at` (`timestamptz`) for the Booking.com closed-dates warning.                                                                                                                                                                                                      | `ALTER TABLE ... DROP COLUMN echo_warning_at`.                                                          |
+| `20261343000800_calendar_sync_export_never_read.sql`       | `property_calendar_feeds.export_never_read_at` (`timestamptz`): set once when a feed older than 24 h has no export read for its channel, cleared when a read appears.                                                                                                                                    | `ALTER TABLE ... DROP COLUMN export_never_read_at`.                                                     |
+| `20261343000900_calendar_sync_grant_residue.sql`           | Revokes the default `anon` and `authenticated` grants (TRUNCATE, TRIGGER, REFERENCES) on `property_calendar_feeds` and `property_calendar_export`; `GRANT ALL` stays with `service_role`.                                                                                                                | Re-grant if another surface depended on the defaults (none does).                                       |
+| `20261343001000_calendar_sync_supported_channels_only.sql` | Narrows the `property_calendar_feeds.provider`, `guest_submissions.external_source` and `calendar_export_reads.channel` CHECKs to `airbnb` / `agoda` / `booking_com` (+ `all` for reads). Guarded: a constraint is only narrowed when no row would violate it, otherwise it is left as is with a notice. | Re-add `vrbo` and `other` to the three CHECK lists.                                                     |
+
+Verify after applying: bucket is `public = false` with only the service-role policy, and `SELECT count(*) FROM properties WHERE settings ? 'listingAuthorization'` matches the property count.
+
+---
+
+## 11a. Additive: Public Pages → Pro + Stay Guide config v2 (August 2026)
+
+Stay Guide ↔ Showcase template-engine parity — see [`docs/workflow/done/stay-guide-showcase-templates.md`](../../workflow/done/stay-guide-showcase-templates.md).
+
+| File                                           | Purpose                                                                                                                                                                                                                                                                               | Reversible?                                                                                                                                                    |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261210120000_public_pages_pro_tier.sql`     | `pricing_plans.features` — `customPages` + `publicPagesAutosave` flipped to `false` for `free` / `starter` / `commission`, `true` for `growth` (Pro) / `pro` (Business) / `managed`. (Route block later reverted — see `20261212120000`.)                                             | Yes — re-run the inverse `UPDATE`. No data loss; only a feature-flag flip.                                                                                     |
+| `20261212120000_public_pages_explore_open.sql` | Restores `customPages: true` on Free/Starter/Commission so gallery + Page Editor stay explore-open; `publicPagesAutosave` remains Pro+.                                                                                                                                               | Yes — set `customPages` false again on those codes.                                                                                                            |
+| `20261210120100_stay_guide_config_v2.sql`      | One-shot backfill of every `public_page_configs` row with `page_type = 'stay_guide'` from config **v1** (per-section `{visible}` + `chapters[]`) to **v2** (`palette`/`typography`/`motion` + flat `sections[]`). Chapter order + `accentColor` + all visibility flags are preserved. | Effectively — the runtime `normalizeStayGuideConfig` still upgrades any v1 row on read, so a stale row self-heals; there is no automatic v2→v1 down-migration. |
+
+Notes:
+
+- **Backfill is belt-and-suspenders.** `normalizeStayGuideConfig` (client + `_shared/publicPageConfigs.ts`) upgrades v1→v2 in memory on every read and on the next host PATCH, so a missed row is still rendered correctly.
+- Verify after applying: `SELECT config->>'version' FROM public_page_configs WHERE page_type = 'stay_guide'` returns `2` for every row; spot-check that a row with reordered/hidden chapters kept its order, `accentColor`, and `visible` flags in the new `sections[]`.
+- Verify the tier flip: `SELECT code, features->>'customPages', features->>'publicPagesAutosave' FROM pricing_plans ORDER BY code` — only `growth` / `pro` / `managed` are `true`.
+
+---
+
+## 11b. Additive: Airbnb / OTA calendar sync (Phase 1, December 2026)
+
+Two-way iCal sync — see [`docs/workflow/done/airbnb-calendar-sync.md`](../../workflow/done/airbnb-calendar-sync.md). **All additive; no backfill, no data rewrite.**
+
+| File                                                    | Purpose                                                                                                                                                                                                                                                                                                                                                 | Reversible?                                                                                                                              |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261213120000_calendar_sync_feeds.sql`                | New tables **`property_calendar_feeds`** (inbound `.ics` feeds; `ics_url_encrypted`) + **`property_calendar_export`** (outbound token). RLS on, no policies, `GRANT ALL TO service_role`.                                                                                                                                                               | Yes — `DROP TABLE`. No other table touched.                                                                                              |
+| `20261213120100_calendar_sync_blocked_dates_source.sql` | `property_blocked_dates` **ADD** `source` (`'manual'`\|`'ical_import'`, default `'manual'`) + `feed_id` / `external_uid` / `external_summary` / `last_seen_at` + unique partial index `(feed_id, external_uid)`. `unblock_property_blocked_dates` **DROP + recreate** with a 3rd `p_source_filter text DEFAULT 'manual'` arg (2-arg callers unchanged). | Yes — drop the columns/index; restore the 2-arg function. Existing rows default to `source='manual'`, so behavior is identical pre-feed. |
+| `20261213120200_calendar_sync_events.sql`               | New audit table **`calendar_sync_events`** (`action` CHECK, FK SET NULL to blocked-date / booking).                                                                                                                                                                                                                                                     | Yes — `DROP TABLE`.                                                                                                                      |
+| `20261213120300_calendar_sync_plan_feature.sql`         | `pricing_plans.features` — `calendarSync: false` on `free`/`starter`/`commission`, `true` on `growth`/`pro`/`managed`/`business_plus`.                                                                                                                                                                                                                  | Yes — re-run inverse `UPDATE`; feature-flag flip only.                                                                                   |
+| `20261213120400_calendar_sync_notification_types.sql`   | `notifications_type_check` **DROP + re-add** with `calendar_sync_failing` + `calendar_conflict` alongside the existing types.                                                                                                                                                                                                                           | Yes — re-add the prior CHECK (no rows use the new types until the feature runs).                                                         |
+| `20261213120500_calendar_sync_cron.sql`                 | Self-invoking `public.sync_calendar_sync_cron_job()` (SECURITY DEFINER) → `pg_cron` job **`calendar-sync-every-30m`** (`*/30 * * * *`) POSTing `/functions/v1/calendar-sync-cron`. Safe no-op without Vault/`pg_cron` (`{ok:false}`).                                                                                                                   | Yes — `SELECT cron.unschedule('calendar-sync-every-30m'); DROP FUNCTION public.sync_calendar_sync_cron_job();`                           |
+
+Notes:
+
+- **Order matters:** `…120100` must precede any code path that reads `source`; `…120300`/`…120400` are independent flag/CHECK flips.
+- Verify after applying: `SELECT code, features->>'calendarSync' FROM pricing_plans ORDER BY code` (only `growth`/`pro`/`managed`/`business_plus` are `true`); `\d property_blocked_dates` shows `source` with default `'manual'`; `SELECT cron.jobname FROM cron.job WHERE jobname = 'calendar-sync-every-30m'` after Vault `project_url` + `anon_key` are set (re-run `SELECT public.sync_calendar_sync_cron_job();` if absent).
+- Edge secrets to set for production (optional): `CALENDAR_SYNC_CRON_SECRET` (+ Vault `calendar_sync_cron_secret`), `CALENDAR_SYNC_MIN_INTERVAL_MINUTES`. `GMAIL_OAUTH_TOKEN_ENCRYPTION_KEY` is reused for feed-URL encryption — already required.
+
+### Phase 2 batch (December 2026) — reservation ingestion + guest-form completion link
+
+| File                                                         | Purpose                                                                                                                                                                                                                                                                                                            | Reversible?                                                          |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| `20261214120000_calendar_sync_external_bookings.sql`         | `guest_submissions` **ADD** `external_source` (CHECK airbnb/booking_com/vrbo/other), `external_uid`, `external_feed_id` (FK SET NULL), `external_raw` jsonb + unique partial index `(external_feed_id, external_uid)`. Rows created by `calendar-sync-cron` when `property_calendar_feeds.create_bookings = true`. | Yes — drop the columns/indexes; ordinary submissions never set them. |
+| `20261214120100_calendar_sync_guest_form_token.sql`          | `guest_submissions` **ADD** `guest_form_token` (unique partial index), `guest_form_token_issued_at`, `guest_form_completed_at`. Backs `<origin>/form?complete=<token>`.                                                                                                                                            | Yes — drop the columns/index.                                        |
+| `20261214120200_calendar_sync_phase2_notification_types.sql` | `notifications_type_check` **DROP + re-add** with `booking_external_imported` + `booking_guest_form_completed` alongside the Phase 1 set.                                                                                                                                                                          | Yes — re-add the prior CHECK.                                        |
+| `20261319120000_calendar_sync_booking_linked_event.sql`      | `calendar_sync_events.action` CHECK **DROP + re-add** with `booking_linked` (manual adoption / reconnect relink). Idempotent (`DO` block finds the existing action CHECK).                                                                                                                                         | Yes — re-add the Phase 2 CHECK without `booking_linked`.             |
+
+Notes:
+
+- `…120000` must precede any code that reads `external_source` (the `workflowOrchestrator` no-guest-side-effect guard keys on `guest_email` blank, so it is safe even before the column exists, but `calendarSyncRun` writes the columns).
+- Verify: `\d guest_submissions` shows the 7 new columns; `SELECT conname FROM pg_constraint WHERE conname = 'notifications_type_check'` then check the definition includes the 12 types.
+- No new edge secrets. The completion link reuses `publicGuestAppOrigin` resolution; the token endpoints are `verify_jwt = false` (`config.toml`).
+
+## 11b-2. Additive: multi-channel calendar sync Phase 1a (November 2026)
+
+Plan: [`docs/workflow/in-progress/multi-channel-calendar-sync.md`](../../workflow/in-progress/multi-channel-calendar-sync.md) §5. Additive only; no shipped migration edited. Ship the six migrations **in order** and deploy the edge functions in the same release: the code writes `external_kind` and `calendar_sync_runs`, and reads `calendar_export_reads`.
+
+| Migration                                         | What it does                                                                                                                                                                                             | Rollback                                                                                                              |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `20261343000000_calendar_sync_agoda_provider.sql` | Widens `property_calendar_feeds_provider_check` and `guest_submissions_external_source_check` to include `agoda`. Constraint names verified against local Postgres.                                      | Re-add the previous CHECKs (fails only if `agoda` rows exist).                                                        |
+| `20261343000100_calendar_sync_external_kind.sql`  | `property_blocked_dates.external_kind` (`reservation` \\                                                                                                                                                 | `block`) + backfill of existing `ical_import` rows (`SUMMARY = Reserved` → `reservation`, everything else → `block`). | `ALTER TABLE ... DROP COLUMN external_kind`. |
+| `20261343000200_calendar_export_reads.sql`        | New `calendar_export_reads` (per property + channel served ranges, `ranges_hash`, `first_read_at` / `last_read_at` / `read_count`). RLS on, no policies, `GRANT ALL TO service_role`.                    | `DROP TABLE public.calendar_export_reads`.                                                                            |
+| `20261343000300_calendar_sync_runs.sql`           | New `calendar_sync_runs` (one row per feed run: `status`, `error_code`, `duration_ms`, `started_at`).                                                                                                    | `DROP TABLE public.calendar_sync_runs`.                                                                               |
+| `20261343000400_calendar_sync_retention_cron.sql` | `public.prune_calendar_sync_history()` + daily `pg_cron` job `calendar-sync-retention-daily` (events 90 d, runs 14 d, reads 14 d). Safe no-op without `pg_cron`.                                         | `cron.unschedule('calendar-sync-retention-daily'); DROP FUNCTION public.prune_calendar_sync_history();`               |
+| `20261343000500_calendar_sync_cron_every_10m.sql` | Replaces `sync_calendar_sync_cron_job()` so it schedules **`calendar-sync-every-10m`** (`*/10`) and unschedules `calendar-sync-every-30m`. The 30 min per-feed minimum is unchanged in the edge handler. | Re-run the previous function body from `20261213120500_calendar_sync_cron.sql`.                                       |
+
+Verify after applying: `SELECT cron.jobname FROM cron.job WHERE jobname LIKE 'calendar-sync%'` shows `calendar-sync-every-10m` and `calendar-sync-retention-daily` (with Vault `project_url` + `anon_key` set); `\d property_blocked_dates` shows `external_kind`; `SELECT count(*) FROM calendar_sync_runs` grows after a sweep.
+
+No new edge secrets. No plan-feature change.
 
 ## 11c. Additive: Org Activity & Audit Log (Phase 0 + Phase 1 + Phase 3 net, September 2026)
 
@@ -858,3 +955,190 @@ SELECT jobname FROM cron.job WHERE jobname = 'parking-complete-daily';
 ```
 
 Remote writes need `kamewave`. Back up first.
+
+### Parking list pre-claim visibility (`20261324000000_list_bookings_preclaim.sql`)
+
+Replaces `public.list_bookings_page` so org-wide and scoped-assigned booking lists include parking requests that are still `PENDING_HOST_ACCEPTANCE` and therefore have `parking_id = null`. It also treats those rows as `booking_kind = 'parking'`. No schema change, no backfill. Apply before deploying `list-bookings` if you want the RPC path to return pre-claim rows; the PostgREST fallback already includes them.
+
+Verify with an org that has a pending parking request: open the org Bookings list and confirm it appears before a host accepts.
+
+### SEO slug diacritics and rename redirects (`20261330000000_seo_slug_diacritics_and_redirects.sql`)
+
+1. **`pls_slugify_name`** — now normalizes to NFD and drops combining marks before slugging, so `Parañaque` becomes `paranaque` instead of `para-aque`. Safe to re-run.
+
+   **Read this before deploying.** The function also feeds `public_listing_search.place_slug` through `pls_refresh_property()` / `pls_refresh_parking()` / `pls_refresh_development()`. Nothing is rewritten by the migration, so after deploy each row flips to the new place slug the next time that listing is touched. For a city whose name has a diacritic, that briefly splits its place page between the old and new slug, and the old one starts returning 404 once every listing in it has moved.
+
+   There is **no** bulk-refresh RPC. Pick one of these in the deploy window:
+
+   - **Preferred when no residence name has a diacritic** (the current data): do nothing. Confirm first:
+     ```sql
+     SELECT DISTINCT place_slug FROM public.public_listing_search
+      WHERE place_slug ~ '-(aque|a|e|i|o|u)(-|$)';   -- 0 rows means nothing changes
+     ```
+   - **Preferred when it does**: refresh every row in one transaction so the switch is atomic, then add a redirect for the retired place URL (the middleware 404s a place page with no listings):
+     ```sql
+     -- Fires the refresh triggers for every listing, in one statement.
+     UPDATE public.properties SET updated_at = now();
+     UPDATE public.parkings   SET updated_at = now();
+     UPDATE public.developments SET updated_at = now();
+     ```
+     Then check `SELECT DISTINCT place_slug FROM public.public_listing_search ORDER BY 1;` and re-run `bun run seo:audit` to confirm every place page still resolves.
+
+   Existing **listing** slugs are never rewritten (SEO-17.4), so no listing URL moves because of this migration.
+
+2. **`listing_slug_redirects`** — new table keyed by `(family, old_slug)` with `listing_id`. RLS on, no policies: service-role reads through edge functions only.
+3. **`record_listing_slug_change()`** — trigger on `UPDATE OF slug` for `properties`, `parkings`, `developments`. Writes the previous slug, and clears any stale row that claims the new slug.
+4. **`resolve_listing_slug_redirect(family, slug)`** — read helper used by `get-public-property`, `get-public-parking` and `list-public-developments`.
+
+---
+
+## 12. Additive: Marketing Trends (November 2026)
+
+`20261340000300_marketing_trends.sql`.
+
+| What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Reversible?                                                                                                                                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Creates `marketing_trend_runs`, `marketing_trend_topics`, `marketing_trend_overrides`, `marketing_trend_manual_topics` and `marketing_trend_source_cache` with RLS on and no policies (service role only, like the other edge-mediated platform tables). Adds `marketing_trend_topics.aliases` so a respelled topic keeps its streak. Adds `marketing_ai_sessions.trend_topic_key`. Adds `publish_marketing_trend_run(uuid, date, jsonb)`: one transaction with `pg_try_advisory_xact_lock(hashtext('marketing-trends'))`, the same-date swap, the precomputed week and month windows, and the 35-day prune. Adds `sync_marketing_trends_cron_job()` and `sync_marketing_trends_weekly_cron_job()`, both self-invoking and both a safe no-op without `pg_cron`/Vault. | Yes. Drop the five tables, drop `marketing_ai_sessions.trend_topic_key`, drop the three functions, and unschedule `marketing-trends-daily` and `marketing-trends-netflix-weekly`. The host read endpoint then returns `fallback: 'evergreen'`, so the UI keeps working on the bundled seasonal ideas. Nothing here touches org or guest data. |
+
+**Before relying on the crons**, provision the Vault secret `marketing_trends_cron_secret` and the function env `MARKETING_TRENDS_CRON_SECRET`. Both jobs send it as `X-Marketing-Trends-Cron-Secret`; without it, production rejects the call (fail-closed) and non-production runs it unauthenticated.
+
+The challenge price of this migration is that the topics table has a column named `window`, which is a reserved word in Postgres. It is quoted everywhere; a new query against that table must quote it too.
+
+Verify after apply:
+
+```sql
+SELECT public.pls_slugify_name('Parañaque Café Loft');            -- paranaque-cafe-loft
+SELECT tgname FROM pg_trigger WHERE tgname = 'record_slug_change'; -- three rows
+SELECT count(*) FROM public.listing_slug_redirects;                -- 0 on a fresh apply
+```
+
+Then rename a local property and confirm the old slug 301s:
+
+```bash
+curl -sI "http://127.0.0.1:54321/functions/v1/get-public-property?property=<old-slug>" | grep -i location
+```
+
+Remote writes need `kamewave`. Backup first.
+
+### Flexible dates in public search (`20261341000000_search_flexible_dates.sql`)
+
+`CREATE OR REPLACE` of `search_public_properties` and `search_public_parkings` only. Both accept an optional `flexDays` (0 to 14, default 0): with dates set, a listing matches when the requested stay, or the same-length stay shifted up to `flexDays` days either way, is free. Shifted windows never start before today (Asia/Manila); the requested stay itself is judged as before, so flexible results always include the exact results. `flexDays = 0` or absent is the previous behavior, so callers that do not send it are unaffected. No schema change, no backfill, grants unchanged.
+
+Order: apply the migration before deploying `search-listings`, `list-public-properties` and `list-public-parkings`. Old functions ignore the extra key, so the UI can ship either side.
+
+Verify locally after apply (everything runs in one transaction that is rolled back):
+
+```bash
+docker exec -i supabase_db_<project> psql -U postgres -d postgres -At \
+  < scripts/data/sql/check-search-flexible-dates.sql
+```
+
+Every row should read `pass`, including the invariant row that counts windows where a flexible search returns fewer listings than the exact one (expected 0). Remote writes need `kamewave`. Backup first.
+
+### Image and alt-text backfills (SEO item 9 and 13)
+
+- `properties `media[].alt`` is new and optional. Nothing to migrate (JSONB), no backfill required: missing alt falls back to the caption, then to a generated description in `buildListingImageAlt`.
+- `bun run media:storage-audit` reports object counts and p50/p90/p99 sizes per bucket. Use it to find listings over 1 MB before running any re-compress; there is no automated rewrite, by design.
+  SELECT count(*) FROM pg_tables WHERE tablename LIKE 'marketing_trend%'; -- 5
+  SELECT proname FROM pg_proc WHERE proname = 'publish_marketing_trend_run'; -- 1
+  SELECT jobname FROM cron.job WHERE jobname LIKE 'marketing-trends%'; -- 2 (after the sync calls and with Vault set)
+
+````
+
+Then publish one list and read it back:
+
+```sql
+SELECT public.sync_marketing_trends_cron_job();
+SELECT public.sync_marketing_trends_weekly_cron_job();
+-- Press Run now on /admin/marketing-trends, or POST the cron with the secret.
+SELECT status, topic_count FROM public.marketing_trend_runs ORDER BY run_date DESC LIMIT 1;
+SELECT "window", count(*) FROM public.marketing_trend_topics GROUP BY 1;
+````
+
+Remote writes need `kamewave`. Back up first.
+
+### Plans & Billing lifecycle (`20261342000000` to `20261342000600`)
+
+Additive, one transaction per file, all idempotent (`IF NOT EXISTS` / `DROP ... IF EXISTS`). Plan: [`plans-billing-lifecycle-hardening`](../../workflow/done/plans-billing-lifecycle-hardening.md).
+
+| File                                                  | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `20261342000000_org_billing_lifecycle.sql`            | `org_subscriptions`: pending intent (`scheduled_plan_id` with no FK on purpose, `scheduled_change_at`, `cancel_at_period_end`, `cancel_reason`), `ended_reason`, `billing_anchor_day`, `suspended_at`, `period_paid_php`, `price_override_php`. `org_payment_transactions`: purpose, period, `line_items`, `intent`, `receipt_number`, `idempotency_key`, `applied`, `review_reason`. New `org_billing_ledger`, `org_billing_notifications`, `org_billing_details`, `org_payment_receipt_seq`. One live row per org now includes `suspended`; one pending checkout per org. `cancel_org_subscription_to_free` gains `ended_reason` and is idempotent. Platform settings `suspension_cancel_days`, `pending_checkout_ttl_hours` |
+| `20261342000100_billing_notice_notification_type.sql` | Adds `billing_notice` to the `notifications` type CHECK (superset list, includes develop's marketing types)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `20261342000200_platform_billing_cron_hourly.sql`     | Replaces `platform-billing-daily` with `platform-billing-hourly` (minute 7) through `sync_platform_billing_cron_job()`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `20261342000300_plan_price_lock.sql`                  | `org_subscriptions.pricing_snapshot` and `plan_price_migrations` (grandfathered prices)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `20261342000400_org_payment_provider_payment_id.sql`  | `org_payment_transactions.provider_payment_id` so refund events find their payment                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `20261342000500_billing_lock_down_grants.sql`         | Revokes `anon` and `authenticated` on the four billing functions (`cancel_org_subscription_to_free`, `org_billing_balance`, `assign_org_payment_receipt`, `sync_platform_billing_cron_job`) and on the new billing tables. On standard Supabase defaults (the local stack, CI replay, a new project) every new public function is granted to `anon` and `authenticated`, and `REVOKE ... FROM PUBLIC` does not remove that, so there the billing functions were callable through `/rest/v1/rpc`. **Hosted production already had restrictive defaults and was not exposed** (checked 2026-11-19: `anon` runs 0 of 123 definer functions); this file makes the environments consistent                                          |
+| `20261342000600_function_privileges_parity.sql`       | PR-096. Makes every environment match production: future functions created by `postgres` in `public` get no explicit `anon`/`authenticated` grant, and every existing `SECURITY DEFINER` function is revoked from `PUBLIC`, `anon` and `authenticated` except the two signed-in users call (`admin_set_cancellation_policy_snapshot`, `user_can_read_inbox_broadcast`, both check the caller). A no-op on production. Local before/after: 62 `anon` and 62 `authenticated` definer functions down to 0 and 2                                                                                                                                                                                                                   |
+
+**Before applying anywhere with real data**, count live rows: `SELECT status, count(*) FROM org_subscriptions GROUP BY 1`. The first migration collapses any org that already has two live rows (keeps the most recently updated, marks the rest `canceled` with `ended_reason = 'admin'`), expires all but the newest pending checkout per org, and backfills `billing_anchor_day`, `period_paid_php` and a Managed `price_override_php` from existing rows. PayMongo live approval is still pending, so prod is expected to have no paying orgs.
+
+### Host-set parking pricing (`20261344000000`, `20261344000100`)
+
+| File                                                | What it does                                                                                                                                                                                                                                                                                   |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261344000000_parking_guest_fee.sql`              | Adds `platform_parking_settings.guest_fee_pct` (default 0.05) and `guest_fee_fixed` (default 15) with a CHECK, and `parking_payment_transactions.guest_fee_total` (default 0, so historical rows keep the guest charge they paid). Additive; the old `guest_rate_*` columns stay, unread       |
+| `20261344000100_parking_search_price_host_rate.sql` | `pls_refresh_parking` writes the search price from the host weekday rate (fallback 300), drops the platform-settings trigger and its function, and refreshes every parking. Existing `pls_parking_settings_sync` keeps the index current on host edits. Grants unchanged (`service_role` only) |
+
+Rollback: restore the previous `pls_refresh_parking` body from `20261327000000_parking_guest_rate_index_fix.sql`; the new columns can stay.
+
+**Security rule for every future migration.** A `SECURITY DEFINER` function must be revoked from `PUBLIC, anon, authenticated` and granted to `service_role`. `scripts/dev/check-migration-security.sh` enforces it from `20261342000500` on, and `scripts/dev/probe-function-privileges-local.sh` runs after every fresh replay in CI and fails if `anon` can run any definer function, if `authenticated` can run anything beyond the two allowlisted ones, or if a new function gets an explicit `anon`/`authenticated` default grant. To list what is exposed on any database:
+
+```sql
+SELECT p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')'
+FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = 'public' AND p.prosecdef AND has_function_privilege('anon', p.oid, 'execute')
+ORDER BY 1;
+```
+
+Hosted production's default privileges for functions created by `postgres` in `public` are already owner-only, which is why it was never exposed; the local stack and any new project use the permissive Supabase defaults until migration `…0600` is applied.
+
+**Verify locally** (rolled back, safe on a populated DB):
+
+```bash
+for f in supabase/migrations/20261342000*.sql; do
+  (echo "BEGIN;"; cat "$f"; echo "ROLLBACK;") | docker exec -i supabase_db_<project> psql -U postgres -d postgres -v ON_ERROR_STOP=1 -q
+done
+LOCAL_BILLING_LIVE=1 TZ=Asia/Manila deno test --config supabase/functions/deno.json --allow-net --allow-env --allow-read --allow-import supabase/functions/tests/orgBillingLifecycle.integration_test.ts
+```
+
+**Deploy order:** migrations first, then the functions (`org-plan`, `create-org-subscription-checkout`, `paymongo-webhook`, `platform-billing-cron`, the new `org-subscription-change`, `preview-org-plan-change`, `org-billing-details`, `get-org-payment-receipt`), then the UI. `apply-org-plan-downgrade` is removed, so an old browser tab calling it gets a 404 until refreshed. Add `payment.refunded` to the PayMongo webhook events. Remote writes need `kamewave`. Backup first.
+
+## Property template defaults backfill
+
+Migration `20261343001100_property_template_contents_v2.sql` adds `subject`, `default_hash` and
+the `message` category. After it lands, properties that never edited a default should get the
+new condo copy without losing a section image or a visibility choice.
+
+```bash
+bun run backfill:templates             # dry run: counts per template key
+bun run backfill:templates -- --execute  # rewrites matched row content
+```
+
+The script holds a frozen copy of every previously shipped default and rewrites a built-in row
+only when its normalized content matches that old default and it has no subject override. It
+keeps `section_image_url`, `guest_visible` and `guest_phase`, clears `default_hash`, and leaves
+customized rows untouched. Run
+the dry run on local and on the shared project first; a production run is a remote write and
+needs the same approval as any other production change. Rows the host customized are untouched
+and show **New default available** in the editor.
+
+## 12. Additive: date change requests (December 2026)
+
+`20261351000000_booking_change_requests.sql` adds three `guest_submissions` columns
+(`guest_date_change_count`, `date_change_fee_php`, `date_change_requested_at`), the
+`booking_change_requests` table (one open request per booking, RLS read for scoped property
+members, service-role writes), and two notification types. Every column is additive with a default,
+so the previous app keeps working. No backfill is required: an existing booking has
+`guest_date_change_count = 0` and no request.
+
+Order matters only for the app, not the schema: apply this migration before deploying
+`guest-date-change-quote`, `guest-date-change-request`, and `respond-date-change-request`. Because
+`fwor…` is the single project, this is a production write: back up first
+(`bun run backup:supabase:prod`) and follow §5.
+
+Rollback: the table and columns can be dropped safely if no date change has been approved; a
+booking with an approved change keeps its real dates and money in the existing columns, so dropping
+the request table loses only the history, not the stay.
+
+Plan: [`docs/workflow/for-testing/reschedulable-cancellation-policy.md`](../../workflow/for-testing/reschedulable-cancellation-policy.md).

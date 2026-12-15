@@ -7,6 +7,7 @@ import {
   OrgAnalyticsListingRow,
 } from '@/features/dashboard/analytics/components/OrgAnalyticsListingCard';
 import { OrgAnalyticsListingsTable } from '@/features/dashboard/analytics/components/OrgAnalyticsListingsTable';
+import { promotionHintsByListingId } from '@/features/dashboard/analytics/lib/marketingPortfolio';
 import {
   ORG_ANALYTICS_DEFAULT_SORT,
   filterOrgAnalyticsRows,
@@ -68,6 +69,8 @@ export function OrgAnalyticsListingsSection({ rows }: Props) {
   const { viewMode, onViewModeChange } = useOrgListingViewMode(rows.length, false, orgSlug, {
     hideTable: isMobileLayout,
   });
+
+  const promoteById = useMemo(() => promotionHintsByListingId(rows), [rows]);
 
   const visible = useMemo(
     () => sortOrgAnalyticsRows(filterOrgAnalyticsRows(rows, filters), sort),
@@ -135,6 +138,7 @@ export function OrgAnalyticsListingsSection({ rows }: Props) {
               orgSlug={orgSlug}
               sort={sort}
               onSortChange={onSortChange}
+              promoteById={promoteById}
             />
           ) : null}
 
@@ -145,6 +149,7 @@ export function OrgAnalyticsListingsSection({ rows }: Props) {
                   key={`${orgPortfolioListingKind(row)}-${orgPortfolioListingId(row)}`}
                   row={row}
                   orgSlug={orgSlug}
+                  promote={promoteById.get(orgPortfolioListingId(row))}
                 />
               ))}
             </div>
@@ -157,6 +162,7 @@ export function OrgAnalyticsListingsSection({ rows }: Props) {
                   key={`${orgPortfolioListingKind(row)}-${orgPortfolioListingId(row)}`}
                   row={row}
                   orgSlug={orgSlug}
+                  promote={promoteById.get(orgPortfolioListingId(row))}
                 />
               ))}
             </div>

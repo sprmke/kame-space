@@ -63,6 +63,12 @@ const BULLET_RULES: BulletRule[] = [
     holds: flag('telegramNotifications'),
   },
   { label: 'Custom team roles', keys: ['customRoles'], holds: flag('customRoles') },
+  { label: 'Marketing Planner', keys: ['marketingPlanner'], holds: flag('marketingPlanner') },
+  {
+    label: 'AI Marketing Planner',
+    keys: ['aiMarketingPlanner'],
+    holds: flag('aiMarketingPlanner'),
+  },
   {
     label: 'Advanced template management',
     keys: ['customTemplates'],
@@ -441,5 +447,25 @@ describe('resolveUpgradeCelebrationGains', () => {
     const labels = resolveUpgradeCelebrationGains(free, starter).map((g) => g.label);
     expect(labels).toContain('Automated booking emails');
     expect(labels).toContain('Up to 3 team members');
+  });
+});
+
+describe('buildPlanTiers scheduled change', () => {
+  it('marks the plan the subscription moves to and the Free tier when ending', () => {
+    const plans = goldenSoldPlanDtos();
+    const current = goldenPlanId('growth');
+    const scheduled = buildPlanTiers(plans, current, {
+      scheduledPlanId: goldenPlanId('starter'),
+      scheduledOnLabel: 'Dec 3',
+    });
+    expect(scheduled.find((t) => t.plan.code === 'starter')?.scheduledStart).toBe('Starts Dec 3');
+    expect(scheduled.find((t) => t.plan.code === 'growth')?.scheduledStart).toBeNull();
+
+    const ending = buildPlanTiers(plans, current, {
+      cancelScheduled: true,
+      scheduledOnLabel: 'Dec 3',
+    });
+    expect(ending.find((t) => t.plan.code === 'free')?.scheduledStart).toBe('Starts Dec 3');
+    expect(ending.find((t) => t.plan.code === 'starter')?.scheduledStart).toBeNull();
   });
 });

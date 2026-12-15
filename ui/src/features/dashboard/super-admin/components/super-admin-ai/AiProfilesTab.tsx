@@ -54,7 +54,7 @@ function ProfileCard({
   onDelete: () => void;
   deleting: boolean;
 }) {
-  const setKeys = AI_LIMIT_KEYS.filter((key) => profile.limits[key] !== null);
+  const setKeys = AI_LIMIT_KEYS.filter((key) => profile.limits[key] != null);
   const { usage } = profile;
   const assigned =
     usage.organizationAssignments + usage.propertyAssignments + usage.developmentAssignments;
@@ -176,7 +176,7 @@ export function AiProfilesTab() {
       </div>
     );
   }
-  if (error || !data) return <p className="text-destructive text-sm">Could not load profiles.</p>;
+  if (error || !data) return <p className="text-destructive-strong text-sm">Could not load profiles.</p>;
 
   const profileSelect = (
     value: string | null,

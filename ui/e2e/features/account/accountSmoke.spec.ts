@@ -7,13 +7,13 @@ test.describe('@ci guest account shells', () => {
     await installGuestFavoritesMocks(page);
     await page.goto('/account/profile');
     await expect(page.getByLabel('Display name')).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByRole('button', { name: 'Save' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
   });
 
-  test('stays page shows empty messages state', async ({ page }) => {
+  test('messages page shows empty state', async ({ page }) => {
     await installGuestFavoritesMocks(page);
-    await page.goto('/account/stays');
-    await expect(page.getByText('No messages yet.')).toBeVisible({ timeout: 20_000 });
+    await page.goto('/account/messages');
+    await expect(page.getByText('No messages yet')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('link', { name: 'Browse properties' })).toHaveAttribute(
       'href',
       '/properties'

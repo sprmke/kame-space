@@ -1,72 +1,206 @@
 ---
-title: 'In-progress module disposition'
+title: 'Module status disposition'
 status: active
-tags: [workflow, in-progress]
-updated: 2026-11-06
+tags: [workflow, in-progress, modules, status]
+updated: 2026-11-30
 stage: in-progress
 kind: reference
 origin_stage: in-progress
 readiness: unverified
 launch_gate: A
 launch_blocker: tbd
-last_verified: none
+last_verified: '353fa31d1 2026-11-29'
 ---
 
-# In-progress module disposition
+# Module status disposition
 
-Snapshot of every open module — what is **testing-only**, what is **real code**, and what **closes** vs **stays open**. Updated when workflow stage changes.
+One page answering **what is done, what is in progress, what is waiting on QA, and what is
+still planned**.
 
----
+**Live PR / branch board (re-verified 2026-11-29):**
+[`../../../ACTIVE-WORK-STATUS.md`](../../../ACTIVE-WORK-STATUS.md) — open PRs, dirty
+worktrees, merge priority, owner blockers. Prefer that page when resuming after a gap.
 
-## For testing now (implementation complete)
+Verified against `develop` at `353fa31d1` (2026-11-29). Production `main` already contains
+this tip via [#609](https://github.com/sprmke/kame-space/pull/609).
 
-Numbered batch: [`../for-testing/QA-BATCH.md`](./QA-BATCH.md) (batches #1–#8). Other `for-testing/` docs carry their own § FOR TESTING / § Verify sections.
-
-| Module                           | Stage       | Close after                       |
-| -------------------------------- | ----------- | --------------------------------- |
-| Superhost program                | for-testing | QA batch #1                       |
-| Onboarding verification simplify | for-testing | QA batch #2                       |
-| Host verification tiers          | for-testing | QA batch #3                       |
-| CAPTCHA & anti-spam              | for-testing | QA batch #4 (+ Turnstile keys)    |
-| PWA install / offline / push     | for-testing | QA batch #5 (+ dev deploy config) |
-| Org granular team permissions    | for-testing | QA batch #6                       |
-| Super Admin step-up OTP          | for-testing | QA batch #7                       |
-| Org Activity & Audit Log         | for-testing | QA batch #8 (+ prod deploy)       |
-| Cost / abuse / security          | for-testing | Operator P0 + V-1–V-5             |
-| Production readiness remediation | for-testing | Operator P0 + V-1–V-5             |
-
-Also in `for-testing/` (own checklists, not numbered): `smart-pricing-ai`, `host-onboarding-setup-guide`, `property-settings-copy-to-properties`, `host-analytics-module`, `parking-property-parity`, `mobile-native-redesign`, `posthog-analytics-production-readiness`.
+Stage counts at that commit: **131 done · 43 for testing · 30 in progress · 21 planned · 6 intake**.
+Full narrative per stage: [`../../README.md`](../../README.md). Branch audit record:
+[`../../../../archive/operations/branch-cleanup-audit.md`](../../../../archive/operations/branch-cleanup-audit.md).
 
 ---
 
-## In progress — disposition
+## Done — shipped and closed
 
-| Module                            | Verdict                                                                                             | Remaining work                                                                                                                                | Recommended action                                                                                                 |
-| --------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| **marketing-module-refinement**   | Bug-fix slice **done**                                                                              | Meta gaps split out → [`../planned/marketing-meta-publishing-gaps.md`](../../../planned/marketing-meta-publishing-gaps.md)                    | **Done 2026-09-09** — [`../done/marketing-module-refinement.md`](../../../done/marketing-module-refinement.md)     |
-| **org-granular-team-permissions** | Phases 1–4 **shipped** (incl. AI assistant org-tool leaf audit)                                     | Phase 5 QA matrix                                                                                                                             | **Moved to for-testing 2026-09-09** — QA batch #6                                                                  |
-| **super-admin-step-up-otp**       | v1 **shipped** — 12 gated `serveSuperAdmin` mutations (includes `ai-platform-generation-overrides`) | Manual QA (4 checks)                                                                                                                          | **Moved to for-testing 2026-09-09** — QA batch #7                                                                  |
-| **marketing-ai-asset-generation** | Phases 1–3 **shipped** (`ci:quality` green 2026-09-14)                                              | Live Veo/Gemini calls accepted residual (funded key; same class as PayMongo in other shipped modules). Allowances unchanged pending burn data | **Done 2026-09-14** — [`../done/marketing-ai-asset-generation.md`](../../../done/marketing-ai-asset-generation.md) |
-| **ci-cd-environments/**           | Repo Phases A–C **shipped**                                                                         | Phase A operator checklist; Phase B mt-prod cutover at release                                                                                | **Stay in-progress** — operator/release work, not agent QA                                                         |
+The full list is [`../../done/README.md`](../../done/README.md) (129 plans). Recent closures worth
+knowing when reading the open board:
 
-**Super admin console** — Phases 0–7 **done** ([`../done/super-admin-console-overhaul.md`](../../../done/super-admin-console-overhaul.md)). Remaining 6 modules in [`../planned/super-admin-console-followups.md`](../../../planned/super-admin-console-followups.md).
-
----
-
-## Planned (related, not in-progress)
-
-| Doc                                                                                                                    | Notes                                              |
-| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| [`../planned/parking-e2e-phase6-ranking-trust-safety.md`](../../../planned/parking-e2e-phase6-ranking-trust-safety.md) | Parking E2E Phase 6                                |
-| [`../planned/parking-e2e-production-readiness.md`](../audits/parking-e2e-production-readiness.md)                      | Parking prod checklist                             |
-| [`../marketing-studio-mobile-and-dashboard-responsive.md`](../../marketing-studio-mobile-and-dashboard-responsive.md)  | Marketing mobile (separate from Meta publish gaps) |
+| Module                                          | Closed because                                                                  |
+| ----------------------------------------------- | ------------------------------------------------------------------------------- |
+| Booking workflow, guest form, calendar, SD form | Core loop shipped; remaining guest-form recovery work is a separate planned doc |
+| Org / property / parking multi-tenancy          | Shipped; parking hardening continues separately                                 |
+| Plans, billing and PayMongo lifecycle           | `plans-billing-lifecycle-hardening` closed 2026-11-18 (#513, #519)              |
+| Super admin console                             | Phases 0–7 closed; follow-ups are in `planned/super-admin-console-followups.md` |
+| SEO and AI search visibility                    | Shipped 2026-11-12, crawler audit clean                                         |
+| Observability (Sentry + PostHog split)          | Closed 2026-11-04                                                               |
+| Modern web guidance adoption                    | Closed 2026-11-19                                                               |
+| Feature availability controls (the plan)        | Closed; only its manual QA companion remains in `for-testing/`                  |
 
 ---
 
-## Suggested session order (if clearing the board)
+## For testing now — implementation complete, QA only
 
-1. **Run QA batch** — `for-testing/QA-BATCH.md` #1–#8 → `/workflow-done` each pass (fastest wins). #8 (org-activity-audit-log) also needs a prod deploy.
-2. **mobile-native-redesign** — moved to `for-testing/` 2026-09-10; remaining work is a signed-in staging QA pass, not code.
-3. **ci-cd-environments** — Phase A operator checklist now; Phase B prod cutover at release
+Batch order: [`QA-BATCH.md`](./QA-BATCH.md). A module leaves this stage only when its checklist
+passes; a failure moves it back to `in-progress/`.
 
-Back to [in-progress index](../../README.md)
+| Module                                          | Remaining verification                                                         |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| Superhost program                               | QA batch #1                                                                    |
+| Onboarding verification simplify                | QA batch #2                                                                    |
+| Host verification tiers                         | QA batch #3 (search boost deferred)                                            |
+| CAPTCHA and anti-spam                           | QA batch #4 (needs Turnstile keys)                                             |
+| PWA install / offline / push                    | QA batch #5 (needs deploy config)                                              |
+| Org granular team permissions                   | QA batch #6                                                                    |
+| Super Admin step-up OTP                         | QA batch #7                                                                    |
+| Org Activity and Audit Log                      | QA batch #8 + production migration deploy                                      |
+| Cost / abuse / security                         | Operator P0 + V-1–V-5                                                          |
+| Production readiness remediation                | Operator P0 + V-1–V-5                                                          |
+| Host-set parking pricing                        | Public card rate + fee, direct-link comparison, refund snapshot math           |
+| Property templates and defaults overhaul        | Verification matrix in the plan                                                |
+| Multi-channel calendar sync (live verification) | Real Agoda and Booking.com feeds, hosted rollout, 7-day soak                   |
+| Support content and FAQ sync                    | `check:support-content`, live FAQ sync, Help Center click-through              |
+| Smart Pricing (Pro+)                            | Pro-account walkthrough, below-Pro gate, downgrade, staging cron               |
+| Host analytics                                  | Signed-in UI walkthrough (Deno tests still absent in this environment)         |
+| Parking ↔ property parity                       | Contact host thread, guest Stays, archive/restore, blocks, email toggles, KPIs |
+| Org portfolio analytics                         | Signed-in org walkthrough                                                      |
+| Property settings copy                          | Multi-property dry run, copy, history row                                      |
+| Mobile-native redesign                          | Signed-in device walkthrough                                                   |
+| Public pages native density                     | Real iPhone/Android safe-area check                                            |
+| Two-way reviews                                 | Submit both sides, visibility, moderation                                      |
+| Verification scope split                        | 10-item manual QA checklist                                                    |
+| Help and Support Center                         | Live click-through at org/property/parking and `/admin/support`                |
+| Chat templates                                  | Live thread on web, Meta flattening, assistant rewrite                         |
+| Booking detail activity log                     | QA batch #8                                                                    |
+| Activity modal UI polish                        | Manage modal on each scope with a large log                                    |
+| Listing contract renewal modal                  | 6-item manual checklist                                                        |
+| Host tour film                                  | Watch-through pass                                                             |
+| Marketing AI video / image quality              | Paid live render once Veo billing is enabled                                   |
+| Marketing Studio polish set                     | Plan-specific QA (collage, library, sessions, planner, trends)                 |
+| AI companion response quality                   | Live screenshot walkthrough                                                    |
+| Legal and privacy coverage                      | 375 / 768 / 1280 pass; lawyer review open                                      |
+
+---
+
+## In progress — real code remains
+
+| Module                                           | Verdict                                                  | Remaining work                                                                                             | Next action                         |
+| ------------------------------------------------ | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Multi-channel calendar sync                      | Released dark 2026-11-19 (#493 via #524)                 | Phase 0 needs real Agoda + Booking.com listings; Phase 1b relay/echo waits on the conflict plan            | Host supplies the two listings      |
+| Guest Inbox Meta sync                            | Phase 1 of 8 shipped (data loss and token leak closed)   | Durable outbox, server-owned import and reconcile, realtime, messaging parity, observability, cleanup      | Phases 2–8                          |
+| Parking module hardening                         | Money path, claim race, RBAC and type gate shipped       | Lifecycle edges, host/guest UX coverage, Deno and Playwright suites                                        | Continue after Inbox                |
+| App speed overhaul                               | Phase 0 shipped (boot marks, `Server-Timing`)            | Phases 1–10 need a hosted run, a Supabase token or a deploy                                                | Hosted measurement session          |
+| Full-app test architecture                       | Phase 0 shipped (`@ci` lane, lane-tag guards, Manila TZ) | Phases 1–9                                                                                                 | Continue                            |
+| Dashboard contextual help                        | P0–P1 shipped                                            | P2–P10: Smart Pricing, channel sync, notifications, templates, support, marketing, inbox, settings sweep   | Continue by module                  |
+| Cancellation policy                              | Phases 1–7 shipped                                       | Bookings-list filter, finance refund outflows, analytics split, Playwright cancel specs                    | Follow-ups, not blockers            |
+| Host onboarding setup guide                      | Reward reminder and unlock emails unimplemented          | Those two emails                                                                                           | Continue                            |
+| Property archive and delete lifecycle            | P0 hotfix shipped                                        | Reason column, lifecycle service, automation matrix, host UI, guest closed screen, billing, parking parity | P1–P7                               |
+| Mobile app chrome header and tab bar             | Phase 1 and public back control shipped                  | Admin tab set, large-title header, cleanup                                                                 | Coordinate with the v3 PR           |
+| Notifications page restructure                   | Hub shell with Activity/Telegram tabs shipped            | Three-tab frame with `push`, bounded pager, unread filter, Telegram overview                               | Ship then QA                        |
+| Settings cleanup and clarity                     | Phases 1–5 shipped                                       | Phase 6 schema contract drop                                                                               | One release soak, then `kamewave`   |
+| Telegram delivery and history                    | Code, tests and docs complete                            | Migration `20261320000000` not applied                                                                     | `kamewave` deploy                   |
+| Google services production hardening             | Billing and Maps spend controls done                     | Gemini paid tier, Fonts, System Health probe, legacy project retirement                                    | Continue                            |
+| Supabase capacity and operational readiness      | First slice shipped                                      | Compute upgrade, alerts, large-tenant seed, load tests, public cache, aggregates                           | Continue                            |
+| Live identity verification                       | Build phases started                                     | Guided capture, QR handoff, PhilSys QR / MRZ, liveness verdict                                             | Continue                            |
+| Local seed dataset                               | Seeding and route walk shipped                           | Manual host QA                                                                                             | QA                                  |
+| Marketing themes                                 | Theme library, switcher, engine shipped                  | AI theme creation, Storage thumbnails                                                                      | Continue                            |
+| Marketing AI poster studio                       | Generate tab mode shipped locally                        | Blind eval, brand kit, photo enhance, server render                                                        | Continue                            |
+| Marketing video editor multitrack                | Partially shipped                                        | T1.10, T1.11, T1.13, T2.7                                                                                  | Continue                            |
+| Marketing Studio mobile and dashboard responsive | Shell verified                                           | Touch range select, phases 4–6                                                                             | Continue                            |
+| Weekly ops report                                | List, detail, generate, email, Monday cron shipped       | Collector, hosted load matrix, public cache, PostHog and Vercel adapters                                   | Continue                            |
+| Super admin system health                        | Daily cron, diff email, Meta token warning, costs mount  | Remaining health probes                                                                                    | Continue                            |
+| Guest trip hub                                   | Trip page and entry points shipped                       | Manual QA, host copy-link follow-up                                                                        | QA                                  |
+| Activity log follow-ups                          | RBAC leaves and cron rows shipped                        | Export leaves, notice emitters, ticket handlers, partitioning                                              | None block the feature              |
+| Agentic AI assistants                            | Phases 0–5 largely shipped                               | Voice tool parity, multi-card replies, guard coverage, one provider error                                  | Continue                            |
+| AI Studio sample assets                          | Blocked on a paid Gemini/Veo key                         | Nothing until billing is enabled                                                                           | Operator                            |
+| Booking chat deep link                           | Code complete; docs PR #531 open                         | Merge the plan move, then close                                                                            | Merge #531                          |
+| Production readiness umbrella                    | 4 green remediation PRs open (#544, #553, #555, #556)    | Operator gates and these merges                                                                            | Merge, then re-baseline `STATUS.md` |
+
+---
+
+## Planned — approved, not started
+
+[`../../planned/README.md`](../../planned/README.md) (19 plans), including calendar-conflict
+resolution, guest form saved progress, guest trust and safety, dashboard mobile v2,
+production error escalation, multi-residence config decoupling, service cost monitoring,
+AI credits top-up and the performance remediation audit.
+
+**Exception:** `multi-residence-config-decoupling` also exists as draft PR
+[#354](https://github.com/sprmke/kame-space/pull/354), explicitly **DO NOT MERGE** until the
+owner clears it.
+
+---
+
+## Shipped in the 2026-11-21 production release
+
+| PR                                                    | Change                                                            | Production                                                        |
+| ----------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [#556](https://github.com/sprmke/kame-space/pull/556) | Property and org deletion purges guest-PII documents              | Backend deploy success (`5dcacc85f`)                              |
+| [#555](https://github.com/sprmke/kame-space/pull/555) | Post-sign-out cache leak fixed; injection coverage to 14 cases    | Backend deploy success (`7845acb36`)                              |
+| [#544](https://github.com/sprmke/kame-space/pull/544) | CSP enforcing; captcha confirmed; AI spend ceiling; MediaPipe pin | Backend deploy success (`a11f41c7e`); CSP live on `kamespace.com` |
+| [#553](https://github.com/sprmke/kame-space/pull/553) | Double-booking guard; webhook claim lease; ops alerts; privacy    | Backend deploy success (`a389a27e8`), four migrations applied     |
+| [#557](https://github.com/sprmke/kame-space/pull/557) | Mascot poses across guest empties and host CTAs                   | Shipped in release #559, then #561                                |
+| [#535](https://github.com/sprmke/kame-space/pull/535) | Parking pricing coverage tests                                    | Tests only                                                        |
+| [#531](https://github.com/sprmke/kame-space/pull/531) | Booking chat deep link plan closed                                | Docs; plan now in `done/`                                         |
+| [#529](https://github.com/sprmke/kame-space/pull/529) | Calendar sync cron and live DB checks recorded                    | Docs                                                              |
+| [#558](https://github.com/sprmke/kame-space/pull/558) | Module status and branch docs synced                              | Docs                                                              |
+
+Frontend release PR [#561](https://github.com/sprmke/kame-space/pull/561) merged to `main` as
+`e0caab2aa`. Vercel Production succeeded, `kamespace.com` answers `200`, and the response
+carries an enforcing `Content-Security-Policy` header (not Report-Only).
+
+---
+
+## Open PR queue (2026-11-29)
+
+**Authoritative table:** [`../../../ACTIVE-WORK-STATUS.md`](../../../ACTIVE-WORK-STATUS.md).
+
+Summary:
+
+| Lane                                    | PRs                                                                    | Action                                     |
+| --------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------ |
+| UX audit Batch A (CI green → `develop`) | #606, #607, #605, #603, #601, #599, #598, #593, #580, #566, #576, #579 | Merge (rebase older ones first)            |
+| UX audit Batch B (CI red)               | #604, #602, #597, #596, #588                                           | Fix `e2e-ci` / `static-guards`, then merge |
+| Wrong base                              | #600 notifications → `main`                                            | Retarget to `develop`                      |
+| Conflicting / stale                     | #554 (159 behind), #488 (3670 behind)                                  | Conflict pass or close                     |
+| Parked drafts                           | #354 DO NOT MERGE, #495, #353                                          | Leave parked                               |
+| Dependabot → `main`                     | #504–#512, #570                                                        | Later, bump by bump                        |
+
+Local-only (no open `develop` PR yet): `feat/team-module-ux-fixes`, `fix/finance-ux-fixes`,
+dirty trees on pricing / telegram / proteus / sockeye. See the active board.
+
+---
+
+## Branch hygiene notes (2026-11-29)
+
+- Tip SHAs for deleted branches stay in `docs/archive/operations/branch-cleanup-audit.md`.
+- Keep #554 / #488 / #354 / #353 / #495 branches until the owner decides.
+- Dirty worktrees (pricing 21, telegram 23, proteus 74, sockeye 158, landing, team, …) must
+  `bun run wip:save` before any worktree remove.
+- Merged-branch worktrees (`bass`, `megrim`, `host-set-parking-pricing`, `ghostshark` leftover
+  screenshots, etc.) are owner-opt-in cleanup.
+
+---
+
+## Decisions needed from the owner
+
+1. Merge Batch A (and Batch B after CI) into `develop`.
+2. Retarget #600 to `develop`.
+3. Preserve dirty worktrees (`wip:save` / commit).
+4. Conflict pass or close on #554 and #488.
+5. Supply Agoda/Booking.com feeds, Gemini/Veo billing, lawyer review, and `kamewave` when
+   ready for the operator-gated leftovers.
+6. Confirm which merged-branch worktrees can be retired.
+7. Dependabot strategy for the open bumps into `main`.
+8. Continue QA batches in `for-testing/`.
+
+Back to [in-progress index](../../README.md).

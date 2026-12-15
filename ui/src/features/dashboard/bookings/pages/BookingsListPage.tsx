@@ -3,10 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { endOfMonth, format, startOfMonth } from 'date-fns';
-import { CalendarPlus, Upload } from 'lucide-react';
+import { CalendarPlus, Download } from 'lucide-react';
 
 import { AdminListPagination } from '@/features/dashboard/bookings/components/AdminListToolbar';
 import { AdminNewBookingModal } from '@/features/dashboard/bookings/components/AdminNewBookingModal';
+import { OrgNewBookingFlow } from '@/features/dashboard/bookings/components/OrgNewBookingFlow';
 import { BookingCalendarView } from '@/features/dashboard/bookings/components/BookingCalendarView';
 import { BookingCardGrid } from '@/features/dashboard/bookings/components/BookingCardGrid';
 import { BookingDateRangeFilter } from '@/features/dashboard/bookings/components/BookingDateRangeFilter';
@@ -160,8 +161,9 @@ export function BookingsListPage({ scope = 'property' }: BookingsListPageProps) 
   const { data: propertyAccess } = usePropertyPermissions();
   const canImport =
     scope !== 'org' && hasPropertyPermission(propertyAccess?.permissions, 'bookings.import:add');
+  /** Property/parking pages need create/edit leaves; org page opens a listing picker first. */
   const canCreateBooking =
-    scope !== 'org' && hasPropertyPermission(propertyAccess?.permissions, 'bookings.create:add');
+    scope === 'org' || hasPropertyPermission(propertyAccess?.permissions, 'bookings.create:add');
   const canMutateWorkflow =
     scope !== 'org' &&
     hasPropertyPermission(propertyAccess?.permissions, 'bookings.detail.workflow:edit');
@@ -260,6 +262,21 @@ export function BookingsListPage({ scope = 'property' }: BookingsListPageProps) 
       initialFromDate && initialToDate ? { from: initialFromDate, to: initialToDate } : null,
   });
 
+  // Seed this-month into the URL once when neither bound is set, so the first
+  // list fetch matches the Month picker (avoids an unfiltered list that swaps later).
+  const didSeedDefaultDates = useRef(false);
+  useEffect(() => {
+    if (didSeedDefaultDates.current) return;
+    didSeedDefaultDates.current = true;
+    if (query.from || query.to) return;
+    const from = format(dateNav.dateRange.from, 'yyyy-MM-dd');
+    const to = format(dateNav.dateRange.to, 'yyyy-MM-dd');
+    setSearchParams(
+      (prev) => writeQueryToParams({ ...query, from, to, page: 1 }, prev),
+      { replace: true }
+    );
+  }, [dateNav.dateRange.from, dateNav.dateRange.to, query, setSearchParams]);
+
   const { data, isLoading, isFetching, dataUpdatedAt, error, refetch } = useBookings(listQuery, {
     scope,
   });
@@ -276,7 +293,7 @@ export function BookingsListPage({ scope = 'property' }: BookingsListPageProps) 
   } = useBookings(summaryQuery, { scope });
   // Resolved document requirements (§4.5) for the kanban view only — property-scoped,
   // disabled automatically when `usePropertyIdParam()` has no property (org scope).
-  const { data: appSettings } = useAppSettings();
+  const { data: appSettings } = useAppSettings({ lean: true });
   const documentRequirements = appSettings?.resolvedDocumentRequirements;
 
   const resolveBookingHref = useCallback(
@@ -412,8 +429,26 @@ export function BookingsListPage({ scope = 'property' }: BookingsListPageProps) 
 
   const dateLabelPending = isLoading && !data && !query.from && !query.to;
 
+  const newBookingButton = canCreateBooking ? (
+    <button
+      type="button"
+      className="native-cta sm:w-auto sm:px-3.5"
+      onClick={() => setNewBookingOpen(true)}
+    >
+      <CalendarPlus className="size-4" aria-hidden />
+      <span className="sm:hidden">New</span>
+      <span className="hidden sm:inline">New booking</span>
+    </button>
+  ) : null;
+
   const bookingActions =
-    scope === 'org' ? undefined : (
+    scope === 'org' ? (
+      canCreateBooking ? (
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:justify-end">
+          {newBookingButton}
+        </div>
+      ) : undefined
+    ) : (
       <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
         <BookingDateRangeFilter
           {...dateNav}
@@ -430,22 +465,12 @@ export function BookingsListPage({ scope = 'property' }: BookingsListPageProps) 
               className="native-cta-secondary sm:w-auto sm:px-3.5"
               onClick={() => setImportOpen(true)}
             >
-              <Upload className="size-4" aria-hidden />
+              <Download className="size-4" aria-hidden />
               Import
             </Button>
           </TierBadgeAnchor>
         ) : null}
-        {canCreateBooking ? (
-          <button
-            type="button"
-            className="native-cta sm:w-auto sm:px-3.5"
-            onClick={() => setNewBookingOpen(true)}
-          >
-            <CalendarPlus className="size-4" aria-hidden />
-            <span className="sm:hidden">New</span>
-            <span className="hidden sm:inline">New booking</span>
-          </button>
-        ) : null}
+        {newBookingButton}
       </div>
     );
 
@@ -454,7 +479,7 @@ export function BookingsListPage({ scope = 'property' }: BookingsListPageProps) 
     : 'Manage and track all bookings for this property.';
 
   const heroNewBooking =
-    scope === 'org' ? undefined : (
+    canCreateBooking || canImport ? (
       <>
         {canImport ? (
           <span className="relative inline-flex">
@@ -462,7 +487,7 @@ export function BookingsListPage({ scope = 'property' }: BookingsListPageProps) 
               aria-label="Import bookings"
               onClick={() => setImportOpen(true)}
             >
-              <Upload className="size-5" aria-hidden />
+              <Download className="size-5" aria-hidden />
             </MobileHeroActionButton>
             <TierBadge feature="bookingImport" placement="corner" />
           </span>
@@ -473,7 +498,7 @@ export function BookingsListPage({ scope = 'property' }: BookingsListPageProps) 
           </MobileHeroActionButton>
         ) : null}
       </>
-    );
+    ) : undefined;
 
   /** Mobile float — date only (same pattern as Finance / Maintenance). */
   const overlapControls =
@@ -592,14 +617,20 @@ export function BookingsListPage({ scope = 'property' }: BookingsListPageProps) 
       </AdminMobilePage>
 
       {canImport ? <ImportWizardModal open={importOpen} onOpenChange={setImportOpen} /> : null}
-      {scope !== 'org' ? (
+      {scope === 'org' ? (
+        <OrgNewBookingFlow
+          open={newBookingOpen}
+          onOpenChange={setNewBookingOpen}
+          orgSlug={orgSlug}
+        />
+      ) : (
         <AdminNewBookingModal
           open={newBookingOpen}
           onOpenChange={setNewBookingOpen}
           orgSlug={orgSlug}
           propertySlug={propertySlug}
         />
-      ) : null}
+      )}
 
       <CalendarBookingCelebration trigger={celebration} onDone={() => setCelebration(null)} />
     </>

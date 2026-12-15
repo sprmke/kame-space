@@ -4,9 +4,12 @@ import {
   OrgAnalyticsAttention,
   OrgAnalyticsKindBadge,
   OrgAnalyticsOutlook,
+  OrgAnalyticsPromoteHint,
   OrgAnalyticsRevenueChange,
   orgAnalyticsListingHref,
 } from '@/features/dashboard/analytics/components/OrgAnalyticsListingParts';
+import type { PromotionCandidate } from '@/features/dashboard/analytics/lib/marketingPortfolio';
+import { orgAttentionReasons } from '@/features/dashboard/analytics/lib/orgAnalyticsListings';
 import {
   orgPortfolioListingKind,
   orgPortfolioListingName,
@@ -14,64 +17,135 @@ import {
 } from '@/features/dashboard/analytics/lib/types';
 
 import { cn } from '@/lib/utils';
-import { formatMoney } from '@/utils/format/currency';
+import { formatMoneyCompact } from '@/utils/format/currency';
 
 type Props = {
   row: OrgPortfolioRow;
   orgSlug: string;
+  promote?: PromotionCandidate;
 };
+
+type UnlockedRow = Extract<OrgPortfolioRow, { locked: false }>;
 
 const CARD_CLASS = cn(
   'surface-card group relative flex min-w-0 flex-col gap-3 p-3.5 transition-colors sm:p-4',
   'hover:bg-muted/30 focus-within:ring-primary/40 focus-within:ring-2'
 );
 
-function Metric({ label, children }: { label: string; children: React.ReactNode }) {
+function Metric({
+  label,
+  children,
+  className,
+}: {
+  label: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="min-w-0">
-      <p className="text-muted-foreground text-[11px]">{label}</p>
-      <div className="text-foreground text-sm font-semibold tabular-nums">{children}</div>
+    <div className={cn('min-w-0', className)}>
+      <p className="text-muted-foreground text-[11px] font-medium leading-none">{label}</p>
+      <div className="text-foreground mt-1 truncate text-sm font-semibold tabular-nums leading-none">
+        {children}
+      </div>
     </div>
   );
 }
 
-function Header({ row, orgSlug }: Props) {
+function RevenueValue({ row }: { row: UnlockedRow }) {
+  return (
+    <span className="inline-flex max-w-full items-baseline gap-1.5 truncate">
+      <span className="truncate whitespace-nowrap">{formatMoneyCompact(row.grossRevenue)}</span>
+      <OrgAnalyticsRevenueChange pct={row.revenueChangePct} />
+    </span>
+  );
+}
+
+function NameLink({ row, orgSlug }: Pick<Props, 'row' | 'orgSlug'>) {
   const name = orgPortfolioListingName(row);
   return (
-    <div className="min-w-0 space-y-1">
-      <OrgAnalyticsKindBadge kind={orgPortfolioListingKind(row)} />
-      <Link
-        to={orgAnalyticsListingHref(orgSlug, row)}
-        className="text-foreground group-hover:text-primary line-clamp-2 text-sm font-semibold transition-colors after:absolute after:inset-0 after:content-[''] sm:text-base"
-      >
-        {name}
-      </Link>
+    <Link
+      to={orgAnalyticsListingHref(orgSlug, row)}
+      title={name}
+      className="text-foreground group-hover:text-primary block truncate text-sm font-semibold leading-snug transition-colors after:absolute after:inset-0 after:content-[''] sm:text-[15px]"
+    >
+      {name}
+    </Link>
+  );
+}
+
+function AttentionReasonLines({ row }: { row: UnlockedRow }) {
+  const reasons = orgAttentionReasons(row).filter((reason) => reason.key !== 'underbooked');
+  if (reasons.length === 0) return null;
+  return (
+    <ul className="text-muted-foreground relative z-[1] space-y-0.5 text-[11px] leading-snug sm:text-xs">
+      {reasons.map((reason) => (
+        <li key={reason.key}>
+          <span className="text-foreground font-medium">{reason.label}</span>
+          <span>{`. ${reason.detail}`}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function MetricsBlock({
+  row,
+  orgSlug,
+  promote,
+}: {
+  row: UnlockedRow;
+  orgSlug: string;
+  promote?: PromotionCandidate;
+}) {
+  return (
+    <div className="border-separator space-y-2.5 border-t pt-3">
+      <div className="grid grid-cols-3 gap-3">
+        <Metric label="Occupancy">{row.occupancyRate}%</Metric>
+        <Metric label="Revenue">
+          <RevenueValue row={row} />
+        </Metric>
+        <Metric label="Bookings">{row.reservations}</Metric>
+      </div>
+      <div className="relative z-[1] flex min-w-0 items-center justify-between gap-2">
+        <div className="text-muted-foreground flex min-w-0 items-baseline gap-1.5 text-[11px] leading-none sm:text-xs">
+          <span className="shrink-0">Outlook</span>
+          <OrgAnalyticsOutlook
+            row={row}
+            compact
+            className="min-w-0 truncate text-[11px] sm:text-xs"
+          />
+        </div>
+        <OrgAnalyticsPromoteHint candidate={promote} orgSlug={orgSlug} className="shrink-0" />
+      </div>
     </div>
   );
 }
 
 /** Grid view: stacked card. */
-export function OrgAnalyticsListingCard({ row, orgSlug }: Props) {
+export function OrgAnalyticsListingCard({ row, orgSlug, promote }: Props) {
   return (
     <article className={CARD_CLASS}>
-      <Header row={row} orgSlug={orgSlug} />
+      <div className="min-w-0 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <OrgAnalyticsKindBadge kind={orgPortfolioListingKind(row)} />
+          {!row.locked ? (
+            <OrgAnalyticsAttention
+              row={row}
+              hideOutlookReasons
+              showDetail={false}
+              className="relative z-[1] shrink-0"
+            />
+          ) : null}
+        </div>
+        <NameLink row={row} orgSlug={orgSlug} />
+      </div>
+
       {row.locked ? (
         <p className="text-muted-foreground text-xs">Unavailable on your plan</p>
       ) : (
         <>
-          <OrgAnalyticsAttention row={row} />
-          <div className="border-separator grid grid-cols-3 gap-2 border-t pt-3">
-            <Metric label="Occupancy">{row.occupancyRate}%</Metric>
-            <Metric label="Revenue">
-              <span className="block truncate">{formatMoney(row.grossRevenue)}</span>
-              <OrgAnalyticsRevenueChange pct={row.revenueChangePct} />
-            </Metric>
-            <Metric label="Bookings">{row.reservations}</Metric>
-          </div>
-          <div className="border-separator border-t pt-3">
-            <p className="text-muted-foreground mb-0.5 text-[11px]">Outlook</p>
-            <OrgAnalyticsOutlook row={row} />
-          </div>
+          <AttentionReasonLines row={row} />
+          <MetricsBlock row={row} orgSlug={orgSlug} promote={promote} />
         </>
       )}
     </article>
@@ -79,29 +153,38 @@ export function OrgAnalyticsListingCard({ row, orgSlug }: Props) {
 }
 
 /** List view: one wide row per listing. */
-export function OrgAnalyticsListingRow({ row, orgSlug }: Props) {
+export function OrgAnalyticsListingRow({ row, orgSlug, promote }: Props) {
   return (
-    <article className={cn(CARD_CLASS, 'sm:flex-row sm:items-center sm:gap-4')}>
-      <div className="min-w-0 sm:w-56 sm:shrink-0">
-        <Header row={row} orgSlug={orgSlug} />
+    <article className={cn(CARD_CLASS, 'lg:flex-row lg:items-center lg:gap-5')}>
+      <div className="min-w-0 flex-1 space-y-1 lg:max-w-[18rem] lg:shrink-0">
+        <OrgAnalyticsKindBadge kind={orgPortfolioListingKind(row)} />
+        <NameLink row={row} orgSlug={orgSlug} />
       </div>
+
       {row.locked ? (
         <p className="text-muted-foreground text-xs">Unavailable on your plan</p>
       ) : (
         <>
-          <div className="min-w-0 sm:flex-1">
-            <OrgAnalyticsAttention row={row} />
+          <div className="relative z-[1] min-w-0 lg:w-36 lg:shrink-0">
+            <OrgAnalyticsAttention row={row} hideOutlookReasons showDetail={false} />
           </div>
-          <div className="grid grid-cols-4 gap-3 sm:w-[26rem] sm:shrink-0">
+          <div className="grid min-w-0 flex-1 grid-cols-3 gap-3 lg:max-w-md">
             <Metric label="Occupancy">{row.occupancyRate}%</Metric>
             <Metric label="Revenue">
-              <span className="block truncate">{formatMoney(row.grossRevenue)}</span>
+              <RevenueValue row={row} />
             </Metric>
             <Metric label="Bookings">{row.reservations}</Metric>
+          </div>
+          <div className="relative z-[1] flex min-w-0 items-end justify-between gap-3 lg:w-48 lg:shrink-0 lg:flex-col lg:items-start lg:justify-start lg:gap-1.5">
             <div className="min-w-0">
-              <p className="text-muted-foreground text-[11px]">Outlook</p>
-              <OrgAnalyticsOutlook row={row} />
+              <p className="text-muted-foreground text-[11px] font-medium leading-none">Outlook</p>
+              <OrgAnalyticsOutlook
+                row={row}
+                compact
+                className="mt-1 min-w-0 truncate text-sm font-semibold leading-none"
+              />
             </div>
+            <OrgAnalyticsPromoteHint candidate={promote} orgSlug={orgSlug} className="shrink-0" />
           </div>
         </>
       )}

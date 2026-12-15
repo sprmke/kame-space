@@ -12,9 +12,11 @@ import { createServiceClient, type ParkingRow } from './orgAuth.ts';
 import { amountBucketPhp } from './analyticsBuckets.ts';
 import { capturePostHogEvent } from './posthog.ts';
 import { createNotification } from './notificationService.ts';
+import { sendParkingTelegramNotice } from './telegramParking.ts';
 import { createPaymongoPaymentLink, phpToCentavos } from './paymongoClient.ts';
 import { loadParkingPricing } from './parkingPricing.ts';
 import { resolveParkingPlatformSettings } from './parkingPlatformSettings.ts';
+import { computeParkingChargeBreakdown } from './parkingGuestFee.ts';
 import type { ParkingBookingChannel } from './parkingDirectLink.ts';
 import { sendParkingConfirmedEmail } from './parkingBroadcastEmail.ts';
 import { sendParkingEndorsementEmail } from './parkingEndorsementEmail.ts';
@@ -65,23 +67,26 @@ function toIsoDateKey(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
 export type ParkingPaymentAmounts = {
   nights: number;
+  /** hostGrossTotal + guestFeeTotal. This is the PayMongo amount. */
   guestChargeTotal: number;
+  /** Service fee the guest pays on top of the host rate. */
+  guestFeeTotal: number;
   hostGrossTotal: number;
   commissionPct: number;
   commissionAmount: number;
   hostNetTotal: number;
+  /** Estimated processor cut of the guest charge. 0 for offline/complimentary bookings. */
+  paymentFeeAmount: number;
+  /** guestFeeTotal + commissionAmount − paymentFeeAmount. */
+  platformNetTotal: number;
 };
 
 /**
- * Per-night proration for both guest charge and host payout (Phase 4 — replaces Phase 3's
- * averaged-rate × nights approach, since a stay spanning both weekday and weekend nights was
- * previously smoothed into a single blended rate instead of billed per actual night). Resolves
+ * Per-night host gross (date override, else weekday/weekend) plus one guest service fee per
+ * booking. The guest pays the host rate and the fee; the host nets gross minus commission.
+ * Resolves
  * live platform settings + host pricing once and snapshots the result onto the transaction row
  * at creation time — a later admin config or pricing change never affects an already-created
  * transaction (decision #4).
@@ -101,14 +106,9 @@ export async function computeParkingPaymentAmounts(
     resolveParkingPlatformSettings(),
   ]);
 
-  let guestChargeTotal = 0;
   let hostGrossTotal = 0;
   for (const night of effectiveNights) {
     const weekend = isWeekendRateDay(night);
-    guestChargeTotal += weekend
-      ? platformSettings.guestRateWeekend
-      : platformSettings.guestRateWeekday;
-
     const override = pricing.dateOverrides[toIsoDateKey(night)];
     hostGrossTotal +=
       override !== undefined
@@ -118,22 +118,29 @@ export async function computeParkingPaymentAmounts(
           : pricing.weekdayNightlyRate;
   }
 
-  guestChargeTotal = round2(guestChargeTotal);
-  hostGrossTotal = round2(hostGrossTotal);
   const commissionPct =
     bookingChannel === 'direct_link'
       ? platformSettings.directCommissionPct
       : platformSettings.commissionPct;
-  const commissionAmount = round2(hostGrossTotal * commissionPct);
-  const hostNetTotal = round2(hostGrossTotal - commissionAmount);
+  const breakdown = computeParkingChargeBreakdown({
+    hostGrossTotal,
+    commissionPct,
+    guestFeePct: platformSettings.guestFeePct,
+    guestFeeFixed: platformSettings.guestFeeFixed,
+    paymentFeePct: platformSettings.paymentFeePct,
+    paymentFeeFixed: platformSettings.paymentFeeFixed,
+  });
 
   return {
     nights,
-    guestChargeTotal,
-    hostGrossTotal,
+    guestChargeTotal: breakdown.guestChargeTotal,
+    guestFeeTotal: breakdown.guestFeeTotal,
+    hostGrossTotal: breakdown.hostGrossTotal,
     commissionPct,
-    commissionAmount,
-    hostNetTotal,
+    commissionAmount: breakdown.commissionAmount,
+    hostNetTotal: breakdown.hostNetTotal,
+    paymentFeeAmount: breakdown.paymentFeeAmount,
+    platformNetTotal: breakdown.platformNetTotal,
   };
 }
 
@@ -215,9 +222,12 @@ export async function createParkingPaymentTransaction(
       parking_id: parkingId,
       organization_id: parking.organization_id,
       guest_charge_total: amounts.guestChargeTotal,
+      guest_fee_total: amounts.guestFeeTotal,
       host_gross_total: amounts.hostGrossTotal,
       commission_pct: amounts.commissionPct,
       host_net_total: amounts.hostNetTotal,
+      payment_fee_amount: amounts.paymentFeeAmount,
+      platform_net_total: amounts.platformNetTotal,
       nights: amounts.nights,
       booking_channel: bookingChannel,
       status: 'pending',
@@ -242,6 +252,9 @@ export async function createParkingPaymentTransaction(
   }
 
   try {
+    // M-3 decision: stay on Payment Links. PayMongo Checkout Sessions in this account do not
+    // expose a custom `expires_at`, so switching would not shorten the payable window and would
+    // change the webhook shape. The ledger invalidation + webhook guard is the TTL authority.
     const link = await createPaymongoPaymentLink({
       amountCentavos: phpToCentavos(amounts.guestChargeTotal),
       description: `Parking reservation - ${String(parking.name)}`,
@@ -369,6 +382,8 @@ export async function fulfillComplimentaryOwnerParking(bookingId: string): Promi
       host_gross_total: 0,
       commission_pct: amounts.commissionPct,
       host_net_total: 0,
+      payment_fee_amount: 0,
+      platform_net_total: 0,
       nights: amounts.nights,
       booking_channel: bookingChannel,
       provider: 'complimentary',
@@ -501,6 +516,8 @@ export async function fulfillOfflineParkingPayment(bookingId: string): Promise<v
       host_gross_total: 0,
       commission_pct: 0,
       host_net_total: 0,
+      payment_fee_amount: 0,
+      platform_net_total: 0,
       nights,
       booking_channel: bookingChannel,
       provider: 'offline',
@@ -578,6 +595,10 @@ export async function markParkingPaymentFailed(
  * time this runs — a thrown error here must not leave the transaction stuck `pending` forever;
  * mark it `failed` with the real reason so it surfaces for manual reconciliation instead.
  */
+export function isTerminalParkingPaymentStatus(status: string): boolean {
+  return status === 'paid' || status === 'refund_review' || status === 'refunded';
+}
+
 export async function fulfillParkingPayment(input: {
   transactionId: string;
   providerReference?: string | null;
@@ -595,7 +616,9 @@ export async function fulfillParkingPayment(input: {
   if (txnError) throw new Error(txnError.message);
   if (!txnData) throw new Error('Parking payment transaction not found');
   const txn = txnData as unknown as ParkingPaymentTransactionRow;
-  if (txn.status === 'paid') return;
+  // A refund is a terminal money state. A duplicate provider webhook must never flip a
+  // refund_review/refunded row back to paid and make the payout eligible again.
+  if (isTerminalParkingPaymentStatus(txn.status)) return;
 
   const bookingId = String(txn.booking_id);
   const paidAt = input.paidAt ?? new Date().toISOString();
@@ -751,6 +774,33 @@ export async function fulfillParkingPayment(input: {
             '[parkingPaymentOrchestrator] endorsement email failed:',
             err instanceof Error ? err.message : err
           );
+          try {
+            await createNotification({
+              organizationId: String(parkingRow.organization_id),
+              parkingId,
+              type: 'parking_endorsement_failed',
+              title: 'Endorsement not sent',
+              body: `Add the PMO email for ${String(parkingRow.residence_name ?? 'this development')} and resend the endorsement.`,
+              bookingId,
+              dedupeKey: `parking-endorsement-failed:${bookingId}`,
+            });
+            const slotLabel =
+              [parkingRow.slot_label, parkingRow.tower].filter(Boolean).join(' · ') ||
+              parkingRow.name;
+            await sendParkingTelegramNotice({
+              parkingId,
+              key: 'endorsement_failed',
+              values: {
+                slot_label: slotLabel,
+                residence_name: String(parkingRow.residence_name ?? 'this development'),
+              },
+            });
+          } catch (notifyErr) {
+            console.error(
+              '[parkingPaymentOrchestrator] endorsement failure notification failed:',
+              notifyErr instanceof Error ? notifyErr.message : notifyErr
+            );
+          }
         }
       }
     }

@@ -9,6 +9,9 @@ export type PublicParkingPricing = {
   weekdayNightlyRate: number;
   weekendNightlyRate: number;
   dateOverrides: Record<string, number>;
+  /** Service fee guests pay on top of the nightly rate: fraction of the stay + flat per booking. */
+  guestFeePct?: number;
+  guestFeeFixed?: number;
   currency: string;
 };
 
@@ -26,6 +29,10 @@ export type PublicParkingDetail = {
   ratePerNight: number | null;
   brandColor: string;
   description: string | null;
+  /** Host-written search-result title, or null to use the generated one. */
+  seoTitle?: string | null;
+  /** Host-written meta description, or null to use the generated one. */
+  seoDescription?: string | null;
   spaceLengthM: number;
   spaceWidthM: number;
   heightClearanceM: number;

@@ -1,7 +1,7 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-import { readdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 
 import { sentryVitePlugin } from '@sentry/vite-plugin';
 import react from '@vitejs/plugin-react';
@@ -18,6 +18,8 @@ import {
   POLOTNO_BLUEPRINT_ENTRY,
   scopeBlueprintCss,
 } from './postcss.config.js';
+import { cspPreview } from './vite-plugins/cspPreview';
+import { preloadLandingChunk } from './vite-plugins/preloadLandingChunk';
 import { resolveReleaseId } from './vite-plugins/releaseId';
 import {
   patchOpenPolotnoHighlighter,
@@ -238,10 +240,43 @@ function pwaPrecacheTiersPlugin(): Plugin {
   return {
     name: 'gfm-pwa-precache-tiers',
     apply: 'build',
-    async closeBundle() {
+    // writeBundle runs after Rollup has flushed assets (including `.vite/manifest.json`).
+    // closeBundle can race vite-plugin-pwa on CI and see an empty dist.
+    async writeBundle() {
       process.env.PWA_BUILD_ID = pwaBuildId;
+      const manifestPath = path.resolve(__dirname, 'dist/.vite/manifest.json');
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        if (existsSync(manifestPath)) break;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
       const { generatePrecacheTiers } = await import('../scripts/pwa/generate-precache-tiers.mjs');
       generatePrecacheTiers();
+    },
+  };
+}
+
+/**
+ * Non-production deploys must not be indexed. `robots.txt` already answers `Disallow: /`
+ * off the production hosts, but that only stops crawlers fetching new URLs; a `noindex`
+ * meta is the only thing that removes URLs Google already knows about.
+ *
+ * Injects into the built/dev shell only. A plain `bun run build` (CI, local preview) and a
+ * Vercel production deploy stay clean, which `seoMeta.test.ts` asserts.
+ */
+function seoIndexingGuardPlugin(): Plugin {
+  return {
+    name: 'gfm-seo-indexing-guard',
+    transformIndexHtml(html) {
+      const deployEnv = process.env.VERCEL_ENV ?? '';
+      const nonProduction =
+        process.env.NODE_ENV !== 'production' ||
+        deployEnv === 'preview' ||
+        deployEnv === 'development';
+      if (!nonProduction) return html;
+      return html.replace(
+        '</head>',
+        '    <meta name="robots" content="noindex, nofollow" />\n  </head>'
+      );
     },
   };
 }
@@ -253,12 +288,27 @@ function pwaPrecacheTiersPlugin(): Plugin {
  */
 const appRelease = resolveReleaseId();
 
+/** Guest/host-facing product version (`1.0`, `2.1`) from root `package.json`. */
+function resolveAppDisplayVersion(): string {
+  try {
+    const raw = readFileSync(path.resolve(__dirname, '../package.json'), 'utf8');
+    const version = (JSON.parse(raw) as { version?: string }).version?.trim();
+    return version || '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
+const appDisplayVersion = resolveAppDisplayVersion();
+
 export default defineConfig({
   define: {
     __PWA_BUILD_ID__: JSON.stringify(pwaBuildId),
     // Read by the Sentry client and the super-admin env registry. Injected here because
     // nothing in the Vercel/CI setup exports it into `import.meta.env` on its own.
     'import.meta.env.VITE_APP_VERSION': JSON.stringify(appRelease),
+    // Profile / App card label only. Telemetry keeps `VITE_APP_VERSION` (git SHA).
+    'import.meta.env.VITE_APP_DISPLAY_VERSION': JSON.stringify(appDisplayVersion),
   },
   // Strip dev-only code from production output (production-readiness doc 02,
   // Phase 2.2). Deliberately does NOT drop console.log/warn/error — those are
@@ -281,6 +331,12 @@ export default defineConfig({
     patchOpenPolotnoHighlighter(),
     scopeBlueprintCssPlugin(),
     react(),
+    seoIndexingGuardPlugin(),
+    preloadLandingChunk(),
+    cspPreview({
+      vercelConfigPath: path.resolve(__dirname, 'vercel.json'),
+      reportFile: path.resolve(__dirname, '../test-results/csp-violations.ndjson'),
+    }),
     pwaPrecacheTiersPlugin(),
     ...gfmPwaPlugin(),
     ...(sentrySourceMapsEnabled ? sentrySourceMapsPlugin() : []),
@@ -502,7 +558,13 @@ export default defineConfig({
             './src/features/dashboard/bookings/pages/BookingsListPage.tsx',
             './src/features/dashboard/bookings/components/AdminLayout.tsx',
             './src/features/dashboard/org/components/OrgAdminShell.tsx',
+            './src/features/dashboard/org/pages/OrgPropertiesPage.tsx',
             './src/features/dashboard/org/components/PropertyAdminShell.tsx',
+            // Shard 3 opens the parking pages first, so they are the cold compile there.
+            './src/features/dashboard/parking/pages/ParkingFinancePage.tsx',
+            './src/features/dashboard/parking/pages/ParkingSettingsPage.tsx',
+            './src/features/dashboard/parking/pages/ParkingBookingsPage.tsx',
+            './src/features/dashboard/parking/pages/ParkingBookingDetailPage.tsx',
           ],
         }
       : undefined,

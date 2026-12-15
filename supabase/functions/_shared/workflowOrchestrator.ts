@@ -26,9 +26,11 @@ import {
   sendBookingAcknowledgement,
   sendBookingCancelledGuest,
   sendBookingCancelledHost,
+  sendBuildingAdminGafCancellation,
   sendReadyForCheckin,
   sendSdRefundFormRequest,
 } from './emailService.ts';
+import { sendGuestPushForBookingStatus } from './guestPush.ts';
 import {
   planBlockedAutomationToggleKeys,
   propertyAutomationEnabled,
@@ -37,6 +39,8 @@ import {
 import { createNotification } from './notificationService.ts';
 import { bookingNotificationMetadata } from './notificationEnrichment.ts';
 import { resolveOrganizationIdForProperty } from './propertyScope.ts';
+import { normalizeBookingDateToYmd } from './calendarAvailabilityManila.ts';
+import { maybeCreateFreedDatesOpportunity } from './marketingFreedDates.ts';
 import { type ActivityActorType, type ActorContext, logActivity } from './activityLog.ts';
 import { capturePostHogEvent } from './posthog.ts';
 import { purgeCacheByScope } from './queryCache.ts';
@@ -311,6 +315,34 @@ function readApprovedPdfUrlForRequirement(
 
   const raw = booking[column] as string | null | undefined;
   return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+}
+
+/**
+ * Mark-complete must accept an approved PDF supplied in the same transition
+ * (inbound approval webhook: upload URL + document_completion_target together).
+ * Prefer the in-memory completions map / payload over the pre-write booking row.
+ */
+function resolveApprovedPdfUrlForMarkComplete(args: {
+  requirementId: string;
+  approvedColumn: 'approved_gaf_pdf_url' | 'approved_pet_pdf_url' | null;
+  completionsMap: DocumentCompletionsMap;
+  payload: Pick<TransitionPayload, 'approved_gaf_pdf_url' | 'approved_pet_pdf_url'>;
+  booking: Record<string, unknown>;
+  requirements: DocumentRequirement[];
+}): string | null {
+  const fromMap = args.completionsMap[args.requirementId]?.approvedPdfUrl;
+  if (typeof fromMap === 'string' && fromMap.trim()) return fromMap.trim();
+
+  if (args.approvedColumn) {
+    const fromPayload = args.payload[args.approvedColumn];
+    if (typeof fromPayload === 'string' && fromPayload.trim()) return fromPayload.trim();
+  }
+
+  return readApprovedPdfUrlForRequirement(
+    args.booking,
+    args.requirementId,
+    args.requirements
+  );
 }
 
 function approvedPdfColumnForRequirement(
@@ -632,13 +664,14 @@ export class WorkflowOrchestrator {
             resolved.requirementId,
             documentRequirements
           );
-          const approvedUrl = approvedColumn
-            ? readApprovedPdfUrlForRequirement(
-                booking as Record<string, unknown>,
-                resolved.requirementId,
-                documentRequirements
-              )
-            : null;
+          const approvedUrl = resolveApprovedPdfUrlForMarkComplete({
+            requirementId: resolved.requirementId,
+            approvedColumn,
+            completionsMap,
+            payload,
+            booking: booking as Record<string, unknown>,
+            requirements: documentRequirements,
+          });
           if (approvedColumn && !approvedUrl) {
             throw new Error(
               'Upload or receive the approved document before marking this step complete.'
@@ -886,22 +919,24 @@ export class WorkflowOrchestrator {
         shouldGenerateGafRequestPdf
           ? generatePDF(fd, propertyId).catch((err) => {
               console.error('[orchestrator] GAF PDF generation failed:', err);
-          void captureSideEffectFailure('pdf:gaf', err, { bookingStatusTo: toStatus });
+              void captureSideEffectFailure('pdf:gaf', err, { bookingStatusTo: toStatus });
               throw new Error(
                 `GAF request PDF could not be generated. Ensure templates/guest-form-template.pdf exists in Storage. ${
                   err instanceof Error ? err.message : String(err)
-                }`
+                }`,
+                { cause: err }
               );
             })
           : Promise.resolve(null),
         shouldGeneratePetRequestPdf
           ? generatePetPDF(fd, propertyId).catch((err) => {
               console.error('[orchestrator] Pet request PDF generation failed:', err);
-          void captureSideEffectFailure('pdf:pet_request', err, { bookingStatusTo: toStatus });
+              void captureSideEffectFailure('pdf:pet_request', err, { bookingStatusTo: toStatus });
               throw new Error(
                 `Pet request PDF could not be generated. Ensure templates/pet-form-template.pdf exists in Storage. ${
                   err instanceof Error ? err.message : String(err)
-                }`
+                }`,
+                { cause: err }
               );
             })
           : Promise.resolve(null),
@@ -1296,6 +1331,18 @@ export class WorkflowOrchestrator {
         }
       }
 
+      try {
+        await sendBuildingAdminGafCancellation(updatedBooking);
+        emailsSent.push('building_admin_gaf_cancellation');
+      } catch (err) {
+        console.error('[orchestrator] Building admin GAF cancellation email failed:', err);
+        emailsFailed.push('building_admin_gaf_cancellation');
+        await captureSideEffectFailure('email:building_admin_gaf_cancellation', err, {
+          provider: 'resend',
+          bookingStatusTo: toStatus,
+        });
+      }
+
       const organizationId = await resolveNotificationOrgId();
       if (organizationId && cancellation.initiator === 'guest') {
         try {
@@ -1314,8 +1361,46 @@ export class WorkflowOrchestrator {
             dedupeKey: `${bookingId}:cancelled`,
           });
         } catch (notifyError) {
-          console.error('[orchestrator] Cancellation notification failed (non-fatal):', notifyError);
+          console.error(
+            '[orchestrator] Cancellation notification failed (non-fatal):',
+            notifyError
+          );
         }
+      }
+
+      // ── Marketing planner: a cancellation frees nights worth promoting ──────
+      // Runs after every other cancellation side effect and never throws, so a
+      // planner write can never fail a cancellation.
+      if (flag(devControls, 'saveToDatabase')) {
+        try {
+          const plannerOrgId = await resolveNotificationOrgId();
+          const checkInYmd = normalizeBookingDateToYmd(String(updatedBooking.check_in_date ?? ''));
+          const checkOutYmd = normalizeBookingDateToYmd(
+            String(updatedBooking.check_out_date ?? '')
+          );
+          if (plannerOrgId && checkInYmd && checkOutYmd) {
+            await maybeCreateFreedDatesOpportunity({
+              organizationId: plannerOrgId,
+              propertyId,
+              checkInYmd,
+              checkOutYmd,
+              actor,
+            });
+          }
+        } catch (freedError) {
+          console.error('[orchestrator] Freed-dates opportunity failed (non-fatal):', freedError);
+        }
+      }
+    }
+
+    // Guest OS push — one milestone on the guest's own device, independent of the email
+    // toggles: the guest turned this on for their phone, so the host's email preferences
+    // should not silently switch it off. Suppressed for OTA-ingested rows (no guest).
+    if (!suppressGuestSideEffects) {
+      try {
+        await sendGuestPushForBookingStatus(updatedBooking, toStatus);
+      } catch (pushError) {
+        console.error('[orchestrator] Guest push failed (non-fatal):', pushError);
       }
     }
 
@@ -1601,4 +1686,5 @@ export const __workflowOrchestratorTesting = {
   resolveDocTarget,
   resolveLegacyCompletionId,
   assertParkingPaymentReceiptIfRequired,
+  resolveApprovedPdfUrlForMarkComplete,
 };

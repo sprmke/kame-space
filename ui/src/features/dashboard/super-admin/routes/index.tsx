@@ -12,6 +12,7 @@ import {
   SuperAdminAuditRouteSkeleton,
   SuperAdminDevelopmentDetailRouteSkeleton,
   SuperAdminHealthRouteSkeleton,
+  SuperAdminMarketingTrendsRouteSkeleton,
   SuperAdminHostShellRouteSkeleton,
   SuperAdminListRouteSkeleton,
   SuperAdminOpsReportDetailRouteSkeleton,
@@ -73,6 +74,11 @@ const SuperAdminDevelopmentsPage = lazy(() =>
 const SuperAdminHealthPage = lazy(() =>
   import('@/features/dashboard/super-admin/pages/SuperAdminHealthPage').then((m) => ({
     default: m.SuperAdminHealthPage,
+  }))
+);
+const SuperAdminMarketingTrendsPage = lazy(() =>
+  import('@/features/dashboard/super-admin/pages/SuperAdminMarketingTrendsPage').then((m) => ({
+    default: m.SuperAdminMarketingTrendsPage,
   }))
 );
 const SuperAdminOpsReportsPage = lazy(() =>
@@ -150,6 +156,11 @@ const SuperAdminRateLimitsPage = lazy(() =>
     default: m.SuperAdminRateLimitsPage,
   }))
 );
+const SuperAdminNotFoundPage = lazy(() =>
+  import('@/features/dashboard/super-admin/pages/SuperAdminNotFoundPage').then((m) => ({
+    default: m.SuperAdminNotFoundPage,
+  }))
+);
 const SuperAdminSupportPage = lazy(() =>
   import('@/features/dashboard/super-admin/pages/SuperAdminSupportPage').then((m) => ({
     default: m.SuperAdminSupportPage,
@@ -213,7 +224,7 @@ export const superAdminRoutes: ReactNode = (
         <SuperAdminListRouteSkeleton
           title="Approvals"
           subtitle="Review host verification requests."
-          metricTitles={['In review', 'Org verifications', 'Listing verifications', 'Reviews']}
+          metricTitles={['Awaiting review', 'Org verifications', 'Listing verifications', 'Reviews']}
         />
       )}
     />
@@ -297,22 +308,15 @@ export const superAdminRoutes: ReactNode = (
       element={superAdminRoute(<SuperAdminHealthPage />, <SuperAdminHealthRouteSkeleton />)}
     />
     <Route
+      path="marketing-trends"
+      element={superAdminRoute(
+        <SuperAdminMarketingTrendsPage />,
+        <SuperAdminMarketingTrendsRouteSkeleton />
+      )}
+    />
+    <Route
       path="ops-reports"
       element={superAdminRoute(<SuperAdminOpsReportsPage />, <SuperAdminOpsReportsRouteSkeleton />)}
-    />
-    <Route
-      path="ops-reports/:reportId"
-      element={superAdminRoute(
-        <SuperAdminOpsReportDetailPage />,
-        <SuperAdminOpsReportDetailRouteSkeleton />
-      )}
-    />
-    <Route
-      path="ops-reports"
-      element={superAdminRoute(
-        <SuperAdminOpsReportsPage />,
-        <SuperAdminOpsReportsRouteSkeleton />
-      )}
     />
     <Route
       path="ops-reports/:reportId"
@@ -420,5 +424,6 @@ export const superAdminRoutes: ReactNode = (
       element={superAdminRoute(<SuperAdminOrgShell />, <SuperAdminOrgShellRouteSkeleton />)}
     />
     <Route path="orgs/:orgSlug/*" element={<SuperAdminOrgLegacySubrouteRedirect />} />
+    <Route path="*" element={<SuperAdminNotFoundPage />} />
   </Route>
 );

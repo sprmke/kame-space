@@ -224,6 +224,45 @@ export const ACTIVITY_ACTION_CATALOG = {
     targetType: 'booking',
     summary: (c) => `${c.actorName} withdrew the cancellation request for ${label(c, 'a booking')}`,
   },
+  'booking.rescheduled': {
+    category: 'booking',
+    severity: 'notice',
+    targetType: 'booking',
+    summary: (c) =>
+      c.metadata?.by === 'guest_request'
+        ? `${c.actorName} approved a guest date change for ${label(c, 'a booking')}`
+        : `${c.actorName} changed the dates of ${label(c, 'a booking')}`,
+  },
+  'booking.date_change_requested': {
+    category: 'booking',
+    severity: 'notice',
+    targetType: 'booking',
+    summary: (c) => `${c.actorName} requested new dates for ${label(c, 'a booking')}`,
+  },
+  'booking.date_change_approved': {
+    category: 'booking',
+    severity: 'info',
+    targetType: 'booking',
+    summary: (c) => `${c.actorName} approved a date change for ${label(c, 'a booking')}`,
+  },
+  'booking.date_change_declined': {
+    category: 'booking',
+    severity: 'info',
+    targetType: 'booking',
+    summary: (c) => `${c.actorName} declined a date change for ${label(c, 'a booking')}`,
+  },
+  'booking.date_change_withdrawn': {
+    category: 'booking',
+    severity: 'info',
+    targetType: 'booking',
+    summary: (c) => `${c.actorName} withdrew a date change request for ${label(c, 'a booking')}`,
+  },
+  'booking.date_change_expired': {
+    category: 'booking',
+    severity: 'info',
+    targetType: 'booking',
+    summary: (c) => `A date change request expired for ${label(c, 'a booking')}`,
+  },
   'booking.refund_recorded': {
     category: 'booking',
     severity: 'notice',
@@ -877,6 +916,156 @@ export const ACTIVITY_ACTION_CATALOG = {
     targetType: 'subscription',
     summary: (c) => str(c.metadata, 'message') ?? `A subscription payment failed`,
   },
+  'billing.change_scheduled': {
+    category: 'plans_billing',
+    severity: 'notice',
+    targetType: 'subscription',
+    summary: (c) =>
+      `${c.actorName} scheduled a move to ${
+        str(c.metadata, 'to_plan_name') ?? 'a lower plan'
+      } at the end of the billing period`,
+  },
+  'billing.cancel_scheduled': {
+    category: 'plans_billing',
+    severity: 'destructive',
+    targetType: 'subscription',
+    summary: (c) => `${c.actorName} scheduled the plan to end at the end of the billing period`,
+  },
+  'billing.scheduled_change_cleared': {
+    category: 'plans_billing',
+    severity: 'notice',
+    targetType: 'subscription',
+    summary: (c) => `${c.actorName} kept the current plan and removed the scheduled change`,
+  },
+  'billing.plan_changed': {
+    category: 'plans_billing',
+    severity: 'notice',
+    targetType: 'subscription',
+    summary: (c) =>
+      `The plan moved to ${str(c.metadata, 'to_plan_name') ?? 'a new plan'}${
+        str(c.metadata, 'reason') ? ` (${str(c.metadata, 'reason')})` : ''
+      }`,
+  },
+  'billing.payment_received': {
+    category: 'plans_billing',
+    severity: 'info',
+    targetType: 'subscription',
+    summary: (c) =>
+      `Payment received${num(c.metadata, 'amount') ? ` (₱${num(c.metadata, 'amount')})` : ''}${
+        str(c.metadata, 'purpose') ? ` for ${str(c.metadata, 'purpose')}` : ''
+      }`,
+  },
+  'billing.payment_credited': {
+    category: 'plans_billing',
+    severity: 'warning',
+    targetType: 'subscription',
+    summary: (c) =>
+      `A payment${
+        num(c.metadata, 'amount') ? ` of ₱${num(c.metadata, 'amount')}` : ''
+      } could not be applied and was added to the account credit`,
+  },
+  'billing.checkout_expired': {
+    category: 'plans_billing',
+    severity: 'info',
+    targetType: 'subscription',
+    summary: () => 'An unpaid checkout expired',
+  },
+  'billing.renewal_link_sent': {
+    category: 'plans_billing',
+    severity: 'info',
+    targetType: 'subscription',
+    summary: () => 'A renewal payment link was sent to the owner',
+  },
+  'billing.subscription_renewed': {
+    category: 'plans_billing',
+    severity: 'info',
+    targetType: 'subscription',
+    summary: (c) =>
+      `Subscription renewed on the ${str(c.metadata, 'plan_name') ?? 'current'} plan${
+        str(c.metadata, 'via') === 'credit' ? ' using account credit' : ''
+      }`,
+  },
+  'billing.subscription_past_due': {
+    category: 'plans_billing',
+    severity: 'warning',
+    targetType: 'subscription',
+    summary: () => 'The renewal payment is past due',
+  },
+  'billing.subscription_suspended': {
+    category: 'plans_billing',
+    severity: 'destructive',
+    targetType: 'subscription',
+    summary: () => 'Paid features were paused because the payment is overdue',
+  },
+  'billing.subscription_canceled': {
+    category: 'plans_billing',
+    severity: 'destructive',
+    targetType: 'subscription',
+    summary: (c) => {
+      const reason = str(c.metadata, 'ended_reason');
+      const why =
+        reason === 'nonpayment'
+          ? 'after a long overdue payment'
+          : reason === 'trial_ended'
+            ? 'because the trial ended'
+            : reason === 'no_properties'
+              ? 'because there were no properties to bill'
+              : reason === 'host_canceled'
+                ? 'as requested'
+                : '';
+      return `The subscription ended and the organization moved to Free${why ? ` ${why}` : ''}`;
+    },
+  },
+  'billing.subscription_reactivated': {
+    category: 'plans_billing',
+    severity: 'notice',
+    targetType: 'subscription',
+    summary: () => 'Paid features were turned back on after payment',
+  },
+  'billing.property_covered': {
+    category: 'plans_billing',
+    severity: 'info',
+    targetType: 'subscription',
+    summary: (c) =>
+      `${label(c, 'A property')} was added to the plan${
+        num(c.metadata, 'true_up_php') ? ` (₱${num(c.metadata, 'true_up_php')} added to the next payment)` : ''
+      }`,
+  },
+  'billing.property_uncovered': {
+    category: 'plans_billing',
+    severity: 'info',
+    targetType: 'subscription',
+    summary: (c) => `${label(c, 'A property')} was removed from the plan`,
+  },
+  'billing.details_updated': {
+    category: 'plans_billing',
+    severity: 'info',
+    targetType: 'subscription',
+    summary: (c) => `${c.actorName} updated the billing details`,
+  },
+  'billing.credit_adjusted': {
+    category: 'plans_billing',
+    severity: 'warning',
+    targetType: 'subscription',
+    summary: (c) =>
+      `${c.actorName} adjusted the account credit${
+        num(c.metadata, 'amount') ? ` by ₱${num(c.metadata, 'amount')}` : ''
+      }`,
+  },
+  'billing.refund_recorded': {
+    category: 'plans_billing',
+    severity: 'warning',
+    targetType: 'subscription',
+    summary: (c) => `${c.actorName} recorded a refund${
+      num(c.metadata, 'amount') ? ` of ₱${num(c.metadata, 'amount')}` : ''
+    }`,
+  },
+  'billing.price_change_scheduled': {
+    category: 'plans_billing',
+    severity: 'notice',
+    targetType: 'subscription',
+    summary: (c) => `A new plan price takes effect on ${str(c.metadata, 'effective_on') ?? 'a set date'}`,
+  },
 
   // ── Verification & trust ────────────────────────────────────────────────
   'verification.submitted': {
@@ -977,6 +1166,28 @@ export const ACTIVITY_ACTION_CATALOG = {
         c,
         'a listing'
       )}`,
+  },
+  'integrations.meta_sync_degraded': {
+    category: 'integrations',
+    severity: 'warning',
+    targetType: 'integration',
+    summary: (c) =>
+      `Meta messaging sync stopped working for ${label(c, 'an organization')}` +
+      (str(c.metadata, 'reason') ? ` (${str(c.metadata, 'reason')})` : ''),
+  },
+  'integrations.meta_sync_recovered': {
+    category: 'integrations',
+    severity: 'notice',
+    targetType: 'integration',
+    summary: (c) => `Meta messaging sync recovered for ${label(c, 'an organization')}`,
+  },
+  'integrations.meta_import_completed': {
+    category: 'integrations',
+    severity: 'info',
+    targetType: 'integration',
+    summary: (c) =>
+      `Meta chat history import finished for ${label(c, 'an organization')}` +
+      (str(c.metadata, 'conversations') ? ` (${str(c.metadata, 'conversations')} chats)` : ''),
   },
   'integrations.config_changed': {
     category: 'integrations',
@@ -1122,6 +1333,83 @@ export const ACTIVITY_ACTION_CATALOG = {
     targetType: 'external_review',
     summary: (c) =>
       `${c.actorName} ${str(c.metadata, 'decision') ?? 'moderated'} a guest-submitted review`,
+  },
+  'marketing.plan_generated': {
+    category: 'marketing',
+    severity: 'info',
+    targetType: 'marketing_plan',
+    summary: (c) =>
+      `${c.actorName} generated a ${str(c.metadata, 'mode') ?? 'rules'} marketing plan for ${label(
+        c,
+        'a listing'
+      )}` +
+      (num(c.metadata, 'count') ? ` (${num(c.metadata, 'count')} items)` : ''),
+  },
+  'marketing.prepare_week_started': {
+    category: 'marketing',
+    severity: 'info',
+    targetType: 'marketing_plan',
+    summary: (c) =>
+      `${c.actorName} started preparing ${num(c.metadata, 'count') ?? 'the'} marketing items for ${label(
+        c,
+        'a listing'
+      )}`,
+  },
+  'marketing.opportunity_created': {
+    category: 'marketing',
+    severity: 'info',
+    targetType: 'marketing_plan_item',
+    summary: (c) =>
+      `A ${str(c.metadata, 'type') ?? 'marketing'} opportunity was added for ${label(
+        c,
+        'a listing'
+      )}` +
+      (num(c.metadata, 'count') ? ` (${num(c.metadata, 'count')} nights)` : ''),
+  },
+  'marketing.plan_item_scheduled': {
+    category: 'marketing',
+    severity: 'info',
+    targetType: 'marketing_plan_item',
+    summary: (c) =>
+      `${c.actorName} scheduled ${label(c, 'a marketing item')} on ${
+        str(c.metadata, 'channel') ?? 'a channel'
+      }`,
+  },
+  'marketing.plan_item_skipped': {
+    category: 'marketing',
+    severity: 'info',
+    targetType: 'marketing_plan_item',
+    summary: (c) =>
+      `${c.actorName} skipped ${label(c, 'a marketing item')}` +
+      (str(c.metadata, 'reason') ? ` (${str(c.metadata, 'reason')})` : ''),
+  },
+  'marketing.plan_item_posted_manually': {
+    category: 'marketing',
+    severity: 'info',
+    targetType: 'marketing_plan_item',
+    summary: (c) => `${c.actorName} marked ${label(c, 'a marketing item')} posted by hand`,
+  },
+  'marketing.scheduled_publish_held': {
+    category: 'marketing',
+    severity: 'warning',
+    targetType: 'marketing_publication',
+    summary: (c) =>
+      `Held ${label(c, 'a scheduled post')}: ${str(c.metadata, 'reason') ?? 'its claim changed'}`,
+  },
+  'marketing.planner_settings_saved': {
+    category: 'marketing',
+    severity: 'info',
+    targetType: 'settings',
+    summary: (c) => `${c.actorName} changed marketing planner settings for ${label(c, 'a listing')}`,
+  },
+  'marketing.calendar_event_saved': {
+    category: 'marketing',
+    severity: 'info',
+    targetType: 'marketing_calendar_event',
+    summary: (c) =>
+      `${c.actorName} saved the marketing calendar event ${
+        str(c.metadata, 'name') ?? 'an event'
+      }`,
   },
   'inbox.chat_template_sent': {
     category: 'inbox',

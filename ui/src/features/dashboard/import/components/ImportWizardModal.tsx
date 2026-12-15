@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Download,
   Loader2,
-  Upload,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -38,11 +37,11 @@ import {
 } from '@/features/dashboard/import/hooks/useImportBatchRows';
 import { useImportPreview } from '@/features/dashboard/import/hooks/useImportPreview';
 import { useSaveImportMapping } from '@/features/dashboard/import/hooks/useSaveImportMapping';
-import { downloadImportCsvTemplate } from '@/features/dashboard/import/lib/importCsvTemplate';
 import {
   importSourceForFile,
   rowCountBucket,
 } from '@/features/dashboard/import/lib/importAnalytics';
+import { downloadImportCsvTemplate } from '@/features/dashboard/import/lib/importCsvTemplate';
 import {
   labelForImportTarget,
   REQUIRED_TARGET_FIELDS,
@@ -57,9 +56,10 @@ import { usePropertyIdParam } from '@/features/dashboard/org/lib/adminApiScope';
 import { TierBadgeAnchor } from '@/features/dashboard/plans/components/TierBadge';
 import { useUpgradeModal } from '@/features/dashboard/plans/components/UpgradeModalProvider';
 import { useFeatureGate } from '@/features/dashboard/plans/hooks/useFeatureGate';
-import { captureAppEvent } from '@/lib/posthog/capture';
 
 import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
+import { LegalLink } from '@/components/legal/LegalLink';
+import { ImportCommitStepSkeleton } from '@/components/skeletons/ImportWizardSkeleton';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -70,7 +70,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { ImportCommitStepSkeleton } from '@/components/skeletons/ImportWizardSkeleton';
 import { Button } from '@/components/ui/button';
 import {
   ResponsiveModal,
@@ -88,6 +87,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
+import { captureAppEvent } from '@/lib/posthog/capture';
 import { cn } from '@/lib/utils';
 import { formatMoney } from '@/utils/format/currency';
 
@@ -108,7 +108,7 @@ const STEP_COPY: Record<Step, { title: string; description: string }> = {
   upload: {
     title: 'Add your file & let us do the work',
     description:
-      'Upload a CSV or Excel spreadsheet of existing bookings. We’ll automatically recognize and attempt to match and map your columns to our template.',
+      'Upload a CSV or Excel spreadsheet of existing bookings. We’ll automatically recognize and attempt to match and map your columns to our template. Only import guest data you are allowed to use (host data terms).',
   },
   automap: {
     title: 'Match your columns',
@@ -125,6 +125,24 @@ const STEP_COPY: Record<Step, { title: string; description: string }> = {
   },
 };
 
+const TEMPLATE_INLINE_LINK_CLASS =
+  'text-foreground hover:text-primary focus-visible:ring-ring decoration-muted-foreground/40 hover:decoration-primary rounded-sm font-medium underline underline-offset-2 transition-colors focus-visible:outline-none focus-visible:ring-2';
+
+function UploadStepDescription({ onOpenTemplate }: { onOpenTemplate: () => void }) {
+  return (
+    <>
+      Upload a CSV or Excel spreadsheet of existing bookings. We’ll automatically recognize and
+      attempt to match and map your columns to our{' '}
+      <button type="button" onClick={onOpenTemplate} className={TEMPLATE_INLINE_LINK_CLASS}>
+        template
+      </button>
+      . Only import guest data you are allowed to use (
+      <LegalLink doc="terms" section="host-data">host data terms</LegalLink>
+      ).
+    </>
+  );
+}
+
 // ── Upload step ───────────────────────────────────────────────────────────────
 
 type UploadStepProps = {
@@ -135,16 +153,20 @@ type UploadStepProps = {
 };
 
 function UploadStep({ parseResult, onParsed, onReplace, isBusy }: UploadStepProps) {
-  return parseResult ? (
-    <ImportFileBar
-      fileName={parseResult.fileName}
-      rowCount={parseResult.rowCount}
-      columnCount={parseResult.headers.length}
-      onReplace={onReplace}
-      replaceDisabled={isBusy}
-    />
-  ) : (
-    <ImportFileDropzone onParsed={onParsed} disabled={isBusy} />
+  return (
+    <div className="space-y-3">
+      {parseResult ? (
+        <ImportFileBar
+          fileName={parseResult.fileName}
+          rowCount={parseResult.rowCount}
+          columnCount={parseResult.headers.length}
+          onReplace={onReplace}
+          replaceDisabled={isBusy}
+        />
+      ) : (
+        <ImportFileDropzone onParsed={onParsed} disabled={isBusy} />
+      )}
+    </div>
   );
 }
 
@@ -326,7 +348,7 @@ function AutoMapStep({
               />
             ))
           ) : (
-            <div className="border-border/70 flex flex-col items-center gap-2 rounded-xl border py-8 sm:py-12 text-center">
+            <div className="border-border/70 flex flex-col items-center gap-2 rounded-xl border py-8 text-center sm:py-12">
               <CheckCircle2 className="text-primary size-6" aria-hidden />
               <p className="text-foreground text-sm font-medium">No columns need input</p>
             </div>
@@ -350,7 +372,7 @@ function AutoMapStep({
               ))}
             </ul>
           ) : (
-            <p className="text-muted-foreground border-border/70 rounded-xl border py-8 sm:py-12 text-center text-sm">
+            <p className="text-muted-foreground border-border/70 rounded-xl border py-8 text-center text-sm sm:py-12">
               No automatic matches.
             </p>
           )}
@@ -1027,7 +1049,7 @@ export function ImportWizardModal({ open, onOpenChange }: Props) {
           }}
         >
           <ImportModalHeader
-            icon={<Upload className="size-4" aria-hidden />}
+            icon={<Download className="size-4" aria-hidden />}
             title="AI-Assisted import bookings"
             closeDisabled={isBusy}
             onClose={requestClose}
@@ -1049,7 +1071,13 @@ export function ImportWizardModal({ open, onOpenChange }: Props) {
 
             <ImportStepHeading
               title={copy.title}
-              description={copy.description}
+              description={
+                step === 'upload' ? (
+                  <UploadStepDescription onOpenTemplate={() => setTemplateConfirmOpen(true)} />
+                ) : (
+                  copy.description
+                )
+              }
               headingRef={stepHeadingRef}
               className={parseResult && step !== 'upload' ? 'mb-3' : 'mb-4'}
             />
@@ -1148,11 +1176,10 @@ export function ImportWizardModal({ open, onOpenChange }: Props) {
           className="pointer-events-auto z-[111] max-w-[min(calc(100vw-1.5rem),35rem)]"
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>No manual updates needed!</AlertDialogTitle>
+            <AlertDialogTitle>Template is optional</AlertDialogTitle>
             <AlertDialogDescription>
-              Upload your existing CSV or spreadsheet as-is. We automatically recognizes and
-              attempts to match and map your columns to our template. No need for any manual
-              updates! Our template is available for reference only.
+              You can upload your existing CSV or spreadsheet as-is. We match columns when we can.
+              Download the template only if you want a blank reference file.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

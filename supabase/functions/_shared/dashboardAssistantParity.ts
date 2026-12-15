@@ -48,6 +48,13 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'accept-org-invite': account,
   'accept-parking-invite': account,
   'accept-property-invite': account,
+  'booking-help': {
+    kind: 'excluded',
+    routeKey: 'property.booking',
+    reason:
+      'Guest help cases are opened from the trip page and closed on the booking detail; the assistant does not resolve them.',
+  },
+  'data-subject-request': account,
   'notification-preferences': account,
   'push-subscribe': account,
   'push-unsubscribe': account,
@@ -56,6 +63,7 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   // ── Guest portal / guest-side ─────────────────────────────────────────────────────────────
   'guest-messages': guest,
   'guest-profile': guest,
+  'guest-trip-help': guest,
   'guest-trips': guest,
   'guest-web-chat-feedback': guest,
   'guest-web-chat-messages': guest,
@@ -82,7 +90,7 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'superhost-assessment-cron': system,
   'meta-inbox-webhook': system,
   'meta-inbox-oauth-callback': system,
-  'meta-inbox-backfill': system,
+  'meta-inbox-sync': system,
   'complete-parking-bookings': system,
 
   // ── Assistant internals ───────────────────────────────────────────────────────────────────
@@ -163,6 +171,8 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'list-developments': read,
   'list-help-center-articles': tool('search_help_center'),
   'list-help-center-faqs': tool('search_help_center'),
+  // Session bootstrap: the shell's first read. Assistant-invisible, read-only.
+  'get-session-context': read,
   'list-host-announcements': read,
   'list-host-organizations': read,
   'list-host-properties': read,
@@ -176,6 +186,9 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'list-support-tickets': read,
   'maintenance-summary': read,
   'marketing-generations': read,
+  // Trends are a platform-wide read list; the assistant can show them, never change them
+  // (hide / pin / add / run now are super-admin only and audit-logged).
+  'marketing-trends': read,
   'meta-inbox-status': read,
   'notifications-list': tool('list_notifications'),
   'org-access': read,
@@ -191,9 +204,18 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
     'Listing status changes (pause / archive / restore)'
   ),
   'property-templates-preview': read,
+  'send-property-template-test-email': handoff(
+    'property.templates',
+    'Test send mails the draft only to the signed-in account'
+  ),
+  'property-guest-essentials': handoff(
+    'property.settings',
+    'Guest experience essentials (Wi-Fi, door code, contacts) are edited on the property settings page'
+  ),
   'resolve-owner-default-parking': read,
   'resolve-booking-property': read,
   'smart-pricing-preview': tool('get_smart_pricing_preview'),
+  'social-inbox-booking-chats': read,
   'social-inbox-messages': read,
   'voice-receptionist-usage': read,
   'voice-receptionist-voice-preview': read,
@@ -203,6 +225,7 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'cancel-booking': tool('propose_cancel_booking'),
   'record-booking-refund': excluded('property.booking', 'Refund sent / proof recording'),
   'respond-cancellation-request': handoff('property.booking', 'Guest cancellation request review'),
+  'respond-date-change-request': handoff('property.booking', 'Guest date change request review'),
   'claim-parking-booking': tool('propose_claim_parking_booking'),
   'decline-parking-booking': tool('propose_decline_parking_booking'),
   'finance-line-items': tool(
@@ -277,7 +300,10 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
     'propose_update_automation_toggles',
     'propose_update_property_settings'
   ) /* payment methods: OTP handoff */,
-  'apply-org-plan-downgrade': handoff('org.plans', 'Plan change with billing impact'),
+  'org-subscription-change': handoff('org.plans', 'Plan change with billing impact'),
+  'preview-org-plan-change': read,
+  'org-billing-details': handoff('org.plans', 'Billing details form'),
+  'get-org-payment-receipt': read,
   'booking-ai-review': tool('get_booking_ai_review', 'propose_run_booking_ai_review'),
   'cancel-parking-booking': handoff('parking.booking', 'Parking cancellation flow'),
   'create-org-subscription-checkout': handoff('org.plans', 'Checkout'),
@@ -330,6 +356,10 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'smart-pricing-apply': tool('get_smart_pricing_preview', 'propose_apply_smart_pricing'),
   'smart-pricing-settings': handoff('property.pricing', 'Smart pricing settings'),
   'social-inbox-settings': handoff('property.inbox', 'Inbox settings'),
+  'social-inbox-ensure-booking-chat': handoff(
+    'property.inbox',
+    'Open or create the web chat thread from a booking'
+  ),
   'social-inbox-templates': tool(
     'list_inbox_quick_reply_templates',
     'propose_manage_quick_reply_template'
@@ -365,6 +395,7 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'update-parking': handoff('parking.settings', 'Parking profile form'),
   'marketing-ai-sessions': handoff('property.marketing', 'Marketing Studio'),
   'marketing-media': handoff('property.marketing', 'Marketing Studio media library'),
+  'marketing-video-captions': handoff('property.marketing', 'Marketing Studio video editor'),
   'upload-marketing-asset': handoff('property.marketing', 'Marketing Studio'),
   'upload-marketing-generation-reference': handoff('property.marketing', 'Marketing Studio'),
   'upload-parking-settings-asset': handoff('parking.settings', 'Parking settings form'),
@@ -380,6 +411,7 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'delete-parking': excluded('parking.settings', 'Irreversible delete'),
   'delete-property': excluded('property.settings', 'Irreversible delete'),
   'import-commit': excluded('property.bookings', 'CSV auto-commit'),
+  'marketing-planner': tool('get_marketing_plan', 'propose_mark_plan_item_posted'),
   'marketing-templates': excluded('property.marketing', 'Template save / delete via chat'),
   'marketing-themes': excluded('property.marketing', 'Theme create / edit / delete via chat'),
   'property-templates-settings': excluded('property.templates', 'Long-form legal templates'),

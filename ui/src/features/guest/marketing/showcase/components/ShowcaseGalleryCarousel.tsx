@@ -7,6 +7,7 @@ import { useShowcaseTheme } from '@/features/guest/marketing/showcase/components
 import { useShowcaseEmbla } from '@/features/guest/marketing/showcase/hooks/useShowcaseEmbla';
 import type { ShowcaseVariant } from '@/features/guest/marketing/showcase/lib/showcaseThemeTokens';
 
+import { buildListingImageAlt } from '@/lib/seo/listingImageAlt';
 import { cn } from '@/lib/utils';
 
 type GalleryChrome = 'full' | 'overlay';
@@ -161,7 +162,7 @@ export function ShowcaseGalleryCarousel({
                 >
                   <img
                     src={src}
-                    alt=""
+                    alt={buildListingImageAlt({ listingName: propertyName, index: i })}
                     loading="lazy"
                     className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                   />
@@ -202,13 +203,17 @@ export function ShowcaseGalleryCarousel({
                   aria-label={`Go to photo ${i + 1}`}
                   aria-current={selected === i ? 'true' : undefined}
                   onClick={() => emblaApi?.scrollTo(i)}
-                  className={cn(
-                    'h-1.5 rounded-full transition-all duration-300',
-                    selected === i
-                      ? 'w-6 bg-[hsl(var(--showcase-accent,var(--primary)))]'
-                      : 'bg-foreground/35 hover:bg-foreground/55 w-1.5'
-                  )}
-                />
+                  className="flex h-6 items-center justify-center px-2"
+                >
+                  <span
+                    className={cn(
+                      'h-1.5 rounded-full transition-all duration-300',
+                      selected === i
+                        ? 'w-6 bg-[hsl(var(--showcase-accent,var(--primary)))]'
+                        : 'bg-foreground/35 hover:bg-foreground/55 w-1.5'
+                    )}
+                  />
+                </button>
               ))}
             </div>
           </>
@@ -242,13 +247,17 @@ export function ShowcaseGalleryCarousel({
                     aria-selected={selected === i}
                     aria-label={`Go to photo ${i + 1}`}
                     onClick={() => emblaApi?.scrollTo(i)}
-                    className={cn(
-                      'h-2 rounded-full transition-all duration-300',
-                      selected === i
-                        ? 'w-6 bg-[hsl(var(--showcase-accent,var(--primary)))]'
-                        : 'bg-foreground/20 hover:bg-foreground/35 w-2'
-                    )}
-                  />
+                    className="flex h-6 items-center justify-center px-2"
+                  >
+                    <span
+                      className={cn(
+                        'h-2 rounded-full transition-all duration-300',
+                        selected === i
+                          ? 'w-6 bg-[hsl(var(--showcase-accent,var(--primary)))]'
+                          : 'bg-foreground/20 hover:bg-foreground/35 w-2'
+                      )}
+                    />
+                  </button>
                 ))}
               </div>
               <p className={cn('text-sm tabular-nums tracking-wide', tokens.muted)}>

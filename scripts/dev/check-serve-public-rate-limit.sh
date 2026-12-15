@@ -12,6 +12,8 @@ ALLOWLIST=(
   'push-fanout'
   'claim-sd-voucher'
   'submit-guest-review'
+  # HMAC-signed machine ingest (GitHub Actions, probes, Sentry relay). Rejected before any work.
+  'ops-alert-ingest'
 )
 
 search_files() {
@@ -48,7 +50,7 @@ while IFS= read -r file; do
     fi
     continue
   fi
-  if has_match 'rateLimitGate|antiSpamGate|checkIpRateLimit' "$file"; then
+  if has_match 'rateLimitGate|antiSpamGate|checkIpRateLimit|cachedPublicListingRead' "$file"; then
     continue
   fi
   echo "MISSING rate limit: $fn ($file)" >&2

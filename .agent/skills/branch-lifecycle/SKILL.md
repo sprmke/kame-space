@@ -19,15 +19,15 @@ Audit record: **`docs/archive/operations/branch-cleanup-audit.md`**.
 
 Run this before you tell the user the work is complete.
 
-| Step                   | Command                              | Pass condition                                  |
-| ---------------------- | ------------------------------------ | ----------------------------------------------- |
-| 1. Nothing uncommitted | `git status --porcelain`             | Empty, or the leftovers are named and justified |
-| 2. Quality gates       | `bun run ci:quality`                 | Lint, type-check, filenames, build all pass     |
-| 3. Push                | `git push -u origin HEAD`            | Branch is on `origin`                           |
-| 4. Open the PR         | `gh pr create --base develop --fill` | URL returned                                    |
-| 5. Report              | —                                    | The PR URL is in your reply                     |
-| 6. Merge               | after the user approves              | `gh pr merge <n> --squash --delete-branch`      |
-| 7. Delete local branch | `git branch -d <name>`               | Only after the merge                            |
+| Step                   | Command                                | Pass condition                                                                                                               |
+| ---------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 1. Nothing uncommitted | `git status --porcelain`               | Empty, or the leftovers are named and justified                                                                              |
+| 2. Quality gates       | `bun run ci:quality`                   | Lint, type-check, filenames, build all pass                                                                                  |
+| 3. Push                | `git push -u origin HEAD`              | Branch is on `origin`                                                                                                        |
+| 4. Open the PR         | `gh pr create --base develop --body …` | URL returned. UI/UX PRs need before/after screenshots in the body (`ui-pr-screenshots`). `--fill` is not enough for a UI PR. |
+| 5. Report              | —                                      | The PR URL is in your reply                                                                                                  |
+| 6. Merge               | after the user approves                | `gh pr merge <n> --squash --delete-branch`                                                                                   |
+| 7. Delete local branch | `git branch -d <name>`                 | Only after the merge                                                                                                         |
 
 **Never merge on your own initiative.** Opening the PR is the agent's job. Merging is the
 user's decision: ask, then act on the answer.

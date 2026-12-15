@@ -7,6 +7,10 @@ import type { ReactNode } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 
 import { HOST_ANNOUNCEMENTS_PAGE_SUBTITLE } from '@/features/dashboard/announcements/lib/hostAnnouncementCopy';
+import {
+  ADMIN_MODULE_INBOX_LABEL,
+  ADMIN_MODULE_PRICING_LABEL,
+} from '@/features/dashboard/bookings/lib/adminModuleLabels';
 import { AdminPageHeader } from '@/features/dashboard/bookings/components/AdminPageHeader';
 import { helpSupportSectionFromPath } from '@/features/dashboard/help-support/lib/helpSupportPaths';
 import { isMarketingStudioTab } from '@/features/dashboard/marketing/lib/theme/marketingStudioNav';
@@ -34,6 +38,7 @@ import {
   ReviewsPageSkeleton,
   SectionContentSkeleton,
   TeamPageSkeleton,
+  type ReviewsSkeletonTab,
 } from '@/components/skeletons/AdminSkeletons';
 import {
   OrgAnalyticsSkeleton,
@@ -92,6 +97,12 @@ import {
 import { SlidingTabsListSkeleton } from '@/components/skeletons/SlidingTabsListSkeleton';
 import { cn } from '@/lib/utils';
 
+/** Reviews `?tab=` → skeleton variant. Legacy `properties` maps to received. */
+function reviewsSkeletonTab(raw: string | null): ReviewsSkeletonTab {
+  if (raw === 'written' || raw === 'to_write') return raw;
+  return 'received';
+}
+
 /** `BookingDateRangeFilter` in the hero overlap (phone). */
 function DateFilterOverlapSkeleton() {
   return (
@@ -131,15 +142,8 @@ function BookingsHeaderActionsSkeleton() {
 function BookingsListBodySkeleton({ view }: { view: string | null }) {
   return (
     <>
-      <BookingsStageSummarySkeleton
-        hideStatusFooter
-        stageLabels={{
-          action_required: 'Needs action',
-          pending_docs: 'Pending',
-          confirmed: 'Active',
-          history: 'Completed',
-        }}
-      />
+      {/* Same labels and hints as BookingsSummaryCards, so nothing rewrites itself on hydrate. */}
+      <BookingsStageSummarySkeleton />
       <AdminListToolbarSkeleton sort />
       {view === 'calendar' ? (
         <FloatingPanel padding="md" className="overflow-hidden">
@@ -148,7 +152,14 @@ function BookingsListBodySkeleton({ view }: { view: string | null }) {
       ) : view === 'card' ? (
         <BookingsCardGridSkeleton />
       ) : view === 'kanban' ? (
-        <BookingsKanbanSkeleton />
+        <>
+          <div className="hidden md:block">
+            <BookingsKanbanSkeleton />
+          </div>
+          <div className="md:hidden">
+            <BookingsCardGridSkeleton />
+          </div>
+        </>
       ) : (
         <>
           <div className="hidden lg:block">
@@ -312,13 +323,21 @@ export function OrgPlansRouteSkeleton() {
 }
 
 export function OrgReviewsRouteSkeleton() {
+  const [searchParams] = useSearchParams();
+  const tab = reviewsSkeletonTab(searchParams.get('tab'));
+  const view = searchParams.get('view') === 'card' ? 'card' : 'table';
+
   return (
     <AdminMobilePage
       title="Reviews"
       subtitle="Read and answer guest reviews across every listing."
       titleId="reviews-heading"
     >
-      <ReviewsPageSkeleton tabs={['From guests', 'To write', 'About guests', 'By property']} />
+      <ReviewsPageSkeleton
+        tabs={['From guests', 'To write', 'About guests']}
+        tab={tab}
+        view={view}
+      />
     </AdminMobilePage>
   );
 }
@@ -477,7 +496,7 @@ export function PropertySettingsRouteSkeleton() {
           'Email Automations',
           'Integrations',
           'Activity',
-          'Danger Zone',
+          'Listing status',
         ]}
       />
     </AdminMobilePage>
@@ -525,7 +544,7 @@ export function PropertyMaintenanceRouteSkeleton() {
 export function PropertyPricingRouteSkeleton() {
   return (
     <AdminMobilePage
-      title="Pricing"
+      title={ADMIN_MODULE_PRICING_LABEL}
       subtitle="Manage pricing and availability."
       titleId="pricing-heading"
       desktopActions={
@@ -642,6 +661,10 @@ export function PropertyTeamRouteSkeleton() {
 }
 
 export function PropertyReviewsRouteSkeleton() {
+  const [searchParams] = useSearchParams();
+  const tab = reviewsSkeletonTab(searchParams.get('tab'));
+  const view = searchParams.get('view') === 'card' ? 'card' : 'table';
+
   return (
     <AdminMobilePage
       title="Reviews"
@@ -650,7 +673,7 @@ export function PropertyReviewsRouteSkeleton() {
       desktopActions={<Skeleton className="h-11 w-full rounded-lg sm:w-28" />}
       desktopActionsClassName="w-full sm:w-auto"
     >
-      <ReviewsPageSkeleton />
+      <ReviewsPageSkeleton tab={tab} view={view} />
     </AdminMobilePage>
   );
 }
@@ -658,7 +681,7 @@ export function PropertyReviewsRouteSkeleton() {
 export function PropertyInboxRouteSkeleton() {
   return (
     <AdminMobilePage
-      title="Guest Inbox"
+      title={ADMIN_MODULE_INBOX_LABEL}
       subtitle="View and reply to guest messages from connected channels."
       titleId="inbox-heading"
       desktopActions={
@@ -835,11 +858,11 @@ export function ParkingFinanceRouteSkeleton() {
 export function ParkingPricingRouteSkeleton() {
   return (
     <AdminMobilePage
-      title="Pricing"
+      title={ADMIN_MODULE_PRICING_LABEL}
       subtitle="Manage pricing and availability."
       titleId="parking-pricing-heading"
     >
-      <PricingPageBodySkeleton statsCount={3} showDirectLinkCard />
+      <PricingPageBodySkeleton statsCount={4} showDirectLinkCard />
     </AdminMobilePage>
   );
 }
@@ -889,7 +912,7 @@ export function ParkingSettingsRouteSkeleton() {
 export function ParkingInboxRouteSkeleton() {
   return (
     <AdminMobilePage
-      title="Guest Inbox"
+      title={ADMIN_MODULE_INBOX_LABEL}
       subtitle="View and reply to guest messages from connected channels."
       titleId="inbox-heading"
       desktopActions={
@@ -1110,6 +1133,17 @@ export function SuperAdminHealthRouteSkeleton() {
           <SuperAdminHealthBodySkeleton />
         </div>
       }
+    />
+  );
+}
+
+export function SuperAdminMarketingTrendsRouteSkeleton() {
+  return (
+    <SuperAdminPageShell
+      title="Marketing trends"
+      subtitle="The daily list of what people in the Philippines are talking about. A hide reaches hosts within five minutes."
+      actions={1}
+      body={<SuperAdminCardListBodySkeleton />}
     />
   );
 }

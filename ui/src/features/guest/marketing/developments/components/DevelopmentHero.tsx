@@ -15,10 +15,15 @@ import {
 } from 'lucide-react';
 
 import { useDevelopmentHasParking } from '@/features/guest/marketing/developments/hooks/useDevelopmentHasParking';
+import {
+  ListingBreadcrumbs,
+  type BreadcrumbItem,
+} from '@/features/guest/marketing/shared/components/ListingBreadcrumbs';
 import { ListingHeroSearch } from '@/features/guest/marketing/shared/components/ListingHeroSearch';
 import { MarketingImage as Image } from '@/features/guest/marketing/shared/components/MarketingImage';
 
 import { Button } from '@/components/ui/button';
+import { buildListingImageAlt } from '@/lib/seo/listingImageAlt';
 import { cn } from '@/lib/utils';
 
 import type { Development, DevelopmentType } from '../types';
@@ -33,9 +38,10 @@ const TYPE_LABELS: Record<DevelopmentType, { label: string; icon: typeof Buildin
 
 interface DevelopmentHeroProps {
   development: Development;
+  breadcrumbItems: readonly BreadcrumbItem[];
 }
 
-export function DevelopmentHero({ development }: DevelopmentHeroProps) {
+export function DevelopmentHero({ development, breadcrumbItems }: DevelopmentHeroProps) {
   const [activeImg, setActiveImg] = useState(0);
   const typeConfig = TYPE_LABELS[development.type];
   const TypeIcon = typeConfig.icon;
@@ -57,7 +63,7 @@ export function DevelopmentHero({ development }: DevelopmentHeroProps) {
             <Image
               key={idx}
               src={img}
-              alt={`${development.name} - ${idx + 1}`}
+              alt={buildListingImageAlt({ listingName: development.name, index: idx })}
               fill
               className={cn(
                 'object-cover transition-all duration-700',
@@ -101,13 +107,6 @@ export function DevelopmentHero({ development }: DevelopmentHeroProps) {
               </div>
             </>
           )}
-
-          <div className="absolute left-5 top-5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1.5 text-sm font-semibold text-slate-800 shadow-sm backdrop-blur-sm">
-              <TypeIcon className="h-4 w-4" />
-              {typeConfig.label}
-            </span>
-          </div>
         </div>
 
         <motion.article
@@ -117,24 +116,27 @@ export function DevelopmentHero({ development }: DevelopmentHeroProps) {
           className="border-border bg-card/95 dark:bg-card/90 relative top-[-2rem] z-10 mx-8 overflow-hidden rounded-2xl border shadow-xl backdrop-blur-md"
           aria-label="Development overview"
         >
-          <div className="px-8 py-6">
-            <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between lg:gap-8">
-              <div className="min-w-0 flex-1 space-y-2">
+          <div className="px-5 py-5 sm:px-8 sm:py-6">
+            <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between xl:gap-8">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <ListingBreadcrumbs items={breadcrumbItems} />
                 <p className="text-primary text-sm font-semibold uppercase tracking-wider">
                   {development.developerName}
                 </p>
-                <h1 className="text-foreground text-xl font-bold tracking-tight sm:text-2xl md:text-3xl">
-                  {development.name}
-                </h1>
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                  <h1 className="text-foreground min-w-0 break-words text-xl font-bold tracking-tight sm:text-2xl md:text-3xl">
+                    {development.name}
+                  </h1>
+                  <span className="bg-primary/10 text-brand-ink inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium sm:px-3 sm:py-1 sm:text-sm">
+                    <TypeIcon className="h-3.5 w-3.5" aria-hidden />
+                    {typeConfig.label}
+                  </span>
+                </div>
 
                 <div className="text-muted-foreground flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
                   <span className="flex items-center gap-1.5">
                     <MapPin className="h-4 w-4 shrink-0" aria-hidden />
                     {development.location}
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <TypeIcon className="text-primary h-4 w-4 shrink-0" aria-hidden />
-                    <span className="text-foreground font-medium">{typeConfig.label}</span>
                   </span>
                 </div>
               </div>

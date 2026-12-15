@@ -85,7 +85,7 @@ export const FEATURE_GATE_COPY: Record<PlanFeatureKey, FeatureGateCopy> = {
   automatedBookingFlow: {
     title: 'Automated booking emails',
     description:
-      'Automatic GAF/pet request, booking acknowledgement, ready-for-check-in, and check-out & SD refund emails are available on Starter and above. On Free you send these manually.',
+      'Automatic GAF and pet requests, booking acknowledgement, pre-arrival reminders and building-admin cancellation emails are available on Starter and above. Ready-for-check-in and check-out/SD refund emails send on every plan.',
     ctaLabel: 'View plans',
   },
   verifiedBadgeEligible: {
@@ -192,6 +192,18 @@ export const FEATURE_GATE_COPY: Record<PlanFeatureKey, FeatureGateCopy> = {
     title: 'Activity log export',
     description:
       'Downloading the Activity & Audit Log as CSV is available on Starter and above. Viewing the log in the dashboard stays free on every plan.',
+    ctaLabel: 'View plans',
+  },
+  marketingPlanner: {
+    title: 'Marketing Planner',
+    description:
+      'A dated posting plan built from your open nights, pace and reviews is available on Pro and above.',
+    ctaLabel: 'View plans',
+  },
+  aiMarketingPlanner: {
+    title: 'AI Marketing Planner',
+    description:
+      'AI-written hooks, captions and weekly plan summaries are available on Business and above.',
     ctaLabel: 'View plans',
   },
 };

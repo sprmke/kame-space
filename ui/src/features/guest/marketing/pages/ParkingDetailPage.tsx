@@ -8,7 +8,6 @@ import { useGuestAuth } from '@/features/guest/auth/context/GuestAuthContext';
 import { ContactHostSheet } from '@/features/guest/chat/components/ContactHostSheet';
 import { ParkingBookingFormModal } from '@/features/guest/marketing/parkings/components/ParkingBookingFormModal';
 import { ParkingOverview } from '@/features/guest/marketing/parkings/components/ParkingOverview';
-import { GuestPublicBrandShell } from '@/features/guest/marketing/shared/components/GuestPublicBrandShell';
 import { useCaptureParkingLinkStay } from '@/features/guest/marketing/parkings/hooks/useCaptureParkingLinkStay';
 import { useParkingReserve } from '@/features/guest/marketing/parkings/hooks/useParkingReserve';
 import { usePublicParkingDetail } from '@/features/guest/marketing/parkings/hooks/usePublicParkingDetail';
@@ -19,6 +18,7 @@ import {
 } from '@/features/guest/marketing/properties/components/property-detail';
 import { BookingCalendarModal } from '@/features/guest/marketing/properties/components/property-detail/BookingCalendarModal';
 import { usePublicHost } from '@/features/guest/marketing/properties/hooks/usePublicHost';
+import { GuestPublicBrandShell } from '@/features/guest/marketing/shared/components/GuestPublicBrandShell';
 import { ListingGallery } from '@/features/guest/marketing/shared/components/ListingGallery';
 import type { ListingHostInfo } from '@/features/guest/marketing/shared/components/ListingHostCard';
 import { useMarketingBrandColor } from '@/features/guest/marketing/shared/context/ModeSwitchTransitionContext';
@@ -30,10 +30,20 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { publicPageTitle, usePageTitle } from '@/lib/pageTitle';
 import { parkingFlowTransition } from '@/lib/parking/parkingFlowMotion';
-import { buildParkingJsonLd } from '@/lib/seo/seoMeta';
+import { absoluteCanonicalUrl, siteOrigin } from '@/lib/seo/canonicalOrigin';
+import {
+  buildBreadcrumbJsonLdFromItems,
+  buildPageTitle,
+  buildParkingJsonLd,
+  combineJsonLd,
+  listingDescription,
+  parkingTitle,
+} from '@/lib/seo/seoMeta';
+import { descriptionFromOverride, titleFromOverride } from '@/lib/seo/seoPrimitives';
 import { usePageMeta } from '@/lib/seo/usePageMeta';
 import { cn } from '@/lib/utils';
 import { formatDateToYYYYMMDD } from '@/utils/format/dates';
+import { ListingBreadcrumbs } from '@/features/guest/marketing/shared/components/ListingBreadcrumbs';
 
 function formatRate(amount: number): string {
   return new Intl.NumberFormat('en-PH', {
@@ -55,27 +65,56 @@ export function ParkingDetailPage() {
   const { parkingSlug = '' } = useParams<{ parkingSlug: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const { data, isLoading, isError } = usePublicParkingDetail(parkingSlug);
-  usePageTitle(publicPageTitle(data?.name ? `${data.name}` : 'Parking'));
+  const parkingPageTitle = data
+    ? (titleFromOverride(data.seoTitle) ??
+      buildPageTitle(parkingTitle({ name: data.name, place: data.residenceName ?? data.city })))
+    : publicPageTitle('Parking');
+  usePageTitle(parkingPageTitle);
+
+  const parkingDescription = data
+    ? (descriptionFromOverride(data.seoDescription) ??
+      listingDescription({
+        name: data.name,
+        city: data.city,
+        priceFrom: data.ratePerNight,
+        hostDescription: data.description,
+      }))
+    : undefined;
+
   const parkingCanonicalPath = `/parkings/${data?.slug ?? parkingSlug}`;
+  const breadcrumbItems = data
+    ? [
+        { label: 'Home', to: '/' },
+        { label: 'Parking', to: '/parkings' },
+        ...(data.development?.slug
+          ? [
+              {
+                label: data.development.name,
+                to: `/developments/${data.development.slug}`,
+              },
+            ]
+          : []),
+        { label: data.name },
+      ]
+    : [];
   usePageMeta(
     {
-      title: data?.name,
-      description:
-        data?.description ||
-        (data?.residenceName
-          ? `Parking at ${data.residenceName}. Check dates and reserve online.`
-          : null),
+      title: parkingPageTitle,
+      description: parkingDescription ?? null,
       canonicalPath: parkingCanonicalPath,
       image: data?.coverImage ?? null,
       jsonLd: data
-        ? buildParkingJsonLd({
-            name: data.name,
-            url: `${window.location.origin}${parkingCanonicalPath}`,
-            description: data.description,
-            image: data.coverImage,
-            address: { city: data.city, province: data.province, country: data.country },
-            priceFrom: data.ratePerNight,
-          })
+        ? combineJsonLd([
+            buildParkingJsonLd({
+              name: data.name,
+              url: absoluteCanonicalUrl(parkingCanonicalPath),
+              description: data.description,
+              image: data.coverImage,
+              address: { city: data.city, province: data.province, country: data.country },
+              priceFrom: data.ratePerNight,
+            }),
+            buildBreadcrumbJsonLdFromItems(breadcrumbItems, siteOrigin()),
+          ])
         : null,
     },
     Boolean(data)
@@ -286,6 +325,7 @@ export function ParkingDetailPage() {
         </div>
 
         <div className="@xl:px-6 @5xl:px-8 @xl:py-8 container mx-auto px-4 py-5">
+          <ListingBreadcrumbs items={breadcrumbItems} className="mb-1.5" />
           <div className="@5xl:grid-cols-3 @5xl:gap-12 grid grid-cols-1 gap-8">
             <motion.div
               initial={reduceMotion ? false : { opacity: 0, y: 8 }}
@@ -343,6 +383,10 @@ export function ParkingDetailPage() {
                 baseRate={pricing.weekdayNightlyRate}
                 weekendNightlyRate={pricing.weekendNightlyRate}
                 dateOverrides={pricing.dateOverrides}
+                parkingServiceFee={{
+                  pct: pricing.guestFeePct ?? 0,
+                  fixed: pricing.guestFeeFixed ?? 0,
+                }}
                 currency={pricing.currency}
                 listingSlug={parkingSlug}
                 listingName={data.name}

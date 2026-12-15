@@ -8,6 +8,7 @@ import type { GuestFormData, GuestSubmission } from './types.ts';
 import {
   buildBookingLinkCtaHtml,
   buildBookingAcknowledgementFlowSectionHtml,
+  buildBookingRequestReceivedFlowSectionHtml,
   buildDocumentRemindersSectionFromBooking,
   buildDownpaymentReceiptAiSectionFromBooking,
   buildEmailSignatureSectionHtml,
@@ -27,13 +28,20 @@ import {
   buildUrgentSameDayCallout,
   computeReadyForCheckinTotalDue,
 } from './propertyTemplateEmailSections.ts';
-import { formatDateForEmail } from './utils.ts';
+import { formatDateForEmail, formatTimeForDisplay } from './utils.ts';
+import { resolveGuestFormSettings } from './guestFormSettings.ts';
+import { guestJourneyReviewExpectation } from './guestJourneyCopy.ts';
+import { resolvePropertyMedianFirstResponseHours } from './guestResponseTime.ts';
+import { resolveDocumentRequirements } from './documentRequirements.ts';
+import { propertyAutomationEnabled } from './propertyAutomationToggles.ts';
+import { buildStayGuideCheckInDocuments } from './stayGuideCheckInDocuments.ts';
 import { resolveAppSettings } from './appSettings.ts';
 import { buildGuestFacingPlaceholderVars, loadGuestFacingContactInfo } from './guestContactInfo.ts';
 import {
   buildBookingPlaceholderVars,
   buildGuestFormPlaceholderVars,
   renderPropertyTemplateSendEmail,
+  resolvePropertyTemplateSubject,
 } from './propertyTemplateEmail.ts';
 import { loadBookingEmailDisplayContext } from './emailBookingContext.ts';
 import {
@@ -45,11 +53,17 @@ import {
 } from './propertyEmailBranding.ts';
 import { buildEmailCtaHtml, renderBrandedEmailShell } from './brandedEmailShell.ts';
 import { isEmailSuppressed } from './emailSuppression.ts';
+import { PENDING_REVIEW_CHASE_LEAD_DAYS } from './pendingReviewPolicy.ts';
 import { PLATFORM_BRAND_NAME } from './platformBrand.ts';
 import { escapeHtml } from './renderEmailHtml.ts';
 import { resolvePublicGuestAppOrigin } from './publicAppOrigin.ts';
 import { buildSupportTicketThreadUrl } from './supportTicketStatus.ts';
 import { sendResendEmail } from './sendResendEmail.ts';
+import {
+  fetchFirstPartyOrPublic,
+  firstPartySupabaseOrigins,
+  readResponseBytesBounded,
+} from './safeOutboundUrl.ts';
 
 /** Resolve property scope for operator settings (email routing, GCash, logos, etc.). */
 
@@ -170,18 +184,31 @@ async function fetchPaymentQrBytes(
   url: string
 ): Promise<{ bytes: Uint8Array; contentType: string; filename: string } | null> {
   try {
-    const res = await fetch(url);
+    // A payment QR URL is host-supplied settings data, not a trusted constant: route it through
+    // the SSRF guard (literal private hosts, local names, per-hop redirect revalidation) and cap
+    // the body so an untrusted host cannot exhaust the isolate or smuggle HTML into an email.
+    const res = await fetchFirstPartyOrPublic(
+      url,
+      firstPartySupabaseOrigins(),
+      { signal: AbortSignal.timeout(10_000) },
+      { maxHops: 3, timeoutMs: 10_000 }
+    );
     if (!res.ok) {
-      console.warn('[emailService] Payment QR fetch failed:', res.status, url);
+      console.warn('[emailService] Payment QR fetch failed:', res.status);
       return null;
     }
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    const rawType = res.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? '';
+    if (rawType === 'text/html' || rawType === 'application/xhtml+xml') {
+      console.warn('[emailService] Payment QR is not an image; skipping inline attachment');
+      return null;
+    }
+    const contentType = rawType || 'image/jpeg';
+    const bytes = await readResponseBytesBounded(res, 5 * 1024 * 1024);
     if (bytes.length === 0) return null;
-    const contentType = res.headers.get('content-type')?.split(';')[0]?.trim() || 'image/jpeg';
     const ext = contentType === 'image/png' ? 'png' : contentType === 'image/webp' ? 'webp' : 'jpg';
     return { bytes, contentType, filename: `payment-qr.${ext}` };
   } catch (err) {
-    console.warn('[emailService] Payment QR fetch error:', err);
+    console.warn('[emailService] Payment QR fetch error:', err instanceof Error ? err.message : err);
     return null;
   }
 }
@@ -644,6 +671,22 @@ async function getResendCredentials(propertyId?: string | null) {
   return { RESEND_API_KEY, EMAIL_TO, EMAIL_REPLY_TO, settings };
 }
 
+async function resolveSubjectForBooking(input: {
+  propertyId: string | null | undefined;
+  templateKey: string;
+  booking: GuestSubmission;
+  settings: Awaited<ReturnType<typeof resolveAppSettings>>;
+  branding: Awaited<ReturnType<typeof loadPropertyEmailBranding>>;
+  fallback: string;
+}): Promise<string> {
+  return resolvePropertyTemplateSubject({
+    propertyId: input.propertyId,
+    templateKey: input.templateKey,
+    vars: buildBookingPlaceholderVars(input.booking, input.settings, {}, input.branding),
+    fallback: input.fallback,
+  });
+}
+
 function pesoFormat(amount: number | null | undefined): string {
   if (amount == null) return '-';
   return `₱${amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -734,7 +777,14 @@ export async function sendNewBookingRequestNotify(booking: GuestSubmission) {
     ),
     to: [EMAIL_REPLY_TO],
     reply_to: booking.guest_email,
-    subject: `${urgentPrefix}${unitLabel} - New Booking Request ${formatEmailDateRange(displayCheckInDate, displayCheckOutDate)}`,
+    subject: `${urgentPrefix}${await resolveSubjectForBooking({
+      propertyId,
+      templateKey: 'email-new-booking-request',
+      booking,
+      settings,
+      branding,
+      fallback: `${unitLabel} - New Booking Request ${formatEmailDateRange(displayCheckInDate, displayCheckOutDate)}`,
+    })}`,
     html,
     errorLabel: 'email',
   });
@@ -746,6 +796,100 @@ export async function sendNewBookingRequestNotify(booking: GuestSubmission) {
     '| to: EMAIL_REPLY_TO from property app_settings (check spam / Resend dashboard if inbox empty)'
   );
   return body;
+}
+
+/**
+ * Booking request received — sent to the **guest** right after they submit, while the
+ * booking is still `PENDING_REVIEW`.
+ *
+ * Not a workflow transition (no status change), so it does not go through
+ * `workflowOrchestrator`. It reuses `emailService` and the per-property template
+ * `email-booking-request-received`; the host can turn it off in Notifications.
+ */
+export async function sendBookingRequestReceived(booking: GuestSubmission) {
+  console.log('Sending booking request received email to guest...');
+
+  if (await isEmailSuppressed(booking.guest_email)) {
+    console.warn('[emailService] Skipping booking request received - guest email is suppressed');
+    return { skipped: true, reason: 'suppressed' };
+  }
+
+  const propertyId = resolveEmailPropertyId(booking);
+  const { EMAIL_REPLY_TO, settings } = await getResendCredentials(propertyId);
+  const { branding, unitLabel, displayCheckInDate, displayCheckOutDate } =
+    await loadBookingEmailDisplayContext(propertyId, booking);
+
+  const guestName = String(booking.guest_facebook_name ?? '').trim() || 'Guest';
+  const guestContact = await loadGuestFacingContactInfo(propertyId, settings);
+  const guestLinkExtras = await loadGuestBookingEmailLinkExtras(booking, settings);
+
+  const html = await renderPropertyTemplateSendEmail({
+    propertyId,
+    templateKey: 'email-booking-request-received',
+    emailTitle: `Request received, ${guestName}`,
+    placeholderVars: buildBookingPlaceholderVars(
+      booking,
+      settings,
+      {
+        ...guestLinkExtras,
+        ...buildGuestFacingPlaceholderVars(guestContact),
+        booking_request_received_flow_section: buildBookingRequestReceivedFlowSectionHtml({
+          brandColor: settings.brandColor,
+          reviewExpectation: guestJourneyReviewExpectation(
+            await resolvePropertyMedianFirstResponseHours(propertyId)
+          ),
+          contact: guestContact,
+          tripUrl: guestLinkExtras.trip_url,
+        }),
+        email_signature_section: buildEmailSignatureSectionHtml(settings.gafUnitOwner, unitLabel),
+      },
+      branding
+    ),
+    branding,
+  });
+
+  const sent = await sendResendEmail({
+    from: formatResendFromAddress(
+      `${unitLabel} - ${branding.organizationName}`,
+      branding.fromEmail
+    ),
+    to: [booking.guest_email],
+    reply_to: EMAIL_REPLY_TO,
+    subject: await resolveSubjectForBooking({
+      propertyId,
+      templateKey: 'email-booking-request-received',
+      booking,
+      settings,
+      branding,
+      fallback: `${unitLabel} - Booking Request Received ${formatEmailDateRange(displayCheckInDate, displayCheckOutDate)}`,
+    }),
+    html,
+    errorLabel: 'email',
+  });
+
+  console.log('Booking request received email sent successfully');
+  return sent;
+}
+
+/**
+ * Guest-facing labels for the documents this booking still needs.
+ *
+ * Reuses the requirement resolver so the email says the same thing the trip page checklist
+ * does, and an empty list means the property needs no paperwork.
+ */
+async function loadRequiredDocumentLabels(
+  propertyId: string | null | undefined,
+  booking: GuestSubmission
+): Promise<string[]> {
+  const id = String(propertyId ?? '').trim();
+  if (!id) return [];
+  try {
+    const requirements = await resolveDocumentRequirements(id);
+    return buildStayGuideCheckInDocuments(booking, requirements).map((doc) => doc.label);
+  } catch (err) {
+    console.error('[emailService] required document labels failed (non-fatal):', err);
+    return [];
+  }
 }
 
 /**
@@ -795,6 +939,9 @@ export async function sendBookingAcknowledgement(booking: GuestSubmission) {
           contact: guestContact,
           parkingUrl,
           tripUrl: guestLinkExtras.trip_url,
+          // Only the documents this booking actually needs (plan 6.2). A property without
+          // the GAF requirement no longer gets GAF wording.
+          requiredDocuments: await loadRequiredDocumentLabels(propertyId, booking),
         }),
         email_signature_section: buildEmailSignatureSectionHtml(settings.gafUnitOwner, unitLabel),
       },
@@ -810,7 +957,14 @@ export async function sendBookingAcknowledgement(booking: GuestSubmission) {
     ),
     to: [booking.guest_email],
     reply_to: EMAIL_REPLY_TO,
-    subject: `${unitLabel} - Booking Acknowledgement ${formatEmailDateRange(displayCheckInDate, displayCheckOutDate)}`,
+    subject: await resolveSubjectForBooking({
+      propertyId,
+      templateKey: 'email-booking-acknowledgement',
+      booking,
+      settings,
+      branding,
+      fallback: `${unitLabel} - Booking Acknowledgement ${formatEmailDateRange(displayCheckInDate, displayCheckOutDate)}`,
+    }),
     html,
     errorLabel: 'email',
   });
@@ -985,7 +1139,14 @@ export async function sendReadyForCheckin(booking: GuestSubmission) {
     ),
     to: [booking.guest_email],
     reply_to: EMAIL_REPLY_TO,
-    subject: `${unitLabel} - Check-in Details ${formatEmailDateRange(displayCheckInDate, displayCheckOutDate)}`,
+    subject: await resolveSubjectForBooking({
+      propertyId,
+      templateKey: 'email-ready-for-checkin',
+      booking,
+      settings,
+      branding,
+      fallback: `${unitLabel} - Check-in Details ${formatEmailDateRange(displayCheckInDate, displayCheckOutDate)}`,
+    }),
     html,
     ...(attachments.length > 0 ? { attachments } : {}),
     errorLabel: 'email',
@@ -1021,10 +1182,16 @@ export async function sendSdRefundFormRequest(booking: GuestSubmission) {
   const sdFormUrl = guestLinkExtras.sd_form_url ?? '';
 
   const guestContact = await loadGuestFacingContactInfo(propertyId, settings);
+  const formSettings = propertyId ? await resolveGuestFormSettings(propertyId) : null;
+  const checkOutTime = formatTimeForDisplay(
+    booking.check_out_time,
+    formatTimeForDisplay(formSettings?.checkOutTime)
+  );
 
   const sdRefundSections = {
     sd_refund_checklist_section: buildSdRefundChecklistSectionHtml({
       unitLabel,
+      checkOutTime,
       brandColor: settings.brandColor,
     }),
     sd_refund_details_section: buildSdRefundDetailsSectionHtml({
@@ -1035,6 +1202,7 @@ export async function sendSdRefundFormRequest(booking: GuestSubmission) {
     /** Backward compat for saved templates still using the combined placeholder. */
     sd_refund_footer_section: buildSdRefundFooterSectionHtml({
       unitLabel,
+      checkOutTime,
       securityDepositFormatted,
       sdFormUrl,
       brandColor: settings.brandColor,
@@ -1065,7 +1233,14 @@ export async function sendSdRefundFormRequest(booking: GuestSubmission) {
     ),
     to: [booking.guest_email],
     reply_to: EMAIL_REPLY_TO,
-    subject: `${unitLabel} - Check-out & SD Refund Details ${formatEmailDateRange(displayCheckInDate, displayCheckOutDate)}`,
+    subject: await resolveSubjectForBooking({
+      propertyId,
+      templateKey: 'email-sd-refund-form-request',
+      booking,
+      settings,
+      branding,
+      fallback: `${unitLabel} - Check-out & SD Refund Details ${formatEmailDateRange(displayCheckInDate, displayCheckOutDate)}`,
+    }),
     html,
     errorLabel: 'email',
   });
@@ -1100,22 +1275,30 @@ export async function sendPropertyCustomTemplateEmail(
   const guestContact = await loadGuestFacingContactInfo(propertyId, settings);
   const guestLinkExtras = await loadGuestBookingEmailLinkExtras(booking, settings);
 
+  const placeholderVars = buildBookingPlaceholderVars(
+    booking,
+    settings,
+    {
+      ...guestLinkExtras,
+      ...buildGuestFacingPlaceholderVars(guestContact),
+      email_signature_section: buildEmailSignatureSectionHtml(settings.gafUnitOwner, unitLabel),
+    },
+    branding
+  );
   const html = await renderPropertyTemplateSendEmail({
     propertyId,
     templateKey,
     emailTitle: templateName,
-    placeholderVars: buildBookingPlaceholderVars(
-      booking,
-      settings,
-      {
-        ...guestLinkExtras,
-        ...buildGuestFacingPlaceholderVars(guestContact),
-        email_signature_section: buildEmailSignatureSectionHtml(settings.gafUnitOwner, unitLabel),
-      },
-      branding
-    ),
+    placeholderVars,
     branding,
     contentOverride: content,
+    booking,
+  });
+  const subject = await resolvePropertyTemplateSubject({
+    propertyId,
+    templateKey,
+    vars: placeholderVars,
+    fallback: `${unitLabel} - ${templateName} ${formatEmailDateRange(displayCheckInDate, displayCheckOutDate)}`,
   });
 
   const sent = await sendResendEmail({
@@ -1125,7 +1308,7 @@ export async function sendPropertyCustomTemplateEmail(
     ),
     to: [booking.guest_email],
     reply_to: EMAIL_REPLY_TO,
-    subject: `${unitLabel} - ${templateName} ${formatEmailDateRange(displayCheckInDate, displayCheckOutDate)}`,
+    subject,
     html,
     errorLabel: 'email',
   });
@@ -1375,6 +1558,7 @@ const CANCELLATION_REASON_LABELS: Record<string, string> = {
   no_payment: 'No payment received',
   duplicate_or_test: 'Duplicate or test booking',
   host_unavailable: 'Host could not host the stay',
+  request_expired: 'Request expired',
   other: 'Other',
 };
 
@@ -1450,44 +1634,116 @@ export async function sendBookingCancelledGuest(
 
   const c = await loadCancellationEmailContext(booking);
   const guestName = String(booking.guest_facebook_name ?? '').trim() || 'Guest';
-  const who = ctx.initiator === 'host' ? 'The host cancelled this booking.' : 'Your booking was cancelled.';
+  // An expired request is not a cancellation the guest chose, and calling it one reads like a
+  // decision they made. Say what happened, and say the dates are free again.
+  const expired = ctx.reasonCode === 'request_expired';
+  const who = expired
+    ? 'Your request expired because the host did not answer in time. Nothing was charged, and the dates are free again.'
+    : ctx.initiator === 'host'
+      ? 'The host cancelled this booking.'
+      : 'Your booking was cancelled.';
+  const nothingPaid = Number(ctx.refundDuePhp ?? 0) <= 0;
 
   const detail = buildCancellationDetailSectionHtml({
-    title: 'Cancellation summary',
+    title: expired ? 'Request summary' : 'Cancellation summary',
     rows: [
       { label: 'Stay', value: `${c.displayCheckInDate} to ${c.displayCheckOutDate}` },
-      { label: 'Reason', value: cancellationReasonLabel(ctx.reasonCode) },
+      ...(expired ? [] : [{ label: 'Reason', value: cancellationReasonLabel(ctx.reasonCode) }]),
       ...(ctx.policyTitle ? [{ label: 'Policy', value: ctx.policyTitle }] : []),
-      ...(ctx.refundPercent != null ? [{ label: 'Policy refund', value: `${ctx.refundPercent}% of paid` }] : []),
-      { label: 'Refund', value: cancellationPeso(ctx.refundDuePhp) },
+      ...(ctx.refundPercent != null
+        ? [{ label: 'Policy refund', value: `${ctx.refundPercent}% of paid` }]
+        : []),
+      ...(nothingPaid ? [] : [{ label: 'Refund', value: cancellationPeso(ctx.refundDuePhp) }]),
     ],
     note: ctx.reasonNote ?? null,
   });
 
+  const templateKey = expired ? 'email-request-expired-guest' : 'email-booking-cancelled-guest';
+  const placeholderVars = buildBookingPlaceholderVars(
+    booking,
+    c.settings,
+    {
+      ...c.guestLinkExtras,
+      ...buildGuestFacingPlaceholderVars(c.guestContact),
+      cancellation_intro: who,
+      cancellation_detail_section: detail,
+      email_signature_section: buildEmailSignatureSectionHtml(c.settings.gafUnitOwner, c.unitLabel),
+    },
+    c.branding
+  );
   const html = await renderPropertyTemplateSendEmail({
     propertyId: c.propertyId,
-    templateKey: 'email-booking-cancelled-guest',
-    emailTitle: 'Booking cancelled',
-    placeholderVars: buildBookingPlaceholderVars(
-      booking,
-      c.settings,
-      {
-        ...c.guestLinkExtras,
-        ...buildGuestFacingPlaceholderVars(c.guestContact),
-        cancellation_intro: who,
-        cancellation_detail_section: detail,
-        email_signature_section: buildEmailSignatureSectionHtml(c.settings.gafUnitOwner, c.unitLabel),
-      },
-      c.branding
-    ),
+    templateKey,
+    emailTitle: expired ? 'Request expired' : 'Booking cancelled',
+    placeholderVars,
     branding: c.branding,
+    booking,
+  });
+  const subject = await resolvePropertyTemplateSubject({
+    propertyId: c.propertyId,
+    templateKey,
+    vars: placeholderVars,
+    fallback: `${c.unitLabel} - ${expired ? 'Request expired' : 'Booking Cancelled'} ${formatEmailDateRange(c.displayCheckInDate, c.displayCheckOutDate)}`,
   });
 
   return sendResendEmail({
-    from: formatResendFromAddress(`${c.unitLabel} - ${c.branding.organizationName}`, c.branding.fromEmail),
+    from: formatResendFromAddress(
+      `${c.unitLabel} - ${c.branding.organizationName}`,
+      c.branding.fromEmail
+    ),
     to: [booking.guest_email],
     reply_to: c.EMAIL_REPLY_TO,
-    subject: `${c.unitLabel} - Booking Cancelled ${formatEmailDateRange(c.displayCheckInDate, c.displayCheckOutDate)}`,
+    subject,
+    html,
+    errorLabel: 'email',
+  });
+}
+
+/**
+ * Host mailbox: a request is about to expire because nobody answered it.
+ *
+ * The only warning before the sweep releases the dates, so it names the deadline and the guest
+ * rather than only the booking reference.
+ */
+export async function sendPendingReviewChaseHost(booking: GuestSubmission) {
+  const c = await loadCancellationEmailContext(booking);
+  const to = String(c.EMAIL_REPLY_TO ?? '').trim();
+  if (!to) return { skipped: true, reason: 'no_host_email' };
+  if (await isEmailSuppressed(to)) return { skipped: true, reason: 'suppressed' };
+
+  const placeholderVars = buildBookingPlaceholderVars(
+    booking,
+    c.settings,
+    {
+      ...c.guestLinkExtras,
+      ...buildGuestFacingPlaceholderVars(c.guestContact),
+      email_signature_section: buildEmailSignatureSectionHtml(c.settings.gafUnitOwner, c.unitLabel),
+    },
+    c.branding
+  );
+  const html = await renderPropertyTemplateSendEmail({
+    propertyId: c.propertyId,
+    templateKey: 'email-request-expiring-host',
+    emailTitle: 'A booking request is about to expire',
+    placeholderVars,
+    branding: c.branding,
+    booking,
+  });
+  const subject = await resolvePropertyTemplateSubject({
+    propertyId: c.propertyId,
+    templateKey: 'email-request-expiring-host',
+    vars: placeholderVars,
+    fallback: `${c.unitLabel} - Request expires in ${PENDING_REVIEW_CHASE_LEAD_DAYS} days ${formatEmailDateRange(c.displayCheckInDate, c.displayCheckOutDate)}`,
+  });
+
+  return sendResendEmail({
+    from: formatResendFromAddress(
+      `${c.unitLabel} - ${c.branding.organizationName}`,
+      c.branding.fromEmail
+    ),
+    to: [to],
+    reply_to: c.EMAIL_REPLY_TO,
+    subject,
     html,
     errorLabel: 'email',
   });
@@ -1521,29 +1777,229 @@ export async function sendBookingCancelledHost(
     note: ctx.reasonNote ?? null,
   });
 
+  const hostTitle = ctx.requestOnly ? 'Cancellation requested' : 'Cancellation';
+  const hostIntro = ctx.requestOnly
+    ? `${guestName} asked to cancel. Approve or decline it from the booking.`
+    : ctx.initiator === 'guest'
+      ? `${guestName} cancelled their booking.`
+      : 'This booking was cancelled.';
+
+  const placeholderVars = buildBookingPlaceholderVars(
+    booking,
+    c.settings,
+    {
+      ...c.guestLinkExtras,
+      ...buildGuestFacingPlaceholderVars(c.guestContact),
+      cancellation_detail_section: detail,
+      cancellation_host_title: hostTitle,
+      cancellation_host_intro: hostIntro,
+      email_signature_section: buildEmailSignatureSectionHtml(c.settings.gafUnitOwner, c.unitLabel),
+    },
+    c.branding
+  );
   const html = await renderPropertyTemplateSendEmail({
     propertyId: c.propertyId,
     templateKey: 'email-booking-cancelled-host',
     emailTitle: ctx.requestOnly ? 'Cancellation requested' : 'Booking cancelled',
-    placeholderVars: buildBookingPlaceholderVars(
-      booking,
-      c.settings,
-      {
-        ...c.guestLinkExtras,
-        ...buildGuestFacingPlaceholderVars(c.guestContact),
-        cancellation_detail_section: detail,
-        email_signature_section: buildEmailSignatureSectionHtml(c.settings.gafUnitOwner, c.unitLabel),
-      },
-      c.branding
-    ),
+    placeholderVars,
     branding: c.branding,
+    booking,
+  });
+  const subject = await resolvePropertyTemplateSubject({
+    propertyId: c.propertyId,
+    templateKey: 'email-booking-cancelled-host',
+    vars: placeholderVars,
+    fallback: `${c.unitLabel} - ${hostTitle} ${formatEmailDateRange(c.displayCheckInDate, c.displayCheckOutDate)}`,
   });
 
   return sendResendEmail({
-    from: formatResendFromAddress(`${c.unitLabel} - ${c.branding.organizationName}`, c.branding.fromEmail),
+    from: formatResendFromAddress(
+      `${c.unitLabel} - ${c.branding.organizationName}`,
+      c.branding.fromEmail
+    ),
     to: [to],
     reply_to: c.EMAIL_REPLY_TO,
-    subject: `${c.unitLabel} - ${ctx.requestOnly ? 'Cancellation requested' : 'Cancellation'} ${formatEmailDateRange(c.displayCheckInDate, c.displayCheckOutDate)}`,
+    subject,
+    html,
+    errorLabel: 'email',
+  });
+}
+
+/** Guest: a date change request was received, approved, declined or expired. */
+export async function sendDateChangeRequestGuest(
+  booking: GuestSubmission,
+  input: {
+    state: 'received' | 'approved' | 'declined' | 'expired';
+    newCheckIn?: string | null;
+    newCheckOut?: string | null;
+    carriedPhp?: number | null;
+    feePhp?: number | null;
+    newBalancePhp?: number | null;
+    hostMessage?: string | null;
+  }
+) {
+  if (!booking.guest_email?.trim()) return { skipped: true, reason: 'no_guest_email' };
+  if (await isEmailSuppressed(booking.guest_email)) {
+    return { skipped: true, reason: 'suppressed' };
+  }
+
+  const c = await loadCancellationEmailContext(booking);
+  const title =
+    input.state === 'received'
+      ? 'Date change request received'
+      : input.state === 'approved'
+        ? 'Your new dates are confirmed'
+        : input.state === 'declined'
+          ? 'Date change request declined'
+          : 'Date change request expired';
+
+  const requestMessage =
+    input.state === 'received'
+      ? 'We received your request to change dates. Your host will review it and reply soon.'
+      : input.state === 'approved'
+        ? 'Your host approved the change. Your booking is back in review for the new dates, so documents and the final price may be updated.'
+        : input.state === 'declined'
+          ? 'Your host could not approve this change, so your original dates stay booked. Their note is below.'
+          : 'Your request expired at check-in, so your original dates stayed booked. Nothing was changed.';
+
+  const rows: Array<{ label: string; value: string }> = [
+    {
+      label: 'Current stay',
+      value: `${c.displayCheckInDate} to ${c.displayCheckOutDate}`,
+    },
+  ];
+  if (input.state === 'approved' && input.newCheckIn && input.newCheckOut) {
+    rows.push({ label: 'New stay', value: `${input.newCheckIn} to ${input.newCheckOut}` });
+    if (input.carriedPhp != null) {
+      rows.push({ label: 'Paid carried over', value: cancellationPeso(input.carriedPhp) });
+    }
+    if (input.feePhp != null && input.feePhp > 0) {
+      rows.push({ label: 'Change fee', value: cancellationPeso(input.feePhp) });
+    }
+    if (input.newBalancePhp != null) {
+      rows.push({ label: 'Balance due', value: cancellationPeso(input.newBalancePhp) });
+    }
+  }
+
+  const detail = buildCancellationDetailSectionHtml({
+    title,
+    rows,
+    note: input.hostMessage ?? null,
+  });
+
+  const placeholderVars = buildBookingPlaceholderVars(
+    booking,
+    c.settings,
+    {
+      ...c.guestLinkExtras,
+      ...buildGuestFacingPlaceholderVars(c.guestContact),
+      date_change_request_title: title,
+      date_change_request_message: requestMessage,
+      date_change_detail_section: detail,
+      email_signature_section: buildEmailSignatureSectionHtml(c.settings.gafUnitOwner, c.unitLabel),
+    },
+    c.branding
+  );
+  const html = await renderPropertyTemplateSendEmail({
+    propertyId: c.propertyId,
+    templateKey: 'email-date-change-request-guest',
+    emailTitle: title,
+    placeholderVars,
+    branding: c.branding,
+    booking,
+  });
+  const subject = await resolvePropertyTemplateSubject({
+    propertyId: c.propertyId,
+    templateKey: 'email-date-change-request-guest',
+    vars: placeholderVars,
+    fallback: `${c.unitLabel} - ${title}`,
+  });
+
+  return sendResendEmail({
+    from: formatResendFromAddress(
+      `${c.unitLabel} - ${c.branding.organizationName}`,
+      c.branding.fromEmail
+    ),
+    to: [booking.guest_email],
+    reply_to: c.EMAIL_REPLY_TO,
+    subject,
+    html,
+    errorLabel: 'email',
+  });
+}
+
+/** Host: a guest asked to change dates. */
+export async function sendDateChangeRequestHost(
+  booking: GuestSubmission,
+  input: {
+    newCheckIn: string;
+    newCheckOut: string;
+    carriedPhp: number;
+    feePhp: number;
+    newBalancePhp: number;
+    guestNote?: string | null;
+  }
+) {
+  const c = await loadCancellationEmailContext(booking);
+  const to = String(c.EMAIL_REPLY_TO ?? '').trim();
+  if (!to) return { skipped: true, reason: 'no_host_email' };
+  if (await isEmailSuppressed(to)) return { skipped: true, reason: 'suppressed' };
+
+  const guestName =
+    String(booking.primary_guest_name ?? '').trim() ||
+    String(booking.guest_facebook_name ?? '').trim() ||
+    'A guest';
+
+  const detail = buildCancellationDetailSectionHtml({
+    title: 'Date change request',
+    rows: [
+      { label: 'Guest', value: guestName },
+      { label: 'Current stay', value: `${c.displayCheckInDate} to ${c.displayCheckOutDate}` },
+      { label: 'New stay', value: `${input.newCheckIn} to ${input.newCheckOut}` },
+      { label: 'Paid carries over', value: cancellationPeso(input.carriedPhp) },
+      { label: 'Change fee', value: cancellationPeso(input.feePhp) },
+      { label: 'Balance due', value: cancellationPeso(input.newBalancePhp) },
+    ],
+    note: input.guestNote ?? null,
+  });
+
+  const title = 'Date change requested';
+  const placeholderVars = buildBookingPlaceholderVars(
+    booking,
+    c.settings,
+    {
+      ...c.guestLinkExtras,
+      ...buildGuestFacingPlaceholderVars(c.guestContact),
+      date_change_request_title: `${guestName} asked to change dates`,
+      date_change_request_message: 'Approve or decline it from the booking.',
+      date_change_detail_section: detail,
+      email_signature_section: buildEmailSignatureSectionHtml(c.settings.gafUnitOwner, c.unitLabel),
+    },
+    c.branding
+  );
+  const html = await renderPropertyTemplateSendEmail({
+    propertyId: c.propertyId,
+    templateKey: 'email-date-change-request-host',
+    emailTitle: title,
+    placeholderVars,
+    branding: c.branding,
+    booking,
+  });
+  const subject = await resolvePropertyTemplateSubject({
+    propertyId: c.propertyId,
+    templateKey: 'email-date-change-request-host',
+    vars: placeholderVars,
+    fallback: `${c.unitLabel} - ${title} ${formatEmailDateRange(input.newCheckIn, input.newCheckOut)}`,
+  });
+
+  return sendResendEmail({
+    from: formatResendFromAddress(
+      `${c.unitLabel} - ${c.branding.organizationName}`,
+      c.branding.fromEmail
+    ),
+    to: [to],
+    reply_to: c.EMAIL_REPLY_TO,
+    subject,
     html,
     errorLabel: 'email',
   });
@@ -1583,30 +2039,49 @@ export async function sendCancellationRequestGuest(
     note: input.hostMessage ?? null,
   });
 
+  const requestMessage =
+    input.state === 'received'
+      ? 'We received your request to cancel. We will review it and let you know.'
+      : input.state === 'approved'
+        ? 'Your cancellation is approved. Any refund due is shown below.'
+        : 'We could not approve your cancellation request, so your booking stays active. Our note is below.';
+
+  const placeholderVars = buildBookingPlaceholderVars(
+    booking,
+    c.settings,
+    {
+      ...c.guestLinkExtras,
+      ...buildGuestFacingPlaceholderVars(c.guestContact),
+      cancellation_request_title: title,
+      cancellation_request_message: requestMessage,
+      cancellation_detail_section: detail,
+      email_signature_section: buildEmailSignatureSectionHtml(c.settings.gafUnitOwner, c.unitLabel),
+    },
+    c.branding
+  );
   const html = await renderPropertyTemplateSendEmail({
     propertyId: c.propertyId,
     templateKey: 'email-cancellation-request-guest',
     emailTitle: title,
-    placeholderVars: buildBookingPlaceholderVars(
-      booking,
-      c.settings,
-      {
-        ...c.guestLinkExtras,
-        ...buildGuestFacingPlaceholderVars(c.guestContact),
-        cancellation_request_title: title,
-        cancellation_detail_section: detail,
-        email_signature_section: buildEmailSignatureSectionHtml(c.settings.gafUnitOwner, c.unitLabel),
-      },
-      c.branding
-    ),
+    placeholderVars,
     branding: c.branding,
+    booking,
+  });
+  const subject = await resolvePropertyTemplateSubject({
+    propertyId: c.propertyId,
+    templateKey: 'email-cancellation-request-guest',
+    vars: placeholderVars,
+    fallback: `${c.unitLabel} - ${title}`,
   });
 
   return sendResendEmail({
-    from: formatResendFromAddress(`${c.unitLabel} - ${c.branding.organizationName}`, c.branding.fromEmail),
+    from: formatResendFromAddress(
+      `${c.unitLabel} - ${c.branding.organizationName}`,
+      c.branding.fromEmail
+    ),
     to: [booking.guest_email],
     reply_to: c.EMAIL_REPLY_TO,
-    subject: `${c.unitLabel} - ${title}`,
+    subject,
     html,
     errorLabel: 'email',
   });
@@ -1640,7 +2115,10 @@ export async function sendRefundSentGuest(
         ...c.guestLinkExtras,
         ...buildGuestFacingPlaceholderVars(c.guestContact),
         cancellation_detail_section: detail,
-        email_signature_section: buildEmailSignatureSectionHtml(c.settings.gafUnitOwner, c.unitLabel),
+        email_signature_section: buildEmailSignatureSectionHtml(
+          c.settings.gafUnitOwner,
+          c.unitLabel
+        ),
       },
       c.branding
     ),
@@ -1648,10 +2126,82 @@ export async function sendRefundSentGuest(
   });
 
   return sendResendEmail({
-    from: formatResendFromAddress(`${c.unitLabel} - ${c.branding.organizationName}`, c.branding.fromEmail),
+    from: formatResendFromAddress(
+      `${c.unitLabel} - ${c.branding.organizationName}`,
+      c.branding.fromEmail
+    ),
     to: [booking.guest_email],
     reply_to: c.EMAIL_REPLY_TO,
-    subject: `${c.unitLabel} - Refund sent`,
+    subject: await resolvePropertyTemplateSubject({
+      propertyId: c.propertyId,
+      templateKey: 'email-refund-sent-guest',
+      vars: buildBookingPlaceholderVars(booking, c.settings),
+      fallback: `${c.unitLabel} - Refund sent`,
+    }),
+    html,
+    errorLabel: 'email',
+  });
+}
+
+/**
+ * Building admin: ask them to cancel a GAF for a booking that no longer exists.
+ *
+ * Only sends when a GAF PDF was generated, so a property without the GAF requirement never
+ * sees it. The host can switch it off in Settings -> Email automations.
+ */
+export async function sendBuildingAdminGafCancellation(booking: GuestSubmission) {
+  if (!String(booking.gaf_request_pdf_url ?? '').trim()) {
+    return { skipped: true, reason: 'no_gaf' };
+  }
+
+  const propertyId = resolveEmailPropertyId(booking);
+  if (!(await propertyAutomationEnabled(propertyId, 'emailBuildingAdminCancellation'))) {
+    return { skipped: true, reason: 'toggle_off' };
+  }
+
+  const { EMAIL_TO, EMAIL_REPLY_TO, settings } = await getResendCredentials(propertyId);
+  const to = String(EMAIL_TO ?? '').trim();
+  if (!to) return { skipped: true, reason: 'no_building_admin_email' };
+  if (await isEmailSuppressed(to)) return { skipped: true, reason: 'suppressed' };
+
+  const { branding, unitLabel, displayCheckInDate, displayCheckOutDate } =
+    await loadBookingEmailDisplayContext(propertyId, booking);
+  const guestContact = await loadGuestFacingContactInfo(propertyId, settings);
+  const guestLinkExtras = await loadGuestBookingEmailLinkExtras(booking, settings);
+
+  const placeholderVars = buildBookingPlaceholderVars(
+    booking,
+    settings,
+    {
+      ...guestLinkExtras,
+      ...buildGuestFacingPlaceholderVars(guestContact),
+      email_signature_section: buildEmailSignatureSectionHtml(settings.gafUnitOwner, unitLabel),
+    },
+    branding
+  );
+  const html = await renderPropertyTemplateSendEmail({
+    propertyId,
+    templateKey: 'email-building-admin-cancellation',
+    emailTitle: 'GAF cancellation',
+    placeholderVars,
+    branding,
+    booking,
+  });
+  const subject = await resolvePropertyTemplateSubject({
+    propertyId,
+    templateKey: 'email-building-admin-cancellation',
+    vars: placeholderVars,
+    fallback: `${unitLabel} - GAF cancellation ${formatEmailDateRange(displayCheckInDate, displayCheckOutDate)}`,
+  });
+
+  return sendResendEmail({
+    from: formatResendFromAddress(
+      `${unitLabel} - ${branding.organizationName}`,
+      branding.fromEmail
+    ),
+    to: [to],
+    reply_to: EMAIL_REPLY_TO,
+    subject,
     html,
     errorLabel: 'email',
   });

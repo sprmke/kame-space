@@ -27,6 +27,8 @@ export const POSTHOG_EVENTS = [
   'meta_inbox_connected',
   'meta_inbox_disconnected',
   'calendar_sync_connected',
+  'calendar_sync_echo_detected',
+  'calendar_sync_export_never_read',
   'review_draft_ai_used',
   'sd_form_submitted',
   'sd_voucher_claimed',
@@ -45,6 +47,9 @@ export const POSTHOG_EVENTS = [
   'parking_broadcast_claimed',
   'org_plan_changed',
   'org_plan_checkout_completed',
+  'org_plan_change_scheduled',
+  'org_plan_cancel_scheduled',
+  'org_plan_intent_cleared',
   'super_admin_action',
   'host_approval_resolved',
   'platform_plan_updated',
@@ -60,6 +65,7 @@ export const POSTHOG_EVENTS = [
   'maintenance_ticket_created',
   'ai_assistant_turn_completed',
   'parking_payment_failed',
+  'marketing_trends_run',
 ] as const;
 
 export type PostHogEventName = (typeof POSTHOG_EVENTS)[number];

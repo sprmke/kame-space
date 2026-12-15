@@ -15,6 +15,7 @@ import {
 
 import {
   AdminDataTable,
+  AdminTableActionsTh,
   AdminTableHeadRow,
   AdminTableTh,
   adminTableCell,
@@ -89,6 +90,7 @@ export function RecurringSeriesModal({ anchor, open, onClose, query }: Props) {
     stepLabels: ['Details', 'Repeat', 'Reminders', 'Preview'],
     isFirstStep: true,
     isLastStep: false,
+    canProceed: false,
   });
   const [editDirty, setEditDirty] = useState(false);
   const formRef = useRef<OperatingLineItemFormHandle>(null);
@@ -105,6 +107,7 @@ export function RecurringSeriesModal({ anchor, open, onClose, query }: Props) {
         stepLabels: ['Details', 'Repeat', 'Reminders', 'Preview'],
         isFirstStep: true,
         isLastStep: false,
+        canProceed: false,
       });
     }
   }, [editing]);
@@ -211,8 +214,8 @@ export function RecurringSeriesModal({ anchor, open, onClose, query }: Props) {
             if (busy) e.preventDefault();
           }}
         >
-          <div className="border-border/60 shrink-0 space-y-3.5 border-b px-4 pb-3.5 pt-[max(env(safe-area-inset-top,0px),0.875rem)] sm:px-5 sm:pb-4">
-            <ResponsiveModalHeader className="space-y-2.5 pr-0 text-left">
+          <div className="border-border/60 shrink-0 space-y-3.5 border-b px-4 pb-3 pt-[max(env(safe-area-inset-top,0px),0.875rem)] sm:px-5 sm:pb-3">
+            <ResponsiveModalHeader className="pr-0 text-left">
               <ResponsiveModalTitle className="flex flex-wrap items-center gap-2 pr-12 sm:pr-14">
                 <span>{summary?.label ?? anchor.label}</span>
                 {interval ? (
@@ -305,9 +308,7 @@ export function RecurringSeriesModal({ anchor, open, onClose, query }: Props) {
                   <AdminTableTh className="hidden px-2 sm:table-cell sm:px-3 lg:max-w-none lg:whitespace-normal">
                     Notes
                   </AdminTableTh>
-                  <AdminTableTh className="pl-2 pr-2 sm:pr-3">
-                    <span className="sr-only">Actions</span>
-                  </AdminTableTh>
+                  <AdminTableActionsTh className="pl-2 pr-2 sm:pr-3" />
                 </AdminTableHeadRow>
                 <tbody>
                   {items.map((item, index) => (
@@ -390,7 +391,7 @@ export function RecurringSeriesModal({ anchor, open, onClose, query }: Props) {
             if (update.isPending) e.preventDefault();
           }}
         >
-          <ResponsiveModalHeader className="border-border shrink-0 space-y-0 border-b px-4 pb-3.5 pt-[max(env(safe-area-inset-top,0px),1rem)] text-left sm:px-5 sm:pt-5">
+          <ResponsiveModalHeader className="border-border shrink-0 space-y-0 border-b px-4 pb-3 pt-[max(env(safe-area-inset-top,0px),1rem)] text-left sm:px-5 sm:pt-5">
             <ResponsiveModalTitle>Edit occurrence</ResponsiveModalTitle>
             {wizard.stepLabels.length > 1 ? (
               <nav aria-label="Transaction steps" className="mt-3">
@@ -412,7 +413,7 @@ export function RecurringSeriesModal({ anchor, open, onClose, query }: Props) {
               />
             </div>
           ) : null}
-          <ResponsiveModalFooter className="border-border shrink-0 border-t px-4 py-3.5 sm:px-5">
+          <ResponsiveModalFooter className="border-border shrink-0 border-t px-4 py-3 sm:px-5">
             <WizardModalActions
               onCancel={requestEditClose}
               onBack={() => formRef.current?.goBack()}
@@ -423,6 +424,8 @@ export function RecurringSeriesModal({ anchor, open, onClose, query }: Props) {
               isFirstStep={wizard.isFirstStep}
               isLastStep={wizard.isLastStep}
               submitPending={update.isPending}
+              canGoNext={wizard.canProceed}
+              canSubmit={wizard.canProceed}
               submitLabel="Save"
               pendingLabel="Saving…"
             />

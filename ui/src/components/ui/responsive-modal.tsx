@@ -20,6 +20,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { MODAL_HEADER_STACK_CLASS } from '@/components/ui/modal-chrome';
 import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
 
@@ -102,7 +103,15 @@ export function ResponsiveModalContent({
 
   return (
     <DialogContent
-      className={cn(className)}
+      className={cn(
+        /*
+         * A split layout owns its padding in the header / body / footer, exactly
+         * like the bottom sheet. Without this the desktop dialog would add its
+         * own padding on top of the chrome (the "big padding" look).
+         */
+        sheetLayout === 'split' && 'p-0 sm:p-0',
+        className
+      )}
       showCloseButton={showCloseButton}
       overlayClassName={_overlayClassName}
       {...props}
@@ -120,7 +129,7 @@ export function ResponsiveModalHeader({
   if (useSheet) {
     return (
       <BottomSheetHeader
-        className={cn('space-y-1 px-0 pb-1 pt-0 text-left', className)}
+        className={cn('px-0 pb-1 pt-0 text-left', className, MODAL_HEADER_STACK_CLASS)}
         {...props}
       />
     );

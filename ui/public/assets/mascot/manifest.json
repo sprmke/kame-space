@@ -1,0 +1,484 @@
+{
+  "version": 2,
+  "format": "png",
+  "width": 448,
+  "height": 468,
+  "transparent": true,
+  "poses": [
+    { "name": "Cozy cocoa", "file": "cozy-cocoa.png", "category": "hospitality-playful" },
+    { "name": "Pillow fort", "file": "pillow-fort.png", "category": "hospitality-playful" },
+    { "name": "Tiny gardener", "file": "tiny-gardener.png", "category": "hospitality-playful" },
+    { "name": "Bubble wonder", "file": "bubble-wonder.png", "category": "hospitality-playful" },
+    { "name": "Rainy welcome", "file": "rainy-welcome.png", "category": "hospitality-playful" },
+    { "name": "Sleepy moon", "file": "sleepy-moon.png", "category": "hospitality-playful" },
+    { "name": "Welcome towels", "file": "welcome-towels.png", "category": "hospitality-playful" },
+    { "name": "Wifi helper", "file": "wifi-helper.png", "category": "hospitality-playful" },
+    { "name": "Saved safely", "file": "saved-safely.png", "category": "hospitality-playful" },
+    { "name": "Search explorer", "file": "search-explorer.png", "category": "hospitality-playful" },
+    {
+      "name": "Celebration ribbon",
+      "file": "celebration-ribbon.png",
+      "category": "hospitality-playful"
+    },
+    { "name": "Friendly nudge", "file": "friendly-nudge.png", "category": "hospitality-playful" },
+    { "name": "House rules", "file": "template-house-rules.png", "category": "standard-template" },
+    {
+      "name": "Check in instructions",
+      "file": "template-check-in-instructions.png",
+      "category": "standard-template"
+    },
+    {
+      "name": "Check out instructions",
+      "file": "template-check-out-instructions.png",
+      "category": "standard-template"
+    },
+    {
+      "name": "Parking reminders",
+      "file": "template-parking-reminders.png",
+      "category": "standard-template"
+    },
+    {
+      "name": "Custom template",
+      "file": "template-custom-template.png",
+      "category": "template-library"
+    },
+    {
+      "name": "Template folders",
+      "file": "template-template-folders.png",
+      "category": "template-library"
+    },
+    { "name": "GAF request", "file": "template-gaf-request.png", "category": "email-template" },
+    { "name": "Pet request", "file": "template-pet-request.png", "category": "email-template" },
+    {
+      "name": "New booking request",
+      "file": "template-new-booking-request.png",
+      "category": "email-template"
+    },
+    {
+      "name": "Booking acknowledgement",
+      "file": "template-booking-acknowledgement.png",
+      "category": "email-template"
+    },
+    {
+      "name": "Ready for check in",
+      "file": "template-ready-for-check-in.png",
+      "category": "email-template"
+    },
+    {
+      "name": "SD refund form request",
+      "file": "template-sd-refund-form-request.png",
+      "category": "email-template"
+    },
+    {
+      "name": "Booking cancelled guest",
+      "file": "template-booking-cancelled-guest.png",
+      "category": "email-template"
+    },
+    {
+      "name": "Booking cancelled host",
+      "file": "template-booking-cancelled-host.png",
+      "category": "email-template"
+    },
+    {
+      "name": "Cancellation request guest",
+      "file": "template-cancellation-request-guest.png",
+      "category": "email-template"
+    },
+    {
+      "name": "Refund sent guest",
+      "file": "template-refund-sent-guest.png",
+      "category": "email-template"
+    },
+    {
+      "name": "Standard templates",
+      "file": "template-standard-templates.png",
+      "category": "template-library"
+    },
+    {
+      "name": "Email templates",
+      "file": "template-email-templates.png",
+      "category": "template-library"
+    },
+    { "name": "Plan free", "file": "plan-free.png", "category": "plans" },
+    { "name": "Plan starter", "file": "plan-starter.png", "category": "plans" },
+    { "name": "Plan pro", "file": "plan-pro.png", "category": "plans" },
+    { "name": "Plan business", "file": "plan-business.png", "category": "plans" },
+    { "name": "Plan managed", "file": "plan-managed.png", "category": "plans" },
+    { "name": "Ai assistant", "file": "ai-assistant.png", "category": "ai" },
+    { "name": "Loading", "file": "loading.png", "category": "product-state" },
+    { "name": "Gentle failure", "file": "gentle-failure.png", "category": "product-state" },
+    { "name": "Action success", "file": "action-success.png", "category": "product-state" },
+    { "name": "Importing", "file": "importing.png", "category": "product-state" },
+    { "name": "New booking", "file": "new-booking.png", "category": "product-state" },
+    { "name": "Booking confirmed", "file": "booking-confirmed.png", "category": "product-state" },
+    { "name": "Dashboard overview", "file": "dashboard-overview.png", "category": "dashboard" },
+    { "name": "Finance ledger", "file": "finance-ledger.png", "category": "dashboard" },
+    { "name": "Repair visit", "file": "repair-visit.png", "category": "dashboard" },
+    { "name": "Pricing calendar", "file": "pricing-calendar.png", "category": "dashboard" },
+    { "name": "Analytics insight", "file": "analytics-insight.png", "category": "dashboard" },
+    { "name": "Marketing studio", "file": "marketing-studio.png", "category": "dashboard" },
+    { "name": "Guest inbox", "file": "guest-inbox.png", "category": "workspace" },
+    { "name": "Page templates", "file": "page-templates.png", "category": "workspace" },
+    { "name": "Public pages", "file": "public-pages.png", "category": "workspace" },
+    { "name": "Workspace settings", "file": "workspace-settings.png", "category": "workspace" },
+    { "name": "Help support", "file": "help-support.png", "category": "workspace" },
+    { "name": "Plans billing", "file": "plans-billing.png", "category": "workspace" },
+    { "name": "Coming soon", "file": "coming-soon.png", "category": "product-state" },
+    { "name": "Page not found", "file": "page-not-found.png", "category": "product-state" },
+    {
+      "name": "Something went wrong",
+      "file": "something-went-wrong.png",
+      "category": "product-state"
+    },
+    {
+      "name": "Scheduled maintenance",
+      "file": "scheduled-maintenance.png",
+      "category": "product-state"
+    },
+    { "name": "Success toast", "file": "success-toast.png", "category": "product-action" },
+    { "name": "Notice", "file": "notice.png", "category": "product-action" },
+    { "name": "Developments", "file": "developments.png", "category": "discovery" },
+    { "name": "Properties", "file": "properties.png", "category": "discovery" },
+    { "name": "Parking listings", "file": "parking-listings.png", "category": "discovery" },
+    { "name": "Install app", "file": "install-app.png", "category": "product-action" },
+    { "name": "Sign in", "file": "sign-in.png", "category": "product-action" },
+    { "name": "Offline", "file": "offline.png", "category": "product-state" },
+    { "name": "Discover", "file": "discover.png", "category": "discovery" },
+    { "name": "Favorites", "file": "favorites.png", "category": "discovery" },
+    { "name": "Voucher", "file": "voucher.png", "category": "product-action" },
+    { "name": "Parking guide", "file": "parking-guide.png", "category": "hospitality" },
+    { "name": "Guest review", "file": "guest-review.png", "category": "hospitality" },
+    { "name": "Travel dates", "file": "travel-dates.png", "category": "hospitality" },
+    { "name": "Maintenance", "file": "maintenance.png", "category": "reference" },
+    { "name": "Housekeeping", "file": "housekeeping.png", "category": "hospitality" },
+    { "name": "Photographer", "file": "photographer.png", "category": "lifestyle" },
+    { "name": "Teammate", "file": "teammate.png", "category": "lifestyle" },
+    { "name": "Analytics", "file": "analytics.png", "category": "product-action" },
+    { "name": "Announcement", "file": "announcement.png", "category": "product-action" },
+    { "name": "Phone", "file": "phone.png", "category": "lifestyle" },
+    { "name": "Pool float", "file": "pool-float.png", "category": "travel-leisure" },
+    { "name": "Beach chair", "file": "beach-chair.png", "category": "travel-leisure" },
+    { "name": "Arrival", "file": "arrival.png", "category": "hospitality" },
+    { "name": "Directions", "file": "directions.png", "category": "hospitality" },
+    { "name": "Pool ready", "file": "pool-ready.png", "category": "travel-leisure" },
+    { "name": "Halloween", "file": "halloween.png", "category": "seasonal" },
+    { "name": "Christmas parol", "file": "christmas-parol.png", "category": "seasonal" },
+    { "name": "Valentine", "file": "valentine.png", "category": "seasonal" },
+    { "name": "New year", "file": "new-year.png", "category": "seasonal" },
+    { "name": "Easter", "file": "easter.png", "category": "seasonal" },
+    { "name": "Rainy day", "file": "rainy-day.png", "category": "travel-leisure" },
+    { "name": "Seated", "file": "seated.png", "category": "lifestyle" },
+    { "name": "Lounging", "file": "lounging.png", "category": "lifestyle" },
+    { "name": "Peekaboo", "file": "peekaboo.png", "category": "lifestyle" },
+    { "name": "Room key", "file": "room-key.png", "category": "hospitality" },
+    { "name": "Sweet dreams", "file": "sweet-dreams.png", "category": "lifestyle" },
+    { "name": "Happy hop", "file": "happy-hop.png", "category": "conversation" },
+    { "name": "Hello", "file": "hello.png", "category": "conversation" },
+    { "name": "Listening", "file": "listening.png", "category": "conversation" },
+    { "name": "Explaining", "file": "explaining.png", "category": "conversation" },
+    { "name": "Delighted", "file": "delighted.png", "category": "conversation" },
+    { "name": "Thinking", "file": "thinking.png", "category": "conversation" },
+    { "name": "Shell", "file": "shell.png", "category": "reference" },
+    {
+      "name": "AI welcome",
+      "file": "ai/full/ai-full-welcome.png",
+      "category": "ai",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "AI thinking",
+      "file": "ai/full/ai-full-thinking.png",
+      "category": "ai",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "AI ready",
+      "file": "ai/full/ai-full-ready.png",
+      "category": "ai",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "AI peek, bottom hello",
+      "file": "ai/peek/ai-peek-bottom-hello.png",
+      "category": "ai-peek",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "AI peek, left idea",
+      "file": "ai/peek/ai-peek-left-idea.png",
+      "category": "ai-peek",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "AI peek, right listen",
+      "file": "ai/peek/ai-peek-right-listen.png",
+      "category": "ai-peek",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Edge peek, bottom paws",
+      "file": "landing/edge/standard/bottom-two-paws.png",
+      "category": "landing-edge",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Edge peek, bottom wave",
+      "file": "landing/edge/standard/bottom-wave.png",
+      "category": "landing-edge",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Edge peek, left wink",
+      "file": "landing/edge/standard/left-wink.png",
+      "category": "landing-edge",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Edge peek, right wave",
+      "file": "landing/edge/standard/right-wave.png",
+      "category": "landing-edge",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Edge peek, top corner wave",
+      "file": "landing/edge/standard/top-corner-wave.png",
+      "category": "landing-edge",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Edge peek, upside down",
+      "file": "landing/edge/standard/top-upside-down.png",
+      "category": "landing-edge",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Costume peek, camera",
+      "file": "landing/edge/costumes/bottom-camera-peek.png",
+      "category": "landing-edge-costume",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Costume peek, witch",
+      "file": "landing/edge/costumes/bottom-witch-boo.png",
+      "category": "landing-edge-costume",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Costume peek, sunglasses",
+      "file": "landing/edge/costumes/left-sunglasses-wink.png",
+      "category": "landing-edge-costume",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Costume peek, concierge",
+      "file": "landing/edge/costumes/right-concierge-hat-tip.png",
+      "category": "landing-edge-costume",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Costume peek, umbrella",
+      "file": "landing/edge/costumes/right-umbrella-peek.png",
+      "category": "landing-edge-costume",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Costume peek, director",
+      "file": "landing/edge/costumes/top-upside-down-director.png",
+      "category": "landing-edge-costume",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Playful peek, chef",
+      "file": "landing/edge/playful/bottom-chef-taste.png",
+      "category": "landing-edge-playful",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Playful peek, party",
+      "file": "landing/edge/playful/bottom-party-confetti.png",
+      "category": "landing-edge-playful",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Playful peek, sleepy",
+      "file": "landing/edge/playful/bottom-sleep-mask.png",
+      "category": "landing-edge-playful",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Playful peek, detective",
+      "file": "landing/edge/playful/left-detective.png",
+      "category": "landing-edge-playful",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Playful peek, frog",
+      "file": "landing/edge/playful/right-frog-hood.png",
+      "category": "landing-edge-playful",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Playful peek, astronaut",
+      "file": "landing/edge/playful/top-astronaut.png",
+      "category": "landing-edge-playful",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Platform announcement, broadcast",
+      "file": "announcements/platform/platform-broadcast-card.png",
+      "category": "platform-announcement",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Platform announcement, handbell",
+      "file": "announcements/platform/platform-handbell.png",
+      "category": "platform-announcement",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Platform announcement, megaphone",
+      "file": "announcements/platform/platform-megaphone.png",
+      "category": "platform-announcement",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Building announcement, lobby board",
+      "file": "announcements/building/building-lobby-board.png",
+      "category": "building-announcement",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Building announcement, notice plaque",
+      "file": "announcements/building/building-notice-plaque.png",
+      "category": "building-announcement",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Building announcement, resident wave",
+      "file": "announcements/building/building-resident-wave.png",
+      "category": "building-announcement",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Plan cancellation",
+      "file": "billing/plan-cancellation.png",
+      "category": "billing",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Contact sales",
+      "file": "billing/plan-contact-sales.png",
+      "category": "billing",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Plan downgrade",
+      "file": "billing/plan-downgrade.png",
+      "category": "billing",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Plan renewal",
+      "file": "billing/plan-renewal.png",
+      "category": "billing",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Plan upgrade",
+      "file": "billing/plan-upgrade.png",
+      "category": "billing",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Recommended guesthouse",
+      "file": "verification/recommended-guesthouse.png",
+      "category": "recommended",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Recommended star",
+      "file": "verification/recommended-star.png",
+      "category": "recommended",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Recommended trophy",
+      "file": "verification/recommended-trophy.png",
+      "category": "recommended",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Verified ID review",
+      "file": "verification/verified-id-review.png",
+      "category": "verified",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Verified rosette",
+      "file": "verification/verified-rosette.png",
+      "category": "verified",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Verified shield",
+      "file": "verification/verified-shield.png",
+      "category": "verified",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Book direct, lower rates coupon",
+      "file": "landing/book-direct/lower-rates-coupon.png",
+      "category": "book-direct",
+      "width": 448,
+      "height": 448
+    },
+    {
+      "name": "Book direct, verified home",
+      "file": "landing/book-direct/verified-home.png",
+      "category": "book-direct",
+      "width": 448,
+      "height": 448
+    }
+  ]
+}

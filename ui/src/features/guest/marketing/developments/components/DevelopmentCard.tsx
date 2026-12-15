@@ -86,6 +86,9 @@ export function DevelopmentCard({
               src={coverImage}
               alt={development.name}
               fill
+              // The first card's cover is the page's largest contentful paint. Left lazy, the
+              // browser only discovers it after layout, which measured 7.7 s to LCP on a phone.
+              priority={index === 0}
               className="object-cover transition-transform duration-500 group-hover:scale-105"
             />
             <div className="absolute left-3 top-3">
@@ -119,7 +122,9 @@ export function DevelopmentCard({
               <span className="font-semibold">₱{development.priceRange.min.toLocaleString()}</span>
               <span className="text-muted-foreground"> / night</span>
               <span className="text-muted-foreground"> · </span>
-              <span className="text-muted-foreground">{development.propertyCount} homes</span>
+              <span className="text-muted-foreground">
+                {development.propertyCount} {development.propertyCount === 1 ? 'home' : 'homes'}
+              </span>
             </p>
           </div>
         </Link>
@@ -144,6 +149,9 @@ export function DevelopmentCard({
               src={coverImage}
               alt={development.name}
               fill
+              // The first card's cover is the page's largest contentful paint. Left lazy, the
+              // browser only discovers it after layout, which measured 7.7 s to LCP on a phone.
+              priority={index === 0}
               className="object-cover transition-transform duration-500 group-hover:scale-105"
             />
 

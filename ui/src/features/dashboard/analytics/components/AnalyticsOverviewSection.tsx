@@ -1,8 +1,8 @@
-import { BenchmarkCard } from '@/features/dashboard/analytics/components/BenchmarkCard';
 import { ChannelMixCard } from '@/features/dashboard/analytics/components/ChannelMixCard';
 import { GuestAgeCard } from '@/features/dashboard/analytics/components/GuestAgeCard';
 import { GuestOriginsCard } from '@/features/dashboard/analytics/components/GuestOriginsCard';
 import { GuestPartySizeCard } from '@/features/dashboard/analytics/components/GuestPartySizeCard';
+import { MarketingResultsCard } from '@/features/dashboard/analytics/components/MarketingResultsCard';
 import { PublicPagePerformanceCard } from '@/features/dashboard/analytics/components/PublicPagePerformanceCard';
 import type { AnalyticsBundle } from '@/features/dashboard/analytics/lib/types';
 
@@ -25,10 +25,7 @@ export function AnalyticsOverviewSection({ bundle }: Props) {
       <div className={CARD_GRID}>
         <ChannelMixCard channelMix={bundle.distributions.channelMix} compact />
         <PublicPagePerformanceCard publicPage={bundle.publicPage} />
-        <BenchmarkCard
-          benchmark={bundle.benchmark}
-          ownOccupancyRatePct={bundle.kpis.occupancyRate.value}
-        />
+        {bundle.marketing ? <MarketingResultsCard marketing={bundle.marketing} /> : null}
       </div>
     </div>
   );

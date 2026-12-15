@@ -1,6 +1,6 @@
 import * as React from 'react';
 
-import { useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 
 import { FileText, FolderPlus, Plus, RefreshCw } from 'lucide-react';
 
@@ -16,6 +16,7 @@ import { TemplateWorkbench } from '@/features/dashboard/bookings/components/prop
 import {
   usePropertyTemplateMutations,
   usePropertyTemplates,
+  type GuestTemplatePhase,
   type PropertyTemplateCategory,
   type PropertyTemplateDto,
 } from '@/features/dashboard/bookings/hooks/usePropertyTemplates';
@@ -84,7 +85,7 @@ function TemplatePaneMessage({
   action,
 }: {
   title: string;
-  body: string;
+  body?: string;
   action?: React.ReactNode;
 }) {
   return (
@@ -94,7 +95,7 @@ function TemplatePaneMessage({
       </div>
       <div className="space-y-1">
         <p className="text-card-title">{title}</p>
-        <p className="text-muted-foreground mx-auto max-w-xs text-sm">{body}</p>
+        {body ? <p className="text-muted-foreground mx-auto max-w-xs text-sm">{body}</p> : null}
       </div>
       {action}
     </div>
@@ -103,6 +104,11 @@ function TemplatePaneMessage({
 
 export function TemplatesPage() {
   const propertyId = usePropertyIdParam();
+  const { orgSlug, propertySlug } = useParams<{ orgSlug: string; propertySlug: string }>();
+  const automationHref =
+    orgSlug && propertySlug
+      ? `/org/${orgSlug}/property/${propertySlug}/settings#section-email-automations`
+      : undefined;
   const { data, isLoading, error, refetch } = usePropertyTemplates();
   const {
     saveTemplate,
@@ -197,7 +203,13 @@ export function TemplatesPage() {
 
   const handleSave = async (
     templateKey: string,
-    input: { content: string; sectionImageUrl?: string | null }
+    input: {
+      content: string;
+      sectionImageUrl?: string | null;
+      guestVisible?: boolean;
+      guestPhase?: GuestTemplatePhase;
+      subject?: string | null;
+    }
   ) => {
     await requestVerifiedWrite(async (settingsVerificationToken) => {
       await saveTemplate.mutateAsync({
@@ -301,14 +313,16 @@ export function TemplatesPage() {
   const openAddTemplateInGroup = React.useCallback(
     (group: TemplateLibraryGroup) => {
       if (!ensureCustomTemplates()) return;
-      if (group.kind === 'builtin' && (group.id === 'standard' || group.id === 'email')) {
-        setAddTemplateInitialPlacement({ category: group.id, folderId: null });
+      if (group.kind === 'builtin' && group.id === 'stay-guide') {
+        setAddTemplateInitialPlacement({ category: 'standard', folderId: null });
+      } else if (group.kind === 'builtin' && group.id === 'guest-messages') {
+        setAddTemplateInitialPlacement({ category: 'message', folderId: null });
       } else if (group.kind === 'folder' && group.folderId) {
         setAddTemplateInitialPlacement({ category: 'custom', folderId: group.folderId });
       } else if (group.kind === 'ungrouped') {
         setAddTemplateInitialPlacement({ category: 'custom', folderId: null });
       } else {
-        setAddTemplateInitialPlacement(null);
+        return;
       }
       setAddTemplateOpen(true);
     },
@@ -343,7 +357,7 @@ export function TemplatesPage() {
     return [
       {
         key: 'add-template',
-        label: 'Add template',
+        label: 'New template',
         Icon: Plus,
         onSelect: openAddTemplate,
       },
@@ -358,17 +372,17 @@ export function TemplatesPage() {
 
   const templateHeaderActions = canAddCustom ? (
     <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end sm:gap-2">
-      <TierBadgeAnchor feature="customTemplates">
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-[44px] gap-1.5"
-          onClick={openNewGroup}
-        >
-          <FolderPlus className="size-4" aria-hidden />
-          New group
-        </Button>
-      </TierBadgeAnchor>
+      <Button
+        type="button"
+        variant="outline"
+        className="min-h-[44px] gap-1.5"
+        onClick={openNewGroup}
+      >
+        <FolderPlus className="size-4" aria-hidden />
+        New group
+      </Button>
+      {/* One pill on the pair: both actions open the same upgrade dialog, and two pills
+       * collided with the page title. */}
       <TierBadgeAnchor feature="customTemplates">
         <Button
           type="button"
@@ -377,33 +391,25 @@ export function TemplatesPage() {
           onClick={openAddTemplate}
         >
           <Plus className="size-4" aria-hidden />
-          Add Template
+          New template
         </Button>
       </TierBadgeAnchor>
     </div>
   ) : null;
 
   const canEditActive = activeEntry
-    ? activeEntry.category === 'standard'
-      ? canEditStandard
-      : activeEntry.category === 'email'
-        ? canEditEmail
-        : canEditCustom
+    ? activeEntry.organisable
+      ? canEditCustom
+      : activeEntry.category === 'standard' || activeEntry.category === 'message'
+        ? canEditStandard
+        : activeEntry.category === 'email'
+          ? canEditEmail
+          : canEditCustom
     : false;
 
   const detail = (() => {
     if (!activeEntry) {
-      return (
-        <TemplatePaneMessage
-          title="No templates yet"
-          body="Templates load with the property. Reload if this looks wrong."
-          action={
-            <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
-              Reload
-            </Button>
-          }
-        />
-      );
+      return <TemplatePaneMessage title="No templates yet" />;
     }
 
     const isCustom = activeEntry.organisable;
@@ -415,6 +421,8 @@ export function TemplatesPage() {
         saving={saveTemplate.isPending || resetTemplate.isPending}
         showSectionImage={false}
         canEdit={canEditActive}
+        emptyPlaceholders={data?.propertyEmptyPlaceholders ?? []}
+        automationHref={automationHref}
         onBack={isMobile ? () => selectTemplate(null) : undefined}
         onSave={(input) => handleSave(activeEntry.templateKey, input)}
         onRename={
@@ -432,7 +440,7 @@ export function TemplatesPage() {
   return (
     <AdminMobilePage
       title="Templates"
-      subtitle="Manage your property's house rules, instructions, and email templates."
+      subtitle="Manage the text guests and your team receive."
       titleId="templates-heading"
       heroTrailing={
         heroMenuItems.length > 0 ? (
@@ -444,12 +452,17 @@ export function TemplatesPage() {
       {isLoading ? <TemplateWorkbenchSkeleton /> : null}
 
       {error && !data ? (
-        <div className="border-border bg-card flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-xl border p-6 text-center">
-          <p className="text-card-title">Templates did not load</p>
-          <p className="text-muted-foreground max-w-sm text-sm">
-            Check your connection and try again.
-          </p>
-          <Button type="button" variant="outline" onClick={() => void refetch()}>
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+          <div className="bg-muted text-muted-foreground flex size-10 items-center justify-center rounded-lg">
+            <RefreshCw className="size-5" aria-hidden />
+          </div>
+          <div className="space-y-1">
+            <p className="text-card-title">Templates did not load</p>
+            <p className="text-muted-foreground mx-auto max-w-xs text-sm">
+              Check your connection and try again.
+            </p>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
             <RefreshCw className="size-4" aria-hidden />
             Try again
           </Button>

@@ -12,6 +12,8 @@ import {
   ParkingGuestOwnershipError,
 } from './parkingGuestOwnership.ts';
 import { expirePendingParkingTransactions } from './parkingPaymentOrchestrator.ts';
+import { createNotification } from './notificationService.ts';
+import { sendParkingTelegramNotice } from './telegramParking.ts';
 
 export class ParkingCancellationError extends Error {
   status: number;
@@ -33,7 +35,7 @@ export async function cancelParkingBooking(
     .select(
       `id, status, guest_auth_user_id, parking_broadcast_batch_number, guest_email,
        parking_id, parking_request_organization_id, primary_guest_name, guest_facebook_name,
-       parking_check_in_date`
+       parking_check_in_date, check_in_date`
     )
     .eq('id', bookingId)
     .maybeSingle();
@@ -51,6 +53,13 @@ export async function cancelParkingBooking(
   const nowIso = new Date().toISOString();
 
   if (booking.status === 'PENDING_HOST_ACCEPTANCE') {
+    const { data: pendingOffers } = await supabase
+      .from('parking_booking_broadcasts')
+      .select('parking_id')
+      .eq('booking_id', bookingId)
+      .eq('response', 'pending')
+      .limit(10);
+
     const { data: cancelled, error } = await supabase
       .from('guest_submissions')
       .update({ status: 'CANCELLED', status_updated_at: nowIso, updated_at: nowIso })
@@ -77,6 +86,14 @@ export async function cancelParkingBooking(
       }),
       metadata: { initiated_by: 'guest' },
     });
+
+    await notifyHostsOfCancellation(
+      supabase,
+      bookingId,
+      [...new Set((pendingOffers ?? []).map((row) => String(row.parking_id)))],
+      String(booking.primary_guest_name ?? booking.guest_facebook_name ?? 'The guest'),
+      String(booking.parking_check_in_date ?? booking.check_in_date ?? '')
+    );
 
     return { cancelled: true };
   }
@@ -120,8 +137,62 @@ export async function cancelParkingBooking(
       metadata: { initiated_by: 'guest' },
     });
 
+    await notifyHostsOfCancellation(
+      supabase,
+      bookingId,
+      booking.parking_id ? [String(booking.parking_id)] : [],
+      String(booking.primary_guest_name ?? booking.guest_facebook_name ?? 'The guest'),
+      String(booking.parking_check_in_date ?? booking.check_in_date ?? '')
+    );
+
     return { cancelled: true };
   }
 
   throw new ParkingCancellationError('This request can no longer be cancelled', 409);
+}
+
+/** In-app notice to each host whose offer/claim was dropped, never one per team member. */
+async function notifyHostsOfCancellation(
+  supabase: ReturnType<typeof createServiceClient>,
+  bookingId: string,
+  parkingIds: string[],
+  guestName: string,
+  checkInDate: string
+): Promise<void> {
+  if (parkingIds.length === 0) return;
+  const { data: parkings } = await supabase
+    .from('parkings')
+    .select('id, organization_id, name, tower, slot_label')
+    .in('id', parkingIds)
+    .limit(20);
+
+  for (const parking of parkings ?? []) {
+    const slotLabel =
+      [parking.slot_label, parking.tower].filter(Boolean).join(' · ') || parking.name;
+    try {
+      await createNotification({
+        organizationId: String(parking.organization_id),
+        parkingId: String(parking.id),
+        type: 'parking_request_cancelled',
+        title: 'Guest cancelled a request',
+        body: `${guestName} cancelled the parking request.`,
+        bookingId,
+        dedupeKey: `parking-request-cancelled:${bookingId}:${parking.id}`,
+      });
+    } catch (err) {
+      console.error(
+        '[parkingCancellation] host notification failed:',
+        err instanceof Error ? err.message : err
+      );
+    }
+    await sendParkingTelegramNotice({
+      parkingId: String(parking.id),
+      key: 'request_cancelled',
+      values: {
+        slot_label: slotLabel,
+        guest_name: guestName,
+        check_in_date: checkInDate,
+      },
+    });
+  }
 }

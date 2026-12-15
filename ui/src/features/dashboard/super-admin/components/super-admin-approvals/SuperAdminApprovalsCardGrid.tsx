@@ -15,6 +15,7 @@ import {
   isListingVerificationApprovalSummary,
   isOrgApprovalSummary,
 } from '@/features/dashboard/super-admin/lib/superAdminApprovalsFilters';
+import { formatSuperAdminDate } from '@/features/dashboard/super-admin/lib/superAdminDates';
 import type { ApprovalQueueItem } from '@/features/dashboard/super-admin/types/approval';
 
 import { AdminCardGrid, AdminCardRow } from '@/components/mobile/AdminCardGrid';
@@ -54,15 +55,6 @@ function hostModesLabel(hostModes: string[]): string {
   return 'Property';
 }
 
-function formatSubmittedDate(value: string | null): string {
-  if (!value) return '-';
-  return new Date(value).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
 type Props = {
   approvals: ApprovalQueueItem[];
   onSelect: (approval: ApprovalQueueItem) => void;
@@ -95,7 +87,10 @@ export function SuperAdminApprovalsCardGrid({ approvals, onSelect }: Props) {
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <p className="text-foreground min-w-0 flex-1 truncate text-[13px] font-semibold leading-tight sm:text-sm">
+                  <p
+                    className="text-foreground min-w-0 flex-1 truncate text-[13px] font-semibold leading-tight sm:text-sm"
+                    title={label}
+                  >
                     {label}
                   </p>
                   <span className="hidden sm:contents">
@@ -135,7 +130,7 @@ export function SuperAdminApprovalsCardGrid({ approvals, onSelect }: Props) {
                   </p>
                 ) : null}
               </div>
-              <AdminTableRowAffordance />
+              <AdminTableRowAffordance icon="chevron" />
             </div>
 
             <div className="sm:border-border/50 mt-1 flex min-w-0 items-center justify-between gap-2 sm:mt-auto sm:flex-wrap sm:border-t sm:pt-3">
@@ -151,7 +146,7 @@ export function SuperAdminApprovalsCardGrid({ approvals, onSelect }: Props) {
                   ·
                 </span>
                 <span className="tabular-nums">
-                  {formatSubmittedDate(
+                  {formatSuperAdminDate(
                     isReview
                       ? approval.submittedAt
                       : isListing
@@ -188,13 +183,13 @@ function OrgApprovalQueueStatusCell({
     return (
       <div className="flex flex-col items-end gap-1 whitespace-nowrap">
         <div className="flex flex-nowrap items-center gap-1.5">
-          <span className="text-muted-foreground shrink-0 text-[10px] font-semibold uppercase tracking-wide">
+          <span className="text-muted-foreground shrink-0 text-[11px] font-semibold uppercase tracking-wide">
             Verified
           </span>
           <VerificationStatusBadge status={approval.baseStatus} kind={approval.baseRejectionKind} />
         </div>
         <div className="flex flex-nowrap items-center gap-1.5">
-          <span className="text-muted-foreground shrink-0 text-[10px] font-semibold uppercase tracking-wide">
+          <span className="text-muted-foreground shrink-0 text-[11px] font-semibold uppercase tracking-wide">
             Recommended
           </span>
           <VerificationStatusBadge status={approval.enhancedStatus} />
@@ -221,13 +216,13 @@ function ListingApprovalQueueStatusCell({
     return (
       <div className="flex flex-col items-end gap-1 whitespace-nowrap">
         <div className="flex flex-nowrap items-center gap-1.5">
-          <span className="text-muted-foreground shrink-0 text-[10px] font-semibold uppercase tracking-wide">
+          <span className="text-muted-foreground shrink-0 text-[11px] font-semibold uppercase tracking-wide">
             Verified
           </span>
           <VerificationStatusBadge status={approval.baseStatus} kind={approval.baseRejectionKind} />
         </div>
         <div className="flex flex-nowrap items-center gap-1.5">
-          <span className="text-muted-foreground shrink-0 text-[10px] font-semibold uppercase tracking-wide">
+          <span className="text-muted-foreground shrink-0 text-[11px] font-semibold uppercase tracking-wide">
             Recommended
           </span>
           <VerificationStatusBadge

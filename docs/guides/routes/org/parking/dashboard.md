@@ -13,7 +13,7 @@ Route: `/org/:orgSlug/parking/:parkingSlug`
 
 ## Overview
 
-Parking-scoped home. **UI mirrors** the property dashboard (`DashboardPage`): on **phone/tablet** the shared **brand hero** shell (`AdminMobilePage`) with date range in an overlapping toolbar and **View Parking** as a hero icon; desktop keeps the compact header + date filter + View Parking. KPI stat cards, finance chart + transactions-due card + mini calendar (same short fixed-height occupancy overlay as property). Metrics load live via **`dashboard-stats?parking_id=`** for this slot (bookings scoped to `guest_submissions.parking_id`).
+Parking-scoped home. **UI mirrors** the property dashboard (`DashboardPage`): on **phone/tablet** the shared **brand hero** shell (`AdminMobilePage`) with date range in an overlapping toolbar and **View Parking** as a hero icon; desktop keeps the compact header + date filter + View Parking. KPI stat cards, finance chart + transactions-due card + mini calendar (same short fixed-height occupancy overlay as property). Metrics load live via **`dashboard-stats?parking_id=`** for this slot (bookings scoped to `guest_submissions.parking_id`; net profit reads the marketplace ledger’s `host_net_total`).
 
 ---
 
@@ -33,6 +33,8 @@ This dashboard is the home screen for one parking slot. It's the same layout you
   A: Yes. **View Parking** opens the public listing in a new tab so you can check what guests see.
 - Q: Does the date range change every card and chart?
   A: Yes. The selected range applies to the KPIs and the calendar section, so you can compare a quiet week with a busy month.
+- Q: Does Total Revenue include the marketplace commission?
+  A: No. It shows your host net after commission, using the same payment ledger as Finance. The guest charge is higher than your payout.
 
 ---
 
@@ -48,14 +50,14 @@ This dashboard is the home screen for one parking slot. It's the same layout you
 
 ## Implementation map
 
-| Concern        | Path                                                                                                                      |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Page           | `ui/src/features/dashboard/parking/pages/ParkingDashboardPage.tsx`                                                        |
-| Loading        | `ParkingDashboardSkeleton` (`ParkingSkeleton.tsx`) — attention strip, 4 KPIs, cash-flow / breakdown / due / calendar grid |
-| Stat cards     | `ui/src/features/dashboard/parking/components/ParkingDashboardStatCards.tsx`                                              |
-| Calendar block | `ui/src/features/dashboard/parking/components/ParkingDashboardCalendarSection.tsx`                                        |
-| Empty stats    | `ui/src/features/dashboard/parking/hooks/useParkingDashboardStats.ts`                                                     |
-| Shell          | `ui/src/features/dashboard/org/components/ParkingAdminShell.tsx`                                                          |
+| Concern        | Path                                                                                                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Page           | `ui/src/features/dashboard/parking/pages/ParkingDashboardPage.tsx`                                                                                                                         |
+| Loading        | `ParkingDashboardSkeleton` (`ParkingSkeleton.tsx`) — 4 KPIs, then Cash flow \| Breakdown and Calendar \| Transactions (same 5-col grid as the loaded page; no attention-strip placeholder) |
+| Stat cards     | `ui/src/features/dashboard/parking/components/ParkingDashboardStatCards.tsx`                                                                                                               |
+| Calendar block | `ui/src/features/dashboard/parking/components/ParkingDashboardCalendarSection.tsx`                                                                                                         |
+| Empty stats    | `ui/src/features/dashboard/parking/hooks/useParkingDashboardStats.ts`                                                                                                                      |
+| Shell          | `ui/src/features/dashboard/org/components/ParkingAdminShell.tsx`                                                                                                                           |
 
 ---
 

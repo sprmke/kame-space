@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { useSearchParams } from 'react-router-dom';
 
@@ -17,8 +17,10 @@ import {
   useHostPlaybookArticlesAdmin,
   useUpdatePlaybookArticle,
   type AdminPlaybookArticle,
+  type PlaybookArticleStatusFilter,
 } from '@/features/dashboard/super-admin/hooks/useHostPlaybookArticlesAdmin';
 
+import { AdminSearchInput } from '@/components/navigation/AdminSearchInput';
 import { SuperAdminAdminListBodySkeleton } from '@/components/skeletons/SuperAdminSkeletons';
 import {
   AlertDialog,
@@ -31,6 +33,13 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { friendlyToastError } from '@/lib/feedback/toastMessages';
 import {
@@ -96,7 +105,7 @@ function ArticleRow({
           size="icon"
           aria-label="Delete article"
           onClick={onDeleteRequest}
-          className="text-destructive size-9"
+          className="text-destructive-strong size-9"
         >
           <Trash2 className="size-4" aria-hidden />
         </Button>
@@ -111,7 +120,21 @@ export function SuperAdminPlaybookArticlesPage() {
   const limit = normalizeAdminPageLimit(
     Number(searchParams.get('limit') ?? String(ADMIN_DEFAULT_PAGE_SIZE))
   );
-  const { data, isLoading, error } = useHostPlaybookArticlesAdmin({ page, limit });
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<PlaybookArticleStatusFilter>('all');
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => setSearch(searchInput.trim()), 250);
+    return () => window.clearTimeout(handle);
+  }, [searchInput]);
+
+  const { data, isLoading, error } = useHostPlaybookArticlesAdmin({
+    page,
+    limit,
+    q: search,
+    status: statusFilter,
+  });
   const deleteArticle = useDeletePlaybookArticle();
 
   const [editingArticle, setEditingArticle] = useState<AdminPlaybookArticle | 'new' | null>(null);
@@ -187,11 +210,42 @@ export function SuperAdminPlaybookArticlesPage() {
       {isLoading ? (
         <SuperAdminAdminListBodySkeleton metricCount={0} metricTitles={[]} view="grouped" />
       ) : error ? (
-        <p className="text-destructive text-sm">Could not load Playbook articles.</p>
+        <p className="text-destructive-strong text-sm">Could not load Playbook articles.</p>
       ) : (
         <>
-          <div className="flex justify-end">
-            <AdminListPerPageSelect limit={limit} onChange={setLimit} />
+          <div className="flex flex-wrap items-center gap-2">
+            <AdminSearchInput
+                  value={searchInput}
+                  onChange={(value) => {
+                    setSearchInput(value);
+                    if (page !== 1) setPage(1);
+                  }}
+                  placeholder="Search articles…"
+                  ariaLabel="Search Playbook articles"
+                  debounceMs={0}
+                />
+            <Select
+              value={statusFilter}
+              onValueChange={(value) => {
+                setStatusFilter(value as PlaybookArticleStatusFilter);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger
+                className="h-10 w-[min(100%,10rem)] sm:w-[10rem]"
+                aria-label="Filter by status"
+              >
+                <SelectValue placeholder="All statuses" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="published">Published</SelectItem>
+                <SelectItem value="unpublished">Unpublished</SelectItem>
+              </SelectContent>
+            </Select>
+            <div className="ml-auto">
+              <AdminListPerPageSelect limit={limit} onChange={setLimit} />
+            </div>
           </div>
 
           {groupedByCategory.length === 0 ? (

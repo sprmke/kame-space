@@ -1,7 +1,7 @@
 /**
  * list-public-parkings — Public GET for /parkings browse + filters.
  * Auth: anon key (verify_jwt=false).
- * Query: where, location[], towers[], minPrice, maxPrice, checkIn, checkOut, lat, lng,
+ * Query: where, location[], towers[], minPrice, maxPrice, checkIn, checkOut, flex, lat, lng,
  *        locationSlug, developmentSlug, sort, page, pageSize, swLat, swLng, neLat, neLng
  * Legacy: `type` param maps to location[] (inside_tower|outside_tower|motorcycle);
  * legacy `sort=price_*` values are accepted and ignored (tower ordering).
@@ -21,9 +21,11 @@ import { parseRequestedRange } from '../_shared/availabilityService.ts';
 import { jsonError, jsonResponse } from '../_shared/httpResponse.ts';
 import { MAP_MARKER_CAP, readGeoOrigin, readMapBbox } from '../_shared/publicGeoScope.ts';
 import { loadParkingCards } from '../_shared/publicListingCards.ts';
-import { listingCacheKey, withListingCache } from '../_shared/publicListingCache.ts';
+import { listingCacheKey } from '../_shared/publicListingCache.ts';
+import { cachedPublicListingRead } from '../_shared/publicCachedRead.ts';
 import {
   parseBoundedCsv,
+  parseFlexDays,
   parseOptionalNumber,
   parsePage,
   parsePageSize,
@@ -33,7 +35,6 @@ import {
   type ParkingSearchParams,
 } from '../_shared/publicListingSearch.ts';
 import { servePublic } from '../_shared/serveEdge.ts';
-import { publicGetRateLimitGate } from '../_shared/publicEndpointRateLimit.ts';
 
 type ParkingLocation = 'inside_tower' | 'outside_tower' | 'motorcycle';
 
@@ -55,9 +56,6 @@ servePublic('list-public-parkings', async (req) => {
   if (req.method !== 'GET') {
     return jsonError(req, 'Method not allowed', 405);
   }
-
-  const limited = await publicGetRateLimitGate(req, 'list-public-parkings');
-  if (limited) return limited;
 
   const url = new URL(req.url);
   const sp = url.searchParams;
@@ -85,12 +83,16 @@ servePublic('list-public-parkings', async (req) => {
     neLng: mapBbox?.neLng ?? null,
     checkIn: range?.checkIn ?? null,
     checkOut: range?.checkOut ?? null,
+    // ± days around the stay (`/search` flexible dates); ignored without a range.
+    flexDays: range ? parseFlexDays(sp.get('flex')) || undefined : undefined,
     order: 'tower',
     facets: true,
   };
 
   try {
-    const body = await withListingCache(
+    const read = await cachedPublicListingRead(
+      req,
+      'list-public-parkings',
       listingCacheKey('list-public-parkings', { ...base, requestedPage, pageSize, mapMode }),
       { families: ['parking'], bypass: range != null },
       async () => {
@@ -124,6 +126,8 @@ servePublic('list-public-parkings', async (req) => {
         };
       }
     );
+    if ('limited' in read) return read.limited;
+    const body = read.value;
 
     return jsonResponse(req, body, 200, range ? 'publicAvailability' : 'publicDynamic');
   } catch (error) {

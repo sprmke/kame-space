@@ -123,9 +123,9 @@ const SURFACES: GateSurface[] = [
   },
   {
     feature: 'customTemplates',
-    name: 'Templates: Add Template',
+    name: 'Templates: New template',
     path: `${PROPERTY}/templates`,
-    control: (page) => page.getByRole('button', { name: /Add Template/ }),
+    control: (page) => page.getByRole('button', { name: /New template/ }),
     scope: parentScope,
     behaviour: 'modal',
   },
@@ -184,7 +184,7 @@ const SURFACES: GateSurface[] = [
   {
     feature: 'metaChatChannel',
     name: 'Inbox: Connect a channel',
-    path: `${PROPERTY}/inbox`,
+    path: `${PROPERTY}/messages`,
     control: (page) => page.getByRole('button', { name: /Connect/ }).first(),
     scope: parentScope,
     behaviour: 'modal',
@@ -230,7 +230,7 @@ const SURFACES: GateSurface[] = [
 
 const tierIndex = (code: string) => TIER_ORDER.indexOf(code as TierCode);
 
-test.describe('@ci plan feature gates, per tier', () => {
+test.describe('@ci @critical plan feature gates, per tier', () => {
   test.describe.configure({ mode: 'parallel' });
   // First hit on a route compiles it in the Vite dev server; parallel workers make that slow.
   test.setTimeout(75_000);

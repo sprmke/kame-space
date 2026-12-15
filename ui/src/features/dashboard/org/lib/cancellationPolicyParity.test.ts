@@ -26,6 +26,17 @@ const RAW_INPUTS: unknown[] = [
     ],
     fallbackRefundPercent: 0,
   }),
+  client.buildCancellationPreset('moderate', { remedy: 'reschedule' }),
+  client.buildCancellationPreset('firm', { remedy: 'reschedule', rescheduleWindowDays: 365 }),
+  client.buildCancellationPreset('custom', {
+    tiers: [
+      { daysBefore: 20, refundPercent: 100 },
+      { daysBefore: 5, refundPercent: 40 },
+    ],
+    remedy: 'reschedule',
+  }),
+  { version: 2, presetId: 'non_refundable', remedy: 'reschedule', tiers: [] },
+  { version: 2, presetId: 'moderate', remedy: 'reschedule', rescheduleWindowDays: 45 },
 ];
 
 describe('cancellation policy client/server parity', () => {
@@ -55,6 +66,28 @@ describe('cancellation policy client/server parity', () => {
     for (const raw of RAW_INPUTS) {
       const policy = client.normalizeCancellationPolicy(raw);
       expect(client.cancellationPolicyHash(policy)).toBe(server.cancellationPolicyHash(policy));
+    }
+  });
+
+  it('flags stale policies identically', () => {
+    const policy = client.buildCancellationPreset('moderate');
+    const cases = [
+      { clientVersionId: '', clientHash: '', currentPolicy: policy, currentVersionId: null },
+      { clientVersionId: '  ', currentPolicy: policy, currentVersionId: 'v1' },
+      { clientVersionId: 'v1', currentPolicy: policy, currentVersionId: null },
+      { clientVersionId: 'v1', currentPolicy: policy, currentVersionId: 'v2' },
+      { clientVersionId: 'v1', currentPolicy: policy, currentVersionId: 'v1' },
+      { clientHash: 'deadbeef', currentPolicy: policy, currentVersionId: null },
+      {
+        clientHash: client.cancellationPolicyHash(policy),
+        currentPolicy: policy,
+        currentVersionId: null,
+      },
+    ];
+    for (const fixture of cases) {
+      expect(client.isCancellationPolicyStale(fixture)).toBe(
+        server.isCancellationPolicyStale(fixture)
+      );
     }
   });
 

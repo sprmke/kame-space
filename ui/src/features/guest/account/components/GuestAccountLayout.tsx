@@ -10,6 +10,10 @@ import { cn } from '@/lib/utils';
 
 const MARKETING_HEADER_OFFSET = 'pt-[var(--public-nav-h)] lg:pt-[calc(var(--public-nav-h)+1rem)]';
 
+/**
+ * Guest account shell. On `lg+`, sidebar and main share one stretch height
+ * (taller column wins) so content cards and the nav card align at the bottom.
+ */
 export function GuestAccountLayout() {
   const location = useLocation();
 
@@ -20,21 +24,22 @@ export function GuestAccountLayout() {
         className="sticky top-[var(--public-nav-h)] z-30 lg:hidden"
       />
 
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex w-full gap-6 lg:gap-8 xl:gap-10">
+      {/* Same horizontal rhythm as MarketingNav (`.public-shell`). Do not add px-* here. */}
+      <div className="public-shell pb-10 pt-4 sm:pb-12 md:pt-6 lg:pb-14 lg:pt-0">
+        <div className="flex w-full flex-col gap-6 lg:flex-row lg:items-stretch lg:gap-8 xl:gap-10">
           <aside
-            className="border-sidebar-border bg-sidebar hidden w-[260px] shrink-0 self-start rounded-2xl border shadow-sm lg:sticky lg:top-24 lg:block lg:max-h-[calc(100dvh-7rem)] lg:overflow-hidden"
+            className="border-sidebar-border bg-sidebar hidden w-[260px] shrink-0 flex-col overflow-hidden rounded-2xl border shadow-sm lg:flex"
             aria-label="Account navigation"
           >
             <GuestAccountSidebar pathname={location.pathname} />
           </aside>
 
-          <main className="w-full min-w-0 flex-1 pb-10 pt-4 sm:pb-12 md:pt-6 lg:pb-14 lg:pt-0">
-            <div className="w-full">
-              <Suspense fallback={<GuestAccountRouteSuspenseFallback />}>
+          <main className="flex min-w-0 flex-1 flex-col">
+            <Suspense fallback={<GuestAccountRouteSuspenseFallback />}>
+              <div className="flex w-full flex-1 flex-col [&>*]:flex-1">
                 <Outlet />
-              </Suspense>
-            </div>
+              </div>
+            </Suspense>
           </main>
         </div>
       </div>

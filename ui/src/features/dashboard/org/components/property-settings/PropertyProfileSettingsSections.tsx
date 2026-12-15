@@ -52,6 +52,7 @@ import {
   isTowerInResidence,
 } from '@/features/dashboard/org/lib/propertyResidences';
 import { type PropertySettingsSectionId } from '@/features/dashboard/org/lib/propertySettingsCompletion';
+import { propertySettingsSectionHasIssue } from '@/features/dashboard/org/lib/propertySettingsCompletion';
 import {
   CUSTOM_AMENITY_MAX_LENGTH,
   PROPERTY_TYPES,
@@ -64,7 +65,6 @@ import {
   propertyGuestCapacityTotal,
   type PropertyProfileDraft,
 } from '@/features/dashboard/org/lib/propertySettingsForm';
-import { propertySettingsSectionHasIssue } from '@/features/dashboard/org/lib/propertySettingsCompletion';
 import { summarizeSettingsLabels } from '@/features/dashboard/org/lib/propertySettingsSummaryLabels';
 import { isValidUnitNumber } from '@/features/dashboard/org/lib/propertyTowerUnit';
 import type { PropertyTowerUnitConflict } from '@/features/dashboard/org/lib/propertyTowerUnitConflict';
@@ -129,6 +129,8 @@ type ProfileSectionsProps = {
   visibleSectionIds?: readonly PropertySettingsSectionId[];
   /** Inline editors instead of nested Manage modals (Setup Guide). */
   embedded?: boolean;
+  /** Settings page renders Guest Form in the Guest setup group. */
+  omitGuestForm?: boolean;
 };
 
 export function PropertyProfileMainSections({
@@ -159,6 +161,7 @@ export function PropertyProfileMainSections({
   sectionEditLocked = {},
   visibleSectionIds,
   embedded = false,
+  omitGuestForm = false,
 }: ProfileSectionsProps) {
   const sectionIsVisible = (sectionId: PropertySettingsSectionId) =>
     !visibleSectionIds || visibleSectionIds.includes(sectionId);
@@ -185,7 +188,7 @@ export function PropertyProfileMainSections({
   const hasDuplicate = towerUnitReady && towerConflict !== null;
   const propertyTypeLabel =
     PROPERTY_TYPES.find((type) => type.value === draft.type)?.label ?? draft.type;
-  const readOnlyFieldClass = 'bg-muted/40';
+  const readOnlyFieldClass = 'bg-muted/40 cursor-not-allowed';
   const { data: unitTypes = [] } = useResidenceUnitTypes(effectiveResidence);
 
   const amenitySummary = summarizeSettingsLabels(
@@ -361,6 +364,7 @@ export function PropertyProfileMainSections({
                 copyUrl={absoluteGuestPropertyUrl(slugPreview)}
                 disabled={lock('basic')}
                 placeholder="property-slug"
+                hint="Renaming updates this public link. Shared links still open this listing."
               />
             </SettingsField>
           </FieldGrid>
@@ -871,18 +875,6 @@ export function PropertyProfileMainSections({
         </AdminSection>
       ) : null}
 
-      {sectionIsVisible('guest-form') ? (
-        <PropertyGuestFormSettingsSection
-          draft={draft}
-          disabled={lock('guest-form')}
-          onChange={onChange}
-          setField={setField}
-          resolveFieldError={fieldError}
-          embedded={embedded}
-          manageNeedsAttention={propertySettingsSectionHasIssue('guest-form', issueSectionIds)}
-        />
-      ) : null}
-
       {sectionIsVisible('cancellation') ? (
         <PropertyCancellationPolicySection
           policy={draft.cancellationPolicy}
@@ -932,6 +924,18 @@ export function PropertyProfileMainSections({
             }}
           />
         </AdminSection>
+      ) : null}
+
+      {!omitGuestForm && sectionIsVisible('guest-form') ? (
+        <PropertyGuestFormSettingsSection
+          draft={draft}
+          disabled={lock('guest-form')}
+          onChange={onChange}
+          setField={setField}
+          resolveFieldError={fieldError}
+          embedded={embedded}
+          manageNeedsAttention={propertySettingsSectionHasIssue('guest-form', issueSectionIds)}
+        />
       ) : null}
     </>
   );

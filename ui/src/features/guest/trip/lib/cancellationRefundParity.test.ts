@@ -26,6 +26,8 @@ const CASES: Array<{
   initiator: 'guest' | 'host';
   overrideRefundPhp?: number | null;
   booking?: Partial<CancellationMoneyInput>;
+  remedy?: 'reschedule';
+  evaluatedAt?: string;
 }> = [
   { policy: 'moderate', cancelledAt: '2026-11-20T12:00:00.000Z', initiator: 'guest' },
   { policy: 'moderate', cancelledAt: '2026-12-10T06:00:00.000Z', initiator: 'guest' },
@@ -48,26 +50,56 @@ const CASES: Array<{
     initiator: 'guest',
     booking: { downPayment: 0 },
   },
+  {
+    policy: 'moderate',
+    cancelledAt: '2026-12-10T06:00:00.000Z',
+    initiator: 'guest',
+    remedy: 'reschedule',
+  },
+  {
+    policy: 'firm',
+    cancelledAt: '2026-12-10T06:00:00.000Z',
+    initiator: 'host',
+    remedy: 'reschedule',
+  },
+  {
+    policy: 'moderate',
+    cancelledAt: '2026-12-19T06:00:00.000Z',
+    initiator: 'guest',
+    evaluatedAt: '2026-12-10T06:00:00.000Z',
+  },
 ];
 
 describe('cancellation refund client/server parity', () => {
   it('returns the same outcome for every fixture', () => {
     for (const fixture of CASES) {
       const clientOutcome = client.computeCancellationOutcome({
-        policy: fixture.policy ? clientPolicy.buildCancellationPreset(fixture.policy) : null,
+        policy: fixture.policy
+          ? clientPolicy.buildCancellationPreset(
+              fixture.policy,
+              fixture.remedy ? { remedy: fixture.remedy } : undefined
+            )
+          : null,
         booking: { ...BASE_BOOKING, ...fixture.booking },
         cancelledAt: fixture.cancelledAt,
         checkInTime: '14:00',
         initiator: fixture.initiator,
         overrideRefundPhp: fixture.overrideRefundPhp ?? null,
+        ...(fixture.evaluatedAt ? { evaluatedAt: fixture.evaluatedAt } : {}),
       });
       const serverOutcome = server.computeCancellationOutcome({
-        policy: fixture.policy ? serverPolicy.buildCancellationPreset(fixture.policy) : null,
+        policy: fixture.policy
+          ? serverPolicy.buildCancellationPreset(
+              fixture.policy,
+              fixture.remedy ? { remedy: fixture.remedy } : undefined
+            )
+          : null,
         booking: { ...BASE_BOOKING, ...fixture.booking },
         cancelledAt: fixture.cancelledAt,
         checkInTime: '14:00',
         initiator: fixture.initiator,
         overrideRefundPhp: fixture.overrideRefundPhp ?? null,
+        ...(fixture.evaluatedAt ? { evaluatedAt: fixture.evaluatedAt } : {}),
       });
       expect(clientOutcome).toEqual(serverOutcome);
     }

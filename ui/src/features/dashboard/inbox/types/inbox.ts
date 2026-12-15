@@ -25,6 +25,20 @@ export type InboxConnection = {
   isPreview?: boolean;
 };
 
+/** One inbox thread that belongs to a booking (`social-inbox-booking-chats`). */
+export type BookingChatMatch = {
+  id: string;
+  platform: SocialPlatform;
+  participant_name: string | null;
+  participant_avatar_url: string | null;
+  last_message_at: string;
+  last_message_preview: string | null;
+  unread_count: number;
+  booking_id: string | null;
+  /** `booking` = linked to this booking, `guest` = same signed-in guest, `name` = name match only. */
+  match: 'booking' | 'guest' | 'name';
+};
+
 export type InboxConversation = {
   id: string;
   organization_id: string;
@@ -48,10 +62,17 @@ export type InboxConversation = {
   guest_user_id?: string | null;
   inquiry_check_in?: string | null;
   inquiry_check_out?: string | null;
+  /** The booking this web chat thread is about, when it is linked (plan D9). */
+  booking_id?: string | null;
   property_name?: string | null;
   property_slug?: string | null;
   ai_handoff_at?: string | null;
   ai_handoff_reason?: string | null;
+  /** Meta will not return anything older than the newest 20 messages in this thread. */
+  history_gap_at?: string | null;
+  /** Which app owns the chat: us, Meta Business AI, or another app. */
+  thread_owner?: string | null;
+  last_message_direction?: string | null;
 };
 
 export type InboxMessage = {
@@ -69,8 +90,21 @@ export type InboxMessage = {
   deleted_at?: string | null;
   reply_to_message_id?: string | null;
   reply_preview_text?: string | null;
-  message_kind?: 'text' | 'template';
+  message_kind?:
+    | 'text'
+    | 'template'
+    | 'postback'
+    | 'unsupported'
+    | 'story_reply'
+    | 'share'
+    | 'reaction'
+    | 'edit';
   template_snapshot?: unknown | null;
+  /** Which app sent an outbound message. `other` means Business Suite or another app. */
+  sender_app?: 'kame' | 'meta' | 'other' | null;
+  /** Graph error code when a send was rejected. */
+  send_error_code?: string | null;
+  reactions?: Record<string, number> | null;
 };
 
 export type GuestRequestKind = 'booking_inquiry' | 'early_checkin_late_checkout';
@@ -92,7 +126,7 @@ export type GuestRequestDto = {
 export type ChatTemplateListItem = {
   templateKey: string;
   name: string;
-  category: 'standard' | 'custom';
+  category: 'standard' | 'message' | 'custom';
   description: string | null;
   sectionImageUrl: string | null;
   folderId: string | null;

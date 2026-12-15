@@ -39,7 +39,12 @@ import {
 } from '@/components/ui/select';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 
-const DEFAULT_PLACEMENT: TemplatePlacement = { category: 'standard', folderId: null };
+/**
+ * A host tapping "New template" is creating a host-owned template. Stay guide remains a
+ * destination (`openAddTemplateInGroup` preselects it), but the default has to be Custom so
+ * the new row does not land in the middle of the ten built-in guide sections.
+ */
+const DEFAULT_PLACEMENT: TemplatePlacement = { category: 'custom', folderId: null };
 
 function draftHasImageMarkup(html: string): boolean {
   const openTag = String.fromCharCode(60) + 'img';
@@ -87,7 +92,10 @@ export function AddCustomTemplateDialog({
   const [name, setName] = React.useState('');
   const [content, setContent] = React.useState('');
   const [placement, setPlacement] = React.useState<TemplatePlacement>(DEFAULT_PLACEMENT);
-  const groupTargets = React.useMemo(() => templatePlacementTargets(folders), [folders]);
+  const groupTargets = React.useMemo(
+    () => templatePlacementTargets(folders, { includeUngrouped: true }),
+    [folders]
+  );
   const groupSelectValue = groupSelectValueFromPlacement(placement);
   const folderIdsOnOpenRef = React.useRef<string[]>([]);
   const wasOpenRef = React.useRef(false);
@@ -200,7 +208,7 @@ export function AddCustomTemplateDialog({
           sheetLayout="split"
           className="flex max-h-[min(92dvh,720px)] max-w-[min(calc(100vw-1.5rem),42rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(95vw,42rem)] sm:p-0"
         >
-          <ResponsiveModalHeader className="border-border/60 shrink-0 space-y-0 border-b px-4 py-3 sm:px-5 sm:py-4">
+          <ResponsiveModalHeader className="border-border/60 shrink-0 space-y-0 border-b px-4 py-3 sm:px-5 sm:py-3">
             <ResponsiveModalTitle className="pr-8 text-base sm:text-lg">
               Create custom template
             </ResponsiveModalTitle>

@@ -23,6 +23,7 @@ import {
   resolveListingActivationBlock,
   type ListingAuthorizationState,
 } from './listingAuthorization.ts';
+import { stayBeyondContractEnd } from './stayContractWindow.ts';
 import { manilaTodayYmd } from './calendarAvailabilityManila.ts';
 import {
   asPropertyInactiveReason,
@@ -698,6 +699,13 @@ export type PropertyLifecycleActionResult = {
   property: LifecyclePropertyRow;
   previousState: PropertyLifecycleState;
   state: PropertyLifecycleState;
+  /** Set on restore: whether the property went back onto the plan and any true-up added. */
+  billing?: {
+    covered: boolean;
+    reason?: 'no_subscription' | 'payment_overdue' | 'archived';
+    trueUpPhp: number;
+    alreadyCovered: boolean;
+  };
 };
 
 function assertState(
@@ -953,9 +961,17 @@ export async function restoreProperty(propertyId: string): Promise<PropertyLifec
     throw new PropertyLifecycleError('Could not restore this property', 500, 'WRITE_FAILED');
   }
 
+  let billing: PropertyLifecycleActionResult['billing'];
   try {
     const { autoEnrollPropertyInOrgSubscription } = await import('./planEntitlements.ts');
-    await autoEnrollPropertyInOrgSubscription(row.organization_id, propertyId, null);
+    const covered = await autoEnrollPropertyInOrgSubscription(
+      row.organization_id,
+      propertyId,
+      null
+    );
+    billing = covered.covered
+      ? { covered: true, trueUpPhp: covered.trueUpPhp, alreadyCovered: covered.alreadyCovered }
+      : { covered: false, reason: covered.reason, trueUpPhp: 0, alreadyCovered: false };
   } catch (error) {
     console.warn(
       '[propertyLifecycle] subscription reslot failed:',
@@ -964,7 +980,7 @@ export async function restoreProperty(propertyId: string): Promise<PropertyLifec
   }
 
   const property = await loadLifecycleProperty(propertyId);
-  return { property, previousState, state: resolvePropertyLifecycleState(property) };
+  return { property, previousState, state: resolvePropertyLifecycleState(property), billing };
 }
 
 // ─── System setters (contract cron, unit handoff, approvals) ─────────────────
@@ -1030,10 +1046,13 @@ export async function systemActivateProperty(propertyId: string): Promise<void> 
 }
 
 /** Public new-booking gate used by `submit-form` and friends. */
-export async function assertPropertyAcceptsNewBookings(propertyId: string): Promise<void> {
+export async function assertPropertyAcceptsNewBookings(
+  propertyId: string,
+  checkOutDate?: string | null
+): Promise<void> {
   const { data, error } = await createServiceClient()
     .from('properties')
-    .select('status, inactive_reason')
+    .select('status, inactive_reason, settings')
     .eq('id', propertyId)
     .maybeSingle();
 
@@ -1054,4 +1073,40 @@ export async function assertPropertyAcceptsNewBookings(propertyId: string): Prom
       { state }
     );
   }
+
+  // A stay that ends after the host's authorization window cannot be honoured (ACC-11).
+  assertContractWindow((data?.settings as Record<string, unknown> | null) ?? null, checkOutDate);
+}
+
+function assertContractWindow(
+  settings: Record<string, unknown> | null,
+  checkOutDate?: string | null
+): void {
+  const contractEnd = stayBeyondContractEnd({ settings, checkOutDate });
+  if (contractEnd) {
+    throw new PropertyLifecycleError(
+      `This place is only available until ${contractEnd}. Pick an earlier check-out.`,
+      409,
+      'STAY_EXCEEDS_CONTRACT_END',
+      { contractEnd }
+    );
+  }
+}
+
+/**
+ * Contract-only check for an edit to an existing booking. The lifecycle gate above stays
+ * new-bookings-only on purpose; a guest extending a stay past the authorization window still
+ * has to be refused (ACC-11).
+ */
+export async function assertStayWithinContract(
+  propertyId: string,
+  checkOutDate?: string | null
+): Promise<void> {
+  if (!checkOutDate) return;
+  const { data } = await createServiceClient()
+    .from('properties')
+    .select('settings')
+    .eq('id', propertyId)
+    .maybeSingle();
+  assertContractWindow((data?.settings as Record<string, unknown> | null) ?? null, checkOutDate);
 }

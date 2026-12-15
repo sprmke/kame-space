@@ -3,7 +3,6 @@ import { useMemo, useRef, useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { SlidersHorizontal } from 'lucide-react';
 
 import {
   PropertiesFilters,
@@ -31,8 +30,16 @@ import {
 } from '@/features/guest/marketing/properties/lib/propertiesQuery';
 import { ListingFilteredEmpty } from '@/features/guest/marketing/shared/components/ListingFilteredEmpty';
 import { ListingLoadError } from '@/features/guest/marketing/shared/components/ListingLoadError';
+import {
+  ListingMapToggle,
+  ListingMobileMapStage,
+  ListingMobileResultsBar,
+} from '@/features/guest/marketing/shared/components/ListingMobileResults';
 import { ListingResultsPagination } from '@/features/guest/marketing/shared/components/ListingResultsPagination';
 import { useListingUrlQuery } from '@/features/guest/marketing/shared/hooks/useListingUrlQuery';
+import { formatListingCount } from '@/features/guest/marketing/shared/lib/listingCountLabel';
+import { buildPropertyFilterChips } from '@/features/guest/marketing/shared/lib/listingFilterChips';
+import { useListingFiltersOpen } from '@/features/guest/marketing/shared/lib/listingFiltersOpen';
 import { humanizeLocationSlug } from '@/features/guest/marketing/shared/lib/locationSlug';
 
 import {
@@ -40,8 +47,8 @@ import {
   ListingMapSkeleton,
   ListingRowSkeleton,
 } from '@/components/skeletons/ListingGridSkeleton';
-import { Button } from '@/components/ui/button';
-import { publicPageTitle, usePageTitle } from '@/lib/pageTitle';
+import { usePageTitle } from '@/lib/pageTitle';
+import { buildPageTitle, minNightlyRate, placeDescription, placeTitle } from '@/lib/seo/seoMeta';
 import { usePageMeta } from '@/lib/seo/usePageMeta';
 
 function parseViewMode(raw: string | null): ViewMode {
@@ -53,7 +60,7 @@ export function PropertiesLocationPage() {
   const { location = '' } = useParams<{ location: string }>();
   const locationSlug = location.trim().toLowerCase();
   const reduceMotion = useReducedMotion();
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useListingFiltersOpen();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const resultsRef = useRef<HTMLElement>(null);
   const {
@@ -90,9 +97,18 @@ export function PropertiesLocationPage() {
             .join(' ')
         : null;
   const totalResults = data?.total ?? 0;
-  usePageTitle(publicPageTitle(`Homes in ${place ?? humanizeLocationSlug(locationSlug)}`));
+  const countLabel = formatListingCount(totalResults, 'home', 'homes');
+  const appliedFilterCount = buildPropertyFilterChips(listingQuery).length;
+  const setViewMode = (mode: ViewMode) => setViewParam(mode === 'grid' ? null : mode);
+  const placeName = place ?? humanizeLocationSlug(locationSlug);
+  usePageTitle(buildPageTitle(placeTitle('property', placeName)));
   usePageMeta({
-    description: `Homes for rent in ${place ?? humanizeLocationSlug(locationSlug)}. Compare prices, check dates, and book online.`,
+    description: placeDescription({
+      family: 'property',
+      place: placeName,
+      count: totalResults,
+      priceFrom: minNightlyRate(properties),
+    }),
     canonicalPath: `/properties/in/${locationSlug}`,
   });
 
@@ -110,16 +126,11 @@ export function PropertiesLocationPage() {
     <div className="bg-background min-h-screen">
       <PropertiesHero />
 
-      <div className="border-border bg-background/95 sticky top-[var(--public-nav-h)] z-30 border-b px-4 py-2 backdrop-blur-sm lg:hidden">
-        <Button
-          variant="outline"
-          onClick={() => setMobileFiltersOpen(true)}
-          className="h-10 w-full gap-2"
-        >
-          <SlidersHorizontal className="h-4 w-4" />
-          Filters & Sort
-        </Button>
-      </div>
+      <ListingMobileResultsBar
+        countLabel={data ? countLabel : null}
+        activeFilterCount={appliedFilterCount}
+        onOpenFilters={() => setMobileFiltersOpen(true)}
+      />
 
       <div className="flex min-w-0">
         <PropertiesFilters
@@ -138,6 +149,8 @@ export function PropertiesLocationPage() {
           value={listingQuery}
           onChange={setFilters}
           facets={data?.facets ?? EMPTY_PROPERTIES_FACETS}
+          sortBy={listingQuery.sort}
+          onSortChange={(next) => patchQuery({ sort: next as PropertiesSort })}
         />
 
         <main
@@ -146,7 +159,7 @@ export function PropertiesLocationPage() {
         >
           <PropertiesToolbar
             viewMode={viewMode}
-            onViewModeChange={(mode) => setViewParam(mode === 'grid' ? null : mode)}
+            onViewModeChange={setViewMode}
             sortBy={listingQuery.sort}
             onSortChange={(next) => patchQuery({ sort: next as PropertiesSort })}
             totalResults={totalResults}
@@ -186,9 +199,15 @@ export function PropertiesLocationPage() {
                   initial={reduceMotion ? false : { opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={reduceMotion ? undefined : { opacity: 0 }}
-                  className="min-w-0 p-4 sm:p-6"
+                  className="min-w-0 pt-4 lg:p-6"
                 >
-                  <PropertiesMap properties={properties} />
+                  <ListingMobileMapStage
+                    countLabel={countLabel}
+                    loading={isFetching}
+                    onShowList={() => setViewMode('grid')}
+                  >
+                    <PropertiesMap properties={properties} />
+                  </ListingMobileMapStage>
                 </motion.div>
               ) : (
                 <motion.div
@@ -220,6 +239,7 @@ export function PropertiesLocationPage() {
                     onPageChange={goToPage}
                     scrollTargetRef={resultsRef}
                   />
+                  <ListingMapToggle onShowMap={() => setViewMode('map')} />
                 </motion.div>
               )}
             </AnimatePresence>

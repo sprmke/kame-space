@@ -10,33 +10,60 @@ import { ListingLoadError } from '@/features/guest/marketing/shared/components/L
 
 import { DevelopmentDetailPageSkeleton } from '@/components/skeletons/GuestMarketingSkeleton';
 import { publicPageTitle, usePageTitle } from '@/lib/pageTitle';
-import { buildDevelopmentJsonLd } from '@/lib/seo/seoMeta';
+import { absoluteCanonicalUrl, siteOrigin } from '@/lib/seo/canonicalOrigin';
+import {
+  buildBreadcrumbJsonLdFromItems,
+  buildDevelopmentJsonLd,
+  buildPageTitle,
+  combineJsonLd,
+  developmentTitle,
+  listingDescription,
+} from '@/lib/seo/seoMeta';
 import { usePageMeta } from '@/lib/seo/usePageMeta';
-
 export function DevelopmentDetailPage() {
   const { slug = '' } = useParams<{ slug: string }>();
   const developmentResult = usePublicDevelopment(slug);
   const { data: development, isLoading, isError } = developmentResult;
-  usePageTitle(publicPageTitle(development?.name ? `${development.name}` : 'Development'));
+  const developmentPageTitle = development
+    ? buildPageTitle(
+        developmentTitle({ name: development.name, city: development.city ?? development.location })
+      )
+    : publicPageTitle('Development');
+  usePageTitle(developmentPageTitle);
+
+  const developmentDescription = development
+    ? listingDescription({
+        name: development.name,
+        city: development.city ?? development.location,
+        hostDescription: development.description,
+      })
+    : undefined;
+
   const canonicalPath = `/developments/${development?.slug ?? slug}`;
+  const breadcrumbItems = development
+    ? [
+        { label: 'Home', to: '/' },
+        { label: 'Developments', to: '/developments' },
+        { label: development.name },
+      ]
+    : [];
   usePageMeta(
     {
-      title: development?.name,
-      description:
-        development?.description ||
-        (development
-          ? `${development.name} in ${development.location}. Browse homes and parking.`
-          : null),
+      title: developmentPageTitle,
+      description: developmentDescription ?? null,
       canonicalPath,
       image: development?.coverImage || null,
       jsonLd: development
-        ? buildDevelopmentJsonLd({
-            name: development.name,
-            url: `${window.location.origin}${canonicalPath}`,
-            description: development.description,
-            image: development.coverImage || null,
-            city: development.city,
-          })
+        ? combineJsonLd([
+            buildDevelopmentJsonLd({
+              name: development.name,
+              url: absoluteCanonicalUrl(canonicalPath),
+              description: development.description,
+              image: development.coverImage || null,
+              city: development.city,
+            }),
+            buildBreadcrumbJsonLdFromItems(breadcrumbItems, siteOrigin()),
+          ])
         : null,
     },
     Boolean(development)
@@ -68,7 +95,7 @@ export function DevelopmentDetailPage() {
 
   return (
     <div className="bg-background min-h-screen">
-      <DevelopmentHero development={development} />
+      <DevelopmentHero development={development} breadcrumbItems={breadcrumbItems} />
       <DevelopmentAmenities development={development} />
       <DevelopmentAvailableSection development={development} />
     </div>

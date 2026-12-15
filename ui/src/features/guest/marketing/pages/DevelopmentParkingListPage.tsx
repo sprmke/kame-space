@@ -3,7 +3,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { Navigate, Link, useParams } from 'react-router-dom';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { Home, SlidersHorizontal } from 'lucide-react';
+import { Home } from 'lucide-react';
 
 import {
   ParkingFilters,
@@ -17,7 +17,6 @@ import {
   type ParkingFilterState,
   type ParkingSortKey,
 } from '@/features/guest/marketing/developments/lib/parkingSlotFilters';
-import type { HeroSearchValues } from '@/features/guest/marketing/shared/components/hero-search/HeroSearch';
 import {
   usePrefetchPublicParkings,
   usePublicParkings,
@@ -33,14 +32,20 @@ import {
   writeParkingsQuery,
   type ParkingsListingQuery,
 } from '@/features/guest/marketing/parkings/lib/parkingsQuery';
+import type { HeroSearchValues } from '@/features/guest/marketing/shared/components/hero-search/HeroSearch';
 import { ListingFilteredEmpty } from '@/features/guest/marketing/shared/components/ListingFilteredEmpty';
 import { ListingLoadError } from '@/features/guest/marketing/shared/components/ListingLoadError';
+import { ListingMobileResultsBar } from '@/features/guest/marketing/shared/components/ListingMobileResults';
 import { ListingResultsPagination } from '@/features/guest/marketing/shared/components/ListingResultsPagination';
 import { useListingUrlQuery } from '@/features/guest/marketing/shared/hooks/useListingUrlQuery';
+import { formatListingCount } from '@/features/guest/marketing/shared/lib/listingCountLabel';
+import { buildParkingFilterChips } from '@/features/guest/marketing/shared/lib/listingFilterChips';
+import { useListingFiltersOpen } from '@/features/guest/marketing/shared/lib/listingFiltersOpen';
 
 import { PublicListingBrowseSkeleton } from '@/components/skeletons/GuestMarketingSkeleton';
 import { Button } from '@/components/ui/button';
 import { publicPageTitle, usePageTitle } from '@/lib/pageTitle';
+import { buildPageTitle, minNightlyRate, placeDescription } from '@/lib/seo/seoMeta';
 import { usePageMeta } from '@/lib/seo/usePageMeta';
 
 export function DevelopmentParkingListPage() {
@@ -66,7 +71,7 @@ export function DevelopmentParkingListPage() {
   const prefetchPage = usePrefetchPublicParkings();
   const parkingsResult = usePublicParkings(query, Boolean(developmentSlug));
 
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useListingFiltersOpen();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const filters = useMemo(() => parkingsQueryToFilterState(query), [query]);
   const setFilters = (next: ParkingFilterState) =>
@@ -87,11 +92,20 @@ export function DevelopmentParkingListPage() {
   const facets = parkingsResult.data?.facets ?? EMPTY_PARKINGS_FACETS;
   const towerOptions = useMemo(() => facets.towers.map((entry) => entry.tower), [facets.towers]);
   const totalResults = parkingsResult.data?.total ?? 0;
-  usePageTitle(publicPageTitle(development?.name ? `Parking in ${development.name}` : 'Parking'));
+  const developmentParkingTitle = development
+    ? buildPageTitle(`Parking at ${development.name}`)
+    : publicPageTitle('Parking');
+  usePageTitle(developmentParkingTitle);
   usePageMeta(
     {
+      title: developmentParkingTitle,
       description: development
-        ? `Parking slots in ${development.name}. Reserve by the night.`
+        ? placeDescription({
+            family: 'parking',
+            place: development.name,
+            count: totalResults,
+            priceFrom: minNightlyRate(entries),
+          })
         : null,
       canonicalPath: `/developments/${slug}/parking`,
     },
@@ -123,16 +137,11 @@ export function DevelopmentParkingListPage() {
         redirectTo={`/developments/${development.slug}/parking`}
       />
 
-      <div className="border-border bg-background/95 sticky top-[var(--public-nav-h)] z-30 border-b px-4 py-2 backdrop-blur-sm lg:hidden">
-        <Button
-          variant="outline"
-          onClick={() => setMobileFiltersOpen(true)}
-          className="h-10 w-full gap-2"
-        >
-          <SlidersHorizontal className="h-4 w-4" />
-          Filters & Sort
-        </Button>
-      </div>
+      <ListingMobileResultsBar
+        countLabel={parkingsResult.data ? formatListingCount(totalResults, 'slot', 'slots') : null}
+        activeFilterCount={buildParkingFilterChips(filters).length}
+        onOpenFilters={() => setMobileFiltersOpen(true)}
+      />
 
       <div className="flex">
         <ParkingFilters
@@ -150,6 +159,8 @@ export function DevelopmentParkingListPage() {
           filters={filters}
           onFiltersChange={setFilters}
           towerOptions={towerOptions}
+          sortBy={query.sort}
+          onSortChange={(sort) => patchQuery({ sort: sort as ParkingSortKey })}
         />
 
         <main

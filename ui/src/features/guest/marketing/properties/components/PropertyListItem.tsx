@@ -22,6 +22,7 @@ import { useGalleryWindow } from '@/features/guest/marketing/shared/hooks/useGal
 import { cardEntranceDelay } from '@/features/guest/marketing/shared/lib/galleryWindow';
 
 import { Button } from '@/components/ui/button';
+import { buildListingImageAlt } from '@/lib/seo/listingImageAlt';
 import { cn } from '@/lib/utils';
 
 import type { Property } from './PropertyCard';
@@ -75,8 +76,9 @@ export function PropertyListItem({ property, index = 0 }: PropertyListItemProps)
                   <Image
                     key={idx}
                     src={image}
-                    alt={`${property.name} - Image ${idx + 1}`}
+                    alt={buildListingImageAlt({ listingName: property.name, index: idx })}
                     fill
+                    priority={index === 0 && idx === 0}
                     className={cn(
                       'object-cover transition-all duration-500',
                       idx === currentImageIndex ? 'opacity-100' : 'opacity-0'

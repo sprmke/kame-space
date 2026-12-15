@@ -28,7 +28,7 @@ const SENSITIVE_GUEST_REQUEST_PATTERN =
   /\b(other guests?|guest list|who (?:else )?(?:is|are) (?:staying|booked|checking in)|who booked|name of (?:the )?guest|booked on|my revenue|your revenue|how much (?:do you|you) (?:earn|make)|profit margin|finance report|owner earnings|internal ops|telegram bot)\b/i;
 
 const NORMAL_GUEST_TOPIC_PATTERN =
-  /\b(available|availability|today|tonight|rate|price|pricing|payment|gcash|cash|cancel|cancellation|refund|address|location|map|tower|floor|residence|unit|amenit|wifi|parking|pet|check[- ]?in|check[- ]?out|book|booking|how to pay|payment method)\b/i;
+  /\b(available|availability|today|tonight|rate|price|pricing|payment|gcash|cash|cancel|cancellation|refund|reschedul|date change|change dates|address|location|map|tower|floor|residence|unit|amenit|wifi|parking|pet|check[- ]?in|check[- ]?out|book|booking|how to pay|payment method)\b/i;
 
 const CURRENCY_AMOUNT_PATTERN =
   /(?:₱|PHP\s*|P\s*)(\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)/gi;
@@ -37,8 +37,55 @@ const CURRENCY_AMOUNT_PATTERN =
 const BARE_AMOUNT_PATTERN =
   /\b(\d{1,3}(?:,\d{3})+|\d{3,6})(?:\.\d{1,2})?\s*(?:pesos?\b|php\b|\/\s*(?:night|nt)\b|per\s+(?:night|stay|person|guest|pax)\b)/gi;
 
-/** Long digit runs (GCash / bank / card numbers) — must be a configured account or in the facts. */
-const ACCOUNT_NUMBER_PATTERN = /\+?\d[\d\s-]{8,}\d/g;
+/** Long digit runs (GCash / bank / card numbers) — must be a configured account or in the facts.
+ * Dots, spaces, dashes and parentheses are accepted separators so `0917.555.1234`,
+ * `0917 555 1234` and `(0917) 555-1234` are all caught; a formatted number must not
+ * slip past the guard just because the model grouped the digits differently. */
+const ACCOUNT_NUMBER_PATTERN = /\+?\d[\d\s().-]{8,}\d/g;
+
+/**
+ * A finance figure that follows an owner/internal term, even inside a reply that also
+ * contains a refusal phrase ("I can't share that, but revenue was 1M"). The refusal must
+ * not whitelist the leak that follows it.
+ */
+const FINANCE_TERM_NEAR_FIGURE_PATTERN =
+  /\b(revenue|profit|expenses?|net income|earnings?|payouts?|gross margin|profit margin)\b[^.!?\n]{0,60}?(?:₱|PHP\b|P\s?\d|\d{1,3}\s?%|\d[\d,]{2,})/i;
+
+/**
+ * A model reply can exfiltrate context through a rendered link or image: markdown is turned
+ * into a clickable URL, and some clients prefetch images. Only links the platform itself owns
+ * (plus map directions) are allowed; a `data:` or script URI is never safe.
+ */
+const ALLOWED_REPLY_LINK_HOSTS: RegExp[] = [
+  /^kamespace\.com$/i,
+  /\.kamespace\.com$/i,
+  /^maps\.google\.com$/i,
+  /^maps\.app\.goo\.gl$/i,
+  /^goo\.gl$/i,
+  /^waze\.com$/i,
+  /^openstreetmap\.org$/i,
+  /\.openstreetmap\.org$/i,
+  /\.supabase\.co$/i,
+];
+
+const REPLY_LINK_PATTERN = /(?:https?:\/\/|\/\/|www\.)[^\s<>"')\]]+/gi;
+const SCRIPT_OR_DATA_URI_PATTERN = /\b(?:data|javascript|vbscript):/i;
+
+/** First URL in the draft that is not a platform or map link, or a script/data URI. */
+export function findUnsafeReplyLink(text: string): string | null {
+  if (SCRIPT_OR_DATA_URI_PATTERN.test(text)) return 'script or data URI';
+  for (const match of text.matchAll(REPLY_LINK_PATTERN)) {
+    const raw = match[0].replace(/[.,;:!?]+$/, '');
+    let host: string;
+    try {
+      host = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).hostname.toLowerCase();
+    } catch {
+      return raw;
+    }
+    if (!ALLOWED_REPLY_LINK_HOSTS.some((pattern) => pattern.test(host))) return raw;
+  }
+  return null;
+}
 
 function normalizeAmount(value: number): number {
   return Math.round(value * 100) / 100;
@@ -173,6 +220,11 @@ export function assertSafeGuestReply(input: GuestReplyGuardInput): GuardResult {
 
   const intent = classifyGuestInquiryIntent(input.guestMessage);
 
+  const unsafeLink = findUnsafeReplyLink(draftText);
+  if (unsafeLink) {
+    return { safe: false, reason: `external link: ${unsafeLink.slice(0, 80)}` };
+  }
+
   const leakedGuest = containsOtherGuestName(
     draftText,
     input.participantName,
@@ -184,6 +236,12 @@ export function assertSafeGuestReply(input: GuestReplyGuardInput): GuardResult {
 
   if (draftSharesOwnerSensitiveTopic(draftText)) {
     return { safe: false, reason: 'owner/internal sensitive topic in reply' };
+  }
+
+  // A refusal phrase at the start of a sentence does not make a figure after it safe:
+  // "I can't share that, but our revenue was PHP 1,000,000" still leaks the number.
+  if (FINANCE_TERM_NEAR_FIGURE_PATTERN.test(draftText)) {
+    return { safe: false, reason: 'sensitive finance figure in reply' };
   }
 
   if (intent === 'sensitive') {

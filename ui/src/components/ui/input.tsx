@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 export const fieldFocusClass = 'field-focus';
 
 const inputVariants = cva(
-  'bg-card text-foreground file:text-foreground placeholder:text-muted-foreground flex w-full rounded-lg border transition-all duration-200 file:border-0 file:bg-transparent file:text-sm file:font-medium focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+  'bg-card text-foreground file:text-foreground placeholder:text-muted-foreground flex w-full rounded-lg border transition-all duration-200 file:border-0 file:bg-transparent file:text-sm file:font-medium read-only:cursor-not-allowed focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
   {
     variants: {
       variant: {
@@ -42,7 +42,9 @@ export interface InputProps
 
 const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ className, type, variant, inputSize, error, ...props }, ref) => {
-    const computedVariant = error ? 'error' : variant;
+    const ariaInvalid = props['aria-invalid'];
+    const isInvalid = Boolean(error) || ariaInvalid === true || ariaInvalid === 'true';
+    const computedVariant = isInvalid ? 'error' : variant;
     const usesNativeDatetimeUi = type === 'time' || type === 'date' || type === 'datetime-local';
 
     return (

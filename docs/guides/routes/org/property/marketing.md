@@ -2,7 +2,7 @@
 title: 'Marketing — operator guide'
 status: active
 tags: [guides, routes, org, property]
-updated: 2026-10-21
+updated: 2026-11-09
 ---
 
 # Marketing — operator guide
@@ -11,7 +11,7 @@ updated: 2026-10-21
 
 Route: `/org/:orgSlug/property/:propertySlug/marketing`
 
-> **Status:** Documented — Content Studio + Telegram (see Notifications)
+> **Status:** Documented — Plan, Content Studio + Telegram (see Notifications)
 
 Legacy redirect: `/marketing` → `…/property/:propertySlug/marketing` (Content Studio)
 
@@ -21,7 +21,125 @@ Property-scoped **Marketing Content Studio**: pick a **theme** (colors, fonts, b
 
 Saved marketing designs are bulk-copyable via org **Properties → Copy settings** (publication history is not).
 
+> **Legal notice:** The Publish dialog shows "AI drafts can be wrong. Review before you publish." next to the caption field (links Terms#ai). Pattern and full list: [legal.md](../../legal.md#in-app-notices).
+
 ---
+
+## Plan
+
+Route state: `…/marketing?plan=1&range=today|3d|5d|7d`
+
+Opened from the **Plan** page action (top right of Marketing: icon on phone, labeled button on
+desktop), not a fifth tab. The
+studio keeps four creative tabs: AI Studio, Posts, Videos, Calendar. Legacy `?tab=plan` links
+migrate to `?plan=1` and open the same modal.
+
+It answers "what do I post today, and why" from data the app already holds, with no AI required.
+The modal title is **What to post**. The host loop is **Suggest → Make → Share / mark done**.
+
+**What it shows**
+
+- **Purpose:** intro with How it works (three steps). Compact when the agenda already has items.
+- **Range control:** Today (default), 3 days, 5 days, Week as a segmented control. An unknown
+  `?range=` value normalizes to Today without an error.
+- **Primary action:** Build plan (or Rebuild). Setup, Prepare week, and AI plan upgrade live in the
+  Plan options overflow. Rebuild copy explains it only adds new ideas.
+- **Progress:** `N of M done` from host phases (To do / In progress / Done / Needs update / Missed).
+- **Summary:** one plain sentence from the top opportunity.
+- **Agenda:** items grouped by Manila day, each with time, format, channel, title, **why** (hook as
+  fallback), first claim line, optional photo, and a short status pill. Primary CTA is **Make this**
+  / **Continue** / **Open** (opens Studio) or **Update**. Manual channels also show **Share**.
+  Overflow: Edit details, I posted it, Skip.
+- **Setup:** optional nudge when goals are unset. Build plan is never blocked by setup.
+- **Showcase on lower tiers:** Free and Starter read the summary and the first three items. Actions
+  stay disabled; the footer explains the Pro loop and links to upgrade.
+- **Studio handoff:** closing Plan seeds the editor and shows a **Finishing: {title}** banner with
+  Back to Plan until dismissed.
+
+**Save paths**
+
+| Action              | Endpoint                                    | Permission            | Plan gate          |
+| ------------------- | ------------------------------------------- | --------------------- | ------------------ |
+| Load a range        | `GET marketing-planner?property_id=&range=` | `marketing:view`      | none (read-open)   |
+| Load settings       | `GET marketing-planner?view=settings`       | `marketing:view`      | none               |
+| Build a rules plan  | `POST marketing-planner {action:generate}`  | `marketing.plan:edit` | `marketingPlanner` |
+| Reschedule / edit   | `POST {action:update_item}`                 | `marketing.plan:edit` | none               |
+| Skip                | `POST {action:skip}`                        | `marketing.plan:edit` | none               |
+| Mark posted by hand | `POST {action:mark_posted}`                 | `marketing.plan:edit` | none               |
+| Save settings       | `PATCH marketing-planner`                   | `marketing.plan:edit` | none               |
+
+**Behaviour**
+
+- Building a plan loads occupancy, pace, lead time, gap nights, reviews, live rates and calendar
+  events, runs the pure engine, and writes one `marketing_plans` row plus its `marketing_plan_items`.
+- Regenerating never duplicates an opportunity: the partial unique index on
+  `(property_id, opportunity_key)` plus a used-key filter means only new items are added.
+- Every item carries `claims` (open nights, nights left, rate, rating, review id). Claims are the
+  source of truth; the copy is filled from them.
+- Scheduling never places an item in quiet hours (23:00 to 07:00 Manila), never in the past on the
+  same day, and never past the horizon.
+- A property with no connected channel still gets items, marked for manual sharing.
+- The item sheet offers **Shorter**, **More playful** and **Taglish** when the host is entitled. A
+  rewrite goes through the same guard and leaves the stored copy alone if it fails.
+- `mode: ai` runs the rules skeleton first, then rewrites the words. Every string is checked by a
+  deterministic guard: an invented number or month drops that item back to rules copy. AI outages
+  never block a plan.
+- Every plan read re-checks availability claims and moves a broken item to `needs update` with a
+  plain reason, so a booking that lands between visits is caught before the host posts.
+- Items carry a tracked link. Plan reads count matching page views and show them on the card. This
+  works without any Meta insight scope.
+
+The item sheet also suggests gallery photos: photos no other item has used come first, and the ones
+the host picks lead the design seed.
+
+**Open in editor** on an item picks the tab from its format (calendar builder, Videos for a reel,
+Posts, or AI Studio for types that read better as a generated image) and seeds the draft once:
+AI Studio fills the composer, Videos sets the hook, caption and call to action on the beats, Posts
+takes the dates, month and rate, Calendar opens on the promoted month. The caption is also copied
+as a fallback.
+
+**Goals & channels** (plan setup) opens from Plan options, or from an optional first-visit nudge.
+Three steps: goals (up to two), where you post (connected Facebook Page and Instagram from Inbox,
+plus primary manual places with **More places** for the rest), then time budget and language, and,
+when the host has the AI planner, whether the weekly plan is rules only or AI written (up to 20
+credits a week). It stores real connection ids; the wizard is guarded against unsaved edits.
+
+**Prepare week** moves every unbuilt item in the selected range to Preparing and returns the work
+list. Each saved draft attaches itself back to its item, which moves it to Ready. The button is
+disabled when there is nothing to prepare.
+
+**Freed dates:** when a booking is cancelled, the planner adds a `freed_dates` item for those
+nights (within 30 days) and sends an urgent notification. It is idempotent per check-in date and
+never blocks the cancellation.
+
+**Assistant:** the dashboard assistant can read this week's plan and mark an item posted by hand.
+
+**Crons:** a quarter-hour sweep builds the weekly plan for opted-in properties, expires items whose
+post-by date passed and sends due reminders. A every-minute sweep publishes scheduled posts, re-checks
+each post's claims first, and holds instead of publishing a stale date or price.
+
+**Share it yourself** opens from an item (title: Share it yourself): optional planned photos,
+caption plus tracked link, a checklist of the host's places, the phone share sheet where the
+browser allows it, a copy fallback otherwise, and I posted it with an optional link.
+
+**Not in this phase:** Prepare handoffs into the editors, scheduling and publishing to Meta,
+reminders, insight snapshots, autopilot. See
+[marketing-strategy-planner.md](../../../workflow/for-testing/marketing-strategy-planner.md).
+
+**Plans and permissions**
+
+- `marketingPlanner` (Pro and above) gates building a plan. Reading the summary and the first three
+  suggestions is open on every tier so lower plans can see the feature.
+- `aiMarketingPlanner` (Business and above) is declared and shown as an upgrade path; it is not
+  enforced server-side until AI briefs exist.
+- Team leaf `marketing.plan:edit` covers settings, add, reschedule, skip and mark posted. Backfilled
+  from `marketing.content:add` / `marketing.content:edit`.
+
+**Testing**
+
+- Unit: `ui/src/features/dashboard/marketing/lib/planner/*.test.ts`
+- Edge: `supabase/functions/_shared/marketing*_test.ts`
+- No E2E spec yet (Phase 1 UI is mocked-API ready but the journey spec lands with Phase 2).
 
 ## Host-facing knowledge
 
@@ -29,10 +147,27 @@ Marketing Content Studio is where you create promotional content for this proper
 
 **Common host questions**
 
+Marketing plan
+
+- Q: What is the Plan button?
+  A: It opens What to post: a short list of what to share, when, and why, built from your calendar. The loop is suggest, make in Marketing Studio, then share or mark done. On a phone it is the calendar icon at the top right of Marketing. On a computer it is the Plan button next to the page title.
+- Q: What does Make this do?
+  A: It opens the right Studio tab (Posts, Videos, Calendar, or AI Studio) with the caption ready, so you can finish the creative. Use Edit details if you only need to change the copy or time.
+- Q: Where do the suggestions come from?
+  A: From your own data: open nights, weekend gaps, long weekends, how far ahead guests book, recent reviews and your rates. Nothing is invented.
+- Q: Do I need AI for this?
+  A: No. The plan works without AI and without a connected Facebook account. AI only makes the writing better.
+- Q: What is a claim?
+  A: The fact under a post, for example "these two nights are open". We check it again when your calendar changes and before publishing, and hold the post if it stopped being true.
+- Q: Why is an item greyed out on my plan?
+  A: Your plan does not include the full planner. You can still read the summary and the first three suggestions, and upgrade for the full list.
+- Q: What does "Build plan" do?
+  A: It looks at the next month and adds the items you do not already have. It never duplicates one you already planned or skipped.
+
 - Q: What is a theme?
   A: A theme is your look: a few colors, three fonts, a background style and a corner style. Calendars, posts, videos and AI results you make inside a theme all use it, so your marketing looks like one brand.
 - Q: Why did Marketing open on a page of themes?
-  A: That is your first visit. Pick a theme to start (Property colors uses your photos or brand color). Next time, Marketing opens straight into the last theme you used. Tap **Themes** at the start of the theme bar (top right on a computer, top of the editor on a phone) to come back to this page.
+  A: That is your first visit. Pick a theme to start (Property colors uses your photos or brand color). Next time, Marketing opens straight into the last theme you used. Tap the theme chip next to the studio tabs (or All themes in that menu) to come back to this page.
 - Q: Why don't I see all the starter looks?
   A: The themes page only lists your own themes, so it stays short. **New theme** is the first card. Tap it to see the starter looks: one per style first, and **More looks** shows the rest. Each look shows a sample calendar, post and video.
 - Q: How do I switch themes?
@@ -80,6 +215,26 @@ Marketing Content Studio is where you create promotional content for this proper
   A: Yes. Connect your Facebook Page and Instagram through Guest Inbox first. Without that connection, you can still design and download assets, just not publish from here.
 - Q: Can I turn a guest review into a social post?
   A: Yes. In the post or video editor, open **Reviews** in the left rail and pick a Kame or Facebook review (Airbnb quotes stay browse-only). It fills a review layout or a **Guest love** / **Stay again** reel. You can still edit it before you download or publish.
+- Q: How do I add text or a label on top of my video?
+  A: Open the video, tap **Text**, then **Text styles**. Pick what you want to add (Headline, Caption, Name tag, Location, Price, Rating or Button) and it lands on the video where the playhead is. Tap **Style** to change how it looks with one tap (Bold, Outline, Box, Glow and more), or **Edit** to change the words. Drag the ends of the text bar on the timeline to make it show for longer or shorter.
+- Q: How do I change the words on my video?
+  A: Tap the text on the video, then tap it again to edit it. Or select it on the timeline and tap **Edit**. Captions work the same way, and **Edit captions** lists every line so you can fix them in one place.
+- Q: How do I put my own videos and photos together and trim them?
+  A: Tap **Media**, then **Photos and videos**, and pick as many as you like. Tap a clip to select it. **Trim** shows the whole video with two handles so you can keep just the part you want. **Split** cuts the clip where the playhead is. **Speed**, **Volume** and **Adjust** are on the same row.
+- Q: How do I add background music or my own sound?
+  A: Tap **Audio**, then **Music**. You land on **Trending** songs. The top row is **Saved**, **Trending**, **Popular**, **Genres**, **Moods** and **For stays**. Genres, moods and stay ideas open a second row (Chill, Calm, Beach day and so on). Tap a song to hear it, the bookmark to save it on this device, and **+** to add it at the playhead. Search finds songs by name. **Upload audio** adds your own file and **Sound from video** uses the sound of one of your videos. Music gets quieter by itself while someone is talking; turn that off from the music clip under **Lower for voice**.
+- Q: Can I use songs from Instagram?
+  A: Yes, for Instagram Reels. In **Music**, tap **Instagram** to see the songs Instagram offers (trending first, or search) and tap **Use**. The song does not play inside your video file. Instagram adds it when you post the video as a Reel from **Publish**, so a downloaded video has no Instagram song. You need Instagram connected in Messages, and some accounts do not get Instagram music.
+- Q: Why is my Instagram song not in the downloaded video?
+  A: Instagram only adds its songs when you post a Reel from Publish. A download is just your video. If you want music in the file itself, pick a song from **In video** instead; those are mixed into the download and into posts.
+- Q: How do I record a voiceover?
+  A: Tap **Audio**, then **Record voice**. Allow the microphone, tap the red button, and talk while the video plays. Tap it again to stop, or let the video finish. Headphones help, and the video sound is muted while you talk unless you turn that off. Your voice is saved to **Your media** and counts toward your storage like any other upload.
+- Q: How do I add subtitles?
+  A: Record a voice or add a video with sound, then tap **Text**, then **Auto captions**. Pick what to listen to and the language (Auto, English or Filipino). The captions show on the video with the spoken word highlighted. Tap **Edit captions** to fix any word in one list, change the look from **Style**, or **Delete all captions**.
+- Q: Where does my voice go when I make captions?
+  A: The sound of your video is sent to our speech service so it can write the words. We do not keep it. Captions use your AI allowance, so a plan or allowance that has none will say so.
+- Q: Why can't I record a voice?
+  A: Your browser needs permission to use the microphone. Allow it in the browser settings for this site and try again. If another app is using the microphone, close it first. Recording is not available in every browser.
 - Q: Can AI make a post, video or calendar for me inside the editor?
   A: Yes. Open **AI** in the editor's left rail, describe what you want and tap Generate. You get one new item in the size you are working on; use the size menu for other sizes.
 - Q: What is **AI Studio** for?
@@ -152,6 +307,22 @@ Marketing Content Studio is where you create promotional content for this proper
   A: Yes. Collage cells are normal photos on the same canvas; use Elements, Text, or the Logo option exactly as you would on any other post.
 - Q: What does **Blank** do?
   A: Opens an empty page in the size you picked so you can build from scratch.
+- Q: What are the topics under **Trending today**?
+  A: They are what people in the Philippines are reading and searching about today, this week and this month. Every topic comes with three ready-made angles so you do not start from a blank page.
+- Q: Where do the topics come from?
+  A: Public lists: Google Trends for the Philippines, Wikipedia pages people read, the Apple Music Philippines chart, and the Netflix Philippines top 10. Each topic shows where it came from.
+- Q: Why is a topic I saw on TikTok not on the list?
+  A: TikTok, Facebook, Instagram and X do not offer a free public list we can use. The topics we do get usually catch a viral moment a day or so later, when people start searching for it. Staff can add a topic by hand when something important is missed.
+- Q: How do I use a topic?
+  A: Tap the topic, pick one of the three angles, then tap **Make a post**, **Make a photo** or **Make a clip**. Your description is filled in and the trend is attached as a chip you can remove. Nothing is generated, and no credits are used, until you press **Generate**.
+- Q: Do trends cost credits?
+  A: No. Browsing trends and copying the caption idea are free on every plan. Generating from a trend uses the same credits as any other generation.
+- Q: Can I use a celebrity's photo or the show's logo in my post?
+  A: No. You can mention what people are watching, but do not use a real person's photo or likeness, a show or network logo, or wording that sounds like a partnership or an endorsement. The app blocks that wording for you.
+- Q: Why does the heading say **Seasonal ideas** instead of **Trending today**?
+  A: It means there is no fresh list right now, so we are showing Philippine seasonal ideas instead, such as long weekends and the Christmas season.
+- Q: Why did a topic disappear?
+  A: Topics are checked for safety. Anything about a death, a crime, a disaster, politics or gambling is removed, and staff can hide a topic by hand. The list also refreshes every morning.
 
 ## Marketing Content Studio
 
@@ -235,13 +406,13 @@ Opening from the Library pushes a history entry (location state `marketingLibrar
 
 ### Editor layout (all three editors)
 
-Same frame everywhere: **top bar** (Back, inline name, save status, size menu, Undo/Redo on desktop, Download, Publish), **left rail** (72px icons on desktop, bottom sheet on phones), canvas, **right inspector** (desktop) / settings sheet (phones).
+Same frame everywhere: **top bar** (Back, inline name, save status, size menu, Undo/Redo on desktop, Download, Publish), **left rail** (72px icons on desktop, bottom sheet on phones), canvas, **right inspector** (desktop) / settings sheet (phones). On Videos desktop (`lg+`), the left slide-out and right inspector **float over** the preview and timeline (`panelMode="overlay"`) so the canvas keeps full width minus the 72px icon rail; Escape closes the top overlay. Calendar still uses in-flow panels.
 
-| Editor   | Rail sections                                                                                   | Inspector                       |
-| -------- | ----------------------------------------------------------------------------------------------- | ------------------------------- |
-| Posts    | Templates, Collage, Reviews, AI, then Polotno's Text / Elements / Uploads / Background / Layers | Polotno element toolbar         |
-| Videos   | Media, Text presets, Templates, Reviews, AI                                                     | Clip, text and audio inspectors |
-| Calendar | Layouts, Show on calendar, AI                                                                   | Style, with **Advanced** panels |
+| Editor   | Rail sections                                                                                   | Inspector                                |
+| -------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Posts    | Templates, Collage, Reviews, AI, then Polotno's Text / Elements / Uploads / Background / Layers | Polotno element toolbar                  |
+| Videos   | Media, Audio, Text, Templates, Reviews, Captions, AI                                            | Clip, text, audio and caption inspectors |
+| Calendar | Layouts, Show on calendar, AI                                                                   | Style, with **Advanced** panels          |
 
 Picking a template inside an open editor asks **Replace this {item}** or **Open as new** (`MarketingReplaceTemplateDialog`). **Size menu** (`MarketingSizeDialog`): open a sibling in the same size group, **Resize** this item (posts use magic resize; collages relay out), or **Copy** to a new size (new row, same `group_id`).
 
@@ -250,9 +421,23 @@ Picking a template inside an open editor asks **Replace this {item}** or **Open 
 Videos open the multi-track editor (`VideoEditorV2`) unless `VITE_VIDEO_EDITOR_V2=false`, in which case the previous scene editor opens for rollback (both read the same saved rows: v2 upgrades a v1 project on open and autosaves v2). Photos, video, text and audio each sit on their own track; `tracks[0]` is the single **main** track and is magnetic (insert, move, delete and trim ripple later clips, `transitionIn` overlaps the previous one). Limits: 60 s, 10 tracks, 150 clips, 3 visible videos. Autosave only, so no unsaved-changes prompt applies.
 
 - **Desktop:** timeline with ruler, zoom, track headers (hide / mute / lock), drag, trim, snap, split, copy and paste, marquee. Shortcuts: Space, S, Delete, Shift+Delete (ripple), Cmd/Ctrl+D, C, V, A, Z, arrows (Shift = 1 s). A focused slider does not swallow them.
-- **Phone (`max-lg`):** fixed centre playhead, scrolling the lanes scrubs, pinch zooms, long-press (320 ms) arms a clip drag, 44 px trim handles; a selected clip swaps the dock for an action bar (Edit, Split, Replace, Copy, Delete).
-- **Export:** blockers (empty, over 60 s) → `canRenderMediaOnWeb` → reachability probe of every media URL → `renderMediaOnWeb` with Cancel. Jamendo stream clips are cached to Storage first; a clip that cannot be cached is dropped from the export with a notice. Muted when nothing can make sound.
+- **Phone (`max-lg`), a full-screen editor:** the dashboard header and tab bar are covered by a dark editor layer (`MarketingStudioShell` `fullscreen`, `z-[45]`, below sheets and dialogs; the app root is `inert` behind it and background scroll is locked). Top bar: Back, name, save status, Undo, Redo and a primary **Export** (one sheet with **Download MP4** and **Publish**). Chrome is dense (`admin-overflow-trigger` / `public-chip`): compact visuals with ≥44 px hit targets so the preview keeps height on short phones. The preview takes the free height, then the transport row, the timeline (fixed centre playhead, scrolling the lanes scrubs, pinch zooms, long-press 320 ms arms a clip drag, 44 px trim handles) and one **tool strip** in the page flow (never floating, so it cannot cover the timeline). Nothing selected: **Audio · Text · Captions · Media · Templates · Size · Background · AI · More**; each of Audio, Text, Media and More opens a second row with a back arrow. A selected clip swaps the row for tools that fit it (video: Trim, Split, Speed, Volume, Pull sound out, Adjust, Fit, Replace, Copy, Delete; photo: Duration, Split, Motion, Adjust, Fit, Replace; text: Edit, Style, Animation, Duration; caption line: Edit, Style, Split, Delete, Delete all; music or sound: Volume, Fade, Split, Lower for voice, Replace; voice: Volume, Fade, Split, Make captions). A tool opens a short panel above the strip so the preview stays visible. Pure tree and rules: `lib/video/v2/phoneTools.ts`. The timeline ends the clips with a **+** tile, empty sound and text lanes show **Add sound** and **Add text** pills, lane icons sit in the left gutter and a dragged clip shows its length. A second tap on text or a caption on the preview edits its words. Sheets are dark with the editor, a toast sits just below the top bar (**Added** has **Add more**), the preview and timeline shrink on short screens so the tools never leave the screen, and a phone held sideways shows **Turn your phone upright** (dismissible).
+- **Export:** blockers (empty, over 60 s) → `canRenderMediaOnWeb` → reachability probe of every media URL → `renderMediaOnWeb` with Cancel. Jamendo and Audius stream clips are cached to Storage first; a clip that cannot be cached is dropped from the export with a notice. An Instagram song is never rendered into the file (the download shows a notice). Muted when nothing can make sound.
 - **Thumbnail:** the stored Library still renders from the project (audio tracks dropped), so the card art follows the timeline.
+
+**Text looks and labels.** A look is one-tap styling for a text layer (Classic, Bold, Outline, Box, Soft box, Highlight, Glow, Pop, Elegant, Soft, Tag, Price). It is plain data on the layer's typography (`stroke`, `shadow`, `boxColor`, `boxRadius`, `glowColor`, font, case), so it saves, loads and exports like any text. Applying a look first clears the previous look's keys (`lib/video/v2/textLooks.ts`); accent looks use the project's brand accent. Label presets (Name tag, Location, Price, Rating) start with a look. On phone, **Add text** and **Text styles** open a docked preset grid above the strip (preview stays visible); picking one places the text and opens Edit. Style on a selected text clip shows live look swatches. Desktop keeps the same gallery in the text inspector and a visual **Add text** grid in the Text rail. Tap text on the preview twice to edit on phone; use **Edit** otherwise.
+
+**Music picker.** The **Music** tab of the media library (phone: Audio, then Music, in a bottom sheet) is `components/media-library/music/MusicPicker.tsx`. Two sources behind a switch: **In video** (section chips **Saved / Trending / Popular / Genres / Moods / For stays**, with a second chip row for the chosen genre, mood or stay collection; search; Jamendo and Audius results interleaved, 12 + 16 per page with **Show more**; rows have a preview, a bookmark and **+**; a short tip explains export vs Reel when Instagram is available) and **Instagram** (only for people who can publish). **Saved** lists bookmarked tracks and lives in this browser (`localStorage`, per property, 50 max), not on the server. In-video tracks are `AudioItem`s with `media.source` `jamendo` or `audius`; both are cached to Storage on export. An Instagram song is **not** an `AudioItem`: it is `project.instagramSong` (`audioId`, title, artist, art, length, volume 1-100), set from the Instagram switch, shown as a slim bar above the timeline and as a card with a volume slider in the project inspector, and sent with Publish. Instagram plays no preview in the composition and adds the song only to a **Reel** (no start offset, Meta does not preview the mix). `GET marketing-music?source=instagram` resolves the property's Instagram account (override or org default) and calls Meta's `ig_audio` (trending when `q` is empty). Account or app without access, expired token and not-connected each show their own message. Server: `_shared/musicGroups.ts` (group list, mirrored by `lib/music/musicTypes.ts` and a parity test), `audiusMusic.ts`, `instagramAudio.ts`, `musicCatalog.ts`.
+
+**Publish and Reels.** The Publish dialog offers **Reel** and **Story** for a video on Instagram (Instagram has no plain video post any more; the server turns a video "Post" into a Reel) and **Post** and **Story** for a photo. A video with an Instagram song opens on Instagram + Reel; the song row says whether it will be added and offers **Use Reel** if another format is chosen. `publish-to-meta` takes `instagramAudio { audioId, audioVolume }`, only with `instagram_reel` + video and not scheduled, and sends Meta `audio_configuration`. Reels now carry the caption.
+
+**Audio.** Audio clips carry an optional `role` (`music`, `voice`, `sound`). **Pull sound out** (video clips at 1x only) copies a video's sound to its own clip, in step, and mutes the video; **Sound from video** adds the sound of a library video the same way. Music lowers to 25% under any voice clip (0.3 s ramp) unless **Lower for voice** is off (`lib/video/v2/audioDucking.ts`, applied in `VideoCompositionV2`).
+
+**Voiceover.** **Record voice** uses `MediaRecorder` (AAC in MP4 when supported, else WebM Opus): permission, 3 2 1, the video plays from the playhead and the recorder starts with it, a live level shows, and it stops on the red button, at the end of the video, at the 60 s cap or if the tab is hidden. The take uploads through the normal media library queue (`kind: audio`, `Voice.m4a` or `Voice.webm`, so it counts toward quota and the daily upload cap) and only then becomes a voice clip, placed with the measured start offset (`lib/video/v2/voicePlacement.ts`). No temporary URL is ever saved in the project. Files are uploaded as recorded; conversion to M4A is not done, so a WebM take recorded in Chromium may not preview in older Safari.
+
+**Auto captions.** **Text, Auto captions** (or **Make captions** on a voice clip): choose Voice, Video sound or Both, and Auto, English or Filipino. The browser builds one mono 16 kHz WAV of the video's speech in project time from only the part of each clip that plays (Mediabunny, `captionAudioBrowser.ts`), sends it to `marketing-video-captions` (Groq Whisper, word timestamps, nothing stored) and turns the words into lines (`captionPaging`, `captionItems`) on a **captions track** (one per project, amber lane, replaced when made again). Each line is a `CaptionItem` (`text`, timed `words`) and the track holds one `CaptionStyle` (Highlight, Clean, Outline or Box, size, height) so every line matches; Highlight colours the word being spoken. Editing a line keeps its timing when the word count is the same, otherwise the words are spread evenly. Gate: `marketing.generate:add` and plan feature `aiMarketingGeneration`, plus the `marketing_video_captions` AI feature toggle and quota; rate limit 10 per 5 minutes. Caption lines do not count toward the 150 clip limit (their own limit is 200).
+
+**Saving.** `marketing-templates` validates a video's `design_json` on create and update (`_shared/marketingVideoProject.ts`): size up to 512 KB, version 1 or 2, up to 10 tracks, 150 clips, 200 caption lines, 60 s, caption text and word limits, and no `data:`, `blob:`, `javascript:` or `file:` URLs. A host-name allowlist is not enforced yet.
 
 ### Media library
 
@@ -261,7 +446,8 @@ Per-property images, video and audio for the Videos rail and the Posts upload pi
 - **Quota** comes from the plan key `marketingMediaLibrary` (`storageMb`, `maxFiles`, `maxImageMb`, `maxVideoMb`, `maxVideoSec`, `maxAudioMb`, `dailyUploads`): 100 MB on Free up to 25 GB on Managed. Going over returns 403 with `upgradeHook: true` and a reason code, and the UI opens the upgrade modal. A downgrade never deletes anything; it only blocks new uploads.
 - **Client pipeline** (`lib/media/`): sniff, probe, local limit check, image optimize, video re-encode to H.264 1080p when needed (Mediabunny, dynamic import), poster, audio peaks, chunked SHA-256 (so an identical file dedupes), upload queue with 2 concurrent files, 3 retries and cancel.
 - **Delete** is soft for 7 days with Undo, and asks first, showing how many saved designs use the file (`used-in`). The sweeper expires abandoned reservations after 3 h, purges deleted rows past the window (objects first), and once a day removes orphan objects.
-- **Audio tab** also browses Jamendo; picking a track imports it into the library so export URLs stay CORS-safe.
+- **Music tab** (video editor only) is the music picker. See **Music picker** under the video editor.
+- **Audio tab** lists your own audio uploads.
 
 ### Save model
 
@@ -292,7 +478,7 @@ Shared Design categories: **Promos** (₱500 off, ₱300 off, 10% off, free brea
 **Guest reviews (Design + Video):** When Design or Video category is **Reviews**, a **Reviews** section appears under Templates (`MarketingReviewSidebarSection`, `GET list-property-guest-reviews`, `marketing:view`, no plan gate). Lists **≥ 4★** seed-eligible reviews only; paginate **5** per page (prev/next) when there are more than five. Empty list: **No reviews yet**. Row thumb = first image in `guest_reviews.media_urls` (guest-uploaded stay photo); no photo → star placeholder. Subline = guest name + **booking stay range** (`checkInDate`/`checkOutDate` from linked booking; external reviews fall back to month/year). No source badge in the list. Seeds only **Kame** + approved **Facebook** external reviews (`socialSeedAllowed`); Airbnb external rows are library-only (platform ToS). Source `guest_reviews` rows stay immutable — composition edits live on the marketing draft. Design: selecting a review re-seeds the active Reviews preset via `bindingWithReview`; autosave stores `sourceReviewId` on `designJson` + binding. Video: selecting a review applies quote/attribution/media onto **Guest love** / **Stay again** (`applyGuestReviewToVideoProject`); stores `sourceReviewId` on the video project JSON. Legacy video category id `social-proof` maps to **Reviews**. Local QA: `bun run db:reset` seeds 10 reviews on **`kame-home`**, so the Reviews rail has content without a separate seed script.
 
 - **Design:** The preset library uses an editorial "Quiet Coast" design system across promo/slots/giveaway/fully-booked layouts plus three **Reviews** presets (`review-quote`, `review-photo-quote`, `review-stars`) — photo-led compositions with a bottom-anchored gradient scrim (not a flat overlay) so photos stay bright at top and legible at bottom, and the brand accent used sparingly as a hairline rule, a stroke-only ring, or a small outline pill — never a filled shape or badge. CTA chrome is a continuous **rounded outline** SVG (`lib/polotno/roundedOutlineSvg.ts`) — Polotno figure strokes clip to the fill and looked like broken C-brackets on thin pills. Elements → Shapes leads with the same **CTA outline** chip. Presets do **not** ship a full-canvas overlay frame layer (avoids blocking element selection in the editor). Typography: `Fraunces` (serif headlines), `Jost` (tracked small-caps labels), `Plus Jakarta Sans` (body copy), `Space Grotesk` (date numerals). Review presets may show star glyphs for social proof. Inside a theme the preset takes the theme palette and fonts (the fixed raffle and stamp palettes are used only outside a theme). Editing the open theme rebuilds an unchanged preset in the new look and re-themes a saved design in place. Each preset also uses its own photo-scrim tint and no-photo page fallback so thumbnails stay distinct. Presets are templates: opening one starts a draft and edits save as the host's own post. The OpenPolotno side panel's **Elements** includes **Logo** (org `email_logo_url` when configured; click to add as canvas image) above Lines/Shapes; **Upload** and **Background** both expose **Upload** (local image pick) + property gallery grid; Background **Photos** grid sets page background, Upload grid adds canvas images. Session uploads are shared between both tabs. Sidebar collapse + **drag-to-resize** …
-- **Video (Quiet Coast Motion):** **Video-only** categories — Soft stay, Flash deal, Last openings, **Reviews**, Fully booked, Seasonal (~16 storyboard recipes: e.g. Quiet morning, Weekday cut, One left, Guest love, Sold out, Ber months). Design’s Promos/Last slots/Giveaway/Reviews set is unchanged. **Guest love** / **Stay again** live under **Reviews** and accept a chosen guest review (quote → subheadline on the **Quote** clip only, attribution → promo line, review photos preferred on early scenes; each clip only renders its storyboard **textBeats** so hook/CTA/b-roll never stack quote + headline). Each recipe owns clip count, durations (1–12s), which clips carry text, overlay mode (`none` / `soft-scrim` / `bottom-band` / `top-band`), transitions, and optional motion. Craft matches Design Quiet Coast: Fraunces / Jost / Plus Jakarta Sans, cream text `#fff7eb` (not brand-brown titles), outline CTAs in the same cream, soft accent scrims. Preview header zoom pill matches Calendar (**Zoom out / % / Zoom in / Fit to View / Fullscreen**); workspace pans without visible scrollbars. Sidebar template thumbs are Remotion stills of the **first clip** (property media when available). Timeline uses CapCut-style filmstrip clips with Remotion stills of each scene (photo + text/CTA), not raw photos alone. Old preset ids (`promo-500-off`, etc.) are retired from the sidebar (clean break); legacy autosaves still open via a soft fallback recipe. Scene settings: Overlay, Motion, Transition, Duration, Layout kind, Elements. **Music** — Jamendo import is **server-side** (`marketing-music` `import-jamendo`) into Storage before export (browser Jamendo CDN is CORS-blocked). Sidebar: Format → Category → presets; autosave to `marketing_templates`. Preview **Undo / Redo / Reset**; Remotion player + timeline. …
+- **Video (Quiet Coast Motion):** **Video-only** categories — Soft stay, Flash deal, Last openings, **Reviews**, Fully booked, Seasonal (~16 storyboard recipes: e.g. Quiet morning, Weekday cut, One left, Guest love, Sold out, Ber months). Design’s Promos/Last slots/Giveaway/Reviews set is unchanged. **Guest love** / **Stay again** live under **Reviews** and accept a chosen guest review (quote → subheadline on the **Quote** clip only, attribution → promo line, review photos preferred on early scenes; each clip only renders its storyboard **textBeats** so hook/CTA/b-roll never stack quote + headline). Each recipe owns clip count, durations (1–12s), which clips carry text, overlay mode (`none` / `soft-scrim` / `bottom-band` / `top-band`), transitions, and optional motion. Craft matches Design Quiet Coast: Fraunces / Jost / Plus Jakarta Sans, cream text `#fff7eb` (not brand-brown titles), outline CTAs in the same cream, soft accent scrims. Preview header zoom pill matches Calendar (**Zoom out / % / Zoom in / Fit to View / Fullscreen**); workspace pans without visible scrollbars. Sidebar template thumbs are Remotion stills of the **first clip** (property media when available). Timeline uses CapCut-style filmstrip clips with Remotion stills of each scene (photo + text/CTA), not raw photos alone. Old preset ids (`promo-500-off`, etc.) are retired from the sidebar (clean break); legacy autosaves still open via a soft fallback recipe. Scene settings: Overlay, Motion, Transition, Duration, Layout kind, Elements. **Music** — free-catalog tracks (Jamendo, Audius) are imported **server-side** (`marketing-music` `import-track`) into Storage before export (the browser cannot read those CDNs). Sidebar: Format → Category → presets; autosave to `marketing_templates`. Preview **Undo / Redo / Reset**; Remotion player + timeline. …
 
 | Tab      | Export                   | Publish                                                   |
 | -------- | ------------------------ | --------------------------------------------------------- |
@@ -310,7 +496,7 @@ Shared Design categories: **Promos** (₱500 off, ₱300 off, 10% off, free brea
 
 **Plan gating (`customTemplates`, Starter+):** Every content write to `marketing-templates` (create, autosave, duplicate, rename, Save as template, copy to size) requires `customTemplates`. Below Starter the editors still open and edit, and the top bar shows **Not saved** with a `TierBadge` instead of the save status. Reading the Library, restoring and deleting carry no plan gate, so a downgraded org keeps its saved work (open, download per its own gate, delete).
 
-**Prerequisite:** Meta Page + Instagram must be connected under the property **Guest Inbox** (`/org/:orgSlug/property/:propertySlug/inbox` → Manage → Channels). If none are connected, the dialog links to Inbox.
+**Prerequisite:** Meta Page + Instagram must be connected under property **Messages** (`/org/:orgSlug/property/:propertySlug/messages` → Manage → Channels). If none are connected, the dialog links to Messages.
 
 Recent attempts appear in **Recent publishes** — library toolbar → **History** (inside **More** on phones), on every tab including AI Studio. The header is one row: **Back** beside the title. It lists the last 40 attempts (platform · type, caption, status badge, relative time, error text on a failure) with a **N published** count, and reads **Nothing published yet** when there are none. It is property-wide, so all four tabs show the same list.
 
@@ -523,6 +709,98 @@ Property-team RBAC (Phase 7). Route guard: **`marketing:view`**. Org owner, org 
 
 **Plan gating (inner, after permission):** see sections above — `marketingStudio`, `aiMarketingGeneration`, `aiMarketingImageGeneration` (Generate tab images, Pro+), `aiMarketingVideoGeneration` (Generate tab video, Business+), `customTemplates`, and publish limit via `marketingPublishLimitPerGroup`. Permission = visibility; plan = actionability (D16). The Generate tab's **read** paths deliberately carry no plan gate — see the view-past-output note above.
 
+## Trends
+
+> Architecture: [`marketing-trends.md`](../../../../architecture/marketing-trends.md)
+
+A ranked list of what people in the Philippines are talking about **today, this week and this
+month**, rebuilt once a day. It lives inside **AI Studio**, not a separate tab: it exists to feed
+generation. Planning opens from the Plan button, not a fifth tab.
+
+### Where it appears
+
+**1. `Trending today` rail** at the top of the AI Studio create form, above the description
+field. Up to 8 chips, 44 px targets, horizontally scrollable. **See all** opens the sheet. When
+there is no usable list the heading reads **Seasonal ideas** and shows the bundled Philippine
+seasonal ideas instead.
+
+**2. Trends sheet** (`ResponsiveModal`: bottom sheet below `lg`, centred dialog at `lg+`)
+
+```
+Trends in the Philippines                    Updated Nov 10
+[ Today ][ This week ][ This month ]
+[All] [TV & film] [Music] [Sports] [Celebrity] [Holidays] …
+
+1  PBB Collab 3.0
+   Fans are following the new housemates this week.
+   New · 2 days
+2  Alexandra Eala
+   …
+──────────────────────────────────────────────
+Mention the trend, do not use their photos or logos.
+```
+
+Week and month only appear once 3 / 7 published runs exist. A category chip only appears when at
+least one topic in the window has it.
+
+**3. Topic detail** (pushes inside the same sheet)
+
+- Title, summary, momentum, days trending, source labels.
+- **Three angle cards**: post, photo or clip, each with a hook and a **Make a post** / **Make a
+  photo** / **Make a clip** button.
+- **Copy caption idea**: free on every plan.
+
+### Handoff
+
+Tapping an angle sets a one-shot pending trend (`setPendingAiTrend`), starts a new AI Studio
+creation for that output, and the create form picks it up once:
+
+- the description is filled with the angle's prompt,
+- a removable **Trend: PBB Collab 3.0** chip appears above the field,
+- the request carries only `trendTopicKey`, never trend text.
+
+Nothing is generated and nothing is charged until the host presses **Generate**.
+
+**Locked output.** If the plan or the role does not cover that output, the angle button still
+responds: it opens the upgrade prompt, the same path the Generate button takes, so the host is
+never left with a dead control. **Copy caption idea** still works, which is the free path.
+
+### Routes and params
+
+| Param                                 | Meaning                                   |
+| ------------------------------------- | ----------------------------------------- |
+| `?tab=generate&trends=today`          | Open the Trends sheet on the Today window |
+| `?tab=generate&trends=week` / `month` | Open it on another window                 |
+
+`startAiSession` clears the param, so using an angle closes the sheet and lands on the form.
+
+The sheet is open _because_ the URL says so, which is what makes the phone back gesture close the
+sheet instead of leaving the studio. Closing it with the X clears the param (replace), so the
+back button then goes wherever the host came from.
+
+### States
+
+| State                                       | What the host sees                                                          |
+| ------------------------------------------- | --------------------------------------------------------------------------- |
+| Loading                                     | Skeleton heading and three skeleton chips, page chrome mounted              |
+| Fresh list                                  | `Trending today` with the date it was built                                 |
+| List older than 36 h                        | Same list, labelled with its date                                           |
+| No usable list (none, or older than 72 h)   | `Seasonal ideas` with bundled PH ideas                                      |
+| Endpoint error                              | The rail hides itself; the client falls back to seasonal ideas              |
+| `marketing.trends` off for the property     | Rail and sheet hidden, no error message                                     |
+| Empty filter                                | `No sports topics today`                                                    |
+| Trend hidden between opening and generating | The run is refused, the form keeps the text and drops the chip with a toast |
+
+### What the server enforces
+
+- The host sends a topic key. The server loads the topic, so a client cannot inject its own
+  "trend context" into a prompt.
+- A hidden key, or one more than 7 days old, is refused with `trend_unavailable`.
+- Generated poster variants and captions are checked for endorsement wording and for naming a
+  person. A variant that breaks the rule is dropped; a caption is regenerated once.
+- Image and clip prompts for celebrity, TV and music topics add "no recognizable real people, no
+  logos, no brand names".
+
 ## Telegram marketing (legacy module)
 
 | Concern     | Path                                                                              |
@@ -576,7 +854,7 @@ See [notifications.md](./notifications.md) for the unified page layout and save 
 | Video project schema             | `ui/src/features/dashboard/marketing/lib/video/` (`videoCategories.ts`, `videoStoryboardRecipes.ts`, `videoProjectDefaults.ts`, `videoTextSlots.ts`, …)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Video motion signatures          | `ui/src/features/dashboard/marketing/lib/video/videoMotionProfiles.ts` — per-template zoom/pan/spring profile, per-scene overrides, fallback profile                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Video layouts + look             | `videoTemplateLayouts.ts`, `videoTemplateTypography.ts` — Quiet Coast Motion positions, outline CTAs, Fraunces/Jost/Jakarta                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Marketing music API              | `marketing-music` edge function; Jamendo tracks are imported **server-side** (`action: import-jamendo`) into property Storage — browser fetch of Jamendo CDN is CORS-blocked and cannot be used for Remotion export                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Marketing music API              | `marketing-music` edge function: grouped browse of Jamendo and Audius (`?group=`), Instagram Reels music (`?source=instagram`), and **server-side** import (`action: import-track`) into property Storage — the browser cannot read those CDNs for Remotion export                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Templates edge                   | `supabase/functions/marketing-templates/` + `_shared/marketingTemplateLibrary.ts` (+ `_test.ts`: refs, cursor, query parse, names) + `_shared/marketingTemplateThumbnails.ts`; migration `20261316128400_marketing_templates_library.sql` (`kind`, `group_id`, `source_template_id`, `deleted_at`, `list_marketing_library`, `marketing_template_usage`, purge job)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Upload edge                      | `supabase/functions/upload-marketing-asset/` — persists collage/canvas uploads to `property-media`; `_shared/marketingGenerationStorage.ts#marketingUploadStoragePath`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Publish edge                     | `supabase/functions/publish-to-meta/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -595,7 +873,7 @@ See [notifications.md](./notifications.md) for the unified page layout and save 
 | AI media generation shared       | `_shared/marketingGenerationPricing.ts` (+ `_test.ts`), `marketingGenerationModels` tables in `_shared/aiModelRouter.ts`, `marketingImageGenerationAi.ts` (+ `_test.ts`), `marketingImagePromptBuilder.ts` (+ `_test.ts` — system instruction, platform framing, property context, LLM rewrite), `marketingVideoGenerationAi.ts`, `marketingGenerationSweeper.ts`, `marketingGenerationStorage.ts` (`isDegenerateGeneratedImage` output validation), `pngPixelSampler.ts` (+ `_test.ts` — dependency-free PNG pixel decode for blank/near-uniform detection), `pngTestFixtures.ts` (shared test-only PNG builder), `marketingGenerationBudget.ts`, `marketingGenerationJobs.ts` (`readSampleId`; + `_test.ts`), `marketingGenerationFeatureConfig.ts` (per-feature caps + premium hatch), `marketingAiSessions.ts` (+ `_test.ts` — list query parse, cursors, post-version input validation, titles), `marketingPosterDirector.ts` (+ `_test.ts` — `revise`, `preferredArchetype`), `marketingImagePromptBuilder.ts#buildImageEditPrompt`                                                                                                                                                        |
 | Migration                        | `supabase/migrations/20260917120000_marketing_studio.sql`; `20261316122200_marketing_generation_prompt_enhancement.sql` (`enhanced_prompt` / `prompt_enhanced`); `20261316128500_marketing_ai_sessions.sql` (`marketing_ai_sessions`, job `session_id` / `parent_job_id`, `marketing_ai_post_versions`, backfill, `list_marketing_ai_sessions`, daily purge job); `20261316128510_marketing_ai_post_version_photos.sql` (`photo_urls`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
-| Media library (client) | `components/media-library/` — `MarketingMediaLibrary.tsx` (kind tabs, grid with posters, drag source, drop zone, multi-select delete with in-use warning, storage meter, upgrade CTA), `MediaUploadRows.tsx` (queue progress / retry / cancel), `MediaStorageMeter.tsx`, `JamendoTrackBrowser.tsx`; `lib/media/` — `marketingMediaTypes.ts` (contract), `marketingMediaRules.ts` (kind / limit / copy rules, mirrors the server), `marketingMediaApi.ts`, `prepareMarketingMedia.ts` (sniff, probe, transcode, poster, peaks, SHA-256), `uploadMarketingMedia.ts`, `uploadQueue.ts` (2 at a time, 3 retries, cancel), `peaks.ts`, `sha256.ts`, `mediaDrag.ts`, `jamendoPayload.ts` — each with Vitest coverage; hooks `useMarketingMedia.ts` (`useMarketingMediaLibrary`, `useMarketingMediaUsage`, `useDeleteMarketingMedia`, `useRestoreMarketingMedia`) |
+| Media library (client) | `components/media-library/` — `MarketingMediaLibrary.tsx` (kind tabs, grid with posters, drag source, drop zone, multi-select delete with in-use warning, storage meter, upgrade CTA), `MediaUploadRows.tsx` (queue progress / retry / cancel), `MediaStorageMeter.tsx`, `music/` (`MusicPicker.tsx`, `MusicGroupChips.tsx`, `MusicTrackRow.tsx`, `InstagramMusicPanel.tsx`); `lib/media/` — `marketingMediaTypes.ts` (contract), `marketingMediaRules.ts` (kind / limit / copy rules, mirrors the server), `marketingMediaApi.ts`, `prepareMarketingMedia.ts` (sniff, probe, transcode, poster, peaks, SHA-256), `uploadMarketingMedia.ts`, `uploadQueue.ts` (2 at a time, 3 retries, cancel), `peaks.ts`, `sha256.ts`, `mediaDrag.ts`, `musicPayload.ts` — each with Vitest coverage; hooks `useMarketingMedia.ts` (`useMarketingMediaLibrary`, `useMarketingMediaUsage`, `useDeleteMarketingMedia`, `useRestoreMarketingMedia`) |
 | Media library (edge) | `supabase/functions/marketing-media/` (list, usage, used-in, reserve, finalize, abandon, delete, restore; `upgradeHook` envelopes; `rateLimitGate`), `_shared/marketingMediaStorage.ts` (+ `_test.ts`), `_shared/marketingMediaIngest.ts`, `marketing-media-sweeper/` + `_shared/marketingMediaSweeper.ts` (+ `_test.ts`, hosted `pg_cron`); live local suite `functions/tests/marketingMedia.integration_test.ts` (`LOCAL_MEDIA_LIVE=1`) |
 | Media library (data) | `20261316128900_marketing_media_library.sql` (bucket, `marketing_media_assets`, RLS service-role only, `reserve_marketing_media_upload` advisory-locked RPC, `marketing_media_usage`), `…910` plan quotas, `…920` sweeper cron + orphan finder, `…930` legacy backfill, `…940` failed index, `…950` paid-tier quota fix, `…960` admin usage, `20261318140000_marketing_media_permissions.sql` (RBAC leaves) |
 | Video editor v2 | `components/video-editor/VideoEditorV2.tsx` + `VideoCompositionV2.tsx` + `v2/` (preview, canvas overlay, timeline, rulers, blocks, waveform, inspectors, transport, export dialog, phone action bar, shortcuts, transport hooks); `lib/video/v2/` (types, `timelineOps`, `timelineTiming`, `timelineDrag`, `timelineScale`, `editorCommands`, `canvasPatch`, `canvasTransformMath`, `clipStyles`, `shortcuts`, `projectLoad`, `parseVideoProjectV2`, `migrateVideoProjectV1`, `exportPreflight`, `exportAudio`, `opNotices`, fixtures) each with Vitest coverage; `lib/exportVideoV2.ts`, `lib/video/aiLibraryMedia.ts`, `lib/video/videoEditorFlag.ts`; loader `lib/marketingEditorPreload.ts#loadMarketingVideoEditor` picks v2 vs the rollback v1 editor |
@@ -623,6 +901,7 @@ See [notifications.md](./notifications.md) for the unified page layout and save 
 | Library → Editor, save model, Recently deleted, AI Studio outputs       | Code-complete; unit + Deno + e2e + local API/browser verified; migration not yet on hosted dev                                                                                                                |
 | AI Studio conversations (versions, refine, shared toolbar, start row)   | Code-complete; unit + Deno + e2e + local API/browser verified; migrations not yet on hosted dev                                                                                                               |
 | AI Studio examples gallery (post/photo/clip, detail, Use this example)  | Posts: code-complete, live-rendered, unit + Deno + e2e verified. Photo/clip: catalog + UI code-complete but gated off (`READY_SAMPLE_IDS` empty) until the one-time AI asset pass runs with a paid Gemini key |
+| Trends (rail, sheet, topic detail, angle handoff, caption copy)         | Code-complete; Deno unit + Vitest + local rendering; cron and publish RPC verified on a local stack                                                                                                           |
 
 ---
 
@@ -641,5 +920,7 @@ See [notifications.md](./notifications.md) for the unified page layout and save 
 | Unit  | `lib/collage/collageDocument.test.ts`, `coverCrop.test.ts` — layout registry (cap 9, tiles with no gaps/overlap), frame geometry, relayout photo-order preservation, style application                                                                                                                                                                                                                                                                                                                                                                    | —                                                                                                                                                                                                                                                                                           |
 | Edge  | `supabase/functions/_shared/marketingUploadStorage_test.ts` — storage path safety, image-vs-video mime sniffing; `marketingVideoPromptBuilder_test.ts` (guardrail tail always present, start frame sent to the rewrite, fail-open), `marketingVideoGenerationAi_test.ts` (Veo request body), `mp4Probe_test.ts` (output validation)                                                                                                                                                                                                                       | —                                                                                                                                                                                                                                                                                           |
 | E2E   | `ui/e2e/features/marketing/marketingCollage.spec.ts` (`@ci`) — Start-from switching, layout pick turns the canvas into a collage, Blank clears the canvas, 390px bottom sheet with no horizontal overflow                                                                                                                                                                                                                                                                                                                                                 | Fill all with real property photos (no gallery fixtures in the mocked harness), drag-to-reorder cells, native crop-mode handles, real upload round-trip                                                                                                                                     |
+| Unit  | `lib/trends/evergreenIdeas.test.ts` (client mirror matches the server copy, every month), `lib/trends/trendHandoff.test.ts` (one-shot handoff)                                                                                                                                                                                                                                                                                                                                                                                                            | —                                                                                                                                                                                                                                                                                           |
+| Edge  | `_shared/marketingTrends/{normalize,score,windows,safetyDenylist,brandGuard,response,pipeline,marketingTrendsClassify}_test.ts` (merging, cross-source bonus, momentum, pins, hide-at-read, stale/evergreen, validator), `sources/sources_test.ts` (real fixtures for RSS, Apple and the Netflix TSV)                                                                                                                                                                                                                                                     | Live source drift; a real 33 MB Netflix download                                                                                                                                                                                                                                            |
 | N/A   | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Real Veo video generation (async, minutes, real cost). Request shape and constraints were checked against the live API with invalid-on-purpose calls (free); a full paid render has not run yet because the local keys have no Veo quota, closed-tab sweeper finalize, double-finalize race |
 | N/A   | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Meta OAuth manual                                                                                                                                                                                                                                                                           |

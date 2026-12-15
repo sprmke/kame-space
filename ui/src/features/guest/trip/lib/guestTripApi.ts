@@ -58,28 +58,27 @@ export type GuestTrip = {
     balancePaid: number;
     /** Still unpaid, never below 0. */
     amountDue: number | null;
-    isAirbnb: boolean;
+    isOtaPrepaid: boolean;
   };
   refund: { amount: number | null; settledAt: string | null };
   cancellation: {
+    /** Why it was cancelled; `request_expired` when the expiry cron did it. */
+    reasonCode: string | null;
     policy: {
       title: string;
       description: string;
       shortLabel: string;
       timeline: Array<{ daysBefore: number; refundPercent: number; label: string }>;
       fallbackRefundPercent: number;
+      remedy?: 'refund' | 'reschedule';
+      windowDays?: number | null;
       needsReview: boolean;
       unset: boolean;
       capturedFrom: string | null;
     };
     nonRefundable: boolean;
     outcome: {
-      mode:
-        | 'computed'
-        | 'host_decides'
-        | 'external'
-        | 'after_checkin'
-        | 'not_cancellable';
+      mode: 'computed' | 'host_decides' | 'external' | 'after_checkin' | 'not_cancellable';
       refundPercent: number | null;
       checkInInstantIso: string;
       cancellableUntilIso: string;
@@ -126,12 +125,37 @@ export type GuestTrip = {
       proofUrl: string | null;
     } | null;
   };
+  /** Date change state for a Date change policy. Absent on older cached payloads. */
+  dateChange?: {
+    enabled: boolean;
+    windowEndYmd: string | null;
+    windowDays: number | null;
+    changesUsed: number;
+    maxChanges: number;
+    deadlines: Array<{ daysBefore: number; refundPercent: number; deadlineIso: string }>;
+    allowed: boolean;
+    blockReason: string | null;
+    request: {
+      id: string;
+      status: string;
+      fromCheckIn: string;
+      fromCheckOut: string;
+      toCheckIn: string;
+      toCheckOut: string;
+      guestNote: string | null;
+      hostMessage: string | null;
+      requestedAt: string;
+      approvedTotalPhp: number | null;
+      approvedFeePhp: number | null;
+    } | null;
+  };
   documents: GuestTripDocument[];
   actions: {
     canEditBooking: boolean;
     sdFormAvailable: boolean;
     reviewAvailable: boolean;
     reviewSubmitted: boolean;
+    helpAvailable: boolean;
   };
   review: {
     state: 'open' | 'submitted' | 'published' | 'closed' | 'unavailable';
@@ -143,6 +167,15 @@ export type GuestTrip = {
     hostText?: string | null;
   };
   stayGuidePath: string | null;
+  /**
+   * Structured arrival essentials. Secrets are null until `revealAt` passes. Optional so a
+   * payload cached before this shipped still renders.
+   */
+  essentials?: GuestTripEssentials | null;
+  /** Host check-in / check-out steps, rendered for this booking. */
+  instructions?: { checkInHtml: string | null; checkOutHtml: string | null };
+  /** Guest-visible custom templates for this trip stage. */
+  hostSections?: Array<{ id: string; name: string; html: string; phase: string }>;
   voucher: { code: string; amount: number | null; redeemed: boolean } | null;
   contact: {
     name: string;
@@ -152,6 +185,24 @@ export type GuestTrip = {
     airbnbUrl: string;
   };
   accessToken: string | null;
+};
+
+export type GuestTripEssentials = {
+  wifiName: string | null;
+  wifiPassword: string | null;
+  doorCode: string | null;
+  unitFloor: string | null;
+  parkingSlotNote: string | null;
+  /** Whether a door code exists at all; its value stays hidden until `revealAt`. */
+  hasDoorCode: boolean;
+  emergencyContactName: string | null;
+  emergencyContactPhone: string | null;
+  buildingSecurityPhone: string | null;
+  garbageSchedule: string | null;
+  quietHours: string | null;
+  /** ISO timestamp the secrets become readable, or null when they already are. */
+  revealAt: string | null;
+  hasAny: boolean;
 };
 
 export type GuestTripErrorCode = 'sign_in_required' | 'not_found' | 'unknown';
@@ -248,16 +299,16 @@ export type CancellationActionInput = {
 };
 
 export async function cancelGuestBooking(input: CancellationActionInput) {
-  return postGuestCancellation<{ cancelled: boolean; outcome: GuestTrip['cancellation']['outcome'] }>(
-    'guest-cancel-booking',
-    {
-      bookingId: input.bookingId,
-      accessToken: readGuestBookingAccessToken(input.bookingId) ?? undefined,
-      reasonCode: input.reasonCode,
-      reasonNote: input.reasonNote ?? '',
-      confirm: true,
-    }
-  );
+  return postGuestCancellation<{
+    cancelled: boolean;
+    outcome: GuestTrip['cancellation']['outcome'];
+  }>('guest-cancel-booking', {
+    bookingId: input.bookingId,
+    accessToken: readGuestBookingAccessToken(input.bookingId) ?? undefined,
+    reasonCode: input.reasonCode,
+    reasonNote: input.reasonNote ?? '',
+    confirm: true,
+  });
 }
 
 export async function requestGuestCancellation(input: CancellationActionInput) {
@@ -272,6 +323,78 @@ export async function requestGuestCancellation(input: CancellationActionInput) {
 
 export async function withdrawGuestCancellationRequest(bookingId: string) {
   return postGuestCancellation<{ withdrawn: boolean }>('guest-cancellation-request', {
+    bookingId,
+    accessToken: readGuestBookingAccessToken(bookingId) ?? undefined,
+    action: 'withdraw',
+  });
+}
+
+// ─── Date change actions ─────────────────────────────────────────────────────
+
+export type GuestDateChangeQuote = {
+  allowed: boolean;
+  blockReason: string | null;
+  available: boolean;
+  conflictNights: string[];
+  carryPercent: number;
+  carriedPhp: number;
+  feePhp: number;
+  currentTotalPhp: number | null;
+  newTotalPhp: number | null;
+  newBalancePhp: number;
+  notRefundedPhp: number;
+  nightsBefore: number;
+  nightsAfter: number;
+  windowEndYmd: string | null;
+  warnings: string[];
+};
+
+export async function fetchGuestDateChangeQuote(
+  bookingId: string,
+  checkIn: string,
+  checkOut: string
+): Promise<GuestDateChangeQuote> {
+  const id = bookingId.trim();
+  const params = new URLSearchParams({ bookingId: id, checkIn, checkOut });
+  const access = readGuestBookingAccessToken(id);
+  if (access) params.set('access', access);
+  const res = await fetch(`${FUNCTIONS_URL}/guest-date-change-quote?${params.toString()}`, {
+    headers: await guestEdgeAuthHeaders(),
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    success?: boolean;
+    error?: string;
+    message?: string;
+    data?: { quote: GuestDateChangeQuote };
+  };
+  if (!res.ok || !json.success || !json.data) {
+    throw new GuestCancellationError(
+      json.error ?? 'unknown',
+      json.message ?? 'Could not quote those dates.',
+      res.status
+    );
+  }
+  return json.data.quote;
+}
+
+export async function requestGuestDateChange(input: {
+  bookingId: string;
+  checkIn: string;
+  checkOut: string;
+  guestNote?: string;
+}) {
+  return postGuestCancellation<{ request: { id: string } }>('guest-date-change-request', {
+    bookingId: input.bookingId,
+    accessToken: readGuestBookingAccessToken(input.bookingId) ?? undefined,
+    action: 'create',
+    checkIn: input.checkIn,
+    checkOut: input.checkOut,
+    guestNote: input.guestNote ?? '',
+  });
+}
+
+export async function withdrawGuestDateChangeRequest(bookingId: string) {
+  return postGuestCancellation<{ withdrawn: boolean }>('guest-date-change-request', {
     bookingId,
     accessToken: readGuestBookingAccessToken(bookingId) ?? undefined,
     action: 'withdraw',
@@ -295,4 +418,68 @@ export async function submitGuestRefundDetails(input: {
     accountNumber: input.accountNumber,
     phone: input.phone,
   });
+}
+
+/**
+ * Sends a balance payment receipt photo/PDF from the trip page (plan 3.3).
+ *
+ * Authorized by the booking access token or the signed-in guest, exactly like the trip
+ * payload. Writes the same column the host dashboard reads; never changes the status.
+ */
+export async function uploadGuestTripPaymentReceipt(
+  bookingId: string,
+  file: File
+): Promise<{ url: string; aiVerdict: string | null }> {
+  const id = bookingId.trim();
+  const form = new FormData();
+  form.append('bookingId', id);
+  const access = readGuestBookingAccessToken(id);
+  if (access) form.append('access', access);
+  form.append('assetType', 'guest_balance_payment_receipt');
+  form.append('file', file);
+
+  const res = await fetch(`${FUNCTIONS_URL}/guest-trip-payment-receipt`, {
+    method: 'POST',
+    headers: await guestEdgeAuthHeaders(),
+    body: form,
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    success?: boolean;
+    error?: string;
+    data?: { url?: string; aiVerdict?: string | null };
+  };
+  if (!res.ok || !json.success) {
+    throw new Error(json.error ?? 'We could not send your receipt.');
+  }
+  return { url: String(json.data?.url ?? ''), aiVerdict: json.data?.aiVerdict ?? null };
+}
+
+// ─── Urgent help (SAFE-01) ───────────────────────────────────────────────────
+
+export type GuestTripHelpKind = 'cant_get_in' | 'not_as_described' | 'unsafe' | 'other';
+
+/** File a booking-linked urgent help request. Returns whether an open one already exists. */
+export async function requestGuestTripHelp(input: {
+  bookingId: string;
+  kind: GuestTripHelpKind;
+  note?: string;
+}): Promise<{ alreadyOpen: boolean }> {
+  const res = await fetch(`${FUNCTIONS_URL}/guest-trip-help`, {
+    method: 'POST',
+    headers: {
+      ...(await guestEdgeAuthHeaders()),
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(input),
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    success?: boolean;
+    error?: string;
+    message?: string;
+    data?: { alreadyOpen?: boolean };
+  };
+  if (!res.ok || !json.success) {
+    throw new Error(json.error ?? json.message ?? 'Could not send the request');
+  }
+  return { alreadyOpen: Boolean(json.data?.alreadyOpen) };
 }

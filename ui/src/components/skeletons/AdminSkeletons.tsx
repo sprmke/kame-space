@@ -19,6 +19,8 @@ import {
   LayoutGrid,
   ListChecks,
   Mail,
+  Megaphone,
+  MessageSquare,
   PencilLine,
   Percent,
   PieChart,
@@ -33,8 +35,16 @@ import {
   Users,
   Wallet,
   Wrench,
+  CalendarRange,
 } from 'lucide-react';
 
+import {
+  AdminDataTable,
+  AdminTableActionsTh,
+  AdminTableHeadRow,
+  AdminTableTh,
+  adminTableCell,
+} from '@/features/dashboard/bookings/components/AdminDataTable';
 import { AdminMetricCardSkeleton } from '@/features/dashboard/bookings/components/AdminMetricCard';
 
 import { AppLoader } from '@/components/branding/AppLoader';
@@ -135,9 +145,7 @@ export function AppSettingsNavLayoutSkeleton({
             <div key={i} className="flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2.5">
               <Skeleton className="size-4 shrink-0 rounded" />
               {navLabels?.[i] ? (
-                <span className="text-muted-foreground truncate text-sm font-medium">
-                  {navLabels[i]}
-                </span>
+                <span className="text-foreground truncate text-sm font-medium">{navLabels[i]}</span>
               ) : (
                 <Skeleton className="h-3 max-w-[7rem] flex-1" />
               )}
@@ -367,68 +375,71 @@ export function AdminListToolbarSkeleton({ sort = false }: { sort?: boolean } = 
   );
 }
 
+/** Bookings list table — same `AdminDataTable` columns as `BookingTable`. */
 export function BookingsTableSkeleton({ showProperty = false }: { showProperty?: boolean } = {}) {
   return (
-    <div
-      role="status"
-      className="surface-card surface-card-clip overflow-hidden"
-      aria-busy="true"
-      aria-label="Loading bookings"
-    >
-      <div className="overflow-x-auto">
-        <div className="min-w-[560px]">
-          <div className="border-separator bg-card text-table-head flex items-center gap-4 border-b px-4 py-3 sm:px-5">
-            <span className="shrink-0" style={{ width: 56 }}>
-              Status
-            </span>
-            {showProperty ? (
-              <span className="hidden shrink-0 md:block" style={{ width: 96 }}>
-                Listing
-              </span>
-            ) : null}
-            <span className="min-w-0 flex-1">Guest</span>
-            <span className="shrink-0" style={{ width: 88 }}>
-              Stay
-            </span>
-            <span className="hidden shrink-0 md:block" style={{ width: 32 }}>
-              Pax
-            </span>
-            <span className="hidden shrink-0 sm:block" style={{ width: 40 }}>
-              Flags
-            </span>
-            <span className="hidden shrink-0 lg:block" style={{ width: 56 }}>
-              Amount
-            </span>
-            <span className="sr-only">View</span>
-          </div>
+    <div role="status" aria-busy="true" aria-label="Loading bookings">
+      <AdminDataTable minWidth={560}>
+        <AdminTableHeadRow>
+          <AdminTableTh className="pl-4 pr-3 sm:pl-5">Status</AdminTableTh>
+          {showProperty ? (
+            <AdminTableTh className="hidden px-3 sm:table-cell sm:px-4">Listing</AdminTableTh>
+          ) : null}
+          <AdminTableTh className="px-3 sm:px-4">Guest</AdminTableTh>
+          <AdminTableTh className="px-3 sm:px-4">Stay</AdminTableTh>
+          <AdminTableTh className="hidden px-3 sm:px-4 md:table-cell">Pax</AdminTableTh>
+          <AdminTableTh className="hidden px-3 sm:table-cell sm:px-4">Flags</AdminTableTh>
+          <AdminTableTh className="hidden px-3 sm:px-4 lg:table-cell">Amount</AdminTableTh>
+          <AdminTableActionsTh />
+        </AdminTableHeadRow>
+        <tbody>
           {Array.from({ length: 7 }).map((_, i) => (
-            <div
+            <tr
               key={i}
-              className={cn(
-                'bg-card flex items-center gap-3 px-4 py-4 sm:gap-4 sm:px-5',
-                i > 0 && 'border-separator border-t'
-              )}
+              className={i > 0 ? 'border-separator border-t' : undefined}
               style={{ opacity: 1 - i * 0.08 }}
             >
-              <Skeleton className="h-5 w-20 shrink-0 rounded-md" />
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <Skeleton className="size-9 shrink-0 rounded-full" />
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <Skeleton className="h-3 w-32 max-w-full" />
-                  <Skeleton className="h-2.5 w-40 max-w-full" />
+              <td className={adminTableCell.status}>
+                <Skeleton className="h-5 w-20 rounded-md" />
+              </td>
+              {showProperty ? (
+                <td className={cn('hidden sm:table-cell', adminTableCell.body)}>
+                  <Skeleton className="h-3.5 w-24 max-w-full" />
+                </td>
+              ) : null}
+              <td className={adminTableCell.body}>
+                <div className="flex min-w-0 items-center gap-3">
+                  <Skeleton className="size-9 shrink-0 rounded-full" />
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <Skeleton className="h-3.5 w-32 max-w-full" />
+                    <Skeleton className="h-2.5 w-40 max-w-full" />
+                  </div>
                 </div>
-              </div>
-              <Skeleton className="h-3 w-24 shrink-0" />
-              <Skeleton className="hidden h-3 w-8 shrink-0 md:block" />
-              <div className="hidden shrink-0 gap-1.5 sm:flex">
-                <Skeleton className="size-7 rounded-md" />
-              </div>
-              <Skeleton className="hidden h-3 w-14 shrink-0 lg:block" />
-              <Skeleton className="ml-auto size-9 shrink-0 rounded-lg" />
-            </div>
+              </td>
+              <td className={adminTableCell.body}>
+                <div className="space-y-1.5">
+                  <Skeleton className="h-3 w-28 max-w-full" />
+                  <Skeleton className="h-2.5 w-16" />
+                </div>
+              </td>
+              <td className={cn('hidden md:table-cell', adminTableCell.money)}>
+                <Skeleton className="h-3 w-8" />
+              </td>
+              <td className={cn('hidden sm:table-cell', adminTableCell.body)}>
+                <div className="flex gap-1.5">
+                  <Skeleton className="size-7 rounded-md" />
+                </div>
+              </td>
+              <td className={cn('hidden lg:table-cell', adminTableCell.money)}>
+                <Skeleton className="h-3 w-14" />
+              </td>
+              <td className={adminTableCell.action}>
+                <Skeleton className="ml-auto size-9 rounded-lg" />
+              </td>
+            </tr>
           ))}
-        </div>
-      </div>
+        </tbody>
+      </AdminDataTable>
     </div>
   );
 }
@@ -549,9 +560,9 @@ export function FinanceOverviewSkeleton() {
 
 const MAINTENANCE_KPI_CARDS = [
   { title: 'Total', icon: ListChecks, hasHint: false },
-  { title: 'Telegram enabled', icon: Bell, hasHint: true },
   { title: 'Completed', icon: CheckCircle2, hasHint: false },
   { title: 'Pending', icon: Clock3, hasHint: true },
+  { title: 'Telegram enabled', icon: Bell, hasHint: true },
 ] as const;
 
 export function MaintenanceOverviewSkeleton() {
@@ -577,8 +588,8 @@ export function MaintenanceOverviewSkeleton() {
   );
 }
 
-/** Org Plans default view: billing summary card, Billing | Plans | Compare | FAQs tabs, then
- * the Billing tab's payment history card. */
+/** Org Plans default view: summary card, Plans | Billing | Compare | FAQs tabs, then
+ * the Plans tab's tier rail (Choose your plan). */
 export function PlansPageSkeleton() {
   return (
     <div
@@ -605,31 +616,35 @@ export function PlansPageSkeleton() {
       <div className="min-w-0">
         <PlansTabsListSkeleton
           items={[
-            { label: 'Billing', icon: Receipt },
             { label: 'Plans', icon: LayoutGrid },
+            { label: 'Billing', icon: Receipt },
             { label: 'Compare', icon: FileText },
             { label: 'FAQs', icon: HelpCircle },
           ]}
         />
 
         <div className="surface-card mt-3 p-4 md:p-5">
-          <Skeleton className="mb-3 h-5 w-24 sm:mb-4" />
-          <div className="divide-border divide-y">
+          <h2 className="text-foreground mb-3 text-base font-semibold tracking-tight sm:mb-4 sm:text-lg">
+            Choose your plan
+          </h2>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 3 }).map((_, i) => (
               <div
                 key={i}
-                className="flex items-start gap-3 py-3.5 last:pb-0"
+                className="border-border/60 flex flex-col gap-3 rounded-xl border p-4"
                 style={{ opacity: 1 - i * 0.08 }}
               >
-                <Skeleton className="mt-0.5 size-9 shrink-0 rounded-full" />
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <Skeleton className="h-3.5 w-40 max-w-full" />
-                  <Skeleton className="h-3 w-28 max-w-full" />
+                <div className="flex items-center gap-2.5">
+                  <Skeleton className="size-9 shrink-0 rounded-xl" />
+                  <Skeleton className="h-4 w-24" />
                 </div>
-                <div className="flex shrink-0 flex-col items-end gap-1 pl-3">
-                  <Skeleton className="h-3.5 w-16" />
-                  <Skeleton className="h-5 w-12 rounded-md" />
+                <Skeleton className="h-7 w-28" />
+                <div className="space-y-2">
+                  <Skeleton className="h-3 w-full" />
+                  <Skeleton className="h-3 w-40 max-w-full" />
+                  <Skeleton className="h-3 w-32 max-w-full" />
                 </div>
+                <Skeleton className="mt-auto h-10 w-full rounded-md" />
               </div>
             ))}
           </div>
@@ -675,107 +690,112 @@ export function FinanceStaysCardGridSkeleton() {
   );
 }
 
-/** Finance ledger table (Date+icon | Description | Category(md) | Status | Amount | Actions). */
+/**
+ * Finance ledger table — same `AdminDataTable` columns as `FinanceLedgerTable`
+ * (Date+icon | Description | Category(md) | Status | Amount | Actions).
+ */
 export function FinanceStaysTableSkeleton() {
   return (
-    <div
-      role="status"
-      className="surface-card surface-card-clip overflow-hidden"
-      aria-busy="true"
-      aria-label="Loading transactions"
-    >
-      <div className="overflow-x-auto">
-        <div className="min-w-[640px]">
-          <div className="border-separator bg-card text-table-head flex items-center gap-4 border-b px-4 py-3 sm:px-5">
-            <span className="shrink-0" style={{ width: 64 }}>
-              Date
-            </span>
-            <span className="min-w-0 flex-1">Description</span>
-            <span className="hidden shrink-0 md:block" style={{ width: 64 }}>
-              Category
-            </span>
-            <span className="shrink-0" style={{ width: 48 }}>
-              Status
-            </span>
-            <span className="shrink-0" style={{ width: 40 }}>
-              Amount
-            </span>
-            <span className="sr-only">Actions</span>
-          </div>
+    <div role="status" aria-busy="true" aria-label="Loading transactions">
+      <AdminDataTable minWidth={640}>
+        <AdminTableHeadRow>
+          <AdminTableTh className="pl-4 pr-3 sm:pl-5">Date</AdminTableTh>
+          <AdminTableTh className="px-3 sm:px-4">Description</AdminTableTh>
+          <AdminTableTh className="hidden px-3 sm:px-4 md:table-cell">Category</AdminTableTh>
+          <AdminTableTh className="px-3 sm:px-4">Status</AdminTableTh>
+          <AdminTableTh className="px-3 sm:px-4">Amount</AdminTableTh>
+          <AdminTableActionsTh />
+        </AdminTableHeadRow>
+        <tbody>
           {Array.from({ length: 6 }).map((_, i) => (
-            <div
+            <tr
               key={i}
-              className={cn(
-                'bg-card flex items-center gap-3 px-4 py-4 sm:px-5',
-                i > 0 && 'border-separator border-t'
-              )}
+              className={i > 0 ? 'border-separator border-t' : undefined}
               style={{ opacity: 1 - i * 0.08 }}
             >
-              <div className="flex min-w-0 flex-1 items-center gap-3">
-                <Skeleton className="size-9 shrink-0 rounded-lg" />
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <Skeleton className="h-3.5 w-32 max-w-full" />
-                  <Skeleton className="h-2.5 w-24 max-w-full" />
+              <td className={adminTableCell.status}>
+                <div className="flex items-center gap-3">
+                  <Skeleton className="size-9 shrink-0 rounded-lg" />
+                  <Skeleton className="h-3.5 w-24 max-w-full" />
                 </div>
-              </div>
-              <Skeleton className="hidden h-3 w-16 shrink-0 md:block" />
-              <Skeleton className="h-4 w-16 shrink-0 rounded-md" />
-              <Skeleton className="h-3 w-14 shrink-0" />
-              <Skeleton className="size-8 shrink-0 rounded-lg" />
-            </div>
+              </td>
+              <td className={adminTableCell.body}>
+                <div className="max-w-[240px] space-y-1.5">
+                  <Skeleton className="h-3.5 w-40 max-w-full" />
+                  <Skeleton className="h-2.5 w-28 max-w-full" />
+                </div>
+              </td>
+              <td className={cn('hidden md:table-cell', adminTableCell.body)}>
+                <Skeleton className="h-3 w-16" />
+              </td>
+              <td className={adminTableCell.body}>
+                <Skeleton className="h-5 w-20 rounded-full" />
+              </td>
+              <td className={adminTableCell.money}>
+                <Skeleton className="h-3.5 w-20" />
+              </td>
+              <td className={adminTableCell.action}>
+                <Skeleton className="ml-auto size-8 rounded-lg" />
+              </td>
+            </tr>
           ))}
-        </div>
-      </div>
+        </tbody>
+      </AdminDataTable>
     </div>
   );
 }
 
-/** Maintenance reminders table (Date | Label | Category(md) | Status(md) | Notes(sm) | Actions). */
-export function FinanceOperatingTabSkeleton() {
+/**
+ * Maintenance reminders table — same columns as `MaintenanceRemindersTab`
+ * (Date | Label | Category(md) | Status(md, optional) | Notes(sm) | Actions).
+ */
+export function FinanceOperatingTabSkeleton({
+  showStatus = false,
+}: {
+  showStatus?: boolean;
+} = {}) {
   return (
-    <div
-      role="status"
-      className="surface-card surface-card-clip overflow-hidden"
-      aria-busy="true"
-      aria-label="Loading reminders"
-    >
-      <div className="overflow-x-auto">
-        <div className="min-w-[560px]">
-          <div className="border-separator bg-card text-table-head flex items-center gap-4 border-b px-4 py-3 sm:px-5">
-            <span className="shrink-0" style={{ width: 40 }}>
-              Date
-            </span>
-            <span className="min-w-0 flex-1">Reminder</span>
-            <span className="hidden shrink-0 md:block" style={{ width: 64 }}>
-              Category
-            </span>
-            <span className="hidden shrink-0 md:block" style={{ width: 56 }}>
-              Status
-            </span>
-            <span className="hidden shrink-0 sm:block" style={{ width: 88 }}>
-              Notes
-            </span>
-            <span className="sr-only">Actions</span>
-          </div>
+    <div role="status" aria-busy="true" aria-label="Loading reminders">
+      <AdminDataTable minWidth={showStatus ? 560 : 480}>
+        <AdminTableHeadRow>
+          <AdminTableTh className="pl-4 pr-3 sm:pl-5">Date</AdminTableTh>
+          <AdminTableTh className="px-3 sm:px-4">Label</AdminTableTh>
+          <AdminTableTh className="hidden md:table-cell">Category</AdminTableTh>
+          {showStatus ? <AdminTableTh className="hidden md:table-cell">Status</AdminTableTh> : null}
+          <AdminTableTh className="hidden sm:table-cell">Notes</AdminTableTh>
+          <AdminTableActionsTh />
+        </AdminTableHeadRow>
+        <tbody>
           {Array.from({ length: 6 }).map((_, i) => (
-            <div
+            <tr
               key={i}
-              className={cn(
-                'bg-card flex items-center gap-4 px-4 py-3.5 sm:px-5',
-                i > 0 && 'border-separator border-t'
-              )}
+              className={i > 0 ? 'border-separator border-t' : undefined}
               style={{ opacity: 1 - i * 0.08 }}
             >
-              <Skeleton className="h-3 w-16 shrink-0" />
-              <Skeleton className="h-3 max-w-[180px] flex-1" />
-              <Skeleton className="hidden h-3 w-16 shrink-0 md:block" />
-              <Skeleton className="hidden h-4 w-14 shrink-0 rounded-md md:block" />
-              <Skeleton className="hidden h-3 w-24 shrink-0 sm:block" />
-              <Skeleton className="ml-auto size-8 shrink-0 rounded-lg" />
-            </div>
+              <td className={adminTableCell.status}>
+                <Skeleton className="h-3.5 w-20" />
+              </td>
+              <td className={adminTableCell.body}>
+                <Skeleton className="h-3.5 w-40 max-w-full" />
+              </td>
+              <td className={cn('hidden md:table-cell', adminTableCell.body)}>
+                <Skeleton className="h-3 w-16" />
+              </td>
+              {showStatus ? (
+                <td className={cn('hidden md:table-cell', adminTableCell.body)}>
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                </td>
+              ) : null}
+              <td className={cn('hidden sm:table-cell', adminTableCell.body)}>
+                <Skeleton className="h-3 w-28 max-w-full" />
+              </td>
+              <td className={adminTableCell.action}>
+                <Skeleton className="ml-auto size-8 rounded-lg" />
+              </td>
+            </tr>
           ))}
-        </div>
-      </div>
+        </tbody>
+      </AdminDataTable>
     </div>
   );
 }
@@ -942,9 +962,17 @@ function DashboardListRowSkeleton({ tall = false }: { tall?: boolean }) {
 export function DashboardSkeleton({
   showFinance = true,
   showMaintenance = true,
+  showInbox = true,
+  showPricing = true,
+  showMarketing = true,
+  showReviews = true,
 }: {
   showFinance?: boolean;
   showMaintenance?: boolean;
+  showInbox?: boolean;
+  showPricing?: boolean;
+  showMarketing?: boolean;
+  showReviews?: boolean;
 } = {}) {
   return (
     <div
@@ -957,7 +985,7 @@ export function DashboardSkeleton({
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4 lg:gap-4">
           {[
             { title: 'Total Revenue', icon: DollarSign },
-            { title: 'Total Bookings', icon: FileText },
+            { title: 'Nights booked', icon: FileText },
             { title: 'Occupancy Rate', icon: Percent },
             { title: 'Average Nightly Rate', icon: BedDouble },
           ].map((card) => (
@@ -967,24 +995,6 @@ export function DashboardSkeleton({
       </section>
 
       <div className="grid min-w-0 items-stretch gap-2.5 sm:gap-3 lg:grid-cols-2 lg:gap-4">
-        {/* Calendar | Needs attention */}
-        <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 sm:p-4">
-          <DashboardChartCardHeaderSkeleton
-            action="toggle"
-            title="Calendar"
-            icon={CalendarDays}
-            descriptionWidthClass="w-52"
-          />
-          <div className="grid grid-cols-7 gap-0.5 px-0.5 pb-1 pt-1">
-            {Array.from({ length: 7 }).map((_, i) => (
-              <Skeleton key={`dow-${i}`} className="mx-auto h-3 w-6 rounded-full" />
-            ))}
-            {Array.from({ length: 35 }).map((_, i) => (
-              <Skeleton key={`day-${i}`} className="h-[3rem] w-full self-start rounded-md" />
-            ))}
-          </div>
-        </section>
-
         <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 sm:p-4">
           <DashboardChartCardHeaderSkeleton
             action="badge"
@@ -1007,55 +1017,123 @@ export function DashboardSkeleton({
           </div>
         </section>
 
-        {/* Cash flow | Breakdown */}
-        {showFinance ? (
-          <>
-            <section className="surface-card flex h-full min-w-0 flex-col p-3 sm:p-4">
-              <DashboardChartCardHeaderSkeleton
-                action="view"
-                title="Cash flow"
-                icon={BarChart3}
-                descriptionWidthClass="w-48"
-              />
-              <Skeleton className="h-[180px] w-full min-w-0 rounded-xl sm:h-[220px]" />
-            </section>
+        <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 sm:p-4">
+          <DashboardChartCardHeaderSkeleton
+            action="toggle"
+            title="Calendar"
+            icon={CalendarDays}
+            descriptionWidthClass="w-52"
+          />
+          <div className="grid grid-cols-7 gap-0.5 px-0.5 pb-1 pt-1">
+            {Array.from({ length: 7 }).map((_, i) => (
+              <Skeleton key={`dow-${i}`} className="mx-auto h-3 w-6 rounded-full" />
+            ))}
+            {Array.from({ length: 35 }).map((_, i) => (
+              <Skeleton key={`day-${i}`} className="h-[3rem] w-full self-start rounded-md" />
+            ))}
+          </div>
+        </section>
+      </div>
 
-            <section className="surface-card flex h-full min-w-0 flex-col p-3 sm:p-4">
-              <DashboardChartCardHeaderSkeleton
-                action="segment"
-                title="Breakdown"
-                icon={PieChart}
-              />
-              <div className="flex min-h-[180px] flex-1 items-center justify-center px-2 sm:min-h-[220px]">
-                <Skeleton className="size-36 shrink-0 rounded-full sm:size-44" />
-              </div>
-            </section>
-          </>
-        ) : null}
-
-        {/* Maintenance | Transactions */}
-        {showMaintenance ? (
-          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 sm:p-4">
+      {showFinance ? (
+        <div className="grid min-w-0 items-stretch gap-2.5 sm:gap-3 lg:grid-cols-2 lg:gap-4">
+          <section className="surface-card flex h-full min-w-0 flex-col p-3 sm:p-4">
             <DashboardChartCardHeaderSkeleton
               action="view"
-              title="Maintenance"
-              icon={Wrench}
-              descriptionWidthClass="w-36"
+              title="Cash flow"
+              icon={BarChart3}
+              descriptionWidthClass="w-48"
+            />
+            <Skeleton className="h-[180px] w-full min-w-0 rounded-xl sm:h-[220px]" />
+          </section>
+
+          <section className="surface-card flex h-full min-w-0 flex-col p-3 sm:p-4">
+            <DashboardChartCardHeaderSkeleton
+              action="segment"
+              title="Breakdown"
+              icon={PieChart}
+              descriptionWidthClass="w-28"
+            />
+            <div className="flex min-h-[180px] flex-1 items-center justify-center sm:min-h-[220px]">
+              <Skeleton className="size-32 shrink-0 rounded-full sm:size-40" />
+            </div>
+          </section>
+        </div>
+      ) : null}
+
+      <div className="grid min-w-0 items-stretch gap-2.5 sm:gap-3 lg:grid-cols-2 lg:gap-4">
+        {showInbox ? (
+          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-1 sm:p-4">
+            <DashboardChartCardHeaderSkeleton
+              action="view"
+              title="Messages"
+              icon={MessageSquare}
+              descriptionWidthClass="w-28"
             />
             <div className="mb-3 flex flex-wrap gap-2">
               <Skeleton className="h-7 w-20 rounded-full" />
-              <Skeleton className="h-7 w-16 rounded-full" />
             </div>
             <div className="flex min-h-0 flex-1 flex-col space-y-2">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <DashboardListRowSkeleton key={`maint-${i}`} tall />
+              {Array.from({ length: 2 }).map((_, i) => (
+                <DashboardListRowSkeleton key={`msg-${i}`} tall />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {showPricing ? (
+          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-2 sm:p-4">
+            <DashboardChartCardHeaderSkeleton
+              action="view"
+              title="Rates"
+              icon={CalendarRange}
+              descriptionWidthClass="w-28"
+            />
+            <div className="space-y-1.5">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={`rate-${i}`} className="h-11 w-full rounded-xl" />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {showMarketing ? (
+          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-3 sm:p-4">
+            <DashboardChartCardHeaderSkeleton
+              action="view"
+              title="Marketing"
+              icon={Megaphone}
+              descriptionWidthClass="w-28"
+            />
+            <div className="flex min-h-0 flex-1 flex-col space-y-2">
+              {Array.from({ length: 2 }).map((_, i) => (
+                <DashboardListRowSkeleton key={`mkt-${i}`} />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {showReviews ? (
+          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-4 sm:p-4">
+            <DashboardChartCardHeaderSkeleton
+              action="view"
+              title="Reviews"
+              icon={Star}
+              descriptionWidthClass="w-28"
+            />
+            <div className="mb-3 flex flex-wrap gap-2">
+              <Skeleton className="h-7 w-20 rounded-full" />
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col space-y-2">
+              {Array.from({ length: 2 }).map((_, i) => (
+                <DashboardListRowSkeleton key={`rev-${i}`} tall />
               ))}
             </div>
           </section>
         ) : null}
 
         {showFinance ? (
-          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 sm:p-4">
+          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-5 sm:p-4">
             <DashboardChartCardHeaderSkeleton
               action="view"
               title="Transactions"
@@ -1069,6 +1147,26 @@ export function DashboardSkeleton({
             <div className="flex min-h-0 flex-1 flex-col space-y-2">
               {Array.from({ length: 3 }).map((_, i) => (
                 <DashboardListRowSkeleton key={`txn-${i}`} tall />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {showMaintenance ? (
+          <section className="surface-card flex h-full min-w-0 flex-col overflow-hidden p-3 max-lg:order-6 sm:p-4">
+            <DashboardChartCardHeaderSkeleton
+              action="view"
+              title="Maintenance"
+              icon={Wrench}
+              descriptionWidthClass="w-36"
+            />
+            <div className="mb-3 flex flex-wrap gap-2">
+              <Skeleton className="h-7 w-20 rounded-full" />
+              <Skeleton className="h-7 w-16 rounded-full" />
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col space-y-2">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <DashboardListRowSkeleton key={`maint-${i}`} tall />
               ))}
             </div>
           </section>
@@ -1377,37 +1475,42 @@ export function HostOrgCardGridSkeleton({
 }
 
 /** Recurring-series modal table — Date [+Amount] | Notes(sm) | Actions, sticky header. */
+/** Recurring series modal table — mirrors finance/maintenance series `AdminDataTable`. */
 export function RecurringSeriesTableSkeleton({ showAmount = true }: { showAmount?: boolean } = {}) {
   return (
-    <div
-      role="status"
-      className="surface-card surface-card-clip flex min-h-0 flex-1 flex-col overflow-hidden"
-      aria-busy="true"
-      aria-label="Loading series"
-    >
-      <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
-        <div className="border-separator bg-card sticky top-0 z-10 flex items-center gap-4 border-b px-3 py-2 sm:px-3">
-          <Skeleton className="h-2.5 w-16 shrink-0 rounded-full" />
-          {showAmount ? <Skeleton className="h-2.5 w-14 shrink-0 rounded-full" /> : null}
-          <Skeleton className="hidden h-2.5 max-w-[140px] flex-1 rounded-full sm:block" />
-          <Skeleton className="ml-auto h-2.5 w-8 shrink-0 rounded-full" />
-        </div>
-        {Array.from({ length: 5 }).map((_, i) => (
-          <div
-            key={i}
-            className={cn(
-              'flex items-center gap-4 px-3 py-2.5',
-              i > 0 && 'border-separator border-t'
-            )}
-            style={{ opacity: 1 - i * 0.08 }}
-          >
-            <Skeleton className="h-3 w-20 shrink-0" />
-            {showAmount ? <Skeleton className="h-3 w-14 shrink-0" /> : null}
-            <Skeleton className="hidden h-3 max-w-[140px] flex-1 sm:block" />
-            <Skeleton className="ml-auto size-8 shrink-0 rounded-lg" />
-          </div>
-        ))}
-      </div>
+    <div role="status" aria-busy="true" aria-label="Loading series" className="min-h-0 flex-1">
+      <AdminDataTable minWidth={480} stickyHeader className="min-h-0 flex-1">
+        <AdminTableHeadRow sticky>
+          <AdminTableTh className="pl-2 pr-3 sm:pl-3">Date</AdminTableTh>
+          {showAmount ? <AdminTableTh className="px-2 sm:px-3">Amount</AdminTableTh> : null}
+          <AdminTableTh className="hidden px-2 sm:table-cell sm:px-3">Notes</AdminTableTh>
+          <AdminTableActionsTh className="pl-2 pr-2 sm:pr-3" />
+        </AdminTableHeadRow>
+        <tbody>
+          {Array.from({ length: 5 }).map((_, i) => (
+            <tr
+              key={i}
+              className={i > 0 ? 'border-separator border-t' : undefined}
+              style={{ opacity: 1 - i * 0.08 }}
+            >
+              <td className={adminTableCell.status}>
+                <Skeleton className="h-3.5 w-20" />
+              </td>
+              {showAmount ? (
+                <td className={adminTableCell.money}>
+                  <Skeleton className="h-3.5 w-14" />
+                </td>
+              ) : null}
+              <td className={cn('hidden sm:table-cell', adminTableCell.body)}>
+                <Skeleton className="h-3 w-28 max-w-full" />
+              </td>
+              <td className={adminTableCell.action}>
+                <Skeleton className="ml-auto size-8 rounded-lg" />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </AdminDataTable>
     </div>
   );
 }
@@ -1530,9 +1633,11 @@ export function InboxPageSkeleton() {
       aria-label="Loading inbox"
     >
       <div className="border-border/80 bg-card relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border shadow-sm">
-        <div className="border-separator flex items-center gap-2 border-b px-3 py-2.5">
-          <Skeleton className="h-8 w-24 rounded-lg" />
-          <Skeleton className="h-8 w-24 rounded-lg" />
+        <div className="border-separator flex items-center gap-2 border-b px-3 py-2">
+          <Skeleton className="h-11 w-20 rounded-md" />
+          <Skeleton className="h-11 w-24 rounded-md" />
+          <Skeleton className="h-11 w-28 rounded-md" />
+          <Skeleton className="ml-auto h-8 w-28 rounded-full" />
         </div>
         <div className="flex min-h-0 flex-1">
           <div className="border-border/80 flex h-full min-h-0 w-full shrink-0 flex-col border-r lg:w-[20rem] xl:w-[25rem]">
@@ -1596,18 +1701,242 @@ const REVIEWS_METRICS: Array<{ title: string; icon: LucideIcon }> = [
   { title: 'To write', icon: PencilLine },
 ];
 
+/** Mirrors `ReviewListTab` without importing feature types into the skeleton module. */
+export type ReviewsSkeletonTab = 'received' | 'written' | 'to_write';
+
+const REVIEWS_TABLE_MIN_WIDTH: Record<
+  ReviewsSkeletonTab,
+  { withListing: number; withoutListing: number }
+> = {
+  received: { withListing: 800, withoutListing: 680 },
+  written: { withListing: 760, withoutListing: 640 },
+  to_write: { withListing: 680, withoutListing: 560 },
+};
+
+const REVIEWS_TABLE_ROW_COUNT: Record<ReviewsSkeletonTab, number> = {
+  received: 6,
+  written: 6,
+  to_write: 5,
+};
+
+function ReviewsTableHeaderCells({
+  tab,
+  showProperty,
+}: {
+  tab: ReviewsSkeletonTab;
+  showProperty: boolean;
+}) {
+  return (
+    <>
+      <AdminTableTh className="pl-4 pr-3 sm:pl-5">Guest</AdminTableTh>
+      {showProperty ? (
+        <AdminTableTh className="hidden px-3 sm:table-cell sm:px-4">Listing</AdminTableTh>
+      ) : null}
+      {tab === 'to_write' ? (
+        <>
+          <AdminTableTh className="hidden px-3 sm:px-4 md:table-cell">Stay</AdminTableTh>
+          <AdminTableTh className="px-3 sm:px-4">Window</AdminTableTh>
+        </>
+      ) : (
+        <>
+          <AdminTableTh className="px-3 sm:px-4">Rating</AdminTableTh>
+          <AdminTableTh className="hidden px-3 sm:px-4 md:table-cell">Review</AdminTableTh>
+          <AdminTableTh className="hidden px-3 sm:px-4 lg:table-cell">
+            {tab === 'written' ? 'Host again' : 'Response'}
+          </AdminTableTh>
+          <AdminTableTh className="hidden px-3 sm:px-4 xl:table-cell">
+            {tab === 'written' ? 'Submitted' : 'Stay'}
+          </AdminTableTh>
+        </>
+      )}
+      <AdminTableActionsTh />
+    </>
+  );
+}
+
+function ReviewsTableSkeletonRow({
+  tab,
+  showProperty,
+  index,
+}: {
+  tab: ReviewsSkeletonTab;
+  showProperty: boolean;
+  index: number;
+}) {
+  const rowClassName = index > 0 ? 'border-separator border-t' : undefined;
+
+  return (
+    <tr className={rowClassName}>
+      <td className={adminTableCell.status}>
+        <div className="flex min-w-[140px] items-center gap-2.5 sm:min-w-[160px] sm:gap-3">
+          <Skeleton className="size-8 shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <Skeleton className="h-3.5 w-28 max-w-full" />
+            <Skeleton className="h-2.5 w-20 max-w-full md:hidden" />
+          </div>
+        </div>
+      </td>
+      {showProperty ? (
+        <td className={cn('hidden sm:table-cell', adminTableCell.body)}>
+          <Skeleton className="h-3.5 w-28 max-w-full" />
+        </td>
+      ) : null}
+      {tab === 'to_write' ? (
+        <>
+          <td className={cn('hidden md:table-cell', adminTableCell.body)}>
+            <Skeleton className="h-3 w-24" />
+          </td>
+          <td className={adminTableCell.body}>
+            <Skeleton className="h-5 w-16 rounded-full" />
+          </td>
+        </>
+      ) : (
+        <>
+          <td className={adminTableCell.body}>
+            <Skeleton className="h-3.5 w-20 rounded" />
+          </td>
+          <td className={cn('hidden md:table-cell', adminTableCell.body)}>
+            <div className="max-w-[340px] space-y-1.5">
+              <Skeleton className="h-3 w-full" />
+              <Skeleton className="h-3 w-2/3" />
+            </div>
+          </td>
+          <td className={cn('hidden lg:table-cell', adminTableCell.body)}>
+            <Skeleton className="h-5 w-20 rounded-full" />
+          </td>
+          <td className={cn('hidden xl:table-cell', adminTableCell.body)}>
+            <Skeleton className="h-3 w-24" />
+          </td>
+        </>
+      )}
+      <td className={adminTableCell.action}>
+        <Skeleton className="ml-auto size-8 rounded-lg" />
+      </td>
+    </tr>
+  );
+}
+
+/**
+ * Reviews feed table — real column labels for the active tab, skeleton rows only.
+ * Column order and breakpoints mirror `ReviewsTable`.
+ */
+export function ReviewsTableSkeleton({
+  tab = 'received',
+  showProperty = false,
+  rows,
+}: {
+  tab?: ReviewsSkeletonTab;
+  showProperty?: boolean;
+  rows?: number;
+} = {}) {
+  const minWidth = showProperty
+    ? REVIEWS_TABLE_MIN_WIDTH[tab].withListing
+    : REVIEWS_TABLE_MIN_WIDTH[tab].withoutListing;
+  const rowCount = rows ?? REVIEWS_TABLE_ROW_COUNT[tab];
+
+  return (
+    <div role="status" aria-busy="true" aria-label="Loading reviews">
+      <AdminDataTable minWidth={minWidth}>
+        <AdminTableHeadRow>
+          <ReviewsTableHeaderCells tab={tab} showProperty={showProperty} />
+        </AdminTableHeadRow>
+        <tbody>
+          {Array.from({ length: rowCount }).map((_, index) => (
+            <ReviewsTableSkeletonRow
+              key={index}
+              tab={tab}
+              showProperty={showProperty}
+              index={index}
+            />
+          ))}
+        </tbody>
+      </AdminDataTable>
+    </div>
+  );
+}
+
+/** Reviews card view — avatar/title header, stars + meta lines, excerpt, footer badge. */
+export function ReviewsCardGridSkeleton({ count = 6 }: { count?: number } = {}) {
+  return (
+    <div
+      role="status"
+      className="native-stagger grid grid-cols-1 items-stretch gap-2 sm:grid-cols-2 sm:gap-3.5 lg:grid-cols-3 xl:grid-cols-4"
+      aria-busy="true"
+      aria-label="Loading reviews"
+    >
+      {Array.from({ length: count }).map((_, index) => (
+        <div
+          key={index}
+          className="surface-card flex min-h-[8.5rem] flex-col gap-2 p-3.5"
+          style={{ opacity: 1 - index * 0.08 }}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Skeleton className="size-8 shrink-0 rounded-full" />
+              <Skeleton className="h-3.5 w-28 max-w-full" />
+            </div>
+            <Skeleton className="size-7 shrink-0 rounded-full" />
+          </div>
+          <div className="space-y-1.5">
+            <Skeleton className="h-3 w-20 rounded" />
+            <Skeleton className="h-3 w-32 max-w-full" />
+          </div>
+          <div className="space-y-1.5">
+            <Skeleton className="h-2.5 w-full" />
+            <Skeleton className="h-2.5 w-4/5" />
+          </div>
+          <div className="mt-auto pt-1">
+            <Skeleton className="h-5 w-24 rounded-full" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Quiet placeholder for a tab already known to be empty (e.g. To write = 0) so the
+ * first paint does not imply six table rows. Matches `ReviewsEmptyState` height.
+ */
+export function ReviewsEmptySkeleton({ icon: Icon = Quote }: { icon?: LucideIcon } = {}) {
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="Loading reviews"
+      className="surface-card flex flex-col items-center justify-center gap-3 px-4 py-10 text-center sm:py-16"
+    >
+      <div className="icon-well-sm inline-flex items-center justify-center" aria-hidden>
+        <Icon className="text-muted-foreground size-5" />
+      </div>
+      <div className="w-full max-w-xs space-y-2">
+        <Skeleton className="mx-auto h-4 w-40 max-w-full" />
+        <Skeleton className="mx-auto h-3 w-56 max-w-full" />
+      </div>
+    </div>
+  );
+}
+
 export function ReviewsPageSkeleton({
   tabs = ['From guests', 'To write', 'About guests'],
+  tab = 'received',
+  view = 'table',
+  showProperty = false,
 }: {
   tabs?: string[];
+  tab?: ReviewsSkeletonTab;
+  view?: 'table' | 'card';
+  showProperty?: boolean;
 } = {}) {
   const tabItems = tabs.map((label) => {
     if (label === 'From guests') return { label, icon: Quote };
     if (label === 'To write') return { label, icon: PencilLine };
     if (label === 'About guests') return { label, icon: UserCheck };
-    if (label === 'By property') return { label, icon: Building2 };
     return { label };
   });
+
+  const tableSkeleton = <ReviewsTableSkeleton tab={tab} showProperty={showProperty} />;
+  const cardSkeleton = <ReviewsCardGridSkeleton />;
 
   return (
     <div
@@ -1630,12 +1959,19 @@ export function ReviewsPageSkeleton({
         ))}
       </div>
       <SlidingTabsListSkeleton items={tabItems} />
-      <div className="hidden lg:block" aria-hidden>
-        <FinanceStaysTableSkeleton />
-      </div>
-      <div className="lg:hidden" aria-hidden>
-        <FinanceStaysCardGridSkeleton />
-      </div>
+      <AdminListToolbarSkeleton sort />
+      {view === 'card' ? (
+        cardSkeleton
+      ) : (
+        <>
+          <div className="hidden lg:block" aria-hidden>
+            {tableSkeleton}
+          </div>
+          <div className="lg:hidden" aria-hidden>
+            {cardSkeleton}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -1749,6 +2085,7 @@ export {
   MarketingEditorSkeleton,
   MarketingLibraryBodySkeleton,
   MarketingLibraryGridSkeleton,
+  MarketingPlannerSkeleton,
   MarketingPublishHistorySkeleton,
   MarketingStudioSkeleton,
   MarketingTemplateBrowserSkeleton,

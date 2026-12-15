@@ -10,6 +10,9 @@ export type NotificationType =
   | 'booking_pet_auto_approved'
   | 'booking_parking_matched'
   | 'parking_cancelled_by_host'
+  | 'parking_request_cancelled'
+  | 'parking_payment_expired'
+  | 'parking_endorsement_failed'
   | 'inbox_new_message'
   | 'calendar_sync_failing'
   | 'calendar_conflict'
@@ -17,6 +20,8 @@ export type NotificationType =
   | 'booking_guest_form_completed'
   | 'booking_cancellation_requested'
   | 'booking_cancellation_request_resolved'
+  | 'booking_date_change_requested'
+  | 'booking_date_change_resolved'
   | 'booking_cancelled_by_guest'
   | 'booking_refund_due'
   | 'smart_pricing_updated'
@@ -26,7 +31,11 @@ export type NotificationType =
   | 'review_due'
   | 'review_response_received'
   | 'maintenance_guest_reported'
-  | 'guest_request_submitted';
+  | 'guest_request_submitted'
+  | 'booking_help_requested'
+  | 'booking_receipt_uploaded'
+  | 'booking_trip_viewed'
+  | 'billing_notice';
 
 export type NotificationRecord = {
   id: string;

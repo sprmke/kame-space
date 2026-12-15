@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 
 import { Navigate, useSearchParams } from 'react-router-dom';
 
+import { useGuestNextTrip } from '@/features/guest/account/hooks/useGuestNextTrip';
 import { stripLegacyFromQueryParam } from '@/features/guest/form/lib/bookingSourceFromSearchParams';
 import { readGuestPropertySlug } from '@/features/guest/form/lib/guestPropertyScope';
 import { guestCalendarPath } from '@/features/guest/lib/guestPublicPaths';
@@ -10,10 +11,12 @@ import {
   DEFAULT_DEVELOPMENTS_QUERY,
   toDevelopmentCard,
 } from '@/features/guest/marketing/developments/lib/developmentsQuery';
+import { BookDirectReasons } from '@/features/guest/marketing/guest-home/components/BookDirectReasons';
 import { BookingSteps } from '@/features/guest/marketing/guest-home/components/BookingSteps';
 import { ExploreCatalog } from '@/features/guest/marketing/guest-home/components/ExploreCatalog';
-import { HostBand } from '@/features/guest/marketing/guest-home/components/HostBand';
 import { SpotlightHero } from '@/features/guest/marketing/guest-home/components/SpotlightHero';
+import { StayBand } from '@/features/guest/marketing/guest-home/components/StayBand';
+import { UpcomingTripCard } from '@/features/guest/marketing/guest-home/components/UpcomingTripCard';
 import { WhyBookHere } from '@/features/guest/marketing/guest-home/components/WhyBookHere';
 import { usePublicParkings } from '@/features/guest/marketing/parkings/hooks/usePublicParkings';
 import {
@@ -22,10 +25,9 @@ import {
 } from '@/features/guest/marketing/parkings/lib/parkingsQuery';
 import { usePublicProperties } from '@/features/guest/marketing/properties/hooks/usePublicProperties';
 import { DEFAULT_PROPERTIES_QUERY } from '@/features/guest/marketing/properties/lib/propertiesQuery';
-import { usePublicPlaceGroups } from '@/features/guest/marketing/shared/hooks/usePublicPlaceGroups';
 
 import { useRouteContentReady } from '@/hooks/useRouteContentReady';
-import { publicPageTitle, usePageTitle } from '@/lib/pageTitle';
+import { usePublicStaticRouteSeo } from '@/lib/seo/routeTitle';
 import { usePageMeta } from '@/lib/seo/usePageMeta';
 
 const PREVIEW_SIZE = 8;
@@ -41,9 +43,8 @@ export function MarketingHomePage() {
   const stays = usePublicProperties(STAYS_QUERY, true, { staleTime: 60_000 });
   const parkings = usePublicParkings(PARKINGS_QUERY);
   const developments = usePublicDevelopments(DEVELOPMENTS_QUERY);
-  const places = usePublicPlaceGroups<unknown>('properties', true, 12, 1);
 
-  usePageTitle(publicPageTitle('Home'));
+  usePublicStaticRouteSeo('/');
   usePageMeta({ canonicalPath: '/' });
 
   const [searchParams] = useSearchParams();
@@ -51,6 +52,22 @@ export function MarketingHomePage() {
   // The hero is static markup, so its content exists at first commit. The catalog
   // below loads independently and is deliberately not part of this mark.
   useRouteContentReady(!property);
+
+  // A returning guest with a stay within 30 days sees it above the catalogue (plan 2.7).
+  const nextTripRaw = useGuestNextTrip();
+  const nextTrip = useMemo(() => {
+    if (!nextTripRaw || !nextTripRaw.path) return null;
+    if (!nextTripRaw.isCurrent && nextTripRaw.daysUntil > 30) return null;
+    return {
+      bookingId: nextTripRaw.bookingId,
+      propertyName: nextTripRaw.propertyName,
+      imageUrl: nextTripRaw.imageUrl,
+      checkInDate: nextTripRaw.checkInDate,
+      checkOutDate: nextTripRaw.checkOutDate,
+      status: nextTripRaw.status,
+      path: nextTripRaw.path,
+    };
+  }, [nextTripRaw]);
 
   const stayItems = useMemo(() => stays.data?.data ?? [], [stays.data]);
   const residenceItems = useMemo(
@@ -73,6 +90,7 @@ export function MarketingHomePage() {
   return (
     <div className="bg-background text-foreground">
       <SpotlightHero />
+      <UpcomingTripCard trip={nextTrip} />
       <ExploreCatalog
         stays={{
           items: stayItems,
@@ -98,11 +116,11 @@ export function MarketingHomePage() {
           isFetching: parkings.isFetching,
           refetch: () => void parkings.refetch(),
         }}
-        cities={places.data?.pages[0]?.groups ?? []}
       />
       <BookingSteps stay={stayItems[0]} />
-      <WhyBookHere />
-      <HostBand />
+      <BookDirectReasons />
+      <WhyBookHere stay={stayItems[0]} />
+      <StayBand />
     </div>
   );
 }

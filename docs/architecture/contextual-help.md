@@ -55,7 +55,8 @@ At most one `IntroCard` per page. Blocking banners (plan limit, announcement) wi
   starts a bottom-sheet drag (`stopPropagation` on click and pointerdown).
 - **Inside a modal:** the panel portals into the active `[role="dialog"]` container so the modal's
   inert background and pointer-events lock do not swallow it, and uses that container as its
-  collision boundary so the dialog/sheet overflow does not clip it.
+  collision boundary so the dialog/sheet overflow does not clip it. Side choice also uses the
+  dialog bounds, so a hint does not open to the right of a trigger when the dialog has no room.
 - **Layout:** the trigger is `h-4 w-6` (16px tall) with a 44px hit area from a pseudo-element, so
   it centers against a text line and never grows the row. Wrap it in a `flex` span in card titles.
 - **Long copy:** max width `min(100vw - 2rem, 18rem)`, scrolls vertically, collision-aware side

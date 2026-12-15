@@ -2,7 +2,7 @@
 title: 'Guest stay guide (token-gated brochure)'
 status: active
 tags: [guides, routes]
-updated: 2026-08-29
+updated: 2026-11-19
 ---
 
 # Guest stay guide (token-gated brochure)
@@ -46,9 +46,11 @@ hide the ones you don't need, and set colours / fonts / motion - the same contro
 - Q: When does the guest get the link? A: When the booking reaches ready-for-check-in
   (in that email, and from the booking in your dashboard).
 - Q: Can anyone open it? A: No. Each link uses a unique token tied to that booking and only
-  works during the stay window.
+  works from the moment it is sent through the day after check-out. Wi-Fi and door code stay
+  hidden until their own reveal time, so the link can go out early without handing out the code.
 - Q: How do I change the wording? A: **Public Pages → Stay Guide → Edit → Section details** -
   expand a chapter to edit its text and section image (also editable under **Templates**).
+- Q: Which sections can appear? A: Welcome, Getting here, Check-in, House rules, Using the unit, Building amenities, Parking, Pet guidelines, Emergency and safety, and Check-out. Each has a Show to guests switch in **Templates**. Sections that make claims only you can confirm start hidden, and Parking or Pet guidelines only show for bookings that need them. Trash and recycling is part of **Using the unit**.
 - Q: How do I change how it looks? A: Same editor - **Template**, **Sections** (reorder /
   hide), and **Style** (palette / type / motion).
 - Q: Which plan? A: Editing is available on every plan; **saving** needs Pro
@@ -66,11 +68,17 @@ hide the ones you don't need, and set colours / fonts / motion - the same contro
 | Rule        | Detail                                                                                                           |
 | ----------- | ---------------------------------------------------------------------------------------------------------------- |
 | **Token**   | Opaque `stay_guide_token` on `guest_submissions`; issued when booking reaches **`READY_FOR_CHECKIN`**            |
-| **Window**  | **Asia/Manila** check-in day `00:00` through end of day **after** check-out (`23:59:59+08:00`)                   |
+| **Window**  | From the moment the token is issued through end of day **after** check-out (`23:59:59+08:00`, Asia/Manila)       |
 | **Status**  | `READY_FOR_CHECKIN`, `READY_FOR_CHECKOUT`, `PENDING_SD_REFUND`, or `COMPLETED` (not `CANCELLED` or pre-ready)    |
 | **Slug**    | API accepts optional `?property=`; must match booking property when provided                                     |
 | **Listing** | A valid token keeps the guide working even when the property is not `ACTIVE` (paused, archived, contract-locked) |
 | **Title**   | `{Property Name} - Stay Guide` via `usePageTitle` / `ShowcaseShell`                                              |
+
+**Why the window opens at issue, not on check-in day.** It used to open at Manila midnight on
+check-in day, while the ready-for-check-in email goes out as soon as the booking reaches that
+status. A guest approved early tapped the button and saw "This stay guide isn't available"
+(guest journey plan, finding D1). The link now opens when it is sent. Secrets are gated
+separately by `property_guest_essentials.reveal_lead_hours`.
 
 Expired or invalid token → generic unavailable message (no leak of booking existence).
 Property without `propertyShowcase` → **403** with a host-contact message
@@ -83,15 +91,15 @@ token and inject sample booking data + lorem/stock placeholders for empty sectio
 
 `StayGuideConfigV2.sections[]` — a flat, reorderable list (mirrors `PropertyShowcaseConfig`):
 
-| Section id                                               | Kind               | Content source                                                                                                                                                                |
-| -------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hero`                                                   | `hero`             | Property name / logo / photo (per-template hero); eyebrow = location / custom; top inset from `showcaseHeroLayout` clears portaled fixed header (live + Page Editor)          |
-| `passCard`                                               | `passCard`         | Booking: guest name, check-in/out date + time, parking / pet pills                                                                                                            |
-| `checkInDocuments`                                       | `checkInDocuments` | Approved GAF / pet / parking-endorsement doc chips (`isPreviewSample` in preview)                                                                                             |
-| `gallery`                                                | `gallery`          | Property photos (`ShowcaseGalleryCarousel`); host can curate slots                                                                                                            |
-| `quickNav`                                               | `quickNav`         | Renders nothing in the body — shared `ShowcaseShell` header covers it (inline links or hamburger when full name + labels would not fit with comfortable gaps)                 |
-| `getting-in` / `make-yourself-at-home` / `before-you-go` | `chapter`          | Rich HTML from property templates (`check-in-instructions`, `house-rules` + `parking-reminders`, `check-out-instructions`), one block per template; per-chapter `accentColor` |
-| `host`                                                   | `host`             | Host avatar / name + phone / email / Facebook ("Message host" / "Email host")                                                                                                 |
+| Section id                                               | Kind               | Content source                                                                                                                                                                                                                                                                                                          |
+| -------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hero`                                                   | `hero`             | Property name / logo / photo (per-template hero); eyebrow = location / custom; top inset from `showcaseHeroLayout` clears portaled fixed header (live + Page Editor)                                                                                                                                                    |
+| `passCard`                                               | `passCard`         | Booking: guest name, check-in/out date + time, parking / pet pills                                                                                                                                                                                                                                                      |
+| `checkInDocuments`                                       | `checkInDocuments` | Approved GAF / pet / parking-endorsement doc chips (`isPreviewSample` in preview)                                                                                                                                                                                                                                       |
+| `gallery`                                                | `gallery`          | Property photos (`ShowcaseGalleryCarousel`); host can curate slots                                                                                                                                                                                                                                                      |
+| `quickNav`                                               | `quickNav`         | Renders nothing in the body — shared `ShowcaseShell` header covers it (inline links or hamburger when full name + labels would not fit with comfortable gaps)                                                                                                                                                           |
+| `getting-in` / `make-yourself-at-home` / `before-you-go` | `chapter`          | Rich HTML from property templates, grouped by the registry `chapter`: Getting in (welcome, getting here, check-in), Make yourself at home (house rules, using the unit, building amenities, trash, parking, pets, emergency, local guide), Before you go (check-out). One block per template; per-chapter `accentColor` |
+| `host`                                                   | `host`             | Host avatar / name + phone / email / Facebook ("Message host" / "Email host")                                                                                                                                                                                                                                           |
 
 **Hero is always visible** (`STAY_GUIDE_REQUIRED_VISIBLE`). Chapters + check-in docs that have
 no real content are dropped on a live (non-preview) page.
@@ -173,6 +181,15 @@ before **`sendReadyForCheckin`** (`{{stay_guide_cta_section}}` when token + slug
 The preview shares `useShowcaseContainedChrome` / `useShowcaseConfigControlled` with Showcase
 (both accept the `stay-guide` preview-override kind) so the template chrome stays inside the
 editor frame and palette/motion follow the config live.
+
+## Type and layout
+
+Stay Guide uses the same type hierarchy and responsive rules as Showcase (see **Type hierarchy and responsive rules** in [[property-showcase|Property Showcase]]). Stay-Guide-only parts:
+
+- Section titles take their size from the active template, so a Monolith or Editorial guide no longer shows small 24 to 30px titles.
+- Chapter text uses a readable line length: one block stays under 48rem, several blocks sit in two columns from a 768px container.
+- Host-written rich text styles `h1` to `h4`, quotes and dividers, with no stray margin at the top or bottom of a block.
+- The Editorial hero shows only the photos that exist, so a single photo fills the row instead of leaving empty tiles.
 
 ## Implementation map
 

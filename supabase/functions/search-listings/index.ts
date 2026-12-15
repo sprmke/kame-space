@@ -1,13 +1,14 @@
 /**
  * search-listings — Public GET for /search results page.
  * Auth: anon key (verify_jwt=false).
- * Query: where, checkIn, checkOut, adults, children, infants, pets,
+ * Query: where, checkIn, checkOut, flex, adults, children, infants, pets,
  *        type(all|properties|developments|parkings), page, pageSize, lat, lng
  *
  * Smart intents: Nearby (geo), concept (condo/beach/…), literal text, expanded fallback.
  * Candidates, ranking, totals, and paging run in Postgres via the same `search_public_*`
  * RPCs as the browse endpoints; only page rows are mapped to summaries.
- * Availability: properties/parkings exclude booking + owner-block conflicts.
+ * Availability: properties/parkings exclude booking + owner-block conflicts. `flex` (1, 2, 3
+ * or 7) also matches the same-length stay shifted that many days either way, never before today.
  * Developments are catalog-only (date-agnostic). Guest capacity applies to properties only.
  */
 
@@ -31,13 +32,15 @@ import {
   loadPropertySearchSummaries,
 } from '../_shared/publicListingCards.ts';
 import {
+  parseFlexDays,
   readQueryText,
   searchPublicDevelopments,
   searchPublicParkings,
   searchPublicProperties,
   windowedPage,
 } from '../_shared/publicListingSearch.ts';
-import { publicGetRateLimitGate } from '../_shared/publicEndpointRateLimit.ts';
+import { cachedPublicListingRead } from '../_shared/publicCachedRead.ts';
+import { listingCacheKey } from '../_shared/publicListingCache.ts';
 import { servePublic } from '../_shared/serveEdge.ts';
 
 type SearchType = 'all' | 'properties' | 'developments' | 'parkings';
@@ -109,13 +112,11 @@ servePublic('search-listings', async (req) => {
     return jsonError(req, `Method ${req.method} not allowed`, 405);
   }
 
-  const limited = await publicGetRateLimitGate(req, 'search-listings');
-  if (limited) return limited;
-
   const url = new URL(req.url);
   const where = readQueryText(url.searchParams.get('where') ?? url.searchParams.get('location'));
   const checkIn = url.searchParams.get('checkIn');
   const checkOut = url.searchParams.get('checkOut');
+  const requestedFlex = parseFlexDays(url.searchParams.get('flex'));
   const adults = parseNonNegInt(url.searchParams.get('adults'), 0);
   const children = parseNonNegInt(url.searchParams.get('children'), 0);
   const infants = parseNonNegInt(url.searchParams.get('infants'), 0);
@@ -140,6 +141,9 @@ servePublic('search-listings', async (req) => {
     );
   }
 
+  // Flexibility only means something with a full date range.
+  const flex = range ? requestedFlex : 0;
+
   const resolvedIntent = resolveSearchIntent(where);
   const needsLocation = resolvedIntent.kind === 'nearby' && (lat == null || lng == null);
 
@@ -147,6 +151,7 @@ servePublic('search-listings', async (req) => {
     where,
     checkIn: range?.checkIn ?? checkIn ?? null,
     checkOut: range?.checkOut ?? checkOut ?? null,
+    flex,
     adults,
     children,
     infants,
@@ -200,7 +205,11 @@ servePublic('search-listings', async (req) => {
       activeSearch.mode === 'literal'
         ? { textMode: 'literal' as const, q: activeSearch.query, order: 'rank' as const }
         : activeSearch.mode === 'concept'
-          ? { textMode: 'concept' as const, terms: activeSearch.expandedTerms, order: 'rank' as const }
+          ? {
+              textMode: 'concept' as const,
+              terms: activeSearch.expandedTerms,
+              order: 'rank' as const,
+            }
           : activeSearch.mode === 'nearby'
             ? {
                 textMode: 'none' as const,
@@ -220,6 +229,7 @@ servePublic('search-listings', async (req) => {
             guests: adults + children,
             checkIn: range?.checkIn ?? null,
             checkOut: range?.checkOut ?? null,
+            flexDays: flex || undefined,
             limit,
             offset,
           })
@@ -232,6 +242,7 @@ servePublic('search-listings', async (req) => {
             ...textParams,
             checkIn: range?.checkIn ?? null,
             checkOut: range?.checkOut ?? null,
+            flexDays: flex || undefined,
             limit,
             offset,
           })
@@ -254,84 +265,91 @@ servePublic('search-listings', async (req) => {
     };
   }
 
-  let activeSearch = buildActiveSearch(resolvedIntent, lat ?? 0, lng ?? 0);
-  let responseIntent: MetaIntent =
-    resolvedIntent.kind === 'nearby'
-      ? 'nearby'
-      : resolvedIntent.kind === 'concept'
-        ? 'concept'
-        : 'literal';
-  let usedSmartFallback = false;
-  let fallbackConceptId: string | null = null;
-  let fallbackLabel: string | null = null;
-
   try {
-    let result = await runListings(activeSearch);
-    let propertyTotal = result.propertyTotal;
-    let developmentTotal = result.developmentTotal;
-    let parkingTotal = result.parkingTotal;
-    let allTotal = propertyTotal + developmentTotal + parkingTotal;
-
-    if (activeSearch.mode === 'literal' && activeSearch.query && allTotal === 0) {
-      const fallback = findConceptFallback(where);
-      if (fallback?.kind === 'concept') {
-        activeSearch = {
-          mode: 'concept',
-          expandedTerms: fallback.expandedTerms,
-          propertyTypes: fallback.propertyTypes,
-          conceptId: fallback.conceptId,
-          label: fallback.label,
-        };
-        usedSmartFallback = true;
-        responseIntent = 'expanded';
-        fallbackConceptId = fallback.conceptId;
-        fallbackLabel = fallback.label;
-        result = await runListings(activeSearch);
-        propertyTotal = result.propertyTotal;
-        developmentTotal = result.developmentTotal;
-        parkingTotal = result.parkingTotal;
-        allTotal = propertyTotal + developmentTotal + parkingTotal;
-      }
-    }
-
-    const meta = {
-      intent: responseIntent,
-      intentLabel:
-        resolvedIntent.kind === 'nearby'
-          ? resolvedIntent.label
-          : resolvedIntent.kind === 'concept'
-            ? resolvedIntent.label
-            : usedSmartFallback
-              ? fallbackLabel
-              : null,
-      needsLocation: false,
-      usedSmartFallback,
-      conceptId:
-        resolvedIntent.kind === 'concept'
-          ? resolvedIntent.conceptId
-          : usedSmartFallback
-            ? fallbackConceptId
-            : null,
-    };
-
-    return jsonSuccess(
+    const read = await cachedPublicListingRead(
       req,
-      {
-        query: queryPayload,
-        totals: {
-          properties: propertyTotal,
-          developments: developmentTotal,
-          parkings: parkingTotal,
-          all: allTotal,
-        },
-        properties: result.properties,
-        developments: result.developments,
-        parkings: result.parkings,
-        meta,
-      },
-      undefined,
-      'publicDynamic'
+      'search-listings',
+      listingCacheKey('search-listings', queryPayload),
+      // Date-filtered searches read live availability, which bookings change without
+      // touching the catalog, so they are never cached.
+      { families: ['property', 'development', 'parking'], bypass: range != null },
+      async () => {
+        let activeSearch = buildActiveSearch(resolvedIntent, lat ?? 0, lng ?? 0);
+        let responseIntent: MetaIntent =
+          resolvedIntent.kind === 'nearby'
+            ? 'nearby'
+            : resolvedIntent.kind === 'concept'
+              ? 'concept'
+              : 'literal';
+        let usedSmartFallback = false;
+        let fallbackConceptId: string | null = null;
+        let fallbackLabel: string | null = null;
+
+        let result = await runListings(activeSearch);
+        let propertyTotal = result.propertyTotal;
+        let developmentTotal = result.developmentTotal;
+        let parkingTotal = result.parkingTotal;
+        let allTotal = propertyTotal + developmentTotal + parkingTotal;
+
+        if (activeSearch.mode === 'literal' && activeSearch.query && allTotal === 0) {
+          const fallback = findConceptFallback(where);
+          if (fallback?.kind === 'concept') {
+            activeSearch = {
+              mode: 'concept',
+              expandedTerms: fallback.expandedTerms,
+              propertyTypes: fallback.propertyTypes,
+              conceptId: fallback.conceptId,
+              label: fallback.label,
+            };
+            usedSmartFallback = true;
+            responseIntent = 'expanded';
+            fallbackConceptId = fallback.conceptId;
+            fallbackLabel = fallback.label;
+            result = await runListings(activeSearch);
+            propertyTotal = result.propertyTotal;
+            developmentTotal = result.developmentTotal;
+            parkingTotal = result.parkingTotal;
+            allTotal = propertyTotal + developmentTotal + parkingTotal;
+          }
+        }
+
+        const meta = {
+          intent: responseIntent,
+          intentLabel:
+            resolvedIntent.kind === 'nearby'
+              ? resolvedIntent.label
+              : resolvedIntent.kind === 'concept'
+                ? resolvedIntent.label
+                : usedSmartFallback
+                  ? fallbackLabel
+                  : null,
+          needsLocation: false,
+          usedSmartFallback,
+          conceptId:
+            resolvedIntent.kind === 'concept'
+              ? resolvedIntent.conceptId
+              : usedSmartFallback
+                ? fallbackConceptId
+                : null,
+        };
+
+        return {
+          query: queryPayload,
+          totals: {
+            properties: propertyTotal,
+            developments: developmentTotal,
+            parkings: parkingTotal,
+            all: allTotal,
+          },
+          properties: result.properties,
+          developments: result.developments,
+          parkings: result.parkings,
+          meta,
+        };
+      }
     );
+    if ('limited' in read) return read.limited;
+    return jsonSuccess(req, read.value, undefined, 'publicDynamic');
   } catch {
     return jsonError(req, 'Failed to search listings', 500);
   }

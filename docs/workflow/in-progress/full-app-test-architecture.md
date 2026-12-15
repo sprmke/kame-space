@@ -1,25 +1,29 @@
 ---
 title: 'Full-app test architecture: page-mirrored suites, access matrix, enforced coverage'
-status: planned
-tags: [planning, testing, vitest, playwright, deno, pgtap, ci-cd, rbac, plans, governance]
-updated: 2026-11-08
+status: in-progress
+tags: [workflow, in-progress, testing, vitest, playwright, deno, pgtap, ci-cd, rbac, plans, governance]
+updated: 2026-11-16
 stage: in-progress
 kind: plan
 ---
 
 # Full-app test architecture
 
+> **Status 2026-11-16:** corrected from `planned`. The entrypoint test seam, personas, page
+> manifests, handler coverage and lane guards shipped in #476; the release ran in #485. The
+> remaining scope is the pgTAP, nightly, mutation, large-tenant and governance work under Progress.
+
 ## Progress
 
 Branch `test/full-app-test-architecture`. Phases land in separate PRs; this section tracks
 what is actually shipped, not what is planned.
 
-| Phase  | State       | Evidence                                                                                                                                                                                                                        |
-| ------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0      | **shipped** | `e2e-ci` job in `ci.yml` (4 shards, required by `quality`); `test:e2e:ci` in `ci-quality-gate.sh`; 17 orphan specs tagged; `check:e2e-lane-tags`; `check:flaky-quarantine`; Vitest pinned to `TZ=Asia/Manila` with a guard test |
-| 1      | **partly**  | `dom` Vitest project shipped (`vitest.dom.config.ts`, happy-dom + Testing Library, `*.test.tsx`), first hook tests green; personas, `mockTenant`, `edgeMocks`, handler spike still to do                                        |
-| 2      | partly      | lane + quarantine guards exist; `check:test-coverage`, `check:unit-test-quality`, `check:edge-test-coverage` still to build                                                                                                     |
-| 3 to 9 | not started |                                                                                                                                                                                                                                 |
+| Phase  | State       | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0      | **shipped** | `e2e-ci` job in `ci.yml` (4 shards, required by `quality`); 17 orphan specs tagged; `check:e2e-lane-tags`; `check:flaky-quarantine`; `Asia/Manila` on Vitest, Deno and Playwright; deploy gate split from the PR suite (39.3 → 10.4 min) and skips Supabase when no function or migration changed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| 1      | **partly**  | `dom` Vitest project (happy-dom + Testing Library, `*.test.tsx`); handler seam in `serveEdge` (`EDGE_HANDLER_TEST`); first HTTP handler tests; backend tests for cancellation money, settings write authorization and plan upgrade hooks; the auth storage key now has one definition in `ui/e2e/shared/ids.ts` with `check:e2e-auth-key` (7 harnesses used to retype it); personas, `mockTenant`, `edgeMocks` still to do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| 2      | **partly**  | `check:unit-test-quality` (shrink-only export-only baseline), `check:edge-test-coverage` (uncovered functions baselined), `check:guide-spec-refs` (specs claimed by a guide), Vitest coverage floor. **`check:test-coverage` landed**: `definePageCoverage` manifests, section decisions enforced, shrink-only `ui/e2e/coverage-baseline.json`, 1/107 guides adopted (finance) with 4 sections baselined. Per-tier globs and the C1 route-enumeration gate remain; **typed edge mocks landed**: `ui/e2e/shared/edgeMocks/<fn>.ts`, `mockEdgeFunctions(..., { strict: true })` fails on an unmocked call, exact function-name matching, adopted by `sdFormSubmit` (@ci @critical) and `acceptInviteSmoke`; handler tests added for `cancel-booking` and `guest-cancel-booking` (4 of 355 covered, baseline 351); `personas.ts` (catalog-derived) and `mockTenant`/`installTenant` landed, adopted by the super-admin payouts spec; **handler coverage complete: 361 of 361 edge functions have a test**, through eight shared contract families (authenticated, super-admin, cron, webhook, token-guarded read, public data, public listing, rejects-without-input, uploads); `edge-handler-baseline.json` is empty |
+| 3 to 9 | not started |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 First full `@ci` run on this branch: **338 passed, 8 failed, 3.5 min**. Triage:
 
@@ -77,6 +81,76 @@ at `fetch`, the only boundary the handler crosses.
 
 Next: the same shape for `cancel-booking`, `guest-cancel-booking`, `submit-form` and the
 webhooks, which is where `stubDb()` / `stubProvider()` from §1 pay off.
+
+### CI tiering (shipped 2026-11-09)
+
+Measured on deploy run 42529655784: the deploy gate was **39.3 min**, of which
+`@smoke` (12.2) and `@ci` (18.9) were 31. Both had already run on the PR, because
+`develop` requires the `quality` check.
+
+| Gate                       | Content                                                                                                           | Before   | After                |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------- | -------- | -------------------- |
+| `bun run test:fast`        | filenames, lane tags, types, lint, unit (node + dom)                                                              | —        | ~2.5 min             |
+| PR `ci.yml`                | unchanged, full breadth + 4-way `@ci`                                                                             | ~10 min  | ~10 min              |
+| Deploy `ci-deploy-gate.sh` | all static guards, lint, types, unit + coverage, dom, edge unit + handlers, build + budgets, `@critical` journeys | 39.3 min | target ~9 min        |
+| `bun run ci:quality`       | full parity, now with one unit run instead of two                                                                 | 39.3 min | ~37 min (local only) |
+
+`@critical` is a modifier, not a lane: 12 specs today covering guest intake, booking
+transitions, parking link/request, SD form, stay-guide token access, auth redirect, RBAC
+read-only, plan gates, feature kill switches and public route health. 97 tests, 1.2 min,
+desktop only. `check:e2e-lane-tags` enforces one lane per spec and that `@critical` is not used
+as a lane.
+
+Following the same measurement, the deploy job was the new long pole: 21 min, of which
+**19 min was `supabase functions deploy` pushing all 345 functions on a merge that touched
+none**. `cd-prod` now resolves the last _successful_ deploy via the Actions API and skips the
+Supabase deploy, the schema diff and the backup when `supabase/functions` and
+`supabase/migrations` are unchanged since then. A failed or partial run leaves the marker
+older, so its changes stay in the diff, and `workflow_dispatch` has `force_deploy` to
+override. Smoke and migration parity still run either way, so a skipped deploy still proves
+production is healthy.
+
+The deploy now narrows the function set as well. `cd-prod` computes the changed paths since
+the last successful deploy and passes them to `deploy-supabase.sh` as `DEPLOY_FUNCTIONS`:
+
+| Situation                                                        | Functions deployed |
+| ---------------------------------------------------------------- | ------------------ |
+| Only migrations changed                                          | none               |
+| Only edge test files changed                                     | none               |
+| `_shared/**`, `deno.json`, `import_map.json` or `.npmrc` changed | all 345            |
+| Specific function directories changed                            | only those         |
+| Anything unparseable                                             | all (safe default) |
+
+`_shared` is the important case: it is bundled into every function at deploy time, so a
+narrowed deploy there would ship stale code to 344 functions.
+
+Rejected on purpose: `--only-changed` selection. Playwright's flag matches changed _spec_
+files, not changed source, so a source change would select nothing. Source-to-spec selection
+needs the page manifests from Phase 3; until then, the PR gate runs the full breadth (10 min)
+and the deploy gate runs the critical set.
+
+### Release state (2026-11-10)
+
+`main` and `develop` share **no commits**, so a `develop` → `main` PR always shows
+`CONFLICTING` and cannot be merged. Releases are therefore a **tree sync**: a single commit
+whose parent is `main` and whose tree equals `develop` (`git read-tree -u --reset
+origin/develop`), PR'd and merged. Compare trees (`git diff --name-only origin/main
+origin/develop`), never commit counts.
+
+Shipped this way today: #371 (performance work, parking notifications, coverage), #375 (RBAC
+coarse-permission fix, 6 files) and #382 (finance recurrence tests, 2 files). Production was
+verified 200 on `/`, `/for-hosts`, `/properties` and `/support` after each Vercel deployment.
+Backend is always live first, because edge functions deploy from `develop` on every push.
+
+Commitlint rejects `release:` as a type, so a release commit uses `chore:` or `test:`.
+
+### Phase 1 findings (2026-11-11)
+
+- **~~`serve()` handlers are not handler-testable.~~ Fixed 2026-11-13.** Fifteen entrypoints imported `serve()` directly, so importing them booted a server. They now mount through `_shared/serveEdge.ts#serveHandler`, which keeps production on `serve(handler)` and only adds the test mount: the three crons, `submit-form`, `submit-form-completion`, `submit-sd-form`, `ical-export`, `meta-inbox-oauth-callback` and the nine `upload-*` functions. `import.meta.main` was rejected: the edge runtime does not guarantee it is set, and a wrong guess would start no server at all. `submit-form.test.ts` landed with it (CORS preflight, verb guard, maintenance 503 before any write).
+- **The god harness intercepts before `mockEdgeFunctions`.** `propertyTeamRbacHarness` (1,920 lines) installs its own `page.route` and covers every endpoint, so a spec using it cannot be measured for its real endpoint surface and cannot adopt `mockTenant`. Splitting that harness is Phase 3 work, not a Phase 1 tweak.
+- **Org `Operations` / `Read Only` have no client catalog.** They are seeded server-side custom templates. Personas use `orgCustom(leaves)` rather than a hard-coded copy that can drift from what the server grants.
+- **Upload endpoints answer auth failures as 400, not 401.** Nine of the sixteen upload functions return 401 for an unauthenticated write, seven return 400, because their scoped-access helper throws a plain `Error` that `handleEdgeError` maps to 400. All sixteen reject before any storage or database work, which is the property the new `tests/harness/uploadEndpointContract.ts` pins. Whether those seven should return 401 is a response-contract decision, not a test concern, so it is recorded here rather than changed in passing.
+- **A Supabase client caches `fetch` at creation.** Per-test `globalThis.fetch` swapping is invisible to it; handler tests need one stub with mutable state. Same class of trap as the side-effect-free `.single()` shape: a missing row is `406` + `PGRST116`, not `200` with `null`.
 
 ### Decisions taken
 

@@ -1,19 +1,14 @@
 import { useState, type ReactNode } from 'react';
 
-import { Link } from 'react-router-dom';
-
-import { ArrowRight } from 'lucide-react';
-
 import { DevelopmentsGrid } from '@/features/guest/marketing/developments/components/DevelopmentsGrid';
 import type { Development } from '@/features/guest/marketing/developments/types';
+import { ArrowPillLink } from '@/features/guest/marketing/guest-home/components/HomeSectionParts';
 import { ParkingsEntriesGrid } from '@/features/guest/marketing/parkings/components/ParkingsEntriesGrid';
 import type { ParkingListEntry } from '@/features/guest/marketing/parkings/lib/parkingListEntries';
 import { PropertyCard } from '@/features/guest/marketing/properties/components/PropertyCard';
 import type { PublicPropertyListItem } from '@/features/guest/marketing/properties/lib/propertiesQuery';
 import { ListingLoadError } from '@/features/guest/marketing/shared/components/ListingLoadError';
-import type { PublicPlaceGroup } from '@/features/guest/marketing/shared/hooks/usePublicPlaceGroups';
 
-import { Button } from '@/components/ui/button';
 import {
   SlidingTabs,
   SlidingTabsContent,
@@ -34,13 +29,12 @@ type ExploreCatalogProps = {
   stays: Feed<PublicPropertyListItem>;
   residences: Feed<Development>;
   parking: Feed<ParkingListEntry>;
-  cities: PublicPlaceGroup<unknown>[];
 };
 
 type TabKey = 'stays' | 'residences' | 'parking';
 
 /** The live catalog, one tab per listing family. Every tab ends in its full list page. */
-export function ExploreCatalog({ stays, residences, parking, cities }: ExploreCatalogProps) {
+export function ExploreCatalog({ stays, residences, parking }: ExploreCatalogProps) {
   const [tab, setTab] = useState<TabKey>('stays');
 
   const tabs: { key: TabKey; label: string; total: number }[] = [
@@ -59,11 +53,8 @@ export function ExploreCatalog({ stays, residences, parking, cities }: ExploreCa
                 id="home-explore"
                 className="public-section-title text-foreground text-balance font-semibold"
               >
-                Find your next stay, home, or parking
+                Find your next stay, residence or parking
               </h2>
-              <p className="public-lead text-muted-foreground mt-2">
-                Every listing is booked straight with its host.
-              </p>
             </div>
             <SlidingTabsList size="compact" aria-label="Listing type" className="w-full sm:w-fit">
               {tabs.map((t) => (
@@ -85,20 +76,6 @@ export function ExploreCatalog({ stays, residences, parking, cities }: ExploreCa
                 ))}
               </div>
             </FeedState>
-            {cities.length > 0 && stays.items.length > 0 ? (
-              <nav aria-label="Stays by city" className="mt-8 flex flex-wrap justify-center gap-2">
-                {cities.map((c) => (
-                  <Link
-                    key={c.locationSlug}
-                    to={`/properties/in/${c.locationSlug}`}
-                    className="public-chip border-border text-foreground hover:border-foreground/30 hover:bg-muted focus-visible:ring-ring inline-flex items-center rounded-full border font-medium outline-none transition-colors focus-visible:ring-2"
-                  >
-                    {c.place}
-                    <span className="text-muted-foreground ml-1.5 tabular-nums">{c.total}</span>
-                  </Link>
-                ))}
-              </nav>
-            ) : null}
             <SeeAll to="/properties" feed={stays} noun="stays" />
           </SlidingTabsContent>
 
@@ -132,12 +109,26 @@ function FeedState<T>({
 }) {
   if (feed.isLoading) {
     return (
-      <div className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-4" aria-busy="true">
+      <div
+        className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-4"
+        aria-busy="true"
+        aria-label={`Loading ${noun}`}
+      >
         {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className={i > 0 ? 'hidden sm:block' : undefined}>
+          <div
+            key={i}
+            className={i > 0 ? 'hidden sm:block' : undefined}
+            style={{ opacity: 1 - i * 0.04 }}
+          >
             <div className="bg-muted aspect-[4/3] animate-pulse rounded-2xl" />
-            <div className="bg-muted mt-3 h-4 w-2/3 animate-pulse rounded" />
-            <div className="bg-muted mt-2 h-3 w-1/3 animate-pulse rounded" />
+            <div className="mt-3 space-y-2">
+              <div className="bg-muted h-4 w-3/4 animate-pulse rounded" />
+              <div className="bg-muted h-3 w-1/2 animate-pulse rounded" />
+              <div className="flex items-center gap-2 pt-1">
+                <div className="bg-muted h-3 w-16 animate-pulse rounded" />
+                <div className="bg-muted h-3 w-12 animate-pulse rounded" />
+              </div>
+            </div>
           </div>
         ))}
       </div>
@@ -153,16 +144,13 @@ function FeedState<T>({
 function SeeAll<T>({ to, feed, noun }: { to: string; feed: Feed<T>; noun: string }) {
   if (feed.isLoading || feed.items.length === 0) return null;
   const label =
-    feed.total > feed.items.length ? `See all ${feed.total} ${noun}` : `Browse ${noun}`;
+    feed.total > feed.items.length ? `See all ${feed.total} ${noun}` : `Browse all ${noun}`;
 
   return (
     <div className="mt-10 flex justify-center">
-      <Button asChild variant="outline" className="public-cta w-full rounded-full px-6 sm:w-auto">
-        <Link to={to}>
-          {label}
-          <ArrowRight className="size-4" aria-hidden />
-        </Link>
-      </Button>
+      <ArrowPillLink to={to} className="w-full sm:w-auto sm:min-w-56">
+        {label}
+      </ArrowPillLink>
     </div>
   );
 }

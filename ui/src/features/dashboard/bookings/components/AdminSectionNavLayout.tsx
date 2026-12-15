@@ -1,6 +1,7 @@
 import * as React from 'react';
 
 import { useAdminLayoutFillMain } from '@/features/dashboard/bookings/lib/adminLayoutFillMain';
+import { findActiveSectionIdInContainer } from '@/features/dashboard/bookings/lib/adminSectionNavScroll';
 import { SectionNavIssueDot } from '@/features/dashboard/org/components/property-settings/PropertySettingsFields';
 
 import { FieldHelpTooltip } from '@/components/forms/FieldLabel';
@@ -39,6 +40,8 @@ type AdminSectionNavLayoutProps = {
   header?: React.ReactNode;
   /** Optional action row — pinned under the main content column on desktop (not under the section nav); scrolls with content on mobile. */
   footer?: React.ReactNode;
+  /** Render a compact "jump to section" control on phones (the rail is desktop-only). */
+  mobileSectionNav?: boolean;
 };
 
 function flattenSectionGroups(groups: AdminSectionNavGroup[]): AdminSectionNavItem[] {
@@ -62,75 +65,6 @@ function useSectionNavStore(): SectionNavStore {
     throw new Error('useSectionNavStore must be used within AdminSectionNavLayout');
   }
   return store;
-}
-
-const SCROLL_MARKER_OFFSET_PX = 24;
-/** Only treat the scrollport as "at bottom" when essentially flush with the end. */
-const SCROLL_BOTTOM_SLACK_PX = 12;
-const MIN_VISIBLE_SECTION_PX = 32;
-/** At true bottom, last section wins when it holds this share of the prior section's visible area. */
-const BOTTOM_LAST_SECTION_VISIBLE_RATIO = 0.4;
-
-function sectionVisibleHeight(rect: DOMRect, containerRect: DOMRect): number {
-  const top = Math.max(rect.top, containerRect.top);
-  const bottom = Math.min(rect.bottom, containerRect.bottom);
-  return Math.max(0, bottom - top);
-}
-
-function isScrollAtBottom(container: HTMLElement, slackPx: number): boolean {
-  return container.scrollTop + container.clientHeight >= container.scrollHeight - slackPx;
-}
-
-function findActiveSectionIdInContainer(
-  container: HTMLElement,
-  sectionIds: string[],
-  markerOffsetPx: number = SCROLL_MARKER_OFFSET_PX
-): string {
-  if (sectionIds.length === 0) return '';
-
-  const containerRect = container.getBoundingClientRect();
-  const markerY = containerRect.top + markerOffsetPx;
-
-  const entries = sectionIds
-    .map((id) => {
-      const el = document.getElementById(`section-${id}`);
-      if (!el) return null;
-      const rect = el.getBoundingClientRect();
-      return { id, rect, visible: sectionVisibleHeight(rect, containerRect) };
-    })
-    .filter((entry): entry is { id: string; rect: DOMRect; visible: number } => entry !== null);
-
-  if (entries.length === 0) return sectionIds[0] ?? '';
-
-  if (isScrollAtBottom(container, SCROLL_BOTTOM_SLACK_PX)) {
-    const last = entries[entries.length - 1]!;
-    if (last.visible >= MIN_VISIBLE_SECTION_PX) {
-      const previous = entries[entries.length - 2];
-      if (!previous || last.visible >= previous.visible * BOTTOM_LAST_SECTION_VISIBLE_RATIO) {
-        return last.id;
-      }
-    }
-  }
-
-  let bestIndex = 0;
-  let bestVisible = entries[0]!.visible;
-
-  for (let i = 1; i < entries.length; i++) {
-    if (entries[i]!.visible > bestVisible) {
-      bestVisible = entries[i]!.visible;
-      bestIndex = i;
-    }
-  }
-
-  if (bestVisible > 0) {
-    return entries[bestIndex]!.id;
-  }
-
-  let active = entries[0]!.id;
-  for (const entry of entries) {
-    if (entry.rect.top <= markerY) active = entry.id;
-  }
-  return active;
 }
 
 type InternalSectionNavStore = SectionNavStore & {
@@ -179,6 +113,8 @@ function createSectionNavStore(
   };
 
   const scrollToSection = (sectionId: string) => {
+    // Scroll the content column only. The rail keeps the active row in view via
+    // `scrollActiveItemIntoView` on its own overflow port (not window scrollIntoView).
     setActiveSection(sectionId);
     programmaticTarget = sectionId;
     isProgrammaticScroll = true;
@@ -221,6 +157,7 @@ function createSectionNavStore(
   const onScroll = () => {
     if (isProgrammaticScroll) return;
     if (scrollThrottleTimer) return;
+    // Throttle only — no debounce. Neighbor-to-neighbor updates keep the spring glide smooth.
     scrollThrottleTimer = setTimeout(() => {
       scrollThrottleTimer = null;
       syncActiveFromScroll();
@@ -285,13 +222,11 @@ function createSectionNavStore(
 
 function sectionNavItemClass(active: boolean) {
   return cn(
-    'relative z-[1] flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-200',
+    'group relative z-[1] flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors duration-200',
     active
       ? 'text-primary-foreground'
-      : // Opaque so the sliding teal pill cannot pass *under* an inactive label while it
-        // moves between sections. Muted grey text on the teal pill fails WCAG contrast,
-        // and axe catches the transient frame. Same colour as the page, so it is invisible.
-        'bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
+      : // Same idle treatment as the main sidebar: no fill so the spring pill can glide cleanly.
+        'text-foreground hover:bg-muted/60 hover:text-foreground'
   );
 }
 
@@ -311,16 +246,22 @@ const SectionNavButton = React.forwardRef<
       onClick={() => onSelect(section.id)}
       className={sectionNavItemClass(active)}
     >
-      <Icon className="size-4 shrink-0" aria-hidden />
+      <Icon
+        className={cn(
+          'size-4 shrink-0 transition-colors',
+          active ? 'text-primary-foreground' : 'text-muted-foreground group-hover:text-foreground'
+        )}
+        aria-hidden
+      />
       <span className="truncate">{section.label}</span>
       {section.badge ?? (section.hasIssue ? <SectionNavIssueDot className="ml-auto" /> : null)}
     </button>
   );
 });
 
-function SectionNavGroupLabel({ label }: { label: string }) {
+function SectionNavGroupLabel({ label, first }: { label: string; first?: boolean }) {
   return (
-    <div className="px-3 py-2">
+    <div className={cn('px-3 pb-1.5', first ? 'pt-1' : 'pt-2.5')}>
       <p className="text-muted-foreground text-xs font-medium uppercase tracking-wider">{label}</p>
     </div>
   );
@@ -335,7 +276,6 @@ const SectionNavList = React.memo(function SectionNavList({ className }: { class
   const sectionGroups = React.useContext(SectionNavGroupsContext);
   const activeSection = React.useSyncExternalStore(store.subscribe, store.getActiveSection);
   const sections = React.useSyncExternalStore(store.subscribe, store.getSections);
-  const navItemRefs = React.useRef<Record<string, HTMLElement | null>>({});
   const sectionIdsKey = React.useMemo(
     () => sections.map((section) => section.id).join('\0'),
     [sections]
@@ -352,30 +292,11 @@ const SectionNavList = React.memo(function SectionNavList({ className }: { class
     groupStructureKey,
   ]);
 
-  const setNavItemRef = React.useCallback(
-    (id: string) => (node: HTMLElement | null) => {
-      navItemRefs.current[id] = node;
-      setItemRef(id)(node);
-    },
-    [setItemRef]
-  );
-
-  React.useEffect(() => {
-    if (!activeSection) return;
-    const navItem = navItemRefs.current[activeSection];
-    const navScrollParent = navItem?.closest('[data-section-nav-scroll]');
-    if (!navItem || !navScrollParent) return;
-    const navRect = navItem.getBoundingClientRect();
-    const parentRect = navScrollParent.getBoundingClientRect();
-    if (navRect.top < parentRect.top || navRect.bottom > parentRect.bottom) {
-      navItem.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }
-  }, [activeSection, sectionIdsKey, groupStructureKey]);
-
   if (sectionGroups?.length) {
     return (
       <nav
         ref={containerRef}
+        data-section-nav-scroll
         className={cn('relative space-y-1', className)}
         aria-label="Page sections"
       >
@@ -385,11 +306,11 @@ const SectionNavList = React.memo(function SectionNavList({ className }: { class
         {sectionGroups.map((group, groupIndex) => (
           <React.Fragment key={group.label}>
             {groupIndex > 0 ? <SectionNavSeparator /> : null}
-            <SectionNavGroupLabel label={group.label} />
+            <SectionNavGroupLabel label={group.label} first={groupIndex === 0} />
             {group.sections.map((section) => (
               <SectionNavButton
                 key={section.id}
-                ref={setNavItemRef(section.id)}
+                ref={setItemRef(section.id)}
                 section={section}
                 active={activeSection === section.id}
                 onSelect={store.scrollToSection}
@@ -404,6 +325,7 @@ const SectionNavList = React.memo(function SectionNavList({ className }: { class
   return (
     <nav
       ref={containerRef}
+      data-section-nav-scroll
       className={cn('relative space-y-1', className)}
       aria-label="Page sections"
     >
@@ -413,7 +335,7 @@ const SectionNavList = React.memo(function SectionNavList({ className }: { class
       {sections.map((section) => (
         <SectionNavButton
           key={section.id}
-          ref={setNavItemRef(section.id)}
+          ref={setItemRef(section.id)}
           section={section}
           active={activeSection === section.id}
           onSelect={store.scrollToSection}
@@ -430,6 +352,7 @@ export function AdminSectionNavLayout({
   className,
   header,
   footer,
+  mobileSectionNav = false,
 }: AdminSectionNavLayoutProps) {
   useAdminLayoutFillMain(true);
 
@@ -475,11 +398,13 @@ export function AdminSectionNavLayout({
               className="bg-background relative z-10 hidden w-56 shrink-0 lg:block lg:self-start"
             >
               <Card>
-                <CardContent
-                  data-section-nav-scroll
-                  className="max-h-[calc(100dvh-10rem)] overflow-y-auto overscroll-contain p-2 sm:p-2"
-                >
-                  <SectionNavList />
+                {/*
+                  Overflow lives on the nav (SlidingActivePill container), not this
+                  padding wrapper, so scroll-spy can keep the active row in view on
+                  short laptops without window.scrollIntoView jumping the page.
+                */}
+                <CardContent className="p-2 sm:p-2">
+                  <SectionNavList className="max-h-[calc(100dvh-10rem)] overflow-y-auto overscroll-contain" />
                 </CardContent>
               </Card>
             </aside>
@@ -500,6 +425,11 @@ export function AdminSectionNavLayout({
                 )}
               >
                 {header ? <div className="pb-3 lg:hidden">{header}</div> : null}
+                {mobileSectionNav ? (
+                  <div className="pb-3 lg:hidden">
+                    <MobileSectionJump />
+                  </div>
+                ) : null}
                 <div className="mx-auto w-full max-w-4xl space-y-6">{children}</div>
                 {footer ? (
                   <div className="border-separator mx-auto mt-3 w-full max-w-4xl border-t pt-3 lg:hidden">
@@ -520,6 +450,32 @@ export function AdminSectionNavLayout({
     </SectionNavStoreContext.Provider>
   );
 }
+
+/** Phone-only section jumper. The desktop rail is hidden below lg. */
+const MobileSectionJump = React.memo(function MobileSectionJump() {
+  const store = useSectionNavStore();
+  const sections = React.useSyncExternalStore(store.subscribe, store.getSections);
+  const activeSection = React.useSyncExternalStore(store.subscribe, store.getActiveSection);
+
+  if (sections.length < 2) return null;
+
+  return (
+    <label className="block">
+      <span className="sr-only">Jump to section</span>
+      <select
+        value={activeSection}
+        onChange={(event) => store.scrollToSection(event.target.value)}
+        className="border-border bg-card text-foreground h-10 w-full rounded-lg border px-3 text-sm font-medium"
+      >
+        {sections.map((section) => (
+          <option key={section.id} value={section.id}>
+            {section.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+});
 
 type AdminSectionGroupHeadingProps = {
   title: string;

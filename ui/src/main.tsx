@@ -13,11 +13,11 @@ import { installChunkErrorRecovery } from '@/lib/chunkReload';
 import { markBoot } from '@/lib/perf/bootMarks';
 import { bootstrapPostHogTelemetry } from '@/lib/posthog/bootstrapTelemetry';
 import { posthog } from '@/lib/posthog/client';
+import { installCspViolationReporter } from '@/lib/security/cspViolationReporter';
 import { reactRootErrorHandlers } from '@/lib/sentry/capture';
 import { initSentry } from '@/lib/sentry/init';
 import { wrapRouterForSentry } from '@/lib/sentry/router';
 import { installServiceWorkerErrorBridge } from '@/lib/sentry/swBridge';
-import { installOrganizationJsonLd } from '@/lib/seo/organizationJsonLd';
 
 import { ThemeProvider } from './components/theme/ThemeProvider';
 import '@/lib/pwa/installPrompt'; // capture beforeinstallprompt early
@@ -31,8 +31,11 @@ initSentry();
 
 bootstrapPostHogTelemetry();
 installChunkErrorRecovery();
+installCspViolationReporter();
 installServiceWorkerErrorBridge();
-installOrganizationJsonLd();
+// Structured data is not needed for first paint, and importing it eagerly would pull the
+// whole SEO schema module into the entry bundle.
+void import('@/lib/seo/organizationJsonLd').then((module) => module.installOrganizationJsonLd());
 
 /**
  * Data router (not `<BrowserRouter>`) so `useBlocker` works for the global

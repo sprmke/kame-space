@@ -108,7 +108,7 @@ Production hosted secrets: Supabase Dashboard → Edge Functions → Secrets. UI
 | `VITE_IMAGE_OPT_SURFACES`                                   | No         | Staged rollout. **Unset** → every group optimizes **except `guest-documents`** (held back until the §9.7 OCR gate runs — safe default for dev, staging and prod); `all` → everything incl. guest docs; `none` → nothing; CSV of rollout groups (`settings,galleries,marketing,guest-profile,guest-documents`) or surface ids → only those. Ceiling checks always run. See [`storage.md`](./storage.md) §7.1                                                                                      |
 | `GOOGLE_CLIENT_ID`                                          | Local only | GoTrue Google OAuth — **not** `VITE_*`; loaded before `supabase start`                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `GOOGLE_CLIENT_SECRET`                                      | Local only | Pair with `GOOGLE_CLIENT_ID`                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `VITE_CANONICAL_APP_ORIGIN`                                 | No         | Absolute origin the legacy-origin notice links to (defaults to the current origin). Also drives `LegacyOriginNotice`.                                                                                                                                                                                                                                                                                                                                                                            |
+| `VITE_CANONICAL_APP_ORIGIN`                                 | No         | Absolute origin the legacy-origin notice links to (defaults to the current origin), **and the canonical origin for every SEO surface**: `<link rel="canonical">`, `og:url`, JSON-LD `url` and the middleware `robots.txt` `Sitemap:` line. Defaults to `https://kamespace.com` when unset, so a preview or `www.` host can never self-canonicalize.                                                                                                                                              |
 | `VITE_LEGACY_APP_HOSTS`                                     | No         | Comma-separated old hosts that should show the "moved" notice. Inert when unset.                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `VITE_SUPER_ADMIN_EMAILS`                                   | No         | Public build-time list used **only** to flag internal PostHog users. Not an auth gate, not PII-safe.                                                                                                                                                                                                                                                                                                                                                                                             |
 | `VITE_SENTRY_TRACES_SAMPLE_RATE`                            | No         | Sentry browser tracing sample rate, `0`–`1`. Unset → 0.05 production, 0.2 preview, 0 local.                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -176,21 +176,21 @@ When invoking `supabase functions serve` manually, `./dev.sh` / `bun run dev:api
 
 #### Guest booking access tokens
 
-| Variable                                 | Notes                                                                                                                                                       |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GUEST_BOOKING_ACCESS_SECRET`            | HMAC secret for guest PII link tokens (`_shared/guestBookingAccessToken.ts`). Optional — falls back to `SUPABASE_SERVICE_ROLE_KEY`.                         |
-| `IDENTITY_SESSION_SECRET`                | **Required.** HMAC for the 10-minute identity capture handoff token (`_shared/identitySessionToken.ts`).                                                    |
-| `IDENTITY_HASH_PEPPER`                   | **Required.** Pepper for `subject_email_hash` and `document_number_hash`. Missing → the submit endpoint returns 500; it is deliberately not defaulted.      |
-| `PHILSYS_PUBLIC_KEY`                     | Optional. Ed25519 public key (raw 32 bytes or SPKI, base64) for PhilID v1 QR verification. Without it a QR read is decoded but **not** signature-verified.  |
-| `IDENTITY_VERDICT_VALIDITY_DAYS`         | Optional, default `365`. Verdict lifetime, capped by the document expiry.                                                                                   |
-| `IDENTITY_CAPTURE_RETENTION_DAYS`        | Optional, default `7`. Capture bucket retention enforced by `identity-captures-purge-cron`.                                                                 |
-| `IDENTITY_PURGE_CRON_SECRET`             | Optional. `x-identity-purge-cron-secret`; the handler fails open until it is set, matching every sibling cron.                                              |
-| `IDENTITY_APP_ORIGINS`                   | Optional, comma-separated. Allowlist for the origin embedded in the handoff URL. Unset locally → the browser `Origin` header is trusted.                    |
-| `GUEST_BOOKING_ACCESS_ENFORCE`           | `true` → `get-form`, `get-sd-form`, `get-guest-review` require valid `?access=` token (or booking within legacy grace). Default off until dev verification. |
-| `GUEST_BOOKING_ACCESS_LEGACY_GRACE_DAYS` | When enforce is on, bare UUID still works for N days after `guest_submissions.created_at`. Default **30**. `0` = no grace.                                  |
-| `AI_PLATFORM_DAILY_COST_USD_CAP`         | Platform-wide daily AI USD ceiling in `assertOrgAndPropertyAiQuota`. Default **150**; `0` = disabled.                                                       |
-| `AI_ASSISTANT_ATTACHMENT_RETENTION_DAYS` | Purge `ai-assistant-attachments` objects older than N days (dashboard-assistant-expire cron). Default **90**.                                               |
-| `VITE_POSTHOG_SESSION_REPLAY`            | UI — set `true` to enable session replay in production builds (default off).                                                                                |
+| Variable                                 | Notes                                                                                                                                                                         |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GUEST_BOOKING_ACCESS_SECRET`            | HMAC secret for guest PII link tokens (`_shared/guestBookingAccessToken.ts`). Optional — falls back to `SUPABASE_SERVICE_ROLE_KEY`.                                           |
+| `IDENTITY_SESSION_SECRET`                | **Required.** HMAC for the 10-minute identity capture handoff token (`_shared/identitySessionToken.ts`).                                                                      |
+| `IDENTITY_HASH_PEPPER`                   | **Required.** Pepper for `subject_email_hash` and `document_number_hash`. Missing → the submit endpoint returns 500; it is deliberately not defaulted.                        |
+| `PHILSYS_PUBLIC_KEY`                     | Optional. Ed25519 public key (raw 32 bytes or SPKI, base64) for PhilID v1 QR verification. Without it a QR read is decoded but **not** signature-verified.                    |
+| `IDENTITY_VERDICT_VALIDITY_DAYS`         | Optional, default `365`. Verdict lifetime, capped by the document expiry.                                                                                                     |
+| `IDENTITY_CAPTURE_RETENTION_DAYS`        | Optional, default `7`. Capture bucket retention enforced by `identity-captures-purge-cron`.                                                                                   |
+| `IDENTITY_PURGE_CRON_SECRET`             | Optional. `x-identity-purge-cron-secret`; the handler fails open until it is set, matching every sibling cron.                                                                |
+| `IDENTITY_APP_ORIGINS`                   | Optional, comma-separated. Allowlist for the origin embedded in the handoff URL. Unset locally → the browser `Origin` header is trusted.                                      |
+| `GUEST_BOOKING_ACCESS_ENFORCE`           | `true` → `get-form`, `get-sd-form`, `get-guest-review` require valid `?access=` token (or booking within legacy grace). Default off until dev verification.                   |
+| `GUEST_BOOKING_ACCESS_LEGACY_GRACE_DAYS` | When enforce is on, bare UUID still works for N days after `guest_submissions.created_at`. Default **30**. `0` = no grace.                                                    |
+| `AI_PLATFORM_DAILY_COST_USD_CAP`         | Platform-wide daily AI USD ceiling in `assertPlatformSpendCeiling`; runs before the per-org quota switch. Default **150**; `0` = disabled. Unreadable spend refuses the call. |
+| `AI_ASSISTANT_ATTACHMENT_RETENTION_DAYS` | Purge `ai-assistant-attachments` objects older than N days (dashboard-assistant-expire cron). Default **90**.                                                                 |
+| `VITE_POSTHOG_SESSION_REPLAY`            | UI — set `true` to enable session replay in production builds (default off).                                                                                                  |
 
 #### Cron secret gate
 
@@ -204,7 +204,7 @@ When invoking `supabase functions serve` manually, `./dev.sh` / `bun run dev:api
 | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GEMINI_API_KEYS`                                                             | Comma-separated (local/dev rotation)                                                                                                                                                                                                                                                                                                           |
 | `GEMINI_API_KEY`                                                              | Single key — **required for production**                                                                                                                                                                                                                                                                                                       |
-| `GROQ_API_KEY`                                                                | Fallback when Gemini fails                                                                                                                                                                                                                                                                                                                     |
+| `GROQ_API_KEY`                                                                | Fallback when Gemini fails. Also **required** for Videos auto captions (`marketing-video-captions`, speech to text); without it captions answer 503                                                                                                                                                                                            |
 | `AI_RESPONSE_CACHE_DISABLED`                                                  | Optional. `1` bypasses the AI response cache (live evals set it). See `ai-platform.md`                                                                                                                                                                                                                                                         |
 | `EDGE_INLINE_BACKGROUND_TASKS`                                                | Optional, local. `1` runs after-response work (inbox auto-reply) inline instead of `EdgeRuntime.waitUntil`                                                                                                                                                                                                                                     |
 | `GEMINI_MODEL_OVERRIDE_<FEATURE>` / `GEMINI_MODEL_OVERRIDE`                   | Optional. Overrides the model id from `_shared/aiModelRouter.ts` (e.g. `GEMINI_MODEL_OVERRIDE_DASHBOARD_ASSISTANT=gemini-3.5-flash-lite`). Pricing metadata unchanged. Local/dev when free-tier quota is exhausted on the default model. After changing: rebuild via `scripts/dev/build-local-functions-env.sh` and restart `functions serve`. |
@@ -230,9 +230,11 @@ When invoking `supabase functions serve` manually, `./dev.sh` / `bun run dev:api
 
 #### Integrations (optional)
 
-| Variable            | Notes                               |
-| ------------------- | ----------------------------------- |
-| `JAMENDO_CLIENT_ID` | Marketing Studio video music browse |
+| Variable               | Notes                                                                                           |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| `JAMENDO_CLIENT_ID`    | Marketing Studio video music browse (Jamendo source)                                            |
+| `AUDIUS_MUSIC_ENABLED` | Optional. `0`, `false` or `off` removes Audius from the music picker. Default on, no key needed |
+| `AUDIUS_APP_NAME`      | Optional. `app_name` sent to Audius. Default `kame-space`                                       |
 
 #### Observability (optional)
 
@@ -248,6 +250,25 @@ sync by `ui/src/lib/telemetry/scrubParity.test.ts`. Edit both, never one. Full c
 | `SENTRY_DSN`                 | Server-side **error monitoring**, `kame-space-edge` project DSN — a different value from the browser's `VITE_SENTRY_DSN`. Never copy the web DSN here. Unset → no-op; a malformed DSN logs once and disables. Captured from the same `handleEdgeError` choke point as `POSTHOG_API_KEY`. `extra` runs through the shared PII denylist (`posthogSanitize.ts` → `telemetryScrub.ts`). |
 | `SENTRY_SAMPLE_RATE_WARNING` | Sampling for `warning`-level edge captures only (provider 429s, fail-open rate limiter). Dev `1`, prod `0.25`. Errors are never sampled.                                                                                                                                                                                                                                            |
 | `APP_RELEASE`                | Release id (git SHA) stamped by `scripts/deploy/deploy-supabase*.sh` (`supabase secrets set APP_RELEASE=…`) before `functions deploy`. Do not set by hand except in a rollback rehearsal. Pairs with the browser `VITE_APP_VERSION` so Sentry issues, PostHog events and edge errors share one deploy id. Unset → edge events carry no release.                                     |
+
+#### Ops alerting (PR-027)
+
+`_shared/ops/opsAlert.ts` + `ops-alert-ingest`; every edge **5xx** raises `edge:<fn>:5xx`. Setup and the signed drill: [`archive/operations/alerting-setup.md`](../archive/operations/alerting-setup.md) §3.
+
+| Variable                  | Notes                                                                                                                                                                |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPS_ALERTS_ENABLED`      | `true` turns the dispatcher on. Production also auto-enables when `ENVIRONMENT=production`. Local `functions serve` never pages unless `OPS_ALERTS_FORCE_SEND=true`. |
+| `TELEGRAM_OPS_BOT_TOKEN`  | Separate ops bot (not the per-property bot). Unset → Telegram delivery skipped.                                                                                      |
+| `TELEGRAM_OPS_CHAT_ID`    | Private ops group chat id. Unset → Telegram delivery skipped.                                                                                                        |
+| `OPS_ALERT_EMAILS`        | Comma-separated Resend recipients, P0/P1 + drill only. Unset → email delivery skipped.                                                                               |
+| `OPS_ALERT_FROM_EMAIL`    | Optional sender; default `Kame Space Ops <ops@kamespace.com>`.                                                                                                       |
+| `OPS_ALERT_INGEST_SECRET` | HMAC-SHA256 secret for `ops-alert-ingest` (`X-Ops-Signature: sha256=<hex>`). Missing → endpoint returns 503.                                                         |
+
+#### Data-subject requests (PR-145)
+
+| Variable                            | Notes                                                                                                                   |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `DATA_SUBJECT_REQUESTS_CRON_SECRET` | Header `X-Data-Subject-Cron-Secret` for `data-subject-requests-cron`. Vault secret name `data_subject_requests_secret`. |
 
 #### PWA Web Push
 
@@ -291,6 +312,7 @@ When set, matching cron endpoints require the corresponding header. See **`docs/
 | `PLATFORM_BILLING_CRON_SECRET`               | `X-Platform-Billing-Cron-Secret`                                          |
 | `CALENDAR_SYNC_CRON_SECRET`                  | `X-Calendar-Sync-Cron-Secret`                                             |
 | `SMART_PRICING_CRON_SECRET`                  | `X-Smart-Pricing-Cron-Secret`                                             |
+| `MARKETING_TRENDS_CRON_SECRET`               | `X-Marketing-Trends-Cron-Secret`                                          |
 | `SUPERHOST_ASSESSMENT_CRON_SECRET`           | `X-Superhost-Assessment-Cron-Secret`                                      |
 | `ANALYTICS_AI_REVIEW_CRON_SECRET`            | `X-Analytics-Ai-Review-Cron-Secret`                                       |
 | `PROPERTY_PAGE_VIEWS_PRUNE_CRON_SECRET`      | `X-Property-Page-Views-Prune-Cron-Secret`                                 |
@@ -301,11 +323,13 @@ When set, matching cron endpoints require the corresponding header. See **`docs/
 
 **Telegram bot tokens + chat IDs:** per-property/parking DB tables — **not** env. Only `*_CRON_SECRET` vars remain env-only.
 
-**Calendar sync (`calendarSync`, Pro+):** `CALENDAR_SYNC_CRON_SECRET` gates the global `calendar-sync-cron` sweep only (scoped "Sync now" is JWT-gated). `CALENDAR_SYNC_MIN_INTERVAL_MINUTES` (default `30`) is the per-feed minimum poll gap. Feed `.ics` URLs are stored encrypted with the existing `GMAIL_OAUTH_TOKEN_ENCRYPTION_KEY` (via `_shared/secretsCrypto.ts`), never a new key.
+**Calendar sync (`calendarSync`, Pro+):** `CALENDAR_SYNC_CRON_SECRET` gates the global `calendar-sync-cron` sweep only (scoped "Sync now" is JWT-gated). `CALENDAR_SYNC_MIN_INTERVAL_MINUTES` (default `30`) is the per-feed minimum poll gap. `CALENDAR_CHANNELS_ENABLED` (comma list, e.g. `agoda,booking_com`; default empty = Airbnb only) and optional `CALENDAR_CHANNELS_BETA_ORG_IDS` (comma list of org ids; empty = everyone) are the runtime rollout gate for **adding** Agoda / Booking.com connections (`_shared/calendarChannelRollout.ts`, fail-closed, read by `calendar-sync-settings` only). Feed `.ics` URLs are stored encrypted with the existing `GMAIL_OAUTH_TOKEN_ENCRYPTION_KEY` (via `_shared/secretsCrypto.ts`), never a new key.
 
 **Marketing AI image generation (`aiMarketingImageGeneration`, Pro+):** no new env var. Reuses the platform `GEMINI_API_KEYS` / `GEMINI_API_KEY` and the shared `ai_platform_*` quota/credit system (feature `marketing_image_generate`), on the same `generativelanguage.googleapis.com/v1beta` host as every other Gemini call. Per-property tuning (`enabled`, `monthly_credit_cap`) lives in `ai_platform_property_settings.feature_configs`, not env.
 
 **Marketing AI video generation (`aiMarketingVideoGeneration`, Business+, Phase 2):** reuses the same Gemini keys (Veo lives on the same API host). One new optional edge secret **`MARKETING_GENERATION_CRON_SECRET`** + Vault key `marketing_generation_cron_secret` gate the `marketing-generation-sweeper` cron (fail-open locally when unset, fail-closed once `ENVIRONMENT=production`, per `_shared/cronSecretGate.ts`). After a hosted deploy, run `SELECT public.sync_marketing_generation_cron_job();` once to (re)register the 1-minute pg_cron job.
+
+**Marketing Trends:** `MARKETING_TRENDS_CRON_SECRET` (optional) gates both `marketing-trends-cron` and `marketing-trends-weekly-cron`; the same secret is the Vault secret `marketing_trends_cron_secret` the schedule functions read. Nothing else is configurable by env: source weights, stoplists and the AI feature row live in code, and the topic list lives in `marketing_trend_*`. The classify call is platform-billed with no organisation, so no host quota env applies.
 
 **Smart Pricing (`smartPricing`, Pro+):** `SMART_PRICING_CRON_SECRET` (optional) gates the global `smart-pricing-cron` autopilot sweep. All other Smart Pricing tuning lives in `property_smart_pricing_settings` (per property, host-editable), not env. The optional AI rationale pass reuses the platform `GEMINI_API_KEYS` and the shared `ai_platform_*` quota/credit system (feature `smart_pricing`) — no new AI env var.
 

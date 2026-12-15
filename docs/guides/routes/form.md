@@ -2,7 +2,7 @@
 title: 'Guest Form — operator guide'
 status: active
 tags: [guides, routes]
-updated: 2026-08-30
+updated: 2026-11-09
 ---
 
 # Guest Form — operator guide
@@ -35,6 +35,8 @@ Legacy **`/form?property=<slug>`** redirects to the scoped route. Deprecated que
 
 ---
 
+> **Legal notice:** Last step shows the booking agreement line above Submit (house rules, Terms, Privacy Policy); the payment step shows a payment-terms line under the receipt. Both are hidden for host-entered bookings. Pattern and full list: [legal.md](legal.md#in-app-notices).
+
 ## Host-facing knowledge
 
 The booking form walks a guest through their info, stay dates and guest list, an optional paid-parking interest toggle, optional pets, and (for non-Airbnb bookings) a downpayment receipt upload. A guest can reopen their own submission to make changes only while it's still awaiting your review; once you've started processing it, they're told to contact you directly instead of editing it themselves.
@@ -58,13 +60,13 @@ The booking form walks a guest through their info, stay dates and guest list, an
 
 ## Steps
 
-| #   | Step    | Content                                                                                                                                                                                                                                                                         | Airbnb     |
-| --- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| 1   | Guest   | Facebook/Airbnb name, email, phone, address, nationality, guest list (names/ages/valid ID)                                                                                                                                                                                      | ✅         |
-| 2   | Stay    | Check-in/out dates + times (custom `TimePicker`, defaults from property **`checkInTime`/`checkOutTime`** via `get-guest-payment-info`), special requests, how they found us, surprise decor flag, optional **voucher** picker (same-property awards from `list-guest-vouchers`) | ✅         |
-| 3   | Parking | Pure interest toggle (`needParking`) — no vehicle/date/pricing fields here anymore (Phase 7). Guests who opt in reserve and pay for a spot separately through the parking marketplace, after this booking is confirmed                                                          | ✅         |
-| 4   | Pets    | Optional pet details (name, type, breed, age, vaccination date, vaccination record + pet photo)                                                                                                                                                                                 | ✅         |
-| 5   | Payment | Downpayment (the property's flat **Default down payment** from Pricing settings, same value the host review pricing starts from; not per night) + pay-to accounts (QR shown only when the host uploaded one) + receipt upload                                                   | ❌ skipped |
+| #   | Step    | Content                                                                                                                                                                                                                                                                                                                                                                                              | Airbnb     |
+| --- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| 1   | Guest   | Facebook/Airbnb name, email, phone, address, nationality, guest list (names/ages/valid ID)                                                                                                                                                                                                                                                                                                           | ✅         |
+| 2   | Stay    | Check-in/out dates + times (custom `TimePicker`, defaults from property **`checkInTime`/`checkOutTime`** via `get-guest-payment-info`), special requests, how they found us, surprise decor flag, optional **voucher** picker (same-property awards from `list-guest-vouchers`)                                                                                                                      | ✅         |
+| 3   | Parking | Pure interest toggle (`needParking`) — no vehicle/date/pricing fields here anymore (Phase 7). Guests who opt in reserve and pay for a spot separately through the parking marketplace, after this booking is confirmed                                                                                                                                                                               | ✅         |
+| 4   | Pets    | Optional pet details (name, type, breed, age, vaccination date, vaccination record + pet photo)                                                                                                                                                                                                                                                                                                      | ✅         |
+| 5   | Payment | **Full breakdown** — Estimated stay (rate × nights), refundable **Security deposit**, **Downpayment** (the property's flat **Default down payment** from Pricing settings, same value the host review pricing starts from; not per night), **Total due now**, plus a line that the host confirms the final totals — then pay-to accounts (QR shown only when the host uploaded one) + receipt upload | ❌ skipped |
 
 Airbnb bookings (`?source=airbnb`, or a booking with `booking_source = 'Airbnb'`) get **4 steps** — Payment is omitted entirely and `paymentReceipt` is not required. See `.cursor/rules/booking-workflow.mdc` § Airbnb source behavior for the full list of Airbnb-specific differences downstream of submission.
 
@@ -72,7 +74,7 @@ Each step validates its own fields (via `getFieldsForGuestFormStep`) before **Ne
 
 Stepper labels and in-card section headings share the same **`title`** per step (`guestFormSteps.ts`); a one-line **`hint`** appears under the heading inside the card.
 
-**Cancellation policy agreement.** On the last visible step (Payment, or Pets for Airbnb), the form renders `GuestFormCancellationPolicy` from the property's live policy: title, description, exact deadline dates for the chosen stay, and a required **"I agree to the cancellation policy"** checkbox. The checkbox is skipped when the property has no policy (the card says "Ask the host"). On submit the form sends `cancellationPolicyVersionId`, `cancellationPolicyHash`, and `cancellationPolicyAccepted`; the server captures the snapshot and stores `cancellation_policy_accepted_at`. If the host edited the policy while the guest was filling the form, the server returns **409 `policy_changed`**, the form keeps every value, refetches the policy, clears the checkbox and asks the guest to agree again. Existing bookings (`?bookingId=`) and the OTA completion flow skip the agreement and never rewrite the snapshot.
+**Cancellation policy agreement.** On the last visible step (Payment, or Pets for Airbnb), the form renders `GuestFormCancellationPolicy` from the property's live policy: title, description, exact deadline dates for the chosen stay, and a required **"I agree to the cancellation policy"** checkbox. **Submit stays disabled until that checkbox is ticked** (`submitUnlocked` in `GuestForm`), so a click never silently does nothing. The checkbox is skipped when the property has no policy (the card says "Ask the host"). On submit the form sends `cancellationPolicyVersionId`, `cancellationPolicyHash`, and `cancellationPolicyAccepted`; the server captures the snapshot and stores `cancellation_policy_accepted_at`. If the host edited the policy while the guest was filling the form, the server returns **409 `policy_changed`**, the form keeps every value, refetches the policy, clears the checkbox and asks the guest to agree again. A **Date change** policy renders the date-change terms instead: the window end date, "one change, approved by your host", and a warning that the booking is non-refundable but dates can be changed. An app bundle that predates Date change and sends the older hash gets **409 `client_outdated`** with a **Refresh** action; every value stays until the reload. Existing bookings (`?bookingId=`) and the OTA completion flow skip the agreement and never rewrite the snapshot.
 
 ---
 
@@ -164,11 +166,13 @@ Shown on the last step, never gated by `?dev=true`. Checkboxes (all on by defaul
 
 ## Testing
 
-| Layer | Path / spec                                                                              | Manual                      |
-| ----- | ---------------------------------------------------------------------------------------- | --------------------------- |
-| Unit  | `guestFormSteps.test.ts`, `guestBookingAccess.test.ts`, form schema validators           | —                           |
-| E2E   | `ui/e2e/features/guest-form/guestFormLoad.spec.ts`, `guestFormSubmit.spec.ts` (`@smoke`) | Real OAuth not in CI        |
-| N/A   | —                                                                                        | Turnstile live verification |
+| Layer | Path / spec                                                                                                                                            | Manual                      |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| Unit  | `guestFormSteps.test.ts`, `guestBookingAccess.test.ts`, form schema validators                                                                         | —                           |
+| E2E   | `ui/e2e/features/guest-form/guestFormLoad.spec.ts`, `guestFormSubmit.spec.ts` (`@smoke`)                                                               | Real OAuth not in CI        |
+| E2E   | `ui/e2e/features/guest-form/guestJourneyEndToEnd.spec.ts` — discovery → reservation sheet → form, plus the anonymous sign-in gate (`@smoke @critical`) | —                           |
+| Demo  | `guestJourneyTour.slowmo.spec.ts` (`@demo`, `bun run test:e2e:guest-journey:tour:video`)                                                               | —                           |
+| N/A   | —                                                                                                                                                      | Turnstile live verification |
 
 ---
 
@@ -191,10 +195,22 @@ Shown on the last step, never gated by `?dev=true`. Checkboxes (all on by defaul
 
 ## Identity verification (2026-11-07)
 
-Each adult guest slot accepts **either** a gallery/photo file **or** a live identity
-verification. The UI (`GuestIdentityCapture`) offers "Verify your ID" first and
-"Upload a photo instead" as an equal fallback.
+An ID is still **required** for every guest aged 18+, because the host's GAF request attaches
+the image. What changed is **how** it is sent: the slot shows two equal options, not a primary
+action with a fallback.
 
+| Option       | Label                                           | Behaviour                                                                |
+| ------------ | ----------------------------------------------- | ------------------------------------------------------------------------ |
+| Live capture | **Verify with camera** · "Takes about a minute" | Opens the identity flow in a sheet; the phone handoff is used on desktop |
+| File         | **Upload a photo** · "Use one you already have" | The original gallery uploader, unchanged                                 |
+
+- The required marker stays on the label: the _identity_ is required, the _method_ is not.
+- A signed-in primary guest who already has a live verification gets it attached
+  automatically and sees a confirmation row with "Use a different ID". The lookup is
+  `identity-verification-mine`, restricted to slot 1: additional guests are different people
+  and are never given the booker's identity.
+- **Choose another way** returns from the uploader to the two options while nothing is chosen.
+- **Desktop recovery:** on a fine pointer the "Verify with camera" flow starts with _Verify on your phone_ (QR + copy link) and _Use this device_. If the host picks this device and the camera or the face check cannot run, both failure states offer **Use my phone instead**, which mints a handoff session there and then. Nobody has to close the form and start over.
 - A completed verification stores its id on `primaryIdentityVerificationId` /
   `guest2IdentityVerificationId` … `guest5IdentityVerificationId`.
 - At submit, `DatabaseService.processFormData` validates the verdict belongs to this booking's
@@ -202,7 +218,8 @@ verification. The UI (`GuestIdentityCapture`) offers "Verify your ID" first and
   deterministic key, and writes `valid_id_url` exactly as an upload would. GAF attachments,
   admin previews and `GuestAvatar` are unchanged.
 - `identity_capture_mode` is `live` when any slot used the camera path.
-- The schema now accepts `validId || primaryIdentityVerificationId` for ages 18+.
+- The schema accepts `validId || <slot>IdentityVerificationId` for ages 18+, and
+  `isGuestFormStepComplete` re-runs that schema, so choosing the camera never blocks Continue.
 
 Guide for the phone side: [`verify.md`](./verify.md). Spec:
 [`../../architecture/identity-verification.md`](../../architecture/identity-verification.md).
@@ -212,4 +229,6 @@ Guide for the phone side: [`verify.md`](./verify.md). Spec:
 - Q: Does the guest still have to upload a photo?
   A: No. A live verification replaces it, and the captured photo is filed for you.
 - Q: What if the guest's camera is blocked?
-  A: They use "Upload a photo instead" and nothing else changes.
+  A: They pick "Upload a photo" and nothing else changes.
+- Q: Is the camera required?
+  A: No. Both options are shown side by side and either one satisfies the ID requirement.

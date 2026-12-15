@@ -69,7 +69,7 @@ function CardLink({ to, label }: { to: string; label: string }) {
   return (
     <Link
       to={to}
-      className="text-primary inline-flex min-h-[44px] items-center gap-0.5 text-xs font-medium"
+      className="text-brand-ink inline-flex min-h-[44px] items-center gap-0.5 text-xs font-medium"
     >
       {label}
       <ChevronRight className="size-3.5" aria-hidden />
@@ -245,7 +245,7 @@ function CapacityCard() {
         {isLoading ? (
           <Skeleton className="h-40 w-full" />
         ) : error || !data ? (
-          <p className="text-destructive text-sm">Could not load capacity</p>
+          <p className="text-destructive-strong text-sm">Could not load capacity</p>
         ) : (
           <div className="space-y-3">
             <CapacityBar used={data.db_size_bytes} total={DB_SIZE_REFERENCE_BYTES} />

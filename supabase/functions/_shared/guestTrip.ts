@@ -10,6 +10,7 @@ import { resolveAppSettings } from './appSettings.ts';
 import { ensureBookingDocumentShareToken } from './bookingDocumentShareToken.ts';
 import { manilaTodayYmd, normalizeBookingDateToYmd } from './calendarAvailabilityManila.ts';
 import { mintGuestBookingAccessToken } from './guestBookingAccessToken.ts';
+import { isOtaPrepaidSource } from './bookingChannel.ts';
 import { loadGuestFacingContactInfo } from './guestContactInfo.ts';
 import { canAccessGuestReview, resolveGuestReviewPath } from './guestReviewEligibility.ts';
 import { guestCanReview } from './reviewEligibility.ts';
@@ -31,15 +32,24 @@ import {
   loadOpenCancellationRequest,
   loadPropertyCancellationContext,
 } from './cancellationService.ts';
+import { buildGuestDateChangePayload } from './dateChangeService.ts';
 import { createServiceClient } from './orgAuth.ts';
 import { resolveGuestParkingCtaAbsoluteUrl } from './ownerDefaultParking.ts';
 import { normalizePropertyMediaItems } from './propertyMedia.ts';
+import { loadGuestEssentials, type GuestEssentialsDto } from './guestEssentials.ts';
+import {
+  guestTripStage,
+  loadGuestTripContent,
+  type GuestTripHostSection,
+  type GuestTripInstructions,
+} from './guestTripContent.ts';
 import { guestBookingDocumentPath, guestStayGuidePath } from './publicGuestPaths.ts';
 import { canGuestPublicUpdateForm } from './statusMachine.ts';
 import { buildStayGuideCheckInDocuments } from './stayGuideCheckInDocuments.ts';
 import { resolveDocumentRequirements } from './documentRequirements.ts';
 import { computeTotalGuestBalanceFromBooking } from './totalGuestBalance.ts';
 import { countStayNights } from './utils.ts';
+import { isWithinBookingHelpWindow } from './bookingHelpWindow.ts';
 import type { GuestSubmission } from './types.ts';
 
 type BookingRow = Record<string, unknown>;
@@ -112,7 +122,7 @@ export type GuestTripDetailDto = {
     balancePaid: number;
     /** `totalBalance − balancePaid`, never below 0 (matches admin "Total unpaid"). */
     amountDue: number | null;
-    isAirbnb: boolean;
+    isOtaPrepaid: boolean;
   };
   refund: {
     amount: number | null;
@@ -120,12 +130,16 @@ export type GuestTripDetailDto = {
   };
   /** Cancellation snapshot, deadlines, refund preview and any open request. */
   cancellation: ReturnType<typeof buildGuestCancellationPayload>;
+  /** Date change state for a Date change policy (disabled otherwise). */
+  dateChange: Record<string, unknown>;
   documents: GuestTripDocumentDto[];
   actions: {
     canEditBooking: boolean;
     sdFormAvailable: boolean;
     reviewAvailable: boolean;
     reviewSubmitted: boolean;
+    /** Inside the 24h-before-check-in to check-out urgent help window. */
+    helpAvailable: boolean;
   };
   review: {
     state: 'open' | 'submitted' | 'published' | 'closed' | 'unavailable';
@@ -137,6 +151,15 @@ export type GuestTripDetailDto = {
     hostText: string | null;
   };
   stayGuidePath: string | null;
+  /**
+   * Structured arrival essentials (Wi-Fi, door code, unit, contacts). `null` when the
+   * property has none. Secrets are withheld until `revealAt` (plan D7).
+   */
+  essentials: GuestEssentialsDto | null;
+  /** Host check-in / check-out steps, rendered for this booking. */
+  instructions: GuestTripInstructions;
+  /** Guest-visible custom templates for this trip stage (plan D8). */
+  hostSections: GuestTripHostSection[];
   voucher: { code: string; amount: number | null; redeemed: boolean } | null;
   contact: {
     name: string;
@@ -283,7 +306,7 @@ export async function buildGuestTripPayload(input: {
   if (expectedSlug && expectedSlug !== property.slug) return null;
 
   const status = str(row.status);
-  const isAirbnb = str(row.booking_source) === 'Airbnb';
+  const isOtaPrepaid = isOtaPrepaidSource(row.booking_source);
   const cancelled = status === 'CANCELLED';
   const settings = await resolveAppSettings(propertyId);
 
@@ -357,7 +380,31 @@ export async function buildGuestTripPayload(input: {
   const checkOutDate =
     normalizeBookingDateToYmd(str(row.check_out_date)) ?? str(row.check_out_date);
 
+  // Coarse stage for host content: a stay in progress reads "stay", a finished one "after".
+  const todayManila = manilaTodayYmd();
+  const isInStay = checkInDate <= todayManila && todayManila < checkOutDate;
+  const tripStage = guestTripStage(status, isInStay);
+  // One read for the essentials and one for the host content; both are small and both are
+  // skipped for a cancelled booking, where arrival info no longer applies.
+  const [essentials, tripContent] = cancelled
+    ? [null, { checkInHtml: null, checkOutHtml: null, hostSections: [] }]
+    : await Promise.all([
+        loadGuestEssentials({ propertyId, booking: row }),
+        loadGuestTripContent({
+          propertyId,
+          booking,
+          publicOrigin: settings.publicGuestAppOrigin,
+          stage: tripStage,
+        }),
+      ]);
+
   const voucherCode = str(row.next_stay_voucher_code);
+
+  if (!row.cancellation_policy_snapshot && cancellationSnapshot) {
+    // `ensureBookingSnapshot` may have just written one. Use it for both blocks so a
+    // legacy booking cannot show refund terms in one and "unset" in the other.
+    row.cancellation_policy_snapshot = cancellationSnapshot;
+  }
 
   const cancellationOutcome = computeOutcomeForBooking({
     booking: row,
@@ -413,7 +460,7 @@ export async function buildGuestTripPayload(input: {
       petFee: row.has_pets === true ? numOrNull(row.pet_fee) : null,
       additionalFee: numOrNull(row.guest_additional_fee),
       ...guestBalanceAmounts(row),
-      isAirbnb,
+      isOtaPrepaid,
     },
     refund: {
       amount: numOrNull(row.sd_refund_amount),
@@ -427,12 +474,17 @@ export async function buildGuestTripPayload(input: {
       refund: resolvedRefund,
       checkInTime: cancellationContext.checkInTime,
     }),
+    dateChange: await buildGuestDateChangePayload({
+      booking: row,
+      checkInTime: cancellationContext.checkInTime,
+    }),
     documents,
     actions: {
       canEditBooking: canGuestPublicUpdateForm(status),
       sdFormAvailable,
       reviewAvailable,
       reviewSubmitted,
+      helpAvailable: !cancelled && isWithinBookingHelpWindow({ checkInDate, checkOutDate }),
     },
     review: {
       state: reviewState,
@@ -445,6 +497,12 @@ export async function buildGuestTripPayload(input: {
       hostText: hostReviewRow?.status === 'published' ? (hostReviewRow.review_text ?? null) : null,
     },
     stayGuidePath,
+    essentials,
+    instructions: {
+      checkInHtml: tripContent.checkInHtml,
+      checkOutHtml: tripContent.checkOutHtml,
+    },
+    hostSections: tripContent.hostSections,
     voucher: voucherCode
       ? {
           code: voucherCode,

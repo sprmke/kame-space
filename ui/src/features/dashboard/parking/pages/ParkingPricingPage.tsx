@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'sonner';
 
 import { format, eachDayOfInterval, isSameDay, isBefore, startOfToday } from 'date-fns';
 
+import { ADMIN_MODULE_PRICING_LABEL } from '@/features/dashboard/bookings/lib/adminModuleLabels';
+import { useDashboardCompactChrome } from '@/features/dashboard/lib/dashboardChromeContext';
 import { ParkingDirectLinkCard } from '@/features/dashboard/parking/components/ParkingDirectLinkCard';
 import { ParkingPricingRatesFormCard } from '@/features/dashboard/parking/components/ParkingPricingRatesFormCard';
 import { ParkingPricingStatsRow } from '@/features/dashboard/parking/components/ParkingPricingStatsRow';
@@ -9,6 +12,10 @@ import {
   useParkingPricing,
   useSaveParkingPricing,
 } from '@/features/dashboard/parking/hooks/useParkingPricing';
+import {
+  isValidParkingRate,
+  PARKING_MIN_RATE_MESSAGE,
+} from '@/features/dashboard/parking/lib/parkingRateRules';
 import { resolveParkingNightlyRateForDate } from '@/features/dashboard/parking/lib/parkingPricingCompute';
 import {
   DEFAULT_PARKING_WEEKDAY_NIGHTLY_RATE,
@@ -26,16 +33,17 @@ import {
 import { PricingCalendarGrid } from '@/features/dashboard/pricing/components/PricingCalendarGrid';
 import { PricingDateModal } from '@/features/dashboard/pricing/components/PricingDateModal';
 import { PricingSaveDialog } from '@/features/dashboard/pricing/components/PricingSaveDialog';
+import { pricingCalendarFormGridClassName } from '@/features/dashboard/pricing/lib/pricingCalendarLayout';
 import {
   contiguousDateRanges,
   dateKey,
 } from '@/features/dashboard/pricing/lib/pricingCalendarUtils';
 import { mergeDateRateOverrides } from '@/features/dashboard/pricing/lib/pricingCalendarUtils';
-import { useDashboardCompactChrome } from '@/features/dashboard/lib/dashboardChromeContext';
-import { pricingCalendarFormGridClassName } from '@/features/dashboard/pricing/lib/pricingCalendarLayout';
+import { PARKING_PAYOUTS_HOW_IT_WORKS } from '@/features/dashboard/pricing/lib/pricingHelpCopy';
 import { useParkingPermissions } from '@/features/dashboard/team/hooks/useParkingPermissions';
 import { hasParkingPermission } from '@/features/dashboard/team/lib/parkingPermissions';
 
+import { HowItWorksButton } from '@/components/help/HowItWorksButton';
 import { FloatingPanel } from '@/components/mobile/FloatingPanel';
 import { AdminMobilePage } from '@/components/mobile/MobileBrandHero';
 import { PricingPageBodySkeleton } from '@/components/skeletons/PricingSkeleton';
@@ -45,6 +53,14 @@ export function ParkingPricingPage() {
   const compactChrome = useDashboardCompactChrome();
   const { data: parkingAccess } = useParkingPermissions();
   const canEdit = hasParkingPermission(parkingAccess?.permissions, 'pricing:edit');
+
+  const titleHint = (
+    <HowItWorksButton
+      {...PARKING_PAYOUTS_HOW_IT_WORKS}
+      label="How payouts work"
+      className="size-8 text-current opacity-80 hover:bg-transparent hover:text-current hover:opacity-100"
+    />
+  );
 
   const [currentMonth, setCurrentMonth] = useState(() => new Date());
   const { data: pricingData, isLoading, isError, error } = useParkingPricing(currentMonth);
@@ -223,7 +239,10 @@ export function ParkingPricingPage() {
   const applyCustomPrice = () => {
     if (!newPrice.trim() || selectedDates.length === 0) return;
     const price = parseFloat(newPrice);
-    if (!Number.isFinite(price) || price < 0) return;
+    if (!isValidParkingRate(price)) {
+      toast.error(PARKING_MIN_RATE_MESSAGE);
+      return;
+    }
 
     const defaults = {
       weekdayNightlyRate: weekdayRate,
@@ -273,6 +292,10 @@ export function ParkingPricingPage() {
   };
 
   const savePricing = async (options: ParkingPricingSaveOptions): Promise<boolean> => {
+    if (!isValidParkingRate(weekdayRate) || !isValidParkingRate(weekendRate)) {
+      toast.error(PARKING_MIN_RATE_MESSAGE);
+      return false;
+    }
     const patch = buildParkingPricingSavePatch(
       {
         weekdayRate,
@@ -338,9 +361,10 @@ export function ParkingPricingPage() {
   if (isLoading && !hydratedRef.current) {
     return (
       <AdminMobilePage
-        title="Pricing"
+        title={ADMIN_MODULE_PRICING_LABEL}
         subtitle="Manage pricing and availability."
         titleId="parking-pricing-heading"
+        titleHint={titleHint}
       >
         <PricingPageBodySkeleton statsCount={3} showDirectLinkCard />
       </AdminMobilePage>
@@ -350,9 +374,10 @@ export function ParkingPricingPage() {
   if (isError) {
     return (
       <AdminMobilePage
-        title="Pricing"
+        title={ADMIN_MODULE_PRICING_LABEL}
         subtitle="Manage pricing and availability."
         titleId="parking-pricing-heading"
+        titleHint={titleHint}
       >
         <FloatingPanel
           padding="lg"
@@ -367,21 +392,16 @@ export function ParkingPricingPage() {
   return (
     <>
       <AdminMobilePage
-        title="Pricing"
+        title={ADMIN_MODULE_PRICING_LABEL}
         subtitle="Manage pricing and availability."
         titleId="parking-pricing-heading"
+        titleHint={titleHint}
       >
-        <FloatingPanel padding="md">
-          <p className="text-muted-foreground text-sm leading-relaxed">
-            Requests go to up to 3 eligible slots at a time, cheapest first. The first host to
-            accept wins. Slots priced above the guest rate are not matched.
-          </p>
-        </FloatingPanel>
-
         <ParkingPricingStatsRow
           weekdayRate={weekdayRate}
           weekendRate={weekendRate}
           customDatesCount={customDatePrices.size}
+          blockedDatesCount={blockedDateKeys.size}
         />
 
         <div className={pricingCalendarFormGridClassName(compactChrome)}>
@@ -398,13 +418,13 @@ export function ParkingPricingPage() {
             getPriceForDate={getPriceForDate}
           />
 
-          <div className="space-y-3 lg:sticky lg:top-5">
+          <div className="min-w-0 space-y-3 lg:sticky lg:top-5">
             <ParkingPricingRatesFormCard
               weekdayRate={weekdayRate}
               weekendRate={weekendRate}
-              guestRateCapWeekday={pricingData?.guestRateCapWeekday}
-              guestRateCapWeekend={pricingData?.guestRateCapWeekend}
               commissionPct={pricingData?.commissionPct}
+              guestFeePct={pricingData?.guestFeePct}
+              guestFeeFixed={pricingData?.guestFeeFixed}
               readOnly={!canEdit}
               hasChanges={hasChanges}
               saving={saveMutation.isPending}
@@ -423,6 +443,7 @@ export function ParkingPricingPage() {
               token={pricingData?.directBookingToken}
               commissionPct={pricingData?.commissionPct}
               directCommissionPct={pricingData?.directCommissionPct}
+              weekdayRate={weekdayRate}
             />
           </div>
         </div>

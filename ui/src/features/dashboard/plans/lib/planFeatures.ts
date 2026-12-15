@@ -75,6 +75,10 @@ export type PlanFeatures = {
   analyticsInsights: boolean;
   /** CSV export of the org Activity & Audit Log. In-app viewing stays ungated. */
   activityLogExport: boolean;
+  /** Marketing Planner: dated, data-driven posting plan for the listing. Pro and above. */
+  marketingPlanner: boolean;
+  /** AI-written briefs for the planner. Business and above. */
+  aiMarketingPlanner: boolean;
   /** Marketing Studio media library storage quotas (images, video, audio). */
   marketingMediaLibrary: PlanMarketingMediaLibrary;
 };
@@ -113,6 +117,8 @@ export const DEFAULT_PLAN_FEATURES: PlanFeatures = {
   copyPropertySettings: false,
   analyticsInsights: false,
   activityLogExport: false,
+  marketingPlanner: false,
+  aiMarketingPlanner: false,
   marketingMediaLibrary: { ...DEFAULT_MARKETING_MEDIA_LIBRARY },
 };
 
@@ -128,18 +134,24 @@ export type PropertyEntitlements = PlanFeatures & {
 };
 
 export function isFeatureEnabled(features: PlanFeatures, key: PlanFeatureKey): boolean {
-  const value = features[key];
+  const value = features?.[key];
   if (typeof value === 'boolean') return value;
-  if (key === 'teamManagement') return features.teamManagement.enabled;
-  if (key === 'searchVisibilityTier') return features.searchVisibilityTier !== 'none';
-  if (key === 'marketingPublishLimitPerGroup') {
-    return (
-      features.marketingPublishLimitPerGroup === null || features.marketingPublishLimitPerGroup > 0
-    );
+  // Object-valued keys arrive as JSON. A payload that predates a newly added key (client /
+  // server skew, or a stale cached plan) used to throw here and take down the whole route
+  // with it, so treat a missing object as "not enabled" instead.
+  if (key === 'teamManagement') return features?.teamManagement?.enabled ?? false;
+  if (key === 'searchVisibilityTier') {
+    return (features?.searchVisibilityTier ?? 'none') !== 'none';
   }
-  if (key === 'aiMonthlyCreditAllowance') return features.aiMonthlyCreditAllowance > 0;
+  if (key === 'marketingPublishLimitPerGroup') {
+    const limit = features?.marketingPublishLimitPerGroup;
+    return limit === null || (typeof limit === 'number' && limit > 0);
+  }
+  if (key === 'aiMonthlyCreditAllowance') return (features?.aiMonthlyCreditAllowance ?? 0) > 0;
   // Object-valued quota: any allowance above zero means the library is usable.
-  if (key === 'marketingMediaLibrary') return features.marketingMediaLibrary.maxFiles > 0;
+  if (key === 'marketingMediaLibrary') {
+    return (features?.marketingMediaLibrary?.maxFiles ?? 0) > 0;
+  }
   return false;
 }
 
@@ -215,5 +227,7 @@ export const PLAN_FEATURE_LABELS: Record<keyof PlanFeatures, string> = {
   copyPropertySettings: 'Copy property settings',
   analyticsInsights: 'Analytics export and AI review',
   activityLogExport: 'Activity log CSV export',
+  marketingPlanner: 'Marketing Planner',
+  aiMarketingPlanner: 'AI Marketing Planner',
   marketingMediaLibrary: 'Media library storage',
 };

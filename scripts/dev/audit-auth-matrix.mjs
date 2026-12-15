@@ -46,6 +46,9 @@ const WRAPPER_TIER = {
   serveAuthenticated: 'org (authenticated user)',
   servePublic: 'guest-anon',
   serveCronPost: 'cron (secret-gated)',
+  // Mounts the handler with no wrapper of its own: the function runs its auth, CORS and
+  // rate-limit checks inline (guest intake, uploads, crons, the Meta OAuth callback).
+  serveHandler: 'own guards (no wrapper)',
 };
 
 const WRAPPER_PATTERNS = [
@@ -54,6 +57,7 @@ const WRAPPER_PATTERNS = [
   ['serveAuthenticated', /\bserveAuthenticated\s*\(/],
   ['servePublic', /\bservePublic\s*\(/],
   ['serveCronPost', /\bserveCronPost\s*\(/],
+  ['serveHandler', /\bserveHandler\s*\(/],
 ];
 
 const RAW_SERVE_PATTERNS = [/\bDeno\.serve\s*\(/, /(?<!\w)serve\s*\(\s*async/, /\bserve\s*\(\s*\(/];
@@ -134,6 +138,15 @@ const SCOPE_PATTERNS = [
   /\bunsendGuestWebMessage\s*\(\s*user\.id\b/,
   /\beditGuestWebMessage\s*\(\s*user\.id\b/,
   /\blistLinkableParkingBookingsForGuest\s*\(\s*user\.id\b/,
+  // RA 10173 self-service: every query inside the service is `.eq('user_id'|'guest_user_id'|
+  // 'guest_auth_user_id', user.id)` or `.eq(submitted_by_email, user.email)`. The resource is
+  // the caller's own account, so there is no tenant resource to scope beyond the verified user.
+  /\bbuildDataSubjectExport\s*\(\s*user\s*\)/,
+  // SAFE-01 urgent help: `createBookingHelpRequest` checks `guest_auth_user_id` (or the
+  // verified email) against `user.id` before inserting, then notifies only that booking's host.
+  /\bcreateBookingHelpRequest\s*\(\s*\{[\s\S]{0,200}?userId\s*:\s*user\.id/,
+  /\brecordExportDelivered\s*\(\s*user\s*\)/,
+  /\brequestAccountDeletion\s*\(\s*user\b/,
   // Ownership-by-caller-identity convention: `resourceId, user.id[, user.email]`
   // passed into a service function that verifies the caller owns the resource
   // before acting. Common in the guest-parking self-service surface. This is a
@@ -186,6 +199,19 @@ const SCOPE_VIA_CALLEE_ALLOWLIST = new Set([
   'dashboard-assistant-briefing', // same resolveDashboardStatsScope() as dashboard-stats
   'list-my-reviews', // listMyReviews(user, tab, cursor) scopes rows to the caller's guest identity
   'respond-to-host-review', // guestOwnsHostReview(user, review.id) before respondToHostReview()
+  // `list_user_organizations(p_user_id => user.id)` filters every branch on the caller's id
+  // (owned / active membership / org-hub role / plan-limited), and the platform-admin
+  // variant is only reachable behind isSuperAdminEmail. Scope moved from seven PostgREST
+  // reads into one SQL function in 20261326000000; verified by reading both RPCs.
+  'list-organizations',
+  // Payload moved into `_shared/listProperties.ts` for the session bootstrap; that loader
+  // calls verifyOrgListAccess with the wrapper's verified user before returning any row.
+  'list-properties',
+  // Composes the three loaders above/below. Each one authorises before returning rows:
+  // loadOrganizationsPayload scopes by user id in SQL, loadPropertiesPayload calls
+  // verifyOrgListAccess, loadPropertyEntitlementsBySlug calls verifyPropertyAccess and
+  // returns null (not data) when the caller is not permitted.
+  'get-session-context',
 ]);
 
 /** Permission-leaf check call sites (check type 3 — action within a resource). */
@@ -255,8 +281,35 @@ function detectAny(src, patterns) {
  * tenant resource to scope to, or scope by an unguessable capability token
  * (audited separately, doc 21 Phase 21.3) or webhook signature.
  */
+/**
+ * Public / raw entrypoints whose tenant boundary is a capability token, an OAuth state row,
+ * or public-listing-only data rather than an org/property scope resolver. Each was read once
+ * and confirmed; re-read when the handler changes.
+ */
+const PUBLIC_SELF_GUARDED_ALLOWLIST = new Set([
+  // Booking UUID acts as the capability; PII (endorsement, host contact, note) only for the
+  // owning signed-in guest; 30/min per-IP limit.
+  'get-parking-booking-status',
+  // Booking UUID + optional HMAC `?access=`; guest PII only for the owning guest; 30/min.
+  'get-pay-parking',
+  // Feed token compared in constant time + per-property export row + 30/min; no guest data.
+  'ical-export',
+  // Single-use OAuth `state` row (expiry + allowed return origin) before any Graph call.
+  'meta-inbox-oauth-callback',
+  // Writes an analytics row for an ACTIVE property only; no tenant data returned; 1/30s.
+  'property-page-view',
+  // UUID + rate limit; returns a public property slug only, 404 for cancelled/imported.
+  'resolve-booking-property',
+  // Public typeahead over ACTIVE listings only; rate limited; no tenant/PII rows.
+  'search-suggestions',
+]);
+
 function scopeCheckApplies(fnDir, wrapper, src) {
   if (wrapper === 'serveCronPost') return false;
+  // `serveSuperAdmin` verifies platform-wide authority itself (SUPER_ADMIN_EMAILS), so there is
+  // no per-tenant resource to scope. Treat the wrapper check as the scope check.
+  if (wrapper === 'serveSuperAdmin') return false;
+  if (PUBLIC_SELF_GUARDED_ALLOWLIST.has(fnDir)) return false;
   if (NO_SCOPE_NEEDED_ALLOWLIST.has(fnDir)) return false;
   if (wrapper === 'servePublic') {
     // A public function IS still expected to scope if it reads/writes a
@@ -328,7 +381,7 @@ function main() {
   const noServe = valid.filter((r) => r.gaps.includes('no-serve-detected'));
 
   if (checkMode) {
-    if (noServe.length || missingAnyAuthz.length) {
+    if (noServe.length || missingAnyAuthz.length || missingScope.length) {
       if (noServe.length) {
         console.error('Functions with no serve*/Deno.serve detected (doc 21):');
         for (const r of noServe) console.error(`  ${r.fn}`);
@@ -339,9 +392,17 @@ function main() {
         );
         for (const r of missingAnyAuthz) console.error(`  ${r.fn}`);
       }
+      if (missingScope.length) {
+        console.error(
+          'Tenant functions with no resource-scope check (doc 21). Register the check, or add the function to PUBLIC_SELF_GUARDED_ALLOWLIST / SCOPE_VIA_CALLEE_ALLOWLIST with a reason after reading it:'
+        );
+        for (const r of missingScope) console.error(`  ${r.fn}`);
+      }
       process.exit(1);
     }
-    console.error(`ok: ${valid.length} functions; 0 with zero authz signal beyond identity`);
+    console.error(
+      `ok: ${valid.length} functions; 0 without authz, 0 tenant functions without a resource-scope check`
+    );
     return;
   }
 

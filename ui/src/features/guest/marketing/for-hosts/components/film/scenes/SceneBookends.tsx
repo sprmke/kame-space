@@ -19,7 +19,9 @@ import {
 import { useCurrentFrame } from 'remotion';
 
 import {
+  AreaChart,
   Card,
+  CardHeader,
   ease,
   FILM_HEIGHT,
   FILM_WIDTH,
@@ -71,8 +73,8 @@ function Backdrop() {
 export function IntroScene() {
   const frame = useCurrentFrame();
   // The dashboard rises into view under the headline: product on screen within 2 seconds.
-  const rise = ease(frame, 34, 96);
-  const words = ['Your', 'rentals,', 'run', 'for', 'you.'];
+  const rise = ease(frame, 34, 58);
+  const words = ['One', 'workspace', 'for', 'hosting.'];
 
   return (
     <div className="absolute inset-0 overflow-hidden">
@@ -92,7 +94,7 @@ export function IntroScene() {
           ))}
         </h1>
         <p className="text-muted-foreground mt-4 text-[20px]" style={reveal(frame, 40)}>
-          Bookings, guests, money, and marketing in one simple workspace.
+          Manage your properties, parking, bookings, and team.
         </p>
       </div>
 
@@ -101,14 +103,12 @@ export function IntroScene() {
         style={{
           width: FILM_WIDTH,
           height: FILM_HEIGHT,
-          top: 372,
+          top: 336,
           opacity: rise,
           // Transform only (no animated `top`): the rise stays on the compositor.
           transform: `translate3d(-50%, ${(1 - rise) * 160}px, 0) scale(0.74)`,
           transformOrigin: '50% 0%',
           willChange: rise > 0 && rise < 1 ? 'transform, opacity' : undefined,
-          transition:
-            rise > 0 && rise < 1 ? 'transform 34ms linear, opacity 34ms linear' : undefined,
         }}
       >
         <FilmShell
@@ -124,8 +124,30 @@ export function IntroScene() {
             <Kpi title="Avg nightly rate" value="₱3,480" icon={Tags} change="+4.1%" />
           </div>
           <div className="mt-4 grid grid-cols-2 gap-4">
-            <Card className="h-[300px]" />
-            <Card className="h-[300px]" />
+            <Card style={reveal(frame, 69)}>
+              <CardHeader title="Revenue" icon={BarChart3} description="October 2026" />
+              <AreaChart
+                frame={frame}
+                points={[24, 30, 28, 39, 47, 41, 54, 64, 62, 76]}
+                width={420}
+                height={152}
+                startFrame={76}
+                endFrame={130}
+              />
+            </Card>
+            <Card style={reveal(frame, 77)}>
+              <CardHeader title="Needs attention" icon={BookOpen} />
+              <div className="divide-border divide-y">
+                <p className="text-foreground flex justify-between py-3 text-sm">
+                  <span>Pending review</span>
+                  <strong>2</strong>
+                </p>
+                <p className="text-foreground flex justify-between py-3 text-sm">
+                  <span>Awaiting documents</span>
+                  <strong>3</strong>
+                </p>
+              </div>
+            </Card>
           </div>
         </FilmShell>
       </div>
@@ -167,9 +189,9 @@ export function OutroScene() {
           className="text-foreground mt-7 text-[60px] font-extrabold leading-[1.04] tracking-[-0.03em]"
           style={reveal(frame, 8)}
         >
-          Less busywork.
+          Start hosting
           <br />
-          <span className="text-primary">More happy guests.</span>
+          <span className="text-primary">with Kame Space.</span>
         </h2>
 
         <div className="mt-9 flex max-w-[940px] flex-wrap justify-center gap-2.5">

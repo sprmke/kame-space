@@ -12,6 +12,7 @@ import { useGalleryWindow } from '@/features/guest/marketing/shared/hooks/useGal
 import { cardEntranceDelay } from '@/features/guest/marketing/shared/lib/galleryWindow';
 import { resolveListingImages } from '@/features/guest/marketing/shared/lib/mockListingImages';
 
+import { buildListingImageAlt } from '@/lib/seo/listingImageAlt';
 import { cn } from '@/lib/utils';
 
 export interface Property {
@@ -96,13 +97,16 @@ export const PropertyCard = memo(function PropertyCard({
                 src={cover}
                 alt={property.name}
                 fill
+                // First card's cover is the LCP element on the listing pages. Lazy made the
+                // browser discover it after layout, which measured 8.5 s to LCP on a phone.
+                priority={index === 0}
                 className="object-cover transition-transform duration-500 group-hover:scale-105"
               />
             ) : null}
             <PropertySaveButton propertySlug={property.slug} variant="carousel" />
             {(property.isSuperhost || property.isNew) && (
               <div className="absolute left-2 top-2 sm:left-3 sm:top-3">
-                <span className="rounded-full bg-white/95 px-2 py-0.5 text-[11px] sm:px-2.5 sm:py-1 sm:text-xs font-semibold text-slate-900 shadow-sm backdrop-blur-sm">
+                <span className="rounded-full bg-white/95 px-2 py-0.5 text-[11px] font-semibold text-slate-900 shadow-sm backdrop-blur-sm sm:px-2.5 sm:py-1 sm:text-xs">
                   {property.isSuperhost ? 'Superhost' : 'New'}
                 </span>
               </div>
@@ -158,7 +162,7 @@ export const PropertyCard = memo(function PropertyCard({
                   <Image
                     key={idx}
                     src={image}
-                    alt={`${property.name} - Image ${idx + 1}`}
+                    alt={buildListingImageAlt({ listingName: property.name, index: idx })}
                     fill
                     className={cn(
                       'object-cover transition-all duration-500',

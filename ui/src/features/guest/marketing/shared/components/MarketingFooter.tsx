@@ -18,6 +18,7 @@ import {
 
 import { InstallAppEntry } from '@/components/pwa/InstallAppEntry';
 import { PLATFORM_CONTACT_EMAIL, platformCopyrightLine } from '@/lib/platformBranding';
+import { cn } from '@/lib/utils';
 
 const footerLinks = {
   explore: marketingGuestNavLinks,
@@ -51,38 +52,48 @@ export function MarketingFooter() {
     <footer className="bg-muted text-foreground border-border hidden border-t lg:block">
       <div className="public-shell py-16">
         <div className="grid grid-cols-2 gap-8 md:grid-cols-4 lg:grid-cols-6 lg:gap-12">
-          <div className="col-span-2">
+          <div className="col-span-2 flex max-w-sm flex-col">
             <Link
               to="/"
               onClick={handleExploreHome}
-              className="group mb-6 flex items-center gap-2"
+              className="group mb-4 flex items-center gap-2"
               aria-disabled={isTransitioning}
             >
               <MarketingBrandLogo />
             </Link>
-            <p className="text-muted-foreground mb-6 max-w-sm">
-              Discover amazing vacation rentals across the Philippines. Book your perfect getaway
-              with confidence.
+            <p className="text-muted-foreground mb-5 text-sm leading-relaxed">
+              Condo stays, residences and parking in the Philippines, booked with the host.
             </p>
-            <div className="text-muted-foreground space-y-3 text-sm">
-              <div className="flex items-center gap-2">
-                <MapPin className="text-primary h-4 w-4 shrink-0" aria-hidden />
-                <span>Manila, Philippines</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Mail className="text-primary h-4 w-4 shrink-0" aria-hidden />
-                <a href={`mailto:${PLATFORM_CONTACT_EMAIL}`} className={linkClassName}>
-                  {PLATFORM_CONTACT_EMAIL}
-                </a>
-              </div>
-              {marketingContactPhone ? (
-                <div className="flex items-center gap-2">
-                  <Phone className="text-primary h-4 w-4 shrink-0" aria-hidden />
-                  <a href={marketingContactPhone.href} className={linkClassName}>
-                    {marketingContactPhone.label}
+            <address className="text-foreground/90 not-italic">
+              <ul className="space-y-2.5 text-sm">
+                <li className="flex items-start gap-2.5">
+                  <MapPin className="text-primary mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                  <span>Manila, Philippines</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Mail className="text-primary mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                  <a
+                    href={`mailto:${PLATFORM_CONTACT_EMAIL}`}
+                    className={cn(linkClassName, 'text-foreground/90 hover:text-foreground')}
+                  >
+                    {PLATFORM_CONTACT_EMAIL}
                   </a>
-                </div>
-              ) : null}
+                </li>
+                {marketingContactPhone ? (
+                  <li className="flex items-start gap-2.5">
+                    <Phone className="text-primary mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                    <a
+                      href={marketingContactPhone.href}
+                      className={cn(linkClassName, 'text-foreground/90 hover:text-foreground')}
+                    >
+                      {marketingContactPhone.label}
+                    </a>
+                  </li>
+                ) : null}
+              </ul>
+            </address>
+            <div className="mt-3">
+              <InstallAppEntry variant="footer" />
             </div>
           </div>
 
@@ -146,12 +157,10 @@ export function MarketingFooter() {
 
       <div className="border-border border-t">
         <div className="public-shell py-6">
-          <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="text-muted-foreground text-sm">{platformCopyrightLine()}</p>
-              <InstallAppEntry />
-            </div>
-            <div className="flex items-center gap-4">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
+            <div aria-hidden />
+            <p className="text-muted-foreground text-center text-xs">{platformCopyrightLine()}</p>
+            <div className="flex items-center justify-end gap-4">
               {marketingSocialLinks.map((social) => {
                 const Icon = socialIcons[social.label];
                 return (

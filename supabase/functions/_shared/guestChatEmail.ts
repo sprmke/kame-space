@@ -38,7 +38,7 @@ export async function maybeNotifyGuestOfHostWebReply(opts: {
   const { data: conv, error: convError } = await sb
     .from('social_conversations')
     .select(
-      'guest_user_id, property_id, participant_name, organization_id, guest_last_read_at, last_message_at'
+      'guest_user_id, property_id, participant_name, organization_id, guest_last_read_at, last_message_at, booking_id'
     )
     .eq('id', opts.conversationId)
     .eq('organization_id', opts.orgId)
@@ -46,12 +46,30 @@ export async function maybeNotifyGuestOfHostWebReply(opts: {
     .maybeSingle();
   if (convError) throw new Error(convError.message);
   const guestUserId = conv?.guest_user_id as string | null | undefined;
-  if (!guestUserId) return;
+  const bookingId = (conv?.booking_id as string | null | undefined) ?? null;
 
-  const guest = await loadAuthUserProfile(sb, guestUserId);
-  if (!guest.email?.trim()) return;
+  let guestEmail = '';
+  let guestName = 'there';
+  if (guestUserId) {
+    const guest = await loadAuthUserProfile(sb, guestUserId);
+    guestEmail = guest.email?.trim() ?? '';
+    guestName = guest.name?.trim() || 'there';
+  }
+  // Host may message before the guest has an account: fall back to the booking email.
+  if (!guestEmail && bookingId) {
+    const { data: booking } = await sb
+      .from('guest_submissions')
+      .select('guest_email, primary_guest_name')
+      .eq('id', bookingId)
+      .maybeSingle();
+    guestEmail = (booking?.guest_email as string | null | undefined)?.trim() ?? '';
+    const bookingName = (booking?.primary_guest_name as string | null | undefined)?.trim();
+    if (bookingName) guestName = bookingName;
+  }
+  if (!guestEmail) return;
 
   let propertyName = 'Your stay inquiry';
+  let propertySlug = '';
   const propertyId = conv?.property_id as string | null | undefined;
   if (propertyId) {
     const { data: property } = await sb
@@ -60,6 +78,7 @@ export async function maybeNotifyGuestOfHostWebReply(opts: {
       .eq('id', propertyId)
       .maybeSingle();
     if (property?.name) propertyName = String(property.name);
+    if (property?.slug) propertySlug = String(property.slug);
   }
 
   const { data: orgRow } = await sb
@@ -69,7 +88,13 @@ export async function maybeNotifyGuestOfHostWebReply(opts: {
     .maybeSingle();
 
   const appOrigin = resolvePublicGuestAppOrigin(null);
-  const messagesUrl = `${appOrigin}/account/stays`;
+  // Open the conversation the email is about. A thread linked to a booking deep-links into
+  // the property chat with the booking, so the guest lands in the right thread instead of
+  // hunting for it (plan 5.5, finding E4).
+  const messagesUrl =
+    bookingId && propertySlug
+      ? `${appOrigin}/properties/${encodeURIComponent(propertySlug)}/messages?bookingId=${encodeURIComponent(bookingId)}`
+      : `${appOrigin}/account/messages`;
 
   const resendKey = Deno.env.get('RESEND_API_KEY')?.trim();
   const fromEmail = Deno.env.get('RESEND_FROM_EMAIL')?.trim();
@@ -84,7 +109,7 @@ export async function maybeNotifyGuestOfHostWebReply(opts: {
   const bodyTemplate = await loadEmailTemplate('guest-chat-reply');
   const bodyHtml = replacePlaceholders(bodyTemplate, {
     brand_color: primary,
-    guest_name: escapeHtml(guest.name || 'there'),
+    guest_name: escapeHtml(guestName),
     host_name: escapeHtml(hostName),
     message_preview: escapeHtml(previewFromMessage(msg.body_text, msg.attachments)),
     messages_cta: buildEmailCtaHtml('View conversation', messagesUrl, brandColor),
@@ -101,7 +126,7 @@ export async function maybeNotifyGuestOfHostWebReply(opts: {
 
   await sendResendEmail({
     from: fromEmail,
-    to: [guest.email],
+    to: [guestEmail],
     subject: `New message - ${propertyName}`,
     html,
     errorLabel: 'email',

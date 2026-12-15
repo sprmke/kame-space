@@ -116,6 +116,12 @@ serveAuthenticated('update-booking-details', async (req) => {
     if (message.startsWith('STATUS_CONFLICT:')) {
       return jsonError(req, message.replace('STATUS_CONFLICT:', '').trim(), 409);
     }
+    if (message.startsWith('BOOKING_DATE_CONFLICT:')) {
+      return jsonError(req, message.replace('BOOKING_DATE_CONFLICT:', '').trim(), 409);
+    }
+    if (message.startsWith('CONTRACT_ENDED:')) {
+      return jsonError(req, message.replace('CONTRACT_ENDED:', '').trim(), 409);
+    }
     if (message === 'Booking not found') {
       return jsonError(req, message, 404);
     }
@@ -128,13 +134,18 @@ serveAuthenticated('update-booking-details', async (req) => {
 
   if (!result.skipped) {
     const isDocumentReview = operation === 'review_document';
+    const isReschedule = operation === 'reschedule';
     const reasonRaw = typeof body.reason === 'string' ? body.reason.trim() : '';
     const reasonLabel = (DOC_REJECTION_REASON_IDS as readonly string[]).includes(reasonRaw)
       ? reasonRaw
       : null;
 
     await logActivity({
-      action: isDocumentReview ? 'booking.document_rejected' : 'booking.details_edited',
+      action: isDocumentReview
+        ? 'booking.document_rejected'
+        : isReschedule
+          ? 'booking.rescheduled'
+          : 'booking.details_edited',
       organizationId: propertyAccess.property.organization_id,
       propertyId,
       scope: 'property',
@@ -145,11 +156,10 @@ serveAuthenticated('update-booking-details', async (req) => {
         (result.booking.primary_guest_name as string | undefined) ??
         (beforeRow.primary_guest_name as string | undefined) ??
         null,
-      changes: diffRecord(
-        beforeRow as Record<string, unknown>,
-        result.booking,
-        { include: result.changedColumns, exclude: ['updated_at'] }
-      ),
+      changes: diffRecord(beforeRow as Record<string, unknown>, result.booking, {
+        include: result.changedColumns,
+        exclude: ['updated_at'],
+      }),
       metadata: isDocumentReview
         ? {
             operation,

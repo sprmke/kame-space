@@ -1,7 +1,8 @@
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import {
   AdminDataTable,
+  AdminTableActionsTh,
   AdminTableHeadRow,
   AdminTableRowAffordance,
   AdminTableTh,
@@ -13,6 +14,7 @@ import { hostDisplayInitial } from '@/features/dashboard/super-admin/lib/superAd
 import { superAdminPaths } from '@/features/dashboard/super-admin/lib/superAdminPaths';
 import type { HostSummary } from '@/features/dashboard/super-admin/types/host';
 
+import { pluralize } from '@/lib/pluralize';
 import { cn } from '@/lib/utils';
 
 function HostAvatar({ host, className }: { host: HostSummary; className?: string }) {
@@ -52,12 +54,10 @@ export function SuperAdminHostsTable({ hosts }: Props) {
     <AdminDataTable minWidth={640}>
       <AdminTableHeadRow>
         <AdminTableTh className="pl-4 pr-3 sm:pl-5">Host</AdminTableTh>
-        <AdminTableTh className="hidden px-3 sm:table-cell sm:px-4">Orgs</AdminTableTh>
-        <AdminTableTh className="hidden px-3 md:table-cell md:px-4">Properties</AdminTableTh>
-        <AdminTableTh className="hidden px-3 lg:table-cell lg:px-4">Parking</AdminTableTh>
-        <AdminTableTh className="pl-2 pr-3 sm:pl-3 sm:pr-4">
-          <span className="sr-only">Open</span>
-        </AdminTableTh>
+        <AdminTableTh className="hidden w-20 px-3 text-right sm:table-cell sm:px-4">Orgs</AdminTableTh>
+        <AdminTableTh className="hidden w-28 px-3 text-right md:table-cell md:px-4">Properties</AdminTableTh>
+        <AdminTableTh className="hidden w-24 px-3 text-right lg:table-cell lg:px-4">Parking</AdminTableTh>
+        <AdminTableActionsTh><span className="sr-only">Open</span></AdminTableActionsTh>
       </AdminTableHeadRow>
       <tbody>
         {hosts.map((host, index) => {
@@ -67,27 +67,24 @@ export function SuperAdminHostsTable({ hosts }: Props) {
             <tr
               key={host.id}
               className={adminTableRowClass(index)}
-              tabIndex={0}
-              role="link"
               onClick={() => navigate(href)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  navigate(href);
-                }
-              }}
-              aria-label={`Open ${host.name}`}
             >
               <td className={adminTableCell.body}>
                 <div className="flex min-w-[160px] items-center gap-2.5 sm:min-w-[200px] sm:gap-3">
                   <HostAvatar host={host} className="size-9 shrink-0" />
                   <div className="min-w-0">
-                    <p className={cn('truncate', adminTableBodyText.primary)}>{host.name}</p>
+                    <Link
+                      to={href}
+                      onClick={(event) => event.stopPropagation()}
+                      className={cn('block truncate text-left hover:underline', adminTableBodyText.primary)}
+                    >
+                      {host.name}
+                    </Link>
                     {host.email ? (
                       <p className={cn('truncate', adminTableBodyText.secondary)}>{host.email}</p>
                     ) : null}
                     <p className={cn('mt-1 tabular-nums sm:hidden', adminTableBodyText.secondary)}>
-                      {host.stats.organizationCount} org · {host.stats.propertyCount} prop
+                      {pluralize(host.stats.organizationCount, 'org')} · {pluralize(host.stats.propertyCount, 'prop', 'props')}
                     </p>
                   </div>
                 </div>
@@ -108,7 +105,7 @@ export function SuperAdminHostsTable({ hosts }: Props) {
                 {host.stats.parkingCount}
               </td>
               <td className={adminTableCell.action}>
-                <AdminTableRowAffordance />
+                <AdminTableRowAffordance icon="chevron" />
               </td>
             </tr>
           );

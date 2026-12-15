@@ -1,6 +1,7 @@
 # Branch cleanup audit
 
-**Last run:** 2026-11-04 · **Base:** `develop` (`3b41e15a`), `main` (`babe1985`)
+**Last run:** 2026-11-14 · **Base:** `develop` (`c73b67615`), `main` (`67660b928`)
+**Previous run:** 2026-11-04 · **Base:** `develop` (`3b41e15a`), `main` (`babe1985`)
 
 Every local and remote branch was compared against `develop` before anything was deleted.
 The audit answers one question per branch: **does this branch still hold a change that
@@ -33,6 +34,39 @@ A branch was deleted only when **all** of these held:
 PR #204 (`docs/readiness-dashboard-2026-11-01`) closed automatically when its branch was deleted;
 its patch was already in `develop` (`git cherry` showed it as applied). PR #153
 (`ci/pin-actions-sha`) is untouched and still open.
+
+## 2026-11-20 cleanup (booking detail edge read)
+
+Base: `develop` (`3069f595b`), `main` (`248976723`). Post-prod cleanup after PRs #546 / #548.
+
+| Removed                                              | Tip         | Why it was safe                                                                                      |
+| ---------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------- |
+| `fix/booking-detail-edge-read` (local + remote)      | `336a99d9f` | Squash-merged as #546 → `develop` (`3069f595b`) and #548 → `main`. Key files identical to `develop`. |
+| `release/booking-detail-edge-read` (remote; earlier) | `095f532af` | Squash-merged as #548 → `main`; remote already gone after merge `--delete-branch`.                   |
+
+Also removed a temporary `supabase/.env.dev.local` symlink created for the prod edge deploy. No dedicated worktree for this change. Route / edge docs already updated in the same PRs.
+
+## 2026-11-17 cleanup (after the phone-search release)
+
+Base: `develop` (`30169f062`). Only branches whose PRs were already merged were deleted.
+
+| Removed                                                   | Tip         | Why it was safe                                                                                                 |
+| --------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------- |
+| `chore/backport-mobile-search` (local + remote)           | `de3c896ca` | PR #490 merged; `git cherry` showed 0 unapplied patches                                                         |
+| `release/2026-11-16-mobile-search` (local + remote)       | `87092a69b` | PR #489 merged into `develop`; the same content also landed through #490                                        |
+| Worktree `.claude/worktrees/feat-mobile-search-airbnb-ux` | `de3c896ca` | Clean tree, checked out on the deleted merged branch                                                            |
+| `codex/core-product-advantages` (local + remote)          | `86f5c7426` | PR #487 merged into `develop` as `8c6aabc29`; worktree `kame-homes-product-positioning` removed after the merge |
+
+Kept on purpose:
+
+| Branch / PR                                                                  | Why                                                                       |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `feat/multi-channel-calendar-sync` (#493)                                    | Open, green, waiting for review                                           |
+| `feat/marketing-ai-studio-overhaul` (#488)                                   | Open, conflicts with `develop`                                            |
+| `feat/public-landing-redesign`                                               | Local feature work, 8 commits plus uncommitted files                      |
+| `feat/multi-residence-config-decoupling` (#354)                              | Draft marked DO NOT MERGE                                                 |
+| `codex/mascot-talking-preview` (#353)                                        | Draft preview, not reviewed                                               |
+| `recover/pre-reset-20261110`, `backup/multi-residence-pre-rebase-1794322170` | Safety snapshots with unique history; keep until the owner says otherwise |
 
 ## Kept branches
 
@@ -301,3 +335,278 @@ git diff --name-status $(git merge-base develop <branch>)..<branch> | awk '$1=="
 
 The `branch-lifecycle` skill (`.agent/skills/branch-lifecycle/`) wraps this into a repeatable
 checklist and defines when a branch must be deleted.
+
+## 2026-11-11 parking module cleanup
+
+The parking module branches were landed and cleaned in one pass. Every deleted branch was merged
+into `develop` first (`git merge-base --is-ancestor <branch> develop` or `git cherry develop
+<branch>` with no `+` lines), and the worktree was clean before removal.
+
+| Branch                                | Tip SHA     | Checks                                          | Action                           |
+| ------------------------------------- | ----------- | ----------------------------------------------- | -------------------------------- |
+| `feat/parking-final-cleanup`          | `4fc093d91` | merged via #360; worktree clean                 | Worktree removed, branch deleted |
+| `feat/parking-telegram-alerts`        | `d3f49e881` | merged via #394; worktree clean                 | Worktree removed, branch deleted |
+| `docs/parking-completion-final`       | `4fab5251f` | merged via #395                                 | Deleted local + remote           |
+| `test/parking-host-mobile-smoke`      | `26e85f173` | merged via #396                                 | Deleted local + remote           |
+| `fix/parking-assistant-conflict-copy` | `b4e691fbc` | merged via #398                                 | Deleted local + remote           |
+| `feat/parking-production-completion`  | `7034da787` | already contained in `develop`; remote was gone | Deleted local                    |
+| `feat/parking-e2e-flows`              | `d9ee05935` | merged via #323; remote deleted                 | Local branch already gone        |
+| `release/2026-11-11-parking`          | `a58fa5742` | merged via #389; production build Ready         | Worktree removed, branch deleted |
+| `release/2026-11-11-lock`             | `925a997fa` | merged via #403; build-time lock only           | Worktree removed, branch deleted |
+| `feat/parking-commission`             | `466e27e83` | merged via #391                                 | Worktree removed, branch deleted |
+| `release/2026-11-11-final`            | `d22a20d61` | merged via #406                                 | Worktree removed, branch deleted |
+| `release/2026-11-11-commission`       | `365011e90` | merged via #408                                 | Worktree removed, branch deleted |
+
+Production state:
+
+- Backend: the `develop` CD deploy after #391 succeeded, so the parking functions and migrations
+  (`20261327000000`, `20261328000000`, `20261329000000`) are live.
+- UI: the production Vercel build from the #408 release is Ready and aliased to `kamespace.com`.
+  The temporary build-rate limit cleared before that release; later builds no longer need a retry.
+
+## 2026-11-12 tier A and post-booking releases
+
+Two batches shipped in one day, each as one PR into `develop` and one release PR into `main`.
+Every deleted branch was verified first: an ancestor of `develop`/`main`, or `git cherry` with no
+`+` lines, and a clean worktree. Blob-hash checks confirmed all 192 tier A files and all 170 batch
+two files survived the merges, with zero deletions in either release.
+
+| Release                         | Contents                                                                                                                                 | Result                                                              |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Tier A (#428, #429)             | #427 settings nav labels, #424 listing lifecycle sheets, #386 mascot library, #421 modal chrome, #364 agent skills, #426 boot-truth docs | Production UI released, no backend change                           |
+| Post-booking (#433, #434, #436) | #384 post-booking journey, #423 cookie banner, three pending plans and lighthouse evidence, migration renumbering                        | 5 migrations applied to production, functions deployed, UI released |
+
+Closed without shipping:
+
+- #380 `codex/f5-brand-assets` - 61 of its 76 brand files are byte-identical on `develop` and the
+  other 15 are older than `develop`; its docs commit would regress the planned backlog. Closed and
+  branch deleted.
+
+Deleted branches (local and remote): `fix/settings-section-nav-labels`,
+`fix/property-listing-lifecycle-modals`, `codex/mascot-character-library`, `feat/modal-chrome`,
+`chore/global-agent-skills`, `chore/tier-a-batch`, `release/2026-11-12-tier-a`,
+`feat/guest-post-booking-journey`, `fix/cookie-banner-compact`, `chore/batch-2`,
+`release/2026-11-12-batch-2`, `codex/f5-brand-assets`, `feat/seo-foundation`,
+`feat/guest-inbox-meta-sync`, `test/finance-recurrence`, `chore/deploy-prod-1111`,
+`release/2026-11-12-batch-2`.
+
+Removed worktrees: `tier-a`, `batch-2`, `seo-foundation`, `guest-inbox-meta-sync`,
+`listing-modals`, `section-nav`, `mascot-character-library`, `modal-chrome`, `cookie-ux`,
+`/private/tmp/seo-baseline`.
+
+Primary checkout reset from the merged `fix/edge-tslib-lock` to `develop`. Its 25 dirty files were
+either already shipped or machine noise; the four plan docs and the lighthouse evidence were
+salvaged into the post-booking batch first.
+
+Kept on purpose, still open: `#383` marketing trends (conflicted), `#379` marketing planner,
+`#354` multi-residence (draft, do not merge), `#353` mascot talking preview (draft),
+`test/full-app-test-architecture` (two doc commits, no PR), 13 dependabot PRs, and the
+`backup/` and `recover/` safety snapshots.
+
+## 2026-11-14 run — one release for the ready work
+
+Four finished branches were consolidated into PR #481 and merged in one release commit
+(`8913e0772`): `fix/landing-hero-quality` (uncommitted work committed on the branch),
+`perf/burst-collapse` (#480), `feat/marketing-planner-v2` (#379) and
+`feat/marketing-trending-topics` (#383). GitHub marked all three child PRs merged.
+
+Two migration hotfixes followed after the first production deploy failed on
+`notifications_type_check`: #482 added `booking_receipt_uploaded`, #483 added `booking_trip_viewed`.
+The constraint now lists the union of every type any migration has ever allowed.
+
+Deleted, local and remote:
+
+`fix/landing-hero-quality`, `perf/burst-collapse`, `feat/marketing-planner-v2`,
+`feat/marketing-trending-topics`, `test/full-app-test-architecture`, `perf/fix-boot-counting`,
+`perf/hero-responsive`, `perf/lean-app-settings`, `perf/listing-lcp`, `perf/slow-pages`,
+`docs/lcp-after`, `docs/lean-measured`, `docs/stale-time-measured`, `docs/journey-cron-secrets-done`,
+`docs/journey-open-items`, `feat/guest-trip-view-notification`, `fix/cron-failure-reason`,
+`fix/deploy-config-only-changes`, `fix/guest-journey-cron-health`, `feat/marketing-planner`
+(superseded by v2, PR #350 closed), and four stale dependabot branches whose PRs are closed.
+
+Removed worktrees: `marketing-planner`, `marketing-trending-topics`, `perf-collapse`, `test-arch`,
+and the unregistered leftover directory `.worktrees/parking-final-cleanup`.
+
+Kept on purpose:
+
+| Branch                                                | Why                                    |
+| ----------------------------------------------------- | -------------------------------------- |
+| `feat/multi-residence-config-decoupling` (+ worktree) | PR #354 is a draft marked DO NOT MERGE |
+| `codex/mascot-talking-preview` (+ worktree)           | PR #353 is a draft visual prototype    |
+| `backup/multi-residence-pre-rebase-1794322170`        | pre-rebase safety snapshot             |
+| `recover/pre-reset-20261110`                          | pre-reset safety snapshot              |
+
+Kept in the stash, not shipped: `stash@{0}` (on `perf/fix-boot-counting`, `wip-before-hero-fix`)
+holds the planned AI Studio quality overhaul, the listing-slug reservation migrations and the
+full-app QA audit plan. Those plans are still `status: planned`, so folding them into a production
+release would have been unsafe. They need their own session.
+
+## 2026-11-19 landing hero release
+
+PR #536 carries the aligned day/night landing hero and its responsive asset cleanup. Its squash
+merge landed on `develop` as `4109b6f44a639a81a74c3946215b761a406ffeee`.
+
+The feature branch `fix/landing-mascot-alignment` reached
+`21a3456e0cb8eb90f9fa298ce8d5a376fa483620` before its post-merge deletion. Restore it with
+`git branch fix/landing-mascot-alignment 21a3456e0cb8eb90f9fa298ce8d5a376fa483620` if needed.
+
+PR #538 shipped the same squash commit to `main` as
+`1e24f40c1acabb9972fc81149337c4095204c6e5`. Its release branch `release/2026-11-19-landing-hero`
+was cut from `main` and recorded at `00a521a1a` before deletion. Restore it with
+`git branch release/2026-11-19-landing-hero 00a521a1a` if needed.
+
+## 2026-11-21 module and branch sync
+
+Read-only audit first (`bun run branch:audit`), then delete only branches that were fully merged
+or fully applied, with no unapplied patch and no worktree. Deleted, local and remote:
+
+| Branch                                           | Tip SHA                                    | Why safe                                               |
+| ------------------------------------------------ | ------------------------------------------ | ------------------------------------------------------ |
+| `release/2026-11-19-host-parking-pricing`        | `833e1812e8f61b84a08b185e94c694d1be9bae05` | Ancestor of `develop` (shipped in #533)                |
+| `release/2026-11-19-multi-channel-calendar-sync` | `2114402865d9af07b38bbfc59f6c1915fa64aa3f` | Ancestor of `develop` (shipped in #524)                |
+| `release/2026-11-19-ui-improvements`             | `54d4994101f1fd3bc144e8ce01f26f38c33aeca8` | Ancestor of `develop` (shipped in #551)                |
+| `sprmke/flyingfish`                              | `3068d654cbf351e541076dd494c402cd3903bea5` | Worktree ports change shipped in #542                  |
+| `sprmke/audit-modules-worktrees-prs`             | `18c84051821b00c14a9be48f2c08b399c83d7cd6` | Fully applied; no PR                                   |
+| `docs/calendar-sync-release-record`              | `cffd67fe6d4c6914cd87b244c81eb0973b85fb1a` | Fully applied; superseded by the live verification doc |
+| `chore/parking-pricing-test-followups`           | `d0375b6defb9098fb6f8671daaf25d532204e541` | Shipped in #537; no new files                          |
+| `fix/preview-existing-worktrees` (remote only)   | `684d47a18`                                | Fully applied via #547; local worktree stays           |
+| `sprmke/analyze-editable-public-pages` (remote)  | `042ef0116`                                | Fully applied; local worktree stays                    |
+
+Restore any of them with `git branch <name> <sha>` while the objects survive.
+
+Kept on purpose: everything with an open PR or unapplied patch
+(`feat/multi-channel-calendar-sync`, `feat/host-set-parking-pricing`,
+`test/host-set-parking-pricing-coverage`, `docs/calendar-sync-live-verification-db-checks`,
+`sprmke/desktop-screens-mobile-redesign`, `feat/marketing-ai-studio-overhaul`,
+`feat/multi-residence-config-decoupling`, `codex/mascot-talking-preview`), the
+`backup/` and `recover/` snapshots, and the two worktrees holding uncommitted edits
+(`release/2026-11-19-prod-ship`, `sprmke/refine-payment-plans-billing`).
+
+Worktrees that still point at merged branches (`arowana`, `bass`, `coelacanth`, `cutlassfish`,
+`dulse`, `sculpin`, `anemone`) were **not** removed: removing one closes an Orca workspace, which
+is the owner's call. Their branches can be deleted as soon as the worktree is retired.
+
+## 2026-11-21 production release
+
+Owner unlocked with **`kamewave`**. Merged in risk order, each after green checks:
+
+| PR                                   | Squash commit on `develop` | Deployed                                              |
+| ------------------------------------ | -------------------------- | ----------------------------------------------------- |
+| #558 docs sync                       | `b2e830eab`                | Docs only                                             |
+| #531 booking chat plan               | `2f321465c`                | Docs only                                             |
+| #529 calendar sync verification      | `2440c2b80`                | Docs only                                             |
+| #535 parking pricing tests           | `3a1d29f8f`                | Tests only                                            |
+| #557 mascot poses                    | `d4d79412b`                | UI; shipped earlier in #559                           |
+| #556 guest-document purge            | `5dcacc85f`                | Backend deploy `44810944536` success                  |
+| #555 sign-out cache + injection      | `7845acb36`                | Backend deploy `44817564438` success                  |
+| #544 CSP, captcha, AI ceiling        | `a11f41c7e`                | Backend deploy `44820155136` success                  |
+| #553 money, webhook, alerts, privacy | `a389a27e8`                | Backend deploy `44824503476` success, four migrations |
+
+Release PR #561 (`develop` → `main`) merged as `e0caab2aa`. Vercel Production deployment
+`7954836569` succeeded. Production check: `https://kamespace.com/` returns 200 and sends an
+enforcing `Content-Security-Policy` header, not Report-Only.
+
+Conflicts resolved during the release:
+
+- #555 and #553 against the shared readiness `LEDGER.md` tables: kept the merged statuses and
+  re-applied each PR's own rows.
+- #544 against `README.md`, `LEDGER.md`, checklist 22 and LLM Top 10: kept the newer merged rows
+  and re-applied the CSP/captcha/AI status.
+- #553 against `ALL-GOOD.md`, `LEDGER.md`, `README.md` and `TO-FIX.md`: kept the release state
+  and added the double-booking, parking refund and webhook idempotency entries.
+- #561 passed on rerun after the known `voiceReceptionistConsent` smoke flake and two parking
+  specs flaked once and passed on rerun; no code change was needed.
+
+Branches deleted after the release (remote, plus local where not checked out): all nine PR
+branches, `feat/multi-channel-calendar-sync`, `feat/host-set-parking-pricing`,
+`feat/local-dev-test-login`, and the earlier merged release branches. Kept: #554, #488, #495,
+#354, #353, the `backup/` and `recover/` snapshots, and the dirty `refine-payment-plans-billing`
+worktree.
+
+## 2026-11-21 auth/profile restore and WIP guard
+
+**#564** restored the auth brand-bar alignment and the dashboard Profile modal "On this device"
+card, plus the read-only cursor, slug hint, sign-in legal copy, settings order and Turnstile
+collapse. Merged `6fde56fc6`.
+
+**#565** added the WIP preservation rule, skill, `wip:save` / `wip:audit`, Cursor and Claude Code
+shell guards, OpenCode `ask` rules, a session-start WIP audit, and archived every existing stash
+as `archive/stash-*` (see [`stash-archive.md`](./stash-archive.md)). Merged `e68f12610`; backend
+pipeline `44870566636` succeeded.
+
+**#568** released both to production as `a720ff081` through `release/2026-11-21-auth-profile`.
+Vercel Production deployment `7959362384` succeeded. Live checks: `kamespace.com` returns 200
+with an enforcing CSP; the auth logo left inset is 32px at desktop and 16px on phone, matching
+the marketing nav; the production `AppInfoCard` chunk contains "On this device" and
+"Clear saved data".
+
+**Root cause:** the UI batch was written on 2026-11-16 but only existed in `stash@{1}` and the
+unmerged AI Studio branch (#488). An unrelated release shipped without it. The guard above now
+blocks that path.
+
+## 2026-11-29 WIP preserve + done-module cleanup
+
+Preserved dirty trees onto `wip/20261129-*` (pushed except payment-plans snapshot:
+remote rejected workflow scope). Stashes already mirrored as `archive/stash-*`.
+
+| Branch / worktree | Tip SHA | Action |
+| ----------------- | ------- | ------ |
+
+## 2026-11-29 WIP preserve + done-module cleanup
+
+Preserved dirty trees onto `wip/20261129-*` (pushed except payment-plans snapshot:
+remote rejected workflow scope). Stashes already mirrored as `archive/stash-*`.
+
+| Branch / worktree                                     | Tip SHA                                    | Action          |
+| ----------------------------------------------------- | ------------------------------------------ | --------------- |
+| `sprmke/analyze-editable-public-pages` @ ``           | `042ef0116e075bf77a3c8a11efb5568005e38e57` | worktree remove |
+| `sprmke/docs-review-app-value` @ ``                   | `f72b605675aa210093e01c7036abde0144ea7ae6` | worktree remove |
+| `fix/local-owner-test-login` @ ``                     | `dfadb135b2092fa0e31e81c3a5a5cf4d86f2e5f2` | worktree remove |
+| `docs/record-auth-profile-restore` @ ``               | `97a982f0937a6f23b58cbe7f0d626548594f8678` | worktree remove |
+| `sprmke/feat-update-logo-two` @ ``                    | `588c0432af40b95ada36023250c9045d616008ba` | worktree remove |
+| `sprmke/landing-redesign-draft-pr` @ ``               | `30169f062859a242cc3a3c35c1c6bef1f23183a8` | worktree remove |
+| `sprmke/review-for-hosts-landing` @ ``                | `de57addd1a87c624979b0b3c9ecd57dec3c75d8f` | worktree remove |
+| `sprmke/candidate-prescreening-questionnaire` @ ``    | `bc225674f01933d26fffe5f492cfedf764324b90` | worktree remove |
+| `release/2026-11-19-prod-ship` @ ``                   | `515eb0dca702513f6e82d546178abe222271f22e` | worktree remove |
+| `sprmke/refine-marketing-video-editor` @ ``           | `d583db1740afe856799fb02a729d8df1f846742f` | worktree remove |
+| `chore/booking-chat-doc-done` @ ``                    | `4b492006bddb44c34c5c1708eeebedcb8e5ab449` | worktree remove |
+| `HEAD` @ ``                                           | `a432a01c905c62a338a9be6706b0d2ed803972a0` | worktree remove |
+| `sprmke/analyze-kame-projects-preparation` @ ``       | `a84bfc51cbc87ce0a72a33be73c0af5d552ffd62` | worktree remove |
+| `HEAD` @ ``                                           | `9b3f3719fb3bde1d4255a21c4967731fa0927c84` | worktree remove |
+| `sprmke/video-trending-music` @ ``                    | `ae7d7a1ca0a3a5a9cecc2a1722cef69fde027b26` | worktree remove |
+| `release/2026-11-23-dashboard-ops` @ ``               | `6f0d824a5bd260173ea48a242e23899cea7e896a` | worktree remove |
+| `feat/marketing-planner-job-loop` @ ``                | `bbab899ee8315a95d05fbf22bebda6b61d98a096` | worktree remove |
+| `feat/host-set-parking-pricing` @ ``                  | `9fdfa126a08c1c9ef71680679eecdf430e4dc6b6` | worktree remove |
+| `sprmke/feat-turtle-mascot-integration` @ ``          | `544a838bfbbc340d7e754a83ee22d0ad87d56185` | worktree remove |
+| `sprmke/super-admin-audit-issues` @ ``                | `a50be8ea45acff9ef8120bfcf499b3dbfebb26be` | worktree remove |
+| `codex/mascot-library-expansion` @ ``                 | `d3d66542d24f2bfc4388a07256dc3d6455a9c974` | worktree remove |
+| `docs/calendar-sync-live-verification-db-checks` @ `` | `24fc41f7065eb821d2a94a3a238f442b6967d5be` | worktree remove |
+
+### Local branch deletes
+
+| Branch                                           | Tip SHA                                    | Action       |
+| ------------------------------------------------ | ------------------------------------------ | ------------ |
+| `sprmke/analyze-editable-public-pages`           | `042ef0116e075bf77a3c8a11efb5568005e38e57` | local delete |
+| `sprmke/docs-review-app-value`                   | `f72b605675aa210093e01c7036abde0144ea7ae6` | local delete |
+| `fix/local-owner-test-login`                     | `dfadb135b2092fa0e31e81c3a5a5cf4d86f2e5f2` | local delete |
+| `docs/record-auth-profile-restore`               | `97a982f0937a6f23b58cbe7f0d626548594f8678` | local delete |
+| `sprmke/feat-update-logo-two`                    | `588c0432af40b95ada36023250c9045d616008ba` | local delete |
+| `sprmke/landing-redesign-draft-pr`               | `30169f062859a242cc3a3c35c1c6bef1f23183a8` | local delete |
+| `sprmke/review-for-hosts-landing`                | `de57addd1a87c624979b0b3c9ecd57dec3c75d8f` | local delete |
+| `sprmke/candidate-prescreening-questionnaire`    | `bc225674f01933d26fffe5f492cfedf764324b90` | local delete |
+| `release/2026-11-19-prod-ship`                   | `515eb0dca702513f6e82d546178abe222271f22e` | local delete |
+| `sprmke/refine-marketing-video-editor`           | `d583db1740afe856799fb02a729d8df1f846742f` | local delete |
+| `chore/booking-chat-doc-done`                    | `4b492006bddb44c34c5c1708eeebedcb8e5ab449` | local delete |
+| `sprmke/analyze-kame-projects-preparation`       | `a84bfc51cbc87ce0a72a33be73c0af5d552ffd62` | local delete |
+| `sprmke/video-trending-music`                    | `ae7d7a1ca0a3a5a9cecc2a1722cef69fde027b26` | local delete |
+| `release/2026-11-23-dashboard-ops`               | `6f0d824a5bd260173ea48a242e23899cea7e896a` | local delete |
+| `feat/marketing-planner-job-loop`                | `bbab899ee8315a95d05fbf22bebda6b61d98a096` | local delete |
+| `feat/host-set-parking-pricing`                  | `9fdfa126a08c1c9ef71680679eecdf430e4dc6b6` | local delete |
+| `sprmke/feat-turtle-mascot-integration`          | `544a838bfbbc340d7e754a83ee22d0ad87d56185` | local delete |
+| `sprmke/super-admin-audit-issues`                | `a50be8ea45acff9ef8120bfcf499b3dbfebb26be` | local delete |
+| `codex/mascot-library-expansion`                 | `d3d66542d24f2bfc4388a07256dc3d6455a9c974` | local delete |
+| `docs/calendar-sync-live-verification-db-checks` | `24fc41f7065eb821d2a94a3a238f442b6967d5be` | local delete |
+| `feat/local-dev-test-login`                      | `4af114fee767b19cd1b3a3767e6b8ae10f75c329` | local delete |
+| `release/marketing-planner-to-main`              | `bcd440321d6ed13fbff1cb4c1ed60f928792ae64` | local delete |
+| `ghostshark-cleanup`                             | `bcd440321d6ed13fbff1cb4c1ed60f928792ae64` | local delete |
+| `release/2026-11-21-auth-profile`                | `a65bdf6f7a591c91e46af956d5011c5fa276a058` | local delete |

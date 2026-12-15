@@ -28,6 +28,20 @@ ALLOWLIST=(
   # capped at BATCH rows per run. There is no `.range()`/`.limit()` shape for an update.
   'identity-captures-purge-cron/index.ts'
 
+  # First-view stamp: `update ... .eq('id', bookingId).is('guest_trip_first_viewed_at', null)
+  # .select('id')` — one row by primary key, and the returned row is how the caller knows this
+  # read established the first view. There is no `.limit()` shape for an update.
+  '_shared/guestTripView.ts'
+
+  # PayMongo dedupe claim lease: `update ... .eq('id', existing.id).is('processed_at', null)
+  # .select('id')` — one row by primary key, and the returned row is how the caller knows it
+  # won the retry. There is no `.limit()` shape for an update (PR-019 / PR-036).
+  '_shared/paymongoEventDedupe.ts'
+
+  # Linked parking cancel: the list is bounded to 50, the two `.select('id')` calls are updates
+  # (no limit shape), and the parking lookup is one row by primary key.
+  '_shared/linkedParkingCancellation.ts'
+
   # Query builder is created once (`.select('id, name')`) and reused across two
   # mutually exclusive branches (`.eq('id', orgId).maybeSingle()` vs
   # `.eq('slug', orgSlug).maybeSingle()`), so the bound and the `.select(` are in
@@ -205,8 +219,13 @@ ALLOWLIST=(
   'list-org-listing-verifications/index.ts'
   'list-organizations/index.ts'
   'list-parkings/index.ts'
+  '_shared/listParkings.ts'
   'list-platform-properties/index.ts'
-  'list-properties/index.ts'
+  # Properties for one organization. Bounded by how many listings a single org has, which
+  # the product caps well below any pagination need; moved here from
+  # `list-properties/index.ts` when the payload loader was extracted for the session
+  # bootstrap, so this entry replaces that one.
+  '_shared/listProperties.ts'
   'list-public-developments/index.ts'
   'list-public-parkings/index.ts'
   'list-public-place-groups/index.ts'
@@ -225,6 +244,8 @@ ALLOWLIST=(
   'social-inbox-ai-suggest/index.ts'
   'social-inbox-settings/index.ts'
   'social-inbox-templates/index.ts'
+  # Sitemap development check: `.select('slug').in('slug', [...])`. The result set cannot
+
 )
 
 is_allowlisted() {

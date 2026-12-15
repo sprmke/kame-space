@@ -21,7 +21,8 @@ import {
   withEmailShellStyleVars,
 } from './renderEmailHtml.ts';
 import type { GuestFormData, GuestSubmission } from './types.ts';
-import { computeTotalGuestBalanceFromBooking, isAirbnbBookingSource } from './totalGuestBalance.ts';
+import { computeTotalGuestBalanceFromBooking } from './totalGuestBalance.ts';
+import { bookingChannelLabel, isOtaPrepaidSource } from './bookingChannel.ts';
 import { countStayNights, formatDateForEmail, formatTimeForDisplay } from './utils.ts';
 import { formatReceiptVerdictLabel } from './receiptValidationService.ts';
 
@@ -34,6 +35,8 @@ export const EMAIL_DYNAMIC_SECTION_KEYS = [
   'parking_reply_callout_section',
   'email_signature_section',
   'booking_acknowledgement_flow_section',
+  'booking_request_received_flow_section',
+  'trip_cta_section',
   'ready_for_checkin_booking_summary_section',
   'ready_for_checkin_contact_section',
   'stay_guide_cta_section',
@@ -48,6 +51,25 @@ export const EMAIL_DYNAMIC_SECTION_KEYS = [
   /** @deprecated Combined checklist + details — use split placeholders. */
   'sd_refund_footer_section',
   'booking_vehicle_copy',
+  'cancellation_intro',
+  'cancellation_detail_section',
+  'date_change_detail_section',
+  'contact_section',
+  'emergency_contacts_section',
+  'house_rules_list',
+  'amenities_list',
+  'house_rules_section',
+  'check_in_instructions_section',
+  'check_out_instructions_section',
+  'balance_due_section',
+  'arrival_access_note_section',
+  'review_cta_section',
+  'parking_cta_section',
+  'map_cta_section',
+  'messages_cta_section',
+  'cancellation_policy_section',
+  'garbage_schedule_section',
+  'quiet_hours_section',
 ] as const;
 
 export type EmailDynamicSectionKey = (typeof EMAIL_DYNAMIC_SECTION_KEYS)[number];
@@ -62,13 +84,6 @@ export const DYNAMIC_SECTIONS_BY_TEMPLATE: Record<string, EmailDynamicSectionKey
     'pet_attachments_section',
     'email_signature_section',
   ],
-  'email-parking-request': [
-    'urgent_notice',
-    'update_notice',
-    'booking_vehicle_copy',
-    'parking_reply_callout_section',
-    'email_signature_section',
-  ],
   'email-new-booking-request': [
     'urgent_notice',
     'new_booking_detail_tables',
@@ -79,7 +94,39 @@ export const DYNAMIC_SECTIONS_BY_TEMPLATE: Record<string, EmailDynamicSectionKey
     'booking_acknowledgement_flow_section',
     'email_signature_section',
   ],
+  // The flow section already renders the trip button.
+  'email-booking-request-received': [
+    'booking_request_received_flow_section',
+    'email_signature_section',
+  ],
+  'email-booking-cancelled-guest': [
+    'cancellation_intro',
+    'cancellation_detail_section',
+    'trip_cta_section',
+    'email_signature_section',
+  ],
+  'email-date-change-request-guest': [
+    'date_change_detail_section',
+    'trip_cta_section',
+    'email_signature_section',
+  ],
+  'email-date-change-request-host': [
+    'date_change_detail_section',
+    'email_signature_section',
+  ],
+  'email-cancellation-request-guest': [
+    'cancellation_detail_section',
+    'trip_cta_section',
+    'email_signature_section',
+  ],
+  'email-refund-sent-guest': [
+    'cancellation_detail_section',
+    'trip_cta_section',
+    'email_signature_section',
+  ],
+  'email-booking-cancelled-host': ['cancellation_detail_section', 'email_signature_section'],
   'email-ready-for-checkin': [
+    'trip_cta_section',
     'ready_for_checkin_booking_summary_section',
     'payment_breakdown_section',
     'gcash_payment_section',
@@ -88,7 +135,23 @@ export const DYNAMIC_SECTIONS_BY_TEMPLATE: Record<string, EmailDynamicSectionKey
     'stay_guide_cta_section',
     'email_signature_section',
   ],
-  'email-sd-refund-form-request': ['sd_refund_checklist_section', 'sd_refund_details_section'],
+  'email-sd-refund-form-request': [
+    'sd_refund_checklist_section',
+    'sd_refund_details_section',
+    'trip_cta_section',
+  ],
+  'email-pre-arrival-reminder': [
+    'balance_due_section',
+    'trip_cta_section',
+    'email_signature_section',
+  ],
+  'email-parking-reminder': ['parking_cta_section', 'email_signature_section'],
+  'email-review-request': ['review_cta_section', 'email_signature_section'],
+  'email-review-reminder': ['review_cta_section', 'email_signature_section'],
+  'email-request-expired-guest': ['trip_cta_section', 'email_signature_section'],
+  'email-request-expiring-host': ['booking_link_cta'],
+  'email-building-admin-cancellation': ['email_signature_section'],
+  'message-balance-reminder': ['gcash_payment_section'],
 };
 
 function notifyDetailTableStyle(): string {
@@ -127,9 +190,8 @@ function formatPeso(amount: number | null | undefined): string {
 
 function formatBookingSourceLabel(raw: string | null | undefined): string {
   const s = (raw ?? '').trim();
-  if (/^airbnb$/i.test(s)) return 'Airbnb';
-  if (/^facebook$/i.test(s)) return 'Facebook';
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Facebook';
+  if (!s) return 'Facebook';
+  return bookingChannelLabel(s);
 }
 
 function yesNo(v: boolean): string {
@@ -208,11 +270,6 @@ export function buildPetUpdateNoticeHtml(unitLabel: string): string {
   return buildUpdateNoticeCalloutHtml(body);
 }
 
-export function buildParkingUpdateNoticeHtml(unitLabel: string): string {
-  const body = `The parking registration details for <strong>${escapeHtml(unitLabel)}</strong> have been updated. Please disregard the previous parking request email for the same dates and unit.`;
-  return buildUpdateNoticeCalloutHtml(body);
-}
-
 /** Amber resubmit callout — matches legacy `.callout-warn` with inlined styles for Gmail. */
 export function buildUpdateNoticeCalloutHtml(bodyHtml: string): string {
   const tdStyle =
@@ -236,7 +293,6 @@ export function buildUrgentSameDayCallout(isUrgent: boolean): string {
 export const EMAIL_TEMPLATES_WITH_URGENT_CALLOUT = new Set([
   'email-gaf-request',
   'email-pet-request',
-  'email-parking-request',
   'email-new-booking-request',
 ]);
 
@@ -244,7 +300,6 @@ export const EMAIL_TEMPLATES_WITH_URGENT_CALLOUT = new Set([
 export const EMAIL_TEMPLATES_WITH_UPDATE_NOTICE = new Set([
   'email-gaf-request',
   'email-pet-request',
-  'email-parking-request',
 ]);
 
 export function sampleUpdateNoticeHtml(templateKey: string, unitLabel: string): string {
@@ -253,9 +308,6 @@ export function sampleUpdateNoticeHtml(templateKey: string, unitLabel: string): 
   }
   if (templateKey === 'email-pet-request') {
     return buildPetUpdateNoticeHtml(unitLabel);
-  }
-  if (templateKey === 'email-parking-request') {
-    return buildParkingUpdateNoticeHtml(unitLabel);
   }
   return '';
 }
@@ -338,6 +390,36 @@ function stepRowGap(): string {
   return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td style="height:12px;line-height:12px;font-size:0;">&nbsp;</td></tr></table>`;
 }
 
+/**
+ * "Request received" flow section — sent right after a guest submits, while the booking is
+ * still `PENDING_REVIEW`. Deliberately does not say "confirmed" and does not mention GAF:
+ * the host may not require any document (plan D10, finding B4).
+ */
+export function buildBookingRequestReceivedFlowSectionHtml(input: {
+  brandColor: string;
+  /** How long a host usually takes to answer, e.g. "Most hosts reply within a day". */
+  reviewExpectation: string;
+  /** Guest trip page. Button omitted when empty. */
+  tripUrl?: string | null;
+  /** Guest-facing contact mentions, so the guest can reply while waiting. */
+  contact: GuestFacingContactInfo;
+}): string {
+  const socialMentions = buildSocialContactMentionsHtml(input.contact, input.brandColor);
+  const expectation = escapeHtml(input.reviewExpectation);
+  const step1 = buildAcknowledgementStepCard(
+    1,
+    `Your host is reviewing your request. ${expectation}.`,
+    input.brandColor
+  );
+  const step2 = buildAcknowledgementStepCard(
+    2,
+    `We will email you as soon as it is confirmed. You can reply to this email or ${socialMentions} if you need to update anything.`,
+    input.brandColor
+  );
+  const tripCta = buildGuestTripCtaHtml(input.tripUrl, input.brandColor);
+  return `${notifySectionTitle("What's next", input.brandColor)}${step1}${stepRowGap()}${step2}${tripCta}`;
+}
+
 export function buildBookingAcknowledgementFlowSectionHtml(input: {
   unitLabel: string;
   checkIn: string;
@@ -348,30 +430,67 @@ export function buildBookingAcknowledgementFlowSectionHtml(input: {
   parkingUrl?: string | null;
   /** Guest trip page (booking details, documents, chat). Button omitted when empty. */
   tripUrl?: string | null;
+  /**
+   * Documents this booking actually needs, in guest words ("Guest Advice Form (GAF)",
+   * "Pet Approval"). Empty or absent means the property needs none, and the steps drop the
+   * building-admin sentence entirely (plan 6.2, finding F1).
+   */
+  requiredDocuments?: readonly string[];
 }): string {
   const unit = escapeHtml(input.unitLabel);
   const checkIn = escapeHtml(input.checkIn);
   const checkOut = escapeHtml(input.checkOut);
   const socialMentions = buildSocialContactMentionsHtml(input.contact, input.brandColor);
-  const summary = `<table role="presentation" class="summary-surface" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:separate;border-spacing:0;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:16px;margin:0 0 4px 0;"><tr><td class="summary-inner" style="padding:18px 20px;"><p style="margin:0;font-size:16px;line-height:1.65;color:#333333;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;">Your booking request for <strong style="color:#111827;font-weight:700;">${unit} from ${checkIn} to ${checkOut}</strong> has been approved.</p></td></tr></table>`;
-  const step1 = buildAcknowledgementStepCard(
-    1,
-    'We have forwarded your Guest Advise Form (GAF) to the building administration for approval.',
-    input.brandColor
+  const summary = `<table role="presentation" class="summary-surface" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;border-collapse:separate;border-spacing:0;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:16px;margin:0 0 4px 0;"><tr><td class="summary-inner" style="padding:18px 20px;"><p style="margin:0;font-size:16px;line-height:1.65;color:#333333;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;">Your stay: <strong style="color:#111827;font-weight:700;">${unit} from ${checkIn} to ${checkOut}</strong>.</p></td></tr></table>`;
+
+  const documents = (input.requiredDocuments ?? []).map((label) => label.trim()).filter(Boolean);
+  const documentList = documents.length
+    ? documents
+        .map(
+          (label) => `<strong style="color:#111827;font-weight:700;">${escapeHtml(label)}</strong>`
+        )
+        .join(', ')
+    : '';
+
+  const steps: string[] = [];
+  if (documents.length > 0) {
+    steps.push(
+      buildAcknowledgementStepCard(
+        1,
+        `We have sent your ${documentList} to the ${unit === '' ? 'building' : 'building administration'} for approval.`,
+        input.brandColor
+      )
+    );
+    steps.push(
+      buildAcknowledgementStepCard(
+        2,
+        `Approval typically takes a <strong style="color:#111827;font-weight:700;">few hours up to two (2) business days</strong>. If you haven't heard from us by your check-in date, reply to this email or ${socialMentions} so we can follow up.`,
+        input.brandColor
+      )
+    );
+  } else {
+    steps.push(
+      buildAcknowledgementStepCard(
+        1,
+        `Your host is getting your arrival ready. Reply to this email or ${socialMentions} if anything changes.`,
+        input.brandColor
+      )
+    );
+  }
+  steps.push(
+    buildAcknowledgementStepCard(
+      steps.length + 1,
+      documents.length > 0
+        ? 'Once approved, we will send your <strong>check-in details email</strong> with everything you need for arrival.'
+        : 'We will send your <strong>check-in details email</strong> with everything you need for arrival.',
+      input.brandColor
+    )
   );
-  const step2 = buildAcknowledgementStepCard(
-    2,
-    `Approval typically takes a <strong style="color:#111827;font-weight:700;">few hours up to two (2) business days</strong>. If you haven't heard from us until your check-in date, please reply to this email or ${socialMentions} so we can follow up promptly.`,
-    input.brandColor
-  );
-  const step3 = buildAcknowledgementStepCard(
-    3,
-    'Once your GAF is approved, we will send you a <strong>Booking Confirmation email</strong> with all the details you need for your arrival.',
-    input.brandColor
-  );
+
+  const stepCards = steps.join(stepRowGap());
   const parkingCallout = buildParkingSelfServeCalloutHtml(input.parkingUrl);
   const tripCta = buildGuestTripCtaHtml(input.tripUrl, input.brandColor);
-  return `${summary}${notifySectionTitle("What's next", input.brandColor)}${step1}${stepRowGap()}${step2}${stepRowGap()}${step3}${parkingCallout}${tripCta}`;
+  return `${summary}${notifySectionTitle("What's next", input.brandColor)}${stepCards}${parkingCallout}${tripCta}`;
 }
 
 /**
@@ -609,9 +728,9 @@ export function buildPaymentBreakdownSectionFromBooking(
   <colgroup><col width="28%"/><col width="22%"/><col width="50%"/></colgroup>`;
   const totalRow = `<tr class="tbl-row-emphasis fee-addon-row"><td class="tbl-label" style="padding:12px 16px;background-color:#fffbeb;border-bottom:none;font-weight:600;color:#78350f;vertical-align:top;">Total balance</td><td class="tbl-num" style="padding:12px 16px;background-color:#fffbeb;border-bottom:none;text-align:right;color:#b45309;font-weight:700;vertical-align:top;">${totalBalanceDue}</td><td class="tbl-note" style="padding:12px 16px;background-color:#fffbeb;border-bottom:none;font-size:12px;color:#92400e;line-height:1.45;vertical-align:top;"><em class="italic-note">Payable on or before check-in. Please pay via online or bank transfer.</em></td></tr>`;
 
-  if (isAirbnbBookingSource(booking.booking_source)) {
+  if (isOtaPrepaidSource(booking.booking_source)) {
     return `${notifySectionTitle('Payment breakdown', brandColor)}${tableOpen}
-  <tr><td class="tbl-label" style="padding:12px 16px;background-color:#ffffff;border-bottom:1px solid #e2e8f0;font-weight:600;color:#475569;vertical-align:top;">Stay</td><td class="tbl-num" style="padding:12px 16px;background-color:#ffffff;border-bottom:1px solid #e2e8f0;text-align:right;color:#333333;vertical-align:top;">Paid</td><td class="tbl-note" style="padding:12px 16px;background-color:#ffffff;border-bottom:1px solid #e2e8f0;font-size:12px;color:#555555;line-height:1.45;vertical-align:top;">Paid through Airbnb</td></tr>
+  <tr><td class="tbl-label" style="padding:12px 16px;background-color:#ffffff;border-bottom:1px solid #e2e8f0;font-weight:600;color:#475569;vertical-align:top;">Stay</td><td class="tbl-num" style="padding:12px 16px;background-color:#ffffff;border-bottom:1px solid #e2e8f0;text-align:right;color:#333333;vertical-align:top;">Paid</td><td class="tbl-note" style="padding:12px 16px;background-color:#ffffff;border-bottom:1px solid #e2e8f0;font-size:12px;color:#555555;line-height:1.45;vertical-align:top;">Paid through ${bookingChannelLabel(booking.booking_source)}</td></tr>
   ${parkingPaymentRow}${petPaymentRow}${additionalFeeRow}
   ${totalRow}
 </table>`;
@@ -744,6 +863,18 @@ export function computeReadyForCheckinTotalDue(booking: GuestSubmission): number
   );
 }
 
+function sampleCancellationDetailSection(brandColor?: string | null): string {
+  const tblStyle = notifyDetailTableStyle();
+  return [
+    notifySectionTitle('Cancellation summary', brandColor),
+    `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="${tblStyle}">
+      ${notifyRow('Stay', 'July 10, 2026 to July 12, 2026', true)}
+      ${notifyRow('Reason', 'Changed plans', true)}
+      ${notifyRow('Refund', '₱0.00', false)}
+    </table>`,
+  ].join('\n');
+}
+
 function sampleDownpaymentAiSection(brandColor?: string | null): string {
   const tblStyle = notifyDetailTableStyle();
   return [
@@ -765,14 +896,19 @@ function sdRefundChecklistRow(label: string, valueHtml: string, last = false): s
 
 export function buildSdRefundChecklistSectionHtml(input: {
   unitLabel: string;
+  /** Booking check-out time, already in display form. Falls back to no time claim. */
+  checkOutTime?: string | null;
   brandColor?: string | null;
 }): string {
   const unit = escapeHtml(input.unitLabel);
+  const checkOutTime = String(input.checkOutTime ?? '').trim();
   const tblStyle = notifyDetailTableStyle();
   const checklistRows = [
     sdRefundChecklistRow(
       '1. Check-out time',
-      'Check-out time is strictly on or before <strong style="color:#111827;font-weight:700;">11:00 AM</strong>.',
+      checkOutTime
+        ? `Check-out time is by <strong style="color:#111827;font-weight:700;">${escapeHtml(checkOutTime)}</strong>.`
+        : 'Please check out by the time shown on your booking.',
       false
     ),
     sdRefundChecklistRow(
@@ -826,15 +962,16 @@ export function buildSdRefundDetailsSectionHtml(input: {
   const ctaStyle = withEmailShellStyleVars({}, input.brandColor).emailShellCtaBtnStyle;
 
   return [
-    notifySectionTitle('SD Refund details', input.brandColor),
-    `<p style="margin:0 0 22px 0;color:#333333;font-size:16px;line-height:1.65;">After check-out, please fill out the SD refund form below so that we can process your security deposit refund amounting to <strong style="color:#111827;font-weight:700;">${escapeHtml(input.securityDepositFormatted)}</strong>. Thank you.</p>`,
-    `<div class="cta-wrap" style="margin:28px 0 8px 0;text-align:center;"><a class="cta-btn" style="${ctaStyle}" href="${escapeHtml(input.sdFormUrl)}" target="_blank" rel="noopener">Fill out Refund Form</a></div>`,
+    notifySectionTitle('Deposit refund', input.brandColor),
+    `<p style="margin:0 0 22px 0;color:#333333;font-size:16px;line-height:1.65;">After you check out, fill out the refund form so we can return your security deposit of <strong style="color:#111827;font-weight:700;">${escapeHtml(input.securityDepositFormatted)}</strong>. We send it after we inspect the unit.</p>`,
+    `<div class="cta-wrap" style="margin:28px 0 8px 0;text-align:center;"><a class="cta-btn" style="${ctaStyle}" href="${escapeHtml(input.sdFormUrl)}" target="_blank" rel="noopener">Request deposit refund</a></div>`,
   ].join('\n');
 }
 
 /** @deprecated Use `buildSdRefundChecklistSectionHtml` + `buildSdRefundDetailsSectionHtml`. */
 export function buildSdRefundFooterSectionHtml(input: {
   unitLabel: string;
+  checkOutTime?: string | null;
   securityDepositFormatted: string;
   sdFormUrl: string;
   brandColor: string;
@@ -842,6 +979,7 @@ export function buildSdRefundFooterSectionHtml(input: {
   return [
     buildSdRefundChecklistSectionHtml({
       unitLabel: input.unitLabel,
+      checkOutTime: input.checkOutTime,
       brandColor: input.brandColor,
     }),
     buildSdRefundDetailsSectionHtml({
@@ -900,6 +1038,36 @@ export function buildSampleDynamicSections(input: {
 
   for (const key of keys) {
     switch (key) {
+      case 'trip_cta_section':
+        out.trip_cta_section = buildGuestTripCtaHtml(
+          `${input.settings.publicGuestAppOrigin.replace(/\/+$/, '')}/properties/sample-property/trip?bookingId=sample`,
+          brandColor
+        );
+        break;
+      case 'cancellation_intro':
+        out.cancellation_intro = 'Your booking was cancelled.';
+        break;
+      case 'balance_due_section':
+        out.balance_due_section =
+          '<p style="margin:0 0 16px 0;">Your remaining balance is <strong>₱3,599.00</strong>.</p>';
+        break;
+      case 'parking_cta_section':
+        out.parking_cta_section = buildBookingLinkCtaHtml(
+          `${input.settings.publicGuestAppOrigin.replace(/\/+$/, '')}/parkings`,
+          brandColor
+        );
+        break;
+      case 'cancellation_policy_section':
+        out.cancellation_policy_section =
+          '<p style="margin:0 0 6px 0;font-weight:700;">Flexible</p><p style="margin:0;">Cancel before check-in for a full refund.</p>';
+        break;
+      case 'arrival_access_note_section':
+        out.arrival_access_note_section =
+          '<p style="margin:0 0 16px 0;">Your Wi-Fi and door details are under Essentials on your trip page.</p>';
+        break;
+      case 'cancellation_detail_section':
+        out.cancellation_detail_section = sampleCancellationDetailSection(brandColor);
+        break;
       case 'urgent_notice':
         out.urgent_notice = buildUrgentSameDayCallout(true);
         break;
@@ -942,6 +1110,7 @@ export function buildSampleDynamicSections(input: {
       case 'sd_refund_checklist_section':
         out.sd_refund_checklist_section = buildSdRefundChecklistSectionHtml({
           unitLabel: input.branding.unitLabel,
+          checkOutTime: '12:00 PM',
           brandColor,
         });
         break;
@@ -955,6 +1124,7 @@ export function buildSampleDynamicSections(input: {
       case 'sd_refund_footer_section':
         out.sd_refund_footer_section = buildSdRefundFooterSectionHtml({
           unitLabel: input.branding.unitLabel,
+          checkOutTime: '12:00 PM',
           securityDepositFormatted: '₱3,000.00',
           sdFormUrl: `${input.settings.publicGuestAppOrigin.replace(/\/+$/, '')}/properties/sample-property/sd-form?bookingId=sample`,
           brandColor,
@@ -1006,6 +1176,20 @@ export function buildSampleDynamicSections(input: {
           parkingUrl: 'https://example.com/parkings',
           tripUrl: `${input.settings.publicGuestAppOrigin}/properties/sample-unit/trip?bookingId=sample`,
         });
+        break;
+      case 'booking_request_received_flow_section':
+        out.booking_request_received_flow_section = buildBookingRequestReceivedFlowSectionHtml({
+          brandColor,
+          reviewExpectation: 'Most hosts reply within a day',
+          contact: sampleContact,
+          tripUrl: `${input.settings.publicGuestAppOrigin}/properties/sample-unit/trip?bookingId=sample`,
+        });
+        break;
+      case 'trip_cta_section':
+        out.trip_cta_section = buildGuestTripCtaHtml(
+          `${input.settings.publicGuestAppOrigin}/properties/sample-unit/trip?bookingId=sample`,
+          brandColor
+        );
         break;
       case 'ready_for_checkin_booking_summary_section':
         out.ready_for_checkin_booking_summary_section =

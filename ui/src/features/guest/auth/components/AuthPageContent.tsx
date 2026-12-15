@@ -5,9 +5,14 @@ import { Link } from 'react-router-dom';
 import { AlertCircle, ArrowLeft } from 'lucide-react';
 
 import type { AuthPageConfig } from '@/features/guest/auth/config/auth-page-config';
+import {
+  AUTH_CAPTCHA_UNAVAILABLE_MESSAGE,
+  isAuthCaptchaTokenMissing,
+} from '@/features/guest/auth/lib/authCaptchaToken';
 import { classifyAuthFailure } from '@/features/guest/auth/lib/authFailureReason';
 
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
+import { SignInLegalNotice } from '@/components/legal/LegalNoticePresets';
 import { useCaptchaToken } from '@/components/security/useCaptchaToken';
 import { Button } from '@/components/ui/button';
 import { SpinnerIcon } from '@/components/ui/icons';
@@ -31,6 +36,11 @@ export interface AuthPageActions {
   verifyEmailOtp: (email: string, code: string) => Promise<AuthError | null>;
   signInWithGoogle: () => void | Promise<void>;
   googleLoading?: boolean;
+  /** Dev-only password sign-in for the seeded local test account. */
+  testLogin?: { email: string } | null;
+  testLoginLabel?: string;
+  onTestLogin?: () => Promise<AuthError | null>;
+  testLoginLoading?: boolean;
   /** Top-of-page banner error, e.g. an OAuth redirect failure surfaced on return. */
   bannerError?: string | null;
 }
@@ -54,7 +64,8 @@ export function AuthPageContent({ config, actions }: AuthPageContentProps) {
   const [resendCooldown, setResendCooldown] = useState(0);
   const captcha = useCaptchaToken({ action: 'auth-email-otp' });
 
-  const busy = isSending || isVerifying || Boolean(actions.googleLoading);
+  const busy =
+    isSending || isVerifying || Boolean(actions.googleLoading) || Boolean(actions.testLoginLoading);
 
   useEffect(() => {
     if (step !== 'otp' || resendCooldown <= 0) return;
@@ -80,6 +91,12 @@ export function AuthPageContent({ config, actions }: AuthPageContentProps) {
     setError(null);
     setIsSending(true);
     const captchaToken = await captcha.ensureToken();
+    if (isAuthCaptchaTokenMissing(captchaToken)) {
+      captcha.reset();
+      setIsSending(false);
+      setError(AUTH_CAPTCHA_UNAVAILABLE_MESSAGE);
+      return;
+    }
     const otpError = await actions.sendEmailOtp(trimmed, captchaToken);
     captcha.reset();
     setIsSending(false);
@@ -115,6 +132,12 @@ export function AuthPageContent({ config, actions }: AuthPageContentProps) {
     setError(null);
     setIsSending(true);
     const captchaToken = await captcha.ensureToken();
+    if (isAuthCaptchaTokenMissing(captchaToken)) {
+      captcha.reset();
+      setIsSending(false);
+      setError(AUTH_CAPTCHA_UNAVAILABLE_MESSAGE);
+      return;
+    }
     const otpError = await actions.sendEmailOtp(email.trim(), captchaToken);
     captcha.reset();
     setIsSending(false);
@@ -192,7 +215,7 @@ export function AuthPageContent({ config, actions }: AuthPageContentProps) {
               disabled={busy}
               className="rounded-xl text-base"
               onKeyDown={(e) => {
-                if (e.key === 'Enter') void handleContinueEmail();
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) void handleContinueEmail();
               }}
             />
           </div>
@@ -239,6 +262,22 @@ export function AuthPageContent({ config, actions }: AuthPageContentProps) {
               disabled={busy}
               loading={actions.googleLoading}
             />
+            {import.meta.env.DEV && actions.testLogin ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-12 w-full rounded-xl text-[15px] font-semibold sm:h-11 sm:text-sm"
+                disabled={busy}
+                title={`Sign in as ${actions.testLogin.email}`}
+                onClick={() => void actions.onTestLogin?.()}
+              >
+                {actions.testLoginLoading ? (
+                  <SpinnerIcon className="size-5" />
+                ) : (
+                  (actions.testLoginLabel ?? 'Use local test account')
+                )}
+              </Button>
+            ) : null}
           </>
         ) : (
           <button
@@ -263,6 +302,9 @@ export function AuthPageContent({ config, actions }: AuthPageContentProps) {
           </Link>
         </p>
       ) : null}
+
+      {/* Fine print last, under the primary prompt, so it never competes with it. */}
+      {step === 'email' ? <SignInLegalNotice className="mt-6" /> : null}
     </div>
   );
 }

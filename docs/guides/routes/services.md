@@ -2,7 +2,7 @@
 title: 'Services (guest marketing) — operator guide'
 status: active
 tags: [guides, routes]
-updated: 2026-08-17
+updated: 2026-11-20
 ---
 
 # Services (guest marketing) — operator guide
@@ -14,6 +14,8 @@ Route: `/services`
 ## Overview
 
 Public preview for future guest services. Uses `MarketingLayoutShell` and the same listing search and scroll morph as `/properties` and `/developments`. Mobile shell: `MarketingLayoutShell` bottom tabs — see [index-landing.md](./index-landing.md) § Mobile shell.
+
+**Coming soon hero:** shared `BrandEmptyState` with the library pose `coming-soon` (`/assets/mascot/coming-soon.png`) at `markSize="xl"`, so Kame is the visual anchor under the listing search. Decorative service chips sit under the copy. Same empty shell pattern as the marketing 404 (`page-not-found`).
 
 ---
 
@@ -39,15 +41,26 @@ This page previews add-on services (cleaning, maintenance, supplies, and similar
 - Service chips are decorative previews (property manager, agent, marketing, maintenance, food & essentials, supplies, transportation) and are not interactive.
 - Motion respects the user's reduced-motion preference.
 
+## SEO
+
+- Registry entry: `services` is **not indexable** (`indexable: false`) and is out of the sitemap
+  and robots-allowed set. The page still renders; it just carries `noindex`.
+- Why: the page is a "Coming Soon" placeholder. Indexing a page with no offer wastes crawl
+  budget and gives visitors nothing. Flip `indexable: true` and add a registry title and
+  description when the service catalog ships.
+- Reference: [`architecture/seo.md`](../../architecture/seo.md).
+
 ## Implementation map
 
-| Concern        | Path                                                                         |
-| -------------- | ---------------------------------------------------------------------------- |
-| Page           | `ui/src/features/guest/marketing/pages/ServicesPage.tsx`                     |
-| Route          | `ui/src/features/guest/marketing/routes/index.tsx`                           |
-| Search default | `ui/src/features/guest/marketing/shared/lib/listingSearchDefaultLocation.ts` |
-| Search fields  | `ui/src/features/guest/marketing/shared/lib/listingSearchFields.ts`          |
-| Search morph   | `ui/src/features/guest/marketing/shared/lib/listingScrollSearchPaths.ts`     |
+| Concern        | Path                                                                                |
+| -------------- | ----------------------------------------------------------------------------------- |
+| Page           | `ui/src/features/guest/marketing/pages/ServicesPage.tsx`                            |
+| Empty shell    | `ui/src/components/branding/BrandEmptyState.tsx` (`mascotPose="coming-soon"`)       |
+| Mascot pose    | `ui/src/components/branding/KameMascotImage.tsx` + `/assets/mascot/coming-soon.png` |
+| Route          | `ui/src/features/guest/marketing/routes/index.tsx`                                  |
+| Search default | `ui/src/features/guest/marketing/shared/lib/listingSearchDefaultLocation.ts`        |
+| Search fields  | `ui/src/features/guest/marketing/shared/lib/listingSearchFields.ts`                 |
+| Search morph   | `ui/src/features/guest/marketing/shared/lib/listingScrollSearchPaths.ts`            |
 
 ---
 

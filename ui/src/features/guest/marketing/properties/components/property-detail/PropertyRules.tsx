@@ -2,7 +2,6 @@ import { useState } from 'react';
 
 import { motion } from 'framer-motion';
 import {
-  AlertCircle,
   Baby,
   Ban,
   Camera,
@@ -36,6 +35,9 @@ interface PropertyRulesProps {
 
 const DISPLAY_LIMIT = 6;
 
+/** Stated as check-in / check-out facts in the overview panel, so they are not repeated here. */
+const OVERVIEW_RULE_IDS = new Set(['check_in_after', 'check_out_before']);
+
 const RULE_ICONS: Record<string, LucideIcon> = {
   check_in_after: Clock,
   check_out_before: Clock,
@@ -65,52 +67,44 @@ function ruleIcon(rule: ResolvedHouseRule): LucideIcon {
   return RULE_ICONS[rule.id] ?? ListChecks;
 }
 
-function HouseRuleCard({ rule }: { rule: ResolvedHouseRule }) {
+function HouseRuleRow({ rule }: { rule: ResolvedHouseRule }) {
   const Icon = ruleIcon(rule);
 
   return (
-    <div className="border-border bg-card flex items-center gap-3 rounded-lg border p-3">
-      <div
-        className={`rounded-full p-2 ${
+    <div className="flex min-w-0 items-start gap-3">
+      <Icon
+        className={`mt-0.5 h-5 w-5 shrink-0 ${
           rule.type === 'prohibited'
-            ? 'bg-red-100 dark:bg-red-950'
+            ? 'text-red-600 dark:text-red-400'
             : rule.type === 'allowed'
-              ? 'bg-green-100 dark:bg-green-950'
-              : 'bg-muted'
+              ? 'text-green-600 dark:text-green-400'
+              : 'text-muted-foreground'
         }`}
-      >
-        <Icon
-          className={`h-4 w-4 ${
-            rule.type === 'prohibited'
-              ? 'text-red-600 dark:text-red-400'
-              : rule.type === 'allowed'
-                ? 'text-green-600 dark:text-green-400'
-                : 'text-muted-foreground'
-          }`}
-        />
-      </div>
-      <span className="text-foreground text-sm">{rule.text}</span>
+        aria-hidden
+      />
+      <span className="text-foreground min-w-0 text-[15px]">{rule.text}</span>
     </div>
   );
 }
 
 function HouseRulesGrid({ rules }: { rules: ResolvedHouseRule[] }) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
       {rules.map((rule) => (
-        <HouseRuleCard key={rule.id} rule={rule} />
+        <HouseRuleRow key={rule.id} rule={rule} />
       ))}
     </div>
   );
 }
 
 export function PropertyRules({
-  houseRules,
+  houseRules: allHouseRules,
   maxGuests,
   cancellationPolicy,
   showSafetySection = false,
 }: PropertyRulesProps) {
   const [modalOpen, setModalOpen] = useState(false);
+  const houseRules = allHouseRules.filter((rule) => !OVERVIEW_RULE_IDS.has(rule.id));
   const previewRules = houseRules.slice(0, DISPLAY_LIMIT);
 
   return (
@@ -124,18 +118,21 @@ export function PropertyRules({
         <div className="space-y-4">
           <h2 className="text-foreground @xl:text-xl text-lg font-semibold">House rules</h2>
 
-          {maxGuests ? (
-            <div className="border-border bg-card flex items-center gap-3 rounded-lg border p-4">
-              <Users className="text-primary h-5 w-5" />
-              <span className="text-foreground">
-                Maximum {maxGuests} guest{maxGuests !== 1 && 's'}
-              </span>
-            </div>
-          ) : null}
-
-          {houseRules.length > 0 ? (
+          {houseRules.length > 0 || maxGuests ? (
             <>
-              <HouseRulesGrid rules={previewRules} />
+              <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+                {maxGuests ? (
+                  <div className="flex min-w-0 items-start gap-3">
+                    <Users className="text-muted-foreground mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+                    <span className="text-foreground min-w-0 text-[15px]">
+                      Maximum {maxGuests} guest{maxGuests !== 1 && 's'}
+                    </span>
+                  </div>
+                ) : null}
+                {previewRules.map((rule) => (
+                  <HouseRuleRow key={rule.id} rule={rule} />
+                ))}
+              </div>
 
               {houseRules.length > DISPLAY_LIMIT ? (
                 <Button
@@ -154,26 +151,25 @@ export function PropertyRules({
 
         {showSafetySection ? (
           <div className="space-y-4">
+            <hr className="border-border @xl:mb-10 mb-7" />
             <h2 className="text-foreground @xl:text-xl text-lg font-semibold">Safety & property</h2>
 
-            <div className="border-border bg-card rounded-lg border p-4">
-              <div className="mb-4 flex items-center gap-2">
-                <AlertCircle className="text-primary h-5 w-5" />
-                <h3 className="text-foreground font-medium">Safety features</h3>
-              </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {safetyFeatures.map((feature) => (
-                  <div key={feature} className="flex items-center gap-2">
-                    <Check className="h-4 w-4 text-green-600 dark:text-green-400" />
-                    <span className="text-muted-foreground text-sm">{feature}</span>
-                  </div>
-                ))}
-              </div>
+            <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+              {safetyFeatures.map((feature) => (
+                <div key={feature} className="flex min-w-0 items-start gap-3">
+                  <Check
+                    className="mt-0.5 h-5 w-5 shrink-0 text-green-600 dark:text-green-400"
+                    aria-hidden
+                  />
+                  <span className="text-foreground min-w-0 text-[15px]">{feature}</span>
+                </div>
+              ))}
             </div>
           </div>
         ) : null}
 
         <div className="space-y-4">
+          <hr className="border-border @xl:mb-10 mb-7" />
           <h2 className="text-foreground @xl:text-xl text-lg font-semibold">Cancellation policy</h2>
           <CancellationPolicyDisplay policy={cancellationPolicy} />
         </div>
@@ -186,9 +182,9 @@ export function PropertyRules({
         sizeClassName="max-w-[min(calc(100vw-1.5rem),32rem)] sm:max-w-[min(90vw,32rem)]"
       >
         {maxGuests ? (
-          <div className="border-border bg-card mb-4 flex items-center gap-3 rounded-lg border p-4">
-            <Users className="text-primary h-5 w-5" />
-            <span className="text-foreground">
+          <div className="mb-4 flex min-w-0 items-start gap-3">
+            <Users className="text-muted-foreground mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+            <span className="text-foreground min-w-0 text-[15px]">
               Maximum {maxGuests} guest{maxGuests !== 1 && 's'}
             </span>
           </div>

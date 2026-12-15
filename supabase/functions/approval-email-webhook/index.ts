@@ -564,12 +564,10 @@ servePublic('approval-email-webhook', async (req) => {
       headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
     });
   } catch (error) {
+    // Re-throw so servePublic → handleEdgeError captures Sentry + pages
+    // `edge:approval-email-webhook:5xx`. Swallowing as a hand-rolled 500 hid this
+    // outage from ops while Resend retried until the webhook was auto-disabled.
     console.error('[approval-email-webhook] process error:', error);
-    // Return 200 for permanent skip-style failures after recording when possible;
-    // 500 lets Resend retry transient failures.
-    return new Response(JSON.stringify({ success: false, error: (error as Error).message }), {
-      status: 500,
-      headers: { ...corsHeaders(req), 'Content-Type': 'application/json' },
-    });
+    throw error;
   }
 });

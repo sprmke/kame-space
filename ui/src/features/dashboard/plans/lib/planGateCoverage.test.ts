@@ -106,7 +106,12 @@ const GATE_COVERAGE: Record<PlanFeatureKey, Coverage> = {
       'dashboard/marketing/components/shared/MarketingAiGeneratePanel.tsx',
       'dashboard/marketing/components/ai-studio/AiStudioHome.tsx',
     ],
-    server: ['generate-marketing-caption', 'generate-marketing-template', 'marketing-ai-sessions'],
+    server: [
+      'generate-marketing-caption',
+      'generate-marketing-template',
+      'marketing-ai-sessions',
+      'marketing-video-captions',
+    ],
   },
   aiMarketingImageGeneration: {
     client: [
@@ -147,7 +152,11 @@ const GATE_COVERAGE: Record<PlanFeatureKey, Coverage> = {
   },
   customTemplates: {
     client: ['dashboard/bookings/pages/TemplatesPage.tsx'],
-    server: ['marketing-templates', 'property-templates-settings'],
+    server: [
+      'marketing-templates',
+      'property-templates-settings',
+      'send-property-custom-template-email',
+    ],
   },
   publicPagesAutosave: {
     client: ['dashboard/page-editor/components/PageEditorHeader.tsx'],
@@ -168,7 +177,7 @@ const GATE_COVERAGE: Record<PlanFeatureKey, Coverage> = {
   },
   reviewAutomation: {
     client: [
-      'reviews/components/ReviewAutomationCard.tsx',
+      'reviews/components/ReviewAutomationSheet.tsx',
       'reviews/components/HostGuestReviewSheet.tsx',
       'reviews/components/ReviewResponseSheet.tsx',
       'reviews/components/ReviewGuestCard.tsx',
@@ -194,6 +203,17 @@ const GATE_COVERAGE: Record<PlanFeatureKey, Coverage> = {
   activityLogExport: {
     client: ['dashboard/activity/components/ActivityLogPanel.tsx'],
     server: ['activity-log-export'],
+  },
+  marketingPlanner: {
+    client: [
+      'dashboard/marketing/components/planner/PlannerOpenButton.tsx',
+      'dashboard/marketing/components/planner/PlannerHome.tsx',
+    ],
+    server: ['marketing-planner'],
+  },
+  aiMarketingPlanner: {
+    client: ['dashboard/marketing/components/planner/PlannerHome.tsx'],
+    server: ['marketing-planner'],
   },
 };
 

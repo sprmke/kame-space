@@ -1,18 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { HardDriveDownload, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { InstallAppEntry } from '@/components/pwa/InstallAppEntry';
 import { Button } from '@/components/ui/button';
-import { PLATFORM_APP_NAME } from '@/lib/platformBranding';
 import { getPwaCapabilities, requestPersistentStorage } from '@/lib/pwa/capabilities';
+import { formatAppVersionLabel } from '@/lib/pwa/formatAppVersion';
 import { purgeOfflineState } from '@/lib/pwa/purgeOfflineState';
 import { checkForPwaUpdate } from '@/lib/pwa/useRegisterSW';
 import { cn } from '@/lib/utils';
 
 type AppInfoCardProps = {
   className?: string;
+  /** `card` = bordered block. `embedded` = no chrome (profile modal / sheets). */
+  variant?: 'card' | 'embedded';
 };
 
 type StorageState = {
@@ -20,6 +21,8 @@ type StorageState = {
   quota: number | null;
   persisted: boolean | null;
 };
+
+const actionButtonClassName = 'h-10 w-full justify-center gap-2 px-3 sm:h-9';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -33,14 +36,42 @@ function formatBytes(bytes: number): string {
   return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unit]}`;
 }
 
+function storageUsageLabel(state: StorageState): string {
+  if (state.usage === null) return 'Not available';
+  const base = `${formatBytes(state.usage)} offline`;
+  return state.persisted === true ? `${base} · kept` : base;
+}
+
+/** One column: muted label, value, then actions. */
+function AppFact({
+  label,
+  value,
+  children,
+}: {
+  label: string;
+  value: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2.5">
+      <div className="space-y-0.5">
+        <p className="text-muted-foreground text-xs font-medium">{label}</p>
+        <p className="text-foreground text-sm tabular-nums">{value}</p>
+      </div>
+      {children ? <div className="mt-auto flex flex-col gap-2">{children}</div> : null}
+    </div>
+  );
+}
+
 /**
- * Offline storage panel: how much is cached, whether the browser has promised to
- * keep it, and one action to clear everything (PWA v2 tasks 5.14 / 4.8 / 2.2).
+ * Offline storage: usage, optional persist request, and clear (PWA v2 tasks 5.14 / 4.8 / 2.2).
+ * Install lives on More / marketing (`InstallAppEntry`), not here.
  */
 function OfflineDataPanel() {
   const [state, setState] = useState<StorageState>({ usage: null, quota: null, persisted: null });
   const [clearing, setClearing] = useState(false);
   const caps = getPwaCapabilities();
+  const showKeep = state.persisted === false && caps.persistentStorage;
 
   useEffect(() => {
     if (!caps.storageEstimate) return;
@@ -66,88 +97,86 @@ function OfflineDataPanel() {
   }, [caps.storageEstimate]);
 
   return (
-    <div className="border-border/70 mt-3 space-y-2 border-t pt-3">
-      <p className="text-foreground text-xs font-semibold">Offline data</p>
-      <p className="text-muted-foreground text-xs">
-        {state.usage === null
-          ? 'Storage usage is unavailable in this browser.'
-          : `${formatBytes(state.usage)} used${state.quota ? ` of ${formatBytes(state.quota)}` : ''}`}
-        {state.persisted === true
-          ? ' · kept until you clear it'
-          : state.persisted === false
-            ? ' · may be cleared by the browser when space is low'
-            : ''}
-      </p>
-      <div className="flex flex-wrap items-center gap-2">
-        {state.persisted === false && caps.persistentStorage ? (
-          <Button
-            size="sm"
-            variant="outline"
-            className="gap-1.5"
-            onClick={() => {
-              void requestPersistentStorage().then((ok) => {
-                setState((prev) => ({ ...prev, persisted: ok }));
-                if (ok) toast.success('Offline data will be kept');
-              });
-            }}
-          >
-            <HardDriveDownload className="size-3.5" aria-hidden />
-            Keep offline data
-          </Button>
-        ) : null}
+    <AppFact label="Offline copy" value={storageUsageLabel(state)}>
+      {showKeep ? (
         <Button
+          type="button"
           size="sm"
           variant="outline"
-          disabled={clearing}
+          className={actionButtonClassName}
           onClick={() => {
-            setClearing(true);
-            void purgeOfflineState()
-              .then(() => {
-                toast.success('Offline data cleared');
-                setState((prev) => ({ ...prev, usage: 0 }));
-              })
-              .finally(() => setClearing(false));
+            void requestPersistentStorage().then((ok) => {
+              setState((prev) => ({ ...prev, persisted: ok }));
+              if (ok) toast.success('Offline copy will be kept');
+            });
           }}
         >
-          Clear offline data
+          <HardDriveDownload className="size-3.5 shrink-0" aria-hidden />
+          Keep offline copy
         </Button>
-      </div>
-      <p className="text-muted-foreground text-[11px] leading-snug">
-        Clears cached pages, saved drafts and queued changes on this device. You stay signed in.
-      </p>
-    </div>
+      ) : null}
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className={actionButtonClassName}
+        disabled={clearing}
+        onClick={() => {
+          setClearing(true);
+          void purgeOfflineState()
+            .then(() => {
+              toast.success('Offline copy cleared');
+              setState((prev) => ({ ...prev, usage: 0 }));
+            })
+            .finally(() => setClearing(false));
+        }}
+      >
+        {clearing ? 'Clearing…' : 'Clear offline copy'}
+      </Button>
+    </AppFact>
   );
 }
 
 /**
- * App version + "Check for updates" + the permanent install entry + offline
- * data controls. Support can ask "which build are you on?" and a host can clear
- * cached data without reinstalling.
+ * Quiet app controls: short build label, check for updates, offline clear.
+ * Desktop uses two columns so actions stay compact. Install stays on More.
  */
-export function AppInfoCard({ className }: AppInfoCardProps) {
-  const version = import.meta.env.VITE_APP_VERSION;
+export function AppInfoCard({ className, variant = 'card' }: AppInfoCardProps) {
+  const version = formatAppVersionLabel(
+    import.meta.env.VITE_APP_VERSION,
+    import.meta.env.VITE_APP_DISPLAY_VERSION
+  );
 
   return (
-    <div className={cn('border-border bg-card rounded-xl border p-4', className)}>
-      <p className="text-foreground text-sm font-semibold">{PLATFORM_APP_NAME} app</p>
-      <p className="text-muted-foreground mt-0.5 text-xs">
-        {version ? `Version ${version}` : 'Version unavailable'}
-      </p>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button
-          size="sm"
-          variant="outline"
-          className="gap-1.5"
-          onClick={() => {
-            checkForPwaUpdate();
-          }}
-        >
-          <RefreshCw className="size-3.5" aria-hidden />
-          Check for updates
-        </Button>
-        <InstallAppEntry />
+    <div
+      className={cn(
+        'space-y-3',
+        variant === 'card' &&
+          'border-border bg-card rounded-2xl border px-4 py-3 md:px-8 md:py-5 lg:px-10 lg:py-6',
+        variant === 'embedded' && 'border-border/70 border-t pt-4',
+        className
+      )}
+    >
+      <p className="text-foreground text-sm font-semibold">App</p>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6">
+        <AppFact label="Version" value={version}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className={actionButtonClassName}
+            onClick={() => {
+              checkForPwaUpdate();
+            }}
+          >
+            <RefreshCw className="size-3.5 shrink-0" aria-hidden />
+            Check updates
+          </Button>
+        </AppFact>
+
+        <OfflineDataPanel />
       </div>
-      <OfflineDataPanel />
     </div>
   );
 }

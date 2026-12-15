@@ -42,7 +42,7 @@ type Props = {
 export function SendCustomTemplateDialog({ templateKey, templateName, open, onOpenChange }: Props) {
   const [query, setQuery] = React.useState('');
   const [selectedBooking, setSelectedBooking] = React.useState<BookingRow | null>(null);
-  const { data, isLoading } = useBookings(
+  const { data, isLoading, isError, refetch } = useBookings(
     { ...DEFAULT_BOOKINGS_QUERY, bookingKind: 'property', sort: 'check_in_date:desc', limit: 80 },
     { scope: 'property' }
   );
@@ -83,7 +83,7 @@ export function SendCustomTemplateDialog({ templateKey, templateName, open, onOp
   return (
     <ResponsiveModal open={open} onOpenChange={handleOpenChange}>
       <ResponsiveModalContent className="flex max-h-[min(85dvh,640px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[28rem]">
-        <ResponsiveModalHeader className="border-border/60 shrink-0 border-b px-4 py-3 sm:px-5">
+        <ResponsiveModalHeader className="border-border/60 shrink-0 border-b pb-3">
           <ResponsiveModalTitle className="pr-8">
             Send &ldquo;{templateName}&rdquo;
           </ResponsiveModalTitle>
@@ -103,6 +103,19 @@ export function SendCustomTemplateDialog({ templateKey, templateName, open, onOp
               <div className="px-3 py-2">
                 <ListRowsSkeleton rows={5} label="Loading bookings" />
               </div>
+            ) : isError ? (
+              <div className="px-3 py-4 text-center text-sm">
+                <p className="text-muted-foreground">Could not load bookings.</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-2 min-h-11"
+                  onClick={() => void refetch()}
+                >
+                  Retry
+                </Button>
+              </div>
             ) : filteredRows.length === 0 ? (
               <CommandEmpty>No bookings</CommandEmpty>
             ) : null}
@@ -121,14 +134,24 @@ export function SendCustomTemplateDialog({ templateKey, templateName, open, onOp
                     )}
                     aria-hidden
                   />
-                  <span className="min-w-0 flex-1 truncate">{bookingRowLabel(row)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{bookingRowLabel(row)}</span>
+                    {row.guest_email ? (
+                      <span className="text-muted-foreground block truncate text-xs">
+                        {row.guest_email}
+                      </span>
+                    ) : null}
+                  </span>
+                  {selectedBooking?.id === row.id ? (
+                    <span className="sr-only">Selected</span>
+                  ) : null}
                 </CommandItem>
               ))}
             </CommandGroup>
           </CommandList>
         </Command>
 
-        <ResponsiveModalFooter className="border-border/60 shrink-0 gap-2 border-t px-4 py-3 sm:px-5">
+        <ResponsiveModalFooter className="border-border/60 shrink-0 gap-2 border-t pt-3">
           <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
             Cancel
           </Button>

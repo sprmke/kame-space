@@ -2,7 +2,7 @@
 title: 'Parking bookings — operator guide'
 status: active
 tags: [guides, routes, org, parking]
-updated: 2026-08-27
+updated: 2026-11-18
 ---
 
 # Parking bookings — operator guide
@@ -24,11 +24,13 @@ Parking-slot **reservations** for one slot — separate from stay `need_parking`
 
 ## New booking (modal)
 
-**Entry:** **New booking** button in the page header (desktop) or hero icon (mobile). Opens `AdminParkingNewBookingModal` — no route change, target parking slot fixed from the current page context; **Tower** is pre-filled read-only from the slot's record. Rendered as a **`ResponsiveModal`** (`sheetLayout="split"`): centered dialog on desktop, **full-width bottom sheet** with a sticky header + scrolling body on phone/tablet.
+**Entry:** **New booking** button in the page header (desktop) or hero icon (mobile). Opens `AdminParkingNewBookingModal` — no route change, target parking slot fixed from the current page context; **Tower** is pre-filled read-only from the slot's record. Rendered as a **`ResponsiveModal`** (`sheetLayout="split"`): centered dialog on desktop, **full-width bottom sheet** with a sticky header + scrolling body on phone/tablet. The modal states that online bookings confirm after the guest pays and the host's own request is accepted automatically.
 
 `submit-parking-booking-request` is guest-authenticated. A caller may submit with a guest email that is not their own only when they hold `bookings:edit` on the pinned parking; otherwise the caller must use their own email. This is what separates a host creating a booking for a guest from a guest trying to skip the per-account request limits. The row records `created_by_host_user_id`.
 
 Payment and cancel ownership initially binds to the host account. The guest recovers access by signing in with the booking email (the ownership check rebinds on an email match), after which they can pay or cancel from the status page. If that is not practical, collect payment the way you would outside this flow.
+
+**Host notifications.** You get an in-app notification and a Telegram alert (when parking Telegram is enabled) when a guest cancels while the request is searching, when a guest cancels after accepting but before payment, when a payment window expires, and when an endorsement could not be sent. Each alert has its own Telegram template and toggle.
 
 **Paid outside Kame Space:** a host with `bookings:edit` can tick that option in the New booking modal for cash or bank transfer. The request auto-claims, records a ₱0 offline ledger row, and confirms without a payment link. No platform fee is taken. The guest still receives the confirmation and the PMO endorsement.
 
@@ -38,7 +40,7 @@ On success, the modal shows an inline summary (dates, guest, email, phone, vehic
 
 ## Booking detail (`/bookings/:bookingId`)
 
-**`ParkingBookingDetailPage`** — flat guest grid (email, phone, plate, vehicle) without bordered stat boxes. Shared **Match · Pay · Done** stepper (`ParkingFlowStepper` — same trail + fraction + segmented bars as guest status/form) on pending/payment/review. Status-specific strips:
+**`ParkingBookingDetailPage`** — flat guest grid (email, phone, plate, vehicle) without bordered stat boxes. Shared **Match · Pay · Done** stepper (`ParkingFlowStepper` — same trail + fraction + segmented bars as guest status/form) on pending, payment, review, and ready-for-check-in. Status-specific strips:
 
 - **Respond to claim** — amber urgency strip + countdown when this host's broadcast is still pending (`PENDING_HOST_ACCEPTANCE`)
 - **Awaiting guest payment** — muted strip + payment countdown when status is `PENDING_PAYMENT` (`parking_payment_expires_at`)
@@ -47,6 +49,8 @@ On success, the modal shows an inline summary (dates, guest, email, phone, vehic
 - **Payment card** — guest paid, your rate, fee, net payout, payout/refund status, direct-link marker
 - **Endorsement card** — sent, not sent with the failure reason, and **Resend endorsement** for hosts with `bookings:edit`
 - **Message guest** → parking Inbox once endorsement sent
+
+On phone, Accept / Decline / next status / Cancel live in the shared bottom action bar (`ContextualActionBar`). Decline and Cancel both confirm before writing; the bar is hidden on desktop, where the header actions stay visible.
 
 Status badge labels match guest surfaces via `parkingFlowCopy.ts` (e.g. **Finding host**, **Awaiting payment**). Claim/payment urgency strips animate in/out on status change (`parkingFlowMotion.ts`, `motion-reduce`-aware).
 
@@ -76,6 +80,8 @@ Manage guests who booked **this parking slot only**. If a guest's parking is bun
   A: If they don't pay within the window, the slot is automatically released and the request goes back to searching for another host (or closes if no one else is eligible) - you don't need to do anything.
 - Q: What happens once the guest pays?
   A: The platform automatically sends an endorsement email to your development's PMO (CC'd to the guest) so the guest's vehicle is authorized for entry - you don't need to send anything yourself. Once that's sent, a **Message guest** button appears on the booking detail page linking to this parking's Inbox.
+- Q: What does the chat icon on a booking do?
+  A: It opens that guest's chat in this parking's Inbox. One chat opens directly, several give you a picker, none shows a message with **Search Messages**. Parking Inbox has website Chat only, and matches use the guest name on the booking. The icon needs `inbox:view` on this parking.
 - Q: Is there a way to skip manually accepting requests?
   A: Yes. An **Auto-accept top match** toggle in Settings → Booking Automation. When on, your slot claims the top-ranked request automatically instead of waiting for you to tap Accept; the guest still has to pay before the endorsement fires.
 
@@ -84,6 +90,8 @@ Manage guests who booked **this parking slot only**. If a guest's parking is bun
 ## API
 
 `GET list-bookings?parking_id=…` — parking team `bookings:view`
+
+Chat icon: `GET social-inbox-booking-chats?booking_id=&parking_id=` — parking `inbox:view`; Chat threads only (no Facebook or Instagram). When none match and the host has `inbox:reply`, `POST social-inbox-ensure-booking-chat` opens or creates the web thread.
 
 `POST transition-parking-booking?parking_id=…` — `{ bookingId, toStatus, reason?, note? }` (rejects `PENDING_HOST_ACCEPTANCE` and `PENDING_PAYMENT` — use claim/decline below; `PENDING_PAYMENT` only resolves via guest payment, timeout, or guest cancel). Cancelling a paid booking (`PENDING_REVIEW` / `READY_FOR_CHECKIN`) requires `reason`; the guest is emailed, the ledger row moves to `refund_review`, and the payout is blocked until a super admin records the refund.
 
@@ -123,8 +131,9 @@ Rows live on `guest_submissions` with `parking_id` set (or null while broadcast-
 
 ## Testing
 
-| Layer | Path / spec                                                                  | Manual        |
-| ----- | ---------------------------------------------------------------------------- | ------------- |
-| Unit  | `parkingStatusMachine_test.ts`                                               | —             |
-| E2E   | [`parking-playwright.md`](../testing/parking-playwright.md) guest/host specs | PayMongo live |
-| N/A   | Parking host dashboard shell load                                            | —             |
+| Layer | Path / spec                                                                                                           | Manual        |
+| ----- | --------------------------------------------------------------------------------------------------------------------- | ------------- |
+| Unit  | `parkingStatusMachine_test.ts`                                                                                        | —             |
+| E2E   | `ui/e2e/features/parking/host/parkingHostBookingChat.spec.ts` (`@ci`) — chat icon scope + hidden without `inbox:view` | —             |
+| E2E   | [`parking-playwright.md`](../testing/parking-playwright.md) guest/host specs                                          | PayMongo live |
+| N/A   | Parking host dashboard shell load                                                                                     | —             |

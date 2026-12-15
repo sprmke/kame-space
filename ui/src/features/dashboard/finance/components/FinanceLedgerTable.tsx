@@ -1,10 +1,11 @@
 import { useState } from 'react';
 
 import { format, parseISO } from 'date-fns';
-import { ArrowDownRight, ArrowUpRight, MoreHorizontal, Pencil, Repeat, Trash2 } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Eye, Pencil, Receipt, Repeat, Trash2 } from 'lucide-react';
 
 import {
   AdminDataTable,
+  AdminTableActionsTh,
   AdminTableHeadRow,
   AdminTableTh,
   adminTableCell,
@@ -15,7 +16,13 @@ import {
 } from '@/features/dashboard/bookings/components/AdminDataTable';
 import { FinanceLedgerStatusBadge } from '@/features/dashboard/finance/components/FinanceLedgerStatusBadge';
 import { StayFinanceModal } from '@/features/dashboard/finance/components/StayFinanceModal';
-import type { FinanceLedgerEntry } from '@/features/dashboard/finance/lib/financeLedger';
+import {
+  ledgerAmountClassName,
+  ledgerAmountTone,
+  ledgerIconClassName,
+  ledgerIconTone,
+  type FinanceLedgerEntry,
+} from '@/features/dashboard/finance/lib/financeLedger';
 import { recurrenceIntervalLabel } from '@/features/dashboard/finance/lib/recurrence';
 import type { FinanceBookingLedgerRow } from '@/features/dashboard/finance/lib/types';
 
@@ -47,9 +54,11 @@ export function FinanceLedgerTable({
     return (
       <div className="surface-card flex flex-col items-center justify-center gap-3 py-20 text-center">
         <div className="bg-muted flex size-9 items-center justify-center rounded-full">
-          <span className="text-muted-foreground text-lg leading-none">∅</span>
+          <Receipt className="text-muted-foreground size-4" aria-hidden />
         </div>
-        <p className="text-section-title text-foreground font-bold">No transactions found</p>
+        <p className="text-section-title text-foreground font-bold">
+          No transactions in this period
+        </p>
       </div>
     );
   }
@@ -62,18 +71,15 @@ export function FinanceLedgerTable({
           <AdminTableTh className="px-3 sm:px-4">Description</AdminTableTh>
           <AdminTableTh className="hidden px-3 sm:px-4 md:table-cell">Category</AdminTableTh>
           <AdminTableTh className="px-3 sm:px-4">Status</AdminTableTh>
-          <AdminTableTh className="px-3 sm:px-4">Amount</AdminTableTh>
-          <AdminTableTh className="pl-2 pr-3 sm:pl-3 sm:pr-4">
-            <span className="sr-only">Actions</span>
-          </AdminTableTh>
+          <AdminTableTh className="px-3 text-right sm:px-4">Amount</AdminTableTh>
+          <AdminTableActionsTh />
         </AdminTableHeadRow>
         <tbody>
           {rows.map((entry, index) => {
             const isIncome = entry.type === 'income';
             const amountPrefix = isIncome ? '+' : '−';
-            const amountClass = isIncome
-              ? 'text-emerald-700 dark:text-emerald-300'
-              : 'text-red-600 dark:text-red-400';
+            const amountClass = ledgerAmountClassName(ledgerAmountTone(entry));
+            const iconTone = ledgerIconTone(entry);
 
             const handleOpen = () => {
               if (entry.source === 'stay' && entry.stay) {
@@ -83,38 +89,28 @@ export function FinanceLedgerTable({
               if (entry.source === 'transaction') {
                 onEditTransaction?.(entry);
               }
+              /* parking_payout is read-only */
             };
+
+            const isInteractive = entry.source === 'stay' || entry.source === 'transaction';
 
             return (
               <tr
                 key={entry.id}
-                role="button"
-                tabIndex={0}
-                className={adminTableRowClass(index)}
-                onClick={handleOpen}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleOpen();
-                  }
-                }}
+                className={cn(adminTableRowClass(index), isInteractive && 'cursor-pointer')}
+                onClick={isInteractive ? handleOpen : undefined}
               >
                 <td className={adminTableCell.status}>
                   <div className="flex items-center gap-3">
-                    <div
-                      className={cn(
-                        'size-9 shrink-0',
-                        toneIconWrapClasses(isIncome ? 'green' : 'red')
-                      )}
-                    >
+                    <div className={cn('size-9 shrink-0', toneIconWrapClasses(iconTone))}>
                       {isIncome ? (
                         <ArrowUpRight
-                          className="size-4 text-emerald-600 dark:text-emerald-400"
+                          className={cn('size-4', ledgerIconClassName(iconTone))}
                           aria-hidden
                         />
                       ) : (
                         <ArrowDownRight
-                          className="size-4 text-red-600 dark:text-red-400"
+                          className={cn('size-4', ledgerIconClassName(iconTone))}
                           aria-hidden
                         />
                       )}
@@ -154,7 +150,7 @@ export function FinanceLedgerTable({
                   {entry.category}
                 </td>
                 <td className={adminTableCell.body}>
-                  <FinanceLedgerStatusBadge status={entry.status} />
+                  <FinanceLedgerStatusBadge status={entry.status} label={entry.statusLabel} />
                 </td>
                 <td className={adminTableCell.money}>
                   <span className={adminTableMoneyClass(amountClass)}>
@@ -199,15 +195,18 @@ export function FinanceLedgerTable({
                         </button>
                       ) : null}
                     </div>
-                  ) : (
+                  ) : entry.source === 'stay' ? (
                     <button
                       type="button"
                       className={adminTableIconButtonClass}
                       aria-label="Open stay details"
+                      title="Stay details"
                       onClick={() => entry.stay && setDrawerStay(entry.stay)}
                     >
-                      <MoreHorizontal className="size-4" />
+                      <Eye className="size-4" />
                     </button>
+                  ) : (
+                    <span className="text-muted-foreground sr-only">Marketplace payout</span>
                   )}
                 </td>
               </tr>

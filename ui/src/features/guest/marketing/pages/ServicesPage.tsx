@@ -11,7 +11,8 @@ import {
 
 import { ListingHeroSearch } from '@/features/guest/marketing/shared/components/ListingHeroSearch';
 
-import { publicPageTitle, usePageTitle } from '@/lib/pageTitle';
+import { BrandEmptyState } from '@/components/branding/BrandEmptyState';
+import { usePublicStaticRouteSeo } from '@/lib/seo/routeTitle';
 import { cn } from '@/lib/utils';
 
 const servicePreviews = [
@@ -44,8 +45,12 @@ const servicePreviews = [
   },
 ] as const;
 
+/**
+ * Public `/services` (nav after Parkings). Catalog is not live yet; hero uses the
+ * library `coming-soon` mascot pose.
+ */
 export function ServicesPage() {
-  usePageTitle(publicPageTitle('Services'));
+  usePublicStaticRouteSeo('/services');
   const reduceMotion = useReducedMotion();
 
   return (
@@ -56,49 +61,41 @@ export function ServicesPage() {
         </div>
       </section>
 
-      <div className="relative isolate flex min-h-[26rem] items-center justify-center overflow-hidden px-4 py-10 sm:px-6 md:min-h-[40rem] md:py-16 lg:px-8">
-        <div
-          className="bg-primary/10 pointer-events-none absolute left-1/2 top-1/2 -z-10 h-64 w-64 -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl sm:h-80 sm:w-80"
-          aria-hidden
-        />
-        <div
-          className="border-primary/10 pointer-events-none absolute left-1/2 top-1/2 -z-10 h-56 w-56 -translate-x-1/2 -translate-y-1/2 rounded-full border sm:h-72 sm:w-72"
-          aria-hidden
-        />
-
+      <div className="relative isolate flex min-h-[28rem] items-center justify-center overflow-hidden px-4 pb-20 pt-12 sm:px-6 md:min-h-[42rem] md:pb-28 md:pt-20 lg:px-8">
         <div className="relative z-10 flex w-full max-w-3xl flex-col items-center text-center">
-          <section aria-labelledby="services-title" className="animate-fade-in-up">
-            <span className="public-eyebrow text-brand-ink">Services</span>
-            <h1
-              id="services-title"
-              className="text-foreground mt-3 text-[2rem] font-bold leading-tight tracking-tight md:mt-4 md:text-5xl lg:text-6xl"
+          <section aria-labelledby="services-title" className="animate-fade-in-up w-full">
+            <BrandEmptyState
+              mascotPose="coming-soon"
+              mascotPriority
+              markSize="xl"
+              titleAs="h1"
+              titleId="services-title"
+              eyebrow="Services"
+              title="Coming Soon"
+              description="Extras for every part of your stay."
+              className="py-0 sm:py-0"
             >
-              Coming Soon
-            </h1>
-            <p className="text-muted-foreground mx-auto mt-4 max-w-sm text-sm leading-6 sm:text-base">
-              Thoughtful extras for every part of your stay.
-            </p>
+              <ul
+                className="flex w-full max-w-2xl flex-wrap items-center justify-center gap-2 md:gap-3"
+                aria-hidden
+              >
+                {servicePreviews.map(({ label, icon: Icon, enterDelay, floatDelay }) => (
+                  <li key={label} className={cn('animate-fade-in-up opacity-0', enterDelay)}>
+                    <span
+                      className={cn(
+                        'border-border bg-card/90 text-card-foreground inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold shadow-md backdrop-blur sm:px-4 sm:py-2.5 sm:text-sm',
+                        !reduceMotion && 'animate-float'
+                      )}
+                      style={reduceMotion ? undefined : { animationDelay: floatDelay }}
+                    >
+                      <Icon className="text-primary h-4 w-4 shrink-0" aria-hidden />
+                      {label}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </BrandEmptyState>
           </section>
-
-          <ul
-            className="mt-7 flex w-full max-w-2xl flex-wrap items-center justify-center gap-2 md:mt-12 md:gap-3"
-            aria-hidden
-          >
-            {servicePreviews.map(({ label, icon: Icon, enterDelay, floatDelay }) => (
-              <li key={label} className={cn('animate-fade-in-up opacity-0', enterDelay)}>
-                <span
-                  className={cn(
-                    'border-border bg-card/90 text-card-foreground inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold shadow-md backdrop-blur sm:px-4 sm:py-2.5 sm:text-sm',
-                    !reduceMotion && 'animate-float'
-                  )}
-                  style={reduceMotion ? undefined : { animationDelay: floatDelay }}
-                >
-                  <Icon className="text-primary h-4 w-4 shrink-0" aria-hidden />
-                  {label}
-                </span>
-              </li>
-            ))}
-          </ul>
         </div>
       </div>
     </div>

@@ -22,6 +22,7 @@ import {
   GripVertical,
   Image as ImageIcon,
   Loader2,
+  Pencil,
   Plus,
   Star,
   Trash2,
@@ -30,6 +31,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { PropertyMediaAltDialog } from '@/features/dashboard/org/components/property-settings/PropertyMediaAltDialog';
 import { PropertyMediaPreviewDialog } from '@/features/dashboard/org/components/property-settings/PropertyMediaPreviewDialog';
 import { useUploadPropertyMedia } from '@/features/dashboard/org/hooks/useUploadPropertyMedia';
 import { usePropertyIdParam } from '@/features/dashboard/org/lib/adminApiScope';
@@ -49,6 +51,16 @@ import {
 import type { PropertyMediaItem } from '@/features/dashboard/org/lib/propertySettingsConstants';
 import { useUploadDevelopmentMedia } from '@/features/dashboard/super-admin/hooks/useUploadDevelopmentMedia';
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -66,7 +78,7 @@ function stopSortablePointer(event: React.PointerEvent | React.MouseEvent) {
   event.stopPropagation();
 }
 
-function MediaCardAction({
+export function MediaCardAction({
   label,
   tone = 'neutral',
   disabled,
@@ -137,7 +149,7 @@ function FilePickerOverlay({
   );
 }
 
-function AddMediaSlot({
+export function AddMediaSlot({
   kind,
   slotKey,
   enabled,
@@ -187,7 +199,7 @@ function AddMediaSlot({
   );
 }
 
-function CoverStarButton({
+export function CoverStarButton({
   isPrimary,
   disabled,
   onSetPrimary,
@@ -247,7 +259,7 @@ function DragReorderHandle({
   );
 }
 
-function SortableImageCard({
+export function SortableImageCard({
   item,
   disabled,
   busy,
@@ -255,6 +267,7 @@ function SortableImageCard({
   onSetPrimary,
   onRemove,
   onPreview,
+  onEditAlt,
 }: {
   item: PropertyMediaItem;
   disabled: boolean;
@@ -263,6 +276,7 @@ function SortableImageCard({
   onSetPrimary: () => void;
   onRemove: () => void;
   onPreview: () => void;
+  onEditAlt?: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
@@ -325,6 +339,11 @@ function SortableImageCard({
             disabled={busy}
             onSetPrimary={onSetPrimary}
           />
+          {onEditAlt ? (
+            <MediaCardAction label="Edit alt text" disabled={busy} onClick={onEditAlt}>
+              <Pencil className="size-3.5" aria-hidden />
+            </MediaCardAction>
+          ) : null}
           <MediaCardAction
             label="Remove photo"
             tone="destructive"
@@ -516,6 +535,10 @@ export function PropertyMediaUpload({
   const [uploadingSlotKey, setUploadingSlotKey] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<PropertyMediaItem | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [altItem, setAltItem] = useState<PropertyMediaItem | null>(null);
+  const [altOpen, setAltOpen] = useState(false);
+  /** Removal is destructive and one tap away on phone, so it gets a confirm step. */
+  const [pendingRemove, setPendingRemove] = useState<PropertyMediaItem | null>(null);
 
   const { images, video } = partitionPropertyMedia(items);
   const counts = countPropertyMedia(items);
@@ -553,6 +576,16 @@ export function PropertyMediaUpload({
         toast.error(error instanceof Error ? error.message : 'Failed to save gallery order');
       }
     }
+  };
+
+  const saveAlt = async (itemId: string, alt: string) => {
+    const next = items.map((entry) =>
+      entry.id === itemId ? { ...entry, alt: alt || undefined } : entry
+    );
+    applyMedia(next);
+    await persistOrder(next);
+    setAltOpen(false);
+    setAltItem(null);
   };
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -720,8 +753,12 @@ export function PropertyMediaUpload({
                       busy={busyId === item.id}
                       reorderDisabled={uploadingKind !== null}
                       onSetPrimary={() => setPrimary(item.id)}
-                      onRemove={() => void handleRemove(item)}
+                      onRemove={() => setPendingRemove(item)}
                       onPreview={() => openPreview(item)}
+                      onEditAlt={() => {
+                        setAltItem(item);
+                        setAltOpen(true);
+                      }}
                     />
                   ) : (
                     <AddMediaSlot
@@ -741,7 +778,7 @@ export function PropertyMediaUpload({
                   item={video}
                   disabled={disabled}
                   busy={busyId === video.id}
-                  onRemove={() => void handleRemove(video)}
+                  onRemove={() => setPendingRemove(video)}
                   onPreview={() => openPreview(video)}
                 />
               ) : (
@@ -757,6 +794,47 @@ export function PropertyMediaUpload({
           </DndContext>
         </>
       )}
+
+      <AlertDialog
+        open={pendingRemove !== null}
+        onOpenChange={(next) => {
+          if (!next) setPendingRemove(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {pendingRemove?.type === 'video' ? 'Remove this video?' : 'Remove this photo?'}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              It is deleted from the listing and cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                const item = pendingRemove;
+                setPendingRemove(null);
+                if (item) void handleRemove(item);
+              }}
+            >
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <PropertyMediaAltDialog
+        item={altItem}
+        open={altOpen}
+        onOpenChange={(next) => {
+          setAltOpen(next);
+          if (!next) setAltItem(null);
+        }}
+        onSave={saveAlt}
+      />
     </div>
   );
 }
