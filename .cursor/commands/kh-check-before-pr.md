@@ -20,6 +20,8 @@ bun run ci:quality
 This mirrors GitHub Actions quality (type-check, lint errors, filenames, Vitest, Deno `_shared` + handler tests, Playwright `@smoke`, build).
 
 2. If it **passes**: say they can run **/kh-submit-for-review**.
+   If the branch changes UI/UX, screenshots are still required before the PR:
+   **`ui-pr-screenshots.mdc`**. A green `ci:quality` is not enough.
 
 3. If it **fails**:
    - List the failing step and first actionable errors (not a huge dump).
