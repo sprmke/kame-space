@@ -175,7 +175,7 @@ test.describe('@ci help & support module', () => {
   });
 
   test('a ticket deep link waits for a slow ticket list', async ({ page }) => {
-    await installHelpSupportMocks(page, { listDelayMs: 6_000 });
+    await installHelpSupportMocks(page, { listDelayMs: 16_000 });
     await gotoTickets(page, `${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_CLOSED}`);
 
     await expect(
