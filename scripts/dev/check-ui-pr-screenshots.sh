@@ -30,6 +30,34 @@ self_test() {
     echo "FAIL: a body with no screenshots should fail"
     fail=1
   fi
+  if ui_pr_body_has_screenshot_evidence $'ui-evidence: N/A — no user-visible surface changed; covered by unit tests.'; then
+    :
+  else
+    echo "FAIL: ui-evidence N/A with a reason should pass"
+    fail=1
+  fi
+  if ui_pr_body_has_screenshot_evidence $'ui-evidence: N/A'; then
+    echo "FAIL: ui-evidence N/A without a reason should fail"
+    fail=1
+  fi
+  if ui_pr_body_has_screenshot_evidence "$(ui_pr_extract_body 'gh pr create --body "ui-evidence: N/A — only error reporting changed"')"; then
+    :
+  else
+    echo "FAIL: inline --body ui-evidence N/A with a reason should pass"
+    fail=1
+  fi
+  if ui_pr_body_has_screenshot_evidence "$(ui_pr_extract_body 'gh pr create --body "ui-evidence: N/A"')"; then
+    echo "FAIL: inline --body ui-evidence N/A without a reason should fail"
+    fail=1
+  fi
+  if ui_pr_body_has_screenshot_evidence 'Do not use ui-evidence: N/A for this visual change.'; then
+    echo "FAIL: ui-evidence N/A mentioned in ordinary prose should fail"
+    fail=1
+  fi
+  if ui_pr_body_has_screenshot_evidence "$(ui_pr_extract_body 'gh pr create --body "Do not use ui-evidence: N/A for this visual change."')"; then
+    echo "FAIL: inline --body mentioning ui-evidence N/A in prose should fail"
+    fail=1
+  fi
   if [[ "$fail" -ne 0 ]]; then
     exit 1
   fi

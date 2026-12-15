@@ -24,6 +24,7 @@ import {
   updateConversationAfterMessage,
 } from './socialInboxService.ts';
 import { isFeatureAvailable } from './featureAvailability.ts';
+import { truncateUtf16Safe } from './stringTruncate.ts';
 import { automationAllowed, loadPropertyLifecycleStates } from './propertyLifecycle.ts';
 import { capturePostHogEvent } from './posthog.ts';
 import type { SocialChannelConnectionRow, SocialPlatform } from './socialInboxTypes.ts';
@@ -135,7 +136,7 @@ export async function maybeAutoReplyToInboundDm(
   });
   await updateConversationAfterMessage(conv.id, {
     direction: 'outbound',
-    subject_preview: draft.slice(0, 500),
+    subject_preview: truncateUtf16Safe(draft, 500),
     last_message_at: now,
     ...(reply.handoffRequested
       ? {

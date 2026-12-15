@@ -21,13 +21,16 @@ export class AdminEdgeFetchError extends Error {
   readonly retryAfterSec: number | null;
   /** Server-generated correlation id (doc 27 Phase 27.2) — only set on a 5xx. */
   readonly requestId: string | null;
+  /** `sendEdge` already called `reportEdgeFailure` for this response. */
+  readonly sentryReported: boolean;
 
   constructor(
     message: string,
     status: number,
     rateLimited = false,
     retryAfterSec: number | null = null,
-    requestId: string | null = null
+    requestId: string | null = null,
+    sentryReported = true
   ) {
     super(message);
     this.name = 'AdminEdgeFetchError';
@@ -35,6 +38,7 @@ export class AdminEdgeFetchError extends Error {
     this.rateLimited = rateLimited;
     this.retryAfterSec = retryAfterSec;
     this.requestId = requestId;
+    this.sentryReported = sentryReported;
   }
 }
 

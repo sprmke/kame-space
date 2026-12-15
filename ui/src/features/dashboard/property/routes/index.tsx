@@ -1,4 +1,3 @@
-import { lazy } from 'react';
 import type { ReactNode } from 'react';
 
 import { Route } from 'react-router-dom';
@@ -6,11 +5,11 @@ import { Route } from 'react-router-dom';
 import type { PropertyRouteFn } from '@/features/dashboard/org/routes/guards';
 
 import { PropertyDashboardRouteSkeleton } from '@/components/skeletons/RouteSkeletons';
+import { lazyNamed } from '@/lib/lazyNamed';
 
-const DashboardPage = lazy(() =>
-  import('@/features/dashboard/property/pages/DashboardPage').then((m) => ({
-    default: m.DashboardPage,
-  }))
+const DashboardPage = lazyNamed(
+  () => import('@/features/dashboard/property/pages/DashboardPage'),
+  'DashboardPage'
 );
 
 export function dashboardPropertyRoute(propertyRoute: PropertyRouteFn): ReactNode {

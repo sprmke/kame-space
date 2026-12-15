@@ -63,6 +63,7 @@ const RE_NOTIFY_MS: Record<OpsAlertTier, number> = {
 const STORM_WINDOW_MS = 5 * 60 * 1000;
 const STORM_THRESHOLD = 10;
 const SEND_TIMEOUT_MS = 5000;
+const CLAIM_TTL_MS = 60 * 1000;
 const MAX_TEXT = 280;
 
 const OPS_ALERT_COLUMNS =
@@ -251,15 +252,17 @@ async function sendOpsEmail(subject: string, message: string): Promise<boolean> 
   return result?.ok === true;
 }
 
-async function deliver(row: OpsAlertRow, message: string): Promise<void> {
+async function deliver(row: OpsAlertRow, message: string): Promise<boolean> {
   const telegram = await sendTelegram(message);
+  let email = false;
   // Email is the durable record and the backup when Telegram is down; P0/P1 only.
   if (row.tier === 'p0' || row.tier === 'p1' || row.tier === 'drill') {
-    await sendOpsEmail(scrubOpsAlertText(row.title), message);
+    email = await sendOpsEmail(scrubOpsAlertText(row.title), message);
   }
   if (!telegram) {
     console.warn(`[ops-alert] telegram not configured or failed for ${row.alert_key}`);
   }
+  return telegram || email;
 }
 
 /**
@@ -320,8 +323,31 @@ export async function raiseOpsAlert(input: OpsAlertInput): Promise<OpsAlertOutco
 
     if (!row) return { notified: false, skipped: 'db' };
 
-    const isNew = !existing;
-    if (!isNew && !shouldNotify(existing as OpsAlertRow, input.tier, now)) {
+    // Throttle against the same row snapshot the claim CAS checks, so a notification
+    // completed between the occurrence update and the claim cannot both pass.
+    if (!shouldNotify(row, input.tier, now)) {
+      return { notified: false };
+    }
+
+    // Claim notification ownership atomically with an expiring lease. `last_notified_at`
+    // stays untouched until delivery succeeds, so a failed send or crashed worker remains
+    // retryable. The observed `last_notified_at` is part of the condition so two stale
+    // readers cannot both claim the same notification.
+    const claimId = crypto.randomUUID();
+    const claimExpiresAt = new Date(now.getTime() + CLAIM_TTL_MS).toISOString();
+    let claim = supabase
+      .from('ops_alerts')
+      .update({ notify_claim_id: claimId, notify_claim_expires_at: claimExpiresAt })
+      .eq('id', row.id)
+      .or(`notify_claim_id.is.null,notify_claim_expires_at.lt.${nowIso}`);
+    if (row.last_notified_at) {
+      claim = claim.eq('last_notified_at', row.last_notified_at);
+    } else {
+      claim = claim.is('last_notified_at', null);
+    }
+    const { data: claimed } = await claim.select(OPS_ALERT_COLUMNS).maybeSingle();
+    if (!claimed) {
+      // Another request owns notification for this alert.
       return { notified: false };
     }
 
@@ -338,12 +364,28 @@ export async function raiseOpsAlert(input: OpsAlertInput): Promise<OpsAlertOutco
     );
 
     const message = storm ? formatStormMessage(recentRows) : formatOpsAlertMessage(row);
-    await deliver(row, message);
+    const delivered = await deliver(row, message);
+    if (!delivered) {
+      // Release only the claim owned by this invocation; a newer claim stays intact.
+      await supabase
+        .from('ops_alerts')
+        .update({ notify_claim_id: null, notify_claim_expires_at: null })
+        .eq('id', row.id)
+        .eq('notify_claim_id', claimId);
+      return { notified: false, skipped: 'error' };
+    }
 
+    // Completion is separate from ownership: record delivery only for our own claim.
     await supabase
       .from('ops_alerts')
-      .update({ last_notified_at: nowIso, notify_count: (row.notify_count ?? 0) + 1 })
-      .eq('id', row.id);
+      .update({
+        last_notified_at: new Date().toISOString(),
+        notify_count: (row.notify_count ?? 0) + 1,
+        notify_claim_id: null,
+        notify_claim_expires_at: null,
+      })
+      .eq('id', row.id)
+      .eq('notify_claim_id', claimId);
 
     return { notified: true, storm };
   } catch (error) {

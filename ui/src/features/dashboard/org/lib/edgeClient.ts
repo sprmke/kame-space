@@ -131,6 +131,8 @@ export type EdgeCallError = Error & {
   code?: string;
   /** Structured details for a handled rejection (blocker counts, booking list). */
   details?: unknown;
+  /** Set when `reportEdgeFailure` already ran so QueryCache does not open a second issue. */
+  sentryReported?: boolean;
 };
 
 export async function callEdgeFunction<T>(path: string, init?: RequestInit): Promise<T> {
@@ -160,6 +162,9 @@ async function callEdgeFunctionInner<T>(
   } catch (error) {
     // A dead request: no response to inspect, so report it here before rethrowing.
     reportEdgeFailure({ path, status: 0, method: init?.method, requestId });
+    if (error && typeof error === 'object') {
+      (error as EdgeCallError).sentryReported = true;
+    }
     throw error;
   }
   const json = await res.json().catch(() => ({}) as Record<string, unknown>);
@@ -190,6 +195,8 @@ async function callEdgeFunctionInner<T>(
     throw (() => {
       const error = new Error((json.error as string) ?? 'Request failed') as EdgeCallError;
       error.status = res.status;
+      // reportEdgeFailure already ran; QueryCache must not open a second issue.
+      error.sentryReported = true;
       if (typeof json.code === 'string') error.code = json.code;
       if (json.details !== undefined) error.details = json.details;
       if (json.rateLimited === true) error.rateLimited = true;

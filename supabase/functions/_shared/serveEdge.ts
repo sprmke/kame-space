@@ -270,14 +270,23 @@ export function serveCronPost(
       const startedAt = Date.now();
       let result: Record<string, unknown>;
       try {
-        result = await run();
+        const raw = (await run()) as Record<string, unknown> & { __heartbeatError?: unknown };
+        const { __heartbeatError, ...publicResult } = raw;
+        result = publicResult;
+        // A run can report a degraded pass (e.g. a soft-skipped query): the HTTP response
+        // stays 200 without a Sentry issue, but the heartbeat still records a failure so
+        // repeated degraded runs reach the health threshold.
+        if (typeof __heartbeatError === 'string' && __heartbeatError) {
+          await recordJobHeartbeat(logPrefix, { ok: false, startedAt, error: __heartbeatError });
+        } else {
+          await recordJobHeartbeat(logPrefix, { ok: true, startedAt });
+        }
       } catch (error) {
         // Record the failed run before the outer handler logs it, so the health page sees
         // consecutive failures instead of a stalled "no runs yet" row.
         await recordJobHeartbeat(logPrefix, { ok: false, startedAt, error });
         throw error;
       }
-      await recordJobHeartbeat(logPrefix, { ok: true, startedAt });
       if (cron) await sendCronCheckIn(cron, 'ok', { durationMs: Date.now() - startedAt });
       console.log(`[${logPrefix}]`, JSON.stringify(result));
       return jsonResponse(req, { success: true, ...result });

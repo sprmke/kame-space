@@ -71,7 +71,31 @@ ui_pr_extract_body() {
     fi
   fi
 
+  local dq_re='--body[[:space:]]+"([^"]*)"'
+  if [[ "$cmd" =~ $dq_re ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
+    return 0
+  fi
+  local sq_re="--body[[:space:]]+'([^']*)'"
+  if [[ "$cmd" =~ $sq_re ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
+    return 0
+  fi
+  local bare_re='--body[[:space:]]+([^[:space:]]+)'
+  if [[ "$cmd" =~ $bare_re ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
+    return 0
+  fi
+
   printf '%s' "$cmd"
+}
+
+# A PR whose diff touches ui/** but has no rendered difference can state
+# `ui-evidence: N/A — <why>` instead of screenshots. Require a non-empty reason at the
+# start of a body line; prose mentioning the marker does not exempt a PR.
+ui_pr_body_has_ui_evidence_exemption() {
+  local body="$1"
+  grep -Eqi '^[[:space:]]*ui-evidence:[[:space:]]*n/a[[:space:]]+(([-:.(]|–|—)[[:space:]]*)?[[:alnum:]]' <<<"$body"
 }
 
 ui_pr_body_has_screenshot_evidence() {
@@ -79,6 +103,9 @@ ui_pr_body_has_screenshot_evidence() {
   local lower
   lower=$(printf '%s' "$body" | tr '[:upper:]' '[:lower:]')
 
+  if ui_pr_body_has_ui_evidence_exemption "$body"; then
+    return 0
+  fi
   [[ "$lower" == *"--fill"* && "$lower" != *"--body"* && "$lower" != *"--body-file"* ]] && return 1
   [[ "$lower" == *"before"* ]] || return 1
   [[ "$lower" == *"after"* ]] || return 1

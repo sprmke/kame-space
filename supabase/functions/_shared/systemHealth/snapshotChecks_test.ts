@@ -33,9 +33,20 @@ const status = (checks: { id: string; status: string }[], id: string) =>
 
 Deno.test('vault parity flags an edge secret without its Vault twin', () => {
   const get = (key: string) => (key === 'CALENDAR_SYNC_CRON_SECRET' ? 'x' : undefined);
-  const checks = evaluateDatabase(snapshot(), get, false);
-  assertEquals(status(checks, 'db.vault.parity.CALENDAR_SYNC_CRON_SECRET'), 'error');
-  assertEquals(status(checks, 'db.vault.parity.SD_REFUND_CRON_SECRET'), 'off');
+  // Local without pg_cron: Vault is unused, so parity is off even when the edge secret is set.
+  const checksLocalNoCron = evaluateDatabase(
+    snapshot({ extensions: { pg_cron: false, pg_net: false } }),
+    get,
+    false
+  );
+  assertEquals(status(checksLocalNoCron, 'db.vault.parity.CALENDAR_SYNC_CRON_SECRET'), 'off');
+  assertEquals(status(checksLocalNoCron, 'db.vault.parity.SD_REFUND_CRON_SECRET'), 'off');
+  // Local with pg_cron: missing Vault twin warns.
+  const checksLocalCron = evaluateDatabase(snapshot(), get, false);
+  assertEquals(status(checksLocalCron, 'db.vault.parity.CALENDAR_SYNC_CRON_SECRET'), 'warn');
+  assertEquals(status(checksLocalCron, 'db.vault.parity.SD_REFUND_CRON_SECRET'), 'off');
+  const checksProd = evaluateDatabase(snapshot(), get, true);
+  assertEquals(status(checksProd, 'db.vault.parity.CALENDAR_SYNC_CRON_SECRET'), 'error');
 });
 
 Deno.test('vault parity is ok when both sides are set', () => {
