@@ -13,9 +13,11 @@ export function installEntryOffer(input: {
   hasGuide: boolean;
   canPrompt: boolean;
   promptCheckSettled: boolean;
+  /** Signed-in host: keep the entry so it can open the "open in browser" instructions. */
+  hasHostFallback?: boolean;
 }): InstallEntryOffer {
   if (input.standalone) return 'hidden';
-  if (input.hasGuide || input.canPrompt) return 'ready';
+  if (input.hasGuide || input.canPrompt || input.hasHostFallback) return 'ready';
   if (!input.promptCheckSettled) return 'checking';
   return 'hidden';
 }

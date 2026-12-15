@@ -31,6 +31,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           GITHUB_EVENT_NAME: pull_request
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/dev/check-ui-pr-screenshots.sh
 
       - name: Brand guard (retired product name)

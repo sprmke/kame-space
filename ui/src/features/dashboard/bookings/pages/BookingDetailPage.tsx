@@ -225,9 +225,7 @@ export function BookingDetailPage() {
     if (!aiReviewLoaded && !aiReviewFailed) return;
     defaultTabAppliedFor.current = bookingId;
     // A tab chosen before the review query settles must stay selected.
-    setViewTab((tab) =>
-      tab === 'overview' ? (hasAiSummaryRun ? 'ai_summary' : 'overview') : tab
-    );
+    setViewTab((tab) => (tab === 'overview' ? (hasAiSummaryRun ? 'ai_summary' : 'overview') : tab));
   }, [bookingId, booking, aiReviewLoaded, aiReviewFailed, hasAiSummaryRun]);
 
   useEffect(() => {
@@ -435,6 +433,7 @@ export function BookingDetailPage() {
             canRunAiSummary: canEditStay,
             canEditParking,
             canEditPets,
+            canShareGuestForm: canEditStay,
             canManagePayParking: canEditParking,
             canReschedule,
             hasOwnDefaultParking,

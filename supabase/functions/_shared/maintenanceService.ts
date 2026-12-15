@@ -139,16 +139,25 @@ export async function listMaintenanceItems(params: {
 
   if (params.includeOverdue !== false) {
     // Fetch the whole overdue backlog in pages instead of silently truncating at 200 rows.
+    // Cursor on the last fetched (scheduled_on, id) tuple: offset paging can skip a row when
+    // another editor completes an earlier item while we page.
     const overduePageSize = 500;
-    for (let offset = 0; ; offset += overduePageSize) {
+    let cursor: { scheduledOn: string; id: string } | null = null;
+    for (;;) {
       let overdueQuery = supabase
         .from('maintenance_items')
         .select('*')
         .lt('scheduled_on', params.from)
         .is('completed_at', null)
         .order('scheduled_on', { ascending: true })
-        .range(offset, offset + overduePageSize - 1);
+        .order('id', { ascending: true })
+        .limit(overduePageSize);
       if (params.propertyId) overdueQuery = overdueQuery.eq('property_id', params.propertyId);
+      if (cursor) {
+        overdueQuery = overdueQuery.or(
+          `scheduled_on.gt.${cursor.scheduledOn},and(scheduled_on.eq.${cursor.scheduledOn},id.gt.${cursor.id})`
+        );
+      }
       const { data: overdueData, error: overdueError } = await overdueQuery;
       if (overdueError) {
         throw new Error(`maintenance_items overdue query failed: ${overdueError.message}`);
@@ -159,6 +168,11 @@ export async function listMaintenanceItems(params: {
         merged.set(item.id, item);
       }
       if (batch.length < overduePageSize) break;
+      const lastRaw = batch[batch.length - 1] as Record<string, unknown>;
+      cursor = {
+        scheduledOn: String(lastRaw.scheduled_on).slice(0, 10),
+        id: String(lastRaw.id),
+      };
     }
   }
 
@@ -357,6 +371,8 @@ export async function updateMaintenanceItem(
     scheduled_on: string;
     notes: string | null;
     completed_at: string | null;
+    /** Completion version (completed_at before this write) for an atomic completion toggle. */
+    expected_completed_at?: string | null;
     recurrence_interval: RecurrenceInterval;
     recurrence_until: string;
     telegramReminder?: MaintenanceTelegramReminderInput;
@@ -488,13 +504,16 @@ export async function updateMaintenanceItem(
   if (effectiveScope === 'this') {
     if (patch.scheduled_on) update.scheduled_on = patch.scheduled_on;
     if (patch.completed_at !== undefined) update.completed_at = patch.completed_at;
-    const { data, error } = await supabase
-      .from('maintenance_items')
-      .update(update)
-      .eq('id', id)
-      .select('*')
-      .single();
+    let updateQuery = supabase.from('maintenance_items').update(update).eq('id', id);
+    if (patch.expected_completed_at !== undefined) {
+      updateQuery =
+        patch.expected_completed_at === null
+          ? updateQuery.is('completed_at', null)
+          : updateQuery.eq('completed_at', patch.expected_completed_at);
+    }
+    const { data, error } = await updateQuery.select('*').maybeSingle();
     if (error) throw new Error(`update maintenance_item failed: ${error.message}`);
+    if (!data) throw new Error('maintenance_item_changed');
     return {
       row: mapMaintenanceItemRow(data as Record<string, unknown>),
       updated_count: 1,

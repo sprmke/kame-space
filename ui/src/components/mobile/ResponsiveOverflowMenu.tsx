@@ -2,6 +2,7 @@ import {
   Fragment,
   cloneElement,
   isValidElement,
+  useRef,
   useState,
   type ReactElement,
   type ReactNode,
@@ -33,7 +34,7 @@ export type ResponsiveOverflowAction = {
 
 type TriggerProps = {
   onClick: (event: React.MouseEvent) => void;
-  'aria-expanded': boolean;
+  'aria-expanded'?: boolean;
   'aria-haspopup': 'dialog' | 'menu';
   'aria-label'?: string;
 };
@@ -70,6 +71,7 @@ export function ResponsiveOverflowMenu({
 }: Props) {
   const isMobileLayout = useIsBelowLg() || forceSheet;
   const [sheetOpen, setSheetOpen] = useState(false);
+  const openerRef = useRef<HTMLElement | null>(null);
   const visibleGroups = actionGroups
     .map((group) => group.filter((action) => !action.disabled))
     .filter((group) => group.length > 0);
@@ -80,16 +82,24 @@ export function ResponsiveOverflowMenu({
 
   const openSheet = (event: React.MouseEvent) => {
     event.stopPropagation();
+    openerRef.current = event.currentTarget as HTMLElement;
     setSheetOpen(true);
   };
 
-  const triggerProps: TriggerProps = {
-    onClick: openSheet,
-    'aria-expanded': sheetOpen,
-    'aria-haspopup': isMobileLayout ? 'dialog' : 'menu',
-    /* A custom icon-only trigger still needs a name (axe button-name). */
-    'aria-label': label,
-  };
+  const triggerProps: TriggerProps = isMobileLayout
+    ? {
+        onClick: openSheet,
+        'aria-expanded': sheetOpen,
+        'aria-haspopup': 'dialog',
+        /* A custom icon-only trigger still needs a name (axe button-name). */
+        'aria-label': label,
+      }
+    : {
+        /* Desktop: Radix owns click and aria-expanded on DropdownMenuTrigger. */
+        onClick: (event: React.MouseEvent) => event.stopPropagation(),
+        'aria-haspopup': 'menu',
+        'aria-label': label,
+      };
 
   const defaultTrigger = (
     <Button
@@ -110,7 +120,8 @@ export function ResponsiveOverflowMenu({
           ...triggerProps,
           onClick: (event: React.MouseEvent) => {
             trigger.props.onClick?.(event);
-            if (!event.defaultPrevented) openSheet(event);
+            if (event.defaultPrevented) return;
+            if (isMobileLayout) openSheet(event);
           },
         } as Partial<TriggerProps>)
       : defaultTrigger;
@@ -124,6 +135,10 @@ export function ResponsiveOverflowMenu({
           onOpenChange={setSheetOpen}
           title={title}
           description={sheetDescription}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            openerRef.current?.focus();
+          }}
         >
           <div role="listbox" aria-label={title}>
             {visibleGroups.map((group, groupIndex) => (

@@ -34,7 +34,7 @@ Single-page maintenance view (no tabs), structured like Finance.
 - **Mobile (`max-lg`):** search + refine icon (sheet: status / category / telegram / sort / per-page) + view toggle.
 - **Desktop (`lg+`):** **Status** · **Filters** (category / telegram; nested selects stay open inside Filters and match trigger width) · **search (flex)** · sort · per-page · **View**
 
-Status (**Overdue / Pending / Completed**), category, and Telegram filters apply **client-side** on items already loaded for the period; search uses the API `q` param. List/card views paginate filtered results; calendar shows all matching rows for the period. The API merges unfinished rows older than `from` into the result (capped at 200) so overdue work does not age out when the month changes.
+Status (**Overdue / Pending / Completed**), category, and Telegram filters apply **client-side** on items already loaded for the period; search uses the API `q` param. List/card views paginate filtered results; calendar shows all matching rows for the period. The API merges every unfinished row older than `from` (cursor-paged, no truncation) so overdue work does not age out when the month changes.
 
 **Default sort is Due soonest** (oldest scheduled first, label tie-break). Newest scheduled, Label A–Z, and Label Z–A remain available.
 
@@ -91,7 +91,7 @@ Client-side PDF generation via **Export report** in the header (shared layout in
 | Overview summary | Summary cards + by-category table only           |
 | Reminders list   | Reminder rows for the period                     |
 
-**PDF layout (shared `@/lib/pdf/*`):** Soft page canvas; masthead **`Maintenance Report - {unit}`** + **`Date Range:`** subtitle; Plus Jakarta Sans (ExtraBold titles, Bold sections); bordered KPI cards; white table header/footer rows; reminder **Status** uses `STATUS_TONE` badge colors (Done = green, Overdue = red, Pending = amber); category, count, and notes columns left-aligned. The export applies the status/category/Telegram filters and sort currently on screen and prints the active filters in the header meta. Hero metric uses brand accent rail. Footer: `{tower/unit} · Maintenance`.
+**PDF layout (shared `@/lib/pdf/*`):** Soft page canvas; masthead **`Maintenance Report - {unit}`** + **`Date Range:`** subtitle; Plus Jakarta Sans (ExtraBold titles, Bold sections); bordered KPI cards; white table header/footer rows; reminder **Status** uses `STATUS_TONE` badge colors (Done = green, Overdue = red, Pending = amber); category, count, and notes columns left-aligned. The export applies the status/category/Telegram filters and sort currently on screen to the reminder rows, and prints those row filters in the Reminders section. Overview totals and the by-category table are always the full period summary, so you can see a Pending count in a report whose rows are filtered to Completed. Hero metric uses brand accent rail. Footer: `{tower/unit} · Maintenance`.
 
 Filenames: `kame-maintenance-{report|overview|reminders}_{from}_{to}.pdf`.
 

@@ -26,6 +26,8 @@ type InstallAppEntryProps = {
   variant?: 'button' | 'menu-item' | 'footer';
   className?: string;
   label?: string;
+  /** Signed-in host: keep a passive entry when no guide or prompt exists (webviews). */
+  hostFallback?: boolean;
 };
 
 function useCanPromptInstall(): boolean {
@@ -42,6 +44,7 @@ export function InstallAppEntry({
   variant = 'button',
   className,
   label = 'Install app',
+  hostFallback = false,
 }: InstallAppEntryProps) {
   const env = usePwaEnvironment();
   const canPrompt = useCanPromptInstall();
@@ -60,6 +63,7 @@ export function InstallAppEntry({
     hasGuide: guide !== null,
     canPrompt,
     promptCheckSettled,
+    hasHostFallback: hostFallback,
   });
 
   if (offer === 'hidden') return null;

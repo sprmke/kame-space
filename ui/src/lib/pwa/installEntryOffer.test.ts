@@ -35,6 +35,18 @@ describe('installEntryOffer', () => {
     ).toBe('ready');
   });
 
+  it('keeps a host entry when there is no guide or prompt', () => {
+    expect(
+      installEntryOffer({
+        standalone: false,
+        hasGuide: false,
+        canPrompt: false,
+        promptCheckSettled: true,
+        hasHostFallback: true,
+      })
+    ).toBe('ready');
+  });
+
   it('holds a skeleton until a guide-less browser finishes the prompt check', () => {
     expect(
       installEntryOffer({

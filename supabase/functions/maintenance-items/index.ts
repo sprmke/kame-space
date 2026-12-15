@@ -185,6 +185,15 @@ serveAuthenticated('maintenance-items', async (req, user) => {
     if (body.notes !== undefined) {
       patch.notes = typeof body.notes === 'string' ? body.notes : null;
     }
+    if (body.expected_completed_at !== undefined) {
+      if (body.expected_completed_at === null) {
+        patch.expected_completed_at = null;
+      } else if (typeof body.expected_completed_at === 'string' && body.expected_completed_at) {
+        patch.expected_completed_at = body.expected_completed_at;
+      } else {
+        return jsonError(req, 'Invalid fields');
+      }
+    }
     patch.telegramReminder = parseMaintenanceTelegramReminderInput(body);
     const recurrence_interval =
       body.recurrence_interval === null || body.recurrence_interval === 'none'
@@ -200,7 +209,19 @@ serveAuthenticated('maintenance-items', async (req, user) => {
       patch.recurrence_until = body.recurrence_until.slice(0, 10);
     }
     await assertAssetRowInScope({ table: 'maintenance_items', scope: { propertyId }, id });
-    const result = await updateMaintenanceItem(id, patch, scope);
+    let result: Awaited<ReturnType<typeof updateMaintenanceItem>>;
+    try {
+      result = await updateMaintenanceItem(id, patch, scope);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'maintenance_item_changed') {
+        return jsonError(
+          req,
+          'This reminder changed since you loaded it. Refresh and try again.',
+          409
+        );
+      }
+      throw e;
+    }
     await logAssetActivity({
       req,
       user,

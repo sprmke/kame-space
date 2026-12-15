@@ -195,7 +195,7 @@ export function ShowcaseGalleryCarousel({
                 tokens.testimonialControl
               )}
             />
-            <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 gap-1.5">
+            <div className="absolute bottom-3 left-1/2 z-10 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap justify-center gap-1.5">
               {images.map((_, i) => (
                 <button
                   key={i}
@@ -238,7 +238,11 @@ export function ShowcaseGalleryCarousel({
               />
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <div className="flex gap-1.5" role="tablist" aria-label="Gallery slides">
+              <div
+                className="flex max-w-full flex-wrap gap-1.5"
+                role="tablist"
+                aria-label="Gallery slides"
+              >
                 {images.map((_, i) => (
                   <button
                     key={i}

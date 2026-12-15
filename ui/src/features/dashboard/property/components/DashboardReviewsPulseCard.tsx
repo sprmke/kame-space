@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 
-import { ArrowRight, Star } from 'lucide-react';
+import { AlertCircle, ArrowRight, RefreshCw, Star } from 'lucide-react';
 
 import { propertySectionPath } from '@/features/dashboard/org/lib/tenantPaths';
 
@@ -74,6 +74,19 @@ export function DashboardReviewsPulseCard({
           <Skeleton className="h-11 w-full rounded-xl" />
           <Skeleton className="h-11 w-full rounded-xl" />
         </div>
+      ) : query.isError ? (
+        <div className="border-border/60 flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center">
+          <AlertCircle className="text-destructive size-6" aria-hidden />
+          <p className="text-foreground text-sm font-semibold">Could not load reviews</p>
+          <button
+            type="button"
+            className="border-border bg-card text-foreground hover:bg-muted inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold"
+            onClick={() => void query.refetch()}
+          >
+            <RefreshCw className="size-4" aria-hidden />
+            Try again
+          </button>
+        </div>
       ) : (
         <>
           <div className="mb-3 flex flex-wrap gap-2">
@@ -91,7 +104,7 @@ export function DashboardReviewsPulseCard({
                   'text-amber-900 dark:text-amber-100'
                 )}
               >
-                {summary.dueCount} awaiting response
+                {summary.dueCount} to write
               </span>
             ) : null}
           </div>

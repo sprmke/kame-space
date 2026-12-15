@@ -1,7 +1,7 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
-import type { TicketsWorkspaceLayout } from '@/features/dashboard/help-support/lib/ticketsWorkspaceLayout';
+import type { TicketsWorkspaceLayout } from '@/lib/help-support/ticketsWorkspaceLayout';
 
 type Props = {
   layout?: TicketsWorkspaceLayout;

@@ -51,9 +51,9 @@ describe('propertyMemberRoleDisplay', () => {
 
   it('tints seeded templates and custom roles differently', () => {
     expect(getPropertyMemberRoleColor(PROPERTY_ADMIN_ROLE_ID, ['a', 'b'], roles)).toBe(
-      'bg-sky-500'
+      'bg-sky-700'
     );
-    expect(getPropertyMemberRoleColor('role-desk', ['a'], roles)).toBe('bg-violet-500');
+    expect(getPropertyMemberRoleColor('role-desk', ['a'], roles)).toBe('bg-violet-700');
     expect(getPropertyMemberRoleColor(PROPERTY_ADMIN_ROLE_ID, [], roles)).toBe('bg-slate-500');
   });
 

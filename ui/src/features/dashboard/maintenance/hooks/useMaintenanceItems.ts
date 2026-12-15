@@ -74,6 +74,8 @@ function maintenanceMutationErrorMessage(error: Error): string {
       return 'Choose a date after the last occurrence in the series.';
     case 'extend_until_must_be_before_series_start':
       return 'Choose a date before the first occurrence in the series.';
+    case 'maintenance_item_changed':
+      return 'This reminder changed since you loaded it. Refresh and try again.';
     default:
       return friendlyToastError(error, 'Could not save reminder');
   }
@@ -152,15 +154,24 @@ export function useMaintenanceItemMutations(query: MaintenanceQuery) {
    */
   const setDone = useMutation({
     mutationFn: ({ item, done }: { item: MaintenanceItem; done: boolean }) =>
-      updateMaintenanceItemApi(item.id, { marked_complete: done }, 'this', propertyId),
-    onSuccess: async (result, { item, done }) => {
+      updateMaintenanceItemApi(
+        item.id,
+        { marked_complete: done, expected_completed_at: item.completed_at },
+        'this',
+        propertyId
+      ),
+    onSuccess: async (result, { done }) => {
       qc.setQueryData<MaintenanceItem[]>(
         listKey,
         (current) => current?.map((row) => (row.id === result.row.id ? result.row : row)) ?? current
       );
       if (done) {
+        const completed = result.row;
         toast.success('Marked done', {
-          action: { label: 'Undo', onClick: () => void reopen(item) },
+          action: {
+            label: 'Undo',
+            onClick: () => void reopen(completed, completed.completed_at),
+          },
         });
       } else {
         toast.success('Reminder reopened');
@@ -170,11 +181,11 @@ export function useMaintenanceItemMutations(query: MaintenanceQuery) {
     onError: (e: Error) => toast.error(maintenanceMutationErrorMessage(e)),
   });
 
-  async function reopen(item: MaintenanceItem) {
+  async function reopen(item: MaintenanceItem, expectedCompletedAt: string | null) {
     try {
       const result = await updateMaintenanceItemApi(
         item.id,
-        { marked_complete: false },
+        { marked_complete: false, expected_completed_at: expectedCompletedAt },
         'this',
         propertyId
       );

@@ -150,12 +150,12 @@ Multi-step wizard (`CustomRoleFormDialog` + `SegmentedStepProgress`), shared wit
 
 1. **Details** — role name only. Next stays disabled until the name is filled. Invalid name uses the shared input error style (red border + message).
 2. **Listings** (org only) — **Listing access**; new roles default to **All listings**.
-3. **Permissions** — **Based on** (defaults to **Full Access**; ? help) above the full org permissions tree. Changing Based on updates the checkboxes on this step.
+3. **Permissions** — **Based on** (defaults to the seeded **Read Only** template; ? help) above the full org permissions tree. Changing Based on updates the checkboxes on this step.
 4. **Preview** — role card summary (name, permission count, listing scope, baseline) plus per-module selected counts.
 
 Footer: Back (left) · Cancel + Next (right); Create/Save on Preview. Leaving Permissions requires at least one permission. Create/Save re-checks name + permissions. Step resets when the dialog reopens; focus moves to the step heading.
 
-Same permission leaves as the **Permissions** tab role editor (not used on members). **Based on** loads checkboxes from an existing template or **Custom**. **Listing access** — **All listings** / **Choose listings**; choose mode lists org properties and parkings with **Full Access** / **Operations** / **Read Only** per listing. Listing scope is optional (no listings = org hub only until invite overrides).
+Same permission leaves as the **Permissions** tab role editor (not used on members). **Based on** loads checkboxes from an existing template or **Custom**; a new role starts from the narrowest seeded template (Read Only), not Full Access. **Listing access** — **All listings** / **Choose listings**; choose mode lists org properties and parkings with **Full Access** / **Operations** / **Read Only** per listing. Listing scope is optional (no listings = org hub only until invite overrides).
 
 ## Manage member dialog
 

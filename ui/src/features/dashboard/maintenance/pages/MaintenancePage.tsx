@@ -85,10 +85,16 @@ export function MaintenancePage() {
 
   const initialFromDate = fromIsoDate(query.from);
   const initialToDate = fromIsoDate(query.to);
+  const explicitAllDates = searchParams.get('preset') === 'all';
   const dateNav = useDateNavigation({
     initialPreset: 'month',
+    /* `null` is explicit All dates, `undefined` means no filter was passed (fresh visit). */
     initialRange:
-      initialFromDate && initialToDate ? { from: initialFromDate, to: initialToDate } : null,
+      initialFromDate && initialToDate
+        ? { from: initialFromDate, to: initialToDate }
+        : explicitAllDates
+          ? null
+          : undefined,
   });
 
   useEffect(() => {
