@@ -81,4 +81,4 @@ Existing .codex/config.toml MCP settings are preserved. Cursor MCP settings and 
 
 Configuration validation checks skill metadata and links, original command references, TOML/JSON parsing and safe hook fixtures. It does not assert the application builds or that external MCP services are authenticated.
 
-Skills available locally: 173. Command adapters: 27. Specialist definitions: 4.
+Skills available locally: 174. Command adapters: 27. Specialist definitions: 4.
