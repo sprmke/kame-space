@@ -344,6 +344,20 @@ Deno.test('sanitizeVariant keeps the complete host offer in a tight layout', () 
     } as never
   );
   assertEquals((variant.copy as Record<string, unknown>).headline, '20% off weekdays only');
+  const infoCard = sanitizeVariant(
+    {
+      archetype: 'info-card',
+      copy: { headline: '20% off stays of 3 nights', accent: 'Stay with us' },
+    },
+    {
+      ...DIRECTOR_INPUT,
+      facts: {
+        ...FACTS,
+        offer: { text: '20% off stays of 3 nights', validUntil: null, code: null },
+      },
+    } as never
+  );
+  assertEquals((infoCard.copy as Record<string, unknown>).headline, '20% off stays of 3 nights');
 });
 
 Deno.test('sanitizeVariant clamps copy for the chosen layout', () => {

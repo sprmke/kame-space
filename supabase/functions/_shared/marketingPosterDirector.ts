@@ -485,6 +485,13 @@ export function sanitizeVariant(
       )
     : [];
   const offerText = input.facts.offer?.text?.trim();
+  const revisionOfferTexts =
+    input.revise && raw.copy && typeof raw.copy === 'object'
+      ? Object.values(raw.copy as Record<string, unknown>).filter(
+          (value): value is string => typeof value === 'string' && INVENTED_OFFER.test(value)
+        )
+      : [];
+  const protectedTexts = offerText ? [offerText, ...revisionOfferTexts] : revisionOfferTexts;
   return {
     ...raw,
     goal: input.goal,
@@ -494,7 +501,7 @@ export function sanitizeVariant(
         ? stripBannedCopy(raw.copy)
         : stripInventedOffers(stripBannedCopy(raw.copy)),
       raw.archetype,
-      offerText ? [offerText] : []
+      protectedTexts
     ),
     features: groundPosterFeatures(raw.features, raw.archetype, input.facts, input.prompt).map(
       (label) => ({ label })
