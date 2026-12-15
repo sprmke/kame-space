@@ -119,6 +119,9 @@ export function InboxPage({
   // `?search=` lets other screens (bookings list) open the inbox with the guest name typed in.
   const [searchInput, setSearchInput] = useState(() => searchParams.get('search') ?? '');
   const deepLinkProtectedRef = useRef(Boolean(searchParams.get('conversationId')));
+  // Tracks the conversationId this page itself wrote to the URL via selectConversation,
+  // so an external deep-link navigation (bell tap, shared link) can be told apart.
+  const selfWrittenConversationIdRef = useRef<string | null>(null);
   const firstFilterEffect = useRef(true);
   useEffect(() => {
     if (firstFilterEffect.current) {
@@ -137,7 +140,14 @@ export function InboxPage({
   useAdminLayoutSuppressFab(isBelowLg && !!selectedId);
 
   useEffect(() => {
-    if (!conversationIdParam) return;
+    if (!conversationIdParam) {
+      selfWrittenConversationIdRef.current = null;
+      return;
+    }
+    const selfWritten = selfWrittenConversationIdRef.current === conversationIdParam;
+    selfWrittenConversationIdRef.current = null;
+    // Every external deep-link target is protected, not only the mount-time one.
+    if (!selfWritten) deepLinkProtectedRef.current = true;
     setSelectedId(conversationIdParam);
     setMobileShowConversation(true);
     if (platformParam === 'web' || platformParam === 'facebook' || platformParam === 'instagram') {
@@ -168,6 +178,7 @@ export function InboxPage({
     const next = new URLSearchParams(searchParams);
     next.set('conversationId', id);
     next.delete('messageId');
+    selfWrittenConversationIdRef.current = id;
     setSearchParams(next, { replace: true });
   };
 

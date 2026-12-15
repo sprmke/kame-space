@@ -48,6 +48,35 @@ function telegramDraftSnapshot(dto: TelegramSettingsDtoBase | null) {
   return JSON.stringify(rest);
 }
 
+function valuesEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== typeof b || a === null || b === null) return false;
+  if (typeof a !== 'object') return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * Merge a refreshed server payload into a dirty draft: fields the user edited
+ * (draft differs from the previous baseline) stay local, untouched fields pick
+ * up the refreshed value so a full-draft save cannot overwrite newer data.
+ */
+function rebaseDraftOnRefresh<T extends object>(draft: T, baseline: T, refreshed: T): T {
+  const draftRecord = draft as Record<string, unknown>;
+  const baselineRecord = baseline as Record<string, unknown>;
+  const result: Record<string, unknown> = { ...(refreshed as Record<string, unknown>) };
+  const keys = new Set([
+    ...Object.keys(refreshed),
+    ...Object.keys(draft),
+    ...Object.keys(baseline),
+  ]);
+  for (const key of keys) {
+    if (!valuesEqual(draftRecord[key], baselineRecord[key])) {
+      result[key] = draftRecord[key];
+    }
+  }
+  return result as T;
+}
+
 export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsDtoBase>(config: {
   useSettings: () => {
     data?: TDto;
@@ -83,16 +112,29 @@ export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsD
   const baselineRef = React.useRef(baseline);
   baselineRef.current = baseline;
 
+  const previousScopeRef = React.useRef(scopeKey);
   React.useEffect(() => {
     if (!data) return;
-    const dirty =
-      draftRef.current != null &&
-      baselineRef.current != null &&
-      telegramDraftSnapshot(draftRef.current) !== telegramDraftSnapshot(baselineRef.current);
+    const scopeChanged = previousScopeRef.current !== scopeKey;
+    if (scopeChanged) {
+      previousScopeRef.current = scopeKey;
+      // A different property/parking scope must never inherit the previous draft.
+      setDraft(data);
+      setBaseline(data);
+      return;
+    }
+    const currentDraft = draftRef.current;
+    const currentBaseline = baselineRef.current;
+    if (!currentDraft || !currentBaseline) {
+      setDraft(data);
+      setBaseline(data);
+      return;
+    }
+    // A background refresh merges untouched fields into the draft and advances the
+    // baseline, so locally edited fields survive without reverting newer server data.
+    setDraft(rebaseDraftOnRefresh(currentDraft, currentBaseline, data));
     setBaseline(data);
-    // A background refresh updates the baseline, but never replaces a dirty draft.
-    if (!dirty) setDraft(data);
-  }, [data]);
+  }, [data, scopeKey]);
 
   const isDirty = React.useMemo(
     () => telegramDraftSnapshot(draft) !== telegramDraftSnapshot(baseline),

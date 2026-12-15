@@ -150,7 +150,7 @@ export function TelegramSingleTemplateSettingsCard<TDto extends TelegramSingleTe
     }
   }, [baseline, draft, markDraftSaved, update]);
 
-  useUnsavedChangesGuard({ isDirty, onSave: persistSettings, enabled: !templatesOpen });
+  useUnsavedChangesGuard({ isDirty, onSave: persistSettings, onDiscard: discardDraft, enabled: !templatesOpen });
 
   return (
     <TelegramSettingsModuleGate
