@@ -9,6 +9,8 @@ export type TeamContactMember = {
   email: string;
   displayName?: string;
   contactPhone?: string;
+  /** Lets the property role field show the effective template role, not the `ADMIN` bucket. */
+  permissions?: readonly string[];
 };
 
 export type EditMemberContactSaveInput = {

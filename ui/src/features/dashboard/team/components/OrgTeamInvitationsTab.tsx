@@ -37,7 +37,7 @@ export function OrgTeamInvitationsTab({
   return (
     <Card>
       <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
-        <CardTitle>Pending Invitations</CardTitle>
+        <CardTitle>Pending Invitations ({invitations.length})</CardTitle>
       </CardHeader>
       <CardContent>
         {invitations.length > 0 ? (
