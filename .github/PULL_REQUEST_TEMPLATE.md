@@ -42,7 +42,7 @@ at 375 and 1440 (plus 768 if tablet layout changed). Upload review images to the
 ui-evidence:
 
 - [ ] Cropped before/after composites for every changed screen (`--pair-out`), same route, role, data, viewport, crop and theme.
-- [ ] Red box on every changed region, on both frames, numbered when there are several.
+- [ ] Red box on every changed region, on both frames where the region exists (a new screen's before frame may be a 404 or previous entry point), numbered when there are several.
 - [ ] Every box number explained below or in the table.
 - [ ] `375` and `1280` captured when responsive behavior changed.
 - [ ] Images published on the `evidence` branch and linked with `raw.githubusercontent.com` URLs, so they render in this PR. Release assets do not render inline.

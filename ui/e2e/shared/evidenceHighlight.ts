@@ -38,8 +38,22 @@ type MarkedElement = {
   offset: PriorStyles['offset'];
 };
 
-let marks: MarkedElement[] = [];
-let badges: ElementHandle<Element>[] = [];
+type PageState = {
+  marks: MarkedElement[];
+  badges: ElementHandle<Element>[];
+};
+
+/** Annotation state is per Page so marking one page never restores another's marks. */
+const stateByPage = new WeakMap<Page, PageState>();
+
+function stateFor(page: Page): PageState {
+  let state = stateByPage.get(page);
+  if (!state) {
+    state = { marks: [], badges: [] };
+    stateByPage.set(page, state);
+  }
+  return state;
+}
 
 /** Outline every region in red, numbering each one from its index in `regions`. */
 export async function markChanged(
@@ -70,11 +84,10 @@ export async function markChanged(
         ? String(index + 1)
         : null;
 
-    const result = await handle.evaluateHandle(
+    const prior = (await handle.evaluate(
       (el, config) => {
         const node = el as HTMLElement;
-        const doc = node.ownerDocument;
-        const prior = {
+        const saved = {
           outline: {
             value: node.style.getPropertyValue('outline'),
             priority: node.style.getPropertyPriority('outline'),
@@ -87,9 +100,26 @@ export async function markChanged(
         node.style.setProperty('outline', `${config.strokeWidth}px solid ${config.color}`, 'important');
         node.style.setProperty('outline-offset', '3px', 'important');
         node.dataset.kameEvidenceMark = 'true';
+        return saved;
+      },
+      { strokeWidth, color: MARK_COLOR }
+    )) as PriorStyles;
 
-        if (!config.caption) return { prior, badge: null };
+    const state = stateFor(page);
+    state.marks.push({
+      element: handle as ElementHandle<Element>,
+      outline: prior.outline,
+      offset: prior.offset,
+    });
 
+    if (!caption) continue;
+
+    // Return the badge itself as the handle we keep; disposing its wrapper would
+    // destroy the element handle we need later for cleanup.
+    const badgeHandle = await handle.evaluateHandle(
+      (el, config) => {
+        const node = el as HTMLElement;
+        const doc = node.ownerDocument;
         const rect = node.getBoundingClientRect();
         const badge = doc.createElement('div');
         badge.dataset.kameEvidenceBadge = 'true';
@@ -112,36 +142,28 @@ export async function markChanged(
           whiteSpace: 'nowrap',
         } satisfies Partial<CSSStyleDeclaration>);
         doc.body.appendChild(badge);
-        return { prior, badge };
+        return badge;
       },
-      {
-        strokeWidth,
-        color: MARK_COLOR,
-        bg: LABEL_BG,
-        fg: LABEL_FG,
-        caption,
-        badgeHeight: BADGE_HEIGHT,
-      }
+      { caption, bg: LABEL_BG, fg: LABEL_FG, badgeHeight: BADGE_HEIGHT }
     );
-
-    const priorHandle = await result.getProperty('prior');
-    const prior = (await priorHandle.jsonValue()) as PriorStyles;
-
-    marks.push({ element: handle, outline: prior.outline, offset: prior.offset });
-
-    const badgeHandle = await result.getProperty('badge');
     const badgeElement = badgeHandle.asElement();
-    if (badgeElement) badges.push(badgeElement as ElementHandle<Element>);
-
-    await priorHandle.dispose();
-    await badgeHandle.dispose();
-    await result.dispose();
+    if (badgeElement) state.badges.push(badgeElement as ElementHandle<Element>);
   }
 }
 
 /** Remove the marks so later captures in the same test are clean. */
 export async function clearMarks(page: Page): Promise<void> {
-  for (const mark of marks) {
+  const state = stateByPage.get(page);
+  if (!state) {
+    await page
+      .evaluate(() => {
+        document.querySelectorAll('[data-kame-evidence-badge]').forEach((el) => el.remove());
+      })
+      .catch(() => undefined);
+    return;
+  }
+
+  for (const mark of state.marks) {
     await mark.element
       .evaluate((el, prior) => {
         const node = el as HTMLElement;
@@ -156,11 +178,11 @@ export async function clearMarks(page: Page): Promise<void> {
       }, { outline: mark.outline, offset: mark.offset })
       .catch(() => undefined);
   }
-  for (const badge of badges) {
+  for (const badge of state.badges) {
     await badge.evaluate((el) => el.remove()).catch(() => undefined);
   }
-  marks = [];
-  badges = [];
+  state.marks = [];
+  state.badges = [];
   await page
     .evaluate(() => {
       document.querySelectorAll('[data-kame-evidence-badge]').forEach((el) => el.remove());

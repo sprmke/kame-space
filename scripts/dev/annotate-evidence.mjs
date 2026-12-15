@@ -183,7 +183,7 @@ async function diffBoxes(beforePath, afterPath, opts) {
   const perCell = cell * cell;
   const changed = new Uint8Array(cols * rows);
   for (let i = 0; i < counts.length; i += 1) {
-    if (counts[i] / perCell >= coverage) changed[i] = 1;
+    if (counts[i] > 0 && counts[i] / perCell >= coverage) changed[i] = 1;
   }
 
   const seen = new Uint8Array(cols * rows);
@@ -225,12 +225,16 @@ async function diffBoxes(beforePath, afterPath, opts) {
     });
   }
 
-  const pad = (r) => ({
-    x: Math.max(0, r.x - padding),
-    y: Math.max(0, r.y - padding),
-    w: Math.min(width - Math.max(0, r.x - padding), r.w + padding * 2),
-    h: Math.min(height - Math.max(0, r.y - padding), r.h + padding * 2),
-  });
+  const pad = (r) => {
+    const x = Math.min(Math.max(0, Math.round(r.x - padding)), Math.max(0, width - 1));
+    const y = Math.min(Math.max(0, Math.round(r.y - padding)), Math.max(0, height - 1));
+    return {
+      x,
+      y,
+      w: Math.max(1, Math.min(width - x, Math.round(r.w + padding * 2))),
+      h: Math.max(1, Math.min(height - y, Math.round(r.h + padding * 2))),
+    };
+  };
 
   const near = (p, q) =>
     !(
@@ -265,7 +269,8 @@ async function diffBoxes(beforePath, afterPath, opts) {
     }
   }
 
-  merged = merged.filter((r) => r.w * r.h >= 900);
+  // No unconditional area cutoff: a small icon change that passed the pixel and
+  // coverage thresholds is real evidence.
   merged.sort((p, q) => q.w * q.h - p.w * p.h);
   return { boxes: merged.slice(0, opts.maxBoxes ?? 12), width, height };
 }
@@ -306,6 +311,7 @@ async function annotate({ source, out, boxes, width, height }) {
  */
 function chunkBoxes(boxes, maxHeight = 760) {
   if (boxes.length <= 1) return [boxes];
+  // Boxes already carry their full-frame number `n`; sorting for grouping must not renumber.
   const sorted = [...boxes].sort((a, b) => a.y - b.y);
   // Never emit a wall of composites: allow each chunk up to a third of the span.
   const span = Math.max(...sorted.map((b) => b.y + b.h)) - Math.min(...sorted.map((b) => b.y));
@@ -346,10 +352,10 @@ async function pairComposite({ beforePath, afterPath, boxes, out, height = 380 }
   const rawY = Math.min(...boxes.map((b) => b.y)) - pad;
   const rawR = Math.max(...boxes.map((b) => b.x + b.w)) + pad;
   const rawB = Math.max(...boxes.map((b) => b.y + b.h)) + pad;
-  const unionX = Math.min(Math.max(0, rawX), Math.max(0, w - 240));
-  const unionY = Math.min(Math.max(0, rawY), Math.max(0, h - 120));
-  const cropW = Math.max(1, Math.min(Math.max(240, rawR - unionX), w - unionX));
-  const cropH = Math.max(1, Math.min(Math.max(120, rawB - unionY), h - unionY));
+  const unionX = Math.round(Math.min(Math.max(0, rawX), Math.max(0, w - 240)));
+  const unionY = Math.round(Math.min(Math.max(0, rawY), Math.max(0, h - 120)));
+  const cropW = Math.round(Math.max(1, Math.min(Math.max(240, rawR - unionX), w - unionX)));
+  const cropH = Math.round(Math.max(1, Math.min(Math.max(120, rawB - unionY), h - unionY)));
 
   const crop = (p) => sharp(p).extract({ left: unionX, top: unionY, width: cropW, height: cropH });
   const scale = height / cropH;
@@ -416,10 +422,14 @@ async function annotatePair({ before, after, boxes, out, outBefore, pairOut, wid
     console.log(`before -> ${outBefore}`);
   }
   if (pairOut) {
-    const chunks = chunkBoxes(boxes);
+    const numbered = boxes.map((box, i) => ({ ...box, n: box.n ?? i + 1 }));
+    const chunks = chunkBoxes(numbered);
+    const ext = path.extname(pairOut);
+    const base = ext ? pairOut.slice(0, -ext.length) : pairOut;
+    const suffix = ext || '.png';
     const outputs = [];
     for (let i = 0; i < chunks.length; i += 1) {
-      const target = i === 0 ? pairOut : pairOut.replace(/\.png$/i, `-${i + 1}.png`);
+      const target = i === 0 ? pairOut : `${base}-${i + 1}${suffix}`;
       await pairComposite({ beforePath: before, afterPath: after, boxes: chunks[i], out: target });
       outputs.push(target);
     }
@@ -503,12 +513,21 @@ async function main() {
     );
     await assertDistinct({ out, 'out-after': outAfter });
 
+    let afterMeta = null;
+    if (args['after-shot']) {
+      afterMeta = await sharp(args['after-shot']).metadata();
+      if (afterMeta.width !== width || afterMeta.height !== height) {
+        throw new Error(
+          `Manual pair frames differ: before ${width}x${height}, after ${afterMeta.width}x${afterMeta.height}. Re-capture at the same viewport and crop.`
+        );
+      }
+    }
+
     await annotate({ source: args.image, out, boxes, width, height });
     console.log(`-> ${out}`);
 
     // Manual pair: boxes given once, applied to both frames plus a composite.
-    if (args['after-shot']) {
-      const afterMeta = await sharp(args['after-shot']).metadata();
+    if (args['after-shot'] && afterMeta) {
       const afterOut = outAfter ?? path.join(path.dirname(args['after-shot']), `${path.basename(args['after-shot'], path.extname(args['after-shot']))}.annotated.png`);
       await annotate({
         source: args['after-shot'],
