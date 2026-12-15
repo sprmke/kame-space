@@ -30,6 +30,16 @@ self_test() {
     echo "FAIL: a body with no screenshots should fail"
     fail=1
   fi
+  if ui_pr_body_has_screenshot_evidence $'ui-evidence: N/A — no user-visible surface changed; covered by unit tests.'; then
+    :
+  else
+    echo "FAIL: ui-evidence N/A with a reason should pass"
+    fail=1
+  fi
+  if ui_pr_body_has_screenshot_evidence $'ui-evidence: N/A'; then
+    echo "FAIL: ui-evidence N/A without a reason should fail"
+    fail=1
+  fi
   if ui_pr_body_has_screenshot_evidence $'## UI evidence\nui-evidence: missing\n- [ ] Before\n- [ ] After\n- [ ] Images linked with raw.githubusercontent.com URLs'; then
     echo "FAIL: checklist text alone should not count as image evidence"
     fail=1

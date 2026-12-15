@@ -74,11 +74,21 @@ ui_pr_extract_body() {
   printf '%s' "$cmd"
 }
 
+# A PR whose diff touches ui/** but has no rendered difference can state
+# `ui-evidence: N/A — <why>` instead of screenshots. Require a non-empty reason.
+ui_pr_body_has_ui_evidence_exemption() {
+  local body="$1"
+  grep -Eqi '^[[:space:]]*ui-evidence:[[:space:]]*n/a[[:space:]]+(([-:.(]|–|—)[[:space:]]*)?[[:alnum:]]' <<<"$body"
+}
+
 ui_pr_body_has_screenshot_evidence() {
   local body="$1"
   local lower
   lower=$(printf '%s' "$body" | tr '[:upper:]' '[:lower:]')
 
+  if ui_pr_body_has_ui_evidence_exemption "$body"; then
+    return 0
+  fi
   [[ "$lower" == *"--fill"* && "$lower" != *"--body"* && "$lower" != *"--body-file"* ]] && return 1
   [[ "$lower" == *"before"* ]] || return 1
   [[ "$lower" == *"after"* ]] || return 1
