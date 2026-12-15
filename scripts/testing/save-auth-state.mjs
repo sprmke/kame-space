@@ -95,15 +95,13 @@ if (!isLoopbackHostname(parsedBaseUrl.hostname)) {
   process.exit(1);
 }
 
-const SUPABASE_PATH = /^\/(auth|rest|functions|realtime)\/v1(\/|$)/;
-
 const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext();
   const blockedHosts = new Set();
   await context.route('**/*', (route) => {
     const url = new URL(route.request().url());
-    if (SUPABASE_PATH.test(url.pathname) && !isLoopbackHostname(url.hostname)) {
+    if (!isLoopbackHostname(url.hostname)) {
       blockedHosts.add(url.origin);
       return route.abort();
     }
@@ -123,11 +121,11 @@ try {
       { timeout: 30000 }
     );
     if (blockedHosts.size > 0) {
-      throw new Error(`Refusing to sign in to hosted Supabase (${[...blockedHosts].join(', ')}). Use a local Supabase stack.`);
+      throw new Error(`Refusing to contact non-local hosts during auth capture (${[...blockedHosts].join(', ')}). Use a local Supabase stack.`);
     }
   } catch (error) {
     if (blockedHosts.size > 0) {
-      throw new Error(`Refusing to sign in to hosted Supabase (${[...blockedHosts].join(', ')}). Use a local Supabase stack.`);
+      throw new Error(`Refusing to contact non-local hosts during auth capture (${[...blockedHosts].join(', ')}). Use a local Supabase stack.`);
     }
     throw error;
   }
