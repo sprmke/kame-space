@@ -20,7 +20,8 @@ docs/workflow/qa/full-app/
   cross-cutting/<topic>.md  # one record per cross-cutting audit
   findings.md               # the single findings register (all pages)
   coverage-report.md        # generated summary (below)
-ui/e2e/artifacts/full-app-qa/   # gitignored evidence: screenshots, traces, request logs
+ui/e2e/artifacts/full-app-qa/   # capture scratch (gitignored); copy sanitized evidence to the durable store
+# Durable shared evidence: `bun run evidence:path` → docs/workflow/qa/full-app/evidence/<ledger-id>-<page>/ (or agent-evidence release URL for another clone)
 ```
 
 The plan folder holds method and ledger only. Results never go into the plan folder.
@@ -157,6 +158,7 @@ Verdict vocabulary everywhere: `pass` · `fail` · `blocked` · `N/A — <why>` 
 
 - [ ] No open P0 or P1 on it. P2 and P3 are fixed or triaged with a decision.
 - [ ] Every fixed finding was re-verified by its original steps.
+- [ ] Evidence links point at the durable shared store (local evidence root or `agent-evidence` release), not only gitignored worktree paths.
 - [ ] The drift check against the audit SHA is clean or the changed rows were re-run.
 - [ ] Remaining `blocked` rows have an owner and are on the blocked list.
 

@@ -207,7 +207,8 @@ export function rankPreflightedPhotos(
   urls: string[],
   preflight: PhotoPreflightMap,
   target: { width: number; height: number } | null = null,
-  needs: PhotoNeeds = {}
+  needs: PhotoNeeds = {},
+  keep: readonly string[] = []
 ): string[] {
   if (urls.length < 2) return urls;
   const ranked = rankPhotos(
@@ -218,7 +219,8 @@ export function rankPreflightedPhotos(
       analysis: preflight[url]?.analysis ?? null,
     })),
     target,
-    needs
+    needs,
+    keep
   );
   return ranked.map((photo) => photo.url);
 }

@@ -80,7 +80,8 @@ export function scorePhoto(
 export function rankPhotos(
   photos: RankablePhoto[],
   target: { width: number; height: number } | null = null,
-  needs: PhotoNeeds = {}
+  needs: PhotoNeeds = {},
+  keep: readonly string[] = []
 ): RankablePhoto[] {
   const scored = photos
     .map((photo, index) => ({
@@ -95,6 +96,7 @@ export function rankPhotos(
     const hash = item.photo.analysis?.dHash;
     const duplicate =
       hash &&
+      !keep.includes(item.photo.url) &&
       kept.some(
         (k) =>
           k.photo.analysis && hammingDistance(hash, k.photo.analysis.dHash) <= NEAR_DUPLICATE_BITS

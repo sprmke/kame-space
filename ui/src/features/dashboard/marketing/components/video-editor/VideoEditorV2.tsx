@@ -969,20 +969,35 @@ export function VideoEditorV2({ document, nav, onPublish }: Props) {
       if (!current || !canEditContent) return;
       const found = findItem(current, audioId)?.item;
       if (!found || !isAudioItem(found)) return;
+      const originalMedia = found.media;
+      const sameSource = (
+        item: VideoItem | undefined,
+        media: { url: string; assetId?: string | null } = originalMedia
+      ) =>
+        Boolean(item && isAudioItem(item) && item.media.url === media.url && item.media.assetId === media.assetId);
       try {
-        let url = found.media.url;
+        let url = originalMedia.url;
+        let expectedMedia = originalMedia;
         if (isCatalogStreamUrl(url)) {
           const audio = await cacheCatalogAudioForExport(current, propertyId);
           const cachedUrl = audio.cached.get(audioId);
           if (!cachedUrl) throw new Error('unreadable');
+          const afterCache = projectRef.current
+            ? findItem(projectRef.current, audioId)?.item
+            : undefined;
+          if (!sameSource(afterCache)) return;
           url = cachedUrl;
-          amendProject((p) => (p ? remapAudioUrls(p, audio.cached) : p));
+          expectedMedia = { ...originalMedia, url: cachedUrl, assetId: originalMedia.assetId };
+          amendProject((p) => (p ? remapAudioUrls(p, new Map([[audioId, cachedUrl]])) : p));
         }
         const sourceBeats = await decodeBeatTimes(url);
         const latest = projectRef.current ?? current;
         const latestAudio = findItem(latest, audioId)?.item;
-        if (!latestAudio || !isAudioItem(latestAudio)) return;
-        const result = cutToBeats(latest, beatsOnTimeline(sourceBeats, latestAudio, latest.fps));
+        if (!sameSource(latestAudio, expectedMedia)) return;
+        const result = cutToBeats(
+          latest,
+          beatsOnTimeline(sourceBeats, latestAudio as AudioItem, latest.fps)
+        );
         if (result.moved === 0) {
           toast.message('No cuts could move onto a beat in this track.');
           return;

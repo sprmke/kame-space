@@ -27,7 +27,7 @@ You are auditing, not building. The job is to find out what is true about one sl
 6. `flow-graph.md`: connections (C01…) and journeys (J01…) the row touches
 7. `findings-and-coverage.md`: finding format, severity, fix policy, backfill rules, definition of done
 
-Results go to `docs/workflow/qa/full-app/` (page records, journeys, cross-cutting, `findings.md`, `coverage-report.md`). Evidence goes to the gitignored `ui/e2e/artifacts/full-app-qa/`.
+Results go to `docs/workflow/qa/full-app/` (page records, journeys, cross-cutting, `findings.md`, `coverage-report.md`). Capture evidence in the gitignored `ui/e2e/artifacts/full-app-qa/`, then copy the sanitized set to the durable shared store from `bun run evidence:path` (or the `agent-evidence` release for another clone) and record its link before sign-off.
 
 ## One session, one row
 

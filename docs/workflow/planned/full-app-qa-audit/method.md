@@ -143,7 +143,7 @@ Go through every lens in [`factors.md`](./factors.md) for the page as a whole an
 
 - [ ] Fill the page record completely. No empty cells; use `N/A — <why>`.
 - [ ] File each finding in the format from [`findings-and-coverage.md`](./findings-and-coverage.md) with severity, reproduction and evidence path.
-- [ ] Save evidence under `ui/e2e/artifacts/full-app-qa/<page>/` (gitignored): screenshots, traces, request logs. Reference paths in the record; do not commit binaries. Never save tokens, OTPs, real guest PII or payment details.
+- [ ] Capture evidence under `ui/e2e/artifacts/full-app-qa/<page>/` (gitignored scratch), then copy the sanitized set into the durable shared store: the local evidence root from `bun run evidence:path` (mirror path `docs/workflow/qa/full-app/evidence/<ledger-id>-<page>/`) or upload a small sanitized set to the shared `agent-evidence` GitHub release when reviewers work from another clone. Record the durable path or release URL in the record before sign-off; never commit binaries and never save tokens, OTPs, real guest PII or payment details.
 
 ## Stage 7: Backfill docs and tests
 

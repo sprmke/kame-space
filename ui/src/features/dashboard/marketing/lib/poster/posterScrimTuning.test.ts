@@ -100,6 +100,50 @@ describe('tuneScrims', () => {
     expect(String(busy[0]!.fill)).toBe(before);
   });
 
+  it('measures only the source rows visible in the rendered cover crop', () => {
+    const rows = (top: number, middle: number, bottom: number): PhotoAnalysis => ({
+      ...analysis(0.5, 0.02),
+      zones: Array.from({ length: 9 }, (_, i) => ({
+        luma: i < 3 ? top : i < 6 ? middle : bottom,
+        busyness: 0.02,
+      })),
+    });
+    const hidden = [scrim('Scrim top')];
+    tuneScrims(hidden, rows(0.1, 0.9, 0.9), { cropX: 0, cropY: 0.34, cropWidth: 1, cropHeight: 0.66 });
+    const shown = [scrim('Scrim top')];
+    tuneScrims(shown, rows(0.1, 0.1, 0.9), { cropX: 0, cropY: 0, cropWidth: 1, cropHeight: 1 });
+    const alphaOf = (fill: unknown) => Number([...String(fill).matchAll(/,([\d.]+)\)/g)][0]?.[1]);
+    expect(alphaOf(hidden[0]!.fill)).toBeLessThan(alphaOf(shown[0]!.fill));
+  });
+
+  it('skips tuning when the crop covers none of the measured zones', () => {
+    const children = [scrim('Scrim top')];
+    const before = String(children[0]!.fill);
+    tuneScrims(children, analysis(0.9, 0.02), {
+      cropX: 2,
+      cropY: 2,
+      cropWidth: 1,
+      cropHeight: 1,
+    });
+    expect(String(children[0]!.fill)).toBe(before);
+  });
+
+  it('reads the hero photo crop rectangle from the compiled document', () => {
+    const children = [
+      { name: 'Hero photo', cropX: 0, cropY: 0.34, cropWidth: 1, cropHeight: 0.66 },
+      scrim('Scrim top'),
+    ] as unknown as PolotnoChild[];
+    tuneScrims(children, {
+      ...analysis(0.5, 0.02),
+      zones: Array.from({ length: 9 }, (_, i) => ({
+        luma: i < 3 ? 0.1 : 0.9,
+        busyness: 0.02,
+      })),
+    });
+    const alpha = Number(String(children[1]!.fill).match(/,([\d.]+)\)/)?.[1]);
+    expect(alpha).toBeLessThan(0.9);
+  });
+
   it('ignores other elements and unparseable fills', () => {
     const other = [
       { type: 'svg', name: 'Hero photo', fill: 'rgba(1,2,3,0.9)' },

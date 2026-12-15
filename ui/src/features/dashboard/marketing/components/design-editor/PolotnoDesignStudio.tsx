@@ -46,6 +46,7 @@ import { useMarketingTheme } from '@/features/dashboard/marketing/components/the
 import type { PosterGoal } from '@/features/dashboard/marketing/lib/poster/posterSpec';
 import type { DesignCampaignCategory } from '@/features/dashboard/marketing/lib/designAiTokens';
 import { useAiPosterEngine } from '@/features/dashboard/marketing/hooks/useAiPosterEngine';
+import { posterArchetypeForDesignLayout } from '@/features/dashboard/marketing/lib/designAiGenerateOptions';
 import { useMarketingAutoSaveSuspension } from '@/features/dashboard/marketing/hooks/useMarketingAutoSaveSuspension';
 import { useMarketingBookedDates } from '@/features/dashboard/marketing/hooks/useMarketingBookedDates';
 import { useMarketingDesignSession } from '@/features/dashboard/marketing/hooks/useMarketingDesignSession';
@@ -804,12 +805,26 @@ export function PolotnoDesignStudio({ document, nav, onPublish }: Props) {
         ]
           .filter(Boolean)
           .join('\n');
+        const preferredArchetype = posterArchetypeForDesignLayout(
+          input.preferences.layoutArchetype
+        );
+        const include = {
+          propertyPhoto: input.includeContext.propertyPhoto,
+          orgLogo: input.includeContext.orgLogo,
+          propertyName: input.includeContext.propertyName,
+          cta: input.includeContext.cta,
+        };
         const batch = await posterEngine.generateBatch({
           goal: posterGoal,
           prompt,
           format: posterFormat,
+          preferredArchetype,
+          include,
         });
-        const lead = batch.specs[0];
+        const lead =
+          (preferredArchetype
+            ? batch.specs.find((spec) => spec.archetype === preferredArchetype)
+            : null) ?? batch.specs[0];
         if (!lead) throw new Error('Could not make a post. Try different words.');
         const id = await posterEngine.saveToPosts({
           spec: lead,
@@ -817,6 +832,7 @@ export function PolotnoDesignStudio({ document, nav, onPublish }: Props) {
           format: posterFormat,
           name: lead.copy.headline || 'Post made with AI',
           previewUrl: null,
+          include,
         });
         setAiGenerateOpen(false);
         toast.success('Post made with AI');

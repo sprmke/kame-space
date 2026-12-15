@@ -908,7 +908,7 @@ export function AiStudioConversation({ onPublish, onOpenInDesign, onOpenInVideo 
         output: 'post',
         prompt: null,
         note: 'Carousel',
-        count: 4,
+        count: 5,
         aspect: POST_ASPECT[format] ?? '4 / 5',
       },
     ]);

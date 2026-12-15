@@ -72,6 +72,17 @@ describe('rankPhotos', () => {
     expect(rankPhotos([worse, better]).map((p) => p.url)).toEqual(['better']);
   });
 
+  it('keeps a selected near-duplicate while still dropping unselected duplicates', () => {
+    const better = photo('better', { analysis: analysis({ dHash: 'ff00ff00ff00ff00' }) });
+    const worse = photo('worse', {
+      analysis: analysis({ luma: 0.05, clipped: 0.7, dHash: 'ff00ff00ff00ff01' }),
+    });
+    expect(rankPhotos([better, worse], null, {}, ['worse']).map((p) => p.url)).toEqual([
+      'better',
+      'worse',
+    ]);
+  });
+
   it('never drops everything and tolerates photos with no analysis', () => {
     const list = [photo('a', { analysis: null }), photo('b', { analysis: null })];
     expect(rankPhotos(list)).toHaveLength(2);

@@ -16,9 +16,9 @@ export function firstEmail(value: string | undefined | null): string {
 
 type Env = Record<string, string | undefined>;
 
-const DEFAULT_HOST_TEST_EMAIL = 'seed-owner@example.com';
+const DEFAULT_HOST_TEST_EMAIL = 'owner.demo@example.com';
 
-/** Host test button signs in as the seeded org owner and platform super admin. */
+/** Host test button signs in as the seeded ordinary org owner, not the super admin. */
 export function resolveHostTestEmail(env: Env): string {
   return env.VITE_LOCAL_TEST_EMAIL?.trim() || DEFAULT_HOST_TEST_EMAIL;
 }

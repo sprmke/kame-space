@@ -27,8 +27,8 @@ export const AI_POST_GOALS = [
   'feature-spotlight',
   'stay-info',
 ] as const;
-/** First post turn makes four; a refinement or layout change makes one. */
-export const MAX_POST_VERSIONS_PER_TURN = 4;
+/** First post turn makes four, a carousel makes five; a refinement or layout change makes one. */
+export const MAX_POST_VERSIONS_PER_TURN = 5;
 export const MAX_POST_PHOTOS = 6;
 const MAX_SPEC_CHARS = 16_000;
 const MAX_TURN_PROMPT_CHARS = 500;

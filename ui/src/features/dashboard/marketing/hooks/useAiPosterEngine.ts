@@ -113,6 +113,42 @@ const PREVIEW_PIXEL_RATIO = 0.75;
 /** Example cards are small; a lighter render keeps the gallery quick on phones. */
 const SAMPLE_PIXEL_RATIO = 0.5;
 
+export type PosterContentContext = {
+  propertyPhoto?: boolean;
+  orgLogo?: boolean;
+  propertyName?: boolean;
+  cta?: boolean;
+};
+
+function applyPosterContextToFacts(
+  facts: PosterFacts,
+  context: PosterContentContext | undefined
+): PosterFacts {
+  if (!context) return facts;
+  return {
+    ...facts,
+    propertyName: context.propertyName === false ? '' : facts.propertyName,
+    logoUrl: context.orgLogo === false ? null : facts.logoUrl,
+    photos: context.propertyPhoto === false ? [] : facts.photos,
+  };
+}
+
+function applyPosterContextToSpec(
+  spec: PosterSpec,
+  context: PosterContentContext | undefined
+): PosterSpec {
+  if (!context) return spec;
+  return {
+    ...spec,
+    copy: context.cta === false ? { ...spec.copy, cta: '' } : spec.copy,
+    include: {
+      ...spec.include,
+      logo: context.orgLogo === false ? false : spec.include.logo,
+    },
+    photoIndexes: context.propertyPhoto === false ? [] : spec.photoIndexes,
+  };
+}
+
 export type RenderedPost = {
   spec: PosterSpec;
   photoUrls: string[];
@@ -178,18 +214,22 @@ export function useAiPosterEngine(themeKey?: string | null) {
    * never points at a photo that will not draw. Looks at the first 12 (the director
    * reads at most 6).
    */
-  const withUsablePhotos = useCallback(async (facts: PosterFacts): Promise<PosterFacts> => {
-    const head = facts.photos.slice(0, 12);
-    if (head.length === 0) return facts;
-    const preflight = await preflightPosterPhotos(head);
-    const usable = usablePhotoUrls(head, preflight);
-    // Best photo first so the rule-based hero picks and the director's photo order agree.
-    const ranked = rankPreflightedPhotos(usable, preflight);
-    const photos = [...ranked, ...facts.photos.slice(12)];
-    const unchanged =
-      photos.length === facts.photos.length && photos.every((url, i) => url === facts.photos[i]);
-    return unchanged ? facts : { ...facts, photos };
-  }, []);
+  const withUsablePhotos = useCallback(
+    async (facts: PosterFacts, picks: readonly string[] = []): Promise<PosterFacts> => {
+      const head = facts.photos.slice(0, 12);
+      if (head.length === 0) return facts;
+      const preflight = await preflightPosterPhotos(head);
+      const usable = usablePhotoUrls(head, preflight);
+      // Best photo first so the rule-based hero picks and the director's photo order agree.
+      // Selected photos survive near-duplicate deduplication so picks stay honored.
+      const ranked = rankPreflightedPhotos(usable, preflight, null, {}, picks);
+      const photos = [...ranked, ...facts.photos.slice(12)];
+      const unchanged =
+        photos.length === facts.photos.length && photos.every((url, i) => url === facts.photos[i]);
+      return unchanged ? facts : { ...facts, photos };
+    },
+    []
+  );
 
   const loadFonts = useCallback(
     () =>
@@ -207,12 +247,20 @@ export function useAiPosterEngine(themeKey?: string | null) {
   );
 
   const compile = useCallback(
-    async (spec: PosterSpec, photoUrls: string[], format: DesignTemplateFormat) =>
-      compilePosterDocument(spec, factsFor(photoUrls), format, {
-        ...(await photoInfo(factsFor(photoUrls).photos)),
+    async (
+      spec: PosterSpec,
+      photoUrls: string[],
+      format: DesignTemplateFormat,
+      context?: PosterContentContext
+    ) => {
+      const facts = applyPosterContextToFacts(factsFor(photoUrls), context);
+      const info = facts.photos.length > 0 ? await photoInfo(facts.photos) : {};
+      return compilePosterDocument(applyPosterContextToSpec(spec, context), facts, format, {
+        ...info,
         brandColor,
         theme: themeTokens,
-      }),
+      });
+    },
     [factsFor, photoInfo, brandColor, themeTokens]
   );
 
@@ -252,12 +300,16 @@ export function useAiPosterEngine(themeKey?: string | null) {
       photoUrls?: string[];
       family?: PosterStyleChoice;
       trendTopicKey?: string | null;
+      include?: PosterContentContext;
     }) => {
       // The offer rides on the facts for this request only; it is never stored on the listing.
-      const ranked = await withUsablePhotos(baseFacts);
+      const picks = input.photoUrls ?? [];
+      const photoFacts = input.include?.propertyPhoto === false ? { ...baseFacts, photos: [] } : baseFacts;
+      const ranked = await withUsablePhotos(photoFacts, picks);
+      const contextRanked = applyPosterContextToFacts(ranked, input.include);
       const usableFacts: PosterFacts = {
-        ...ranked,
-        photos: orderPhotosWithPicks(ranked.photos, input.photoUrls ?? []),
+        ...contextRanked,
+        photos: orderPhotosWithPicks(contextRanked.photos, picks),
         offer: input.goal === 'promo' ? sanitizePosterOffer(input.offer) : null,
       };
       const [result] = await Promise.all([
@@ -271,12 +323,13 @@ export function useAiPosterEngine(themeKey?: string | null) {
         }),
         loadFonts(),
       ]);
-      const photos = result.facts.photos;
+      const photos = input.include?.propertyPhoto === false ? [] : result.facts.photos;
+      const contextSpecs = result.specs.map((spec) => applyPosterContextToSpec(spec, input.include));
       const issuesFor = async (spec: PosterSpec) =>
-        auditPosterDocument(await compile(spec, photos, input.format)).length;
+        auditPosterDocument(await compile(spec, photos, input.format, input.include)).length;
       // Layout QA repair: a failing variant is lightened, then switched to the Clean
       // layout, then replaced, so four finished posts always arrive.
-      const repaired = await repairBatch(result.specs, issuesFor, { count: result.specs.length });
+      const repaired = await repairBatch(contextSpecs, issuesFor, { count: contextSpecs.length });
       const scored = await Promise.all(
         repaired.specs.map(async (spec) => ({ spec, issues: await issuesFor(spec) }))
       );
@@ -357,7 +410,7 @@ export function useAiPosterEngine(themeKey?: string | null) {
       picks?: string[];
     }): Promise<string> => {
       await loadFonts();
-      const usable = await withUsablePhotos(input.facts);
+      const usable = await withUsablePhotos(input.facts, input.picks ?? []);
       const sampleFacts = input.picks?.length
         ? { ...usable, photos: orderPhotosWithPicks(usable.photos, input.picks) }
         : usable;
@@ -408,9 +461,11 @@ export function useAiPosterEngine(themeKey?: string | null) {
       format: DesignTemplateFormat;
       name: string;
       previewUrl: string | null;
+      include?: PosterContentContext;
     }) => {
       await loadFonts();
-      const document = await compile(input.spec, input.photoUrls, input.format);
+      const spec = applyPosterContextToSpec(input.spec, input.include);
+      const document = await compile(spec, input.photoUrls, input.format, input.include);
       const record = await saveMarketingTemplate(propertyId, {
         name: input.name,
         contentType: 'design',
@@ -423,7 +478,7 @@ export function useAiPosterEngine(themeKey?: string | null) {
           templateId: '',
           format: input.format,
           aiGenerated: true,
-          posterSpec: input.spec,
+          posterSpec: spec,
           polotno: document,
         },
       });
@@ -436,7 +491,7 @@ export function useAiPosterEngine(themeKey?: string | null) {
   /** Free: a five slide carousel in one style from the ranked listing photos. */
   const carouselSlides = useCallback(
     async (family: PosterStyleChoice, picks: string[] = []) => {
-      const ranked = await withUsablePhotos(baseFacts);
+      const ranked = await withUsablePhotos(baseFacts, picks);
       const photos = orderPhotosWithPicks(ranked.photos, picks);
       const slides: CarouselSlide[] = buildCarouselSpecs({ ...ranked, photos }, effectiveStyleChoice(family, posterV2Enabled), {
         accent: brandColor,
@@ -452,10 +507,11 @@ export function useAiPosterEngine(themeKey?: string | null) {
    */
   const buildReelFor = useCallback(
     async (input: { photoUrls?: string[]; recipe?: ReelRecipeId; copy?: ReelCopyOverride }) => {
-      const ranked = await withUsablePhotos(baseFacts);
+      const savedPhotos = (input.photoUrls ?? []).filter(Boolean);
+      const ranked = savedPhotos.length > 0 ? baseFacts : await withUsablePhotos(baseFacts);
       const facts: PosterFacts = {
         ...ranked,
-        photos: orderPhotosWithPicks(ranked.photos, input.photoUrls ?? []),
+        photos: savedPhotos.length > 0 ? savedPhotos : ranked.photos,
       };
       // The push-in of each beat lands on the subject the pixel analysis found.
       const { photoAnalysis } = await photoInfo(facts.photos);
@@ -480,8 +536,12 @@ export function useAiPosterEngine(themeKey?: string | null) {
    */
   const directReel = useCallback(
     async (input: { photoUrls?: string[]; prompt?: string }): Promise<ReelDirection | null> => {
-      const ranked = await withUsablePhotos(baseFacts);
-      const photos = orderPhotosWithPicks(ranked.photos, input.photoUrls ?? []).slice(0, 6);
+      const savedPhotos = (input.photoUrls ?? []).filter(Boolean);
+      const ranked = savedPhotos.length > 0 ? baseFacts : await withUsablePhotos(baseFacts, savedPhotos);
+      const photos =
+        savedPhotos.length > 0
+          ? savedPhotos.slice(0, 6)
+          : orderPhotosWithPicks(ranked.photos, savedPhotos).slice(0, 6);
       const response = await requestReelDirection(propertyId, {
         facts: { ...ranked, photos },
         prompt: input.prompt ?? '',

@@ -54,17 +54,88 @@ export function tunedScrimAlpha(input: {
 
 const RGBA = /rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/g;
 
-const avg = (values: number[]) => values.reduce((s, v) => s + v, 0) / values.length;
+export type ScrimCrop = { cropX: number; cropY: number; cropWidth: number; cropHeight: number };
 
-function zoneFor(analysis: PhotoAnalysis, row: number) {
-  const cells = analysis.zones.slice(row * 3, row * 3 + 3);
+const FULL_CROP: ScrimCrop = { cropX: 0, cropY: 0, cropWidth: 1, cropHeight: 1 };
+
+function validCrop(crop: ScrimCrop | undefined): ScrimCrop | null {
+  if (!crop) return null;
+  const { cropX, cropY, cropWidth, cropHeight } = crop;
+  if (![cropX, cropY, cropWidth, cropHeight].every(Number.isFinite)) return null;
+  if (cropWidth <= 0 || cropHeight <= 0) return null;
+  return crop;
+}
+
+function cropFromHero(children: PolotnoChild[]): ScrimCrop {
+  const hero = children.find((child) => child.name === 'Hero photo') as
+    | Record<string, unknown>
+    | undefined;
+  if (!hero) return FULL_CROP;
+  const crop = validCrop({
+    cropX: Number(hero.cropX ?? 0),
+    cropY: Number(hero.cropY ?? 0),
+    cropWidth: Number(hero.cropWidth ?? 1),
+    cropHeight: Number(hero.cropHeight ?? 1),
+  });
+  return crop ?? FULL_CROP;
+}
+
+type Band = { x0: number; y0: number; x1: number; y1: number };
+
+/** Source-photo rectangle shown by the top or bottom third of the rendered frame. */
+function scrimBand(crop: ScrimCrop, side: 'top' | 'bottom'): Band {
+  const third = crop.cropHeight / 3;
+  const y0 = side === 'top' ? crop.cropY : crop.cropY + crop.cropHeight * (2 / 3);
   return {
-    luma: cells.reduce((s, z) => s + z.luma, 0) / cells.length,
+    x0: crop.cropX,
+    y0,
+    x1: crop.cropX + crop.cropWidth,
+    y1: y0 + third,
+  };
+}
+
+/**
+ * Measures the analysis zones weighted by how much of each lies inside the rendered
+ * cover crop's scrim band. Returns null when the crop hides every measured zone.
+ */
+function zoneFor(
+  analysis: PhotoAnalysis,
+  crop: ScrimCrop,
+  side: 'top' | 'bottom'
+): { luma: number; busyness: number } | null {
+  const band = scrimBand(crop, side);
+  let total = 0;
+  let lumaSum = 0;
+  let busySum = 0;
+  let maxBusy = 0;
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 3; col += 1) {
+      const cellX0 = col / 3;
+      const cellY0 = row / 3;
+      const overlapX = Math.max(
+        0,
+        Math.min(band.x1, cellX0 + 1 / 3) - Math.max(band.x0, cellX0)
+      );
+      const overlapY = Math.max(
+        0,
+        Math.min(band.y1, cellY0 + 1 / 3) - Math.max(band.y0, cellY0)
+      );
+      const weight = overlapX * overlapY;
+      if (weight <= 0) continue;
+      const cell = analysis.zones[row * 3 + col]!;
+      total += weight;
+      lumaSum += cell.luma * weight;
+      busySum += cell.busyness * weight;
+      maxBusy = Math.max(maxBusy, cell.busyness);
+    }
+  }
+  if (total <= 0) return null;
+  const meanBusy = busySum / total;
+  return {
+    luma: lumaSum / total,
     // Mostly the average, with a pull toward the busiest cell: one detailed corner
     // should not force a full scrim across a calm wall, but it should count.
-    busyness:
-      avg(cells.map((z) => z.busyness)) +
-      0.3 * (Math.max(...cells.map((z) => z.busyness)) - avg(cells.map((z) => z.busyness))),
+    busyness: meanBusy + 0.3 * (maxBusy - meanBusy),
   };
 }
 
@@ -72,8 +143,13 @@ function zoneFor(analysis: PhotoAnalysis, row: number) {
  * Rewrites the alpha stops of "Scrim top" / "Scrim bottom" gradients in place.
  * A document without analysis, or with an unrecognised fill, is left untouched.
  */
-export function tuneScrims(children: PolotnoChild[], analysis: PhotoAnalysis | null): void {
+export function tuneScrims(
+  children: PolotnoChild[],
+  analysis: PhotoAnalysis | null,
+  crop?: ScrimCrop
+): void {
   if (!analysis || analysis.zones.length < 9) return;
+  const effectiveCrop = validCrop(crop) ?? cropFromHero(children);
   for (const child of children) {
     if (child.name !== 'Scrim top' && child.name !== 'Scrim bottom') continue;
     const fill = typeof child.fill === 'string' ? child.fill : '';
@@ -82,11 +158,9 @@ export function tuneScrims(children: PolotnoChild[], analysis: PhotoAnalysis | n
     const first = stops[0]!;
     const scrim = { r: Number(first[1]), g: Number(first[2]), b: Number(first[3]) };
     const originalAlpha = Math.max(...stops.map((m) => Number(m[4])));
-    const tuned = tunedScrimAlpha({
-      scrim,
-      originalAlpha,
-      zone: zoneFor(analysis, child.name === 'Scrim top' ? 0 : 2),
-    });
+    const zone = zoneFor(analysis, effectiveCrop, child.name === 'Scrim top' ? 'top' : 'bottom');
+    if (!zone) continue;
+    const tuned = tunedScrimAlpha({ scrim, originalAlpha, zone });
     if (tuned >= originalAlpha || originalAlpha <= 0) continue;
     const factor = tuned / originalAlpha;
     child.fill = fill.replace(RGBA, (_m, r, g, b, a) => {

@@ -108,7 +108,8 @@ Deno.test('parsePostVersionInputs checks shape, caps and URLs', () => {
   if (typeof parsed === 'string') throw new Error(parsed);
   assertEquals(parsed[0]!.photoUrls, ['https://x/a.jpg']);
   assertEquals(parsePostVersionInputs([]), 'versions is required');
-  assertEquals(parsePostVersionInputs(Array(5).fill(good)), 'At most 4 versions at a time');
+  assertEquals(parsePostVersionInputs(Array(5).fill(good)).length, 5);
+  assertEquals(parsePostVersionInputs(Array(6).fill(good)), 'At most 5 versions at a time');
   assertEquals(parsePostVersionInputs([{ ...good, goal: 'party' }]), 'goal is not valid');
   assertEquals(parsePostVersionInputs([{ ...good, format: 'tiktok' }]), 'format is not valid');
   assertEquals(

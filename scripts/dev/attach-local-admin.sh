@@ -4,10 +4,11 @@
 #   ./scripts/dev/attach-local-admin.sh                 # first allow-list email
 #   ./scripts/dev/attach-local-admin.sh you@example.com
 #
-# The seed owner (`seed-owner@example.com`) already owns the org. This script is
-# for your real Google account: it creates the local auth user if it does not
-# exist yet (password `seed-password`), then grants org admin, property Full
-# Access, parking MANAGER and the platform super-admin row. Signing in with
+# The ordinary org owner (`owner.demo@example.com`) owns the demo org. This script
+# is for your real Google account or the seeded platform super-admin
+# (`seed-owner@example.com`): it creates the local auth user if needed (password
+# `seed-password`), then grants org admin, property Full Access, parking MANAGER
+# and the platform super-admin row. Signing in with
 # Google later links to the same email.
 #
 # Emails are read from supabase/.env.local, never hardcoded in the repo.

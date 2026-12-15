@@ -18,14 +18,14 @@ describe('localTestAuth', () => {
     ).toBe('local@example.com');
   });
 
-  it('defaults to the seeded owner account', () => {
-    expect(resolveHostTestEmail({})).toBe('seed-owner@example.com');
+  it('defaults to the seeded ordinary owner account', () => {
+    expect(resolveHostTestEmail({})).toBe('owner.demo@example.com');
     expect(
       resolveHostTestEmail({ VITE_SUPER_ADMIN_EMAILS: 'super@example.com' }),
-    ).toBe('seed-owner@example.com');
+    ).toBe('owner.demo@example.com');
     expect(
       resolveHostTestEmail({ VITE_ADMIN_ALLOWED_EMAILS: 'admin@example.com' }),
-    ).toBe('seed-owner@example.com');
+    ).toBe('owner.demo@example.com');
   });
 
   it('uses the seeded guest account unless overridden', () => {
