@@ -112,7 +112,10 @@ SECURITY = [
         "a data access control may be broken",
     ),
     (
-        re.compile(r"\bRLS\b[^\n]{0,40}\b(?:fail|broken|missing|leak)\b"),
+        re.compile(
+            r"\bRLS\b[^\n]{0,40}\b(?:fail|broken|missing|leak)\w*\b|\b(?:missing|fail\w*|broken|leak\w*)\b[^\n]{0,40}\bRLS\b",
+            re.I,
+        ),
         "a data access control may be broken",
     ),
 ]
@@ -252,6 +255,11 @@ def api(method, path, data=None, raw=False, binary=False, timeout=30):
         raise RuntimeError(f"{method} {path}: {exc.code} {detail}") from exc
 
 
+def is_not_found(exc):
+    """A label/comment that is already gone answers 404; anything else is a real failure."""
+    return " 404 " in str(exc)
+
+
 def write(method, path, data=None):
     time.sleep(1)  # GitHub's guidance: at least one second between writes
     return api(method, path, data)
@@ -280,7 +288,7 @@ def ensure_labels():
 
 def open_incidents():
     out, page = [], 1
-    while page <= 3:
+    while page <= 50:
         _, _, rows = api(
             "GET", f"/repos/{REPO}/issues?labels=incident&state=open&per_page=100&page={page}"
         )
@@ -297,14 +305,18 @@ def find_issue(fp):
             return issue
     # A closed issue for the same fingerprint is reopened: one issue per problem, not one per occurrence.
     query = urllib.parse.quote(f'repo:{REPO} label:incident "incident-fp: {fp}"')
-    try:
-        _, _, found = api("GET", f"/search/issues?q={query}&per_page=10")
-        for issue in (found or {}).get("items") or []:
-            if f"<!-- incident-fp: {fp} -->" in (issue.get("body") or ""):
-                return issue
-    except Exception:  # noqa: S110
-        pass
-    return None
+    last_error = None
+    for _ in range(3):
+        try:
+            _, _, found = api("GET", f"/search/issues?q={query}&per_page=10")
+            for issue in (found or {}).get("items") or []:
+                if f"<!-- incident-fp: {fp} -->" in (issue.get("body") or ""):
+                    return issue
+            return None
+        except Exception as exc:  # retry, then propagate: not found != search failed
+            last_error = exc
+            time.sleep(2)
+    raise RuntimeError(f"incident fingerprint search failed: {last_error}")
 
 
 def labels_for(source, priority):
@@ -362,6 +374,12 @@ def title_for(source, workflow, branch, name=""):
 
 
 def update_occurrence(issue, url, sha, source, priority):
+    # Re-read right before counting so a concurrent repeat is not lost to a stale body.
+    try:
+        _, _, fresh = api("GET", f"/repos/{REPO}/issues/{issue['number']}")
+        issue = fresh or issue
+    except Exception:
+        pass
     body = issue.get("body") or ""
     count = 1
     m = re.search(r"(?m)^- Occurrences: (\d+)", body)
@@ -413,24 +431,35 @@ def update_occurrence(issue, url, sha, source, priority):
     if "incident:recovered" in current:
         try:
             api("DELETE", f"/repos/{REPO}/issues/{issue['number']}/labels/incident:recovered")
-        except RuntimeError:
-            pass
+        except RuntimeError as exc:
+            if not is_not_found(exc):
+                raise
     for old in [x for x in current if x.startswith("priority:") and x != f"priority:{best}"]:
         try:
             api(
                 "DELETE", f"/repos/{REPO}/issues/{issue['number']}/labels/{urllib.parse.quote(old)}"
             )
-        except RuntimeError:
-            pass
+        except RuntimeError as exc:
+            if not is_not_found(exc):
+                raise
     if f"priority:{best}" not in current:
         write(
             "POST",
             f"/repos/{REPO}/issues/{issue['number']}/labels",
             {"labels": [f"priority:{best}"]},
         )
-    # Keep the body's count in step with the occurrence comment.
-    new_body = re.sub(r"(?m)^- Occurrences: \d+", f"- Occurrences: {count}", body)
-    if new_body != body:
+    # Keep the body's count in step with the occurrence comment, never lowering a newer count
+    # written by a concurrent repeat.
+    try:
+        _, _, latest = api("GET", f"/repos/{REPO}/issues/{issue['number']}")
+        latest_body = (latest or {}).get("body") or body
+        latest_match = re.search(r"(?m)^- Occurrences: (\d+)", latest_body)
+        final_count = max(count, int(latest_match.group(1)) if latest_match else 0)
+    except Exception:
+        latest_body = body
+        final_count = count
+    new_body = re.sub(r"(?m)^- Occurrences: \d+", f"- Occurrences: {final_count}", latest_body)
+    if new_body != latest_body:
         write("PATCH", f"/repos/{REPO}/issues/{issue['number']}", {"body": new_body})
 
 
@@ -456,8 +485,9 @@ def file_issue(source, title, body, priority):
                                 "DELETE",
                                 f"/repos/{REPO}/issues/{issue['number']}/labels/{urllib.parse.quote(label['name'])}",
                             )
-                        except RuntimeError:
-                            pass  # already gone: not a reason to fail the intake
+                        except RuntimeError as exc:
+                            if not is_not_found(exc):
+                                raise
                 else:
                     keep.append(label)
             issue["labels"] = keep
@@ -546,11 +576,49 @@ def recover(source, workflow, branch):
 
 
 # --------------------------------------------------------------------------- failures
-def find_failure(run_id):
+def _norm_log_name(value):
+    return re.sub(r"[^a-z0-9]+", "", (value or "").lower())
+
+
+def fetch_job_logs(run_id, job, attempt=None):
+    """Per-job log, then the run ZIP for the same attempt; "" when neither is available."""
+    try:
+        _, _, logs = api("GET", f"/repos/{REPO}/actions/jobs/{job['id']}/logs", raw=True)
+        if logs:
+            return logs
+    except Exception:
+        pass
+    try:
+        suffix = f"/attempts/{attempt}" if attempt else ""
+        _, _, blob = api("GET", f"/repos/{REPO}/actions/runs/{run_id}{suffix}/logs", binary=True)
+        zf = zipfile.ZipFile(io.BytesIO(blob))
+        names = zf.namelist()
+        if not names:
+            return ""
+        target = _norm_log_name(job.get("name", ""))
+        match = None
+        if target:
+            for n in names:
+                head = n.split("/", 1)[0]
+                if _norm_log_name(head) == target or target in _norm_log_name(n):
+                    match = n
+                    break
+        if match is None:
+            if len(names) == 1:
+                match = names[0]
+            else:
+                return ""
+        return zf.read(match).decode(errors="replace")
+    except Exception:
+        return ""
+
+
+def find_failure(run_id, attempt=None):
     jobs, page = [], 1
+    suffix = f"/attempts/{attempt}" if attempt else ""
     while page <= 3:
         _, _, data = api(
-            "GET", f"/repos/{REPO}/actions/runs/{run_id}/jobs?per_page=100&page={page}"
+            "GET", f"/repos/{REPO}/actions/runs/{run_id}{suffix}/jobs?per_page=100&page={page}"
         )
         page_jobs = (data or {}).get("jobs") or []
         jobs += page_jobs
@@ -559,7 +627,14 @@ def find_failure(run_id):
         page += 1
     bad = [j for j in jobs if (j.get("conclusion") or "") in ("failure", "timed_out")]
     if not bad:
-        return "", "", "", ""
+        return "", "", "", "", "", False
+    logs_by_job = {}
+    unavailable = False
+    for bad_job in bad:
+        job_logs = fetch_job_logs(run_id, bad_job, attempt)
+        if not job_logs:
+            unavailable = True
+        logs_by_job[bad_job["id"]] = job_logs
     job = bad[0]
     step = next(
         (
@@ -569,20 +644,16 @@ def find_failure(run_id):
         ),
         {},
     )
-    logs = ""
-    try:
-        _, _, logs = api("GET", f"/repos/{REPO}/actions/jobs/{job['id']}/logs", raw=True)
-    except Exception:
-        try:
-            _, _, blob = api("GET", f"/repos/{REPO}/actions/runs/{run_id}/logs", binary=True)
-            zf = zipfile.ZipFile(io.BytesIO(blob))
-            name = next(
-                (n for n in zf.namelist() if job.get("name", "")[:30] in n), zf.namelist()[0]
-            )
-            logs = zf.read(name).decode(errors="replace")
-        except Exception:
-            logs = ""
-    return job.get("name") or "", step.get("name") or "", error_block(logs), logs
+    first_logs = logs_by_job.get(job["id"], "")
+    all_logs = "\n".join(logs_by_job.get(j["id"], "") for j in bad)
+    return (
+        job.get("name") or "",
+        step.get("name") or "",
+        error_block(first_logs),
+        first_logs,
+        all_logs,
+        unavailable,
+    )
 
 
 def workflow_failure(run):
@@ -596,9 +667,16 @@ def workflow_failure(run):
             return
     if WORKFLOWS and run.get("name") not in WORKFLOWS:
         return
-    job, step, error, logs = find_failure(run["id"])
-    # A security marker can sit outside the 20-line excerpt: classify the full log before any public write.
-    reason = security_reason(logs or error)
+    attempt = run.get("run_attempt")
+    job, step, error, logs, all_logs, logs_unavailable = find_failure(run["id"], attempt)
+    if logs_unavailable and job:
+        # Without the failed logs we cannot classify security failures; refuse to publish.
+        raise RuntimeError(
+            f"Failure logs unavailable for run {run['id']} attempt {attempt}; refusing to publish an unclassified incident"
+        )
+    # A security marker can sit outside the 20-line excerpt or in another failed job: classify
+    # every failed job's full log before any public write.
+    reason = security_reason(all_logs or logs or error)
     if reason:
         create_advisory(reason)
         return
@@ -627,6 +705,31 @@ def workflow_failure(run):
         priority,
     )
     file_issue("ci", title_for("ci", run.get("name"), run.get("head_branch")), body, priority)
+    if newer_success_exists(run):
+        recover("ci", run.get("name") or "", run.get("head_branch") or "")
+
+
+def newer_success_exists(run):
+    """A later success may have been processed before this failure; reconcile if so."""
+    workflow_id = run.get("workflow_id")
+    branch = run.get("head_branch") or ""
+    if not workflow_id or not branch:
+        return False
+    try:
+        _, _, data = api(
+            "GET",
+            f"/repos/{REPO}/actions/workflows/{workflow_id}/runs?branch={urllib.parse.quote(branch)}&per_page=20",
+        )
+        for other in (data or {}).get("workflow_runs") or []:
+            if other.get("id") == run.get("id"):
+                continue
+            if (other.get("conclusion") or "") != "success":
+                continue
+            if (other.get("created_at") or "") >= (run.get("created_at") or ""):
+                return True
+    except Exception:
+        return False
+    return False
 
 
 def production_env(environment):
@@ -642,10 +745,14 @@ def deployment_failure(status, deployment=None):
         return
     if DEPLOY_ENVS and not production_env(environment):
         return
-    text = scrub(
-        "\n".join(filter(None, [status.get("description") or "", status.get("target_url") or ""])),
-        2000,
+    raw_text = "\n".join(
+        filter(None, [status.get("description") or "", status.get("target_url") or ""])
     )
+    security = security_reason(raw_text)
+    if security:
+        create_advisory(security)
+        return
+    text = scrub(raw_text, 2000)
     # The URL changes every deploy; it must not split the fingerprint.
     fp = fingerprint(
         REPO,
