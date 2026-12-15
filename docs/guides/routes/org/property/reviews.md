@@ -136,7 +136,7 @@ Desktop defaults to **Table**; phone and tablet always render **Cards**. Both op
 
 Columns drop progressively: **Response** and **Stay** appear from `xl` (1280), **Review** from `md`. Between `lg` and `xl` the guest cell carries the stay date (or the submitted date on About guests) under the name, so a laptop never loses it. Row actions are Respond (From guests), Write review (To write), and an overflow menu with Open booking, Use in marketing and Report.
 
-Cards carry the same actions inline: **Reply** / **Edit reply** in the card footer for anyone with `reviews.responses:edit`, plus the ⋯ sheet with Open booking, Use in marketing and Report. A reader without the response leaf sees no reply control.
+Cards carry the same actions inline: **Reply** / **Edit reply** in the card footer for anyone with `reviews.responses:edit`, plus the ⋯ menu (bottom sheet below `lg`, dropdown at `lg+`) with Open booking, Use in marketing and Report. A reader without the response leaf sees no reply control.
 
 ## Tabs
 

@@ -1,11 +1,14 @@
+import { readListingFiltersOpen } from '@/features/guest/marketing/shared/lib/listingFiltersOpen';
+
 import { bottomTabBarOffsetClassName } from '@/components/mobile/BottomTabBar';
 import { ContextualActionBar } from '@/components/mobile/ContextualActionBar';
 import { ListingGridSkeleton } from '@/components/skeletons/ListingGridSkeleton';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
-/** Properties / parkings / developments browse: hero + filters sidebar + toolbar + grid. */
+/** Properties / parkings / developments browse: hero + optional filters sidebar + toolbar + grid. */
 export function PublicListingBrowseSkeleton() {
+  const filtersOpen = readListingFiltersOpen();
   return (
     <div
       role="status"
@@ -15,17 +18,19 @@ export function PublicListingBrowseSkeleton() {
     >
       <Skeleton className="h-48 w-full rounded-none sm:h-56" />
       <div className="flex min-w-0">
-        <aside className="border-border hidden w-72 shrink-0 border-r p-4 lg:block">
-          <div className="space-y-5">
-            {['Price', 'Type', 'Bedrooms', 'Amenities', 'Sort'].map((label) => (
-              <div key={label} className="space-y-2">
-                <p className="text-muted-foreground text-xs font-medium">{label}</p>
-                <Skeleton className="h-10 w-full rounded-lg" />
-                <Skeleton className="h-10 w-full rounded-lg" />
-              </div>
-            ))}
-          </div>
-        </aside>
+        {filtersOpen ? (
+          <aside className="border-border hidden w-72 shrink-0 border-r p-4 lg:block">
+            <div className="space-y-5">
+              {['Price', 'Type', 'Bedrooms', 'Amenities', 'Sort'].map((label) => (
+                <div key={label} className="space-y-2">
+                  <p className="text-muted-foreground text-xs font-medium">{label}</p>
+                  <Skeleton className="h-10 w-full rounded-lg" />
+                  <Skeleton className="h-10 w-full rounded-lg" />
+                </div>
+              ))}
+            </div>
+          </aside>
+        ) : null}
         <main className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
             <div className="flex gap-2">
@@ -46,23 +51,24 @@ export function PublicListingBrowseSkeleton() {
   );
 }
 
-function OverviewStatSkeleton() {
+function FactRowSkeleton() {
   return (
-    <div className="flex min-w-0 items-center gap-2 md:gap-3">
-      <Skeleton className="size-7 shrink-0 rounded-full md:size-10" />
-      <Skeleton className="h-4 w-16 max-w-full rounded-full" />
+    <div className="flex min-w-0 items-start gap-3">
+      <Skeleton className="mt-0.5 size-8 shrink-0 rounded-full" />
+      <div className="min-w-0 space-y-1">
+        <Skeleton className="h-3.5 w-16 rounded-full" />
+        <Skeleton className="h-4 w-20 rounded-full" />
+      </div>
     </div>
   );
 }
 
-function CheckInTimeSkeleton() {
+function FactPanelSkeleton({ rows }: { rows: number }) {
   return (
-    <div className="flex min-w-0 items-center gap-3">
-      <Skeleton className="size-9 shrink-0 rounded-full" />
-      <div>
-        <Skeleton className="h-5 w-16 rounded-full" />
-        <Skeleton className="h-6 w-14 rounded-full" />
-      </div>
+    <div className="border-border bg-card @xs:grid-cols-2 @md:gap-x-6 @md:gap-y-5 @md:p-5 @2xl:grid-cols-3 grid grid-cols-1 gap-4 rounded-2xl border p-4">
+      {Array.from({ length: rows }).map((_, index) => (
+        <FactRowSkeleton key={index} />
+      ))}
     </div>
   );
 }
@@ -118,11 +124,10 @@ export function PropertyDetailPageSkeleton({
           )}
         >
           <div
-            className={cn(
-              '@xl:space-y-10 min-w-0 space-y-7',
-              bookingColumn !== 'hide' && '@5xl:col-span-2'
-            )}
+            className={cn('min-w-0', bookingColumn !== 'hide' && '@5xl:col-span-2')}
           >
+            <Skeleton className="mb-2 h-3 w-56 max-w-full rounded-full" />
+            <div className="@xl:space-y-10 min-w-0 space-y-7">
             <div className="@xl:space-y-6 space-y-4">
               <div className="min-w-0">
                 <div className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
@@ -132,33 +137,15 @@ export function PropertyDetailPageSkeleton({
                 <Skeleton className="h-5 w-full max-w-md rounded-full" />
               </div>
 
-              <div className="border-border bg-card @md:gap-4 @md:px-4 @md:py-3 @2xl:grid-cols-4 @2xl:px-6 grid grid-cols-2 gap-2 rounded-2xl border px-3 py-2.5">
-                {Array.from({ length: 4 }).map((_, index) => (
-                  <OverviewStatSkeleton key={index} />
-                ))}
-              </div>
+              <FactPanelSkeleton rows={7} />
 
               <div className="border-border bg-card @md:gap-4 @md:p-4 flex min-w-0 items-center gap-3 rounded-2xl border p-3">
                 <Skeleton className="size-11 shrink-0 rounded-full sm:size-12" />
-                <Skeleton className="h-4 w-40 max-w-[50%] rounded-full" />
-                <Skeleton className="ml-auto h-9 w-[6.5rem] shrink-0 rounded-lg md:h-10" />
-              </div>
-
-              <div className="bg-muted/50 @md:flex-row @md:items-center flex flex-col gap-4 rounded-2xl p-4">
-                <div className="@md:shrink-0 flex min-w-0 flex-wrap items-center gap-4">
-                  <CheckInTimeSkeleton />
-                  <div className="bg-border h-px w-full sm:h-8 sm:w-px" />
-                  <CheckInTimeSkeleton />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Skeleton className="h-4 w-40 max-w-[70%] rounded-full" />
+                  <Skeleton className="h-3.5 w-28 max-w-[50%] rounded-full" />
                 </div>
-                <div className="bg-border @md:h-8 @md:w-px @md:shrink-0 h-px w-full" />
-                <div className="@md:flex-1 flex min-w-0 items-start gap-3">
-                  <Skeleton className="mt-0.5 size-5 shrink-0 rounded-md" />
-                  <div className="min-w-0 flex-1">
-                    <Skeleton className="h-5 w-56 max-w-full rounded-full" />
-                    <Skeleton className="h-5 w-full rounded-full" />
-                    <Skeleton className="@md:hidden h-5 w-3/5 rounded-full" />
-                  </div>
-                </div>
+                <Skeleton className="h-9 w-[6.5rem] shrink-0 rounded-lg md:h-10" />
               </div>
 
               <div className="space-y-4">
@@ -197,6 +184,7 @@ export function PropertyDetailPageSkeleton({
                 </h2>
                 <Skeleton className="h-[300px] w-full rounded-2xl sm:h-[400px]" />
               </div>
+            </div>
             </div>
           </div>
 
@@ -251,16 +239,16 @@ export function ParkingDetailPageSkeleton() {
       </div>
 
       <div className="@xl:px-6 @5xl:px-8 @xl:py-8 container mx-auto px-4 py-5">
+        <Skeleton className="mb-2 h-3 w-56 max-w-full rounded-full" />
         <div className="@5xl:grid-cols-3 @5xl:gap-12 grid grid-cols-1 gap-8">
           <div className="@5xl:col-span-2 @xl:space-y-10 min-w-0 space-y-7">
             <div className="space-y-4">
-              <Skeleton className="h-8 w-2/3 rounded-lg" />
-              <Skeleton className="h-4 w-1/3 rounded-full" />
-              <div className="flex flex-wrap gap-4">
-                <Skeleton className="h-4 w-16 rounded-full" />
-                <Skeleton className="h-4 w-16 rounded-full" />
-                <Skeleton className="h-4 w-16 rounded-full" />
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                <Skeleton className="h-8 w-2/3 max-w-sm rounded-lg" />
+                <Skeleton className="h-5 w-24 shrink-0 rounded-full sm:h-7" />
               </div>
+              <Skeleton className="h-4 w-1/3 rounded-full" />
+              <FactPanelSkeleton rows={5} />
             </div>
 
             <hr className="border-border" />
@@ -285,22 +273,35 @@ export function ParkingDetailPageSkeleton() {
   );
 }
 
-/** Development detail / sub-pages: hero band + content sections. */
+/** Development detail: search, hero photo, overlapping identity card, then content. */
 export function DevelopmentDetailPageSkeleton() {
   return (
     <div
       role="status"
-      className="min-w-0 space-y-6 pb-10"
+      className="bg-background min-h-screen pb-10"
       aria-busy="true"
       aria-label="Loading development"
     >
-      <Skeleton className="mx-auto aspect-[21/9] w-full max-w-6xl rounded-2xl sm:aspect-[2.4/1]" />
-      <div className="mx-auto max-w-6xl space-y-6 px-4 sm:px-6">
-        <div className="space-y-2">
-          <Skeleton className="h-8 w-2/3 max-w-md" />
-          <Skeleton className="h-4 w-full max-w-xl" />
-          <Skeleton className="h-4 w-5/6 max-w-lg" />
+      <section className="public-page-top">
+        <div className="container mx-auto px-4 pb-6 pt-4 sm:px-6 lg:px-8">
+          <Skeleton className="mx-auto h-14 w-full max-w-3xl rounded-full lg:h-[92px]" />
         </div>
+        <div className="container relative mx-auto px-4 sm:px-6 lg:px-8">
+          <Skeleton className="h-[180px] w-full rounded-2xl sm:h-[220px] lg:h-[260px]" />
+          <div className="border-border bg-card relative top-[-2rem] z-10 mx-8 overflow-hidden rounded-2xl border px-5 py-5 shadow-xl sm:px-8 sm:py-6">
+            <div className="space-y-2">
+              <Skeleton className="h-3 w-52 max-w-full" />
+              <Skeleton className="h-4 w-36 max-w-full" />
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                <Skeleton className="h-7 w-2/3 max-w-sm" />
+                <Skeleton className="h-5 w-24 shrink-0 rounded-full sm:h-7" />
+              </div>
+              <Skeleton className="h-4 w-48 max-w-full" />
+            </div>
+          </div>
+        </div>
+      </section>
+      <div className="mx-auto max-w-6xl space-y-6 px-4 sm:px-6">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <Skeleton key={i} className="h-20 rounded-xl" />

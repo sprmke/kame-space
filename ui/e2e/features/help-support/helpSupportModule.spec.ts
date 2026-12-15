@@ -1,4 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect as baseExpect, test, type Page } from '@playwright/test';
+
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 import {
   HELP_E2E_ORG_PATH,

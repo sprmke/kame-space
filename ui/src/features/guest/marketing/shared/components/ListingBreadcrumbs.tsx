@@ -25,27 +25,30 @@ export function ListingBreadcrumbs({
 
   return (
     <nav aria-label="Breadcrumb" className={cn('min-w-0', className)}>
-      <ol className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+      <ol className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
         {items.map((item, index) => {
           const isLast = index === items.length - 1;
           return (
-            <li key={`${item.label}-${index}`} className="flex min-w-0 items-center gap-1.5">
+            <li
+              key={`${item.label}-${index}`}
+              className="flex min-w-0 max-w-full items-center gap-1.5"
+            >
               {index > 0 ? (
-                <span aria-hidden className="text-border">
+                <span aria-hidden className="text-muted-foreground/50 shrink-0">
                   /
                 </span>
               ) : null}
               {item.to && !isLast ? (
                 <Link
                   to={item.to}
-                  className="hover:text-foreground focus-visible:ring-ring truncate rounded transition-colors focus-visible:outline-none focus-visible:ring-2"
+                  className="text-primary hover:text-primary focus-visible:ring-ring min-w-0 truncate rounded no-underline underline-offset-2 transition-colors hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2"
                 >
                   {item.label}
                 </Link>
               ) : (
                 <span
                   aria-current={isLast ? 'page' : undefined}
-                  className="text-foreground/80 max-w-[22ch] truncate"
+                  className="text-muted-foreground min-w-0 truncate"
                 >
                   {item.label}
                 </span>
