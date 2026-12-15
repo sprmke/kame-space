@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import { Link } from 'react-router-dom';
 
-import { ArrowUpRight, Car, Dog, PartyPopper, X } from 'lucide-react';
+import { ArrowUpRight, Car, ChevronRight, Dog, PartyPopper, X } from 'lucide-react';
 
 import { GuestAvatar } from '@/features/dashboard/bookings/components/GuestAvatar';
 import { ParkingBroadcastCountdown } from '@/features/dashboard/bookings/components/ParkingBroadcastCountdown';
@@ -88,14 +88,39 @@ export function AdminTableHeadRow({
 export function AdminTableTh({
   children,
   className,
+  sort,
+}: {
+  children?: React.ReactNode;
+  className?: string;
+  /** Sort state belongs on the column header, not on the button inside it (axe `aria-allowed-attr`). */
+  sort?: 'ascending' | 'descending' | 'none';
+}) {
+  // `text-left` first so callers can override (e.g. Actions `text-right`).
+  return (
+    <th scope="col" aria-sort={sort} className={cn('text-table-head py-3 text-left', className)}>
+      {children}
+    </th>
+  );
+}
+
+/**
+ * Narrow right-aligned actions column header.
+ * Prefer a visible "Actions" / "Open" label over `sr-only` so the trailing
+ * column is not an unexplained empty band.
+ */
+export function AdminTableActionsTh({
+  children = 'Actions',
+  className,
 }: {
   children?: React.ReactNode;
   className?: string;
 }) {
   return (
-    <th scope="col" className={cn('text-table-head py-3', className, 'text-left')}>
+    <AdminTableTh
+      className={cn('w-[1%] whitespace-nowrap pl-2 pr-3 text-right sm:pl-3 sm:pr-4', className)}
+    >
       {children}
-    </th>
+    </AdminTableTh>
   );
 }
 
@@ -116,14 +141,22 @@ export const adminTableCell = {
   status: 'pl-3 pr-2 py-2.5 align-middle sm:pl-5 sm:pr-3 sm:py-3.5',
   body: 'px-2 py-2.5 align-middle sm:px-4 sm:py-3.5',
   money: 'px-2 py-2.5 text-left align-middle sm:px-4 sm:py-3.5',
-  action: 'py-2 pr-2 pl-1 text-right align-middle sm:pr-4 sm:pl-2 sm:py-3.5',
+  // `w-[1%]` + nowrap keeps the actions column hug its controls so data
+  // columns absorb remaining width (avoids a large empty trailing band).
+  action:
+    'w-[1%] whitespace-nowrap py-2 pr-2 pl-1 text-right align-middle sm:pr-4 sm:pl-2 sm:py-3.5',
 } as const;
 
 /** Trailing affordance on clickable rows (Bookings list, Finance stays). */
-export function AdminTableRowAffordance() {
+/**
+ * Row affordance for detail rows. `chevron` is for in-app detail (dialog or route);
+ * the default arrow stays for callers that link out.
+ */
+export function AdminTableRowAffordance({ icon = 'arrow' }: { icon?: 'arrow' | 'chevron' } = {}) {
+  const Icon = icon === 'chevron' ? ChevronRight : ArrowUpRight;
   return (
     <span aria-hidden className={adminTableRowAffordanceClass}>
-      <ArrowUpRight className="size-4" />
+      <Icon className="size-4" />
     </span>
   );
 }
@@ -131,8 +164,7 @@ export function AdminTableRowAffordance() {
 const adminTableRowAffordanceClass = cn(
   'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg',
   'text-muted-foreground',
-  'sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100',
-  'transition-opacity duration-150'
+  'transition-colors duration-150'
 );
 
 /** Same affordance as a router link (e.g. open booking from Finance stays). */
@@ -157,12 +189,14 @@ export function AdminTableRowLink({
   );
 }
 
-/** Icon button in table action cells (Transactions edit/delete). */
+/**
+ * Icon button in table action cells (edit / delete / open).
+ * Always visible — hover-only icons hide per-row controls that differ by item.
+ */
 export const adminTableIconButtonClass = cn(
   'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg',
   'text-muted-foreground transition-colors duration-150',
-  'hover:bg-muted hover:text-foreground',
-  'sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100'
+  'hover:bg-muted hover:text-foreground'
 );
 
 /** Body copy for Bookings + Finance stays tables — scales up on larger screens. */
@@ -205,6 +239,8 @@ type GuestCellProps = {
   valid_id_url?: string | null;
   /** e.g. stay dates when the Stay column is hidden on small screens */
   mobileExtra?: ReactNode;
+  /** Makes the name the row's real link, so keyboard and voice control have a target. */
+  href?: string;
 };
 
 /** Guest column — avatar, name, email (Bookings + Finance stays). */
@@ -214,6 +250,7 @@ export function AdminTableGuestCell({
   guest_email,
   valid_id_url,
   mobileExtra,
+  href,
 }: GuestCellProps) {
   const name = bookingListDisplayName({
     primary_guest_name,
@@ -225,9 +262,27 @@ export function AdminTableGuestCell({
     <div className="flex min-w-[140px] items-center gap-2.5 sm:min-w-[160px] sm:gap-3">
       <GuestAvatar name={name} validIdUrl={valid_id_url} size="md" />
       <div className="min-w-0 space-y-1">
-        <p className={cn('truncate font-bold leading-snug', adminTableBodyText.primary)}>{name}</p>
+        {href ? (
+          <Link
+            to={href}
+            onClick={(event) => event.stopPropagation()}
+            className={cn(
+              'focus-ring block truncate rounded-sm font-bold leading-snug hover:underline',
+              adminTableBodyText.primary
+            )}
+          >
+            {name}
+          </Link>
+        ) : (
+          <p className={cn('truncate font-bold leading-snug', adminTableBodyText.primary)}>{name}</p>
+        )}
         {guest_email ? (
-          <p className={cn('truncate leading-snug', adminTableBodyText.secondary)}>{guest_email}</p>
+          <p
+            title={guest_email}
+            className={cn('truncate leading-snug', adminTableBodyText.secondary)}
+          >
+            {guest_email}
+          </p>
         ) : null}
         {mobileExtra ? <div className="md:hidden">{mobileExtra}</div> : null}
       </div>
@@ -261,6 +316,7 @@ export function AdminTableFlagsCell({
     <div className="inline-flex items-center justify-start gap-1.5">
       {need_parking ? (
         <span
+          role="img"
           title="Needs parking"
           aria-label="Needs parking"
           className={cn('size-7', bookingFlagIconChipClass.parking)}
@@ -270,6 +326,7 @@ export function AdminTableFlagsCell({
       ) : null}
       {has_pets ? (
         <span
+          role="img"
           title="Has pets"
           aria-label="Has pets"
           className={cn('size-7', bookingFlagIconChipClass.pet)}
@@ -279,6 +336,7 @@ export function AdminTableFlagsCell({
       ) : null}
       {decor ? (
         <span
+          role="img"
           title="Surprise decor setup"
           aria-label="Surprise decor setup"
           className={cn('size-7', bookingFlagIconChipClass.decor)}
@@ -288,6 +346,7 @@ export function AdminTableFlagsCell({
       ) : null}
       {has_invalid_receipt_ai ? (
         <span
+          role="img"
           title="AI: Needs review"
           aria-label="AI: Needs review"
           className={cn('size-7', bookingFlagIconChipClass.invalidReceipt)}

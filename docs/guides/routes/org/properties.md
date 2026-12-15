@@ -2,7 +2,7 @@
 title: 'Organization Properties — operator guide'
 status: active
 tags: [guides, routes, org, properties]
-updated: 2026-11-18
+updated: 2026-11-23
 ---
 
 # Organization Properties — operator guide
@@ -21,16 +21,19 @@ Route: `/org/:orgSlug/properties`
 | Property cards      | Done     | —          | Done | Name title, tower/unit subtitle                                                                    |
 | Add property        | Done     | Done       | Done | Dialog → settings on create                                                                        |
 | Copy settings       | Done     | Done       | Done | 4-step wizard; Phases 0–4 coded; see [[workflow/for-testing/property-settings-copy-to-properties]] |
+| Copy history        | Done     | —          | Done | Header **History** → sheet/dialog; hidden when no logs                                             |
 
 ---
 
 ## Overview
 
-Org-level inventory of all properties. On **phone/tablet**, uses the shared **brand hero** shell (`AdminMobilePage`, `dense`) with a **`MobileHeroActionMenu`** (Copy settings / Add property when permitted). Filters sit in a **`FloatingToolbar`** via shared **`OrgListingToolbar`** (Bookings chrome: search + refine + view toggle; desktop Status + Filters popover + per-page + View). Cards / list / table surface profile data from `properties` + `properties.settings` and booking KPIs for the **current Manila calendar month** (not all-time). Large catalogs paginate client-side (31 / 50 / 100); no always-on results count meta. Table is desktop-only (`lg+`).
+Org-level inventory of all properties. On **phone/tablet**, uses the shared **brand hero** shell (`AdminMobilePage`, `dense`) with a **`MobileHeroActionMenu`** (Copy settings / History / Add property when permitted). Filters sit in a **`FloatingToolbar`** via shared **`OrgListingToolbar`** (Bookings chrome: search + refine + view toggle; desktop Status + Filters popover + per-page + View). Cards / list / table surface profile data from `properties` + `properties.settings` and booking KPIs for the **current Manila calendar month** (not all-time). Large catalogs paginate client-side (31 / 50 / 100); no always-on results count meta. Table is desktop-only (`lg+`).
+
+**Copy history:** When the org has at least one settings-copy run, a neutral **History** control appears in the header (desktop outline button next to Copy settings / Add property; phone hero menu). It opens a bottom sheet on phone and a dialog on desktop listing recent runs (source → targets, groups, Manila time). History is not shown as an always-on block under the property list.
 
 **Access:** Requires **`org.properties:view`** (org owner, org hub member with the leaf, platform admin). **Property-only members** (`accessKind: property_member`) cannot open org routes — `RequireOrgPermission` redirects them to an assigned property dashboard. Scoped org admins (`all_listings = false`) only see assigned properties.
 
-**Add property:** Requires **`org.properties:create`** (grantable on org templates; owners and platform admins always have it). On a paid plan the dialog shows a billing note before you create: **"Adds ₱X a month to your {plan} plan from {renewal date}. ₱Y for the rest of this period is added to your next payment."** The numbers come from the server (`preview-org-plan-change`, `kind: add_property`), so they match what is billed. The property is covered at once; the prorated share lands in the account credit ledger as a true-up. While a payment is **overdue** the note says the property stays on Free until the owner pays, and nothing is added. On Free there is no note.
+**Add property:** Requires **`org.properties:create`** (grantable on org templates; owners and platform admins always have it). The entry button says **Add property** and so does the dialog title; the umbrella **New listing** title is only used where one dialog offers both property and parking. On a paid plan the dialog shows a billing note before you create: **"Adds ₱X a month to your {plan} plan from {renewal date}. ₱Y for the rest of this period is added to your next payment."** The numbers come from the server (`preview-org-plan-change`, `kind: add_property`), so they match what is billed. The property is covered at once; the prorated share lands in the account credit ledger as a true-up. While a payment is **overdue** the note says the property stays on Free until the owner pays, and nothing is added. On Free there is no note. If the quote request fails, the note is replaced by **Could not load the plan price.** with a **Retry**, so a failed quote never looks like the Free case; creating still works and the post-create toast states what was billed. **Add property** stays disabled while the display-name availability check is in flight, so a reserved or duplicate name cannot be submitted before the check answers.
 
 **Copy settings:** Shown when the org has **at least two** properties (header button + property ⋯ menu). Server enforces per-target edit permissions and plan gates (skip + report).
 
@@ -48,12 +51,16 @@ This page is the catalog of every rental you operate under the organization. Sum
   A: Revenue and occupancy on this page use the **current calendar month** (Philippines time), not lifetime totals. Active booking counts are pipeline bookings still in progress.
 - Q: What happens to my bill when I add a property?
   A: On a paid plan the new property joins your plan right away. Before you add it, the dialog tells you the new monthly price and the share for the rest of this period, which is added to your next payment. If a payment is overdue, the property stays on Free until you pay. Archived properties are not billed.
+- Q: The price did not load while I was adding a property.
+  A: Use **Retry** in the dialog. You can still add the property; the confirmation afterwards tells you what the plan is now and what lands on your next payment.
 - Q: Why can’t I see the **Add property** button?
   A: Your org role needs permission to add properties. Owners always have it; invited members only if their template or custom permissions include it.
 - Q: How do I send a guest to book a specific unit?
   A: Open the property’s actions menu and choose **Copy guest link** or **Guest calendar**. Both point guests to that property’s public booking entry.
 - Q: How do I copy settings from one property to another?
   A: On **Properties**, tap **Copy settings** in the header, or open a property's ⋯ menu and choose **Copy settings**. Pick the source property, choose which groups to copy (listing, pricing, templates, notifications, and more), select one or more other properties, review the preview, then confirm. Name, address, and tower/unit stay on each target. Bookings, guests, payment methods, team members, and calendar date blocks are never copied. If a target's plan or your permissions don't allow a group, that group is skipped for that property and listed in the review.
+- Q: Where can I see past settings copies?
+  A: On **Properties**, tap **History** in the header (it appears after your first successful copy). The list shows which property was the source, how many targets and groups were included, and when it ran.
 - Q: Does archiving or deleting a property remove its bookings?
   A: No. Archive keeps every booking and all history, stops automations, and takes the property off your bill from the next cycle. Delete permanently removes a property that has no records, so use Archive for a unit with past stays.
 - Q: What do the status badges mean?
@@ -134,7 +141,7 @@ Toolbar layout matches Bookings / Finance: phone uses search + refine icon + seg
 
 ## Add property
 
-**Add property** (header button, empty state, sidebar switcher **+**) → `AddPropertyDialog` → **`POST create-property`** (`org:properties:create`) → navigates to new property **Settings**. Hidden for org **Admin** and property-only members.
+**Add property** (header button, empty state, mobile **+**) → `AddPropertyDialog` → **`POST create-property`** (`org:properties:create`) → navigates to new property **Settings**. Hidden for org **Admin** and property-only members. The dialog is titled **Add property**; Tower and Unit drive the generated display name, Unit expects four digits, and a quote failure shows **Could not load the plan price.** with **Retry**.
 
 ---
 
@@ -157,7 +164,7 @@ Toolbar layout matches Bookings / Finance: phone uses search + refine icon + seg
 
 **Plans / Team RBAC:** Plan feature **`copyPropertySettings`** (Pro / `growth` and above). Wizard is browseable below Pro; Confirm **Copy settings** and the real edge write require the feature (`TierBadge` / upgrade modal). Team RBAC: N/A new leaf — reuses existing per-group edit leaves. Entry is not gated by a dedicated org leaf.
 
-**After a real run:** `property_settings_copy_log` row; in-app `property_settings_copied` per target with applied groups; settings-change notice email to org owner / target notify recipients. Recent runs appear under **Copy history** on the org Properties page (`POST copy-property-settings` with `{ action: 'listLogs', orgSlug }`).
+**After a real run:** `property_settings_copy_log` row; in-app `property_settings_copied` per target with applied groups; settings-change notice email to org owner / target notify recipients. Recent runs open from the Properties header **History** control (`POST copy-property-settings` with `{ action: 'listLogs', orgSlug }`).
 
 Full registry table: [[workflow/for-testing/property-settings-copy-to-properties]] §2.
 
@@ -195,7 +202,7 @@ Server: `list-properties` loads org properties, batch-loads `guest_submissions` 
 | Page                     | `ui/src/features/dashboard/org/pages/OrgPropertiesPage.tsx`                                                                                                               |
 | Cards / list / table     | `OrgPropertyCard.tsx`, `OrgPropertiesTable.tsx`                                                                                                                           |
 | Copy settings UI         | `ui/src/features/dashboard/org/components/org-properties/CopyPropertySettingsDialog.tsx`                                                                                  |
-| Copy history UI          | `ui/src/features/dashboard/org/components/org-properties/CopyPropertySettingsHistory.tsx`                                                                                 |
+| Copy history UI          | `CopyPropertySettingsHistory.tsx` (`CopyPropertySettingsHistoryDialog`); visibility via `useHasPropertySettingsCopyHistory`                                               |
 | Copy settings hook / API | `ui/src/features/dashboard/org/hooks/useCopyPropertySettings.ts`, `usePropertySettingsCopyLogs.ts`, `lib/copyPropertySettingsApi.ts`, `lib/copyPropertySettingsGroups.ts` |
 | Carousel                 | `ui/src/features/dashboard/org/components/org-properties/OrgPropertyImageCarousel.tsx`                                                                                    |
 | Summary / toolbar        | `OrgPropertiesSummaryCards.tsx`, `OrgPropertiesToolbar.tsx` → shared `OrgListingToolbar.tsx`                                                                              |
@@ -213,10 +220,12 @@ Server: `list-properties` loads org properties, batch-loads `guest_submissions` 
 | Layer | Path / spec                                                                      | Manual                   |
 | ----- | -------------------------------------------------------------------------------- | ------------------------ |
 | Unit  | `orgListingViewMode.test.ts`, `orgListingPagination.test.ts`                     | —                        |
+| Unit  | `newListingCopy.test.ts` (dialog title by entry point)                           | —                        |
 | Unit  | `supabase/functions/_shared/propertySettingsClone_test.ts`                       | —                        |
 | E2E   | `ui/e2e/features/org/orgHubSmoke.spec.ts` inventory shell load (`@ci`)           | —                        |
+| E2E   | `ui/e2e/features/org/newListing.spec.ts` full create flow (`@ci`)                | —                        |
 | E2E   | `ui/e2e/features/org/copyPropertySettingsDryRun.spec.ts` dry-run preview (`@ci`) | Real multi-property copy |
-| N/A   | Add property dialog full create flow                                             | —                        |
+| Demo  | `ui/e2e/features/org/newListingScreens.spec.ts` before/after captures (`@demo`)  | —                        |
 
 ---
 

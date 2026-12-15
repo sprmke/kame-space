@@ -8,6 +8,10 @@ import { isOtaPrepaidSource } from './bookingChannel.ts';
 import type { DocumentRequirement, DocumentRequirementCompletion } from './documentRequirements.ts';
 import { parseDocRejectionReason, resolveDocumentRequirements } from './documentRequirements.ts';
 import { createServiceClient } from './orgAuth.ts';
+import {
+  assertStayWithinContract as assertStayWithinPropertyContract,
+  PropertyLifecycleError,
+} from './propertyLifecycle.ts';
 import type { PropertyAccessContext } from './orgAuth.ts';
 import {
   bookingAssetPermission,
@@ -24,6 +28,11 @@ import {
   shouldRevertGuestFieldEditsToPendingReview,
   isPostPendingDocumentsStatus,
 } from './statusMachine.ts';
+import {
+  applyStayDateChange,
+  canChangeStayDates,
+  StayDateChangeError,
+} from './stayDateChange.ts';
 import { formatTime, normalizeDateToYYYYMMDD, occupiedStayNights } from './utils.ts';
 
 /** Check-out may equal check-in (same-day stay); it may never come before it. */
@@ -199,8 +208,9 @@ const RESCHEDULABLE_STATUSES = new Set([
   'READY_FOR_CHECKIN',
 ]);
 
+/** Kept for existing callers; the date change helper owns the same list. */
 export function canRescheduleBookingAtStatus(status: string | null | undefined): boolean {
-  return RESCHEDULABLE_STATUSES.has(String(status ?? '').trim());
+  return canChangeStayDates(status);
 }
 
 const BOOKING_ASSET_URL_COLUMN: Record<BookingAssetType, string> = {
@@ -336,10 +346,7 @@ function parsePayloadRecord(raw: unknown, fieldName: string): Record<string, unk
   return raw as Record<string, unknown>;
 }
 
-function computeBalance(
-  bookingRate?: number | null,
-  downPayment?: number | null
-): number | null {
+function computeBalance(bookingRate?: number | null, downPayment?: number | null): number | null {
   if (bookingRate == null || downPayment == null) return null;
   return Math.round((bookingRate - downPayment) * 100) / 100;
 }
@@ -441,12 +448,11 @@ function validatePatchValue(column: string, value: unknown): unknown {
     case 'parking_rate_guest':
     case 'guest_additional_fee':
     case 'parking_rate_paid':
-    case 'sd_refund_amount':
-      {
-        const amount = parseFiniteNumber(value, column);
-        if (amount < 0) throw new Error(`${column} must not be negative`);
-        return amount;
-      }
+    case 'sd_refund_amount': {
+      const amount = parseFiniteNumber(value, column);
+      if (amount < 0) throw new Error(`${column} must not be negative`);
+      return amount;
+    }
     case 'balance':
     case 'guest_balance_paid_amount': {
       const amount = parseOptionalFiniteNumber(value, column);
@@ -619,9 +625,7 @@ export function requestPdfClearPatchForAdminPayload(
     patch.gaf_request_pdf_url = null;
   } else if (!sameText(baseline.guest_email as string, draft.guest_email as string)) {
     patch.gaf_request_pdf_url = null;
-  } else if (
-    !sameText(baseline.guest_phone_number as string, draft.guest_phone_number as string)
-  ) {
+  } else if (!sameText(baseline.guest_phone_number as string, draft.guest_phone_number as string)) {
     patch.gaf_request_pdf_url = null;
   } else if (!sameText(baseline.guest2_name as string, draft.guest2_name as string)) {
     patch.gaf_request_pdf_url = null;
@@ -639,7 +643,9 @@ export function requestPdfClearPatchForAdminPayload(
     patch.gaf_request_pdf_url = null;
   } else if (!sameNumber(baseline.guest5_age as number, draft.guest5_age as number)) {
     patch.gaf_request_pdf_url = null;
-  } else if (normDate(baseline.check_in_date as string) !== normDate(draft.check_in_date as string)) {
+  } else if (
+    normDate(baseline.check_in_date as string) !== normDate(draft.check_in_date as string)
+  ) {
     patch.gaf_request_pdf_url = null;
   } else if (
     normDate(baseline.check_out_date as string) !== normDate(draft.check_out_date as string)
@@ -712,6 +718,17 @@ export type ApplyBookingDetailsPatchResult = {
   changedColumns: string[];
 };
 
+async function assertStayWithinContract(propertyId: string, checkOutDate: string): Promise<void> {
+  try {
+    await assertStayWithinPropertyContract(propertyId, checkOutDate);
+  } catch (error) {
+    if (error instanceof PropertyLifecycleError && error.code === 'STAY_EXCEEDS_CONTRACT_END') {
+      throw new Error(`CONTRACT_ENDED: ${error.message}`);
+    }
+    throw error;
+  }
+}
+
 async function updateBookingRow(
   bookingId: string,
   patch: Record<string, unknown>,
@@ -729,7 +746,16 @@ async function updateBookingRow(
   }
 
   const { data, error } = await query.select('*').maybeSingle();
-  if (error) throw new Error(`Failed to update booking: ${error.message}`);
+  if (error) {
+    // 23P01 = exclusion_violation from the DB stay-overlap guard (migration 20261345000000).
+    // The handler maps this prefix to 409 so a reschedule race gets a clear message.
+    if (error.code === '23P01') {
+      throw new Error(
+        'BOOKING_DATE_CONFLICT: Those dates overlap another booking on this property.'
+      );
+    }
+    throw new Error(`Failed to update booking: ${error.message}`);
+  }
   if (!data) {
     throw new Error('STATUS_CONFLICT: Booking status changed. Refresh and try again.');
   }
@@ -775,10 +801,7 @@ export async function applyBookingDetailsPatch(
       return { booking: existing, skipped: true, changedColumns: [] };
     }
     const patch: Record<string, unknown> = { need_parking: true };
-    if (
-      existing.parking_completed_at ||
-      isPostPendingDocumentsStatus(existingStatus)
-    ) {
+    if (existing.parking_completed_at || isPostPendingDocumentsStatus(existingStatus)) {
       patch.parking_completed_at = null;
     }
     const booking = await updateBookingRow(bookingId, patch, {
@@ -837,10 +860,7 @@ export async function applyBookingDetailsPatch(
       parking_check_out_date: formatDateForGuestSubmission(parkingCheckOutDate),
       need_parking: true,
     };
-    if (
-      existing.parking_completed_at ||
-      isPostPendingDocumentsStatus(existingStatus)
-    ) {
+    if (existing.parking_completed_at || isPostPendingDocumentsStatus(existingStatus)) {
       patch.parking_completed_at = null;
     }
     const booking = await updateBookingRow(bookingId, patch, {
@@ -922,21 +942,30 @@ export async function applyBookingDetailsPatch(
     if (!checkInDate || !checkOutDate) {
       throw new Error('checkInDate and checkOutDate are required');
     }
-    assertStayDateOrder(checkInDate, checkOutDate);
-    const patch: Record<string, unknown> = {
-      check_in_date: formatDateForGuestSubmission(checkInDate),
-      check_out_date: formatDateForGuestSubmission(checkOutDate),
-      // Same-day stays occupy one night (day use).
-      number_of_nights: occupiedStayNights(checkInDate, checkOutDate),
-      ...pendingDocumentsClearPatchForGuestEditRevert(),
-      document_requirement_completions: pendingDocumentsClearCompletionsJsonbPatch(
-        body.currentDocumentRequirementCompletions ?? existing.document_requirement_completions
-      ),
-      status: 'PENDING_REVIEW',
-      status_updated_at: nowIso,
-    };
-    const booking = await updateBookingRow(bookingId, patch, { expectedStatus: currentStatus });
-    return { booking, changedColumns: Object.keys(patch) };
+    try {
+      // One write path with the guest approval flow: it preserves paid money (M3),
+      // checks contract and availability, and maps the DB overlap guard.
+      const { booking } = await applyStayDateChange({
+        booking: existing,
+        checkInDate,
+        checkOutDate,
+        expectedStatus: currentStatus,
+      });
+      return { booking, changedColumns: ['check_in_date', 'check_out_date'] };
+    } catch (err) {
+      if (err instanceof StayDateChangeError) {
+        if (err.code === 'BOOKING_DATE_CONFLICT') {
+          throw new Error(`BOOKING_DATE_CONFLICT: ${err.message}`);
+        }
+        if (err.code === 'STATUS_CONFLICT') {
+          throw new Error(`STATUS_CONFLICT: ${err.message}`);
+        }
+      }
+      if (err instanceof PropertyLifecycleError && err.code === 'STAY_EXCEEDS_CONTRACT_END') {
+        throw new Error(`CONTRACT_ENDED: ${err.message}`);
+      }
+      throw err;
+    }
   }
 
   // patch
@@ -975,6 +1004,7 @@ export async function applyBookingDetailsPatch(
       touchesCheckOut ? patch.check_out_date : (existing.check_out_date ?? '')
     );
     assertStayDateOrder(mergedCheckIn, mergedCheckOut);
+    await assertStayWithinContract(propertyId, mergedCheckOut);
     if (!Object.prototype.hasOwnProperty.call(patch, 'number_of_nights')) {
       patch.number_of_nights = occupiedStayNights(mergedCheckIn, mergedCheckOut);
     }

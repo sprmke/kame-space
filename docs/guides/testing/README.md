@@ -23,6 +23,11 @@ backend deploy for no extra signal.
 | **Deploy gate** (`ci-deploy-gate.sh`, `cd-prod`) | every backend deploy                              | static guards · lint · types · unit + coverage floor · dom · edge unit + handlers · build + budgets · **`@critical` journeys (desktop)**       | ~9 min       |
 | `@live`                                          | manual / nightly                                  | real local Supabase stack                                                                                                                      | never a gate |
 
+`bun run test:e2e:csp` is a separate, opt-in run: it builds the app, serves it with the exact
+`Content-Security-Policy` from `ui/vercel.json`, runs the whole mocked suite and fails on any
+violation the browser reports. Run it when you change the policy or add a third-party origin.
+It is not wired into `ci.yml` yet because that needs workflow-file scope.
+
 ### Criticality, not just lanes
 
 A lane tag says _when_ a spec runs. `@critical` says _it must also run before a deploy_:
@@ -56,6 +61,7 @@ Need full parity before a deploy anyway? Run `bun run ci:quality` locally.
 | Playwright smoke                | `bun run test:e2e:smoke`           | PR + develop         |
 | Playwright phone + tablet smoke | `bun run test:e2e:smoke`           | every PR             |
 | Playwright CI suite             | `bun run test:e2e:ci`              | develop              |
+| Playwright under the real CSP   | `bun run test:e2e:csp`             | local / manual       |
 | Post-deploy                     | `./scripts/deploy/ci-smoke.sh dev` | after develop deploy |
 | Full local parity               | `bun run ci:quality`               | before push          |
 
@@ -268,6 +274,26 @@ PLAYWRIGHT_PORT=4199 PLAYWRIGHT_PWA_PORT=4200 bun run test:e2e:ci
 Or stop the other server. The same applies to `bun run ci:quality`, which starts the smoke
 and `@ci` suites one after another on the same port.
 
+## Slow-motion tours and before/after evidence
+
+`@demo` specs drive a real local stack at `slowMo`, hold each state long enough to watch, and
+write a video per scenario. They never run in CI.
+
+| Command                            | Spec                                                 | Output                                           |
+| ---------------------------------- | ---------------------------------------------------- | ------------------------------------------------ |
+| `bun run test:e2e:team:tour:video` | `ui/e2e/features/team/teamTour.slowmo.spec.ts`       | `test-results/team-videos/<scenario>/video.webm` |
+| `bun run test:e2e:team:shots`      | `ui/e2e/features/team/teamFixesShots.slowmo.spec.ts` | `test-results/team-fixes/<state>/*.png`          |
+
+`PLAYWRIGHT_SLOW_MO` sets the between-action delay and `PLAYWRIGHT_DEMO_PAUSE_MS` the hold
+time. `PLAYWRIGHT_RECORD_VIDEO=1` also sets `preserveOutput: 'always'` so passing scenarios
+keep their video.
+
+The team shot pass writes to `TEAM_SHOT_DIR`, which is how a UI change gets a true before/after
+pair: run it on the base commit into `before/`, then on the branch into `after/`. Both passes
+sign in as the seeded owner through the Supabase password grant, so they need `./dev.sh` plus
+the canonical seed, and they use `--output` to stay clear of a concurrent run in another
+worktree.
+
 ## Domain guides
 
 | Doc                                                                      | Domain                              |
@@ -287,6 +313,7 @@ and `@ci` suites one after another on the same port.
 | [`super-admin-manual.md`](./super-admin-manual.md)                       | Super admin OTP + payouts           |
 | [`cost-abuse-verification.md`](./cost-abuse-verification.md)             | Cost/abuse/security dev verify      |
 | [`local-google-setup.md`](./local-google-setup.md)                       | Local Maps key + OAuth client       |
+| [`multi-worktree-local-preview.md`](./multi-worktree-local-preview.md)   | Per-worktree Vite + shared Supabase |
 
 Manual-only (existing):
 

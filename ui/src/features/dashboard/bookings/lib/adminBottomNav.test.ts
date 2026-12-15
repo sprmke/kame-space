@@ -9,7 +9,11 @@ import {
   ASSISTANT_TAB_KEY,
   NOTIFICATIONS_TAB_KEY,
 } from '@/features/dashboard/bookings/lib/adminBottomNav';
-import { buildPropertyNavSections } from '@/features/dashboard/bookings/lib/adminSidebarNav';
+import {
+  buildOrgNavSections,
+  buildPropertyNavSections,
+} from '@/features/dashboard/bookings/lib/adminSidebarNav';
+import { MORE_TAB_KEY } from '@/components/mobile/BottomTabBar';
 
 describe('buildAdminV3Tabs', () => {
   it('property scope is Today · Bookings · Inbox · Work · You', () => {
@@ -62,19 +66,38 @@ describe('resolveAdminV3TabActiveKey', () => {
 });
 
 describe('flattenNavigableNavItems', () => {
-  it('returns href items from property nav', () => {
-    const items = flattenNavigableNavItems(buildPropertyNavSections('acme', 'solea'));
-    expect(items.length).toBeGreaterThan(3);
-    expect(items.every((item) => item.href)).toBe(true);
+  it('returns href items only', () => {
+    const items = flattenNavigableNavItems(buildOrgNavSections('acme'));
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((item) => Boolean(item.href))).toBe(true);
   });
 });
 
-describe('legacy splitAdminBottomNav', () => {
-  it('still builds a More tab for prefetch tests', () => {
-    const { tabItems } = splitAdminBottomNav(buildPropertyNavSections('acme', 'solea'), {
-      onMoreClick: () => undefined,
-    });
-    expect(tabItems.some((item) => item.key === 'more')).toBe(true);
+describe('splitAdminBottomNav', () => {
+  it('uses route tabs plus More only (Quick Access is the FAB)', () => {
+    const { tabItems, primaryHrefs } = splitAdminBottomNav(
+      buildPropertyNavSections('acme', 'home'),
+      { onMoreClick: () => {} }
+    );
+
+    expect(primaryHrefs.length).toBeGreaterThan(0);
+    expect(tabItems.at(-1)?.key).toBe(MORE_TAB_KEY);
+    expect(tabItems.some((item) => item.key === 'tools')).toBe(false);
+    expect(tabItems.some((item) => item.key === 'notifications')).toBe(false);
+    expect(tabItems.some((item) => item.key === 'assistant')).toBe(false);
+    expect(tabItems.filter((item) => item.href).length).toBe(primaryHrefs.length);
+  });
+});
+
+describe('resolveBottomTabActiveKey', () => {
+  it('prefers More, then overlay, then a primary href', () => {
+    expect(resolveBottomTabActiveKey('/org/acme', ['/org/acme'], true, 'notifications')).toBe(
+      MORE_TAB_KEY
+    );
+    expect(resolveBottomTabActiveKey('/org/acme', ['/org/acme'], false, 'notifications')).toBe(
+      'notifications'
+    );
+    expect(resolveBottomTabActiveKey('/org/acme', ['/org/acme'], false, null)).toBe('/org/acme');
   });
 });
 
@@ -82,6 +105,5 @@ describe('legacy keys', () => {
   it('keeps deprecated overlay key symbols', () => {
     expect(ASSISTANT_TAB_KEY).toBe('assistant');
     expect(NOTIFICATIONS_TAB_KEY).toBe('notifications');
-    expect(resolveBottomTabActiveKey('/x', ['/x'], true)).toBe('more');
   });
 });

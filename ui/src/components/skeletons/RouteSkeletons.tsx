@@ -97,9 +97,8 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
-/** Reviews `?tab=` → skeleton variant. `properties` is org-only. */
-function reviewsSkeletonTab(raw: string | null, allowProperties: boolean): ReviewsSkeletonTab {
-  if (allowProperties && raw === 'properties') return 'properties';
+/** Reviews `?tab=` → skeleton variant. Legacy `properties` maps to received. */
+function reviewsSkeletonTab(raw: string | null): ReviewsSkeletonTab {
   if (raw === 'written' || raw === 'to_write') return raw;
   return 'received';
 }
@@ -143,15 +142,8 @@ function BookingsHeaderActionsSkeleton() {
 function BookingsListBodySkeleton({ view }: { view: string | null }) {
   return (
     <>
-      <BookingsStageSummarySkeleton
-        hideStatusFooter
-        stageLabels={{
-          action_required: 'Needs action',
-          pending_docs: 'Pending',
-          confirmed: 'Active',
-          history: 'Completed',
-        }}
-      />
+      {/* Same labels and hints as BookingsSummaryCards, so nothing rewrites itself on hydrate. */}
+      <BookingsStageSummarySkeleton />
       <AdminListToolbarSkeleton sort />
       {view === 'calendar' ? (
         <FloatingPanel padding="md" className="overflow-hidden">
@@ -332,7 +324,7 @@ export function OrgPlansRouteSkeleton() {
 
 export function OrgReviewsRouteSkeleton() {
   const [searchParams] = useSearchParams();
-  const tab = reviewsSkeletonTab(searchParams.get('tab'), true);
+  const tab = reviewsSkeletonTab(searchParams.get('tab'));
   const view = searchParams.get('view') === 'card' ? 'card' : 'table';
 
   return (
@@ -342,7 +334,7 @@ export function OrgReviewsRouteSkeleton() {
       titleId="reviews-heading"
     >
       <ReviewsPageSkeleton
-        tabs={['From guests', 'To write', 'About guests', 'By property']}
+        tabs={['From guests', 'To write', 'About guests']}
         tab={tab}
         view={view}
       />
@@ -672,7 +664,7 @@ export function PropertyTeamRouteSkeleton() {
 
 export function PropertyReviewsRouteSkeleton() {
   const [searchParams] = useSearchParams();
-  const tab = reviewsSkeletonTab(searchParams.get('tab'), false);
+  const tab = reviewsSkeletonTab(searchParams.get('tab'));
   const view = searchParams.get('view') === 'card' ? 'card' : 'table';
 
   return (
@@ -872,7 +864,7 @@ export function ParkingPricingRouteSkeleton() {
       subtitle="Manage pricing and availability."
       titleId="parking-pricing-heading"
     >
-      <PricingPageBodySkeleton statsCount={3} showDirectLinkCard />
+      <PricingPageBodySkeleton statsCount={4} showDirectLinkCard />
     </AdminMobilePage>
   );
 }

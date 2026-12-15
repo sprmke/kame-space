@@ -32,6 +32,7 @@ import {
   loadOpenCancellationRequest,
   loadPropertyCancellationContext,
 } from './cancellationService.ts';
+import { buildGuestDateChangePayload } from './dateChangeService.ts';
 import { createServiceClient } from './orgAuth.ts';
 import { resolveGuestParkingCtaAbsoluteUrl } from './ownerDefaultParking.ts';
 import { normalizePropertyMediaItems } from './propertyMedia.ts';
@@ -48,6 +49,7 @@ import { buildStayGuideCheckInDocuments } from './stayGuideCheckInDocuments.ts';
 import { resolveDocumentRequirements } from './documentRequirements.ts';
 import { computeTotalGuestBalanceFromBooking } from './totalGuestBalance.ts';
 import { countStayNights } from './utils.ts';
+import { isWithinBookingHelpWindow } from './bookingHelpWindow.ts';
 import type { GuestSubmission } from './types.ts';
 
 type BookingRow = Record<string, unknown>;
@@ -128,12 +130,16 @@ export type GuestTripDetailDto = {
   };
   /** Cancellation snapshot, deadlines, refund preview and any open request. */
   cancellation: ReturnType<typeof buildGuestCancellationPayload>;
+  /** Date change state for a Date change policy (disabled otherwise). */
+  dateChange: Record<string, unknown>;
   documents: GuestTripDocumentDto[];
   actions: {
     canEditBooking: boolean;
     sdFormAvailable: boolean;
     reviewAvailable: boolean;
     reviewSubmitted: boolean;
+    /** Inside the 24h-before-check-in to check-out urgent help window. */
+    helpAvailable: boolean;
   };
   review: {
     state: 'open' | 'submitted' | 'published' | 'closed' | 'unavailable';
@@ -394,6 +400,12 @@ export async function buildGuestTripPayload(input: {
 
   const voucherCode = str(row.next_stay_voucher_code);
 
+  if (!row.cancellation_policy_snapshot && cancellationSnapshot) {
+    // `ensureBookingSnapshot` may have just written one. Use it for both blocks so a
+    // legacy booking cannot show refund terms in one and "unset" in the other.
+    row.cancellation_policy_snapshot = cancellationSnapshot;
+  }
+
   const cancellationOutcome = computeOutcomeForBooking({
     booking: row,
     policy: cancellationSnapshot?.policy ?? cancellationContext.policy,
@@ -462,12 +474,17 @@ export async function buildGuestTripPayload(input: {
       refund: resolvedRefund,
       checkInTime: cancellationContext.checkInTime,
     }),
+    dateChange: await buildGuestDateChangePayload({
+      booking: row,
+      checkInTime: cancellationContext.checkInTime,
+    }),
     documents,
     actions: {
       canEditBooking: canGuestPublicUpdateForm(status),
       sdFormAvailable,
       reviewAvailable,
       reviewSubmitted,
+      helpAvailable: !cancelled && isWithinBookingHelpWindow({ checkInDate, checkOutDate }),
     },
     review: {
       state: reviewState,

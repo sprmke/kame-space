@@ -21,11 +21,14 @@ Navigation for **guest-form-management**.
 
 | Doc                                                                                                   | Purpose                                                                                                                                                                                                        |
 | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`workflow/README.md`](./workflow/README.md)                                                          | Lifecycle: intake → planned → in-progress → done · wont-do                                                                                                                                                     |
+| [`workflow/ACTIVE-WORK-STATUS.md`](./workflow/ACTIVE-WORK-STATUS.md)                                  | **Resume board** — open PRs, dirty worktrees, merge priority, owner blockers (re-verified 2026-11-29)                                                                                                          |
+| [`workflow/README.md`](./workflow/README.md)                                                          | Lifecycle: intake → planned → in-progress → for-testing → done · wont-do                                                                                                                                       |
 | [`workflow/planned/`](./workflow/planned/)                                                            | Plans not yet shipped                                                                                                                                                                                          |
 | [`workflow/in-progress/`](./workflow/in-progress/)                                                    | Active implementation. Shipped audits: [`tier-feature-alignment-audit.md`](./workflow/done/tier-feature-alignment-audit.md), [`pricing-portfolio-bundling.md`](./workflow/done/pricing-portfolio-bundling.md). |
+| [`workflow/for-testing/`](./workflow/for-testing/)                                                    | Implementation complete — manual QA only                                                                                                                                                                       |
 | [`workflow/done/`](./workflow/done/)                                                                  | Verified shipped plans                                                                                                                                                                                         |
 | [`workflow/in-progress/production-readiness/`](./workflow/in-progress/production-readiness/README.md) | Launch readiness: checklist 00–38, audits, QA batch, operator inputs, evidence, ledger                                                                                                                         |
+| [`workflow/in-progress/full-app-ux-audit/`](./workflow/in-progress/full-app-ux-audit/README.md)       | Full app UX/UI + functional audit (Nov 2026): every route, module reports, prioritized findings, screenshots. Remediation in open UX PRs                                                                       |
 
 ## Product backlog (GitHub Issues)
 
@@ -61,6 +64,8 @@ See epics #101–#119 in historical [`archive/todos/BACKLOG_DRAFT.md`](./archive
 | [`architecture/seo.md`](./architecture/seo.md)                                           | SEO + AI search visibility — route registry, crawler snapshot, canonical, robots, sitemap |
 | [`archive/operations/seo-runbook.md`](./archive/operations/seo-runbook.md)               | Monthly SEO checklist, console setup, IndexNow, what to do when indexing breaks           |
 | [`architecture/contextual-help.md`](./architecture/contextual-help.md)                   | Contextual help — InfoHint, How it works panels, intro cards, copy registry               |
+| [`architecture/static-analysis.md`](./architecture/static-analysis.md)                   | Fallow dead-code / dupes / health; workspace config and cleanup baselines                 |
+| [`architecture/local-evidence.md`](./architecture/local-evidence.md)                     | QA screenshots/videos outside git (`.local-evidence`, migrate/rm-tracked, CI guard)       |
 
 ## Guides (live — per-route behavior)
 
@@ -93,4 +98,5 @@ See epics #101–#119 in historical [`archive/todos/BACKLOG_DRAFT.md`](./archive
 | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | [`.cursor/rules/README.md`](../.cursor/rules/README.md)                       | Rules + skills index                                                                         |
 | [`.cursor/skills/docs-first/SKILL.md`](../.cursor/skills/docs-first/SKILL.md) | Docs-first workflow                                                                          |
+| [`architecture/ai-code-review.md`](./architecture/ai-code-review.md)          | CodeRabbit AI PR review (free open-source plan), commands and limits                         |
 | [`marketing/social/README.md`](../marketing/social/README.md)                 | Social creative studio (FB / IG / TikTok images + videos, Remotion), skill `social-creative` |

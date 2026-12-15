@@ -28,17 +28,18 @@ import { useAdminSession } from '@/features/dashboard/bookings/hooks/useAdminSes
 
 import { ThemeToggle } from '@/components/theme/MarketingThemeToggle';
 import { Button } from '@/components/ui/button';
-import { useMobileBack } from '@/hooks/useMobileBack';
 import { usePrefersReducedMotion } from '@/hooks/useMediaQuery';
+import { useMobileBack } from '@/hooks/useMobileBack';
 import { cn } from '@/lib/utils';
 
 const guestNavLinks = marketingGuestNavLinks;
 
 const hostNavLinks = [
-  { kind: 'section' as const, id: 'features', label: 'Features' },
-  { kind: 'section' as const, id: 'how-it-works', label: 'How It Works' },
-  { kind: 'section' as const, id: 'reviews', label: 'Reviews' },
-  { kind: 'route' as const, href: '/for-hosts/pricing', label: 'Pricing' },
+  { kind: 'section' as const, id: 'ai', label: 'AI tools' },
+  { kind: 'section' as const, id: 'channels', label: 'Channels' },
+  { kind: 'section' as const, id: 'how-it-works', label: 'How it works' },
+  // Scrolls to the fee comparison on the landing page; the full plans page stays on See plans.
+  { kind: 'section' as const, id: 'savings', label: 'Compare' },
 ];
 
 function hostSectionTarget(pathname: string, id: string) {
@@ -109,14 +110,6 @@ export function MarketingNav() {
 
   const renderNavLink = (link: (typeof guestNavLinks)[number] | (typeof hostNavLinks)[number]) => {
     if ('kind' in link) {
-      if (link.kind === 'route') {
-        return (
-          <Link key={link.href} to={link.href} className={navLinkClassName}>
-            {link.label}
-          </Link>
-        );
-      }
-
       if (pathname === '/for-hosts') {
         return (
           <a

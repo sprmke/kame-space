@@ -7,8 +7,9 @@ export type PlatformParkingSettings = {
   commissionPct: number;
   /** Phase 8 — commission applied to direct-booking-link bookings instead of commissionPct. */
   directCommissionPct: number;
-  guestRateWeekday: number;
-  guestRateWeekend: number;
+  /** Guest service fee added on top of the host rate: fraction of host gross + flat per booking. */
+  guestFeePct: number;
+  guestFeeFixed: number;
   /** Estimated payment-processor cut of the guest charge, 0..1. */
   paymentFeePct: number;
   /** Fixed per-transaction processor fee in pesos. */
@@ -29,6 +30,7 @@ export type ParkingPayoutTransaction = {
   checkOutDate: string | null;
   nights: number;
   guestChargeTotal: number;
+  guestFeeTotal: number;
   hostGrossTotal: number;
   commissionPct: number;
   bookingChannel: string;
@@ -37,6 +39,9 @@ export type ParkingPayoutTransaction = {
   platformNetTotal: number;
   status: string;
   paidAt: string | null;
+  /** ISO instant when the payout hold ends (24h after the parking start), or null if unknown. */
+  payoutEligibleAt: string | null;
+  payoutEligible: boolean;
   disbursedAt: string | null;
   disbursementReference: string | null;
   disbursementMethod: string;
@@ -98,7 +103,12 @@ export function useParkingPayouts(status: ParkingPayoutStatusFilter = 'paid') {
 export function useMarkParkingPayoutDisbursed() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { transactionId: string; reference?: string }) =>
+    mutationFn: (input: {
+      transactionId: string;
+      reference?: string;
+      overrideEligibility?: boolean;
+      eligibilityNote?: string;
+    }) =>
       callEdgeFunction<{ transaction: ParkingPayoutTransaction }>('parking-payouts', {
         method: 'PATCH',
         body: JSON.stringify({ action: 'mark_disbursed', ...input }),

@@ -2,11 +2,15 @@
 title: 'Workflow docs'
 status: active
 tags: [workflow, docs]
-updated: 2026-11-18
+updated: 2026-11-29
 kind: reference
 ---
 
 # Workflow docs
+
+**Resume after a gap:** [`ACTIVE-WORK-STATUS.md`](./ACTIVE-WORK-STATUS.md) (open PRs, dirty
+worktrees, merge priority, owner blockers) · module disposition
+[`in-progress/production-readiness/qa/MODULE-DISPOSITION.md`](./in-progress/production-readiness/qa/MODULE-DISPOSITION.md).
 
 | Stage       | Folder                           | Naming                           | When to use                                                                                                                            |
 | ----------- | -------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |

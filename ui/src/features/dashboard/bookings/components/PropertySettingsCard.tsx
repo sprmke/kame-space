@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import {
   AlertTriangle,
@@ -132,9 +132,9 @@ const SETTINGS_SECTIONS: AdminSectionNavItem[] = [
   { id: 'guest-rewards', label: 'Reviews & vouchers', icon: Gift },
   { id: 'payment', label: 'Payment', icon: Wallet },
   { id: 'building-forms', label: 'Building Forms', icon: ClipboardList },
-  { id: 'guest-experience', label: 'Guest experience', icon: KeyRound },
   { id: 'email-automations', label: 'Email Automations', icon: Mail },
   { id: 'integrations', label: 'Integrations', icon: Globe },
+  { id: 'guest-experience', label: 'Guest experience', icon: KeyRound },
   { id: 'activity', label: 'Activity', icon: ScrollText },
   { id: 'danger', label: 'Listing status', icon: AlertTriangle },
 ];
@@ -530,6 +530,18 @@ export function usePropertySettingsController() {
       .getElementById(`section-${sectionId}`)
       ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+
+  const location = useLocation();
+  useEffect(() => {
+    if (!location.hash) return;
+    const target = document.getElementById(location.hash.slice(1));
+    if (!target) return;
+    const timer = window.setTimeout(
+      () => target.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+      80
+    );
+    return () => window.clearTimeout(timer);
+  }, [location.hash]);
 
   const setProfileField = useCallback(
     <K extends keyof PropertyProfileDraft>(
@@ -1207,10 +1219,6 @@ export function PropertySettingsCard() {
             savingReviewId={savingReviewId}
           />
 
-          <AdminSection id="guest-experience" title="Guest experience" icon={KeyRound}>
-            <PropertyGuestExperienceSection propertyId={property.id} disabled={busy} />
-          </AdminSection>
-
           <PropertyOperationalSettingsSections
             data={appSettings}
             draft={operationalDraft}
@@ -1224,6 +1232,10 @@ export function PropertySettingsCard() {
             markFieldInteracted={markFieldInteracted}
             sectionMessages={settingsCompletion.sectionMessages}
           />
+
+          <AdminSection id="guest-experience" title="Guest experience" icon={KeyRound}>
+            <PropertyGuestExperienceSection propertyId={property.id} disabled={busy} />
+          </AdminSection>
 
           {canViewActivity ? (
             <AdminSection id="activity" title="Activity" icon={ScrollText}>

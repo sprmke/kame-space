@@ -66,12 +66,16 @@ Guests browse standalone parking slots by city or building, open a slot detail p
   A: Yes. In search they can pick dates and then **± 1, 2, 3 or 7 days**. Your slot shows up if it is free for the same number of nights starting within that window, never in the past.
 - Q: Can a guest change their mind?
   A: Yes, any time before they pay - while still searching or while their payment window is open. Once paid, the reservation is final and not self-service cancellable.
+- Q: Where does the parking type show on a slot page?
+  A: Beside the slot name, as a small label such as Inside tower. Home and development pages use the same placement.
+- Q: If a guest hides the filter panel, does it stay hidden on the other browse pages?
+  A: Yes. Show Filters and Hide Filters apply to Developments, Properties, Parkings, and search. The panel does not pop open again when they switch pages.
 
 ---
 
 ## List (`/parkings`)
 
-**`ParkingsListPage`** — hero search, collapsible **`ParkingFilters`** sidebar (location type, tower, price; **closed by default** on desktop — use **Show Filters** in the toolbar), **`ParkingToolbar`** sort (sticky, `lg+` only; below `lg` the shared `ListingMobileResultsBar` shows the slot count and a round filter button with an applied-filter badge, and sort lives in the filter sheet on every parking list, including `/developments/:slug/parking`), location-grouped carousels via **`ParkingsByLocation`**. Filters/sort from URL; tower options from API facets. When Tower is shown but has no options, the section shows **None**.
+**`ParkingsListPage`** — hero search, collapsible **`ParkingFilters`** sidebar (location type, tower, price; desktop sidebar stays **closed until the guest opens it**, then keeps that open or hidden choice on Properties, Developments, search, and the other listing pages; a remount does not slide the sidebar in again), **`ParkingToolbar`** (same non-sticky chrome as Properties / Developments, `lg+` only; below `lg` the shared `ListingMobileResultsBar` shows the slot count and a round filter button with an applied-filter badge, and sort lives in the filter sheet on every parking list, including `/developments/:slug/parking`), location-grouped carousels via **`ParkingsByLocation`**. Filters/sort from URL; tower options from API facets. When Tower is shown but has no options, the section shows **None**.
 
 - **Mobile filters:** the **`ParkingFilters`** sheet opens as a bottom sheet (flex column, `z-[100]`/`z-[101]` so it clears the scroll-morph search bar). Header and the **Show results** / **Clear all** footer are pinned; only the option list scrolls; the footer carries a safe-area inset.
 
@@ -104,7 +108,7 @@ Route is registered at the marketing shell level (no dynamic slug conflict).
 **`ParkingDetailPage`** — same shell as **`PropertyDetailPage`**: full-width **`ListingGallery`** (Share; single-photo uses the same tall panoramic layout), then **`lg:grid-cols-3`** with overview + amenities left and **`BookingCard`** sticky right.
 
 - Gallery: **`ListingGallery`** (shared with property via **`PropertyGallery`** wrapper). Hosts can upload up to 3 photos in parking Settings; the starred photo is the cover and renders first, the rest follow gallery order. A single photo keeps the tall panoramic layout.
-- Overview: **`ParkingOverview`** — parking type badge, title, **`ListingPlaceMeta`** (development · tower · level), inline dimension + check-in/out row (length / width / clearance · in/out times), **`ListingHostCard`** (**Contact Host** opens guest web chat sheet), description (**About this parking**). Brand color tints accents via **`ParkingPublicBrandShell`**. Pricing lives in **`BookingCard`** only.
+- Overview: **`ParkingOverview`** — title, then the parking type badge on the same row (same order as a property listing), **`ListingPlaceMeta`** (development · tower · level), one **`ListingFactPanel`** (length / width / clearance / check-in / check-out, the same panel the property page uses), **`ListingHostCard`** (**Contact Host** opens guest web chat sheet), description (**About this parking**). Brand color tints accents via **`ParkingPublicBrandShell`**. Pricing lives in **`BookingCard`** only.
 - Features: **`PropertyAmenities`** when `features[]` is non-empty
 - Location: **`PropertyLocation`** when `parkings.settings` has address or map pin (`get-public-parking` returns `address`, `city`, `province`, `country`, `latitude`, `longitude`, `placeId`)
 - Mobile: floating **Reserve** bar (`ContextualActionBar`, claims the shared bottom band from the marketing tab bar while open) opens calendar modal when dates missing; **Continue** in the calendar proceeds to the booking form modal when dates are complete
@@ -173,7 +177,7 @@ Distinct from:
 - Focused flow: marketing nav/footer hidden (same as property forms); uses **`MainLayout`** + **`GuestOperationalHeader`** shell. Same card rhythm as **`/parkings/:slug/form`**: **`GuestFormBrandHeader`** (circular cover, location eyebrow, status headline as title) → **`ParkingStaySummary`** → **`ParkingFlowStepper`** (Match · Pay · Done) + status body — no nested bordered status card.
 - Page title: **`{Parking or org name} - Parking Request`**; favicon uses org logo or slot cover when available
 - Initial load + refresh path: **`get-parking-booking-status?bookingId=`** (also returns `parkingName`, `coverImage`, `brandColor`, `logoUrl`, `residenceName` for the guest shell)
-- Returned fields: status, stay dates, expiry time, organization label, slot label after claim, optional host endorsement note, the active dispatch batch number, and (Phase 5) endorsement send status, an in-app copy of the sent endorsement email, host contact (once endorsement is sent), and the platform support/escalation phone
+- Returned fields: status, stay dates, expiry time, organization label, slot label after claim, optional host endorsement note, the active dispatch batch number, (Phase 5) endorsement send status, an in-app copy of the sent endorsement email, host contact (once endorsement is sent), the platform support/escalation phone, and `payment` (rent + service fee + total — a read-only preview via `computeParkingPaymentAmounts` before a transaction exists, else the snapshotted `parking_payment_transactions` row; never re-derived once paid)
 - Polls every 4 seconds until a terminal or claimed status is reached
 - Stay dates: compact readable range (**Sep 24-28, 2026**) via `formatStayDateRange` / **`ParkingStaySummary`** (same component as the request form)
 - Shared guest/host/property status copy: **`ui/src/lib/parking/parkingFlowCopy.ts`** — brand header title uses `headline` per status so form → status feels like the next step
@@ -182,8 +186,8 @@ Distinct from:
 - **Registration form:** auth required; **Which stay?** chooser when linkable stays exist → confirm & submit for linked stays, or **Different booking — enter details** → `ParkingFlowStepper` (Guest · Booking · Vehicle); no chooser when none
 - **Waiting UX:** animated **`ParkingHostSearchVisual`** (radar pulse) while finding a host; compact countdown row (“Updates within · MM:SS”) + thin drain bar — not a giant timer
 - While finding a host: **Cancel request** only; browse appears on terminal / paid
-- **Pay to confirm:** **Pay now** + cancel; short non-refundable note. The nightly price shown on cards and the detail page is the same platform guest rate checkout charges (not the host's payout rate).
-- Paid: slot + access; host/endorsement under fold; support phone after pay / terminal
+- **Pay to confirm:** a **Rent / Service fee / Total** breakdown above **Pay now** + cancel; short non-refundable note. The nightly price shown on cards and the detail page is the host's own rate; the breakdown here and the PayMongo checkout total always agree (same snapshot once a pending transaction exists).
+- Paid: the same **Rent / Service fee / Total** breakdown (now the exact amount charged) plus slot + access; host/endorsement under fold; support phone after pay / terminal
 - `NO_HOST_AVAILABLE` / `CANCELLED`: short detail + **Browse parking**
 - Host booking detail uses the same **Match · Pay · Done** stepper for pending/payment/review
 
@@ -196,10 +200,12 @@ Security / access notes:
 
 ## Breadcrumbs
 
-Detail pages render `Home / Parking / <development or city> / <name>` above the title
-(`ListingBreadcrumbs`). The middle crumb is a link only when the listing belongs to a
-development; otherwise it is plain text. The same items feed the page's `BreadcrumbList`
-JSON-LD.
+Detail pages render `Home / Parking / <development or city> / <name>` under the gallery
+and just above the title (`ListingBreadcrumbs`). Linked crumbs are green with no underline. Hover keeps the green and adds an underline. The
+current page is muted plain text. The trail wraps on a narrow screen and does not
+scroll sideways. The middle crumb is a link only when the listing belongs to a
+development; otherwise it is muted plain text. The same items feed the page's
+`BreadcrumbList` JSON-LD.
 
 ## SEO
 

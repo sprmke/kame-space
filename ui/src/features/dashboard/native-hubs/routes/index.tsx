@@ -3,10 +3,11 @@ import type { ReactNode } from 'react';
 
 import { Route } from 'react-router-dom';
 
-import type {
-  OrgRouteFn,
-  ParkingRouteFn,
-  PropertyRouteFn,
+import {
+  orgMemberRoute,
+  orgRoute,
+  parkingMemberRoute,
+  propertyMemberRoute,
 } from '@/features/dashboard/org/routes/guards';
 
 import { PropertyDashboardRouteSkeleton } from '@/components/skeletons/RouteSkeletons';
@@ -24,20 +25,20 @@ const YouHubPage = lazy(() =>
 
 const HubSkeleton = PropertyDashboardRouteSkeleton;
 
-export function nativeHubsPropertyRoute(propertyRoute: PropertyRouteFn): ReactNode {
+export function nativeHubsPropertyRoute(): ReactNode {
   return (
     <>
-      <Route path="work" element={propertyRoute('dashboard', <WorkHubPage />, <HubSkeleton />)} />
-      <Route path="you" element={propertyRoute('dashboard', <YouHubPage />, <HubSkeleton />)} />
+      <Route path="work" element={propertyMemberRoute(<WorkHubPage />, <HubSkeleton />)} />
+      <Route path="you" element={propertyMemberRoute(<YouHubPage />, <HubSkeleton />)} />
     </>
   );
 }
 
-export function nativeHubsParkingRoute(parkingRoute: ParkingRouteFn): ReactNode {
+export function nativeHubsParkingRoute(): ReactNode {
   return (
     <>
-      <Route path="work" element={parkingRoute('dashboard', <WorkHubPage />, <HubSkeleton />)} />
-      <Route path="you" element={parkingRoute('dashboard', <YouHubPage />, <HubSkeleton />)} />
+      <Route path="work" element={parkingMemberRoute(<WorkHubPage />, <HubSkeleton />)} />
+      <Route path="you" element={parkingMemberRoute(<YouHubPage />, <HubSkeleton />)} />
     </>
   );
 }
@@ -48,12 +49,12 @@ const OrgAlertsPage = lazy(() =>
   }))
 );
 
-export function nativeHubsOrgRoute(orgRoute: OrgRouteFn): ReactNode {
+export function nativeHubsOrgRoute(): ReactNode {
   return (
     <>
       <Route path="alerts" element={orgRoute('dashboard', <OrgAlertsPage />, <HubSkeleton />)} />
-      <Route path="work" element={orgRoute('dashboard', <WorkHubPage />, <HubSkeleton />)} />
-      <Route path="you" element={orgRoute('dashboard', <YouHubPage />, <HubSkeleton />)} />
+      <Route path="work" element={orgMemberRoute(<WorkHubPage />, <HubSkeleton />)} />
+      <Route path="you" element={orgMemberRoute(<YouHubPage />, <HubSkeleton />)} />
     </>
   );
 }

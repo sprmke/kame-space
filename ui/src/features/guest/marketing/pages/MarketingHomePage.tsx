@@ -11,10 +11,11 @@ import {
   DEFAULT_DEVELOPMENTS_QUERY,
   toDevelopmentCard,
 } from '@/features/guest/marketing/developments/lib/developmentsQuery';
+import { BookDirectReasons } from '@/features/guest/marketing/guest-home/components/BookDirectReasons';
 import { BookingSteps } from '@/features/guest/marketing/guest-home/components/BookingSteps';
 import { ExploreCatalog } from '@/features/guest/marketing/guest-home/components/ExploreCatalog';
-import { HostBand } from '@/features/guest/marketing/guest-home/components/HostBand';
 import { SpotlightHero } from '@/features/guest/marketing/guest-home/components/SpotlightHero';
+import { StayBand } from '@/features/guest/marketing/guest-home/components/StayBand';
 import { UpcomingTripCard } from '@/features/guest/marketing/guest-home/components/UpcomingTripCard';
 import { WhyBookHere } from '@/features/guest/marketing/guest-home/components/WhyBookHere';
 import { usePublicParkings } from '@/features/guest/marketing/parkings/hooks/usePublicParkings';
@@ -24,7 +25,6 @@ import {
 } from '@/features/guest/marketing/parkings/lib/parkingsQuery';
 import { usePublicProperties } from '@/features/guest/marketing/properties/hooks/usePublicProperties';
 import { DEFAULT_PROPERTIES_QUERY } from '@/features/guest/marketing/properties/lib/propertiesQuery';
-import { usePublicPlaceGroups } from '@/features/guest/marketing/shared/hooks/usePublicPlaceGroups';
 
 import { useRouteContentReady } from '@/hooks/useRouteContentReady';
 import { usePublicStaticRouteSeo } from '@/lib/seo/routeTitle';
@@ -43,7 +43,6 @@ export function MarketingHomePage() {
   const stays = usePublicProperties(STAYS_QUERY, true, { staleTime: 60_000 });
   const parkings = usePublicParkings(PARKINGS_QUERY);
   const developments = usePublicDevelopments(DEVELOPMENTS_QUERY);
-  const places = usePublicPlaceGroups<unknown>('properties', true, 12, 1);
 
   usePublicStaticRouteSeo('/');
   usePageMeta({ canonicalPath: '/' });
@@ -117,11 +116,11 @@ export function MarketingHomePage() {
           isFetching: parkings.isFetching,
           refetch: () => void parkings.refetch(),
         }}
-        cities={places.data?.pages[0]?.groups ?? []}
       />
       <BookingSteps stay={stayItems[0]} />
-      <WhyBookHere />
-      <HostBand />
+      <BookDirectReasons />
+      <WhyBookHere stay={stayItems[0]} />
+      <StayBand />
     </div>
   );
 }

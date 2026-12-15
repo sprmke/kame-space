@@ -25,7 +25,7 @@ const RANGE_LABELS: Record<SuperAdminOverviewRange, string> = {
 
 export function SuperAdminOverviewPage() {
   const [range, setRange] = useState<SuperAdminOverviewRange>('30d');
-  const { data, isLoading, error } = useSuperAdminOverview(range);
+  const { data, isLoading, error, refetch } = useSuperAdminOverview(range);
   const { data: featureAvailability } = useFeatureAvailabilityAdmin();
   const featuresOff = featureAvailability ? countFeaturesOff(featureAvailability.resolved) : 0;
 
@@ -53,6 +53,7 @@ export function SuperAdminOverviewPage() {
       errorMessage={
         error instanceof Error ? error.message : 'Could not load the platform overview.'
       }
+      onRetry={() => void refetch()}
     >
       {data ? (
         <div className="space-y-3 sm:space-y-4">

@@ -21,11 +21,19 @@ type Props = {
   host: ListingHostInfo;
   /** Animation delay for framer-motion (property page uses staggered reveals). */
   motionDelay?: number;
+  /** Short trust line under the host name. */
+  subtitle?: string | null;
   className?: string;
   onContactHost?: () => void;
 };
 
-export function ListingHostCard({ host, motionDelay = 0.2, className, onContactHost }: Props) {
+export function ListingHostCard({
+  host,
+  motionDelay = 0.2,
+  subtitle,
+  className,
+  onContactHost,
+}: Props) {
   const orgName = host.organizationName.trim() || 'Host';
   const hostAvatar = host.organizationLogoUrl || host.ownerAvatarUrl || null;
   const orgHref = host.organizationSlug ? guestHostPath(host.organizationSlug) : null;
@@ -63,7 +71,7 @@ export function ListingHostCard({ host, motionDelay = 0.2, className, onContactH
 
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-          <p className="text-foreground min-w-0 truncate text-sm font-semibold sm:text-base">
+          <p className="text-foreground min-w-0 break-words text-sm font-semibold sm:text-base">
             Hosted by{' '}
             {orgHref ? (
               <Link to={orgHref} className="underline-offset-2 hover:underline">
@@ -75,6 +83,7 @@ export function ListingHostCard({ host, motionDelay = 0.2, className, onContactH
           </p>
           {host.verifiedBadge ? <ListingRecommendedBadge /> : null}
         </div>
+        {subtitle ? <p className="text-muted-foreground mt-0.5 text-sm">{subtitle}</p> : null}
       </div>
 
       <button

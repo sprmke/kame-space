@@ -57,7 +57,7 @@ Desktop (lg+):
 ```
 
 - Desktop sidebar is `hidden lg:flex` (collapsible width); main column fills the rest.
-- On mobile, **bottom tabs** are the primary navigation: **Dashboard**, **Bookings**, **Inbox** (when present), **Notifications**, **Assistant** (when enabled), and **More**. Assistant and Notifications open the same slide-over / sheet as desktop — they are not extra header icons. Remaining pages (including Finance) live in the More sheet. The hamburger drawer is retired. More sheet nav rows use dense chrome (`text-[13px]` / `size-4` icons, 44px min height) — same scale as ModeSwitcher / list toolbars, not `text-sm` body.
+- On mobile, **bottom tabs** are the primary navigation: **Dashboard**, **Bookings**, **Inbox** (when present), and **More**. Quick Access is a floating FAB (bottom-right, above the tab bar). Click expands it bottom→top into a vertical pill for Notifications, AI assistant (when enabled), Messages, and Help & Support. Remaining pages (including Finance) live in the More sheet. The hamburger drawer is retired. More sheet nav rows use dense chrome (`text-[13px]` / `size-4` icons, 44px min height) — same scale as ModeSwitcher / list toolbars, not `text-sm` body.
 - Screens with a dominant primary action (e.g. booking edit Save/Cancel) mount `ContextualActionBar`, which hides the tab bar for that route.
 - Shared primitives: `ui/src/components/mobile/` (`BottomTabBar`, `BottomBarSlot`, `ContextualActionBar`, `MobileAppShell`, `PageTransition`, `MobileHeroActionMenu`, `AdminListRefineSheet`, `ResponsiveOverflowMenu`, `MobileChoiceSheet`).
 - **Hero trailing:** never render multiple icon buttons. Use `MobileHeroActionMenu` (1 item = direct icon; 2+ = one ··· dropdown). Same idea as Guest pages menu.
@@ -200,6 +200,7 @@ Always set explicit `width`/`height` or `aspect-*` classes. Use `object-cover` i
 ## 9. Modals and dropdowns
 
 - **Modals:** no centered `Dialog` on mobile. Every modal uses `ResponsiveModal` (centered on `lg+`, bottom sheet below); guest via `GuestDialogShell`; dashboard forms via `AdminDialogShell`. Sticky chrome → `sheetLayout="split"` (desktop dialog locks to a flex column so only the body scrolls). Exceptions: `AlertDialog`, full-screen media lightboxes, full-screen video tour, phone full-screen search (`MobileSearchOverlay`).
+- **Close control (pick one):** Absolute = `MODAL_HEADER_CLASS` + default `showCloseButton` on `ResponsiveModalHeader` (no inline X). Inline = `MODAL_HEADER_INLINE_CLASS` on a plain flex `div` + `showCloseButton={false}` + `ResponsiveModalClose`. Never mix (`ResponsiveModalClose` inside `ResponsiveModalHeader` + `MODAL_HEADER_CLASS` floats the X). Spec: `docs/architecture/modal-chrome.md` §3.
 - **Dropdowns / overflow menus:** on `max-lg`, use `MobileChoiceSheet` or `ResponsiveOverflowMenu` (marketing: `MarketingOverflowMenu`), not floating `DropdownMenu` panels. Desktop keeps `DropdownMenu`. Legacy safety net: `max-w-[calc(100vw-24px)]`.
 - `z-50` overlays; `z-40` sticky headers and bottom tab / contextual bar.
 

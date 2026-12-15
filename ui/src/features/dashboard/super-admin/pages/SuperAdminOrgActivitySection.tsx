@@ -13,7 +13,7 @@ import { useSuperAdminOrgActivity } from '@/features/dashboard/super-admin/hooks
 import { SuperAdminAuditBodySkeleton } from '@/components/skeletons/SuperAdminSkeletons';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 function relativeTime(iso: string): string {
   const then = new Date(iso).getTime();
@@ -38,7 +38,7 @@ function PlatformActionsView({ orgId }: { orgId: string }) {
   const events = data?.events ?? [];
 
   if (isLoading) return <SuperAdminAuditBodySkeleton />;
-  if (error) return <p className="text-destructive text-sm">Could not load activity.</p>;
+  if (error) return <p className="text-destructive-strong text-sm">Could not load activity.</p>;
 
   return events.length === 0 ? (
     <SuperAdminEmptyState icon={ScrollText} title="No recorded super-admin actions for this org" />
@@ -70,7 +70,7 @@ function OrgActivityView({ orgId }: { orgId: string }) {
   const events = useMemo(() => query.data?.pages.flatMap((p) => p.events) ?? [], [query.data]);
 
   if (query.isLoading) return <SuperAdminAuditBodySkeleton />;
-  if (query.isError) return <p className="text-destructive text-sm">Could not load activity.</p>;
+  if (query.isError) return <p className="text-destructive-strong text-sm">Could not load activity.</p>;
 
   return events.length === 0 ? (
     <SuperAdminEmptyState icon={ScrollText} title="No recorded org activity yet" />
@@ -105,13 +105,13 @@ export function SuperAdminOrgActivitySection() {
           <TabsTrigger value="platform">Platform actions</TabsTrigger>
           <TabsTrigger value="org">Org activity</TabsTrigger>
         </TabsList>
+        <TabsContent value="platform" className="mt-3">
+          <PlatformActionsView orgId={org.id} />
+        </TabsContent>
+        <TabsContent value="org" className="mt-3">
+          <OrgActivityView orgId={org.id} />
+        </TabsContent>
       </Tabs>
-
-      {view === 'platform' ? (
-        <PlatformActionsView orgId={org.id} />
-      ) : (
-        <OrgActivityView orgId={org.id} />
-      )}
     </div>
   );
 }

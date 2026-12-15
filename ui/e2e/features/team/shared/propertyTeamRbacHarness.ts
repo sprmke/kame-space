@@ -36,6 +36,14 @@ export type PropertyTeamRbacMockOpts = {
   customTemplateSeeded?: boolean;
   /** Inbox cross-property switcher: seed a booking on the second property (needs multiProperty) matching the mock "Maria Santos" Facebook thread. */
   crossPropertyBookingSeeded?: boolean;
+  /** `social-inbox-booking-chats` answer for the bookings list chat shortcut (default: none). */
+  bookingChats?: Array<Record<string, unknown>>;
+  /** Make `social-inbox-booking-chats` fail with this status (default: succeed). */
+  bookingChatsFailure?: { status: number; message: string };
+  /** Permission ids removed from the template, to test a member who lacks one. */
+  omitPermissions?: string[];
+  /** Permission ids added on top of the template, for surfaces a template does not cover. */
+  extraPermissions?: string[];
   /** AI chat mode platform switch (dashboard-assistant-settings `aiModeEnabled`). */
   aiModeEnabled?: boolean;
   /** Server-saved dashboard mode returned by user-ui-preferences GET. */
@@ -44,6 +52,11 @@ export type PropertyTeamRbacMockOpts = {
   featureAvailabilityOff?: string[];
   /** Seed one operating transaction and one stay so the finance ledger has rows. */
   financeSeeded?: boolean;
+  /**
+   * Seed the property team payload with members, role templates and one invitation.
+   * Opt-in so the nav/RBAC specs keep asserting against an empty list.
+   */
+  teamFixtures?: boolean;
 };
 
 /** Last dashboard mode PATCHed to user-ui-preferences in this test (mock server state). */
@@ -124,7 +137,13 @@ export const FULL_ACCESS_PERMISSIONS = [
   'settings.listingStatus:edit',
   'team:view',
   'team.invitations:add',
+  'team.invitations:edit',
+  'team.invitations:delete',
   'team.members:edit',
+  'team.members:delete',
+  'team.customRoles:add',
+  'team.customRoles:edit',
+  'team.customRoles:delete',
   'inbox:view',
   'inbox.messages:edit',
   'inbox.channels:add',
@@ -203,6 +222,7 @@ export const teamRbacPaths = {
   settings: `/org/${TEAM_E2E_ORG_SLUG}/property/${TEAM_E2E_PROPERTY_SLUG}/settings`,
   team: `/org/${TEAM_E2E_ORG_SLUG}/property/${TEAM_E2E_PROPERTY_SLUG}/team`,
   publicPages: `/org/${TEAM_E2E_ORG_SLUG}/property/${TEAM_E2E_PROPERTY_SLUG}/public-pages`,
+  maintenance: `/org/${TEAM_E2E_ORG_SLUG}/property/${TEAM_E2E_PROPERTY_SLUG}/maintenance`,
   activity: `/org/${TEAM_E2E_ORG_SLUG}/property/${TEAM_E2E_PROPERTY_SLUG}/activity`,
 } as const;
 
@@ -219,6 +239,82 @@ function permissionsForTemplate(template: TeamRbacTemplate): readonly string[] {
   if (template === 'operations') return OPERATIONS_PERMISSIONS;
   return READ_ONLY_PERMISSIONS;
 }
+
+/**
+ * Role templates and members for `teamFixtures`. Mirrors the seeded shapes: every member
+ * stores `role: 'ADMIN'` (the explicit-permission bucket) and is identified by their
+ * permission set, which is exactly the case the badge has to resolve.
+ */
+const TEAM_FIXTURE_ROLES = [
+  { id: 'role-full-access', name: 'Full Access', permissions: [...FULL_ACCESS_PERMISSIONS] },
+  { id: 'role-operations', name: 'Operations', permissions: [...OPERATIONS_PERMISSIONS] },
+  { id: 'role-read-only', name: 'Read Only', permissions: [...READ_ONLY_PERMISSIONS] },
+];
+
+function teamFixtureMember(overrides: Record<string, unknown>) {
+  return {
+    id: 'member-default',
+    name: 'Team Member',
+    email: 'member@example.com',
+    avatar: null,
+    displayName: 'Team Member',
+    contactPhone: '',
+    role: 'ADMIN',
+    permissions: [...OPERATIONS_PERMISSIONS],
+    status: 'active',
+    planLimited: false,
+    assignedAt: '2026-11-01T00:00:00.000Z',
+    lastActive: null,
+    assignedBy: 'Owner',
+    fromOrg: false,
+    ...overrides,
+  };
+}
+
+const TEAM_FIXTURE_MEMBERS = [
+  teamFixtureMember({
+    id: 'member-org-owner',
+    name: 'Ida Owner',
+    email: 'team-member@example.com',
+    displayName: 'Ida Owner',
+    permissions: [...FULL_ACCESS_PERMISSIONS],
+    fromOrg: true,
+  }),
+  teamFixtureMember({
+    id: 'member-full-access',
+    name: 'Faye Access',
+    email: 'faye.access@example.com',
+    displayName: 'Faye Access',
+    permissions: [...FULL_ACCESS_PERMISSIONS],
+  }),
+  teamFixtureMember({
+    id: 'member-operations',
+    name: 'Ollie Ops',
+    email: 'ollie.ops@example.com',
+    displayName: 'Ollie Ops',
+    permissions: [...OPERATIONS_PERMISSIONS],
+  }),
+  teamFixtureMember({
+    id: 'member-inactive',
+    name: 'Ivy Inactive',
+    email: 'ivy.inactive@example.com',
+    displayName: 'Ivy Inactive',
+    permissions: [...READ_ONLY_PERMISSIONS],
+    status: 'inactive',
+  }),
+];
+
+const TEAM_FIXTURE_INVITATIONS = [
+  {
+    id: 'invite-0001',
+    email: 'pending.host@gmail.com',
+    role: 'ADMIN',
+    permissions: [...READ_ONLY_PERMISSIONS],
+    sentAt: '2026-11-20T00:00:00.000Z',
+    expiresAt: '2026-12-04T00:00:00.000Z',
+    sentBy: 'Ida Owner',
+  },
+];
 
 function e2eSupabaseAuthSession() {
   const nowSeconds = Math.floor(Date.now() / 1000);
@@ -483,7 +579,7 @@ function orgPlanPayload(multiProperty = false, freePlan = false) {
   };
 }
 
-function entitlementsPayload(
+export function entitlementsPayload(
   freePlan = false,
   assistantEnabled = false,
   videoPlanAllowed = !freePlan,
@@ -521,6 +617,17 @@ function entitlementsPayload(
     calendarSync: true,
     smartPricing: true,
     analyticsInsights: !freePlan,
+    copyPropertySettings: true,
+    activityLogExport: !freePlan,
+    reviewAutomation: true,
+    propertyShowcase: true,
+    marketingMediaLibrary: {
+      maxImageMb: 25,
+      maxVideoMb: 50,
+      maxVideoSec: 30,
+      maxAudioMb: 15,
+      dailyUploads: 20,
+    },
     planId: PLAN_PRO,
     planCode: 'pro',
     planName: 'Business',
@@ -549,6 +656,7 @@ function dashboardStatsPayload() {
       periodDays: 31,
       checkInsToday: 0,
       checkOutsToday: 0,
+      stayingToday: 0,
       checkInsInPeriod: 0,
     },
     kpis: {
@@ -728,6 +836,14 @@ function orgAccessPayload(orgHub = false) {
       'org.analytics:export',
       'org.activity:view',
       'org.reviews:view',
+      'org.team.invitations:add',
+      'org.team.invitations:edit',
+      'org.team.invitations:delete',
+      'org.team.members:edit',
+      'org.team.members:delete',
+      'org.team.roles:add',
+      'org.team.roles:edit',
+      'org.team.roles:delete',
     ],
     memberId: null,
     canListAllProperties: true,
@@ -828,9 +944,9 @@ function propertyTemplatesSettingsPayload(customTemplateSeeded = false) {
       template('parking-reminders', 'Parking Reminders', 'standard'),
       template('email-gaf-request', 'GAF Request', 'email'),
       template('email-pet-request', 'Pet Request', 'email'),
-      template('email-parking-request', 'Parking Request', 'email'),
+      template('email-booking-cancelled-guest', 'Booking Cancelled (Guest)', 'email'),
       template('email-new-booking-request', 'New Booking Request', 'email'),
-      template('email-booking-acknowledgement', 'Booking Acknowledgement', 'email'),
+      template('email-booking-acknowledgement', 'Booking confirmed', 'email'),
       template('email-ready-for-checkin', 'Ready for Check-in', 'email'),
       template('email-sd-refund-form-request', 'SD Refund Form Request', 'email'),
       ...(customTemplateSeeded ? [template('custom-e2e-001', 'Welcome Note', 'custom')] : []),
@@ -965,11 +1081,11 @@ function orgSuperhostProgressPayload() {
   };
 }
 
-function orgTeamMembersPayload() {
+function orgTeamMembersPayload(canInvite = true) {
   return {
     members: [] as Array<Record<string, unknown>>,
     access: { canManage: true, accessKind: 'owner' as const },
-    teamInviteCapacity: { used: 1, max: null },
+    teamInviteCapacity: { used: 1, max: null, canInvite },
   };
 }
 
@@ -1021,6 +1137,9 @@ export async function applyTeamMemberSessionStorage(page: Page) {
     window.localStorage.setItem('kame-last-org-slug', payload.orgSlug);
     window.localStorage.setItem('kame-last-property-slug', payload.propertySlug);
     window.localStorage.setItem('kame-last-tenant-kind', 'property');
+    // FirstEntryWelcome opens once per session on phone; seed it dismissed so
+    // harness flows reach the tab bar and page chrome directly.
+    window.sessionStorage.setItem('kame-first-entry-welcome', '1');
   }, teamMemberSessionStoragePayload());
 }
 
@@ -1034,6 +1153,7 @@ export async function installTeamMemberSession(page: Page) {
     window.localStorage.setItem('kame-last-org-slug', payload.orgSlug);
     window.localStorage.setItem('kame-last-property-slug', payload.propertySlug);
     window.localStorage.setItem('kame-last-tenant-kind', 'property');
+    window.sessionStorage.setItem('kame-first-entry-welcome', '1');
   }, teamMemberSessionStoragePayload());
 }
 
@@ -1094,7 +1214,12 @@ function marketingGenerationJobFixture(overrides: Record<string, unknown> = {}) 
   };
 }
 
-type ReviewsTab = 'received' | 'written' | 'to_write' | 'properties';
+type ReviewsTab = 'received' | 'written' | 'to_write';
+
+function parseReviewsMockTab(raw: string | null): ReviewsTab {
+  if (raw === 'written' || raw === 'to_write' || raw === 'received') return raw;
+  return 'received';
+}
 
 const REVIEW_CATEGORY_RATINGS = {
   cleanliness: 5,
@@ -1168,7 +1293,7 @@ function reviewsItems(tab: ReviewsTab) {
 
 function propertyReviewsPage(tab: ReviewsTab) {
   return {
-    tab: tab === 'properties' ? 'received' : tab,
+    tab,
     summary: reviewsSummary(),
     items: reviewsItems(tab),
     total: 1,
@@ -1181,11 +1306,20 @@ function orgReviewsPage(tab: ReviewsTab) {
     propertySlug: TEAM_E2E_PROPERTY_SLUG,
     propertyName: 'Solea Mactan',
   };
+  const listing2 = {
+    propertyId: TEAM_E2E_PROPERTY_ID_2,
+    propertySlug: TEAM_E2E_PROPERTY_SLUG_2,
+    propertyName: TEAM_E2E_PROPERTY_NAME_2,
+  };
   return {
-    tab: tab === 'properties' ? 'received' : tab,
+    tab,
     summary: {
       ...reviewsSummary(),
-      properties: [{ ...listing, count: 1, avgOverall: 5, responseRate: 0, dueCount: 1 }],
+      // Two listings so the org toolbar shows All listings and the feed shows Listing.
+      properties: [
+        { ...listing, count: 1, avgOverall: 5, responseRate: 0, dueCount: 1 },
+        { ...listing2, count: 0, avgOverall: null, responseRate: null, dueCount: 0 },
+      ],
     },
     items: reviewsItems(tab).map((item) => ({
       ...item,
@@ -1202,7 +1336,14 @@ export async function installPropertyTeamRbacMocks(
   template: TeamRbacTemplate,
   opts?: PropertyTeamRbacMockOpts
 ) {
-  const permissions = permissionsForTemplate(template);
+  const permissions = Array.from(
+    new Set([
+      ...permissionsForTemplate(template).filter(
+        (id) => !(opts?.omitPermissions ?? []).includes(id)
+      ),
+      ...(opts?.extraPermissions ?? []),
+    ])
+  );
   const freePlan = Boolean(opts?.freePlan);
   const assistantEnabled = Boolean(opts?.assistantEnabled);
   const videoPlanAllowed = opts?.videoPlanAllowed ?? !freePlan;
@@ -1419,14 +1560,43 @@ export async function installPropertyTeamRbacMocks(
         await fulfillJson(route, { success: true, data: rows, total: rows.length });
         return;
       }
+      case 'social-inbox-booking-chats':
+        if (opts?.bookingChatsFailure) {
+          await fulfillJson(
+            route,
+            { success: false, error: opts.bookingChatsFailure.message },
+            opts.bookingChatsFailure.status
+          );
+          return;
+        }
+        await fulfillJson(route, {
+          success: true,
+          data: { conversations: opts?.bookingChats ?? [] },
+        });
+        return;
+      case 'social-inbox-ensure-booking-chat':
+        await fulfillJson(route, {
+          success: true,
+          data: {
+            created: true,
+            conversation: {
+              id: 'conv-web-new',
+              platform: 'web',
+              participant_name: 'Jane Guest',
+              booking_id: 'booking-team-e2e-001',
+              match: 'booking',
+            },
+          },
+        });
+        return;
       case 'list-property-reviews': {
-        const tab = url.searchParams.get('tab') ?? 'received';
-        await fulfillJson(route, { success: true, data: propertyReviewsPage(tab as ReviewsTab) });
+        const tab = parseReviewsMockTab(url.searchParams.get('tab'));
+        await fulfillJson(route, { success: true, data: propertyReviewsPage(tab) });
         return;
       }
       case 'list-org-reviews': {
-        const tab = url.searchParams.get('tab') ?? 'received';
-        await fulfillJson(route, { success: true, data: orgReviewsPage(tab as ReviewsTab) });
+        const tab = parseReviewsMockTab(url.searchParams.get('tab'));
+        await fulfillJson(route, { success: true, data: orgReviewsPage(tab) });
         return;
       }
       case 'respond-to-guest-review':
@@ -1670,8 +1840,13 @@ export async function installPropertyTeamRbacMocks(
         await fulfillJson(route, {
           success: true,
           data: {
-            period: { basis: 'due_date', from: null, to: null },
-            totals: { open: 0, overdue: 0, completed: 0, upcoming: 0 },
+            period: { from: null, to: null },
+            total: 0,
+            telegramEnabled: 0,
+            completed: 0,
+            pending: 0,
+            overdue: 0,
+            byCategory: [],
           },
         });
         return;
@@ -1732,7 +1907,7 @@ export async function installPropertyTeamRbacMocks(
         await fulfillJson(route, { success: true, data: { themes: [], itemCounts: {} } });
         return;
       case 'org-team-members':
-        await fulfillJson(route, { success: true, data: orgTeamMembersPayload() });
+        await fulfillJson(route, { success: true, data: orgTeamMembersPayload(!freePlan) });
         return;
       case 'org-team-invitations':
         await fulfillJson(route, { success: true, data: { invitations: [] } });
@@ -1746,14 +1921,23 @@ export async function installPropertyTeamRbacMocks(
       case 'property-team-members':
         await fulfillJson(route, {
           success: true,
-          data: { members: [], teamInviteCapacity: { used: 1, max: null } },
+          data: {
+            members: opts?.teamFixtures ? TEAM_FIXTURE_MEMBERS : [],
+            teamInviteCapacity: { used: 1, max: null, canInvite: !freePlan },
+          },
         });
         return;
       case 'property-team-custom-roles':
-        await fulfillJson(route, { success: true, data: { customRoles: [] } });
+        await fulfillJson(route, {
+          success: true,
+          data: { customRoles: opts?.teamFixtures ? TEAM_FIXTURE_ROLES : [] },
+        });
         return;
       case 'property-team-invitations':
-        await fulfillJson(route, { success: true, data: { invitations: [] } });
+        await fulfillJson(route, {
+          success: true,
+          data: { invitations: opts?.teamFixtures ? TEAM_FIXTURE_INVITATIONS : [] },
+        });
         return;
       case 'telegram-global-settings':
         await fulfillJson(route, { success: true, data: telegramGlobalSettingsPayload() });
@@ -1881,7 +2065,9 @@ export async function openAdminMoreSheet(page: Page) {
   if (await workTab.isVisible().catch(() => false)) {
     await workTab.click();
   } else {
-    await adminNav(page).getByRole('link', { name: /^Work\b/ }).click();
+    await adminNav(page)
+      .getByRole('link', { name: /^Work\b/ })
+      .click();
   }
   await expect(workHub(page).first()).toBeVisible({ timeout: 10_000 });
 }
@@ -1893,7 +2079,9 @@ export async function openAdminYouHub(page: Page) {
   if (await youTab.isVisible().catch(() => false)) {
     await youTab.click();
   } else {
-    await adminNav(page).getByRole('link', { name: /^You\b/ }).click();
+    await adminNav(page)
+      .getByRole('link', { name: /^You\b/ })
+      .click();
   }
   await expect(youHub(page).first()).toBeVisible({ timeout: 10_000 });
 }

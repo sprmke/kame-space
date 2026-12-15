@@ -2,6 +2,10 @@ import { Calendar, DollarSign, Tag, TrendingUp, Wand2 } from 'lucide-react';
 
 import { AdminMetricCard } from '@/features/dashboard/bookings/components/AdminMetricCard';
 import { PRICING_HELP_COPY } from '@/features/dashboard/pricing/lib/pricingHelpCopy';
+import {
+  formatWeekendPremiumPercent,
+  weekendPremiumPercent,
+} from '@/features/dashboard/pricing/lib/weekendPremium';
 
 import { InfoHint } from '@/components/help/InfoHint';
 import { MetricStrip } from '@/components/mobile/native/MetricStrip';
@@ -25,8 +29,7 @@ export function PricingStatsRow({
   enabledFeesTotal,
   smartDatesCount = 0,
 }: Props) {
-  const weekendPremium =
-    weekdayRate > 0 ? Math.round(((weekendRate - weekdayRate) / weekdayRate) * 100) : 0;
+  const weekendPremium = weekendPremiumPercent(weekdayRate, weekendRate);
   const showSmart = smartDatesCount > 0;
   const isMobile = useIsBelowLg();
 
@@ -58,7 +61,7 @@ export function PricingStatsRow({
       />
       <AdminMetricCard
         title="Weekend Premium"
-        value={`+${weekendPremium}%`}
+        value={formatWeekendPremiumPercent(weekendPremium)}
         icon={TrendingUp}
         titleAdornment={
           <InfoHint

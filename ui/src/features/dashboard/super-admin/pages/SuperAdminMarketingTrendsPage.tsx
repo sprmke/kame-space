@@ -10,12 +10,14 @@ import {
   type TrendRun,
   type TrendTopicRow,
 } from '@/features/dashboard/super-admin/hooks/useMarketingTrendsAdmin';
+import { formatSuperAdminDate } from '@/features/dashboard/super-admin/lib/superAdminDates';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { pluralize } from '@/lib/pluralize';
 import { cn } from '@/lib/utils';
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -27,10 +29,28 @@ const SOURCE_LABELS: Record<string, string> = {
   editor: 'Added by staff',
 };
 
+const RUN_STATUS_LABEL: Record<TrendRun['status'], string> = {
+  published: 'Published',
+  failed: 'Failed',
+  running: 'Running',
+  skipped: 'Skipped',
+};
+
+/** Operator-facing failure copy; the raw provider message stays behind "Technical detail". */
+function runErrorMessage(run: TrendRun): string | null {
+  if (!run.ai_error) return null;
+  if (/schema validation/i.test(run.ai_error)) {
+    return 'The AI reply did not match the expected format. Re-run when ready.';
+  }
+  return 'The AI step did not finish. Re-run when ready.';
+}
+
 const STATUS_TONE: Record<TrendRun['status'], string> = {
-  published: 'bg-success/10 text-success',
-  failed: 'bg-destructive/10 text-destructive',
-  running: 'bg-warning/10 text-warning',
+  published:
+    'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200',
+  failed:
+    'bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200',
+  running: 'bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-100',
   skipped: 'bg-muted text-muted-foreground',
 };
 
@@ -49,11 +69,12 @@ function RunLedger({ runs }: { runs: TrendRun[] }) {
                 STATUS_TONE[run.status]
               )}
             >
-              {run.status}
+              {RUN_STATUS_LABEL[run.status]}
             </span>
-            <span className="text-sm font-medium">{run.run_date}</span>
+            <span className="text-sm font-medium">{formatSuperAdminDate(run.run_date)}</span>
             <span className="text-caption">
-              {run.trigger} · {run.topic_count} topics · {run.candidate_count} candidates
+              {run.trigger === 'manual' ? 'Manual' : 'Scheduled'} · {pluralize(run.topic_count, 'topic')} ·{' '}
+              {pluralize(run.candidate_count, 'candidate')}
             </span>
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -63,15 +84,24 @@ function RunLedger({ runs }: { runs: TrendRun[] }) {
                 title={stat.error ?? undefined}
                 className={cn(
                   'rounded-full px-2 py-0.5 text-xs',
-                  stat.ok ? 'bg-muted text-muted-foreground' : 'bg-destructive/10 text-destructive'
+                  stat.ok
+                    ? 'bg-muted text-muted-foreground'
+                    : 'bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200'
                 )}
               >
-                {SOURCE_LABELS[source] ?? source}: {stat.ok ? stat.count : 'failed'}
+                {SOURCE_LABELS[source] ?? source}
+                {stat.ok ? `: ${stat.count}` : ' unavailable'}
               </span>
             ))}
           </div>
           {run.ai_error ? (
-            <p className="text-destructive mt-2 text-xs">{run.ai_error}</p>
+            <div className="mt-2 space-y-1">
+              <p className="text-xs text-red-800 dark:text-red-200">{runErrorMessage(run)}</p>
+              <details className="text-caption">
+                <summary className="cursor-pointer">Technical detail</summary>
+                <p className="mt-1 font-mono break-all">{run.ai_error}</p>
+              </details>
+            </div>
           ) : null}
         </li>
       ))}

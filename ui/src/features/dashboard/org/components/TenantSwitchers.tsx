@@ -22,7 +22,10 @@ import {
 } from '@/features/dashboard/org/lib/orgAccessKind';
 import { orgParkingCardModel } from '@/features/dashboard/org/lib/orgParkingCardModel';
 import { orgPropertyCardModel } from '@/features/dashboard/org/lib/orgPropertyCardModel';
-import { resolveParkingCompactLabel } from '@/features/dashboard/org/lib/parkingSlotDisplay';
+import {
+  resolveParkingCompactLabel,
+  resolveParkingLabel,
+} from '@/features/dashboard/org/lib/parkingSlotDisplay';
 import {
   orgDashboardPath,
   orgPropertiesPath,
@@ -213,30 +216,157 @@ function ContextSwitcherMenu({
   }
 
   const listBody =
-    variant === 'sheet' ? (
-      filteredOrgs.map((row, orgIndex) => {
-        const { org, properties, parkings, orgMatch } = row;
-        const canSelectOrg = canSelectOrgInSwitcher(org.accessKind);
-        const createFlags =
-          orgAccess?.orgId === org.id
-            ? {
-                canCreateProperties: orgAccess.canCreateProperties,
-                canCreateParkings: orgAccess.canCreateParkings,
-              }
-            : undefined;
-        const canAdd =
-          canSelectOrg &&
-          (canCreatePropertiesInOrg(org.accessKind, createFlags?.canCreateProperties) ||
-            canCreateParkingsInOrg(org.accessKind, createFlags?.canCreateParkings));
-        const showOrgRow = segment === 'all' && (orgMatch || !normalizedQuery);
-        const activeProps = properties.filter((p) => p.inactiveReason !== 'archived');
-        const archivedProps = properties.filter((p) => p.inactiveReason === 'archived');
+    variant === 'sheet'
+      ? filteredOrgs.map((row, orgIndex) => {
+          const { org, properties, parkings, orgMatch } = row;
+          const canSelectOrg = canSelectOrgInSwitcher(org.accessKind);
+          const createFlags =
+            orgAccess?.orgId === org.id
+              ? {
+                  canCreateProperties: orgAccess.canCreateProperties,
+                  canCreateParkings: orgAccess.canCreateParkings,
+                }
+              : undefined;
+          const canAdd =
+            canSelectOrg &&
+            (canCreatePropertiesInOrg(org.accessKind, createFlags?.canCreateProperties) ||
+              canCreateParkingsInOrg(org.accessKind, createFlags?.canCreateParkings));
+          const showOrgRow = segment === 'all' && (orgMatch || !normalizedQuery);
+          const activeProps = properties.filter((p) => p.inactiveReason !== 'archived');
+          const archivedProps = properties.filter((p) => p.inactiveReason === 'archived');
 
-        return (
-          <div key={org.id}>
-            {orgIndex > 0 ? <SwitcherSeparator variant={variant} /> : null}
+          return (
+            <div key={org.id}>
+              {orgIndex > 0 ? <SwitcherSeparator variant={variant} /> : null}
 
-            {showOrgRow ? (
+              {showOrgRow ? (
+                <div className="flex min-w-0 items-center gap-1 pr-1">
+                  {canSelectOrg ? (
+                    <SwitcherRow
+                      variant={variant}
+                      onClick={() => onSelectOrg(org)}
+                      className="min-w-0 flex-1"
+                    >
+                      <Building2 className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate font-medium">
+                        {org.name}
+                        <span className="text-muted-foreground font-normal"> · Organization</span>
+                      </span>
+                      {!currentPropertyId && !currentParkingId && currentOrgId === org.id ? (
+                        <Check className="text-primary size-4 shrink-0" aria-hidden />
+                      ) : null}
+                    </SwitcherRow>
+                  ) : (
+                    <div className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-sm">
+                      <Building2 className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                      <span className="text-muted-foreground min-w-0 flex-1 truncate font-medium">
+                        {org.name}
+                      </span>
+                    </div>
+                  )}
+                  {canAdd ? (
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onAddEntity(org);
+                      }}
+                      className="text-muted-foreground hover:bg-accent hover:text-foreground flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors"
+                      title={`Add to ${org.name}`}
+                      aria-label={`Add to ${org.name}`}
+                    >
+                      <Plus className="size-4" aria-hidden />
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-muted-foreground px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wide">
+                  {org.name}
+                </p>
+              )}
+
+              {segment !== 'parking'
+                ? activeProps.map((property) => (
+                    <SwitcherRow
+                      key={property.id}
+                      variant={variant}
+                      onClick={() => onSelectProperty(org, property)}
+                      className="pl-8"
+                    >
+                      <Home className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate">{property.name}</span>
+                      {currentPropertyId === property.id ? (
+                        <Check className="text-primary size-4 shrink-0" aria-hidden />
+                      ) : null}
+                    </SwitcherRow>
+                  ))
+                : null}
+
+              {segment !== 'parking' && archivedProps.length > 0 ? (
+                <>
+                  <p className="text-muted-foreground pl-8 pt-1 text-[11px] font-semibold uppercase tracking-wide">
+                    Archived
+                  </p>
+                  {archivedProps.map((property) => (
+                    <SwitcherRow
+                      key={property.id}
+                      variant={variant}
+                      onClick={() => onSelectProperty(org, property)}
+                      className="pl-8"
+                    >
+                      <Home className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                      <span className="text-muted-foreground min-w-0 flex-1 truncate">
+                        {property.name}
+                      </span>
+                      {currentPropertyId === property.id ? (
+                        <Check className="text-primary size-4 shrink-0" aria-hidden />
+                      ) : null}
+                    </SwitcherRow>
+                  ))}
+                </>
+              ) : null}
+
+              {segment !== 'properties'
+                ? parkings.map((parking) => (
+                    <SwitcherRow
+                      key={parking.id}
+                      variant={variant}
+                      onClick={() => onSelectParking(org, parking)}
+                      className="pl-8"
+                    >
+                      <Car className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate" title={parking.name}>
+                        {resolveParkingCompactLabel(parking)}
+                      </span>
+                      {currentParkingId === parking.id ? (
+                        <Check className="text-primary size-4 shrink-0" aria-hidden />
+                      ) : null}
+                    </SwitcherRow>
+                  ))
+                : null}
+            </div>
+          );
+        })
+      : organizations.map((org, orgIndex) => {
+          const properties = byOrgSlug.get(org.slug) ?? [];
+          const parkings = byParkingOrgSlug.get(org.slug) ?? [];
+          const canSelectOrg = canSelectOrgInSwitcher(org.accessKind);
+          const createFlags =
+            orgAccess?.orgId === org.id
+              ? {
+                  canCreateProperties: orgAccess.canCreateProperties,
+                  canCreateParkings: orgAccess.canCreateParkings,
+                }
+              : undefined;
+          const canAdd =
+            canSelectOrg &&
+            (canCreatePropertiesInOrg(org.accessKind, createFlags?.canCreateProperties) ||
+              canCreateParkingsInOrg(org.accessKind, createFlags?.canCreateParkings));
+
+          return (
+            <div key={org.id}>
+              {orgIndex > 0 ? <SwitcherSeparator variant={variant} /> : null}
+
               <div className="flex min-w-0 items-center gap-1 pr-1">
                 {canSelectOrg ? (
                   <SwitcherRow
@@ -245,10 +375,7 @@ function ContextSwitcherMenu({
                     className="min-w-0 flex-1"
                   >
                     <Building2 className="text-muted-foreground size-4 shrink-0" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate font-medium">
-                      {org.name}
-                      <span className="text-muted-foreground font-normal"> · Organization</span>
-                    </span>
+                    <span className="min-w-0 flex-1 truncate font-medium">{org.name}</span>
                     {!currentPropertyId && !currentParkingId && currentOrgId === org.id ? (
                       <Check className="text-primary size-4 shrink-0" aria-hidden />
                     ) : null}
@@ -276,14 +403,10 @@ function ContextSwitcherMenu({
                   </button>
                 ) : null}
               </div>
-            ) : (
-              <p className="text-muted-foreground px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wide">
-                {org.name}
-              </p>
-            )}
 
-            {segment !== 'parking'
-              ? activeProps.map((property) => (
+              {properties
+                .filter((property) => property.inactiveReason !== 'archived')
+                .map((property) => (
                   <SwitcherRow
                     key={property.id}
                     variant={variant}
@@ -296,15 +419,17 @@ function ContextSwitcherMenu({
                       <Check className="text-primary size-4 shrink-0" aria-hidden />
                     ) : null}
                   </SwitcherRow>
-                ))
-              : null}
+                ))}
 
-            {segment !== 'parking' && archivedProps.length > 0 ? (
-              <>
+              {properties.some((property) => property.inactiveReason === 'archived') ? (
                 <p className="text-muted-foreground pl-8 pt-1 text-[11px] font-semibold uppercase tracking-wide">
                   Archived
                 </p>
-                {archivedProps.map((property) => (
+              ) : null}
+
+              {properties
+                .filter((property) => property.inactiveReason === 'archived')
+                .map((property) => (
                   <SwitcherRow
                     key={property.id}
                     variant={variant}
@@ -320,150 +445,26 @@ function ContextSwitcherMenu({
                     ) : null}
                   </SwitcherRow>
                 ))}
-              </>
-            ) : null}
 
-            {segment !== 'properties'
-              ? parkings.map((parking) => (
-                  <SwitcherRow
-                    key={parking.id}
-                    variant={variant}
-                    onClick={() => onSelectParking(org, parking)}
-                    className="pl-8"
-                  >
-                    <Car className="text-muted-foreground size-4 shrink-0" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate" title={parking.name}>
-                      {resolveParkingCompactLabel(parking)}
-                    </span>
-                    {currentParkingId === parking.id ? (
-                      <Check className="text-primary size-4 shrink-0" aria-hidden />
-                    ) : null}
-                  </SwitcherRow>
-                ))
-              : null}
-          </div>
-        );
-      })
-    ) : (
-      organizations.map((org, orgIndex) => {
-        const properties = byOrgSlug.get(org.slug) ?? [];
-        const parkings = byParkingOrgSlug.get(org.slug) ?? [];
-        const canSelectOrg = canSelectOrgInSwitcher(org.accessKind);
-        const createFlags =
-          orgAccess?.orgId === org.id
-            ? {
-                canCreateProperties: orgAccess.canCreateProperties,
-                canCreateParkings: orgAccess.canCreateParkings,
-              }
-            : undefined;
-        const canAdd =
-          canSelectOrg &&
-          (canCreatePropertiesInOrg(org.accessKind, createFlags?.canCreateProperties) ||
-            canCreateParkingsInOrg(org.accessKind, createFlags?.canCreateParkings));
-
-        return (
-          <div key={org.id}>
-            {orgIndex > 0 ? <SwitcherSeparator variant={variant} /> : null}
-
-            <div className="flex min-w-0 items-center gap-1 pr-1">
-              {canSelectOrg ? (
+              {parkings.map((parking) => (
                 <SwitcherRow
+                  key={parking.id}
                   variant={variant}
-                  onClick={() => onSelectOrg(org)}
-                  className="min-w-0 flex-1"
+                  onClick={() => onSelectParking(org, parking)}
+                  className="pl-8"
                 >
-                  <Building2 className="text-muted-foreground size-4 shrink-0" aria-hidden />
-                  <span className="min-w-0 flex-1 truncate font-medium">{org.name}</span>
-                  {!currentPropertyId && !currentParkingId && currentOrgId === org.id ? (
+                  <Car className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate" title={parking.name}>
+                    {resolveParkingLabel(parking)}
+                  </span>
+                  {currentParkingId === parking.id ? (
                     <Check className="text-primary size-4 shrink-0" aria-hidden />
                   ) : null}
                 </SwitcherRow>
-              ) : (
-                <div className="flex min-w-0 flex-1 items-center gap-2 px-2 py-2 text-sm">
-                  <Building2 className="text-muted-foreground size-4 shrink-0" aria-hidden />
-                  <span className="text-muted-foreground min-w-0 flex-1 truncate font-medium">
-                    {org.name}
-                  </span>
-                </div>
-              )}
-              {canAdd ? (
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onAddEntity(org);
-                  }}
-                  className="text-muted-foreground hover:bg-accent hover:text-foreground flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors"
-                  title={`Add to ${org.name}`}
-                  aria-label={`Add to ${org.name}`}
-                >
-                  <Plus className="size-4" aria-hidden />
-                </button>
-              ) : null}
+              ))}
             </div>
-
-            {properties
-              .filter((property) => property.inactiveReason !== 'archived')
-              .map((property) => (
-                <SwitcherRow
-                  key={property.id}
-                  variant={variant}
-                  onClick={() => onSelectProperty(org, property)}
-                  className="pl-8"
-                >
-                  <Home className="text-muted-foreground size-4 shrink-0" aria-hidden />
-                  <span className="min-w-0 flex-1 truncate">{property.name}</span>
-                  {currentPropertyId === property.id ? (
-                    <Check className="text-primary size-4 shrink-0" aria-hidden />
-                  ) : null}
-                </SwitcherRow>
-              ))}
-
-            {properties.some((property) => property.inactiveReason === 'archived') ? (
-              <p className="text-muted-foreground pl-8 pt-1 text-[11px] font-semibold uppercase tracking-wide">
-                Archived
-              </p>
-            ) : null}
-
-            {properties
-              .filter((property) => property.inactiveReason === 'archived')
-              .map((property) => (
-                <SwitcherRow
-                  key={property.id}
-                  variant={variant}
-                  onClick={() => onSelectProperty(org, property)}
-                  className="pl-8"
-                >
-                  <Home className="text-muted-foreground size-4 shrink-0" aria-hidden />
-                  <span className="text-muted-foreground min-w-0 flex-1 truncate">
-                    {property.name}
-                  </span>
-                  {currentPropertyId === property.id ? (
-                    <Check className="text-primary size-4 shrink-0" aria-hidden />
-                  ) : null}
-                </SwitcherRow>
-              ))}
-
-            {parkings.map((parking) => (
-              <SwitcherRow
-                key={parking.id}
-                variant={variant}
-                onClick={() => onSelectParking(org, parking)}
-                className="pl-8"
-              >
-                <Car className="text-muted-foreground size-4 shrink-0" aria-hidden />
-                <span className="min-w-0 flex-1 truncate" title={parking.name}>
-                  {resolveParkingCompactLabel(parking)}
-                </span>
-                {currentParkingId === parking.id ? (
-                  <Check className="text-primary size-4 shrink-0" aria-hidden />
-                ) : null}
-              </SwitcherRow>
-            ))}
-          </div>
-        );
-      })
-    );
+          );
+        });
 
   return (
     <div className="flex min-h-0 flex-col gap-3">
@@ -569,7 +570,7 @@ export function SidebarTenantScope({
     ? { primary: currentProperty.name, secondary: currentOrg.name, primaryTitle: undefined }
     : currentParking
       ? {
-          primary: resolveParkingCompactLabel(currentParking),
+          primary: resolveParkingLabel(currentParking),
           secondary: currentOrg.name,
           primaryTitle: currentParking.name,
         }
@@ -791,11 +792,7 @@ export function SidebarTenantScope({
     return (
       <>
         <BottomSheet open={isOpen} onOpenChange={setIsOpen}>
-          {onPrimary ? (
-            chipTrigger
-          ) : (
-            <BottomSheetTrigger asChild>{chipTrigger}</BottomSheetTrigger>
-          )}
+          {onPrimary ? chipTrigger : <BottomSheetTrigger asChild>{chipTrigger}</BottomSheetTrigger>}
           <BottomSheetContent className="gap-0 pb-[max(1rem,var(--safe-bottom))]">
             <BottomSheetHeader className="px-1 pb-2 pt-1 text-left">
               <BottomSheetTitle>Switch workspace</BottomSheetTitle>

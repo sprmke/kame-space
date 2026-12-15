@@ -1,10 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 
+
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { Search } from 'lucide-react';
+import { createPortal } from 'react-dom';
 
 import {
   ActiveSegmentPill,
@@ -180,6 +182,10 @@ interface HeroSearchProps {
    * Desktop panel side relative to the bar. Landing hero (`/`) uses `above` so
    * Where/When/Who are not clipped under the photo. Listing pages keep `below`.
    */
+  /**
+   * `above` = home landing (dropdown opens upward + page dim while open).
+   * `below` = listing / category pages (no page dim).
+   */
   panelPlacement?: HeroSearchPanelPlacement;
 }
 
@@ -307,6 +313,51 @@ export function HeroSearch({
     rootWidth > 0 ? rootWidth : typeof window !== 'undefined' ? window.innerWidth : 1024;
   /** Use viewport — bar width is capped (~768px) and must not drive breakpoint logic. */
   const isNarrowViewport = viewportWidth < 1024;
+  const showPageDim = panelPlacement === 'above' && !isNarrowViewport;
+  const liftSearch = isExpanded && showPageDim;
+  const slotRef = useRef<HTMLDivElement>(null);
+  const [slotBox, setSlotBox] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!liftSearch) return undefined;
+    document.body.dataset.homeSearchOpen = 'true';
+    return () => {
+      delete document.body.dataset.homeSearchOpen;
+    };
+  }, [liftSearch]);
+
+  useLayoutEffect(() => {
+    if (!showPageDim) return undefined;
+    const sync = () => {
+      const node = liftSearch ? slotRef.current : rootRef.current;
+      if (!node) return;
+      const rect = node.getBoundingClientRect();
+      setSlotBox((prev) => {
+        if (
+          prev &&
+          prev.top === rect.top &&
+          prev.left === rect.left &&
+          prev.width === rect.width &&
+          prev.height === rect.height
+        ) {
+          return prev;
+        }
+        return { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+      });
+    };
+    sync();
+    window.addEventListener('scroll', sync, true);
+    window.addEventListener('resize', sync);
+    return () => {
+      window.removeEventListener('scroll', sync, true);
+      window.removeEventListener('resize', sync);
+    };
+  }, [liftSearch, showPageDim]);
   /** Desktop hero: labeled Airbnb segments. Header + mobile: compact single-line. */
   const useDesktopHeroBar = !isNarrowViewport && morph <= 0.38;
   const useCompactBar = !useDesktopHeroBar;
@@ -1025,22 +1076,29 @@ export function HeroSearch({
     );
   }
 
-  return (
+  // Landing (`panelPlacement="above"`) dims the page behind the open panel. Listing /
+  // category heroes keep the prior clear chrome. Escape and outside-click already dismiss.
+  const search = (
     <div ref={rootRef} className={cn('relative z-50 w-full', className)}>
-      <AnimatePresence>
-        {isExpanded ? (
-          <motion.button
-            type="button"
-            aria-label="Close search panel"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-40 bg-black/25"
-            onClick={() => setActiveField(null)}
-          />
-        ) : null}
-      </AnimatePresence>
+      {typeof document !== 'undefined'
+        ? createPortal(
+            <AnimatePresence>
+              {isExpanded && showPageDim ? (
+                <motion.button
+                  type="button"
+                  aria-label="Close search panel"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="fixed inset-0 z-[70] bg-black/25"
+                  onClick={() => setActiveField(null)}
+                />
+              ) : null}
+            </AnimatePresence>,
+            document.body
+          )
+        : null}
 
       <div
         ref={barRef}
@@ -1398,5 +1456,22 @@ export function HeroSearch({
         ) : null}
       </AnimatePresence>
     </div>
+  );
+
+  if (!liftSearch || !slotBox || typeof document === 'undefined') return search;
+
+  return (
+    <>
+      <div ref={slotRef} aria-hidden className="w-full" style={{ height: slotBox.height }} />
+      {createPortal(
+        <div
+          className="fixed z-[71]"
+          style={{ top: slotBox.top, left: slotBox.left, width: slotBox.width }}
+        >
+          {search}
+        </div>,
+        document.body
+      )}
+    </>
   );
 }

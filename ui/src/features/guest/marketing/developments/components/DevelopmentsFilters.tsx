@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Building2, Home, Layers } from 'lucide-react';
@@ -68,6 +68,10 @@ export function DevelopmentsFilters({
   onSortChange,
 }: DevelopmentsFiltersProps) {
   const motionProps = useListingFilterMotionWidth(300);
+  const skipEnterRef = useRef(isOpen);
+  useEffect(() => {
+    skipEnterRef.current = false;
+  }, []);
   const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
     type: true,
     city: true,
@@ -290,10 +294,10 @@ export function DevelopmentsFilters({
       <AnimatePresence>
         {isOpen && (
           <motion.aside
-            initial={motionProps.asideInitial}
+            initial={skipEnterRef.current ? false : motionProps.asideInitial}
             animate={motionProps.asideAnimate}
             exit={motionProps.asideExit}
-            transition={motionProps.asideTransition}
+            transition={skipEnterRef.current ? { duration: 0 } : motionProps.asideTransition}
             className="border-border bg-background hidden shrink-0 overflow-hidden border-r lg:block"
           >
             <div className="h-full w-[300px] overflow-y-auto p-6">

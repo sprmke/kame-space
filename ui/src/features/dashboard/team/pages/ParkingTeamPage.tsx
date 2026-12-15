@@ -22,8 +22,8 @@ import {
   useParkingTeam,
   useParkingTeamMutations,
 } from '@/features/dashboard/team/hooks/useParkingTeam';
-import { hasParkingPermission } from '@/features/dashboard/team/lib/parkingPermissions';
 import { defaultBaselineRolePermissions } from '@/features/dashboard/team/lib/customRoleFormSteps';
+import { hasParkingPermission } from '@/features/dashboard/team/lib/parkingPermissions';
 import { isTeamMemberActive } from '@/features/dashboard/team/lib/teamMemberAccess';
 import { canEditPropertyMemberContact } from '@/features/dashboard/team/lib/teamMemberContact';
 import { countMembersWithRole } from '@/features/dashboard/team/lib/teamRoleHelpers';
@@ -314,21 +314,25 @@ export function ParkingTeamPage() {
                 value={selectedTab}
                 onValueChange={(value) => setSelectedTab(value as TeamTab)}
               >
-                <SlidingTabsList size="primary" remeasureDeps={[canInvite, canViewTeam]}>
+                <SlidingTabsList
+                  size="primary"
+                  aria-label="Team sections"
+                  remeasureDeps={[canInvite, canViewTeam]}
+                >
                   <SlidingTabsTrigger value="members">
                     <Users className="size-4" aria-hidden />
-                    <span className="hidden sm:inline">Members</span>
+                    <span className="sr-only sm:not-sr-only">Members</span>
                   </SlidingTabsTrigger>
                   {canInvite ? (
                     <SlidingTabsTrigger value="invitations">
                       <Mail className="size-4" aria-hidden />
-                      <span className="hidden sm:inline">Invitations</span>
+                      <span className="sr-only sm:not-sr-only">Invitations</span>
                     </SlidingTabsTrigger>
                   ) : null}
                   {canViewTeam ? (
                     <SlidingTabsTrigger value="permissions">
                       <Shield className="size-4" aria-hidden />
-                      <span className="hidden sm:inline">Permissions</span>
+                      <span className="sr-only sm:not-sr-only">Permissions</span>
                     </SlidingTabsTrigger>
                   ) : null}
                 </SlidingTabsList>

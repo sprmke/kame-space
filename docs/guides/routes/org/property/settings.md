@@ -29,8 +29,8 @@ Route: `/org/:orgSlug/property/:propertySlug/settings`
 | Building Forms     | Done      | Done       | Done | Compact summary + Manage modal (form + live PDF preview)                                                                        |
 | Email automations  | Done      | Done       | Done | Team email + read-only building admin email; check-out timing; automated sends as a summary row + Manage modal                  |
 | Search preview     | Done      | Done       | Done | Own section above Integrations; stacked title/description + Google-style preview                                                |
-| Guest experience   | Done      | Done       | Done | Summary + Manage modal for essentials; Templates link for check-in/out; unit read-only from Basic Info when set                 |
 | Integrations       | Done      | Done       | Done | Telegram + AI optional; GAF/pet via Resend inbound                                                                              |
+| Guest experience   | Done      | Done       | Done | Summary + Manage modal for essentials; Templates link for check-in/out; unit read-only from Basic Info when set                 |
 | AI features        | Moved     | n/a        | Done | Removed from property settings; configured in org Settings → AI features                                                        |
 | Activity           | Read-only | n/a        | Done | Summary row + **Manage** → modal with full property activity feed (`ActivityLogPanel`). Section shown only with `activity:view` |
 | Listing status     | Done      | Done       | Done | Last section; layout-matched skeleton while lifecycle loads; confirm sheets for pause, archive, restore, and delete             |
@@ -79,6 +79,10 @@ Property Settings is where you complete operational setup: basic info, capacity,
   A: No. Delete is allowed mid-period with no refund, and the slot drops off the next cycle.
 - Q: Where do guests see my cancellation policy and house rules?
   A: House rules and cancellation policy appear on your public property listing. The booking form also shows the policy with the exact deadline dates for the stay and asks the guest to agree to it. After booking, the trip page shows the policy that applied when they booked, plus their refund if they cancel. Automated email wording is edited separately on the Templates page.
+- Q: What is the Date change option?
+  A: It is a no-refund policy where the guest may move their stay once instead. You pick the same deadline presets (Flexible to Firm, or Custom) and how far ahead new dates can start (3, 6 or 12 months). If a deadline is partial, the rest is a change fee. The guest asks from their trip page and you approve or decline every request.
+- Q: Does a date change refund the guest?
+  A: No. What they already paid carries over to the new dates. If the new stay costs less, the difference is not refunded. If it costs more, the balance is due at check-in.
 - Q: If I change my cancellation policy, do existing bookings change too?
   A: No. The policy is copied onto each booking when the guest books, so a change only applies to new bookings. Existing guests keep the terms they agreed to. There is no save prompt about upcoming bookings.
 - Q: Where do I configure which documents guests must submit (GAF, pet approval, etc.)?
@@ -357,6 +361,8 @@ Compact card on Property Settings with the guest preview and **Manage**. The Man
 
 **Percentages apply to what the guest has actually paid** (down payment + settled balance), not the full stay value. This matches the app's payment model: guests pay a down payment at booking and the balance at check-in, so a 50% policy returns 50% of the down payment instead of wiping it out. Every paid amount follows the same policy. The security deposit is collected at check-in, so it is not part of the pre-check-in example. A host cancellation after check-in still returns it. Once the balance is paid, guest cancellations always go through host approval.
 
+**Date change** is the third answer to "what happens if a guest can't make it" (Refund / Date change / No refund). Choosing it keeps the same deadline presets but changes the remedy: no refund, the guest may move the stay once and what they paid carries over. Partial tiers become a change fee (`(100 - tier)%` of what was paid), so Firm's 50% row means half carries over and half is kept. The sheet also asks **New dates must be within** 3, 6 or 12 months of the current check-in (default 6). Stored as `remedy: 'reschedule'` plus `rescheduleWindowDays` on the same policy object; `remedy` is absent for every refund policy so old snapshots and hashes do not change. Guests see the terms on the listing, the booking form and the trip page; the host approves every change from the booking detail page. Workers never get a self-service date change.
+
 Stored in `properties.settings.cancellationPolicy` (v2 shape) with the current version id at `properties.settings.cancellationPolicyVersionId`. Every change appends a row to `property_cancellation_policy_versions` and logs `property.cancellation_policy_updated`. Existing bookings keep their snapshot; there is no save prompt about upcoming bookings.
 
 Legacy v1 shapes are mapped on read (no data migration): `grace_period` → Flexible, `full_before_checkin(N)` → 100% at N days, `moderate(h,N)` → 100% at N days, `partial_before_checkin(N,p)` → p% at N days, `non_refundable` → Non-refundable, free text → custom with `needsReview` and request mode. A property with no saved policy resolves to **unset** (listing says "Ask the host about cancellation") instead of a silent default.
@@ -365,7 +371,7 @@ Page Editor (`embedded`) shows the same controls inline. Closing the Manage shee
 
 ## Location
 
-Compact summary on Property Settings: address line (or “No address set”) + icon actions (**Open in Google Maps** / **Copy link**, when pinned) + **Manage**. Opens a `ResponsiveModal` with address search and map pin only (no footer Pinned row). Autocomplete requests `name` and stores **`formatPlaceDisplayAddress`** (`Name, formatted_address`) so development names are kept (not Plus Code / city-only). Session edits stay local until **Save**, which **persists immediately** via `update-property` (location section only — draft + baseline updated; no separate page Save required). Closing without **Save** while dirty prompts **Discard unsaved changes?**. UI: `PropertyLocationSettingsBlock.tsx` + `PropertyLocationPicker.tsx`.
+Compact summary on Property Settings: address line (or “No address set”) + icon actions (**Open in Google Maps** / **Copy link**, when pinned) + **Manage**. Opens a `ResponsiveModal` with address search and map pin only (no footer Pinned row). Autocomplete requests `name` and stores **`formatPlaceDisplayAddress`** (`Name, formatted_address`) so development names are kept (not Plus Code / city-only). The map + Places Autocomplete instances stay mounted for the modal session (callbacks via refs) so typing and pin updates are not torn down by parent re-renders. Session edits stay local until **Save**, which **persists immediately** via `update-property` (location section only — draft + baseline updated; no separate page Save required). Closing without **Save** while dirty prompts **Discard unsaved changes?**. UI: `PropertyLocationSettingsBlock.tsx` + `PropertyLocationPicker.tsx`.
 
 | Field                        | Storage                 |
 | ---------------------------- | ----------------------- |
@@ -492,9 +498,9 @@ Per-property operational settings in `app_settings` (below Building Forms in the
 
 ### Automated sends
 
-Compact summary row on the Email automations card (`N of 8 on`) with **Manage**. **Manage** opens a `ResponsiveModal` (bottom sheet below `lg`) with the grouped list (`PropertyEmailAutomationTogglePanel`): **Your team**, **Building admin**, **Guest**, **Guest reviews**. Each row shows the recipient and a one-line **When** trigger, for example "When a guest submits the booking form." Toggles edit the page draft live; the modal footer is **Done**, so the save still happens through the page **Save Changes**. Master switches in `app_settings.automation_toggles` (JSONB). Missing keys default to **enabled**, and a stored retired key (`emailParkingBroadcast`) is ignored. Saved via **`app-settings` PATCH**.
+Compact summary row on the Email automations card (`N of 12 on`) with **Manage**. **Manage** opens a `ResponsiveModal` (bottom sheet below `lg`) with the grouped list (`PropertyEmailAutomationTogglePanel`): **Your team**, **Building admin**, **Guest**, **Guest reviews**. Each row shows the recipient, a one-line **When** trigger, and an **Edit template** link straight to that email in Templates. Toggles edit the page draft live; the modal footer is **Done**, so the save still happens through the page **Save Changes**. Master switches in `app_settings.automation_toggles` (JSONB). Missing keys default to **enabled**, and a stored retired key (`emailParkingBroadcast`) is ignored. Saved via **`app-settings` PATCH**.
 
-Five rows are plan-gated (`emailGafRequest`, `emailBookingAcknowledgement`, `emailPetRequest`, `emailReadyForCheckin`, `emailSdRefundCheckout`): they show a plan pill and a disabled switch that opens the upgrade modal. **New booking alert**, **Review request**, and **Review reminder** stay free.
+Five rows are plan-gated (`emailGafRequest`, `emailBookingAcknowledgement`, `emailPetRequest`, `emailPreArrivalReminder`, `emailBuildingAdminCancellation`): they show a plan pill and a disabled switch that opens the upgrade modal. **New booking alert**, **Review request**, **Review reminder**, **Parking reminder**, **Ready-for-check-in** and **Check-out/SD refund** stay free. The last two are guest-critical: a downgrade never silences them for a guest who already booked.
 
 ---
 

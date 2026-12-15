@@ -2,7 +2,12 @@ import path from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
-import { fillStable, guestFormPath, installGuestFormMocks } from './shared/guestFormHarness';
+import {
+  attachMissingGuestValidIds,
+  fillStable,
+  guestFormPath,
+  installGuestFormMocks,
+} from './shared/guestFormHarness';
 import { seedSupabaseAuthSession } from '../../shared/authSeam';
 
 const VALID_ID_FIXTURE = path.join(process.cwd(), 'ui/public/icons/pwa-192.png');
@@ -47,6 +52,9 @@ test.describe('@smoke @critical guest form submit', () => {
       .locator('input[type="file"]')
       .setInputFiles(VALID_ID_FIXTURE);
 
+    // Sample seed can add another adult and leave that slot without an ID.
+    await attachMissingGuestValidIds(page);
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeEnabled();
     await page.getByRole('button', { name: 'Continue' }).click();
     await expect(page.locator('#guest-form-step-heading')).toHaveText('Stay', {
       timeout: 10_000,

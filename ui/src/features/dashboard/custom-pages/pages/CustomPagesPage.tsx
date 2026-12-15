@@ -18,6 +18,7 @@ import { usePropertyIdParam } from '@/features/dashboard/org/lib/adminApiScope';
 import { orgPropertyCardModel } from '@/features/dashboard/org/lib/orgPropertyCardModel';
 import {
   buildPropertyGuestPublicPages,
+  GUEST_PUBLIC_PAGE_GROUP_MENU_LABEL,
   type PropertyGuestPublicPage,
 } from '@/features/dashboard/property/lib/propertyGuestPublicPages';
 import { usePropertyPermissions } from '@/features/dashboard/team/hooks/usePropertyPermissions';
@@ -27,9 +28,15 @@ import { AdminMobilePage } from '@/components/mobile/AdminMobilePage';
 import { SummaryStrip } from '@/components/mobile/native/SummaryStrip';
 import { useIsBelowLg } from '@/hooks/useMediaQuery';
 
-/** Shared card grid: 1 col mobile, 2 from sm, 3 from lg — every gallery section. */
+/**
+ * Shared card grid: 1 col mobile, 2 from sm, 3 only from xl.
+ *
+ * Three columns at `lg` put each card at 216px beside the 280px sidebar, and the two
+ * action buttons in a link card need ~227px, so their labels painted outside the card
+ * (Public Pages UX review, F-01).
+ */
 const PUBLIC_PAGE_CARD_GRID_CLASS =
-  'grid list-none gap-3 p-0 sm:grid-cols-2 sm:items-stretch sm:gap-4 lg:grid-cols-3';
+  'grid list-none gap-3 p-0 sm:grid-cols-2 sm:items-stretch sm:gap-4 xl:grid-cols-3';
 
 const SECTION_HEADING_CLASS = 'text-foreground mb-3 text-sm font-semibold tracking-tight sm:mb-4';
 
@@ -78,13 +85,18 @@ export function CustomPagesPage() {
   }
 
   const shareablePages = pages.filter((page) => page.guestShareable);
-  const copyMenuItems = shareablePages.map((page, index) => ({
-    key: page.id,
-    label: page.label,
-    Icon: page.icon,
-    separatorBefore: index > 0 && shareablePages[index - 1]?.group !== page.group,
-    onSelect: () => runCopyAction(page),
-  }));
+  const copyMenuItems = shareablePages.map((page, index) => {
+    const prevGroup = shareablePages[index - 1]?.group;
+    const isNewGroup = index === 0 || prevGroup !== page.group;
+    return {
+      key: page.id,
+      label: page.label,
+      Icon: page.icon,
+      separatorBefore: index > 0 && isNewGroup,
+      groupLabel: isNewGroup ? GUEST_PUBLIC_PAGE_GROUP_MENU_LABEL[page.group] : undefined,
+      onSelect: () => runCopyAction(page),
+    };
+  });
 
   return (
     <AdminMobilePage

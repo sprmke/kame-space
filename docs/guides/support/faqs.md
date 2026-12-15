@@ -2,7 +2,7 @@
 title: 'Curated support FAQs'
 status: active
 tags: [guides, support, faqs, help-center]
-updated: 2026-11-15
+updated: 2026-11-24
 ---
 
 # Curated support FAQs
@@ -22,6 +22,14 @@ Keep answers plain: no code, no database column names, no internal endpoint name
 em dashes.
 
 ---
+
+### Can I see the host workspace before signing up?
+
+- category: Getting Started
+- audience: host
+- source: docs/guides/routes/for-hosts.md
+
+Yes. On **For Hosts**, select **Watch demo** to open the product tour. Choose a chapter to see what the feature does, how to use it, and what happens next. Use the sound button to hear the narration. The tour uses sample listings and bookings.
 
 ### Can I own two separate organizations with one Google account?
 
@@ -381,7 +389,23 @@ Document requirements are set at the development level by the platform team, und
 - source: docs/guides/routes/org/property/templates.md
 - order: 30
 
-The four standard templates (house rules, check-in instructions, check-out instructions, and parking reminders) appear on the guest stay guide during their booking window. Email templates are used for automated messages throughout the booking process.
+Ten stay guide sections are available. Welcome, check-in, house rules, emergency and safety, and check-out show by default. Getting here, using the unit, and building amenities start hidden until you review the copy and switch them on. Parking appears only when the booking needs parking, and pets only when the guest brings a pet. Email templates are used for automated messages throughout the booking process.
+
+### Where does a new template go?
+
+- category: Property Settings
+- audience: host
+- source: docs/guides/routes/org/property/templates.md
+
+New templates start in **Custom**. To file one in a section or folder, open that group's menu and choose **Add template**, or use **Move** afterwards. Move always offers Custom, so you can take a template back out of a folder.
+
+### Why can I only preview templates?
+
+- category: Property Settings
+- audience: host
+- source: docs/guides/routes/org/property/templates.md
+
+Your role can view templates but not change them. Ask the owner or a teammate with template edit permission if the copy needs an update. Read-only members see Preview with no Save button.
 
 ### How do I get a shareable link for the stay guide?
 
@@ -535,6 +559,15 @@ Open Manage, switch to the Telegram tab, and turn off Telegram delivery. Every m
 - order: 10
 
 Meta only allows replies within 24 hours of the guest's last message. After that window closes, the guest needs to message you again before you can respond from here.
+
+### What does the chat icon on a booking do?
+
+- category: Guest Communication
+- audience: host
+- source: docs/guides/routes/org/property/bookings.md
+- order: 15
+
+It opens that guest's conversation in Messages. One chat opens straight away, several let you pick the channel, and none starts a new website Chat when you can reply so you can message first. View-only team members get a Search Messages tip instead. Website chats linked to the booking match exactly, while Facebook and Instagram chats match by guest name when they are not linked. You only see the icon if you can view Messages.
 
 ### Where do I set quick replies and automation for Guest Inbox?
 
@@ -698,6 +731,24 @@ Viewing reminders is included on every plan. PDF export needs the reporting feat
 
 Yes. Pick Other (type your own), then type the category name and press Enter (or choose Use "..."). It saves with the reminder and works in filters, cards, and reports like the built-in categories.
 
+### What is the difference between Pending and Overdue on Maintenance?
+
+- category: Maintenance & Operations
+- audience: host
+- source: docs/guides/routes/org/property/maintenance.md
+- order: 60
+
+Pending is work due today or later. Overdue is unfinished work whose scheduled date has passed. A task you finish late counts as Completed, not Overdue. The list opens with Due soonest first, and unfinished reminders from older months stay in view.
+
+### How do I mark a maintenance task done quickly?
+
+- category: Maintenance & Operations
+- audience: host
+- source: docs/guides/routes/org/property/maintenance.md
+- order: 70
+
+Use the check icon on the reminder row, card, or calendar day. On phone, open the ... menu and choose Mark done. The confirmation has an Undo action. You can also tick Mark as done when editing.
+
 ### What can I ask the AI assistant?
 
 - category: AI Assistant
@@ -815,14 +866,14 @@ While a paid plan is active you can't delete the organization, because you have 
 
 Managed is sales-assisted. Choose Contact sales on the Managed card, or file a ticket from Help and Support, and our team will confirm onboarding and pricing.
 
-### What is the Plan tab in Marketing?
+### What is the Plan button in Marketing?
 
 - category: Marketing Studio
 - audience: host
 - source: docs/guides/routes/org/property/marketing.md
 - order: 5
 
-It is a short to-do list of what to post, when, and why, built from your own calendar: open nights, weekend gaps, long weekends, how far ahead guests book, and recent reviews. Open Marketing, then Plan. Nothing is invented, and it works without AI.
+It opens What to post: a short list of what to share, when, and why, built from your own calendar (open nights, weekend gaps, reviews, rates). The loop is suggest, make in Marketing Studio, then share or mark done. On a phone, tap the calendar icon at the top right of Marketing. On a computer, use the Plan button next to the page title. Nothing is invented, and it works without AI.
 
 ### What is Marketing Studio?
 
@@ -860,6 +911,69 @@ Yes. Open the item from Your creations and keep editing by hand, or send a chang
 
 Times, deposit, and amenities come from your property settings word for word. The AI writes the headline and short lines, but it cannot add an amenity, price, or time you have not saved.
 
+### How do I add text and labels to a video?
+
+- category: Marketing Studio
+- audience: host
+- source: docs/guides/routes/org/property/marketing.md
+- order: 55
+
+Open the video and tap Text, then Text styles. Pick a Headline, Caption, Name tag, Location, Price, Rating or Button and it lands where the playhead is. Tap Style to restyle it with one tap, or Edit to change the words. Drag the ends of its bar on the timeline to show it for longer or shorter.
+
+### How do I change the words on my video?
+
+- category: Marketing Studio
+- audience: host
+- source: docs/guides/routes/org/property/marketing.md
+- order: 55.5
+
+Tap the text on the video, then tap it again to edit it. You can also select it on the timeline and tap Edit. Captions work the same way, and Edit captions lists every line so you can fix them in one place.
+
+### Can I record a voiceover on my video?
+
+- category: Marketing Studio
+- audience: host
+- source: docs/guides/routes/org/property/marketing.md
+- order: 56
+
+Yes. In the video editor tap Audio, then Record voice, allow the microphone and tap the red button. Talk while the video plays and tap again to stop. Your voice is saved to Your media and counts toward your storage. Music gets quieter by itself while you talk.
+
+### How do I add trending music to my video?
+
+- category: Marketing Studio
+- audience: host
+- source: docs/guides/routes/org/property/marketing.md
+- order: 57
+
+In the video editor tap Audio, then Music. You start on Trending songs. The top row is Saved, Trending, Popular, Genres, Moods and For stays. Genres, moods and stay ideas open a second row (Chill, Calm, Beach day and so on). Tap a song to hear it, the bookmark to save it on this device, and the plus button to add it where the playhead is. Songs you add are part of your video, so they are in the download and in posts.
+
+### Can I use songs from Instagram?
+
+- category: Marketing Studio
+- audience: host
+- source: docs/guides/routes/org/property/marketing.md
+- order: 58
+
+Yes, for Instagram Reels. In Music tap Instagram, pick a song and tap Use. Instagram adds the song when you post the video as a Reel from Publish. You need Instagram connected in Messages, and some accounts do not get Instagram music. The song is not in a downloaded video.
+
+### Why is my Instagram song not in the downloaded video?
+
+- category: Marketing Studio
+- audience: host
+- source: docs/guides/routes/org/property/marketing.md
+- order: 59
+
+Instagram only adds its songs when you post a Reel from Publish. A download is just your video. If you want music inside the file, pick a song from In video instead. Those are mixed into the download and into posts.
+
+### Can I get subtitles made automatically?
+
+- category: Marketing Studio
+- audience: host
+- source: docs/guides/routes/org/property/marketing.md
+- order: 57
+
+Yes. Record a voice or add a video with sound, then tap Text and Auto captions. Pick what to listen to and the language, and the words appear on your video with the spoken word highlighted. You can fix any word in Edit captions. The sound is sent to our speech service to write the words and is not kept. Captions use your AI allowance.
+
 ### Can I recover something I deleted?
 
 - category: Marketing Studio
@@ -896,14 +1010,14 @@ Analytics uses a night-by-night calculation like the dashboard, but it lets you 
 
 Some bookings do not have a parseable address, nationality, or guest age. They are shown as their own bucket instead of being dropped, so the percentages stay honest.
 
-### What does How you compare mean?
+### What does Marketing results show?
 
 - category: Analytics & Reports
 - audience: host
 - source: docs/guides/routes/org/property/analytics.md
 - order: 40
 
-It shows your occupancy and average nightly rate against the median of other active Pro listings on Kame, not named competitors. It stays empty until enough peer listings have bookings in the same kind of period.
+Visits and booking requests from tracked planner posts in the selected period. The numbers are a lower bound. If nothing was tracked, Open plan takes you to Marketing to schedule posts.
 
 ### Can I download an analytics report on Free?
 
@@ -1374,6 +1488,30 @@ The public page shows published answers for guests and hosts. Signed-in hosts ge
 
 Guests cancel from their trip page. They see the policy that applied when they booked, the next refund deadline and the exact refund before they confirm. Refunds are based on what the guest has actually paid, not the full stay value: a guest who paid only the down payment gets a percentage of that down payment back, and the security deposit is collected at check-in, so it is not part of a pre-check-in cancellation; a host cancellation after check-in still returns it. While only the down payment is paid, the guest can cancel right away. Once the balance is paid, or when the policy is unset or was migrated from free text, they send a request you approve or decline. If the guest paid nothing yet, the refund is zero and nothing is owed.
 
+### What is a date change policy?
+
+- category: Bookings
+- audience: host
+- source: docs/guides/routes/org/property/settings.md
+
+It is a third choice under Cancellation policy, next to Refund and No refund. The guest gets no money back, but they can move the stay once before a deadline and what they paid carries over to the new dates. You pick the same deadline presets and how far ahead the new dates can start (3, 6 or 12 months). If a deadline is partial, the rest is a change fee. Every change waits for your approval.
+
+### How does a guest change their dates?
+
+- category: Bookings
+- audience: host
+- source: docs/guides/routes/trip.md
+
+On their trip page they open Change dates, pick new dates, review the money, and send a request. The booking detail shows the request with the money at the old and new dates. Approve it to move the stay, or decline with a message. Approving puts the booking back in Pending review so you can confirm the price and re-send documents for the new dates. The booking list shows a Date change requested badge until it is answered.
+
+### Does a date change refund the guest?
+
+- category: Bookings
+- audience: guest
+- source: docs/guides/routes/trip.md
+
+No. Under a date change policy, what you already paid moves to your new dates instead of coming back. If the new stay costs less, the difference is not refunded. If it costs more, the balance is due at check-in. If you cancel instead of changing dates, the policy has no refund.
+
 ### Can I change my cancellation policy without changing existing bookings?
 
 - category: Bookings
@@ -1446,13 +1584,13 @@ The guest is emailed, the booking is cancelled, and the payment moves to refund 
 
 Archive when you want to stop taking new bookings but keep the history. Delete is only offered for a slot with no bookings. Deleting also removes its manual finance entries, so archive is the safer choice once you have used the slot.
 
-### Why is the price a guest sees different from my nightly rate?
+### Why does a guest pay more than my nightly rate?
 
 - category: Parking
 - audience: host
 - source: docs/guides/routes/org/parking/pricing.md
 
-Guests always see and pay the platform guest rate. Your nightly rate is what your payout is calculated from. We take the platform fee from your rate, and the rest is yours. The guest rate is also the price cap, so a slot priced above it is not matched.
+Guests see your nightly rate and pay it plus a small service fee at checkout. The service fee is added on top and never comes out of your payout. We take the platform fee from your rate and the rest is yours. You can set any rate from ₱100 per night up, with no maximum.
 
 ### How much does Kame Space take from a parking booking?
 
@@ -1460,7 +1598,7 @@ Guests always see and pay the platform guest rate. Your nightly rate is what you
 - audience: host
 - source: docs/guides/routes/org/parking/pricing.md
 
-A fixed percentage of your nightly rate, not the guest price. Pricing shows the exact split: guests pay, the platform fee, and what you receive. At 10% on a ₱300 rate, the fee is ₱30 and you receive ₱270 per night.
+A fixed percentage of your nightly rate. Pricing shows the exact split: the rate guests see, the platform fee, and what you receive. At 10% on a ₱300 rate, the fee is ₱30 and you receive ₱270 per night.
 
 ### How do I get a lower fee on a parking booking?
 
@@ -1476,7 +1614,7 @@ Share your direct booking link from Pricing. Bookings through that link use a lo
 - audience: host
 - source: docs/guides/routes/org/parking/finance.md
 
-Payouts are sent manually by the Kame Space team after the guest's payment is confirmed. You are paid your rate minus the platform fee. Parking Finance shows each booking's guest price, gross, fee, net and payout status.
+Payouts are sent manually by the Kame Space team after the guest's payment is confirmed. You are paid your rate minus the platform fee. Parking Finance shows each booking's rate, fee, net and payout status.
 
 ### Can I record a parking booking the guest already paid in cash?
 
@@ -1558,9 +1696,9 @@ They are linked in the site footer, the More menu on phone, and your account men
 
 - category: Account & Security
 - audience: public
-- source: docs/guides/routes/legal.md
+- source: docs/guides/routes/account/profile.md
 
-Open your profile and choose Request a copy or deletion of your data, or email us from the address on your account. We may ask you to confirm it is you and aim to reply within 15 days. Some records, such as payment history, are kept when the law requires it.
+Open Help or Tickets from your account and ask for a copy of your data, or ask us to delete your account. We review deletion requests and aim to finish within 15 days. Bookings stay as financial records with your personal fields removed, because the law requires us to keep them.
 
 ### What does the cookie banner do, and can I change my choice later?
 
@@ -1706,7 +1844,7 @@ The first time a guest opens their trip page you get one notification, "Maria op
 - audience: guest
 - source: docs/guides/routes/account/profile.md
 
-Sign in, open your profile, and turn on Alerts on this device. On an iPhone or iPad, add the site to your home screen first, then turn it on, because Safari only allows alerts for installed apps. You get an alert when your host confirms your booking and when your check-in is ready; everything else still arrives by email.
+Sign in, open your profile, and turn on Booking alerts. On an iPhone or iPad, add the site to your home screen first, then turn it on, because Safari only allows alerts for installed apps. You get an alert when your host confirms your booking and when your check-in is ready; everything else still arrives by email.
 
 ### What are the topics under Trending today?
 
@@ -1806,3 +1944,44 @@ On a property or parking phone screen, open Inbox, then tap Alerts. On an organi
 - order: 220
 
 Tap the workspace name in the app bar, or open You and use Workspace. Pick another property, parking, or organization from the list.
+
+### I can't get into my stay. What do I do?
+
+- category: Guest Portal
+- audience: guest
+- source: docs/guides/routes/trip.md
+
+Open your trip and choose **Get help now**. It appears from the day before check-in through check-out. Pick **I can't get in**, add a short note and send. Your host is notified and our support team is alerted. Use it for arrival problems, not general questions.
+
+### What happens if a host cancels my booking?
+
+- category: Guest Portal
+- audience: guest
+- source: docs/guides/routes/trip.md
+
+You get an email and your trip shows Cancelled. A host cancellation refunds everything you paid for the stay, including before check-in. Your notification settings do not block this email. If you also paid for parking, the parking booking is cancelled and its refund is reviewed with the stay refund.
+
+### Can I cancel a booking on a guest's behalf as the host?
+
+- category: Bookings
+- audience: host
+- source: docs/guides/routes/org/property/bookings-detail.md
+
+Yes, from the booking's **Cancel booking** action. Choose a host reason and confirm. Before check-in the guest is refunded in full and always emailed. If the guest asked to cancel, approve their request instead so the record says so. Cancelling inside 24 hours shows a warning and is reviewed by support.
+
+### When can I mark a parking payout as sent?
+
+- category: Parking
+- audience: host
+- source: docs/guides/routes/admin/parking-payouts.md
+
+A payout becomes eligible 24 hours after the parking start. Until then the payout shows **Payout held** and support can only disburse early with a written reason. Once eligible, **Mark disbursed** records the reference once; a second click cannot overwrite it.
+
+### I searched Help & Support and nothing matched. What now?
+
+- category: Property Settings
+- audience: host
+- source: docs/guides/routes/org/property/help-support.md
+- order: 90
+
+Choose **New ticket** under the empty result, or open Tickets and tap New. Ask AI can answer questions about your own bookings and property data, and a ticket reaches our team when you need a person.

@@ -22,8 +22,8 @@ import {
   usePropertyTeam,
   usePropertyTeamMutations,
 } from '@/features/dashboard/team/hooks/usePropertyTeam';
-import { hasPropertyPermission } from '@/features/dashboard/team/lib/propertyPermissions';
 import { defaultBaselineRolePermissions } from '@/features/dashboard/team/lib/customRoleFormSteps';
+import { hasPropertyPermission } from '@/features/dashboard/team/lib/propertyPermissions';
 import {
   countMembersWithRole,
   getRolePermissions,
@@ -75,16 +75,25 @@ export function PropertyTeamPage() {
   const members = data?.members ?? [];
   const invitations = data?.invitations ?? [];
   const customRoles = data?.customRoles ?? [];
+  // Analytics only. The page is not gated here: the invite seat limit is enforced by
+  // `teamInviteCapacity` in the team payload and by the server.
   useFeatureGate('teamManagement');
   const { canUse: canUseCustomRoles, isLoading: customRolesLoading } =
     useFeatureGate('customRoles');
   const { open: openUpgradeModal } = useUpgradeModal();
   const canInviteByPlan = data?.teamInviteCapacity?.canInvite ?? false;
-  const teamInviteCapacityKnown = data?.teamInviteCapacity?.canInvite;
+  /** `undefined` until the payload lands; the pill treats it as "not allowed yet". */
+  const planInviteCapacity = data?.teamInviteCapacity?.canInvite;
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterRole, setFilterRole] = useState('all');
   const [selectedTab, setSelectedTab] = useState<TeamTab>('members');
+
+  const showInvitationsTab =
+    canInvite || canResendInvite || canCancelInvite || invitations.length > 0;
+  /** Never leave the panel pointing at a tab that is no longer rendered. */
+  const activeTab: TeamTab =
+    selectedTab === 'invitations' && !showInvitationsTab ? 'members' : selectedTab;
 
   const [showInviteDialog, setShowInviteDialog] = useState(false);
   const [showContactDialog, setShowContactDialog] = useState(false);
@@ -299,7 +308,7 @@ export function PropertyTeamPage() {
   };
 
   const inviteAction = canInvite ? (
-    <TeamInviteTierBadgeAnchor canInvite={teamInviteCapacityKnown} className="w-full sm:w-auto">
+    <TeamInviteTierBadgeAnchor canInvite={planInviteCapacity} className="w-full sm:w-auto">
       <Button
         variant="outline"
         className="min-h-[44px] w-full sm:w-auto"
@@ -314,7 +323,7 @@ export function PropertyTeamPage() {
   ) : undefined;
 
   const heroInviteAction = canInvite ? (
-    <TeamInviteTierBadgeAnchor canInvite={teamInviteCapacityKnown}>
+    <TeamInviteTierBadgeAnchor canInvite={planInviteCapacity}>
       <MobileHeroActionButton
         aria-label="Invite member"
         onClick={openInviteDialog}
@@ -355,28 +364,29 @@ export function PropertyTeamPage() {
               >
                 <SlidingTabsList
                   size="primary"
+                  aria-label="Team sections"
                   remeasureDeps={[canInvite, canViewTeam, invitations.length > 0]}
                 >
                   <SlidingTabsTrigger value="members">
                     <Users className="size-4" aria-hidden />
-                    <span className="hidden sm:inline">Members</span>
+                    <span className="sr-only sm:not-sr-only">Members</span>
                   </SlidingTabsTrigger>
-                  {canInvite || canResendInvite || canCancelInvite || invitations.length > 0 ? (
+                  {showInvitationsTab ? (
                     <SlidingTabsTrigger value="invitations">
                       <Mail className="size-4" aria-hidden />
-                      <span className="hidden sm:inline">Invitations</span>
+                      <span className="sr-only sm:not-sr-only">Invitations</span>
                     </SlidingTabsTrigger>
                   ) : null}
                   {canViewTeam ? (
                     <SlidingTabsTrigger value="permissions">
                       <Shield className="size-4" aria-hidden />
-                      <span className="hidden sm:inline">Permissions</span>
+                      <span className="sr-only sm:not-sr-only">Permissions</span>
                     </SlidingTabsTrigger>
                   ) : null}
                 </SlidingTabsList>
               </SlidingTabs>
 
-              {selectedTab === 'members' ? (
+              {activeTab === 'members' ? (
                 <TeamMembersTab
                   members={members}
                   customRoles={customRoles}
@@ -392,13 +402,13 @@ export function PropertyTeamPage() {
                   }}
                   onInvite={openInviteDialog}
                   canInvite={canInvite}
-                  canInviteByPlan={teamInviteCapacityKnown}
+                  canInviteByPlan={planInviteCapacity}
                   canEditMembers={canEditMembers}
                   canDeleteMembers={canDeleteMembers}
                 />
               ) : null}
 
-              {selectedTab === 'invitations' ? (
+              {activeTab === 'invitations' ? (
                 <TeamInvitationsTab
                   invitations={invitations}
                   customRoles={customRoles}
@@ -408,13 +418,13 @@ export function PropertyTeamPage() {
                   cancelPending={cancelInvitation.isPending}
                   onInvite={openInviteDialog}
                   canInvite={canInvite}
-                  canInviteByPlan={teamInviteCapacityKnown}
+                  canInviteByPlan={planInviteCapacity}
                   canResend={canResendInvite}
                   canCancel={canCancelInvite}
                 />
               ) : null}
 
-              {selectedTab === 'permissions' ? (
+              {activeTab === 'permissions' ? (
                 <TeamPermissionsTab
                   customRoles={customRoles}
                   memberCountByRole={memberCountByRole}

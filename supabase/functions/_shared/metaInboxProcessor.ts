@@ -424,6 +424,7 @@ async function applyMetaMessageEvent(
 
   const applied = (data ?? {}) as {
     conversation_id?: string;
+    message_id?: string;
     inserted?: boolean;
     conversation_created?: boolean;
   };
@@ -433,9 +434,13 @@ async function applyMetaMessageEvent(
     await notifyInboundGuestMessage({
       orgId,
       conversationId: applied.conversation_id,
+      messageId: applied.message_id ?? null,
       text: bodyText,
       preview,
       sentAt: event.eventTime,
+      platform,
+      externalThreadId: threadId,
+      externalMessageId,
     });
   }
 
@@ -491,9 +496,13 @@ async function resolveParticipantIdentity(opts: {
 async function notifyInboundGuestMessage(opts: {
   orgId: string;
   conversationId: string;
+  messageId?: string | null;
   text: string;
   preview: string;
   sentAt: string;
+  platform: MetaMessagingPlatform;
+  externalThreadId: string;
+  externalMessageId: string;
 }): Promise<void> {
   const sb = socialInboxDb();
   const { data } = await sb
@@ -528,10 +537,24 @@ async function notifyInboundGuestMessage(opts: {
       ),
       body: opts.preview.slice(0, 200),
       conversationId: opts.conversationId,
-      metadata: inboxNotificationMetadata(data as never),
+      metadata: inboxNotificationMetadata(data as never, { messageId: opts.messageId }),
       dedupeKey: `${opts.conversationId}:inbox_new_message`,
     });
   } catch (e) {
     console.warn('[metaInboxProcessor] notification create:', e);
+  }
+
+  // Opt-in Meta AI auto-send (same policy as web guest chat). Failures must not
+  // unwind telegram / in-app notify above.
+  try {
+    const { maybeAutoReplyToInboundDm } = await import('./metaInboxAutoReply.ts');
+    await maybeAutoReplyToInboundDm(
+      opts.orgId,
+      opts.externalThreadId,
+      opts.platform,
+      opts.externalMessageId
+    );
+  } catch (e) {
+    console.warn('[metaInboxProcessor] auto-reply:', e);
   }
 }

@@ -32,7 +32,15 @@ const HERO_SIZES = '(min-width: 1440px) 1280px, (min-width: 1024px) calc(100vw -
  * first, so it carries the description; the night layer is the same scene for the other theme
  * and stays decorative so a screen reader hears it once.
  */
-const HERO_ART_ALT = 'Sunlit living room in a Kame Space stay, looking out to the water';
+const HERO_ART_ALT =
+  'Tropical resort towers and water park at golden hour, with the Kame turtle mascot in the foreground';
+
+/**
+ * Phone panels are taller than the 16:9 master, so `object-cover` crops the sides. Bias the
+ * focal point toward the water park and mascot on the right so the character stays in frame.
+ * Day and night share this crop so the theme dissolve stays locked.
+ */
+const HERO_OBJECT_POSITION = 'object-right-bottom';
 
 function HeroArt({
   src,
@@ -48,7 +56,7 @@ function HeroArt({
     width: HERO_IMAGE_WIDTH,
     height: HERO_IMAGE_HEIGHT,
     sizes: HERO_SIZES,
-    className: 'absolute inset-0 h-full w-full object-cover object-[50%_45%]',
+    className: `absolute inset-0 h-full w-full object-cover ${HERO_OBJECT_POSITION}`,
   };
   const webpSrcSet = HERO_WIDTHS.map((width) => `${src}-${width}.webp ${width}w`).join(', ');
   const avifSrcSet = HERO_WIDTHS.map((width) => `${src}-${width}.avif ${width}w`).join(', ');
@@ -71,7 +79,7 @@ export function SpotlightHero() {
   const reduceMotion = usePrefersReducedMotion();
 
   return (
-    <section className="public-page-top public-shell relative z-20">
+    <section className="spotlight-hero public-page-top public-shell relative z-20">
       <div className="bg-muted relative flex min-h-[540px] flex-col justify-end rounded-3xl sm:min-h-[580px] lg:h-[min(76svh,700px)] lg:rounded-[2rem]">
         {/* Photo layer is clipped on its own so the search dropdown can overflow the panel. */}
         <div className="absolute inset-0 overflow-hidden rounded-[inherit]">
@@ -98,10 +106,11 @@ export function SpotlightHero() {
           transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
           className="relative z-10 p-5 pt-24 sm:p-8 lg:p-12"
         >
-          <h1 className="public-display hero-copy max-w-[16ch] text-balance font-semibold text-white">
+          <h1 className="public-display hero-copy max-w-[20ch] text-balance font-semibold text-white">
             {STATIC_PAGE_COPY.home.heading}
           </h1>
-          <p className="public-lead hero-copy mt-3 max-w-[34ch] text-pretty text-white/95">
+          {/* Narrower on phones so the lead clears Kame in the photo's bottom-right corner. */}
+          <p className="public-lead hero-copy mt-3 max-w-[13rem] text-pretty text-white/95 sm:max-w-[42ch]">
             {STATIC_PAGE_COPY.home.intro}
           </p>
           <div className="mt-6 lg:mt-8">

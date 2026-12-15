@@ -12,7 +12,7 @@
  * surface without a manual refresh — see `.claude/skills/admin-dashboard/SKILL.md`.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { useParams, Link } from 'react-router-dom';
 
@@ -40,6 +40,8 @@ import { OtherInfoPanel } from '@/features/dashboard/bookings/components/booking
 import { ParkingPanel } from '@/features/dashboard/bookings/components/booking-detail/panels/ParkingPanel';
 import { PetsPanel } from '@/features/dashboard/bookings/components/booking-detail/panels/PetsPanel';
 import { PricingSummaryPanel } from '@/features/dashboard/bookings/components/booking-detail/panels/PricingSummaryPanel';
+import { BookingDateChangeCard } from '@/features/dashboard/bookings/components/booking-detail/panels/BookingDateChangeCard';
+import { BookingHelpCard } from '@/features/dashboard/bookings/components/booking-detail/panels/BookingHelpCard';
 import { StayDetailsPanel } from '@/features/dashboard/bookings/components/booking-detail/panels/StayDetailsPanel';
 import {
   BookingDetailShell,
@@ -90,11 +92,10 @@ import { GuestReputationCard } from '@/features/reviews/components/GuestReputati
 import { ReviewGuestCard } from '@/features/reviews/components/ReviewGuestCard';
 import { useGuestReputation } from '@/features/reviews/hooks/useGuestReputation';
 
-
 import { AppBar } from '@/components/mobile/native/AppBar';
 import { BookingDetailPageSkeleton } from '@/components/skeletons/AdminSkeletons';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
-import { useIsBelowMd } from '@/hooks/useMediaQuery';
+import { useIsBelowLg, useIsBelowMd } from '@/hooks/useMediaQuery';
 import { useMobileBack } from '@/hooks/useMobileBack';
 import { propertyDashboardPageTitle, usePageTitle } from '@/lib/pageTitle';
 import { cn } from '@/lib/utils';
@@ -155,7 +156,33 @@ export function BookingDetailPage() {
   const [viewTab, setViewTab] = useState<BookingViewTab>('overview');
   const [aiSummaryOpen, setAiSummaryOpen] = useState(false);
   const defaultTabAppliedFor = useRef<string | null>(null);
+  const isBelowLg = useIsBelowLg();
   const isBelowMd = useIsBelowMd();
+  /**
+   * The two-column layout is a function of the page's own width, not the viewport, so the
+   * stacked state has to be known in JS: it decides whether the compact summary or the full
+   * header carries the guest identity. Measuring beats rendering both and hiding one, which
+   * left duplicate headings in the DOM.
+   */
+  const layoutRef = useRef<HTMLDivElement | null>(null);
+  const [layoutWidth, setLayoutWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = layoutRef.current;
+    if (!el) return;
+    const apply = () => setLayoutWidth(el.getBoundingClientRect().width);
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [booking?.id]);
+  /** `55.99rem`, the container-query breakpoint in index.css, in root-relative px. */
+  const stackedLayout = useMemo(() => {
+    if (layoutWidth <= 0) return false;
+    const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    return layoutWidth < 55.99 * rootPx;
+  }, [layoutWidth]);
+  const showCompactSummary = isBelowLg || stackedLayout;
+  const showFullHeader = !isBelowLg && !stackedLayout;
   const ensureNeedParking = useEnsureNeedParking();
   const locationSlug = useMemo(
     () => propertyCityLocationSlug(property.settings),
@@ -190,15 +217,16 @@ export function BookingDetailPage() {
 
   /**
    * Landing tab per visit: AI Summary when a run exists, else Stay. Applied once per
-   * booking (after the review query settles) so a later manual tab choice — or a run
-   * finishing while the host reads another tab — never yanks them elsewhere.
+   * booking (after the review query settles) and only while the host is still on Stay.
+   * A tab opened before that settle, or a later manual choice, stays selected.
    */
   useEffect(() => {
     if (!bookingId || !booking) return;
     if (defaultTabAppliedFor.current === bookingId) return;
     if (!aiReviewLoaded && !aiReviewFailed) return;
     defaultTabAppliedFor.current = bookingId;
-    setViewTab(hasAiSummaryRun ? 'ai_summary' : 'overview');
+    // A tab chosen before the review query settles must stay selected.
+    setViewTab((tab) => (tab === 'overview' ? (hasAiSummaryRun ? 'ai_summary' : 'overview') : tab));
   }, [bookingId, booking, aiReviewLoaded, aiReviewFailed, hasAiSummaryRun]);
 
   useEffect(() => {
@@ -223,8 +251,8 @@ export function BookingDetailPage() {
     return () => window.clearInterval(interval);
   }, [bookingId, propertyId, queryClient]);
 
-  /** Collapsed guest cards on mobile so Progress stays above the fold. */
-  const isMobileWorkflowFirst = isBelowMd && booking != null;
+  /** Below `lg` the rail leads and the details collapse: Progress stays above the fold. */
+  const isMobileWorkflowFirst = isBelowLg && booking != null;
 
   const showMobileDetailCards = !isMobileWorkflowFirst || detailsExpanded || editMode;
 
@@ -437,7 +465,7 @@ export function BookingDetailPage() {
       {/* `!mt-0`: app bar is a sibling; shell `space-y-*` would add a top gap. */}
       <div
         data-booking-detail-page
-        className="!mt-0 space-y-4 max-md:px-4 max-md:pt-3"
+        className="!mt-0 space-y-4 pb-24 max-md:px-4 max-md:pt-3 lg:pb-6"
       >
         {/* Desktop / tablet back; phone uses AppBar back. */}
         <Link
@@ -465,14 +493,19 @@ export function BookingDetailPage() {
           </div>
         )}
 
+        {booking && <BookingHelpCard bookingId={booking.id} canEdit={canMutateWorkflow} />}
+
         {booking && (
           <div
+            ref={layoutRef}
             data-booking-detail-layout
-            className="flex flex-col gap-4 md:flex-row md:items-start md:gap-5 lg:gap-6"
+            className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6"
           >
-            {isMobileWorkflowFirst && (
+            {showCompactSummary && (
               <BookingDetailMobileSummary
-                className="order-1 md:hidden"
+                className="order-1"
+                headingLevel={isBelowMd ? 'h2' : 'h1'}
+                variant={isBelowLg ? 'collapsible' : 'static'}
                 booking={booking}
                 detailsExpanded={detailsExpanded}
                 onToggleDetails={handleToggleDetails}
@@ -493,8 +526,8 @@ export function BookingDetailPage() {
               }}
               className={cn(
                 'min-w-0 flex-1',
-                isMobileWorkflowFirst && (mobileDetailsBeforeWorkflow ? 'order-2' : 'order-3'),
-                isMobileWorkflowFirst && 'md:order-none'
+                mobileDetailsBeforeWorkflow ? 'order-2' : 'order-3',
+                'lg:order-none'
               )}
             >
               <CollapsibleContent
@@ -523,7 +556,7 @@ export function BookingDetailPage() {
                       onEdit={() => handleStartEdit()}
                       canEdit={canEditBooking}
                       actions={hostActions}
-                      className={cn(isMobileWorkflowFirst && 'hidden md:block')}
+                      className={cn(!showFullHeader && 'hidden')}
                     />
 
                     <BookingDetailShellBody>
@@ -534,7 +567,7 @@ export function BookingDetailPage() {
                       ) : null}
                       {viewTab === 'overview' && (
                         <div className="space-y-4">
-                          <GuestViewCard booking={booking} />
+                          <GuestViewCard booking={booking} canEditDoorCode={canEditStay} />
                           <StayDetailsPanel booking={booking} />
                           <BookingCancellationCard
                             booking={booking as unknown as Record<string, unknown>}
@@ -550,6 +583,10 @@ export function BookingDetailPage() {
                                   ?.cancellationPolicyVersionId ?? ''
                               ) || null
                             }
+                            canEdit={canMutateWorkflow}
+                          />
+                          <BookingDateChangeCard
+                            booking={booking as unknown as Record<string, unknown>}
                             canEdit={canMutateWorkflow}
                           />
                           <GuestReputationCard
@@ -604,9 +641,9 @@ export function BookingDetailPage() {
             <div
               data-booking-detail-workflow
               className={cn(
-                'w-full md:w-[min(100%,20rem)] md:shrink-0 lg:sticky lg:top-5 lg:max-h-[calc(100dvh-2.5rem)] lg:w-[min(100%,24rem)] lg:self-start xl:w-[27rem]',
-                isMobileWorkflowFirst && (mobileDetailsBeforeWorkflow ? 'order-3' : 'order-2'),
-                isMobileWorkflowFirst && 'md:order-none'
+                'w-full lg:sticky lg:top-5 lg:max-h-[calc(100dvh-2.5rem)] lg:w-[min(100%,24rem)] lg:shrink-0 lg:self-start xl:w-[27rem]',
+                mobileDetailsBeforeWorkflow ? 'order-3' : 'order-2',
+                'lg:order-none'
               )}
             >
               <WorkflowPanel

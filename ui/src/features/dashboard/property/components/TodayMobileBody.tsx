@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
 
-import { PlannerTodayCard } from '@/features/dashboard/marketing/components/planner/PlannerTodayCard';
 import { propertySectionPath } from '@/features/dashboard/org/lib/tenantPaths';
 import type { DashboardStats } from '@/features/dashboard/property/lib/types';
 
@@ -65,8 +64,6 @@ export function TodayMobileBody({ stats, orgSlug, propertySlug }: Props) {
           },
         ]}
       />
-
-      <PlannerTodayCard />
 
       <Link
         to={pricingHref}

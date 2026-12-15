@@ -1,11 +1,4 @@
-import {
-  Bell,
-  CalendarDays,
-  Grid2x2,
-  Home,
-  MessageSquare,
-  UserRound,
-} from 'lucide-react';
+import { Bell, CalendarDays, Grid2x2, Home, MessageSquare, UserRound } from 'lucide-react';
 
 import { ADMIN_MODULE_LABEL } from '@/features/dashboard/bookings/lib/adminModuleLabels';
 import type {
@@ -32,13 +25,6 @@ const CORE_ROUTE_LABELS = ['Dashboard', 'Bookings', ADMIN_MODULE_LABEL.inbox] as
 
 export type AdminBottomNavOverlays = {
   onMoreClick: () => void;
-  assistant?: {
-    onClick: () => void;
-  };
-  notifications?: {
-    onClick: () => void;
-    badge?: boolean | number;
-  };
 };
 
 export function flattenNavigableNavItems(sections: SidebarNavSection[]): SidebarNavItem[] {
@@ -72,8 +58,9 @@ function pickPrimaryRouteTabs(navigable: SidebarNavItem[]): SidebarNavItem[] {
 }
 
 /**
- * Legacy splitter (Dashboard · Bookings · Inbox · Notifications · Assistant · More).
- * Kept for Prefetch tests; AdminLayout uses {@link buildAdminV3Tabs}.
+ * Split permission-filtered sidebar nav into primary bottom tabs + full list for the More sheet.
+ * Route tabs prefer Dashboard / Bookings / Messages, then fill from remaining nav.
+ * Quick Access (notifications, assistant, messages, help) lives on the floating FAB, not tabs.
  */
 export function splitAdminBottomNav(
   sections: SidebarNavSection[],
@@ -98,28 +85,8 @@ export function splitAdminBottomNav(
       href: item.href,
       Icon: item.Icon,
     })),
+    moreTabItem(overlays.onMoreClick),
   ];
-
-  if (overlays.notifications) {
-    tabItems.push({
-      key: NOTIFICATIONS_TAB_KEY,
-      label: 'Notifications',
-      Icon: Bell,
-      onClick: overlays.notifications.onClick,
-      badge: overlays.notifications.badge,
-    });
-  }
-
-  if (overlays.assistant) {
-    tabItems.push({
-      key: ASSISTANT_TAB_KEY,
-      label: 'Assistant',
-      Icon: MessageSquare,
-      onClick: overlays.assistant.onClick,
-    });
-  }
-
-  tabItems.push(moreTabItem(overlays.onMoreClick));
 
   return {
     tabItems,
@@ -239,11 +206,7 @@ export function buildAdminV3Tabs(args: {
     }
 
     const badge =
-      def.key === 'inbox'
-        ? args.inboxBadge
-        : def.key === 'alerts'
-          ? args.alertsBadge
-          : undefined;
+      def.key === 'inbox' ? args.inboxBadge : def.key === 'alerts' ? args.alertsBadge : undefined;
 
     return { key, label, href, Icon, badge };
   });

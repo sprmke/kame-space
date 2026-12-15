@@ -325,7 +325,7 @@ export function ParkingDetailPage() {
         </div>
 
         <div className="@xl:px-6 @5xl:px-8 @xl:py-8 container mx-auto px-4 py-5">
-          <ListingBreadcrumbs items={breadcrumbItems} className="mb-3" />
+          <ListingBreadcrumbs items={breadcrumbItems} className="mb-1.5" />
           <div className="@5xl:grid-cols-3 @5xl:gap-12 grid grid-cols-1 gap-8">
             <motion.div
               initial={reduceMotion ? false : { opacity: 0, y: 8 }}
@@ -383,6 +383,10 @@ export function ParkingDetailPage() {
                 baseRate={pricing.weekdayNightlyRate}
                 weekendNightlyRate={pricing.weekendNightlyRate}
                 dateOverrides={pricing.dateOverrides}
+                parkingServiceFee={{
+                  pct: pricing.guestFeePct ?? 0,
+                  fixed: pricing.guestFeeFixed ?? 0,
+                }}
                 currency={pricing.currency}
                 listingSlug={parkingSlug}
                 listingName={data.name}

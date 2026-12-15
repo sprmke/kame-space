@@ -48,6 +48,13 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'accept-org-invite': account,
   'accept-parking-invite': account,
   'accept-property-invite': account,
+  'booking-help': {
+    kind: 'excluded',
+    routeKey: 'property.booking',
+    reason:
+      'Guest help cases are opened from the trip page and closed on the booking detail; the assistant does not resolve them.',
+  },
+  'data-subject-request': account,
   'notification-preferences': account,
   'push-subscribe': account,
   'push-unsubscribe': account,
@@ -56,6 +63,7 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   // ── Guest portal / guest-side ─────────────────────────────────────────────────────────────
   'guest-messages': guest,
   'guest-profile': guest,
+  'guest-trip-help': guest,
   'guest-trips': guest,
   'guest-web-chat-feedback': guest,
   'guest-web-chat-messages': guest,
@@ -196,6 +204,10 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
     'Listing status changes (pause / archive / restore)'
   ),
   'property-templates-preview': read,
+  'send-property-template-test-email': handoff(
+    'property.templates',
+    'Test send mails the draft only to the signed-in account'
+  ),
   'property-guest-essentials': handoff(
     'property.settings',
     'Guest experience essentials (Wi-Fi, door code, contacts) are edited on the property settings page'
@@ -203,6 +215,7 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'resolve-owner-default-parking': read,
   'resolve-booking-property': read,
   'smart-pricing-preview': tool('get_smart_pricing_preview'),
+  'social-inbox-booking-chats': read,
   'social-inbox-messages': read,
   'voice-receptionist-usage': read,
   'voice-receptionist-voice-preview': read,
@@ -212,6 +225,7 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'cancel-booking': tool('propose_cancel_booking'),
   'record-booking-refund': excluded('property.booking', 'Refund sent / proof recording'),
   'respond-cancellation-request': handoff('property.booking', 'Guest cancellation request review'),
+  'respond-date-change-request': handoff('property.booking', 'Guest date change request review'),
   'claim-parking-booking': tool('propose_claim_parking_booking'),
   'decline-parking-booking': tool('propose_decline_parking_booking'),
   'finance-line-items': tool(
@@ -342,6 +356,10 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'smart-pricing-apply': tool('get_smart_pricing_preview', 'propose_apply_smart_pricing'),
   'smart-pricing-settings': handoff('property.pricing', 'Smart pricing settings'),
   'social-inbox-settings': handoff('property.inbox', 'Inbox settings'),
+  'social-inbox-ensure-booking-chat': handoff(
+    'property.inbox',
+    'Open or create the web chat thread from a booking'
+  ),
   'social-inbox-templates': tool(
     'list_inbox_quick_reply_templates',
     'propose_manage_quick_reply_template'
@@ -377,6 +395,7 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'update-parking': handoff('parking.settings', 'Parking profile form'),
   'marketing-ai-sessions': handoff('property.marketing', 'Marketing Studio'),
   'marketing-media': handoff('property.marketing', 'Marketing Studio media library'),
+  'marketing-video-captions': handoff('property.marketing', 'Marketing Studio video editor'),
   'upload-marketing-asset': handoff('property.marketing', 'Marketing Studio'),
   'upload-marketing-generation-reference': handoff('property.marketing', 'Marketing Studio'),
   'upload-parking-settings-asset': handoff('parking.settings', 'Parking settings form'),

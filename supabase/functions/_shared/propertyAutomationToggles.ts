@@ -2,10 +2,11 @@
  * Per-property automation master switches (`app_settings.automation_toggles`).
  * Email only — Telegram is controlled per property in telegram_*_settings.
  *
- * Plan gate: all keys except `emailNewBookingRequest` (the "a guest submitted a form" ops
- * alert, which stays free like the rest of the core booking loop) additionally require the
- * `automatedBookingFlow` plan feature — see PLAN_GATED_AUTOMATION_TOGGLE_KEYS. When a property
- * isn't entitled, those keys are forced off regardless of the property's own saved setting.
+ * Plan gate: `PLAN_GATED_AUTOMATION_TOGGLE_KEYS` requires the `automatedBookingFlow` plan
+ * feature. `emailNewBookingRequest` stays free (core loop), and the guest-critical
+ * `emailReadyForCheckin` / `emailSdRefundCheckout` are intentionally never gated so a plan
+ * lapse cannot silence a guest who already booked. When a property isn't entitled, only the
+ * gated keys are forced off, regardless of the property's own saved setting.
  */
 
 import { createClient } from './supabaseJs.ts';
@@ -22,6 +23,9 @@ export const PROPERTY_AUTOMATION_TOGGLE_KEYS = [
   'emailSdRefundCheckout',
   'emailReviewRequest',
   'emailReviewReminder',
+  'emailPreArrivalReminder',
+  'emailParkingReminder',
+  'emailBuildingAdminCancellation',
 ] as const;
 
 /** Subset of PROPERTY_AUTOMATION_TOGGLE_KEYS gated by the `automatedBookingFlow` plan feature. */
@@ -29,8 +33,11 @@ export const PLAN_GATED_AUTOMATION_TOGGLE_KEYS: readonly PropertyAutomationToggl
   'emailGafRequest',
   'emailBookingAcknowledgement',
   'emailPetRequest',
-  'emailReadyForCheckin',
-  'emailSdRefundCheckout',
+  // Guest-critical lifecycle emails are deliberately NOT gated: a downgrade or suspension must
+  // never silence check-in instructions or the security-deposit refund form for a guest who
+  // already booked (readiness BIL-01). Those two keys stay available on every plan.
+  'emailPreArrivalReminder',
+  'emailBuildingAdminCancellation',
 ];
 
 export type PropertyAutomationToggleKey = (typeof PROPERTY_AUTOMATION_TOGGLE_KEYS)[number];
@@ -47,6 +54,9 @@ export const DEFAULT_PROPERTY_AUTOMATION_TOGGLES: PropertyAutomationToggles = {
   emailSdRefundCheckout: true,
   emailReviewRequest: true,
   emailReviewReminder: true,
+  emailPreArrivalReminder: true,
+  emailParkingReminder: true,
+  emailBuildingAdminCancellation: true,
 };
 
 export function mergePropertyAutomationToggles(raw: unknown): PropertyAutomationToggles {
@@ -59,6 +69,14 @@ export function mergePropertyAutomationToggles(raw: unknown): PropertyAutomation
     if (typeof record[key] === 'boolean') {
       merged[key] = record[key];
     }
+  }
+  // A property that turned off the ready-for-check-in email before this key existed should
+  // not start getting the arrival reminder.
+  if (
+    typeof record.emailPreArrivalReminder !== 'boolean' &&
+    typeof record.emailReadyForCheckin === 'boolean'
+  ) {
+    merged.emailPreArrivalReminder = record.emailReadyForCheckin;
   }
   return merged;
 }
@@ -96,7 +114,7 @@ async function loadAutomationTogglesRaw(propertyId: string): Promise<unknown> {
   return data?.automation_toggles ?? null;
 }
 
-async function resolvePropertyAutomationState(propertyId: string): Promise<{
+export async function resolvePropertyAutomationState(propertyId: string): Promise<{
   toggles: PropertyAutomationToggles;
   /** Plan-gated keys that would be on per the property's own setting but are forced off by tier. */
   planBlockedKeys: PropertyAutomationToggleKey[];

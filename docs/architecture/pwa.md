@@ -97,7 +97,7 @@ To clear a stuck SW: DevTools → Application → Service Workers → Unregister
 - **Memory** (`ui/src/lib/pwa/installMemory.ts`, `gfm:install:memory`) is **device-scoped on purpose**: it survives sign-out so a later cold launch goes to host login instead of the public marketplace, and it is therefore _not_ part of `purgeOfflineState`.
 - **Permanent entry**: `InstallAppEntry` in the admin More sheet, the marketing More sheet/footer, and Help & Support (`AppInfoCard`, which also shows the build id and a "Check for updates" action).
 - **First standalone launch**: one-time welcome sheet. On iOS the installed app has separate storage from Safari, so it explains the sign-in and offers notifications behind a real user gesture.
-- **One surface at a time**: `ui/src/lib/pwa/pwaSurfaceStore.ts` arbitrates kill notice > forced update > offline strip > update prompt > push ask > install offer. The install offer also waits while the analytics-cookie choice is `null`, so it never stacks with `CookieConsentBanner` on a first visit.
+- **One PWA surface at a time**: `ui/src/lib/pwa/pwaSurfaceStore.ts` arbitrates kill notice > forced update > offline strip > update prompt > push ask > install offer. Install and update use the same fixed flush bottom bar as cookie consent (`FixedBottomNoticeBar`), one line of copy. When the cookie banner is also open, they stack **above** it via `--cookie-consent-h` (install stays visible on a first visit).
 
 ### First launch
 
@@ -111,7 +111,7 @@ To clear a stuck SW: DevTools → Application → Service Workers → Unregister
 - **Safe auto-apply** with no prompt when nothing would be lost (`canApplyNow`): no dirty unsaved-changes guard, no open sheet/dialog, no outbox drain, no in-flight task. Applied at the next route change, after ≥30 s in the background, or on cold start — installed apps are rarely closed, so waiting for a click meant updates never landed (P1-3).
 - **"Later" snoozes 4 hours**, not the whole session.
 - **Multi-tab** via `BroadcastChannel('gfm-pwa')`: one tab applies; the others reload only when their own guard is clean.
-- **Loop guard**: at most two **automatic** reloads per tab session (`gfm:pwa:auto-reloads`). After the limit, auto-apply stops and the Update ready prompt is shown; tapping **Reload** / Force update always proceeds (`isUpdateApplyBlocked('user')` is never true). A 2s fallback reload covers the rare case where `skipWaiting` never fires `controllerchange`.
+- **Loop guard**: at most two **automatic** reloads per tab session (`gfm:pwa:auto-reloads`). After the limit, auto-apply stops and the New version available prompt is shown; tapping **Refresh** / Force update always proceeds (`isUpdateApplyBlocked('user')` is never true). A 2s fallback reload covers the rare case where `skipWaiting` never fires `controllerchange`.
 - **`forceUpdateBelow`** shows a blocking but polite sheet; caches are kept, so no reinstall is needed.
 - `registration.update()` is throttled to once per 10 minutes.
 
@@ -130,7 +130,7 @@ To clear a stuck SW: DevTools → Application → Service Workers → Unregister
 ## 7. Offline read
 
 - **App shell** — shell-tier precache + navigation fallback.
-- **Query cache** — TanStack `persistQueryClient` over an `idb-keyval` persister (`ui/src/lib/pwa/queryPersister.ts`), keyed **per signed-in identity** (`user-<uuid>` / `anon`) so a shared device never restores one viewer's cache into another's session. `maxAge` 24h, `buster: __PWA_BUILD_ID__`. `queryClient.clear()` + `purgeOfflineState()` on `SIGNED_OUT`.
+- **Query cache** — TanStack `persistQueryClient` over an `idb-keyval` persister (`ui/src/lib/pwa/queryPersister.ts`), keyed **per signed-in identity** (`user-<uuid>`) so a shared device never restores one viewer's cache into another's session. Anonymous viewers do not persist the tenant-keyed allowlist at all. `maxAge` 24h, `buster: __PWA_BUILD_ID__`. On `SIGNED_OUT` the persister is torn down first, then `queryClient.clear()` + `purgeOfflineState()`, and nothing is re-subscribed until a new viewer signs in. A post-sign-out re-subscribe used to write the cleared cache back; `ui/e2e/features/account/sharedDeviceSignOut.spec.ts` pins the fixed behavior.
 - **Allowlist** — `ui/src/lib/pwa/offlineQueryAllowlist.ts` (`OFFLINE_PERSIST_KEY_ROOTS`) is canonical. Only allowlisted roots with `status === 'success'` and data are persisted; infinite queries are capped at two pages so a deep scroll cannot grow the cache without bound.
 - **Shell gate data is persisted** (`organizations`, `properties`, `parkings`, `property-access`, `parking-access`, `org-access`, `property` for entitlements). These are exactly the queries every admin guard blocks on, so a returning host renders the shell from IndexedDB instead of waiting on four serial edge calls before the loader lifts (app-speed plan 3.4). Staleness is bounded by the guards' existing `staleTime`, and **a stale shell is not an access bypass**: every read and write still passes `verifyPropertyAccess` / `verifyOrgAccess` / `resolveScopedParkingAccess` on the edge, which is the real boundary. A viewer removed from a property sees the shell until revalidation lands, and can do nothing in it.
 - **Persistent storage** — requested at the first standalone launch / when notifications are granted; `purgeOnQuotaError` on runtime caches; the persister drops its largest entries first and retries.

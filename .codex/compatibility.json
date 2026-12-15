@@ -35,6 +35,7 @@
     "docx",
     "domain-modeling",
     "emails",
+    "execute-plan",
     "executing-plans",
     "finishing-a-development-branch",
     "fix-migration-issues",
@@ -96,6 +97,7 @@
     "security-audit",
     "self-review",
     "sentry",
+    "seo",
     "setup-matt-pocock-skills",
     "skeleton-loaders",
     "skill-creator",
@@ -113,6 +115,7 @@
     "source-command-kh-submit-for-review",
     "source-command-ks-check-before-pr",
     "source-command-ks-create-new-ticket",
+    "source-command-ks-execute-plan",
     "source-command-ks-help",
     "source-command-ks-pull-new-changes",
     "source-command-ks-start-app",
@@ -146,6 +149,7 @@
     "to-spec",
     "to-tickets",
     "triage",
+    "ui-pr-screenshots",
     "ui-styling",
     "ui-ux-pro-max",
     "ultracave",
@@ -162,6 +166,7 @@
     "wayfinder",
     "web-design-guidelines",
     "webapp-testing",
+    "wip-preservation",
     "wizard",
     "workflow",
     "workflow-intake-scratchpads",
@@ -182,6 +187,7 @@
     "kh-submit-for-review": ".cursor/commands/kh-submit-for-review.md",
     "ks-check-before-pr": ".cursor/commands/ks-check-before-pr.md",
     "ks-create-new-ticket": ".cursor/commands/ks-create-new-ticket.md",
+    "ks-execute-plan": ".cursor/commands/ks-execute-plan.md",
     "ks-help": ".cursor/commands/ks-help.md",
     "ks-pull-new-changes": ".cursor/commands/ks-pull-new-changes.md",
     "ks-start-app": ".cursor/commands/ks-start-app.md",
@@ -261,6 +267,11 @@
       "scope": "Task-specific; read when relevant"
     },
     {
+      "path": ".cursor/rules/edge-latency.mdc",
+      "always": true,
+      "scope": "Task-specific; read when relevant"
+    },
+    {
       "path": ".cursor/rules/forms.mdc",
       "always": false,
       "scope": "- 'ui/src/**/*Form*.tsx"
@@ -287,6 +298,16 @@
     },
     {
       "path": ".cursor/rules/karpathy-guidelines.mdc",
+      "always": true,
+      "scope": "Task-specific; read when relevant"
+    },
+    {
+      "path": ".cursor/rules/local-dev-lifecycle.mdc",
+      "always": true,
+      "scope": "Task-specific; read when relevant"
+    },
+    {
+      "path": ".cursor/rules/local-evidence.mdc",
       "always": true,
       "scope": "Task-specific; read when relevant"
     },
@@ -391,6 +412,11 @@
       "scope": "- ui/src/lib/sentry/**"
     },
     {
+      "path": ".cursor/rules/seo.mdc",
+      "always": true,
+      "scope": "Task-specific; read when relevant"
+    },
+    {
       "path": ".cursor/rules/skeleton-loaders.mdc",
       "always": true,
       "scope": "Task-specific; read when relevant"
@@ -436,6 +462,11 @@
       "scope": "- 'ui/**/*.{ts,tsx}"
     },
     {
+      "path": ".cursor/rules/test-tenant.mdc",
+      "always": true,
+      "scope": "Task-specific; read when relevant"
+    },
+    {
       "path": ".cursor/rules/testing.mdc",
       "always": true,
       "scope": "Task-specific; read when relevant"
@@ -446,7 +477,17 @@
       "scope": "- 'ui/src/**/*.tsx"
     },
     {
+      "path": ".cursor/rules/ui-pr-screenshots.mdc",
+      "always": true,
+      "scope": "Task-specific; read when relevant"
+    },
+    {
       "path": ".cursor/rules/unsaved-changes.mdc",
+      "always": true,
+      "scope": "Task-specific; read when relevant"
+    },
+    {
+      "path": ".cursor/rules/wip-preservation.mdc",
       "always": true,
       "scope": "Task-specific; read when relevant"
     },
@@ -456,5 +497,5 @@
       "scope": "Task-specific; read when relevant"
     }
   ],
-  "adapted_hooks": 15
+  "adapted_hooks": 16
 }

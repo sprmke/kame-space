@@ -5,14 +5,13 @@ import {
   BookOpen,
   Building2,
   Check,
+  CreditCard,
   DollarSign,
   Inbox,
   LayoutDashboard,
   Megaphone,
   MessageSquare,
-  Plus,
   Send,
-  ShieldCheck,
   Sparkles,
   Tags,
   UserPlus,
@@ -28,10 +27,10 @@ import {
   CARD,
   CardHeader,
   Chip,
-  Cursor,
   ease,
   Field,
   FilmScene,
+  TourPointer,
   PhoneFrame,
   popIn,
   reveal,
@@ -52,7 +51,7 @@ const MEMBERS = [
 ];
 
 const ROLES = [
-  { name: 'Full Access', hint: 'Everything, including billing' },
+  { name: 'Full Access', hint: 'Full property access' },
   { name: 'Operations', hint: 'Bookings, inbox, and maintenance' },
   { name: 'Read Only', hint: 'View pages, change nothing' },
   { name: 'Custom', hint: 'Pick each permission' },
@@ -64,20 +63,14 @@ export function TeamScene() {
   const invited = frame >= 146;
 
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 56, x: 0.5, y: 0.5, zoom: 1.1 },
-        { at: 160, x: 0.48, y: 0.36, zoom: 1.12 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell
         context="property"
         active="Team"
         title="Team"
         subtitle="People who can manage Monaco 2604"
         actions={
-          <Btn variant="primary" icon={UserPlus}>
+          <Btn variant="primary" icon={UserPlus} clickAt={23}>
             Invite member
           </Btn>
         }
@@ -98,12 +91,8 @@ export function TeamScene() {
           ].map((member, index) => (
             <div
               key={member.email}
-              className="border-border/70 flex items-center gap-3 border-b px-5 py-4 last:border-b-0"
-              style={
-                index === 3
-                  ? { ...reveal(frame, 146, 12), backgroundColor: 'hsl(var(--primary) / 0.06)' }
-                  : reveal(frame, 2 + index * 4)
-              }
+              className="border-border/70 relative flex items-center gap-3 rounded-lg border-b px-5 py-4 last:border-b-0"
+              style={index === 3 ? reveal(frame, 146, 12) : reveal(frame, 2 + index * 4)}
             >
               <span className="bg-muted text-foreground flex size-9 items-center justify-center rounded-full text-xs font-semibold">
                 {member.initials}
@@ -157,7 +146,7 @@ export function TeamScene() {
                   <div
                     key={role.name}
                     className={cn(
-                      'flex items-center gap-3 rounded-xl border p-3',
+                      'relative flex items-center gap-3 rounded-xl border p-3',
                       selected ? 'border-primary bg-primary/5' : 'border-border'
                     )}
                   >
@@ -171,6 +160,7 @@ export function TeamScene() {
                     </span>
                     <div>
                       <p className="text-foreground text-sm font-semibold">{role.name}</p>
+                      {role.name === 'Operations' ? <TourPointer at={85} /> : null}
                       <p className="text-muted-foreground text-xs">{role.hint}</p>
                     </div>
                   </div>
@@ -179,23 +169,13 @@ export function TeamScene() {
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <Btn>Cancel</Btn>
-              <Btn variant="primary" icon={Send}>
+              <Btn variant="primary" icon={Send} clickAt={134}>
                 Send invite
               </Btn>
             </div>
           </div>
         </>
       ) : null}
-
-      <Cursor
-        path={[
-          { at: 12, x: 1000, y: 200 },
-          { at: 24, x: 1180, y: 46, click: true },
-          { at: 86, x: 560, y: 298, click: true },
-          { at: 124, x: 830, y: 572, click: true },
-          { at: 170, x: 900, y: 360 },
-        ]}
-      />
     </FilmScene>
   );
 }
@@ -219,12 +199,7 @@ const ALERTS = [
 export function NotificationsScene() {
   const frame = useCurrentFrame();
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 60, x: 0.74, y: 0.5, zoom: 1.12 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell
         context="property"
         active="Notifications"
@@ -268,7 +243,7 @@ export function NotificationsScene() {
               {ALERTS.map((alert) => (
                 <div
                   key={alert.title}
-                  className="bg-background max-w-[230px] rounded-2xl rounded-bl-md p-3 shadow-sm"
+                  className="bg-background relative max-w-[230px] rounded-2xl rounded-bl-md p-3 shadow-sm"
                   style={reveal(frame, alert.at, 12)}
                 >
                   <p className="text-foreground flex items-center gap-1.5 text-[13px] font-semibold">
@@ -291,18 +266,12 @@ const RAIL = [LayoutDashboard, BookOpen, DollarSign, Tags, BarChart3, Users, Meg
 
 export function AiModeScene() {
   const frame = useCurrentFrame();
-  const question = 'Which bookings still need documents?';
+  const question = 'Which upcoming arrivals still need documents?';
   const asked = frame >= 62;
   const canvas = frame >= 112;
 
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 70, x: 0.36, y: 0.6, zoom: 1.1 },
-        { at: 150, x: 0.66, y: 0.5, zoom: 1.08 },
-      ]}
-    >
+    <FilmScene>
       <div className="bg-background flex h-full w-full">
         <aside className="border-sidebar-border bg-sidebar flex w-[64px] shrink-0 flex-col items-center gap-2 border-r py-4">
           <span className="bg-primary-strong text-primary-foreground mb-2 flex size-9 items-center justify-center rounded-lg">
@@ -352,7 +321,7 @@ export function AiModeScene() {
                 className="bg-muted text-foreground max-w-[380px] rounded-2xl rounded-bl-md px-4 py-3 text-sm"
                 style={reveal(frame, 80, 12)}
               >
-                Two bookings are waiting on documents: Joy Tan (Oct 19) and Ana Lim (Oct 21). I
+                Two arrivals are waiting on documents: Joy Tan (Oct 19) and Ana Lim (Oct 21). I
                 opened them for you.
                 <span
                   className="bg-background text-primary mt-2.5 flex w-fit items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
@@ -363,7 +332,7 @@ export function AiModeScene() {
               </div>
             ) : null}
           </div>
-          <div className="border-border border-t p-4">
+          <div className="border-border border-t px-4 pb-24 pt-4">
             <div className="border-input flex items-center gap-2 rounded-2xl border px-4 py-3">
               <MessageSquare className="text-muted-foreground size-4" />
               <span className="text-foreground flex-1 text-sm">
@@ -373,7 +342,8 @@ export function AiModeScene() {
                   typewriter(question, frame, 14, 54)
                 )}
               </span>
-              <span className="bg-primary-strong text-primary-foreground flex size-8 items-center justify-center rounded-full">
+              <span className="bg-primary-strong text-primary-foreground relative flex size-8 items-center justify-center rounded-full">
+                <TourPointer at={59} />
                 <ArrowUp className="size-4" />
               </span>
             </div>
@@ -382,7 +352,7 @@ export function AiModeScene() {
 
         <div className="bg-muted/40 relative flex-1 p-5">
           {canvas ? (
-            <div className={cn(CARD, 'h-full overflow-hidden')} style={popIn(frame, 112, 16)}>
+            <Card className="h-full overflow-hidden p-0" style={popIn(frame, 112, 16)}>
               <div className="border-border flex items-center justify-between border-b px-5 py-3.5">
                 <p className="text-foreground text-base font-semibold">Bookings</p>
                 <span className="text-muted-foreground">
@@ -414,7 +384,7 @@ export function AiModeScene() {
                   </div>
                 ))}
               </div>
-            </div>
+            </Card>
           ) : (
             <div className="border-border flex h-full items-center justify-center rounded-xl border border-dashed">
               <p className="text-muted-foreground text-sm">Pages open here</p>
@@ -422,13 +392,6 @@ export function AiModeScene() {
           )}
         </div>
       </div>
-      <Cursor
-        path={[
-          { at: 54, x: 480, y: 640 },
-          { at: 60, x: 492, y: 652, click: true },
-          { at: 150, x: 900, y: 300 },
-        ]}
-      />
     </FilmScene>
   );
 }
@@ -450,68 +413,78 @@ const TIERS = [
 export function PlansBillingScene() {
   const frame = useCurrentFrame();
   return (
-    <FilmScene
-      camera={[
-        { at: 0, x: 0.5, y: 0.5, zoom: 1 },
-        { at: 80, x: 0.56, y: 0.5, zoom: 1.1 },
-      ]}
-    >
+    <FilmScene>
       <FilmShell
         context="org"
         active="Plans & Billing"
         title="Plans & Billing"
-        subtitle="One bill for every property in Azure North Rentals"
+        subtitle="Azure North Rentals"
         actions={
-          <Chip tone="emerald" icon={ShieldCheck}>
-            Verified host
-          </Chip>
+          <Segmented
+            options={['Billing', 'Plans', 'Compare', 'FAQs']}
+            active={frame < 78 ? 'Plans' : 'Billing'}
+            clicks={{ Billing: 74 }}
+          />
         }
       >
-        <div className="grid grid-cols-4 gap-4">
-          {TIERS.map((tier, index) => {
-            const featured = tier.name === 'Pro';
-            return (
-              <div
-                key={tier.name}
-                className={cn(
-                  CARD,
-                  'flex flex-col p-5',
-                  featured && 'border-primary ring-primary/30 ring-2'
-                )}
-                style={reveal(frame, 6 + index * 6)}
-              >
-                <div className="flex items-center justify-between">
-                  <p className="text-foreground text-lg font-bold">{tier.name}</p>
-                  {featured ? <Chip tone="primary">Current</Chip> : null}
+        {frame < 78 ? (
+          <div className="grid grid-cols-4 gap-4">
+            {TIERS.map((tier, index) => {
+              const featured = tier.name === 'Pro';
+              return (
+                <div
+                  key={tier.name}
+                  className={cn(CARD, 'flex flex-col p-5')}
+                  style={reveal(frame, 6 + index * 6)}
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="text-foreground text-lg font-bold">{tier.name}</p>
+                    {featured ? <Chip tone="primary">Current</Chip> : null}
+                  </div>
+                  <p className="text-muted-foreground text-[13px]">{tier.hint}</p>
+                  <p className="text-muted-foreground mt-3 text-xs font-semibold uppercase tracking-wide">
+                    Per property
+                  </p>
+                  <div className="mt-3 space-y-2">
+                    {tier.features.map((feature) => (
+                      <p key={feature} className="text-foreground flex items-center gap-2 text-sm">
+                        <Check className="text-primary size-4" /> {feature}
+                      </p>
+                    ))}
+                  </div>
                 </div>
-                <p className="text-muted-foreground text-[13px]">{tier.hint}</p>
-                <p className="text-muted-foreground mt-3 text-xs font-semibold uppercase tracking-wide">
-                  Per property
-                </p>
-                <div className="mt-3 space-y-2">
-                  {tier.features.map((feature) => (
-                    <p key={feature} className="text-foreground flex items-center gap-2 text-sm">
-                      <Check className="text-primary size-4" /> {feature}
-                    </p>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        <Card className="mt-4 flex items-center gap-6" style={reveal(frame, 44)}>
-          <CardHeader
-            icon={Building2}
-            title="3 properties on Pro"
-            description="Volume discount applied as you add listings"
-          />
-          <div className="ml-auto flex items-center gap-3">
-            <Chip tone="emerald">Volume discount</Chip>
-            <Btn variant="primary" icon={Plus}>
-              Add property
-            </Btn>
+              );
+            })}
           </div>
-        </Card>
+        ) : (
+          <div className="grid grid-cols-[1.15fr_1fr] gap-4" style={reveal(frame, 78)}>
+            <Card>
+              <CardHeader
+                icon={Building2}
+                title="Current plan"
+                description="Pro · 3 covered properties"
+              />
+              <Chip tone="emerald">Active</Chip>
+              <div className="border-border mt-5 space-y-3 border-t pt-4 text-sm">
+                <p className="flex justify-between">
+                  <span>Billing period</span>
+                  <strong>October 2026</strong>
+                </p>
+                <p className="flex justify-between">
+                  <span>Next renewal</span>
+                  <strong>Nov 1, 2026</strong>
+                </p>
+              </div>
+            </Card>
+            <Card>
+              <CardHeader icon={CreditCard} title="Payment history" />
+              <div className="border-border flex items-center justify-between rounded-xl border p-3 text-sm">
+                <span>October renewal</span>
+                <Chip tone="emerald">Paid</Chip>
+              </div>
+            </Card>
+          </div>
+        )}
       </FilmShell>
     </FilmScene>
   );

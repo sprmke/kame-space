@@ -8,6 +8,14 @@
     {
       "origin": "http://127.0.0.1:4174",
       "localStorage": [{ "name": "kh-cookie-consent", "value": "declined" }]
+    },
+    {
+      "origin": "http://127.0.0.1:4183",
+      "localStorage": [{ "name": "kh-cookie-consent", "value": "declined" }]
+    },
+    {
+      "origin": "http://127.0.0.1:4184",
+      "localStorage": [{ "name": "kh-cookie-consent", "value": "declined" }]
     }
   ]
 }

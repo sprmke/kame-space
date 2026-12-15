@@ -7,7 +7,6 @@ import {
   useDateNavigation,
   useSyncDateRangeWithQuery,
 } from '@/features/dashboard/bookings/hooks/useDateNavigation';
-import { PlannerTodayCard } from '@/features/dashboard/marketing/components/planner/PlannerTodayCard';
 import { useOrgContext } from '@/features/dashboard/org/components/RequireOrgContext';
 import { usePropertyCalendarConflictAttentionItem } from '@/features/dashboard/org/hooks/usePropertyCalendarConflictAttentionItem';
 import { usePropertyRejectedExternalReviewsAttentionItem } from '@/features/dashboard/org/hooks/usePropertyRejectedExternalReviewsAttentionItem';
@@ -33,11 +32,12 @@ import { useRouteContentReady } from '@/hooks/useRouteContentReady';
 import { detectPresetFromRange, fromIsoDate } from '@/lib/date/navigation';
 
 /**
- * THESIS: KPIs lead; equal 2×3 board for ops + money + calendar.
+ * THESIS: Period KPIs, then blockers + calendar; Messages + Rates; cash flow + breakdown;
+ * marketing + reviews; transactions + maintenance.
  * OWN-WORLD: Kame surface-card peers, Plus Jakarta admin density.
- * STORY: Scan period stats, then attention/calendar, cash, maintenance/transactions.
- * FIRST VIEWPORT: KPI strip, then Calendar | Needs attention (Recent bookings when clear).
- * FORM: equal-width board (user 2026-08-09).
+ * STORY: Period pulse first, then work, money, and guest sentiment, all in even 2-up rows.
+ * FIRST VIEWPORT: KPI strip (attention before calendar on phone).
+ * FORM: ops-first board, cash flow/breakdown moved up, Reviews added (2026-12-14 redesign).
  */
 export function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -47,6 +47,11 @@ export function DashboardPage() {
   const { data: access } = usePropertyPermissions();
   const canViewFinance = hasPropertyPermission(access?.permissions, 'finance:view');
   const canViewMaintenance = hasPropertyPermission(access?.permissions, 'maintenance:view');
+  const canViewInbox = hasPropertyPermission(access?.permissions, 'inbox:view');
+  const canViewPricing = hasPropertyPermission(access?.permissions, 'pricing:view');
+  const canViewMarketing = hasPropertyPermission(access?.permissions, 'marketing:view');
+  const canViewReviews = hasPropertyPermission(access?.permissions, 'reviews:view');
+  const canEditRates = hasPropertyPermission(access?.permissions, 'pricing.rates:edit');
   const { data, isLoading, error, refetch } = useDashboardStats();
 
   // Perf timeline: the dashboard counts as "content" once its stats have resolved.
@@ -120,7 +125,7 @@ export function DashboardPage() {
   return (
     <AdminMobilePage
       title={isMobileLayout ? 'Today' : 'Dashboard'}
-      subtitle={isMobileLayout ? undefined : "Overview of your property's performance and activity."}
+      subtitle={isMobileLayout ? undefined : 'Blockers, calendar, and period performance.'}
       titleId="dashboard-heading"
       heroTrailing={heroViewProperty}
       overlap={overlapControls}
@@ -130,7 +135,14 @@ export function DashboardPage() {
       className="min-w-0 max-w-full"
     >
       {isLoading && !data ? (
-        <DashboardSkeleton showFinance={canViewFinance} showMaintenance={canViewMaintenance} />
+        <DashboardSkeleton
+          showFinance={canViewFinance}
+          showMaintenance={canViewMaintenance}
+          showInbox={canViewInbox}
+          showPricing={canViewPricing}
+          showMarketing={canViewMarketing}
+          showReviews={canViewReviews}
+        />
       ) : error ? (
         <FloatingPanel
           padding="lg"
@@ -153,10 +165,7 @@ export function DashboardPage() {
           {isMobileLayout ? (
             <TodayMobileBody stats={data} orgSlug={orgSlug} propertySlug={propertySlug} />
           ) : (
-            <>
-              <DashboardStatCards stats={data} />
-              <PlannerTodayCard />
-            </>
+            <DashboardStatCards stats={data} />
           )}
 
           {period.from && period.to ? (
@@ -171,6 +180,11 @@ export function DashboardPage() {
               attentionLoading={isLoading}
               canViewFinance={canViewFinance}
               canViewMaintenance={canViewMaintenance}
+              canViewInbox={canViewInbox}
+              canViewPricing={canViewPricing}
+              canViewMarketing={canViewMarketing}
+              canViewReviews={canViewReviews}
+              canEditRates={canEditRates}
             />
           ) : null}
         </div>

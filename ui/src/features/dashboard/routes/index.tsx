@@ -17,7 +17,10 @@ import {
 import { propertyInboxRoute } from '@/features/dashboard/inbox/routes';
 import { maintenancePropertyRoute } from '@/features/dashboard/maintenance/routes';
 import { marketingPropertyRoute } from '@/features/dashboard/marketing/routes';
-import { nativeHubsParkingRoute, nativeHubsPropertyRoute } from '@/features/dashboard/native-hubs/routes';
+import {
+  nativeHubsParkingRoute,
+  nativeHubsPropertyRoute,
+} from '@/features/dashboard/native-hubs/routes';
 import {
   legacyAdminRedirects,
   orgAdminRoutes,
@@ -49,7 +52,7 @@ export const dashboardRoutes: ReactNode[] = [
     {propertyShellRoute(
       <>
         {dashboardPropertyRoute(propertyRoute)}
-        {nativeHubsPropertyRoute(propertyRoute)}
+        {nativeHubsPropertyRoute()}
         {adminPropertyRoutes(propertyRoute)}
         {customPagesPropertyRoute(propertyRoute)}
         {financePropertyRoute(propertyRoute)}
@@ -71,7 +74,7 @@ export const dashboardRoutes: ReactNode[] = [
     {parkingShellRoute(
       <>
         {parkingAdminRoutes(parkingRoute)}
-        {nativeHubsParkingRoute(parkingRoute)}
+        {nativeHubsParkingRoute()}
         {parkingTeamRoute(parkingRoute)}
         {activityParkingRoute(parkingRoute)}
         {hostAnnouncementsParkingRoute(parkingRoute)}

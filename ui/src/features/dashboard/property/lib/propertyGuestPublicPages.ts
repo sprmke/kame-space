@@ -29,6 +29,13 @@ import type { LucideIcon } from 'lucide-react';
  */
 export type GuestPublicPageGroup = 'design' | 'share' | 'booking';
 
+/** Short labels for the Copy links menu (and matching gallery sections). */
+export const GUEST_PUBLIC_PAGE_GROUP_MENU_LABEL: Record<GuestPublicPageGroup, string> = {
+  design: 'Design',
+  share: 'Share',
+  booking: 'Booking',
+};
+
 /** Copy opens a picker instead of copying the URL straight away. */
 export type GuestPublicPageCopyPicker = 'sd-refund' | 'guest-review' | 'stay-dates';
 
@@ -81,7 +88,7 @@ export function buildPropertyGuestPublicPages(
     {
       id: 'stay-guide',
       label: 'Stay Guide',
-      description: 'House rules and check-in info sent at ready-for-checkin.',
+      description: 'House rules and check-in details for guests who have booked.',
       path: guestStayGuidePreviewPath(propertySlug, propertyId),
       icon: BookOpen,
       group: 'design',
@@ -122,7 +129,7 @@ export function buildPropertyGuestPublicPages(
     {
       id: 'pay-parking',
       label: 'Find parking',
-      description: 'Stay-scoped marketplace search when a booking needs parking.',
+      description: 'Browse parking near this property on the Kame Space marketplace.',
       path: '/parkings',
       icon: Car,
       group: 'share',

@@ -166,7 +166,7 @@ export function orgAdminRoutes(orgRoute: OrgRouteFn): ReactNode {
       >
         {helpSupportOrgNestedRoutes()}
       </Route>
-      {nativeHubsOrgRoute(orgRoute)}
+      {nativeHubsOrgRoute()}
     </Route>
   );
 }

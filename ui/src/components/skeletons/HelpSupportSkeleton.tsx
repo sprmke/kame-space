@@ -1,5 +1,16 @@
-import type { HelpSupportSection } from '@/features/dashboard/help-support/lib/helpSupportPaths';
+import { useLocation } from 'react-router-dom';
 
+import { useSupportTicketScope } from '@/features/dashboard/help-support/hooks/useSupportTicketScope';
+import {
+  isHelpSupportTicketDetailPath,
+  type HelpSupportSection,
+} from '@/features/dashboard/help-support/lib/helpSupportPaths';
+import {
+  readTicketsWorkspaceLayoutHint,
+  ticketsWorkspaceLayoutStorageKey,
+} from '@/features/dashboard/help-support/lib/ticketsWorkspaceLayout';
+
+import { TicketsWorkspaceSkeleton } from '@/components/skeletons/TicketsWorkspaceSkeleton';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -60,41 +71,52 @@ function HelpSupportModuleNavSkeleton() {
   );
 }
 
+function TicketsSectionRouteSkeleton() {
+  const location = useLocation();
+  const scope = useSupportTicketScope();
+  const hint = readTicketsWorkspaceLayoutHint(
+    ticketsWorkspaceLayoutStorageKey([
+      scope.channel ?? 'host',
+      scope.orgSlug,
+      scope.orgId,
+      scope.propertyId,
+      scope.parkingId,
+    ])
+  );
+  // A deep link to one ticket opens the two-pane workspace, not the empty chrome.
+  const layout = isHelpSupportTicketDetailPath(location.pathname) ? 'list' : (hint ?? 'empty');
+
+  return <TicketsWorkspaceSkeleton layout={layout} />;
+}
+
 /** Content under the section intro: FAQ / guide rows in a card, or the tickets workspace. */
+/** Landing body parity: optional search field + 2-up topic tiles. */
+export function HelpTopicGridSkeleton({ withSearch = false }: { withSearch?: boolean }) {
+  return (
+    <div className="p-4 sm:p-5">
+      {withSearch ? <Skeleton className="h-11 w-full rounded-md" /> : null}
+      <div
+        className={cn('bg-border/70 grid grid-cols-1 gap-px sm:grid-cols-2', withSearch && 'mt-4')}
+      >
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div
+            key={i}
+            className="bg-card flex min-h-[7.5rem] flex-col items-center justify-center gap-2 px-4 py-5 sm:min-h-[8.5rem]"
+            style={{ opacity: 1 - i * 0.08 }}
+          >
+            <Skeleton className="size-9 rounded-lg" />
+            <Skeleton className="h-4 w-32 max-w-full" />
+            <Skeleton className="h-3 w-20 max-w-full" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function HelpSupportSectionSkeleton({ section }: { section: HelpSupportSection }) {
   if (section === 'tickets') {
-    return (
-      <div
-        role="status"
-        className="border-border/80 bg-card flex min-h-[20rem] overflow-hidden rounded-xl border shadow-sm lg:min-h-[480px]"
-        aria-busy="true"
-        aria-label="Loading tickets"
-      >
-        <div className="border-border/80 flex w-full flex-col lg:w-[min(100%,400px)] lg:border-r">
-          <div className="flex items-center justify-between gap-3 border-b px-3 py-2.5">
-            <p className="text-sm font-semibold">Tickets</p>
-            <span className="border-border inline-flex h-11 items-center rounded-md border px-3 text-sm font-medium sm:h-9">
-              New
-            </span>
-          </div>
-          <div className="space-y-2 p-3">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div
-                key={i}
-                className="border-border/60 space-y-2 rounded-xl border p-3"
-                style={{ opacity: 1 - i * 0.08 }}
-              >
-                <Skeleton className="h-4 w-2/3" />
-                <Skeleton className="h-3 w-1/3" />
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="text-muted-foreground hidden flex-1 items-center justify-center p-8 text-sm lg:flex">
-          Select a ticket
-        </div>
-      </div>
-    );
+    return <TicketsSectionRouteSkeleton />;
   }
 
   return (
@@ -103,11 +125,7 @@ export function HelpSupportSectionSkeleton({ section }: { section: HelpSupportSe
       aria-busy="true"
       aria-label={section === 'guides' ? 'Loading guides' : 'Loading FAQs'}
     >
-      <div className="px-4 sm:px-5">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="my-3 h-12 w-full" style={{ opacity: 1 - i * 0.08 }} />
-        ))}
-      </div>
+      <HelpTopicGridSkeleton withSearch={section === 'faqs'} />
     </Card>
   );
 }

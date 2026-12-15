@@ -4,6 +4,10 @@ import { ArrowLeft } from 'lucide-react';
 
 import { AuthDivider } from '@/features/guest/auth/components/AuthDivider';
 import { useGuestAuthActions } from '@/features/guest/auth/hooks/useGuestAuthActions';
+import {
+  AUTH_CAPTCHA_UNAVAILABLE_MESSAGE,
+  isAuthCaptchaTokenMissing,
+} from '@/features/guest/auth/lib/authCaptchaToken';
 
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { KameSpaceBrandIcon } from '@/components/branding/KameSpaceBrandIcon';
@@ -71,6 +75,12 @@ export function GuestAuthModal({
     setError(null);
     setIsSending(true);
     const captchaToken = await captcha.ensureToken();
+    if (isAuthCaptchaTokenMissing(captchaToken)) {
+      captcha.reset();
+      setIsSending(false);
+      setError(AUTH_CAPTCHA_UNAVAILABLE_MESSAGE);
+      return;
+    }
     const otpError = await sendEmailOtp(trimmed, captchaToken);
     captcha.reset();
     setIsSending(false);
@@ -130,11 +140,18 @@ export function GuestAuthModal({
         onEscapeKeyDown={blockDismiss}
         className="gap-0 p-0 sm:max-w-[min(calc(100vw-1.5rem),26rem)]"
       >
-        <ResponsiveModalHeader className="border-border/60 space-y-4 border-b px-4 pb-4 pt-5 text-center sm:px-5">
-          <KameSpaceBrandIcon className="mx-auto h-11 w-11" />
-          <ResponsiveModalTitle className="text-center text-lg font-bold sm:text-xl">
-            {step === 'email' ? 'Log in or sign up' : 'Confirm your email'}
-          </ResponsiveModalTitle>
+        <ResponsiveModalHeader className="border-border/60 border-b px-4 pb-4 pt-5 text-center sm:px-5">
+          <div className="flex flex-col items-center gap-2">
+            <KameSpaceBrandIcon className="h-11 w-11" />
+            <ResponsiveModalTitle className="text-center text-lg font-bold sm:text-xl">
+              {step === 'email' ? 'Log in or sign up' : 'Confirm your email'}
+            </ResponsiveModalTitle>
+            {step === 'email' ? (
+              <p className="text-muted-foreground max-w-[26ch] text-center text-sm leading-relaxed">
+                Sign in to book and keep your trip, messages and documents in one place.
+              </p>
+            ) : null}
+          </div>
         </ResponsiveModalHeader>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5">
