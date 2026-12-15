@@ -51,6 +51,8 @@ worktree, or removing a worktree does **not** delete it.
 6. Publish the pairs that must render in the PR to the **`evidence`** branch and link them with
    `raw.githubusercontent.com` URLs. Never point an `<img>` at an `agent-evidence` release asset:
    those resolve to `application/octet-stream` and render broken.
+7. UI/UX PRs also follow **`ui-pr-screenshots.mdc`** and **`pr-ui-evidence.mdc`**: every changed
+   surface needs paired Before and After shots with red boxes in the PR body.
 
 ## Never
 

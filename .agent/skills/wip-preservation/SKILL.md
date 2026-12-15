@@ -1,3 +1,8 @@
+---
+name: wip-preservation
+description: 'Canonical rule: **`.cursor/rules/wip-preservation.mdc`**.'
+---
+
 # Skill: wip-preservation
 
 # WIP preservation

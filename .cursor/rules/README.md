@@ -30,6 +30,7 @@ Keep this list **small**. Heavy domain specs use globs.
 | `wip-preservation.mdc`          | Never stash/reset/delete dirty work: preserve on a `wip/` branch first              |
 | `local-evidence.mdc`            | Screenshots/videos stay off git; durable store outside worktrees (`evidence:*`)     |
 | `pr-ui-evidence.mdc`            | Every UI-changing PR ships before/after pairs with a red box on each change         |
+| `ui-pr-screenshots.mdc`         | UI/UX PRs must include before/after screenshots of every changed surface            |
 | `karpathy-guidelines.mdc`       | Think first, simplicity, surgical diffs, verifiable goals (Karpathy-inspired)       |
 | `agent-reporting.mdc`           | One summary/report/question format for every model (OpenCode exempt)                |
 
