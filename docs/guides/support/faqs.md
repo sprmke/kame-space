@@ -1494,7 +1494,7 @@ Guests cancel from their trip page. They see the policy that applied when they b
 - audience: host
 - source: docs/guides/routes/org/property/settings.md
 
-It is a third choice under Cancellation policy, next to Refundable and Non-refundable. The guest gets no money back, but they can reschedule once before a deadline and their down payment moves to the new dates. Pet, parking and additional fees do not move; the guest pays them again. You pick the same deadline presets and how far after the original check-in the new check-in can be (1 to 6 months, 1 year, or any date). If a deadline is partial, the rest is a reschedule fee. You can also set a flat reschedule fee in pesos. Every change waits for your approval.
+It is a third choice under Cancellation policy, next to Refundable and Non-refundable. The guest gets no money back, but they can reschedule once before a deadline and their down payment moves to the new dates. Pet, parking and additional fees do not move; the guest pays them again. You pick the same deadline presets and how far after the original check-in the new check-in can be (30, 60, 90, 120, 150, 180, or 365 days, or any date). If a deadline is partial, the rest is a reschedule fee. You can also set a flat reschedule fee in pesos. Every change waits for your approval.
 
 ### How does a guest change their dates?
 

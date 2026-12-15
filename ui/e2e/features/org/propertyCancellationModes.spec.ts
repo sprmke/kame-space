@@ -92,11 +92,14 @@ test.describe('@ci cancellation policy modes', () => {
     ).toBeVisible();
 
     await page.getByLabel('New check-in can be up to').click();
-    await expect(page.getByRole('option', { name: '1 month later' })).toBeVisible();
-    await expect(page.getByRole('option', { name: '5 months later' })).toBeVisible();
-    await expect(page.getByRole('option', { name: '1 year later' })).toBeVisible();
+    await expect(page.getByRole('option', { name: '30 days later' })).toBeVisible();
+    await expect(page.getByRole('option', { name: '150 days later' })).toBeVisible();
+    await expect(page.getByRole('option', { name: '365 days later' })).toBeVisible();
     await page.getByRole('option', { name: 'Any date, no limit' }).click();
-    await page.getByLabel('Flat reschedule fee (optional)').fill('500');
+    const feeInput = page.getByLabel('Flat reschedule fee (optional)');
+    await feeInput.fill('150000');
+    await expect(feeInput).toHaveValue('100000');
+    await feeInput.fill('500');
     await expect(page.getByText('They pay again, if they reschedule by')).toBeVisible();
     await expect(page.getByText('Total to pay again')).toBeVisible();
 

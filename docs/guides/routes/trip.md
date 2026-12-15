@@ -290,13 +290,19 @@ payload plus the booking's snapshot, never the property's live policy.
 The sheet is two steps: **Pick new dates** (the guest-safe property calendar; past dates and
 booked nights disabled) then **Review**. Review has two cards: **What happens to what you paid** (stay payment moved, the percent fee
 kept, pet, extra and parking fees that do not move) and **What you pay at check-in** (new total
-estimate, minus the moved payment, plus fees paid again, plus any flat reschedule fee, then the
-balance due), and "₱X of what you paid is not refunded" when the new total is lower. The guest
-must tick **I understand the reschedule terms** before **Send request** turns on; the server
-rejects a request without `acknowledged: true` and stores `guestAcknowledgedAt` with the quote
-(the host's booking card shows it). The guest can add a note (500 characters). **Send request** calls
-`guest-date-change-request`; the server recomputes the quote (`guest-date-change-quote`) and
-ignores any amount the client sends.
+estimate, minus the moved payment, plus pet and extra fees paid again, plus any flat reschedule
+fee, then the balance due). Bundled parking already raises the balance through the reduced moved
+payment, so it is not added a second time in that breakdown. Shows "₱X of what you paid is not
+refunded" when the new total is lower. The guest must tick **I understand the reschedule terms**
+before **Send request** turns on; the checkbox clears when the dates change, the guest goes back,
+or a different quote loads. The server rejects a request without `acknowledged: true`, requires
+the `quoteFingerprint` from the reviewed quote (`409 quote_changed` when any material term
+changed), and stores `guestAcknowledgedAt` with that exact quote (the host's booking card shows
+it). The guest can add a note (500 characters). **Send request** calls `guest-date-change-request`;
+the server recomputes the quote (`guest-date-change-quote`) and ignores any amount the client
+sends. On approval, the server recomputes the fee allocation from the booking's current payments
+(locked to the request time and approved total) and reduces retained credit if the old payment
+exceeds the new total, so the flat fee stays payable.
 
 One approved change per booking. A cancellation request and a date change request cannot both be
 open. Cancelling with an open date change request withdraws it in the same operation.

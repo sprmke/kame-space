@@ -10,10 +10,10 @@ export function readPositiveIntEnv(name: string): number {
 }
 
 /** Holds the current screen so a headed recording is watchable. No-op unless set. */
-export async function demoPause(...pages: Page[]) {
+export async function demoPause(page: Page, multiplier = 1) {
   const pauseMs = readPositiveIntEnv('PLAYWRIGHT_DEMO_PAUSE_MS');
   if (!pauseMs) return;
-  await Promise.all(pages.map((page) => page.waitForTimeout(pauseMs)));
+  await page.waitForTimeout(Math.max(0, Math.round(pauseMs * multiplier)));
 }
 
 export type RescheduleTourWindows = {

@@ -482,5 +482,27 @@ Deno.test('Reschedulable display with a flat fee and no limit window', () => {
   const oneMonth = resolveCancellationPolicyDisplay(
     buildCancellationPreset('moderate', { remedy: 'reschedule', rescheduleWindowDays: 30 })
   );
-  assertEquals(oneMonth.description.includes('up to 1 month after'), true);
+  assertEquals(oneMonth.description.includes('up to 30 days after'), true);
+});
+
+Deno.test('a flat fee policy does not call a paid reschedule free', () => {
+  const display = resolveCancellationPolicyDisplay(
+    buildCancellationPreset('moderate', {
+      remedy: 'reschedule',
+      rescheduleFeePhp: 500,
+      rescheduleWindowDays: 180,
+    })
+  );
+  assertEquals(display.title, 'Reschedulable');
+  assertEquals(display.shortLabel, 'Reschedulable');
+  assertEquals(display.description.includes('free to reschedule'), false);
+  assertEquals(display.description.includes('your payment carries over until 3 days'), true);
+  assertEquals(display.description.includes('₱500 reschedule fee applies'), true);
+  assertEquals(display.description.includes('up to 180 days after'), true);
+
+  const freeDisplay = resolveCancellationPolicyDisplay(
+    buildCancellationPreset('moderate', { remedy: 'reschedule', rescheduleWindowDays: 30 })
+  );
+  assertEquals(freeDisplay.description.includes('free to reschedule until 3 days'), true);
+  assertEquals(freeDisplay.description.includes('up to 30 days after'), true);
 });

@@ -1,7 +1,7 @@
 /**
  * guest-date-change-request — create or withdraw a guest date change request.
  *
- * POST { bookingId, accessToken?, action: 'create' | 'withdraw', checkIn?, checkOut?, guestNote?, acknowledged? }
+ * POST { bookingId, accessToken?, action: 'create' | 'withdraw', checkIn?, checkOut?, guestNote?, acknowledged?, quoteFingerprint? }
  * The server recomputes the quote and ignores any amount the client sends.
  */
 
@@ -13,7 +13,7 @@ import {
 } from '../_shared/dateChangeService.ts';
 import { DatabaseService } from '../_shared/databaseService.ts';
 import { authorizeGuestTripAccess } from '../_shared/guestTripAccess.ts';
-import { jsonError, jsonSuccess, readJsonBody, requireHttpMethod } from '../_shared/httpResponse.ts';
+import { jsonError, jsonResponse, jsonSuccess, readJsonBody, requireHttpMethod } from '../_shared/httpResponse.ts';
 import { parseStayYmd } from '../_shared/dateChangeQuote.ts';
 import { publicGetRateLimitGate } from '../_shared/publicEndpointRateLimit.ts';
 import { tryGetAuthenticatedUser } from '../_shared/orgAuth.ts';
@@ -92,6 +92,8 @@ servePublic('guest-date-change-request', async (req) => {
       return jsonError(req, 'Confirm the reschedule terms before sending your request.', 400);
     }
     const guestNote = typeof body.guestNote === 'string' ? body.guestNote.trim() : '';
+    const quoteFingerprint =
+      typeof body.quoteFingerprint === 'string' ? body.quoteFingerprint.trim() : '';
 
     const request = await createDateChangeRequest({
       booking: booking as unknown as Record<string, unknown>,
@@ -99,12 +101,17 @@ servePublic('guest-date-change-request', async (req) => {
       newCheckOutDate: checkOut,
       guestNote: guestNote || null,
       acknowledgedAt: new Date().toISOString(),
+      quoteFingerprint,
       actor,
     });
     return jsonSuccess(req, { request });
   } catch (err) {
     if (err instanceof DateChangeRequestError) {
-      return jsonError(req, err.message, err.status);
+      return jsonResponse(
+        req,
+        { success: false, error: err.code, message: err.message },
+        err.status
+      );
     }
     console.error('[guest-date-change-request] failed:', err);
     return jsonError(req, 'Could not send the request. Try again.', 500);

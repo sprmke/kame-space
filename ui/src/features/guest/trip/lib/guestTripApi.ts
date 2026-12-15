@@ -339,6 +339,8 @@ export type GuestDateChangeQuote = {
   blockReason: string | null;
   available: boolean;
   conflictNights: string[];
+  /** Fingerprint of the material terms the guest reviewed. */
+  fingerprint?: string;
   carryPercent: number;
   carriedPhp: number;
   /** Percent fee plus the host's flat fee. */
@@ -392,6 +394,7 @@ export async function requestGuestDateChange(input: {
   checkIn: string;
   checkOut: string;
   guestNote?: string;
+  quoteFingerprint?: string;
 }) {
   return postGuestCancellation<{ request: { id: string } }>('guest-date-change-request', {
     bookingId: input.bookingId,
@@ -401,6 +404,7 @@ export async function requestGuestDateChange(input: {
     checkIn: input.checkIn,
     checkOut: input.checkOut,
     guestNote: input.guestNote ?? '',
+    ...(input.quoteFingerprint ? { quoteFingerprint: input.quoteFingerprint } : {}),
   });
 }
 

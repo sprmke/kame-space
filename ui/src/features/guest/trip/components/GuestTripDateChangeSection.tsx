@@ -140,6 +140,7 @@ export function GuestTripDateChangeSection({
         toast.error('Those dates are already booked. Pick different dates.');
         return;
       }
+      setAgreed(false);
       setQuote(next);
       setStep('review');
     } catch (err) {
@@ -158,6 +159,7 @@ export function GuestTripDateChangeSection({
         checkIn: toYmd(checkIn),
         checkOut: toYmd(checkOut),
         guestNote: note,
+        quoteFingerprint: quote?.fingerprint,
       });
       toast.success('Request sent to your host');
       setOpen(false);
@@ -166,6 +168,11 @@ export function GuestTripDateChangeSection({
     } catch (err) {
       if (err instanceof GuestCancellationError && err.code === 'cancellation_request_open') {
         toast.error('You have a cancellation request open. Withdraw it first.');
+      } else if (err instanceof GuestCancellationError && err.code === 'quote_changed') {
+        toast.error('The reschedule terms changed. Review the updated quote and confirm again.');
+        setAgreed(false);
+        setQuote(null);
+        setStep('pick');
       } else {
         toast.error(err instanceof Error ? err.message : 'Could not send the request');
       }
@@ -187,7 +194,8 @@ export function GuestTripDateChangeSection({
     }
   };
 
-  const paidAgain = (quote?.feesNotCarriedPhp ?? 0) + (quote?.parkingNotCarriedPhp ?? 0);
+  const feesPaidAgain = quote?.feesNotCarriedPhp ?? 0;
+  const paidAgain = feesPaidAgain + (quote?.parkingNotCarriedPhp ?? 0);
   const percentFee = Math.max(0, (quote?.feePhp ?? 0) - (quote?.flatFeePhp ?? 0));
 
   const flatFee = dateChange.rescheduleFeePhp ?? 0;
@@ -329,6 +337,7 @@ export function GuestTripDateChangeSection({
                   onDatesChange={(nextIn, nextOut) => {
                     setCheckIn(nextIn);
                     setCheckOut(nextOut);
+                    setAgreed(false);
                   }}
                   showBookingAction={false}
                   compact
@@ -367,8 +376,8 @@ export function GuestTripDateChangeSection({
                   <p className="mb-1 text-xs font-medium">What you pay at check-in</p>
                   <MoneyLine label="New total (estimate)" value={quote.newTotalPhp} />
                   <MoneyLine label="Stay payment already moved" value={-quote.carriedPhp} />
-                  {paidAgain > 0 ? (
-                    <MoneyLine label="Pet, extra and parking fees, paid again" value={paidAgain} />
+                  {feesPaidAgain > 0 ? (
+                    <MoneyLine label="Pet and extra fees, paid again" value={feesPaidAgain} />
                   ) : null}
                   {(quote.flatFeePhp ?? 0) > 0 ? (
                     <MoneyLine label="Reschedule fee" value={quote.flatFeePhp ?? 0} />
@@ -454,7 +463,11 @@ export function GuestTripDateChangeSection({
                   type="button"
                   variant="outline"
                   className="min-h-[44px] flex-1 sm:flex-none"
-                  onClick={() => setStep('pick')}
+                  onClick={() => {
+                    setStep('pick');
+                    setAgreed(false);
+                    setQuote(null);
+                  }}
                 >
                   Back
                 </Button>

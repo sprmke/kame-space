@@ -5,7 +5,12 @@
 
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { buildCancellationPreset } from './cancellationPolicy.ts';
-import { computeDateChangeQuote, type DateChangeQuoteInput } from './dateChangeQuote.ts';
+import {
+  computeDateChangeQuote,
+  dateChangeQuoteFingerprint,
+  reconcileDateChangeApproval,
+  type DateChangeQuoteInput,
+} from './dateChangeQuote.ts';
 
 const CHECK_IN = '2027-02-04';
 const CHECK_OUT = '2027-02-08';
@@ -303,4 +308,94 @@ Deno.test('no limit window allows any new check-in, 1 month window blocks a late
     })
   );
   assertEquals(oneMonth.blockReason, 'outside_window');
+});
+
+
+Deno.test('the fingerprint changes when material terms change', () => {
+  const first = computeDateChangeQuote(base());
+  const second = computeDateChangeQuote(base({ newStayTotalPhp: 9000 }));
+  const same = computeDateChangeQuote(base());
+  assertEquals(
+    dateChangeQuoteFingerprint(first, '2027-03-10', '2027-03-14'),
+    dateChangeQuoteFingerprint(same, '2027-03-10', '2027-03-14')
+  );
+  assert(
+    dateChangeQuoteFingerprint(first, '2027-03-10', '2027-03-14') !==
+      dateChangeQuoteFingerprint(second, '2027-03-10', '2027-03-14')
+  );
+});
+
+Deno.test('approval reconciliation keeps a flat fee payable when old credit exceeds the new total', () => {
+  // Paid 10,000, new stay 5,000, flat fee 500: the excess 5,000 is forfeited,
+  // so the retained credit drops to 5,000 and the guest still owes the fee.
+  const quote = computeDateChangeQuote(
+    base({
+      policy: buildCancellationPreset('moderate', {
+        remedy: 'reschedule',
+        rescheduleFeePhp: 500,
+      }),
+      booking: { ...base().booking, downPayment: 10000 },
+      newStayTotalPhp: 5000,
+    })
+  );
+  assertEquals(quote.carriedPhp, 10000);
+  assertEquals(quote.newBalancePhp, 500);
+  const reconciled = reconcileDateChangeApproval({
+    quote,
+    approvedTotalPhp: 5000,
+    downPayment: 10000,
+    guestBalancePaid: 0,
+  });
+  assertEquals(reconciled.approvedFeePhp, 500);
+  assertEquals(reconciled.newBalancePhp, 500);
+  assertEquals(reconciled.downPaymentPhp, 5000);
+  assertEquals(reconciled.paymentCreditPatch, {
+    down_payment: 5000,
+    guest_balance_paid_amount: 0,
+  });
+  // Booking balance after the write: 5000 - 5000 + 500 fee = 500.
+  assertEquals(5000 - reconciled.downPaymentPhp! + reconciled.approvedFeePhp, 500);
+});
+
+Deno.test('a payment recorded after the request is included when approval recomputes the quote', () => {
+  const policy = buildCancellationPreset('moderate', { remedy: 'reschedule' });
+  const beforePayment = computeDateChangeQuote(
+    base({
+      policy,
+      booking: {
+        ...base().booking,
+        petFee: 300,
+        hasPets: true,
+        additionalFee: 200,
+        guestBalancePaid: 0,
+      },
+    })
+  );
+  assertEquals(beforePayment.feesNotCarriedPhp, 0);
+  assertEquals(beforePayment.newBalancePhp, 6000);
+
+  const afterPayment = computeDateChangeQuote(
+    base({
+      policy,
+      booking: {
+        ...base().booking,
+        petFee: 300,
+        hasPets: true,
+        additionalFee: 200,
+        guestBalancePaid: 500,
+      },
+    })
+  );
+  assertEquals(afterPayment.feesNotCarriedPhp, 500);
+  assertEquals(afterPayment.carriedPhp, 2000);
+  const reconciled = reconcileDateChangeApproval({
+    quote: afterPayment,
+    approvedTotalPhp: 8000,
+    downPayment: 2000,
+    guestBalancePaid: 500,
+  });
+  assertEquals(reconciled.approvedFeePhp, 500);
+  // Stored fee 500 + charged-again fee 500 added to total: 6000 - 500 paid = 6500.
+  assertEquals(reconciled.newBalancePhp, 6500);
+  assertEquals(8000 - 2000 + 500 + 500 - 500, 6500);
 });

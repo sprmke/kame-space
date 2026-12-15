@@ -83,7 +83,7 @@ describe('date change quote flat fee and window', () => {
     expect(quote.windowEndYmd).toBeNull();
   });
 
-  it('blocks a check-in past a 1 month window', () => {
+  it('blocks a check-in past a 30 day window', () => {
     const quote = computeDateChangeQuote({ ...input(), ...flat(0, 30) });
     expect(quote.blockReason).toBe('outside_window');
   });

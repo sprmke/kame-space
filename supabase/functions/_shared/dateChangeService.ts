@@ -17,6 +17,8 @@ import {
 import {
   computeDateChangeQuote,
   dateChangeBookingInputFromRow,
+  dateChangeQuoteFingerprint,
+  reconcileDateChangeApproval,
   type DateChangeQuote,
 } from './dateChangeQuote.ts';
 import { createServiceClient } from './orgAuth.ts';
@@ -146,6 +148,7 @@ export function readBookingPolicy(booking: BookingRow): CancellationPolicy | nul
 export type DateChangeQuoteResult = DateChangeQuote & {
   available: boolean;
   conflictNights: string[];
+  fingerprint: string;
 };
 
 /**
@@ -198,7 +201,16 @@ export async function buildDateChangeQuote(input: {
     newStayTotalPhp,
   });
 
-  return { ...quote, available, conflictNights };
+  return {
+    ...quote,
+    available,
+    conflictNights,
+    fingerprint: dateChangeQuoteFingerprint(
+      quote,
+      input.newCheckInDate,
+      input.newCheckOutDate
+    ),
+  };
 }
 
 async function notifyOrganization(
@@ -232,6 +244,8 @@ export async function createDateChangeRequest(input: {
   guestNote?: string | null;
   /** When the guest confirmed the reschedule terms. Stored with the quote they saw. */
   acknowledgedAt?: string | null;
+  /** Fingerprint of the quote the guest reviewed and agreed to. */
+  quoteFingerprint?: string | null;
   actor: ActorContext;
 }): Promise<DateChangeRequestRow> {
   const booking = input.booking;
@@ -267,6 +281,14 @@ export async function createDateChangeRequest(input: {
     throw new DateChangeRequestError(
       'Those dates are no longer available.',
       'dates_unavailable'
+    );
+  }
+  const submittedFingerprint = str(input.quoteFingerprint);
+  if (!submittedFingerprint || submittedFingerprint !== quote.fingerprint) {
+    throw new DateChangeRequestError(
+      'The reschedule terms changed. Review the updated terms and confirm again.',
+      'quote_changed',
+      409
     );
   }
 
@@ -498,10 +520,40 @@ export async function approveDateChangeRequest(input: {
     );
   }
   const approvedTotal = requestedTotal;
+  const propertyId = str(booking.property_id);
+  // Recompute the allocation from the booking's current payments, locked to the
+  // request time and the approved total. A payment recorded after the request then
+  // cannot change what carries over without changing the booked fee.
+  const freshQuote = computeDateChangeQuote({
+    policy: readBookingPolicy(booking),
+    booking: dateChangeBookingInputFromRow(booking),
+    checkInTime: await loadCheckInTime(propertyId),
+    evaluatedAt: open.requested_at,
+    newCheckInDate: open.to_check_in,
+    newCheckOutDate: open.to_check_out,
+    newStayTotalPhp: approvedTotal,
+  });
+  const effectiveQuote = freshQuote.allowed ? freshQuote : null;
+  const reconciliation = effectiveQuote
+    ? reconcileDateChangeApproval({
+        quote: effectiveQuote,
+        approvedTotalPhp: approvedTotal,
+        downPayment: booking.down_payment as number | null | undefined,
+        guestBalancePaid: booking.guest_balance_paid_amount as number | null | undefined,
+      })
+    : {
+        approvedFeePhp:
+          num(quote.feePhp) + num(quote.feesNotCarriedPhp) + num(quote.parkingNotCarriedPhp),
+        paidAgainPhp: num(quote.feesNotCarriedPhp) + num(quote.parkingNotCarriedPhp),
+        newBalancePhp: num(quote.newBalancePhp),
+        downPaymentPhp: null,
+        guestBalancePaidPhp: null,
+        paymentCreditPatch: {},
+      };
   // Pet, additional and bundled parking money is not carried, so it is charged again as part
   // of the stored fee. That keeps the saved balance equal to the quoted one.
-  const paidAgainPhp = num(quote.feesNotCarriedPhp) + num(quote.parkingNotCarriedPhp);
-  const storedFeePhp = num(quote.feePhp) + paidAgainPhp;
+  const paidAgainPhp = reconciliation.paidAgainPhp;
+  const storedFeePhp = reconciliation.approvedFeePhp;
 
   // Claim the request first. Two simultaneous approvals then cannot both move the
   // stay, double the change count, or send the guest two emails.
@@ -529,6 +581,7 @@ export async function approveDateChangeRequest(input: {
         approvedTotalPhp: approvedTotal,
         approvedFeePhp: storedFeePhp,
         requestId: open.id,
+        paymentCreditPatch: reconciliation.paymentCreditPatch,
       },
     });
     updated = result.booking;
@@ -576,7 +629,6 @@ export async function approveDateChangeRequest(input: {
     throw err;
   }
 
-  const propertyId = str(booking.property_id);
   const organizationId = await resolveOrganizationIdForProperty(propertyId).catch(() => null);
   if (organizationId) {
     await logActivity({
@@ -600,10 +652,10 @@ export async function approveDateChangeRequest(input: {
       state: 'approved',
       newCheckIn: open.to_check_in,
       newCheckOut: open.to_check_out,
-      carriedPhp: num(quote.carriedPhp),
-      feePhp: num(quote.feePhp),
+      carriedPhp: effectiveQuote ? effectiveQuote.carriedPhp : num(quote.carriedPhp),
+      feePhp: effectiveQuote ? effectiveQuote.feePhp : num(quote.feePhp),
       paidAgainPhp,
-      newBalancePhp: num(quote.newBalancePhp),
+      newBalancePhp: reconciliation.newBalancePhp,
       hostMessage: input.hostMessage ?? null,
     });
   } catch (emailError) {

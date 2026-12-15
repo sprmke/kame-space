@@ -19,6 +19,7 @@ import {
   normalizeCancellationPolicy,
   normalizeRescheduleFeePhp,
   normalizeRescheduleWindowDays,
+  stableStringify,
   type CancellationPolicy,
 } from './cancellationPolicy.ts';
 import {
@@ -360,6 +361,117 @@ export function computeDateChangeQuote(input: DateChangeQuoteInput): DateChangeQ
     newBalancePhp,
     notRefundedPhp,
     warnings,
+  };
+}
+
+/**
+ * Stable identity for the material terms a guest reviews. Stored alongside the
+ * quote and checked when the guest sends the request, so an acknowledgment can
+ * never attach to a quote with different numbers.
+ */
+export function dateChangeQuoteFingerprint(
+  quote: DateChangeQuote,
+  newCheckInDate = '',
+  newCheckOutDate = ''
+): string {
+  const material = {
+    newCheckInDate,
+    newCheckOutDate,
+    allowed: quote.allowed,
+    blockReason: quote.blockReason,
+    carryPercent: quote.carryPercent,
+    carriedPhp: quote.carriedPhp,
+    paidForStayPhp: quote.paidForStayPhp,
+    feesNotCarriedPhp: quote.feesNotCarriedPhp,
+    parkingNotCarriedPhp: quote.parkingNotCarriedPhp,
+    securityDepositPhp: quote.securityDepositPhp,
+    flatFeePhp: quote.flatFeePhp,
+    feePhp: quote.feePhp,
+    currentTotalPhp: quote.currentTotalPhp,
+    newTotalPhp: quote.newTotalPhp,
+    newBalancePhp: quote.newBalancePhp,
+    notRefundedPhp: quote.notRefundedPhp,
+    windowEndYmd: quote.windowEndYmd,
+    deadlines: quote.deadlines,
+    appliedRule: quote.appliedRule,
+  };
+  const input = stableStringify(material);
+  let hash = 0xcbf29ce484222325n;
+  const prime = 0x100000001b3n;
+  for (let i = 0; i < input.length; i += 1) {
+    hash ^= BigInt(input.charCodeAt(i));
+    hash = (hash * prime) & 0xffffffffffffffffn;
+  }
+  return hash.toString(16).padStart(16, '0');
+}
+
+export type DateChangeApprovalReconciliation = {
+  /** Reschedule fee stored on the booking and on the resolved request. */
+  approvedFeePhp: number;
+  /** Pet, additional and bundled parking fees charged again. */
+  paidAgainPhp: number;
+  newBalancePhp: number;
+  downPaymentPhp: number | null;
+  guestBalancePaidPhp: number | null;
+  /** Payment-credit reductions only when the old credit exceeds the new total. */
+  paymentCreditPatch: { down_payment?: number; guest_balance_paid_amount?: number };
+};
+
+/**
+ * Reconciles the stored fee and payment credit with the quote at approval time.
+ *
+ * When the old stay payment is more than the new total, the excess is not
+ * refunded and cannot absorb the flat fee. Reducing the retained payment credit
+ * by that excess keeps the fee payable while the booking balance still matches
+ * `quote.newBalancePhp`.
+ */
+export function reconcileDateChangeApproval(input: {
+  quote: DateChangeQuote;
+  approvedTotalPhp: number;
+  downPayment?: number | null;
+  guestBalancePaid?: number | null;
+}): DateChangeApprovalReconciliation {
+  const quote = input.quote;
+  const approvedTotal = Math.max(0, Math.round(input.approvedTotalPhp));
+  const paidAgainPhp =
+    Math.max(0, quote.feesNotCarriedPhp) + Math.max(0, quote.parkingNotCarriedPhp);
+  const approvedFeePhp = Math.max(0, quote.feePhp) + paidAgainPhp;
+  const excess = Math.max(0, Math.round(quote.carriedPhp) - approvedTotal);
+
+  const originalDown =
+    input.downPayment == null || !Number.isFinite(Number(input.downPayment))
+      ? null
+      : Math.max(0, Number(input.downPayment));
+  const originalBalance =
+    input.guestBalancePaid == null || !Number.isFinite(Number(input.guestBalancePaid))
+      ? null
+      : Math.max(0, Number(input.guestBalancePaid));
+
+  let overage = excess;
+  let down = originalDown ?? 0;
+  let balance = originalBalance ?? 0;
+  const reduceDown = Math.min(down, overage);
+  down -= reduceDown;
+  overage -= reduceDown;
+  if (overage > 0) {
+    const reduceBalance = Math.min(balance, overage);
+    balance -= reduceBalance;
+    overage -= reduceBalance;
+  }
+
+  const paymentCreditPatch: { down_payment?: number; guest_balance_paid_amount?: number } = {};
+  if (excess > 0) {
+    paymentCreditPatch.down_payment = down;
+    paymentCreditPatch.guest_balance_paid_amount = balance;
+  }
+
+  return {
+    approvedFeePhp,
+    paidAgainPhp,
+    newBalancePhp: Math.max(0, Math.round(quote.newBalancePhp)),
+    downPaymentPhp: excess > 0 ? down : originalDown,
+    guestBalancePaidPhp: excess > 0 ? balance : originalBalance,
+    paymentCreditPatch,
   };
 }
 

@@ -78,6 +78,8 @@ export type ApplyStayDateChangeInput = {
     approvedTotalPhp: number | null;
     approvedFeePhp: number;
     requestId?: string | null;
+    /** Adjust retained payment credit when the old payment exceeds the new total. */
+    paymentCreditPatch?: { down_payment?: number; guest_balance_paid_amount?: number };
   } | null;
   /** Reject when the row moved since it was read. */
   expectedStatus?: string | null;
@@ -201,6 +203,15 @@ export async function applyStayDateChange(
       }
     }
     patch.date_change_fee_php = Math.max(0, Math.round(input.approval.approvedFeePhp));
+    const creditPatch = input.approval.paymentCreditPatch;
+    if (creditPatch) {
+      if (typeof creditPatch.down_payment === 'number') {
+        patch.down_payment = Math.max(0, creditPatch.down_payment);
+      }
+      if (typeof creditPatch.guest_balance_paid_amount === 'number') {
+        patch.guest_balance_paid_amount = Math.max(0, creditPatch.guest_balance_paid_amount);
+      }
+    }
     patch.guest_date_change_count =
       Math.max(0, Number(booking.guest_date_change_count) || 0) + 1;
   }

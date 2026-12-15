@@ -90,6 +90,8 @@ test.describe('@demo reschedule tour', () => {
       await expect(hostPage.getByRole('heading', { name: 'Maria Santos' })).toBeVisible({
         timeout: 15_000,
       });
+      const hostDetails = hostPage.getByRole('button', { name: 'Details', exact: true });
+      if (await hostDetails.isVisible()) await hostDetails.click();
       await expect(hostPage.getByRole('heading', { name: 'Reschedule' })).toBeVisible();
       await expect(hostPage.getByText('Guest asked to reschedule')).toBeVisible();
       await demoPause(hostPage, 1.5);
@@ -149,6 +151,11 @@ test.describe('@demo reschedule tour', () => {
 
       // ---------------------------------------------------------------- host: declines
       await hostPage.goto(propertyBookingParkingPaths.bookingDetail);
+      await expect(hostPage.getByRole('heading', { name: 'Maria Santos' })).toBeVisible({
+        timeout: 15_000,
+      });
+      const hostDetails = hostPage.getByRole('button', { name: 'Details', exact: true });
+      if (await hostDetails.isVisible()) await hostDetails.click();
       await expect(hostPage.getByRole('heading', { name: 'Reschedule' })).toBeVisible({
         timeout: 15_000,
       });
@@ -188,6 +195,11 @@ test.describe('@demo reschedule tour', () => {
 
       // ---------------------------------------------------------------- host: approves the retry
       await hostPage.reload();
+      await expect(hostPage.getByRole('heading', { name: 'Maria Santos' })).toBeVisible({
+        timeout: 15_000,
+      });
+      const hostDetailsAfterReload = hostPage.getByRole('button', { name: 'Details', exact: true });
+      if (await hostDetailsAfterReload.isVisible()) await hostDetailsAfterReload.click();
       await expect(hostPage.getByRole('heading', { name: 'Reschedule' })).toBeVisible({
         timeout: 15_000,
       });
@@ -218,7 +230,11 @@ test.describe('@demo reschedule edge cases', () => {
     await days.nth(2).click();
     await days.nth(4).click();
     await page.getByRole('button', { name: 'Review' }).click();
-    await expect(page.getByText(/must be on or before/i)).toBeVisible({ timeout: 15_000 });
+    await expect(
+      page.locator('[data-sonner-toast]').filter({ hasText: /must be on or before/i })
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'Pick new dates' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Review new dates' })).toHaveCount(0);
   });
 
   test('4 a guest who already rescheduled cannot do it again', async ({ page }) => {

@@ -14,6 +14,7 @@ const DATE_CHANGE_QUOTE = {
       blockReason: null,
       available: true,
       conflictNights: [],
+      fingerprint: 'guest-date-change-quote-fp',
       carryPercent: 100,
       carriedPhp: 2000,
       feePhp: 0,
@@ -169,6 +170,7 @@ test.describe('@ci @critical guest date change request', () => {
     expect(String(postedBody!.bookingId)).toBe(BOOKING_ID);
     expect(String(postedBody!.checkIn)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(String(postedBody!.checkOut)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(String(postedBody!.quoteFingerprint)).toBe('guest-date-change-quote-fp');
   });
 
   test('the cancel sheet says there is no refund and points to Reschedule', async ({ page }) => {

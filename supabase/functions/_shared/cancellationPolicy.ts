@@ -190,12 +190,10 @@ export function normalizeRescheduleFeePhp(value: unknown): number {
   return Math.min(100000, Math.round(n));
 }
 
-/** Plain words for a window: "1 month", "6 months", "1 year" or "any date". */
+/** Plain words for a window: "30 days", "180 days" or "any date". */
 export function rescheduleWindowLabel(days: number | null | undefined): string {
   if (!days) return 'any date';
-  if (days === 365) return '1 year';
-  const months = Math.round(days / 30);
-  return months === 1 ? '1 month' : `${months} months`;
+  return Math.abs(days) === 1 ? '1 day' : `${days} days`;
 }
 
 const PRESET_IDS = new Set<CancellationPresetId>(
@@ -497,7 +495,9 @@ function buildRescheduleDisplayCopy(
   const anyFree = timeline.some((row) => row.refundPercent >= 100) && flatFeePhp <= 0;
   const rows = timeline.map((row) =>
     row.refundPercent >= 100
-      ? `free to reschedule until ${daysLabel(row.daysBefore)} before check-in`
+      ? flatFeePhp > 0
+        ? `your payment carries over until ${daysLabel(row.daysBefore)} before check-in`
+        : `free to reschedule until ${daysLabel(row.daysBefore)} before check-in`
       : `${100 - row.refundPercent}% reschedule fee until ${daysLabel(row.daysBefore)} before check-in`
   );
   const description =

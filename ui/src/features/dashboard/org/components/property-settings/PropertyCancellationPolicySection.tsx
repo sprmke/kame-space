@@ -16,6 +16,7 @@ import {
   buildCancellationPreset,
   cancellationPolicyEqual,
   cancellationPresetSummary,
+  normalizeRescheduleFeePhp,
   rescheduleWindowLabel,
   resolveCancellationPolicyDisplay,
   validateCancellationPolicy,
@@ -647,7 +648,7 @@ function PolicyFields({
               value={policy.rescheduleFeePhp ?? ''}
               disabled={disabled}
               onChange={(event) => {
-                const value = Math.max(0, Math.round(Number(event.target.value) || 0));
+                const value = normalizeRescheduleFeePhp(event.target.value);
                 const { rescheduleFeePhp: _drop, ...rest } = policy;
                 onChange(value > 0 ? { ...rest, rescheduleFeePhp: value } : rest);
               }}

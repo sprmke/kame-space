@@ -29,6 +29,16 @@ export const TOUR_GUEST_BOOKING_ID = 'reschedule-tour-booking-001';
 export const TOUR_GUEST_NAME = 'Maria Santos';
 export const TOUR_FROM_CHECK_IN = '2026-12-10';
 export const TOUR_FROM_CHECK_OUT = '2026-12-12';
+
+function addDaysYmd(ymd: string, days: number): string {
+  const [year, month, day] = ymd.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+}
+
+function tourWindowEndYmd(windowDays: number): string | null {
+  return windowDays > 0 ? addDaysYmd(TOUR_FROM_CHECK_IN, windowDays) : null;
+}
 export const tourPaths = {
   guestTrip: `/properties/${GUEST_FORM_PROPERTY_SLUG}/trip?bookingId=${TOUR_GUEST_BOOKING_ID}`,
   hostBookingDetail: propertyBookingParkingPaths.bookingDetail,
@@ -85,24 +95,27 @@ function quoteForNewDates(
   toCheckOut: string
 ): Record<string, unknown> {
   const flatFee = state.options.rescheduleFeePhp;
+  const windowEndYmd = tourWindowEndYmd(state.options.windowDays);
+  const outsideWindow = Boolean(windowEndYmd && toCheckIn > windowEndYmd);
   return {
-    allowed: true,
-    blockReason: null,
+    allowed: !outsideWindow,
+    blockReason: outsideWindow ? 'outside_window' : null,
     available: true,
     conflictNights: [],
-    carryPercent: 100,
-    carriedPhp: 2000,
-    flatFeePhp: flatFee,
-    feePhp: flatFee,
-    feesNotCarriedPhp: 500,
-    parkingNotCarriedPhp: 200,
+    fingerprint: `tour-quote-${toCheckIn}-${toCheckOut}`,
+    carryPercent: outsideWindow ? 0 : 100,
+    carriedPhp: outsideWindow ? 0 : 2000,
+    flatFeePhp: outsideWindow ? 0 : flatFee,
+    feePhp: outsideWindow ? 0 : flatFee,
+    feesNotCarriedPhp: outsideWindow ? 0 : 500,
+    parkingNotCarriedPhp: outsideWindow ? 0 : 200,
     currentTotalPhp: 10000,
-    newTotalPhp: 12000,
-    newBalancePhp: 10000 + flatFee,
+    newTotalPhp: outsideWindow ? null : 12000,
+    newBalancePhp: outsideWindow ? 0 : 10000 + flatFee,
     notRefundedPhp: 0,
     nightsBefore: 2,
     nightsAfter: 2,
-    windowEndYmd: state.options.windowDays > 0 ? '2027-06-08' : null,
+    windowEndYmd,
     toCheckIn,
     toCheckOut,
     warnings: [],
@@ -164,7 +177,7 @@ function guestTripPayload(state: RescheduleTourState) {
     },
     dateChange: {
       enabled: true,
-      windowEndYmd: state.options.windowDays > 0 ? '2027-06-08' : null,
+      windowEndYmd: tourWindowEndYmd(state.options.windowDays),
       windowDays: state.options.windowDays,
       rescheduleFeePhp: state.options.rescheduleFeePhp,
       changesUsed: state.options.changesUsed,
