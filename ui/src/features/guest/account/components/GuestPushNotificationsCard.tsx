@@ -63,7 +63,14 @@ export function GuestPushNotificationsCard() {
             Phone alert when a booking is confirmed or check-in is ready.
           </p>
           {message ? (
-            <p className="text-muted-foreground text-sm" role="status">
+            <p
+              className={
+                message === 'This browser cannot show alerts.'
+                  ? 'text-destructive text-sm'
+                  : 'text-muted-foreground text-sm'
+              }
+              role="status"
+            >
               {message}
             </p>
           ) : null}

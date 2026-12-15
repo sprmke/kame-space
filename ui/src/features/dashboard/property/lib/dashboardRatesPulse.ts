@@ -36,7 +36,7 @@ export type DashboardOpenNightBucket = {
 const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
 export const DASHBOARD_OPEN_HORIZON_DAYS = 60;
-export const DASHBOARD_OPEN_NIGHT_LIMIT = 6;
+export const DASHBOARD_OPEN_NIGHT_LIMIT = 5;
 
 function parseIsoLocal(dateKey: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
@@ -66,9 +66,7 @@ export function dashboardRatesMonthKeys(startIso: string, count: number): string
   return [...keys];
 }
 
-export function mergePropertyPricingSlices(
-  slices: Array<PropertyPricingDto | undefined>
-): {
+export function mergePropertyPricingSlices(slices: Array<PropertyPricingDto | undefined>): {
   defaults: PropertyPricingDefaults;
   dateOverrides: Record<string, number>;
   holidayRules: PricingHolidayRuleDto[];

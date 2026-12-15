@@ -32,6 +32,8 @@ A branch is done only when **all** of these are true:
 2. Pushed to `origin`.
 3. A PR into `develop` exists and its link is in your reply to the user.
 4. CI green (`bun run ci:quality` locally at minimum).
+   4a. If the PR changes UI/UX, the body has before and after screenshots
+   (`ui-pr-screenshots.mdc`).
 5. Merged, **after the user approves the merge**.
 6. The branch is deleted, local and remote.
 

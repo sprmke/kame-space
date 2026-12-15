@@ -24,7 +24,6 @@ import {
   buildOpenRateHorizon,
   DASHBOARD_OPEN_HORIZON_DAYS,
   dashboardRatesMonthKeys,
-  groupOpenNightsByWeek,
   mergePropertyPricingSlices,
   parseRateNightDates,
 } from '@/features/dashboard/property/lib/dashboardRatesPulse';
@@ -104,11 +103,6 @@ export function DashboardRatesPulseCard({
     [merged, startIso]
   );
 
-  const buckets = useMemo(
-    () => groupOpenNightsByWeek(openNights, startIso),
-    [openNights, startIso]
-  );
-
   const selectedDates = useMemo(() => parseRateNightDates(selectedKeys), [selectedKeys]);
 
   const customDatePrices = useMemo(
@@ -151,9 +145,7 @@ export function DashboardRatesPulseCard({
           ? resolveNightlyRateForDate(first, merged.defaults, {
               dateOverrides: merged.dateOverrides,
               holidayRules: merged.holidayRules,
-              smartRecommendations: merged.smartPricingEnabled
-                ? merged.smartRecommendations
-                : null,
+              smartRecommendations: merged.smartPricingEnabled ? merged.smartRecommendations : null,
             })
           : suggestedPrice;
       setSelectedKeys(keys);
@@ -187,12 +179,7 @@ export function DashboardRatesPulseCard({
     if (!canEditRates || selectedDates.length === 0 || !newPrice.trim()) return;
     const price = Number(newPrice);
     if (!Number.isFinite(price) || price < 0) return;
-    const next = mergeDateRateOverrides(
-      customDatePrices,
-      selectedDates,
-      price,
-      baseNightlyForDate
-    );
+    const next = mergeDateRateOverrides(customDatePrices, selectedDates, price, baseNightlyForDate);
     persistOverrides(next);
   };
 
@@ -214,7 +201,11 @@ export function DashboardRatesPulseCard({
       <AdminSurfaceCardHeader
         icon={CalendarRange}
         title="Rates"
-        description="Open nights"
+        description={
+          openNights.length > 0
+            ? `Next ${openNights.length} open night${openNights.length === 1 ? '' : 's'}`
+            : 'Open nights'
+        }
         iconClassName="bg-muted/80"
         action={
           <Link
@@ -246,7 +237,7 @@ export function DashboardRatesPulseCard({
           {syncConflictItem.count != null ? (
             <span
               className={cn(
-                'tabular-nums font-bold',
+                'font-bold tabular-nums',
                 ATTENTION_SEVERITY_STYLES[syncConflictItem.severity].count
               )}
             >
@@ -257,9 +248,9 @@ export function DashboardRatesPulseCard({
       ) : null}
 
       {isLoading ? (
-        <div className="space-y-2" aria-busy="true" aria-label="Loading rates">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-12 w-full rounded-xl" />
+        <div className="space-y-1.5" aria-busy="true" aria-label="Loading rates">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-11 w-full rounded-xl" />
           ))}
         </div>
       ) : openNights.length === 0 ? (
@@ -275,83 +266,67 @@ export function DashboardRatesPulseCard({
           </Link>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-3">
-          {buckets.map((bucket) => (
-            <div key={bucket.id} className="space-y-1.5">
-              <p className="text-muted-foreground px-0.5 text-[11px] font-semibold tracking-wide">
-                {bucket.label}
-              </p>
-              <ul className="border-border/50 divide-border/50 overflow-hidden rounded-xl border">
-                {bucket.nights.map((night) => {
-                  const selected = selectedKeys.includes(night.dateKey);
-                  return (
-                    <li key={night.dateKey} className="border-border/50 border-t first:border-t-0">
-                      <div
+        <div className="flex min-h-0 flex-1 flex-col gap-2">
+          <ul className="border-border/50 divide-border/50 overflow-hidden rounded-xl border">
+            {openNights.map((night) => {
+              const selected = selectedKeys.includes(night.dateKey);
+              return (
+                <li key={night.dateKey} className="border-border/50 border-t first:border-t-0">
+                  <div
+                    className={cn(
+                      'flex min-h-11 w-full items-center gap-2 px-2.5 py-1.5',
+                      selected && 'bg-primary/5'
+                    )}
+                  >
+                    {canEditRates ? (
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        aria-label={`Select ${night.dayLabel}`}
                         className={cn(
-                          'flex min-h-12 w-full items-center gap-2.5 px-3 py-2',
-                          selected && 'bg-primary/5'
+                          'flex size-8 shrink-0 items-center justify-center rounded-lg border transition-colors',
+                          selected
+                            ? 'border-primary bg-primary-strong text-primary-foreground'
+                            : 'border-border/70 bg-background hover:bg-muted/50'
                         )}
+                        onClick={() => toggleNight(night.dateKey)}
                       >
-                        {canEditRates ? (
-                          <button
-                            type="button"
-                            aria-pressed={selected}
-                            aria-label={`Select ${night.dayLabel}`}
-                            className={cn(
-                              'flex size-9 shrink-0 items-center justify-center rounded-lg border transition-colors',
-                              selected
-                                ? 'border-primary bg-primary-strong text-primary-foreground'
-                                : 'border-border/70 bg-background hover:bg-muted/50'
-                            )}
-                            onClick={() => toggleNight(night.dateKey)}
-                          >
-                            {selected ? <Check className="size-3.5" aria-hidden /> : null}
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          disabled={!canEditRates}
-                          className={cn(
-                            'min-w-0 flex-1 text-left',
-                            canEditRates && 'hover:opacity-90'
-                          )}
-                          onClick={() =>
-                            canEditRates ? openEditor([night.dateKey]) : undefined
-                          }
-                        >
-                          <p className="text-foreground truncate text-sm font-medium">
-                            <span className="tabular-nums">{night.weekdayShort}</span>
-                            <span className="text-muted-foreground"> · </span>
-                            <span className="tabular-nums">{night.dayLabel}</span>
-                          </p>
-                        </button>
-                        {night.smartRate != null ? (
-                          <span className="bg-muted/70 text-muted-foreground shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums">
-                            Smart {formatMoneyCompact(night.smartRate)}
-                          </span>
-                        ) : null}
-                        <button
-                          type="button"
-                          disabled={!canEditRates}
-                          className={cn(
-                            'shrink-0 rounded-lg px-2 py-1 text-sm font-bold tabular-nums',
-                            canEditRates
-                              ? 'text-primary hover:bg-primary/10 min-h-11'
-                              : 'text-foreground'
-                          )}
-                          onClick={() =>
-                            canEditRates ? openEditor([night.dateKey]) : undefined
-                          }
-                        >
-                          {formatMoneyCompact(night.rate)}
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
+                        {selected ? <Check className="size-3.5" aria-hidden /> : null}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={!canEditRates}
+                      className={cn('min-w-0 flex-1 text-left', canEditRates && 'hover:opacity-90')}
+                      onClick={() => (canEditRates ? openEditor([night.dateKey]) : undefined)}
+                    >
+                      <p className="text-foreground truncate text-sm font-medium">
+                        <span className="tabular-nums">{night.weekdayShort}</span>
+                        <span className="text-muted-foreground"> · </span>
+                        <span className="tabular-nums">{night.dayLabel}</span>
+                      </p>
+                    </button>
+                    {night.smartRate != null ? (
+                      <span className="bg-muted/70 text-muted-foreground hidden shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums sm:inline-flex">
+                        Smart {formatMoneyCompact(night.smartRate)}
+                      </span>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={!canEditRates}
+                      className={cn(
+                        'shrink-0 rounded-lg px-1.5 py-1 text-sm font-bold tabular-nums',
+                        canEditRates ? 'text-primary hover:bg-primary/10' : 'text-foreground'
+                      )}
+                      onClick={() => (canEditRates ? openEditor([night.dateKey]) : undefined)}
+                    >
+                      {formatMoneyCompact(night.rate)}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
 
           {canEditRates && selectedKeys.length > 0 && !modalOpen ? (
             <div className="border-border/60 bg-muted/30 flex items-center gap-2 rounded-xl border px-3 py-2">
