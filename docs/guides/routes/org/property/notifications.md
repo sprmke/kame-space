@@ -198,7 +198,7 @@ Notifications is the one place to review in-app alerts and set up Telegram for t
 - Q: Why can I read the Telegram settings but not change anything?
   A: Your role has view access to notifications but not edit access to any module. Ask the property owner for the notifications edit permission. You can still read the tokens, schedules and templates.
 - Q: I tapped an Activity row and nothing happened before. What changed?
-  A: Rows that lead somewhere still open it. Rows with no destination (like a billing notice) are now plain text, so they no longer mark themselves read for nothing. Use **Mark all as read** to clear them.
+  A: Rows that lead somewhere still open it. Rows with no destination (like a booking notification whose booking or property can no longer be resolved) are now plain text, so they no longer mark themselves read for nothing. Use **Mark all as read** to clear them.
 - Q: Where did the bell go on my phone?
   A: It is in the bottom menu as **Notifications**. On a computer it floats above the AI assistant button.
 - Q: Why does a toast say "Guest" or "New guest message"?

@@ -169,6 +169,20 @@ function richFeed() {
 }
 
 async function mockNotifications(page: Page, rows: unknown[], unreadCount = 3) {
+  let currentRows = rows.map((row) => ({ ...(row as Record<string, unknown>) }));
+  let currentUnread = unreadCount;
+  await page.route('**/functions/v1/notifications-mark-read**', async (route) => {
+    const body = route.request().postDataJSON() as { markAll?: boolean } | null;
+    if (body?.markAll) {
+      currentRows = currentRows.map((row) => ({ ...row, isRead: true }));
+      currentUnread = 0;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ success: true, data: { markedCount: rows.length } }),
+    });
+  });
   await page.route('**/functions/v1/notifications-list**', (route) =>
     route.fulfill({
       status: 200,
@@ -176,10 +190,10 @@ async function mockNotifications(page: Page, rows: unknown[], unreadCount = 3) {
       body: JSON.stringify({
         success: true,
         data: {
-          notifications: rows,
+          notifications: currentRows,
           nextCursor: null,
-          unreadCount,
-          unreadSummary: { inbox: 2, bookings: 1, reviews: 0 },
+          unreadCount: currentUnread,
+          unreadSummary: { inbox: currentUnread ? 2 : 0, bookings: currentUnread ? 1 : 0, reviews: 0 },
         },
       }),
     })
@@ -372,7 +386,13 @@ test.describe('@demo notifications audit', () => {
     test('marks everything read, and the deep link / paused states', async ({ page }) => {
       await installMocks(page);
       await openHub(page);
+      const refetched = page.waitForResponse(
+        (response) =>
+          response.url().includes('/functions/v1/notifications-list') && response.ok()
+      );
       await page.getByRole('button', { name: 'Mark all as read' }).click();
+      await refetched;
+      await page.waitForTimeout(300);
       await shot(page, 'desktop-10-marked-read');
 
       await page.goto(`${HUB}?module=finance`);

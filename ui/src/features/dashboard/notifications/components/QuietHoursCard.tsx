@@ -94,7 +94,7 @@ export function QuietHoursCard() {
           type="button"
           variant="outline"
           size="sm"
-          className="mt-2 min-h-11"
+          className="mt-2 min-h-11 min-w-11"
           onClick={() => void refetch()}
         >
           Retry

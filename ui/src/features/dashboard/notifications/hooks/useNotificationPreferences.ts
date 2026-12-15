@@ -24,7 +24,7 @@ export function useNotificationPreferences() {
     staleTime: 5 * 60_000,
   });
 
-  const loaded = query.isSuccess;
+  const hasData = query.data !== undefined;
   const queue = useRef<Promise<unknown>>(Promise.resolve());
 
   const save = useMutation({
@@ -50,7 +50,9 @@ export function useNotificationPreferences() {
 
   const update = useCallback(
     (patch: Partial<NotificationPreferences>, successMessage?: string) => {
-      if (!loaded) {
+      // Reject only before the first successful load. Retained cache from an
+      // earlier load is safe to merge into even if a background refetch failed.
+      if (qc.getQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_QUERY_KEY) === undefined) {
         toast.error('Preferences have not loaded yet. Try again.');
         return;
       }
@@ -67,14 +69,14 @@ export function useNotificationPreferences() {
         })
         .catch(() => undefined);
     },
-    [loaded, qc, save]
+    [qc, save]
   );
 
   return {
     preferences: query.data ?? DEFAULT_NOTIFICATION_PREFERENCES,
     loading: query.isPending,
     saving: save.isPending,
-    canEdit: loaded,
+    canEdit: hasData,
     error: query.isError,
     refetch: query.refetch,
     update,

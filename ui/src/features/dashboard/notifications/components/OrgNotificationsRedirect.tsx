@@ -34,7 +34,7 @@ export function OrgNotificationsRedirect() {
           type="button"
           variant="outline"
           size="sm"
-          className="min-h-11"
+          className="min-h-11 min-w-11"
           onClick={() => void refetch()}
         >
           Retry

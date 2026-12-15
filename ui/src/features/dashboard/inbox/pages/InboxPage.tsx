@@ -322,7 +322,11 @@ export function InboxPage({
   useEffect(() => {
     if (!splitPaneActive) return;
     if (threadsLoading && conversationIds.length === 0) return;
-    const nextId = resolveInboxAutoSelectId(conversationIds, selectedId);
+    const nextId = resolveInboxAutoSelectId(
+      conversationIds,
+      selectedId,
+      searchParams.has('conversationId')
+    );
     if (!nextId || nextId === selectedId) return;
     selectConversation(nextId, { openMobile: false });
     // selectConversation closes over searchParams; ids + selection + layout are the real inputs.

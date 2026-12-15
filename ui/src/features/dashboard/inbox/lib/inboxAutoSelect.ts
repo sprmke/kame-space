@@ -7,9 +7,13 @@
  */
 export function resolveInboxAutoSelectId(
   conversationIds: readonly string[],
-  selectedId: string | null | undefined
+  selectedId: string | null | undefined,
+  explicitDeepLink = false
 ): string | null {
   if (conversationIds.length === 0) return null;
+  /* An explicit ?conversationId= target stays open even if it is not on the
+     first loaded page of threads. */
+  if (selectedId && explicitDeepLink) return null;
   if (selectedId && conversationIds.includes(selectedId)) return null;
   return conversationIds[0] ?? null;
 }

@@ -32,8 +32,10 @@ export function useTelegramFinanceSettings() {
   const scope = useAdminAssetScope();
   const scopeKey = assetScopeKey(scope);
   return useQuery({
-    /* Six modules load together on the Notifications hub; cache so tab hops do not refetch all of them. Mutations invalidate their own key. */
-    staleTime: 60_000,
+    /* Finance can be edited by another admin; refetch on mount so the draft
+       starts from the latest saved template. */
+    staleTime: 0,
+    refetchOnMount: 'always',
     queryKey: ['telegram-finance-settings', scopeKey],
     queryFn: () =>
       fetchTelegramSettings<TelegramFinanceSettingsDto>(
