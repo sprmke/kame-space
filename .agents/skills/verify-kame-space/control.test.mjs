@@ -2,7 +2,15 @@ import { describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { COMMANDS, UsageError, parseArgs } from './control.mjs';
+import {
+  COMMANDS,
+  UsageError,
+  apiTargetsLocal,
+  insideDir,
+  isLocalUrl,
+  parseArgs,
+  sameOrigin,
+} from './control.mjs';
 
 const CLI = fileURLToPath(new URL('./control.mjs', import.meta.url));
 
@@ -64,6 +72,42 @@ describe('parseArgs', () => {
     ]) {
       expect(COMMANDS[name]).toBeDefined();
     }
+  });
+});
+
+describe('local-only guards', () => {
+  test('isLocalUrl accepts only loopback http', () => {
+    expect(isLocalUrl('http://127.0.0.1:54321/functions/v1')).toBe(true);
+    expect(isLocalUrl('http://localhost:54321')).toBe(true);
+    expect(isLocalUrl('https://abcd.supabase.co/functions/v1')).toBe(false);
+    expect(isLocalUrl('http://127.0.0.1.example.com/')).toBe(false);
+    expect(isLocalUrl('')).toBe(false);
+    expect(isLocalUrl(undefined)).toBe(false);
+  });
+
+  test('apiTargetsLocal needs a local Supabase URL and no hosted API', () => {
+    const local = 'http://127.0.0.1:54321/functions/v1';
+    expect(apiTargetsLocal({ VITE_SUPABASE_URL: local, VITE_API_URL: local })).toBe(true);
+    expect(
+      apiTargetsLocal({ VITE_SUPABASE_URL: local, VITE_API_URL: 'https://x.supabase.co' })
+    ).toBe(false);
+    expect(apiTargetsLocal({ VITE_API_URL: local })).toBe(false);
+    expect(apiTargetsLocal(null)).toBe(false);
+  });
+
+  test('sameOrigin rejects other hosts and ports', () => {
+    const base = 'http://127.0.0.1:5200';
+    expect(sameOrigin('/org/kame-homes/dashboard', base)).toBe(true);
+    expect(sameOrigin('http://127.0.0.1:5200/x', base)).toBe(true);
+    expect(sameOrigin('//evil.example/x', base)).toBe(false);
+    expect(sameOrigin('http://127.0.0.1:52001/', base)).toBe(false);
+    expect(sameOrigin('https://kamespace.com/', base)).toBe(false);
+  });
+
+  test('insideDir does not match a sibling with the same prefix', () => {
+    expect(insideDir('/w/721', '/w/721')).toBe(true);
+    expect(insideDir('/w/721', '/w/721/ui')).toBe(true);
+    expect(insideDir('/w/721', '/w/721-other')).toBe(false);
   });
 });
 

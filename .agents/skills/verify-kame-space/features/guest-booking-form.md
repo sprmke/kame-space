@@ -30,7 +30,7 @@ sample data.
 | Open the form               | `node $C open /properties/kame-home/form`                                                                                                                | title `Monaco 2604 - Book`; `snapshot` heading "Guest" step       |
 | Next step                   | `node $C click button "Continue" --exact`                                                                                                                | `snapshot` heading changes: Stay, Parking, Pets, Payment          |
 | Pick open dates (Stay step) | `click button "<MM/DD/YYYY>"` (the check-in), `click button "Go to the Next Month"` twice, `click button "<Weekday, Month dth, yyyy>"` on an enabled day | the two date buttons show the new dates; disabled days are booked |
-| Stop real email             | `node $C click checkbox "Send email"` (Payment step)                                                                                                     | `snapshot` shows checkbox "Send email" without `[checked]`        |
+| Stop real email             | `node $C snapshot`; only if checkbox "Send email" shows `[checked]`, `node $C click checkbox "Send email"`                                               | `snapshot` shows checkbox "Send email" without `[checked]`        |
 | Accept the policy           | `node $C click checkbox "I agree to the cancellation policy"`                                                                                            | button "Submit guest form" is no longer `[disabled]`              |
 | Submit                      | `node $C click button "Submit guest form"`                                                                                                               | the success page loads and `consoleErrors` is empty               |
 | Side effect                 | `login owner`, `open /org/kame-homes/property/kame-home/bookings`, `fill "Search bookings" "<full name>"`                                                | the new request is listed as Pending Review                       |
@@ -42,5 +42,6 @@ sample data.
   the journey stops at Submit; drive the steps and report the failure, do not skip it.
 - The sample data picks random dates that often overlap seeded bookings (`DATES_BLOCKED: Selected dates are
 unavailable.`). Pick enabled days two months out in the date picker.
-- Always uncheck "Send email" before submitting from an agent run.
+- Always make sure "Send email" is unchecked before submitting from an agent run; `click` toggles it, so check the
+  snapshot first (a restored draft may already have it off).
 - A submit writes a booking to the local database. `bun run seed:refresh` resets the seed.

@@ -31,9 +31,10 @@ node $C up --theme dark
 
 `up` is ready when it prints `"ok": true` with `ui.url`. It:
 
-- reuses this worktree's Vite on its sticky port (`.local/vite-port`) when one is listening, else starts
-  `vite --host 127.0.0.1 --port <free> --strictPort` in `ui/` with the API forced to `http://127.0.0.1:54321`, so it
-  can never reach a hosted or production project;
+- reuses this worktree's Vite on its sticky port (`.local/vite-port`) only when it listens and its served API is
+  local; otherwise (or with `--fresh`) starts `vite --host 127.0.0.1 --port <free> --strictPort` in `ui/` with the
+  API forced to `http://127.0.0.1:54321`, so it never drives a hosted or production project (`reuseSkipped` says
+  why it did not reuse). Every later command checks a reused UI is still local;
 - starts headless Chromium (the repo's Playwright build) with its own profile, 1280x800, and the app theme set to
   `--theme` (the same setting the in-app theme toggle saves);
 - writes `.local/verify-kame-space/state.json` (PIDs, ports, HEAD) in this worktree only, so two worktrees run side
@@ -57,7 +58,7 @@ Read-only. Answers "is this instance worth driving". Each check has `ok`, `detai
 | `seed-owner-signs-in` | `seed-owner@example.com` signs in against local Auth (else `bun run seed:local`) |
 | `browser`             | our Chromium is alive and answers on its debugging port                          |
 
-If `api-is-local` fails on a reused UI, run `down` then `up --fresh`.
+If any check fails, follow its `hint`; for a UI problem that is usually `down` then `up --fresh`.
 
 ## Drive
 
@@ -72,28 +73,33 @@ node $C fill "Search bookings" "Tomas"
 node $C click link "Tomas Tan"
 node $C press Enter
 node $C wait-settle
-node $C open / --width 375                # phone layout; the width sticks until you pass another
+node $C open / --width 375                # phone layout; the width is saved and reused until you pass another
 ```
 
 - Handles are ARIA roles and accessible names, labels, placeholders and routes. Never coordinates.
-- Ambiguous match: add `--exact`, or `--nth <i>`. Hidden responsive twins are skipped.
-- Every drive command returns `url`, `title`, `viewport`, and the `consoleErrors` and `httpErrors` seen during it.
-  `node $C console` lists everything since `up` (`--clear` to reset).
-- `open` only drives this worktree's UI; it refuses other origins.
+- Ambiguous match: add `--nth <i>` (0-based); `--exact` narrows by the full name. Hidden responsive twins are skipped.
+- Every drive command returns `url`, `title`, `viewport`, the `consoleErrors` and `httpErrors` seen during it, and
+  `errorsBeforeCommand` (console errors, page errors and 4xx/5xx responses on the same page since the last command).
+  `node $C console` lists all of them since `up` (`--clear` to reset). Errors on a page that was replaced between
+  commands are not seen.
+- `open` only drives this worktree's UI; it refuses any other origin.
 - Test users: `owner` = `seed-owner@example.com` (org owner, platform super admin), `guest` = `guest.demo@example.com`.
   `login` signs out the previous seeded session first.
 
 ## Evidence
 
 ```bash
-node $C screenshot --pr <n> --name bookings              # 1280 wide
-node $C screenshot --pr <n> --name bookings --width 375  # phone
+node $C screenshot --pr <n> --name bookings --width 1280  # desktop
+node $C screenshot --pr <n> --name bookings --width 768   # tablet
+node $C screenshot --pr <n> --name bookings --width 375   # phone
 ~/Projects/personal-projects/kame-ops/bin/st-agent evidence upload <pr url>
 ```
 
 `--pr` writes to `~/Projects/personal-projects/kame-ops/state/evidence/kame-space-<n>/<HEAD 12>/`, where
-`st-agent evidence upload` finds it (commit and push first so HEAD is the PR head). Without `--pr` files go to
-`.local/verify-kame-space/evidence/`; a positional path writes exactly there. Never commit media to the branch.
+`st-agent evidence upload` finds it (commit and push first so HEAD is the PR head). Without `--pr` files go to the
+repo's durable local evidence root (`bun run evidence:path`, outside the worktree) under `verify-kame-space/`; a
+positional path writes exactly there. Never commit media to the branch (`.cursor/rules/local-evidence.mdc`).
+A layout change needs all three widths (375, 768, 1280), as the repo's mobile rules require.
 
 Proof standards:
 
@@ -114,5 +120,5 @@ node $C down
 
 Stops only what this worktree's `up` started, by recorded PID: our Chromium, and our Vite unless it was reused. The
 shared Supabase stack, other worktrees' servers and a reused Orca UI tab keep running. It deletes the browser
-profile and the state file, and keeps `.local/verify-kame-space/evidence/` and the logs. Run `down` after every
+profile and the state file, and keeps the evidence and the logs. Run `down` after every
 failed try too. `down` with nothing running is a no-op.

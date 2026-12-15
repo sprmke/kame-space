@@ -15,8 +15,8 @@ first. Add a file here when you verify a feature that is not mapped yet; keep th
 
 - Start each run with `up`, `doctor`, then `login <user>` if the feature needs one. End with `down`.
 - The cookie banner shows once per fresh browser profile: `node $C click button "Essential only"`.
-- Run `snapshot` before guessing a name. Desktop (1280) and phone (375) layouts differ: tables become cards, the
-  sidebar becomes a bottom nav. Check both for layout changes.
+- Run `snapshot` before guessing a name. Desktop (1280), tablet (768) and phone (375) layouts differ: tables
+  become cards, the sidebar becomes a bottom nav. Check all three for layout changes.
 
 ## Proof rules
 

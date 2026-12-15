@@ -253,7 +253,31 @@ function cwdOf(pid) {
   }
 }
 
-const insideWorktree = (path) => path === ROOT || path.startsWith(`${ROOT}/`);
+export const insideDir = (root, path) => path === root || path.startsWith(`${root}/`);
+
+export const isLocalUrl = (value) =>
+  /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(value ?? '');
+
+export function apiTargetsLocal(env) {
+  if (!env?.VITE_SUPABASE_URL) return false;
+  return [env.VITE_SUPABASE_URL, env.VITE_API_URL, env.VITE_SUPABASE_PROJECT_URL]
+    .filter(Boolean)
+    .every(isLocalUrl);
+}
+
+export const sameOrigin = (target, base) => new URL(target, base).origin === new URL(base).origin;
+
+function startTimeOf(pid) {
+  try {
+    return execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).trim();
+  } catch {
+    return '';
+  }
+}
+
+function writeState(state) {
+  writeFileSync(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`);
+}
 
 function portFree(port) {
   return new Promise((done) => {
@@ -331,12 +355,18 @@ async function stackHealthy() {
   return (await httpStatus(`${STACK_API}/functions/v1/get-health`)) === 200;
 }
 
-async function up({ fresh, port, theme = 'light' }) {
-  if (!['light', 'dark'].includes(theme)) throw new UsageError('--theme must be light or dark');
+async function up({ fresh, port, theme }) {
+  if (theme && !['light', 'dark'].includes(theme)) {
+    throw new UsageError('--theme must be light or dark');
+  }
   if (existsSync(STATE_FILE)) {
     const state = readState();
     if (alive(state.browser.pid) && (state.ui.reused || alive(state.ui.pid))) {
-      return { ok: true, alreadyUp: true, ...state };
+      const note =
+        theme && theme !== state.theme
+          ? `already up with theme ${state.theme}; run down, then up --theme ${theme}`
+          : undefined;
+      return { ok: true, alreadyUp: true, note, ...state };
     }
     throw new CliError(
       'a previous run left a stale state file',
@@ -362,17 +392,18 @@ async function up({ fresh, port, theme = 'light' }) {
   mkdirSync(STATE_DIR, { recursive: true });
 
   let ui;
+  let reuseSkipped;
   const sticky = stickyPort();
   const owner = sticky ? listenerPid(sticky) : null;
-  if (!fresh && !port && owner && insideWorktree(cwdOf(owner))) {
-    ui = {
-      port: sticky,
-      url: `http://127.0.0.1:${sticky}`,
-      pid: null,
-      reused: true,
-      ownerPid: owner,
-    };
-  } else {
+  if (!fresh && !port && owner && insideDir(ROOT, cwdOf(owner))) {
+    const url = `http://127.0.0.1:${sticky}`;
+    if (apiTargetsLocal(await servedEnv(url))) {
+      ui = { port: sticky, url, pid: null, reused: true, ownerPid: owner };
+    } else {
+      reuseSkipped = `the UI on port ${sticky} does not use the local API; started a local-only one`;
+    }
+  }
+  if (!ui) {
     const uiPort = await pickPort(port);
     const log = resolve(STATE_DIR, 'ui.log');
     const pid = startDetached(
@@ -380,7 +411,14 @@ async function up({ fresh, port, theme = 'light' }) {
       ['--host', '127.0.0.1', '--port', String(uiPort), '--strictPort'],
       { cwd: resolve(ROOT, 'ui'), env: { ...process.env, ...LOCAL_ONLY_VITE_ENV }, log }
     );
-    ui = { port: uiPort, url: `http://127.0.0.1:${uiPort}`, pid, reused: false, log };
+    ui = {
+      port: uiPort,
+      url: `http://127.0.0.1:${uiPort}`,
+      pid,
+      pidStart: startTimeOf(pid),
+      reused: false,
+      log,
+    };
   }
 
   const cdpPort = await freePort();
@@ -404,10 +442,18 @@ async function up({ fresh, port, theme = 'light' }) {
     worktree: ROOT,
     head: gitHead(),
     startedAt: new Date().toISOString(),
+    theme: theme ?? 'light',
+    viewport: 1280,
     ui,
-    browser: { pid: browserPid, cdpPort, profile, log: browserLog },
+    browser: {
+      pid: browserPid,
+      pidStart: startTimeOf(browserPid),
+      cdpPort,
+      profile,
+      log: browserLog,
+    },
   };
-  writeFileSync(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`);
+  writeState(state);
   writeFileSync(CONSOLE_FILE, '');
 
   const uiReady = await waitFor(async () => (await httpStatus(ui.url)) === 200, 90_000, ui.pid);
@@ -426,20 +472,26 @@ async function up({ fresh, port, theme = 'light' }) {
     throw new CliError('headless browser did not start', `read ${browserLog}, then run down`);
   await withPage(1280, async (page) => {
     await page.goto(ui.url, { waitUntil: 'domcontentloaded' });
-    await page.evaluate((value) => localStorage.setItem('kame-ui-theme', value), theme);
+    await page.evaluate((value) => localStorage.setItem('kame-ui-theme', value), state.theme);
     await page.reload({ waitUntil: 'domcontentloaded' });
     return {};
   });
-  return { ok: true, ...state };
+  return { ok: true, reuseSkipped, ...state };
 }
 
-async function stopGroup(pid, expect) {
+async function stopGroup({ pid, pidStart }, expect) {
   if (!alive(pid)) return 'not running';
-  if (!expect.test(commandOf(pid))) return 'pid reused by another program; left alone';
-  process.kill(-pid, 'SIGTERM');
-  if (await waitFor(async () => !alive(pid), 5000)) return 'stopped';
-  process.kill(-pid, 'SIGKILL');
-  return 'killed';
+  if (!expect.test(commandOf(pid)) || startTimeOf(pid) !== pidStart) {
+    return 'pid reused by another program; left alone';
+  }
+  try {
+    process.kill(-pid, 'SIGTERM');
+    if (await waitFor(async () => !alive(pid), 5000)) return 'stopped';
+    process.kill(-pid, 'SIGKILL');
+    return 'killed';
+  } catch {
+    return 'not running';
+  }
 }
 
 async function down() {
@@ -449,12 +501,12 @@ async function down() {
   stopped.push({
     what: 'browser',
     pid: state.browser.pid,
-    result: await stopGroup(state.browser.pid, /chrom/i),
+    result: await stopGroup(state.browser, /chrom/i),
   });
   if (state.ui.reused) {
     stopped.push({ what: 'ui', pid: state.ui.ownerPid, result: 'reused, not ours; left running' });
   } else {
-    stopped.push({ what: 'ui', pid: state.ui.pid, result: await stopGroup(state.ui.pid, /vite/) });
+    stopped.push({ what: 'ui', pid: state.ui.pid, result: await stopGroup(state.ui, /vite/) });
   }
   rmSync(state.browser.profile, { recursive: true, force: true });
   rmSync(STATE_FILE);
@@ -464,13 +516,10 @@ async function down() {
 async function servedEnv(uiUrl) {
   const res = await fetch(`${uiUrl}/src/lib/supabase/client.ts`, {
     signal: AbortSignal.timeout(10_000),
-  });
-  const match = (await res.text()).match(/import\.meta\.env = (\{.*?\});/);
+  }).catch(() => null);
+  const match = res && (await res.text()).match(/import\.meta\.env = (\{.*?\});/);
   return match ? JSON.parse(match[1]) : null;
 }
-
-const isLocalUrl = (value) =>
-  !value || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(value);
 
 async function doctor() {
   const checks = [];
@@ -482,7 +531,7 @@ async function doctor() {
     const owner = listenerPid(state.ui.port);
     add(
       'ui-owner',
-      Boolean(owner) && insideWorktree(cwdOf(owner)),
+      Boolean(owner) && insideDir(ROOT, cwdOf(owner)),
       `port ${state.ui.port} pid ${owner}`,
       'run down, then up'
     );
@@ -515,7 +564,7 @@ async function doctor() {
   const apiUrls = env
     ? [env.VITE_SUPABASE_URL, env.VITE_API_URL, env.VITE_SUPABASE_PROJECT_URL]
     : [];
-  const local = Boolean(env) && apiUrls.every(isLocalUrl);
+  const local = apiTargetsLocal(env);
   add(
     'api-is-local',
     local,
@@ -561,12 +610,23 @@ async function withPage(width, action) {
   if (!alive(state.browser.pid)) {
     throw new CliError('the browser from up is gone', 'run `node control.mjs down`, then up');
   }
+  if (state.ui.reused && !apiTargetsLocal(await servedEnv(state.ui.url))) {
+    throw new CliError(
+      `the UI on ${state.ui.url} no longer uses the local API`,
+      'run down, then up --fresh'
+    );
+  }
+  if (width && width !== state.viewport) writeState({ ...state, viewport: width });
+  const viewportWidth = width ?? state.viewport;
   const { chromium } = await import('playwright');
   const browser = await chromium.connectOverCDP(`http://127.0.0.1:${state.browser.cdpPort}`);
   const context = browser.contexts()[0];
   const page =
     context.pages().find((p) => !p.url().startsWith('devtools:')) ?? (await context.newPage());
-  if (width) await page.setViewportSize({ width, height: width < 768 ? 812 : 800 });
+  await page.setViewportSize({ width: viewportWidth, height: viewportWidth < 768 ? 812 : 800 });
+  const betweenCommands = await page
+    .evaluate(() => window.__verifyErrors?.splice(0) ?? [])
+    .catch(() => []);
 
   const consoleErrors = [];
   const httpErrors = [];
@@ -581,11 +641,6 @@ async function withPage(width, action) {
 
   try {
     const result = await action(page, state);
-    const at = new Date().toISOString();
-    for (const text of consoleErrors)
-      appendFileSync(CONSOLE_FILE, `${JSON.stringify({ at, kind: 'console', text })}\n`);
-    for (const text of httpErrors)
-      appendFileSync(CONSOLE_FILE, `${JSON.stringify({ at, kind: 'http', text })}\n`);
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     return {
       ok: true,
@@ -595,10 +650,41 @@ async function withPage(width, action) {
       viewport,
       consoleErrors,
       httpErrors,
+      errorsBeforeCommand: betweenCommands,
     };
   } finally {
+    const at = new Date().toISOString();
+    const lines = [
+      ...betweenCommands.map((e) => ({ at, ...e, between: true })),
+      ...consoleErrors.map((text) => ({ at, kind: 'console', text })),
+      ...httpErrors.map((text) => ({ at, kind: 'http', text })),
+    ];
+    for (const line of lines) appendFileSync(CONSOLE_FILE, `${JSON.stringify(line)}\n`);
+    await page.evaluate(collectErrorsBetweenCommands).catch(() => {});
     await browser.close();
   }
+}
+
+function collectErrorsBetweenCommands() {
+  if (window.__verifyErrors) {
+    window.__verifyErrors.splice(0);
+    return;
+  }
+  const errors = [];
+  window.__verifyErrors = errors;
+  const push = (kind, text) => errors.push({ kind, text: String(text).slice(0, 300) });
+  window.addEventListener('error', (e) => push('console', `pageerror: ${e.message}`));
+  window.addEventListener('unhandledrejection', (e) => push('console', `pageerror: ${e.reason}`));
+  const original = console.error;
+  console.error = (...parts) => {
+    push('console', parts.map(String).join(' '));
+    original.apply(console, parts);
+  };
+  new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) {
+      if (entry.responseStatus >= 400) push('http', `${entry.responseStatus} ${entry.name}`);
+    }
+  }).observe({ type: 'resource' });
 }
 
 async function settle(page) {
@@ -610,7 +696,7 @@ async function settle(page) {
   return idle;
 }
 
-async function target(page, candidates, what, { exact, nth }) {
+async function target(page, candidates, what, { nth }) {
   const locator = candidates.filter({ visible: true });
   const appeared = await locator
     .first()
@@ -625,8 +711,8 @@ async function target(page, candidates, what, { exact, nth }) {
       `no ${what} on ${page.url()}`,
       'run snapshot to see the roles and names on the page'
     );
-  if (count > 1 && nth === undefined && !exact) {
-    throw new CliError(`${count} matches for ${what}`, 'add --exact, or --nth <i> (0-based)');
+  if (count > 1 && nth === undefined) {
+    throw new CliError(`${count} matches for ${what}`, 'add --nth <i> (0-based), or --exact');
   }
   return locator.nth(nth ?? 0);
 }
@@ -643,9 +729,12 @@ function evidencePath({ file, pr, name, width }) {
     );
     return resolve(dir, base);
   }
+  const root = execFileSync('bash', [resolve(ROOT, 'scripts/dev/local-evidence.sh'), 'path'], {
+    encoding: 'utf8',
+  }).trim();
   return resolve(
-    STATE_DIR,
-    'evidence',
+    root,
+    'verify-kame-space',
     `${new Date().toISOString().replace(/[:.]/g, '-')}-${base}`
   );
 }
@@ -660,7 +749,7 @@ async function run({ command, args, flags }) {
       return doctor();
     case 'open':
       return withPage(flags.width, async (page, state) => {
-        if (/^https?:/.test(args.path) && !args.path.startsWith(state.ui.url)) {
+        if (!sameOrigin(args.path, state.ui.url)) {
           throw new CliError(
             `open only drives ${state.ui.url}`,
             'pass a path such as /properties/kame-home'
