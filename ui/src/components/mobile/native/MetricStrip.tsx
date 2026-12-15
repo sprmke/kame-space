@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { cn } from '@/lib/utils';
 
 export type MetricStripItem = {
@@ -6,6 +8,8 @@ export type MetricStripItem = {
   delta?: string;
   deltaPositive?: boolean;
   onClick?: () => void;
+  /** Optional help hint rendered beside the label (e.g. MetricHint). */
+  hint?: ReactNode;
 };
 
 type MetricStripProps = {
@@ -17,8 +21,9 @@ type MetricStripProps = {
 export function MetricStrip({ metrics, className }: MetricStripProps) {
   return (
     <div
+      tabIndex={0}
       className={cn(
-        'flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        'rounded-native-row focus-visible:ring-ring flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] focus-visible:outline-none focus-visible:ring-2 [&::-webkit-scrollbar]:hidden',
         className
       )}
     >
@@ -34,7 +39,10 @@ export function MetricStrip({ metrics, className }: MetricStripProps) {
               metric.onClick && 'native-v3-press'
             )}
           >
-            <p className="text-native-label">{metric.label}</p>
+            <div className="flex items-center gap-0.5">
+              <p className="text-native-label">{metric.label}</p>
+              {metric.hint ? <span className="shrink-0">{metric.hint}</span> : null}
+            </div>
             <p className="text-native-metric text-foreground mt-1">{metric.value}</p>
             {metric.delta ? (
               <p

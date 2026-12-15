@@ -103,7 +103,7 @@
      */
     --appbar: 168 70% 22%;
     --appbar-foreground: 0 0% 100%;
-    --appbar-muted: 165 35% 84%;
+    --appbar-muted: 160 50% 93%;
     --appbar-control: 0 0% 100% / 0.12;
     --canvas: 150 20% 97%;
     --hairline: 160 12% 90%;
@@ -1445,7 +1445,7 @@
   }
 
   .text-overline {
-    @apply text-muted-foreground text-xs font-semibold uppercase tracking-[0.1em];
+    @apply text-foreground/75 text-xs font-semibold uppercase tracking-[0.1em];
   }
 
   .section-eyebrow {

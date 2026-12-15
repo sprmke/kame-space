@@ -974,7 +974,12 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
                   if (open) setAssistantOpen(false);
                   setNotificationsOpen(open);
                 }}
-                className="max-lg:hidden"
+                className={cn(
+                  'max-lg:hidden',
+                  !aiMode &&
+                    showAssistantFab &&
+                    'bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+4.25rem)]'
+                )}
               />
             ) : null}
             {!superAdmin && !aiMode ? (

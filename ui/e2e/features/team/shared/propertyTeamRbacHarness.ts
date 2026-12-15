@@ -2061,13 +2061,15 @@ function adminNavEntry(root: ReturnType<typeof adminNav>, label: string) {
 /** Open the Work tab (replaces the retired More sheet for module links). */
 export async function openAdminMoreSheet(page: Page) {
   await dismissInstallPromptIfPresent(page);
-  const workTab = adminNav(page).getByRole('listitem', { name: /^Work\b/ });
-  if (await workTab.isVisible().catch(() => false)) {
-    await workTab.click();
+  const nav = adminNav(page);
+  await expect(nav).toBeVisible({ timeout: 20_000 });
+  if (usesCompactAdminNav(page)) {
+    // v3 re-tap: the first tap on an already-active tab scrolls to top, the next opens its root.
+    const tab = nav.getByRole('listitem', { name: /^Work\b/ });
+    await tab.click();
+    await tab.click();
   } else {
-    await adminNav(page)
-      .getByRole('link', { name: /^Work\b/ })
-      .click();
+    await nav.getByRole('link', { name: /^Work\b/ }).click();
   }
   await expect(workHub(page).first()).toBeVisible({ timeout: 10_000 });
 }
@@ -2075,13 +2077,14 @@ export async function openAdminMoreSheet(page: Page) {
 /** Open the You tab (account, theme, AI mode). */
 export async function openAdminYouHub(page: Page) {
   await dismissInstallPromptIfPresent(page);
-  const youTab = adminNav(page).getByRole('listitem', { name: /^You\b/ });
-  if (await youTab.isVisible().catch(() => false)) {
-    await youTab.click();
+  const nav = adminNav(page);
+  await expect(nav).toBeVisible({ timeout: 20_000 });
+  if (usesCompactAdminNav(page)) {
+    const tab = nav.getByRole('listitem', { name: /^You\b/ });
+    await tab.click();
+    await tab.click();
   } else {
-    await adminNav(page)
-      .getByRole('link', { name: /^You\b/ })
-      .click();
+    await nav.getByRole('link', { name: /^You\b/ }).click();
   }
   await expect(youHub(page).first()).toBeVisible({ timeout: 10_000 });
 }

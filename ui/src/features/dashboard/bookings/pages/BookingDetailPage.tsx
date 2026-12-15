@@ -95,7 +95,7 @@ import { useGuestReputation } from '@/features/reviews/hooks/useGuestReputation'
 import { AppBar } from '@/components/mobile/native/AppBar';
 import { BookingDetailPageSkeleton } from '@/components/skeletons/AdminSkeletons';
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible';
-import { useIsBelowLg, useIsBelowMd } from '@/hooks/useMediaQuery';
+import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { useMobileBack } from '@/hooks/useMobileBack';
 import { propertyDashboardPageTitle, usePageTitle } from '@/lib/pageTitle';
 import { cn } from '@/lib/utils';
@@ -157,7 +157,6 @@ export function BookingDetailPage() {
   const [aiSummaryOpen, setAiSummaryOpen] = useState(false);
   const defaultTabAppliedFor = useRef<string | null>(null);
   const isBelowLg = useIsBelowLg();
-  const isBelowMd = useIsBelowMd();
   /**
    * The two-column layout is a function of the page's own width, not the viewport, so the
    * stacked state has to be known in JS: it decides whether the compact summary or the full
@@ -504,7 +503,7 @@ export function BookingDetailPage() {
             {showCompactSummary && (
               <BookingDetailMobileSummary
                 className="order-1"
-                headingLevel={isBelowMd ? 'h2' : 'h1'}
+                headingLevel="h2"
                 variant={isBelowLg ? 'collapsible' : 'static'}
                 booking={booking}
                 detailsExpanded={detailsExpanded}

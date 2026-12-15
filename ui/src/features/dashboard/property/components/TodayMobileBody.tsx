@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { propertySectionPath } from '@/features/dashboard/org/lib/tenantPaths';
 import type { DashboardStats } from '@/features/dashboard/property/lib/types';
 
+import { MetricHint } from '@/components/help/MetricHint';
 import { MetricStrip } from '@/components/mobile/native/MetricStrip';
 import { TodaySummaryCard } from '@/components/mobile/native/TodaySummaryCard';
 import { formatMoney } from '@/utils/format/currency';
@@ -43,6 +44,7 @@ export function TodayMobileBody({ stats, orgSlug, propertySlug }: Props) {
         metrics={[
           {
             label: 'Revenue',
+            hint: <MetricHint metric="propertyNetIncome" label="Total Revenue" />,
             value: formatMoney(stats.kpis.netProfit.value),
             delta:
               stats.kpis.netProfit.changePercent !== 0
@@ -52,6 +54,7 @@ export function TodayMobileBody({ stats, orgSlug, propertySlug }: Props) {
           },
           {
             label: 'Occupancy',
+            hint: <MetricHint metric="propertyOccupancyRate" label="Occupancy Rate" />,
             value: `${stats.kpis.occupancyRate.value}%`,
           },
           {
@@ -60,6 +63,7 @@ export function TodayMobileBody({ stats, orgSlug, propertySlug }: Props) {
           },
           {
             label: 'ADR',
+            hint: <MetricHint metric="averageNightlyRate" label="Average Nightly Rate" />,
             value: formatMoney(stats.kpis.avgNightlyRate.value),
           },
         ]}

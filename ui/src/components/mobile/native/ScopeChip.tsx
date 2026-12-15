@@ -31,9 +31,6 @@ export function ScopeChip({
         'focus-visible:ring-appbar-foreground/40 min-h-11 focus-visible:outline-none focus-visible:ring-2',
         className
       )}
-      aria-label={
-        parentLine ? `${name}, ${parentLine}. Switch workspace` : `${name}. Switch workspace`
-      }
     >
       <NativeAvatar
         src={photoUrl}
@@ -51,6 +48,7 @@ export function ScopeChip({
           </span>
         ) : null}
       </span>
+      <span className="sr-only">Switch workspace</span>
       <ChevronDown className="text-appbar-muted size-4 shrink-0" strokeWidth={1.75} aria-hidden />
     </button>
   );
