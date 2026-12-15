@@ -12,6 +12,10 @@ import { useTelegramCredentialAutoSave } from '@/features/dashboard/bookings/hoo
 import { useTelegramCredentialFields } from '@/features/dashboard/bookings/hooks/useTelegramCredentialFields';
 import { useTelegramModuleConnection } from '@/features/dashboard/bookings/hooks/useTelegramModuleConnection';
 import type { TelegramEnvVerifyDto } from '@/features/dashboard/bookings/lib/telegramEnvVerify';
+import {
+  rebaseTelegramDraft,
+  telegramCronSyncFailed,
+} from '@/features/dashboard/bookings/lib/telegramSettingsDraft';
 import { assetScopeKey, useAdminAssetScope } from '@/features/dashboard/org/lib/adminAssetScope';
 import { handleAiMutationError, isAiQuotaError } from '@/features/dashboard/org/lib/aiQuotaToast';
 import { useUpgradeModal } from '@/features/dashboard/plans/components/UpgradeModalProvider';
@@ -72,18 +76,56 @@ export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsD
   const { open: openUpgradeModal } = useUpgradeModal();
   const [draft, setDraft] = React.useState<TDto | null>(null);
   const [baseline, setBaseline] = React.useState<TDto | null>(null);
+  const [cronSyncPendingKey, setCronSyncPendingKey] = React.useState<string | null>(null);
   const { botToken, setBotToken, chatId, setChatId } = useTelegramCredentialFields(
     data?.credentials,
     globalBot.token
   );
   const saveCredentials = useTelegramCredentialAutoSave(botToken, chatId, update);
 
+  const draftRef = React.useRef(draft);
+  draftRef.current = draft;
+  const baselineRef = React.useRef(baseline);
+  baselineRef.current = baseline;
+
+  const previousScopeRef = React.useRef(scopeKey);
   React.useEffect(() => {
-    if (data) {
+    if (!data) return;
+    const scopeChanged = previousScopeRef.current !== scopeKey;
+    if (scopeChanged) {
+      previousScopeRef.current = scopeKey;
+      // A different property/parking scope must never inherit the previous draft.
       setDraft(data);
       setBaseline(data);
+      return;
     }
-  }, [data]);
+    const currentDraft = draftRef.current;
+    const currentBaseline = baselineRef.current;
+    if (!currentDraft || !currentBaseline) {
+      setDraft(data);
+      setBaseline(data);
+      return;
+    }
+    // A background refresh merges untouched fields into the draft and advances the
+    // baseline, so locally edited fields survive without reverting newer server data.
+    setDraft(rebaseTelegramDraft(currentDraft, currentBaseline, data));
+    setBaseline(data);
+  }, [data, scopeKey]);
+
+  React.useEffect(() => {
+    setCronSyncPendingKey(null);
+  }, [scopeKey]);
+
+  const cronSyncPending = cronSyncPendingKey === scopeKey;
+  /** Track a PATCH whose scheduler sync was not acknowledged, so the next save retries it. */
+  const recordCronSyncResult = React.useCallback(
+    (result: unknown) => {
+      const failed = telegramCronSyncFailed(result);
+      setCronSyncPendingKey(failed ? scopeKey : null);
+      return failed;
+    },
+    [scopeKey]
+  );
 
   const isDirty = React.useMemo(
     () => telegramDraftSnapshot(draft) !== telegramDraftSnapshot(baseline),
@@ -185,10 +227,13 @@ export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsD
 
   return {
     draft,
+    baseline,
     setDraft,
     isDirty,
     discardDraft,
     markDraftSaved,
+    cronSyncPending,
+    recordCronSyncResult,
     botToken,
     setBotToken,
     chatId,

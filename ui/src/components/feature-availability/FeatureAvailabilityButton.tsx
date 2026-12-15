@@ -32,6 +32,12 @@ export function FeatureAvailabilityButton({ featureKey, children, className }: P
   const [popoverOpen, setPopoverOpen] = useState(false);
   const descriptionId = useId();
 
+  // A control disabled by permissions stays disabled, whatever the feature gate
+  // says while availability is still loading.
+  if (children.props.disabled === true) {
+    return children;
+  }
+
   if (view.available && !view.isLoading) {
     return children;
   }
