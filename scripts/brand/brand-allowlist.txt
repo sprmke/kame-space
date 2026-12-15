@@ -143,3 +143,6 @@ ui/e2e/features/admin/superAdminModuleTour.spec.ts:kame-homes?  # canonical seed
 
 # K-12 analytics UX fixtures use canonical local seed slugs
 ui/e2e/features/analytics/**:kame-homes?
+# K-12 team UX fixtures use canonical local seed slugs
+ui/e2e/features/team/**:kame-homes?
+ui/e2e/features/dashboard/public-pages/shared/stayGuidePreviewFixture.ts:kame-homes?  # canonical seed property slug in Stay Guide preview fixture

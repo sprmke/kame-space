@@ -110,11 +110,6 @@ export function TeamMembersTab({
   const orgContext = useOptionalOrgContext();
   const parkingContext = useOptionalParkingContext();
   const orgSlug = orgContext?.orgSlug ?? parkingContext?.orgSlug ?? null;
-  if (!orgSlug) {
-    throw new Error(
-      'TeamMembersTab must be used within RequireOrgContext or RequireParkingContext'
-    );
-  }
   const { email: currentUserEmail } = useAdminSession();
   const canOpenOrgTeam = useCanOpenOrgTeam();
   const navigate = useNavigate();
@@ -134,6 +129,10 @@ export function TeamMembersTab({
     });
     return sortTeamMembersWithCurrentUserFirst(filtered, currentUserEmail);
   }, [members, searchQuery, filterRole, currentUserEmail]);
+
+  // Rendered outside an org/parking shell there is nowhere to link "Manage in org" to.
+  // Return nothing rather than throwing a routing problem into the app error boundary.
+  if (!orgSlug) return null;
 
   return (
     <div className="space-y-3 sm:space-y-4">
@@ -170,7 +169,10 @@ export function TeamMembersTab({
                 />
               </div>
               <Select value={filterRole} onValueChange={onFilterRoleChange}>
-                <SelectTrigger aria-label="Filter by role" className="h-8 w-full shrink-0 px-2.5 text-xs sm:w-[136px]">
+                <SelectTrigger
+                  aria-label="Filter by role"
+                  className="h-8 w-full shrink-0 px-2.5 text-xs sm:w-[136px]"
+                >
                   <Filter className="mr-1.5 size-3.5 shrink-0" aria-hidden />
                   <SelectValue placeholder="Filter by role" />
                 </SelectTrigger>
@@ -197,6 +199,11 @@ export function TeamMembersTab({
             const isCurrentUser = isCurrentTeamMember(member.email, currentUserEmail);
             const canEditContact = canEditPropertyMemberContact(member, allowEditMembers);
             const contactLine = memberContactLabel(member);
+            // The server refuses to remove or deactivate your own account. Do not offer it,
+            // confirm it, and then fail with an error toast.
+            const canToggleThisMember = allowEditMembers && !isCurrentUser;
+            const canRemoveThisMember = allowDeleteMembers && !isCurrentUser;
+            const hasMemberActions = canEditContact || canToggleThisMember || canRemoveThisMember;
 
             const memberActions =
               member.fromOrg && canOpenOrgTeam ? (
@@ -217,10 +224,10 @@ export function TeamMembersTab({
                     />
                   </div>
                   <div className="hidden lg:block">
-                    <OrgManagedMemberLink orgSlug={orgSlug} />
+                    <OrgManagedMemberLink orgSlug={orgSlug} memberName={member.name} />
                   </div>
                 </>
-              ) : canEditContact || allowEditMembers || allowDeleteMembers ? (
+              ) : hasMemberActions ? (
                 <ResponsiveOverflowMenu
                   label={`Manage ${member.name}`}
                   sheetTitle={`Manage ${member.name}`}
@@ -237,7 +244,7 @@ export function TeamMembersTab({
                             },
                           ]
                         : []),
-                      ...(allowEditMembers
+                      ...(canToggleThisMember
                         ? [
                             {
                               key: 'toggle-status',
@@ -247,7 +254,7 @@ export function TeamMembersTab({
                           ]
                         : []),
                     ],
-                    ...(allowDeleteMembers
+                    ...(canRemoveThisMember
                       ? [
                           [
                             {
@@ -289,7 +296,6 @@ export function TeamMembersTab({
                   !isActive && 'opacity-55'
                 )}
                 aria-current={isCurrentUser ? 'true' : undefined}
-                aria-disabled={!isActive || undefined}
               >
                 <Avatar className={cn('size-8 shrink-0 sm:size-9', !isActive && 'grayscale')}>
                   <AvatarImage src={member.avatar ?? undefined} />
@@ -316,6 +322,7 @@ export function TeamMembersTab({
                         scope={scope}
                         roleId={member.role}
                         customRoles={customRoles}
+                        permissions={member.permissions}
                         muted={!isActive || member.planLimited}
                       />
                       <TeamMemberStatusBadge

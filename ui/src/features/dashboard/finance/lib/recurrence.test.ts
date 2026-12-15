@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildTelegramReminderSchedule,
+  countRecurrenceOccurrences,
   defaultRecurrenceUntil,
   isRecurrenceScheduleDirty,
   normalizeFinanceReminderInterval,
@@ -353,5 +354,24 @@ describe('buildTelegramReminderSchedule', () => {
 
     const negative = buildTelegramReminderSchedule({ ...base, daysBefore: -5 });
     expect(negative?.windows[0]).toEqual({ windowStart: '2026-01-15', windowEnd: '2026-01-15' });
+  });
+});
+
+describe('countRecurrenceOccurrences', () => {
+  it('counts the start occurrence and each step through the end date', () => {
+    expect(countRecurrenceOccurrences('2026-11-24', 'daily', '2026-11-26')).toBe(3);
+    expect(countRecurrenceOccurrences('2026-11-24', 'weekly', '2026-12-08')).toBe(3);
+    expect(countRecurrenceOccurrences('2026-11-24', 'monthly', '2027-01-24')).toBe(3);
+    expect(countRecurrenceOccurrences('2026-11-24', 'yearly', '2028-11-24')).toBe(3);
+  });
+
+  it('returns one when the end is on or before the start', () => {
+    expect(countRecurrenceOccurrences('2026-11-24', 'monthly', '2026-11-24')).toBe(1);
+    expect(countRecurrenceOccurrences('2026-11-24', 'monthly', '2026-11-01')).toBe(1);
+    expect(countRecurrenceOccurrences('2026-11-24', 'monthly', '')).toBe(1);
+  });
+
+  it('caps at the server limit of 500', () => {
+    expect(countRecurrenceOccurrences('2020-01-01', 'daily', '2030-01-01')).toBe(500);
   });
 });

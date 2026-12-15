@@ -43,6 +43,11 @@ export type StatCardProps = {
   density?: 'default' | 'compact' | 'responsive';
   /** Render a value placeholder while the number is still loading. */
   valueLoading?: boolean;
+  /**
+   * KPI cards reserve the trend row so values share one baseline. Navigation cards
+   * are not KPIs and should not carry that dead space.
+   */
+  reserveTrendRow?: boolean;
 };
 
 function formatChange(change: number, isPoints: boolean): string {
@@ -77,6 +82,7 @@ export function StatCard({
   active,
   density = 'default',
   valueLoading = false,
+  reserveTrendRow = true,
 }: StatCardProps) {
   const hasChange = change !== undefined;
   const isNeutral = change === 0;
@@ -163,7 +169,7 @@ export function StatCard({
                     : compact
                       ? 'text-foreground truncate text-sm font-bold tabular-nums tracking-tight sm:text-base lg:text-lg'
                       : responsive
-                        ? 'text-foreground truncate text-base font-bold tabular-nums tracking-tight sm:text-stat-value'
+                        ? 'text-foreground sm:text-stat-value truncate text-base font-bold tabular-nums tracking-tight'
                         : 'text-stat-value truncate',
                   // Color override only — do not append `text-foreground` (token already
                   // sets it; a trailing text-* color used to make twMerge drop the token).
@@ -173,31 +179,40 @@ export function StatCard({
                 {value}
               </p>
             )}
-            {hasChange ? (
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-semibold sm:text-xs sm:font-medium',
-                    isNeutral
-                      ? 'bg-muted text-muted-foreground'
-                      : isPositive
-                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
-                        : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
-                  )}
-                  title={changeLabel}
-                >
-                  {isNeutral ? (
-                    <Minus className="size-3" aria-hidden />
-                  ) : isPositive ? (
-                    <TrendingUp className="size-3" aria-hidden />
-                  ) : (
-                    <TrendingDown className="size-3" aria-hidden />
-                  )}
-                  {formatChange(change, changeIsPoints)}
-                </span>
-                <span className="text-muted-foreground hidden text-xs lg:inline">
-                  {changeLabel}
-                </span>
+            {reserveTrendRow || hasChange ? (
+              <div
+                className={cn(
+                  'flex flex-wrap items-center gap-1.5 pt-0.5',
+                  reserveTrendRow && 'min-h-[22px]'
+                )}
+              >
+                {hasChange ? (
+                  <>
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-semibold sm:text-xs sm:font-medium',
+                        isNeutral
+                          ? 'bg-muted text-muted-foreground'
+                          : isPositive
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                            : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                      )}
+                      title={changeLabel}
+                    >
+                      {isNeutral ? (
+                        <Minus className="size-3" aria-hidden />
+                      ) : isPositive ? (
+                        <TrendingUp className="size-3" aria-hidden />
+                      ) : (
+                        <TrendingDown className="size-3" aria-hidden />
+                      )}
+                      {formatChange(change, changeIsPoints)}
+                    </span>
+                    <span className="text-muted-foreground hidden text-xs lg:inline">
+                      {changeLabel}
+                    </span>
+                  </>
+                ) : null}
               </div>
             ) : null}
           </div>
