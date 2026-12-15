@@ -80,18 +80,18 @@ export function renderPosterDocument(
       await store.waitLoading();
     };
     await load();
-    if (guard.failed().length > 0) {
+    if ((await guard.failed()).length > 0) {
       // Transient network failures are common under queued renders: one retry.
       await new Promise((resolve) => window.setTimeout(resolve, 400));
       guard.reset();
       await load();
     }
-    guard.assertClean();
+    await guard.assertClean();
     await fitPosterTextSlots(store);
     await posterSettle();
     await store.waitLoading();
     // Never export a frame that contains OpenPolotno's red error placeholder.
-    guard.assertClean();
+    await guard.assertClean();
     const dataUrl = await (
       store as unknown as {
         toDataURL: (opts: Record<string, unknown>) => Promise<string>;

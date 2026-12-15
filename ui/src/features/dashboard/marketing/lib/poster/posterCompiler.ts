@@ -50,7 +50,7 @@ export function compilePosterDocument(
   }
 ): PolotnoDesignDocument {
   const { width, height } = DESIGN_FORMAT_DIMENSIONS[format];
-  const canvas = createPosterCanvas(width, height);
+  const canvas = createPosterCanvas(width, height, { legacySafeZones: spec.version === 1 });
   const photos: PosterPhoto[] = spec.photoIndexes
     .map((index) => facts.photos[index])
     .filter((url): url is string => Boolean(url))

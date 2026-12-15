@@ -4,7 +4,6 @@ import {
   auditRenderedPixels,
   backgroundLuminance,
   contrastRatio,
-  detectErrorPlaceholder,
   parseHexColor,
   relativeLuminance,
 } from '@/features/dashboard/marketing/lib/poster/posterPixelAudit';
@@ -28,20 +27,6 @@ describe('contrast maths', () => {
   it('parses hex colours and rejects junk', () => {
     expect(parseHexColor('#ff8000')).toEqual([255, 128, 0]);
     expect(parseHexColor('red')).toBeNull();
-  });
-});
-
-describe('detectErrorPlaceholder', () => {
-  it('flags a mostly red frame', () => {
-    expect(detectErrorPlaceholder(solid(20, 20, [220, 30, 30]))).toBe(true);
-  });
-
-  it('passes a normal photo tone', () => {
-    expect(detectErrorPlaceholder(solid(20, 20, [120, 140, 150]))).toBe(false);
-  });
-
-  it('ignores an empty bitmap', () => {
-    expect(detectErrorPlaceholder({ width: 0, height: 0, data: [] })).toBe(false);
   });
 });
 
@@ -83,8 +68,7 @@ describe('auditRenderedPixels', () => {
     expect(issues.map((issue) => issue.kind)).toEqual(['edge-crowding']);
   });
 
-  it('reports a placeholder first', () => {
-    const issues = auditRenderedPixels(solid(50, 50, [220, 20, 20]), []);
-    expect(issues[0]?.kind).toBe('error-placeholder');
+  it('does not treat an ordinary red photo as an image-load failure', () => {
+    expect(auditRenderedPixels(solid(50, 50, [220, 20, 20]), [])).toEqual([]);
   });
 });

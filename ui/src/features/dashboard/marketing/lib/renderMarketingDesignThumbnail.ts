@@ -128,9 +128,9 @@ export async function renderDesignPresetThumbnail(
       await waitForThumbnailPaint();
       await store.waitLoading();
       // A failed photo draws a red error block; no thumbnail beats a broken one.
-      if (guard.failed().length > 0) return null;
+      if ((await guard.failed()).length > 0) return null;
       const dataUrl = await storeToThumbnailDataUrl(store);
-      return guard.failed().length > 0 ? null : dataUrl;
+      return (await guard.failed()).length > 0 ? null : dataUrl;
     });
   } catch {
     return null;
@@ -152,9 +152,9 @@ export async function renderDesignDocumentThumbnail(doc: unknown): Promise<strin
     return await withOffscreenWorkspace(store, async () => {
       await waitForThumbnailPaint();
       await store.waitLoading();
-      if (guard.failed().length > 0) return null;
+      if ((await guard.failed()).length > 0) return null;
       const dataUrl = await storeToThumbnailDataUrl(store);
-      return guard.failed().length > 0 ? null : dataUrl;
+      return (await guard.failed()).length > 0 ? null : dataUrl;
     });
   } catch {
     return null;

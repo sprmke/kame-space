@@ -1016,9 +1016,14 @@ export function VideoEditorV2({ document, nav, onPublish }: Props) {
             replaceMedia: startReplace,
             cutToBeat,
             remove: (id) => apply((p) => deleteItems(p, [id])),
+            flushBeforeLeave: async () => {
+              const saved = await session.flush();
+              if (!saved) toast.error('Could not save this video. Try again.');
+              return saved;
+            },
           }
         : null,
-    [project, templateTypography, apply, startReplace, cutToBeat]
+    [project, templateTypography, apply, startReplace, cutToBeat, session]
   );
 
   // Waveforms come from the audio library's saved peaks.

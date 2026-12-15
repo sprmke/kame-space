@@ -69,7 +69,7 @@ export function AiStudioReelSession({
   const selected = versions.find((version) => version.id === pickedId) ?? versions.at(-1) ?? null;
 
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || !engine.ready) return;
     let cancelled = false;
     setReel(null);
     setError(null);
@@ -89,9 +89,9 @@ export function AiStudioReelSession({
     return () => {
       cancelled = true;
     };
-    // `engine` changes identity with its inputs; the reel only depends on the version.
+    // Rebuild when the listing data becomes ready or the saved version changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected?.id]);
+  }, [selected?.id, engine.ready, engine.buildReelFor]);
 
   const frames = useMemo(() => (reel ? videoProjectDurationInFrames(reel.project) : 0), [reel]);
   if (!selected) return null;

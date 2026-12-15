@@ -103,6 +103,15 @@ Tailscale prints a private HTTPS `*.ts.net` address. Open that URL in Safari whi
 
 This is safer than binding a Vite dev server to every interface. Vite defaults to localhost, and its own docs warn that overly broad host settings can create DNS-rebinding/source exposure risk. [Vite server options](https://vite.dev/config/server-options)
 
+Vite rejects a request whose `Host` header is not `localhost` or an IP address (Vite 7's DNS-rebinding protection). Tailscale Serve forwards the tailnet `*.ts.net` hostname, so allow that exact hostname through `server.allowedHosts` instead of disabling host checks. In this repo set `VITE_ALLOWED_HOSTS` to your Mac's tailnet hostname when starting Vite:
+
+```bash
+# Replace with the device name Tailscale shows for the Mac
+VITE_ALLOWED_HOSTS=macbook-pro.tailnet-name.ts.net bun run ui
+```
+
+`ui/vite.config.ts` passes the comma-separated values to `server.allowedHosts`; never set `allowedHosts: true` or run with `--host 0.0.0.0` for this setup. Add a tailnet hostname only for the device you control.
+
 Use Safari to validate the real phone layout and touch behavior. Use full remote desktop when the goal is to inspect desktop Chrome, DevTools, or another native application.
 
 ### Optional browser IDE: VS Code Remote Tunnels
@@ -134,7 +143,7 @@ For strict zero-cost work use, choose Chrome Remote Desktop or RustDesk, not Any
 5. Install Termius; create/import a dedicated SSH key; save the Mac using its MagicDNS name.
 6. Install tmux and create named sessions for Claude, Codex, OpenCode, and the local development stack.
 7. Enable each native agent route:
-   - Claude: run `claude remote-control --name "Kame Homes"` or enable Remote Control on the active session.
+   - Claude: run `claude remote-control --name "Kame Space"` or enable Remote Control on the active session.
    - Cursor: update Cursor, enable Remote Control in the Agents Window, then verify the local session appears in the Cursor iOS app or web PWA.
    - Codex: enable/discover the Mac in Codex's connection settings, pair it by QR code with the ChatGPT mobile app, and verify the Remote tab.
    - OpenCode: start its background service, then use `opencode pair`; for travel, use `opencode pair --remote`, or proxy the localhost port privately with Tailscale Serve and create a pair link for that URL.

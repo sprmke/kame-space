@@ -1,7 +1,10 @@
 // Pure helper, kept apart from the guard so it never pulls in OpenPolotno.
 
-/** Every image `src` in a Polotno document (page children, any depth). */
-export function collectDocumentImageUrls(document: unknown): string[] {
+/** Every image (and by default video) `src` in a Polotno document (page children, any depth). */
+export function collectDocumentImageUrls(
+  document: unknown,
+  options?: { imagesOnly?: boolean }
+): string[] {
   const urls = new Set<string>();
   const visit = (node: unknown) => {
     if (!node || typeof node !== 'object') return;
@@ -10,11 +13,9 @@ export function collectDocumentImageUrls(document: unknown): string[] {
       return;
     }
     const record = node as Record<string, unknown>;
-    if (
-      (record.type === 'image' || record.type === 'video') &&
-      typeof record.src === 'string' &&
-      record.src
-    ) {
+    const wanted =
+      record.type === 'image' || (!options?.imagesOnly && record.type === 'video');
+    if (wanted && typeof record.src === 'string' && record.src) {
       urls.add(record.src);
     }
     for (const value of Object.values(record)) {

@@ -1,4 +1,18 @@
-import { cleanPosterCopy } from '@/features/dashboard/marketing/lib/poster/posterSpec';
+function normalizeOfferText(value: string): string {
+  return value
+    .replace(/\s*[—–]\s*/g, ', ')
+    .replace(/^["'“‘\s]+|["'”’\s]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[,;:\s]+$/, '');
+}
+
+/** Same headroom `cleanPosterCopy` allows, but the full text must fit; never shorten an offer. */
+function offerTextFits(text: string): boolean {
+  const maxWords = Math.floor(OFFER_TEXT_LIMIT.words * 1.5);
+  const maxChars = Math.floor(OFFER_TEXT_LIMIT.chars * 1.5);
+  return text.split(' ').filter(Boolean).length <= maxWords && text.length <= maxChars;
+}
 
 /**
  * A promo needs a real offer. The host types it, the poster prints it verbatim, and
@@ -43,16 +57,18 @@ export function readOfferDate(value: unknown): string | null {
   return real ? `${match[1]}-${match[2]}-${match[3]}` : null;
 }
 
-export type OfferProblem = 'missing-text' | 'bad-date' | 'expired' | 'bad-code';
+export type OfferProblem = 'missing-text' | 'too-long' | 'bad-date' | 'expired' | 'bad-code';
 
 /** Why the raw form values cannot become an offer, for the form to explain. */
 export function offerProblem(
   raw: { text?: string; validUntil?: string; code?: string },
   today: string = manilaToday()
 ): OfferProblem | null {
-  const text = cleanPosterCopy(raw.text ?? '', OFFER_TEXT_LIMIT);
+  const rawText = (raw.text ?? '').trim();
+  const text = normalizeOfferText(raw.text ?? '');
   const anyDetail = Boolean(raw.validUntil?.trim() || raw.code?.trim());
-  if (!text) return anyDetail || (raw.text ?? '').trim() ? 'missing-text' : null;
+  if (!text) return anyDetail || rawText ? 'missing-text' : null;
+  if (!offerTextFits(text)) return 'too-long';
   if (raw.validUntil?.trim()) {
     const date = readOfferDate(raw.validUntil);
     if (!date) return 'bad-date';
@@ -70,8 +86,9 @@ export function sanitizePosterOffer(
 ): PosterOffer | null {
   if (!raw || typeof raw !== 'object') return null;
   const source = raw as Record<string, unknown>;
-  const text = cleanPosterCopy(source.text, OFFER_TEXT_LIMIT);
-  if (!text) return null;
+  if (typeof source.text !== 'string') return null;
+  const text = normalizeOfferText(source.text);
+  if (!text || !offerTextFits(text)) return null;
   const validUntil = readOfferDate(source.validUntil);
   if (validUntil && validUntil < today) return null;
   const rawCode = typeof source.code === 'string' ? source.code.trim().toUpperCase() : '';

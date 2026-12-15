@@ -4,8 +4,14 @@ import { collectDocumentImageUrls } from '@/features/dashboard/marketing/lib/pol
 
 /**
  * OpenPolotno draws a failed image as a red "Can not load the image..." block and
- * still exports it. This guard records every load failure it reports so a render can
- * refuse to ship a broken frame. Failure labels look like
+ * still exports it. This guard catches both kinds of failures:
+ * - load errors reported through the config registry (timeouts and the demo bundle), and
+ * - the actual workspace failure state: each document image must decode, and the
+ *   mounted Konva workspace must not contain the error placeholder text.
+ *
+ * OpenPolotno bundles separate loader registries in `config.js` and
+ * `canvas/workspace.js`, so listening to `onLoadError` alone misses image failures
+ * drawn by the workspace. Failure labels look like
  * `image with id <id> url: <first 200 chars of src>`.
  */
 
@@ -48,33 +54,107 @@ export function matchFailedUrls(labels: string[], urls: string[]): string[] {
   });
 }
 
+export type ImageLoader = (url: string) => Promise<void>;
+
+function defaultLoadImage(url: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (typeof Image === 'undefined') {
+      reject(new Error('Image loading is unavailable'));
+      return;
+    }
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    let settled = false;
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      globalThis.clearTimeout(timer);
+      image.onload = null;
+      image.onerror = null;
+      if (ok) resolve();
+      else reject(new Error(`Image failed to load: ${url.slice(0, LABEL_URL_CHARS)}`));
+    };
+    const timer = globalThis.setTimeout(() => finish(false), 10_000);
+    image.onload = () => finish(true);
+    image.onerror = () => finish(false);
+    image.src = url;
+  });
+}
+
+/** Loads every document image the same way the workspace does and returns failures. */
+export async function probeDocumentImages(
+  document: unknown,
+  loadImage: ImageLoader = defaultLoadImage
+): Promise<string[]> {
+  const urls = collectDocumentImageUrls(document, { imagesOnly: true });
+  const results = await Promise.all(
+    urls.map(async (url) => {
+      try {
+        await loadImage(url);
+        return null;
+      } catch {
+        return url;
+      }
+    })
+  );
+  return results.filter((url): url is string => Boolean(url));
+}
+
+/** The workspace's own rendered error block (ImageError) renders this text. */
+async function workspaceHasErrorPlaceholder(): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  try {
+    const loaded = await import('konva');
+    const Konva = (loaded.default ?? loaded) as {
+      stages?: Array<{ find: (selector: string) => Array<{ getAttr: (key: string) => unknown }> }>;
+    };
+    return (Konva.stages ?? []).some((stage) =>
+      stage
+        .find('Text')
+        .some((node) => String(node.getAttr('text') ?? '').includes('Can not load the image'))
+    );
+  } catch {
+    return false;
+  }
+}
+
 export type LoadGuard = {
   /** Photos of this document that failed to load since the guard started. */
-  failed: () => string[];
+  failed: () => Promise<string[]>;
   /** Forget failures so far (call before a retry). */
   reset: () => void;
   /** Throws `PosterRenderError` when any photo failed. */
-  assertClean: () => void;
+  assertClean: () => Promise<void>;
 };
 
 /** Starts watching one document's photos. Cheap; safe to run concurrently. */
-export function startLoadGuard(document: unknown): LoadGuard {
+export function startLoadGuard(
+  document: unknown,
+  options: { loadImage?: ImageLoader; includeWorkspaceCheck?: boolean } = {}
+): LoadGuard {
   ensureListening();
-  const urls = collectDocumentImageUrls(document);
+  const urls = collectDocumentImageUrls(document, { imagesOnly: true });
   let since = Date.now();
-  // Same-millisecond failures must still count, so compare with >=.
-  const failed = () =>
-    matchFailedUrls(
+  const failed = async (): Promise<string[]> => {
+    const recorded = matchFailedUrls(
       failures.filter((item) => item.at >= since).map((item) => item.label),
       urls
     );
+    const probed = await probeDocumentImages(document, options.loadImage);
+    const bad = new Set([...recorded, ...probed]);
+    const checkWorkspace = options.includeWorkspaceCheck ?? true;
+    if (checkWorkspace && bad.size === 0 && (await workspaceHasErrorPlaceholder())) {
+      for (const url of urls) bad.add(url);
+    }
+    return [...bad];
+  };
   return {
     failed,
     reset: () => {
       since = Date.now() + 1;
     },
-    assertClean: () => {
-      const bad = failed();
+    assertClean: async () => {
+      const bad = await failed();
       if (bad.length > 0) throw new PosterRenderError(bad);
     },
   };

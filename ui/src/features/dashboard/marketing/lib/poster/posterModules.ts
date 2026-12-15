@@ -59,20 +59,28 @@ function isFeedPortrait(width: number, height: number): boolean {
   return ratio > 1.2 && ratio < 1.3;
 }
 
-export function createPosterCanvas(width: number, height: number): PosterCanvas {
+export function createPosterCanvas(
+  width: number,
+  height: number,
+  options?: { legacySafeZones?: boolean }
+): PosterCanvas {
   const short = Math.min(width, height);
+  const isStory = height / width > 1.6;
+  const legacy = options?.legacySafeZones === true;
   return {
     width,
     height,
     short,
     pad: Math.round(short * 0.06),
     isPortrait: height > width * 1.05,
-    isStory: height / width > 1.6,
+    isStory,
     isWide: width / height > 1.3,
     minText: Math.max(12, Math.round(short * 0.019)),
-    safeTop: height / width > 1.6 ? Math.round(height * 0.14) : 0,
-    safeBottom: height / width > 1.6 ? Math.round(height * 0.18) : 0,
-    gridInset: isFeedPortrait(width, height) ? Math.round((width - (height * 3) / 4) / 2) : 0,
+    safeTop: !legacy && isStory ? Math.round(height * 0.14) : 0,
+    safeBottom: isStory ? Math.round(height * (legacy ? 0.1 : 0.18)) : 0,
+    gridInset: !legacy && isFeedPortrait(width, height)
+      ? Math.round((width - (height * 3) / 4) / 2)
+      : 0,
     s: (ratio: number) => Math.round(short * ratio),
   };
 }

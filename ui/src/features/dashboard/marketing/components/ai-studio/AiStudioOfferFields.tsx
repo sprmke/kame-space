@@ -13,6 +13,7 @@ import { IsoDateInput } from '@/components/ui/iso-date-input';
 
 const PROBLEM_COPY: Record<OfferProblem, string> = {
   'missing-text': 'Add the offer text.',
+  'too-long': 'Keep it to 7 words or fewer.',
   'bad-date': 'Pick a valid date.',
   expired: 'That date has passed.',
   'bad-code': 'Use 3 to 16 letters or numbers.',
@@ -43,8 +44,8 @@ export function AiStudioOfferFields({ value, onChange, disabled }: Props) {
           maxLength={OFFER_TEXT_LIMIT.chars}
           placeholder="20% off weekdays"
           disabled={disabled}
-          error={invalid('missing-text')}
-          aria-invalid={invalid('missing-text')}
+          error={invalid('missing-text', 'too-long')}
+          aria-invalid={invalid('missing-text', 'too-long')}
           aria-describedby={`${id}-help`}
           onChange={(event) => set({ text: event.target.value })}
         />

@@ -15,7 +15,7 @@ updated: 2026-11-13
 docs/workflow/qa/full-app/
   README.md                 # index, legend, how to re-run, link to the plan
   baseline/                 # Phase 0 automated gate output and production signal summary
-  pages/<guide-path>.md     # one page record per ledger row (mirrors docs/guides/routes/)
+  pages/<ledger-id>-<guide-path>.md  # one page record per ledger row (ledger ID first: PUB-03-properties.md)
   journeys/J<nn>-<slug>.md  # one record per journey
   cross-cutting/<topic>.md  # one record per cross-cutting audit
   findings.md               # the single findings register (all pages)

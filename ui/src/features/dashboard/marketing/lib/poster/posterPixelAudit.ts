@@ -3,8 +3,9 @@ import type { Bitmap } from '@/features/dashboard/marketing/lib/poster/posterPho
 /**
  * Pixel audit of a rendered poster. Pure functions over a downscaled RGBA bitmap of
  * the finished image, so they run in Node tests and cheaply in the browser. They
- * catch what the geometry audit cannot: a load-error placeholder, text that sits on
- * a background it cannot be read against, and copy crowding the edge.
+ * catch what the geometry audit cannot: text that sits on a background it cannot be
+ * read against, and copy crowding the edge. Image-load failures are detected by the
+ * workspace load guard, never by assuming red pixels mean a placeholder.
  */
 
 export type PixelBox = { name: string; x: number; y: number; width: number; height: number };
@@ -15,14 +16,11 @@ export type PixelTextBox = PixelBox & {
 };
 
 export type PixelAuditIssue =
-  | { kind: 'error-placeholder'; detail: string }
   | { kind: 'low-contrast'; element: string; detail: string }
   | { kind: 'edge-crowding'; element: string; detail: string };
 
 /** WCAG large-text minimum. Poster type is display size, so 3:1 is the floor. */
 export const MIN_POSTER_CONTRAST = 3;
-/** Share of red pixels that marks the loader's error block. */
-const PLACEHOLDER_SHARE = 0.06;
 /** Text closer than this fraction of the short side to the edge reads as cropped. */
 const EDGE_MARGIN = 0.02;
 
@@ -45,23 +43,6 @@ export function parseHexColor(hex: string): [number, number, number] | null {
   if (!match) return null;
   const n = parseInt(match[1]!, 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-/**
- * OpenPolotno draws a failed image as a saturated red block with white text. A photo
- * never has that much pure red, so a large share of it means a placeholder shipped.
- */
-export function detectErrorPlaceholder(bitmap: Bitmap): boolean {
-  const total = bitmap.width * bitmap.height;
-  if (total === 0) return false;
-  let red = 0;
-  for (let i = 0; i < total; i += 1) {
-    const r = bitmap.data[i * 4]!;
-    const g = bitmap.data[i * 4 + 1]!;
-    const b = bitmap.data[i * 4 + 2]!;
-    if (r > 190 && g < 70 && b < 70) red += 1;
-  }
-  return red / total > PLACEHOLDER_SHARE;
 }
 
 /**
@@ -91,9 +72,6 @@ export function auditRenderedPixels(
   textBoxes: readonly PixelTextBox[]
 ): PixelAuditIssue[] {
   const issues: PixelAuditIssue[] = [];
-  if (detectErrorPlaceholder(bitmap)) {
-    issues.push({ kind: 'error-placeholder', detail: 'A photo failed to draw' });
-  }
   const margin = Math.min(bitmap.width, bitmap.height) * EDGE_MARGIN;
   for (const box of textBoxes) {
     const ink = parseHexColor(box.color);

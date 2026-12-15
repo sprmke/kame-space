@@ -81,9 +81,12 @@ describe('sanitizePosterOffer', () => {
     );
   });
 
-  it('drops text longer than the headline can hold', () => {
+  it('drops text longer than the headline can hold instead of shortening away conditions', () => {
     expect(
       sanitizePosterOffer({ text: 'a very long offer that goes on and on forever and ever' }, TODAY)
+    ).toBeNull();
+    expect(
+      sanitizePosterOffer({ text: '20% off. On a stay of 3 nights' }, TODAY)
     ).toBeNull();
   });
 });
@@ -101,6 +104,7 @@ describe('offerProblem', () => {
     expect(offerProblem({ text: '15% off', validUntil: '2026-02-31' }, TODAY)).toBe('bad-date');
     expect(offerProblem({ text: '15% off', validUntil: '2026-01-01' }, TODAY)).toBe('expired');
     expect(offerProblem({ text: '15% off', code: '!!' }, TODAY)).toBe('bad-code');
+    expect(offerProblem({ text: '20% off. On a stay of 3 nights' }, TODAY)).toBe('too-long');
   });
 });
 

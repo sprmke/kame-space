@@ -425,7 +425,8 @@ export function clampCopyText(value: string, budget: CopyBudget): string {
 
 export function clampCopyForLayout(
   copy: Record<string, unknown>,
-  archetype: unknown
+  archetype: unknown,
+  protectedTexts: readonly string[] = []
 ): Record<string, unknown> {
   const limits = POSTER_ARCHETYPES.includes(archetype as PosterArchetype)
     ? LAYOUT_COPY_LIMITS[archetype as PosterArchetype]
@@ -433,7 +434,10 @@ export function clampCopyForLayout(
   const out: Record<string, unknown> = { ...copy };
   for (const [key, budget] of Object.entries(limits ?? {})) {
     const value = out[key];
-    if (typeof value === 'string' && budget) out[key] = clampCopyText(value, budget);
+    if (typeof value !== 'string' || !budget) continue;
+    // The host's offer prints verbatim; never trim away its conditions to fit a slot.
+    const keepWhole = protectedTexts.some((text) => text && value.includes(text));
+    out[key] = keepWhole ? value : clampCopyText(value, budget);
   }
   // Chips: at most three, one or two words each, no duplicates.
   if (Array.isArray(out.chips)) {
@@ -480,6 +484,7 @@ export function sanitizeVariant(
           (value as number) < input.photos.length
       )
     : [];
+  const offerText = input.facts.offer?.text?.trim();
   return {
     ...raw,
     goal: input.goal,
@@ -488,7 +493,8 @@ export function sanitizeVariant(
       input.revise || input.facts.offer
         ? stripBannedCopy(raw.copy)
         : stripInventedOffers(stripBannedCopy(raw.copy)),
-      raw.archetype
+      raw.archetype,
+      offerText ? [offerText] : []
     ),
     features: groundPosterFeatures(raw.features, raw.archetype, input.facts, input.prompt).map(
       (label) => ({ label })

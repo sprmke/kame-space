@@ -231,11 +231,15 @@ describe('listings with little to show', () => {
 });
 
 describe('spec version', () => {
-  it('marks the six frozen layouts version 1 and every later layout version 2', async () => {
+  it('marks the six flyer layouts version 3, later layouts version 2, and keeps stored v1 specs', async () => {
     const { POSTER_ARCHETYPE_IDS, posterSpecVersion } = await import(
       '@/features/dashboard/marketing/lib/poster/posterSpec'
     );
-    expect(POSTER_ARCHETYPE_IDS.slice(0, 6).map(posterSpecVersion)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(POSTER_ARCHETYPE_IDS.slice(0, 6).map(posterSpecVersion)).toEqual([3, 3, 3, 3, 3, 3]);
     expect(POSTER_ARCHETYPE_IDS.slice(6).every((id) => posterSpecVersion(id) === 2)).toBe(true);
+
+    const facts = buildPosterFacts({ propertyName: 'Studio 12', photos: ['https://cdn.test/a.jpg'] });
+    expect(normalizePosterSpec({ version: 1, archetype: 'night-glass' }, facts).version).toBe(1);
+    expect(normalizePosterSpec({ archetype: 'night-glass' }, facts).version).toBe(3);
   });
 });

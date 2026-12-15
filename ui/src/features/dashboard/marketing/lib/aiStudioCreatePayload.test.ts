@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildAiCreateRequest,
+  effectiveImageSize,
   effectiveVideoResolution,
   type AiCreateFormState,
 } from '@/features/dashboard/marketing/lib/aiStudioCreatePayload';
@@ -54,6 +55,46 @@ describe('effectiveVideoResolution', () => {
         allowHighResolution: true,
       })
     ).toBe('1080p');
+  });
+});
+
+describe('effectiveImageSize', () => {
+  it('uses the largest size for Standard Upscale even when the default 1K is selected', () => {
+    expect(
+      effectiveImageSize({
+        tier: 'standard',
+        imageSize: '1K',
+        imageMode: 'enhance',
+        enhancePreset: 'upscale',
+      })
+    ).toBe('4K');
+  });
+
+  it('keeps Draft at 1K and leaves other presets and scenes on the chosen size', () => {
+    expect(
+      effectiveImageSize({
+        tier: 'draft',
+        imageSize: '2K',
+        imageMode: 'enhance',
+        enhancePreset: 'upscale',
+      })
+    ).toBe('1K');
+    expect(
+      effectiveImageSize({
+        tier: 'standard',
+        imageSize: '1K',
+        imageMode: 'enhance',
+        enhancePreset: 'brighten',
+      })
+    ).toBe('1K');
+    expect(
+      effectiveImageSize({
+        tier: 'standard',
+        imageSize: '1K',
+        imageMode: 'scene',
+        enhancePreset: 'upscale',
+      })
+    ).toBe('1K');
   });
 });
 
@@ -133,10 +174,28 @@ describe('buildAiCreateRequest', () => {
     if (extend.output !== 'image') throw new Error('wrong branch');
     expect(extend.payload).toMatchObject({ aspectRatio: '9:16', intent: 'enhance' });
     const up = buildAiCreateRequest(
-      state({ output: 'image', imageMode: 'enhance', enhancePreset: 'upscale', referenceIds: ['a'] })
+      state({
+        output: 'image',
+        imageMode: 'enhance',
+        enhancePreset: 'upscale',
+        imageSize: '1K',
+        referenceIds: ['a'],
+      })
     );
     if (up.output !== 'image') throw new Error('wrong branch');
-    expect(['2K', '4K']).toContain(up.payload.imageSize);
+    expect(up.payload.imageSize).toBe('4K');
+    const draftUp = buildAiCreateRequest(
+      state({
+        output: 'image',
+        imageMode: 'enhance',
+        enhancePreset: 'upscale',
+        tier: 'draft',
+        imageSize: '4K',
+        referenceIds: ['a'],
+      })
+    );
+    if (draftUp.output !== 'image') throw new Error('wrong branch');
+    expect(draftUp.payload.imageSize).toBe('1K');
   });
 
   it('builds an image request with the chosen size', () => {

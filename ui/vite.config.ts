@@ -27,6 +27,10 @@ import {
 } from './vite-plugins/patchOpenPolotnoHighlighter';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const allowedHosts = (process.env.VITE_ALLOWED_HOSTS ?? '')
+  .split(',')
+  .map((host) => host.trim())
+  .filter(Boolean);
 
 const reactRoot = path.resolve(__dirname, '../node_modules/react');
 const reactDomRoot = path.resolve(__dirname, '../node_modules/react-dom');
@@ -543,6 +547,7 @@ export default defineConfig({
     },
   },
   server: {
+    ...(allowedHosts.length > 0 ? { allowedHosts } : {}),
     proxy: {
       '/api': {
         target: 'http://localhost:3001',

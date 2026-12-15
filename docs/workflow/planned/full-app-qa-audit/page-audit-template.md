@@ -7,22 +7,22 @@ tags: [qa, full-app, <area>]
 updated: <YYYY-MM-DD>
 ---
 
-<!-- Copy to docs/workflow/qa/full-app/pages/<guide-path>.md. Fill every cell. Use "N/A — <why>", never leave blank. -->
+<!-- Copy to docs/workflow/qa/full-app/pages/<ledger-id>-<guide-path>.md. Fill every cell. Use "N/A — <why>", never leave blank. -->
 
 # Page audit: `<route>`
 
-| Field                    | Value                                                                       |
-| ------------------------ | --------------------------------------------------------------------------- |
-| Ledger ID                | `<AREA-nn>`                                                                 |
-| Route(s)                 |                                                                             |
-| Archetype                | R / S / P / G / DR / DW / WF / SA / X                                       |
-| Guide                    | `docs/guides/routes/…`                                                      |
-| Module file              | `modules/…`                                                                 |
-| Audit SHA                | (baseline? yes / no, commits since baseline touching this page: …)          |
-| Environment(s)           | L / B / V / P                                                               |
-| Auditor, date            |                                                                             |
-| Seed and plan state used |                                                                             |
-| Page source files        | (route element, page, sections, hooks, lib; used later for the drift check) |
+| Field                    | Value                                                                                                                                                                                                 |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ledger ID                | `<AREA-nn>`                                                                                                                                                                                           |
+| Route(s)                 |                                                                                                                                                                                                       |
+| Archetype                | R / S / P / G / DR / DW / WF / SA / X                                                                                                                                                                 |
+| Guide                    | `docs/guides/routes/…`                                                                                                                                                                                |
+| Module file              | `modules/…`                                                                                                                                                                                           |
+| Audit SHA                | (baseline? yes / no, commits since baseline touching this page: …)                                                                                                                                    |
+| Environment(s)           | L / B / V / P                                                                                                                                                                                         |
+| Auditor, date            |                                                                                                                                                                                                       |
+| Seed and plan state used |                                                                                                                                                                                                       |
+| Drift inputs             | Page source files (route element, page, sections, hooks, lib), traced edge functions, and the `_shared/` dependencies they use for auth, validation and side effects (used later for the drift check) |
 
 ## 1. Expected behavior (Stage 1)
 

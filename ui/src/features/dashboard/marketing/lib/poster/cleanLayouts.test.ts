@@ -155,6 +155,30 @@ describe('Clean layouts', () => {
     expect(auditPosterDocument(doc)).toEqual([]);
   });
 
+  it('keeps promotion expiry and voucher code in every clean layout', () => {
+    const promoFacts = {
+      ...RICH,
+      offer: { text: '20% off weekdays', validUntil: '2026-12-31', code: 'SUMMER10' },
+    };
+    for (const archetype of CLEAN) {
+      for (const format of FORMATS) {
+        const doc = compile(archetype, promoFacts, format, {
+          ...LONG,
+          headline: '20% off weekdays',
+          subhead: 'Until Dec 31. Code SUMMER10',
+          tagline: 'Until Dec 31. Code SUMMER10',
+          cta: 'Use code SUMMER10',
+        });
+        const text = doc.pages[0]!.children
+          .filter((c) => c.type === 'text')
+          .map((c) => String(c.text))
+          .join(' ');
+        expect(text, `${archetype} ${format}`).toMatch(/Until Dec 31/);
+        expect(text, `${archetype} ${format}`).toMatch(/SUMMER10/);
+      }
+    }
+  });
+
   it('puts the logo on a paper chip and omits it when there is no logo', () => {
     expect(names(compile('framed-editorial', RICH, 'instagram-post'))).toContain('Logo chip');
     expect(names(compile('framed-editorial', BARE, 'instagram-post'))).not.toContain('Logo chip');

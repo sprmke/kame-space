@@ -314,6 +314,38 @@ Deno.test('clampCopyForLayout enforces each layout budget and tidies chips', () 
   assertEquals(clampCopyForLayout(copy, 'nope').headline, copy.headline);
 });
 
+Deno.test('clampCopyForLayout keeps a protected host offer verbatim', () => {
+  const copy = {
+    headline: '20% off weekdays only',
+    accent: 'Stay with us',
+  };
+  assertEquals(
+    clampCopyForLayout(copy, 'magazine-cover', ['20% off weekdays only']).headline,
+    '20% off weekdays only'
+  );
+  assertEquals(
+    clampCopyForLayout(copy, 'magazine-cover').headline,
+    '20%'
+  );
+});
+
+Deno.test('sanitizeVariant keeps the complete host offer in a tight layout', () => {
+  const variant = sanitizeVariant(
+    {
+      archetype: 'magazine-cover',
+      copy: { headline: '20% off weekdays only', accent: 'Stay with us' },
+    },
+    {
+      ...DIRECTOR_INPUT,
+      facts: {
+        ...FACTS,
+        offer: { text: '20% off weekdays only', validUntil: null, code: null },
+      },
+    } as never
+  );
+  assertEquals((variant.copy as Record<string, unknown>).headline, '20% off weekdays only');
+});
+
 Deno.test('sanitizeVariant clamps copy for the chosen layout', () => {
   const out = sanitizeVariant(
     { archetype: 'sky-headline', copy: { accent: 'Golden Hour Paradise', headline: 'Welcome' } },

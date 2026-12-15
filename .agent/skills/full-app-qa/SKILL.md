@@ -32,7 +32,7 @@ Results go to `docs/workflow/qa/full-app/` (page records, journeys, cross-cuttin
 ## One session, one row
 
 1. Pick the row the user named, or the first `todo` row in the current wave of `ledger.md`. Set it to `in-audit` with the date.
-2. Copy `page-audit-template.md` to `docs/workflow/qa/full-app/pages/<guide-path>.md`.
+2. Copy `page-audit-template.md` to `docs/workflow/qa/full-app/pages/<ledger-id>-<guide-path>.md` (for example `PUB-03-properties.md`; always keep the ledger ID so rows sharing a guide never collide). Record the page files, traced edge functions and their `_shared/` dependencies as drift inputs.
 3. Run stages 1 to 8 of `method.md`. A stage you cannot do is written `N/A — <why>` or `blocked — <who can unblock>`. Never skipped silently.
 4. Close the row in `ledger.md` with counts. Report in the repo reporting format (Investigation type).
 

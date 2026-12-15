@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('openpolotno/config', () => ({ onLoadError: vi.fn() }));
 
@@ -6,6 +6,7 @@ import { collectDocumentImageUrls } from '@/features/dashboard/marketing/lib/pol
 import {
   matchFailedUrls,
   PosterRenderError,
+  probeDocumentImages,
   recordLoadFailureForTests,
   resetLoadFailuresForTests,
   startLoadGuard,
@@ -24,6 +25,8 @@ const doc = {
   ],
 };
 
+const loadsEveryImage = async () => undefined;
+
 describe('collectDocumentImageUrls', () => {
   it('returns each image src once', () => {
     expect(collectDocumentImageUrls(doc)).toEqual([
@@ -35,6 +38,22 @@ describe('collectDocumentImageUrls', () => {
   it('tolerates junk input', () => {
     expect(collectDocumentImageUrls(null)).toEqual([]);
     expect(collectDocumentImageUrls('x')).toEqual([]);
+  });
+
+  it('can exclude video sources when probing images', () => {
+    const withVideo = {
+      pages: [
+        {
+          children: [
+            { type: 'image', src: 'https://cdn.test/a.jpg' },
+            { type: 'video', src: 'https://cdn.test/clip.mp4' },
+          ],
+        },
+      ],
+    };
+    expect(collectDocumentImageUrls(withVideo, { imagesOnly: true })).toEqual([
+      'https://cdn.test/a.jpg',
+    ]);
   });
 });
 
@@ -56,31 +75,63 @@ describe('matchFailedUrls', () => {
   });
 });
 
+describe('probeDocumentImages', () => {
+  it('reports an image that fails to decode without mocking onLoadError', async () => {
+    const loadImage = async (url: string) => {
+      if (url.endsWith('b.jpg')) throw new Error('404');
+    };
+    expect(await probeDocumentImages(doc, loadImage)).toEqual(['https://cdn.test/b.jpg']);
+  });
+
+  it('returns nothing when every image decodes', async () => {
+    expect(await probeDocumentImages(doc, loadsEveryImage)).toEqual([]);
+  });
+});
+
 describe('startLoadGuard', () => {
-  beforeEach(() => resetLoadFailuresForTests());
-
-  it('passes when nothing failed', () => {
-    expect(() => startLoadGuard(doc).assertClean()).not.toThrow();
+  beforeEach(() => {
+    resetLoadFailuresForTests();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-15T00:00:00.000Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
-  it('throws a typed error naming the failed photo', () => {
-    const guard = startLoadGuard(doc);
-    recordLoadFailureForTests('image with id 3 url: https://cdn.test/b.jpg');
-    expect(() => guard.assertClean()).toThrow(PosterRenderError);
-    expect(guard.failed()).toEqual(['https://cdn.test/b.jpg']);
+  it('passes when nothing failed', async () => {
+    await expect(
+      startLoadGuard(doc, { loadImage: loadsEveryImage }).assertClean()
+    ).resolves.toBeUndefined();
   });
 
-  it('ignores failures for photos that are not in this document', () => {
-    const guard = startLoadGuard(doc);
+  it('throws a typed error naming the failed photo', async () => {
+    const guard = startLoadGuard(doc, {
+      loadImage: async (url) => {
+        if (url.endsWith('b.jpg')) throw new Error('failed');
+      },
+    });
+    await expect(guard.assertClean()).rejects.toThrow(PosterRenderError);
+    expect(await guard.failed()).toEqual(['https://cdn.test/b.jpg']);
+  });
+
+  it('ignores failures for photos that are not in this document', async () => {
+    const guard = startLoadGuard(doc, { loadImage: loadsEveryImage });
     recordLoadFailureForTests('image with id 9 url: https://other.test/z.jpg');
-    expect(() => guard.assertClean()).not.toThrow();
+    await expect(guard.assertClean()).resolves.toBeUndefined();
   });
 
-  it('ignores failures from before the guard started and after reset', () => {
+  it('counts a recorded failure in the same millisecond the guard started', async () => {
     recordLoadFailureForTests('image with id 3 url: https://cdn.test/b.jpg');
-    const guard = startLoadGuard(doc);
-    expect(guard.failed()).toEqual(['https://cdn.test/b.jpg']);
+    const guard = startLoadGuard(doc, { loadImage: loadsEveryImage });
+    expect(await guard.failed()).toEqual(['https://cdn.test/b.jpg']);
     guard.reset();
-    expect(guard.failed()).toEqual([]);
+    expect(await guard.failed()).toEqual([]);
+  });
+
+  it('ignores a recorded failure from an earlier millisecond', async () => {
+    recordLoadFailureForTests('image with id 3 url: https://cdn.test/b.jpg');
+    vi.advanceTimersByTime(1);
+    const guard = startLoadGuard(doc, { loadImage: loadsEveryImage });
+    expect(await guard.failed()).toEqual([]);
   });
 });

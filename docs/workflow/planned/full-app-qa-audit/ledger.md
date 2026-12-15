@@ -17,7 +17,7 @@ One row per route or tightly coupled route group. This is the claim board and th
 - **Archetypes:** R redirect · S static · P public data · G guest operational · DR dashboard read · DW dashboard write · WF workflow · SA super-admin · X third-party integration
 - **Guide §** is the count of `##` sections in the guide today, a rough size signal. `none` means no guide exists, which is itself a doc gap to close in the audit.
 
-When a row is audited, fill: `Status`, `Elements (pass/fail/blocked/N-A)`, `Findings (P0/P1/P2/P3)`, `Record` (link to `docs/workflow/qa/full-app/pages/…`), `By / date`.
+When a row is audited, fill: `Status`, `Elements (pass/fail/blocked/N-A)`, `Findings (P0/P1/P2/P3)`, `Record` (link to `docs/workflow/qa/full-app/pages/<ledger-id>-<guide-path>.md`), `By / date`.
 
 ## Public and marketing: [`modules/01-public-marketing.md`](./modules/01-public-marketing.md)
 

@@ -33,6 +33,7 @@ import { useAiStudioPostSampleRenderer } from '@/features/dashboard/marketing/ho
 import { useLivePostDraft } from '@/features/dashboard/marketing/hooks/useLivePostDraft';
 import {
   buildAiCreateRequest,
+  effectiveImageSize,
   type AiCreateRequest,
 } from '@/features/dashboard/marketing/lib/aiStudioCreatePayload';
 import { takePendingAiStartPhoto } from '@/features/dashboard/marketing/lib/aiStudioHandoff';
@@ -389,7 +390,12 @@ export function AiStudioCreate({
       : estimateGenerationCredits({
           mediaType: 'image',
           tier: nextTier,
-          imageSize: nextTier === 'draft' ? '1K' : imageSize,
+          imageSize: effectiveImageSize({
+            tier: nextTier,
+            imageSize,
+            imageMode,
+            enhancePreset,
+          }),
         });
 
   const sizeChoices = useMemo(
@@ -822,7 +828,7 @@ export function AiStudioCreate({
                   <div className="space-y-2">
                     <span className="settings-field-label">Image size</span>
                     <SegmentedControl
-                      value={tier === 'draft' ? '1K' : imageSize}
+                      value={effectiveImageSize({ tier, imageSize, imageMode, enhancePreset })}
                       onChange={(next) => setImageSize(next as ImageSize)}
                       size="dense"
                       fullWidth

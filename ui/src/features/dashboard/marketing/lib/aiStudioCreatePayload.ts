@@ -109,6 +109,21 @@ export function effectiveVideoResolution(
     : state.resolution;
 }
 
+/** The image size actually sent: Draft stays 1K, Upscale uses the largest size for the tier. */
+export function effectiveImageSize(
+  state: Pick<AiCreateFormState, 'tier' | 'imageSize' | 'imageMode' | 'enhancePreset'>
+): ImageSize {
+  if (state.tier === 'draft') return '1K';
+  if (state.imageMode === 'enhance') {
+    const preset = enhancePresetById(state.enhancePreset);
+    if (preset?.upscale) {
+      const sizes = imageSizeOptions(state.tier);
+      return sizes[sizes.length - 1] ?? state.imageSize;
+    }
+  }
+  return state.imageSize;
+}
+
 export function buildAiCreateRequest(state: AiCreateFormState): AiCreateRequest {
   const description = state.text.trim();
   const trendTopicKey = state.trendTopicKey ?? null;
@@ -173,12 +188,7 @@ export function buildAiCreateRequest(state: AiCreateFormState): AiCreateRequest 
     const instruction = enhanceInstruction(state.enhancePreset ?? null, description);
     const preset = enhancePresetById(state.enhancePreset);
     const aspect = preset?.aspect ?? state.aspect;
-    const sizes = imageSizeOptions(state.tier);
-    const imageSize = preset?.upscale
-      ? sizes[sizes.length - 1]
-      : state.tier === 'draft'
-        ? '1K'
-        : state.imageSize;
+    const imageSize = effectiveImageSize(state);
     return {
       output: 'image',
       prompt: instruction,
@@ -209,7 +219,7 @@ export function buildAiCreateRequest(state: AiCreateFormState): AiCreateRequest 
       prompt,
       qualityTier: state.tier,
       aspectRatio: state.aspect,
-      imageSize: state.tier === 'draft' ? '1K' : state.imageSize,
+      imageSize: effectiveImageSize(state),
       referenceIds: state.referenceIds,
       enhancePrompt: state.enhance,
       ...attribution,

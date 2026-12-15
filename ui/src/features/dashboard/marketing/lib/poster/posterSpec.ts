@@ -39,14 +39,17 @@ export const POSTER_ARCHETYPE_IDS = [
 export type PosterArchetypeId = (typeof POSTER_ARCHETYPE_IDS)[number];
 
 /**
- * The six layouts frozen as spec version 1 (`posterGolden.test.ts` hashes their
- * output). Every layout after them is version 2, so a stored version always compiles
- * with the builders it was made with.
+ * The six flyer layouts that existed before the v2 safe zones. Saved specs with
+ * `version: 1` are compiled with the frozen legacy geometry (`posterGolden.test.ts`
+ * hashes them); new work for those ids is version 3 with the updated safe zones,
+ * and the Clean/Lifestyle family added in v2 is version 2.
  */
 export const POSTER_V1_ARCHETYPE_IDS: readonly PosterArchetypeId[] = POSTER_ARCHETYPE_IDS.slice(0, 6);
 
-export function posterSpecVersion(archetype: PosterArchetypeId): 1 | 2 {
-  return POSTER_V1_ARCHETYPE_IDS.includes(archetype) ? 1 : 2;
+export type PosterSpecVersion = 1 | 2 | 3;
+
+export function posterSpecVersion(archetype: PosterArchetypeId): PosterSpecVersion {
+  return POSTER_V1_ARCHETYPE_IDS.includes(archetype) ? 3 : 2;
 }
 
 /** Style families a host can steer by: Clean is the safe floor, Lifestyle shows several photos, Flyer is the staycation look. */
@@ -121,8 +124,8 @@ export type PosterCopy = {
 export type PosterFeature = { label: string; icon: PosterIconName };
 
 export type PosterSpec = {
-  /** 1: the six frozen original layouts. 2: the Clean and Lifestyle families. */
-  version: 1 | 2;
+  /** 1: frozen legacy flyer specs. 2: the Clean and Lifestyle families. 3: flyer layouts with v2 safe zones. */
+  version: PosterSpecVersion;
   archetype: PosterArchetypeId;
   fontPairing: PosterFontPairingId;
   goal: PosterGoal;
@@ -269,8 +272,10 @@ export function normalizePosterSpec(input: unknown, facts: PosterFacts): PosterS
   const archetype: PosterArchetypeId = isOneOf(raw.archetype, POSTER_ARCHETYPE_IDS)
     ? raw.archetype
     : 'sky-headline';
+  const legacyVersion =
+    raw.version === 1 && POSTER_V1_ARCHETYPE_IDS.includes(archetype) ? 1 : null;
   return {
-    version: posterSpecVersion(archetype),
+    version: legacyVersion ?? posterSpecVersion(archetype),
     archetype,
     fontPairing: isPosterFontPairingId(raw.fontPairing) ? raw.fontPairing : 'tropical-script',
     goal: isOneOf(raw.goal, POSTER_GOALS) ? raw.goal : 'vibe',

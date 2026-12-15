@@ -9,7 +9,7 @@ updated: 2026-11-13
 
 # Per-page method
 
-One ledger row (one route, or one tightly coupled route pair such as list + detail) goes through eight stages in order. Do not skip a stage; write `N/A — <why>` instead. The page record is a copy of [`page-audit-template.md`](./page-audit-template.md) saved to `docs/workflow/qa/full-app/pages/<guide-path>.md`, mirroring `docs/guides/routes/`.
+One ledger row (one route, or one tightly coupled route pair such as list + detail) goes through eight stages in order. Do not skip a stage; write `N/A — <why>` instead. The page record is a copy of [`page-audit-template.md`](./page-audit-template.md) saved to `docs/workflow/qa/full-app/pages/<ledger-id>-<guide-path>.md`, mirroring `docs/guides/routes/` with the ledger ID first so rows that share a guide (PUB-03 and PUB-04 both use `properties.md`) never overwrite each other.
 
 ## Stage 0: Claim
 
@@ -165,7 +165,7 @@ A row moves from `audited` to `signed-off` only in Phase 6 or 7, after its `fail
 
 ## Drift rule
 
-Verdicts are tied to a SHA. Before sign-off, run `git diff --stat <audit SHA>..HEAD -- <page files>` for each page (the record lists the files). If anything changed, re-run Stages 2c to 4 for the affected inventory rows only.
+Verdicts are tied to a SHA. Before sign-off, run `git diff --stat <audit SHA>..HEAD -- <recorded drift inputs>` for each page. The record lists every drift input: the page source files, every traced edge function, and each shared server dependency (`supabase/functions/_shared/**`) those functions import for authorization, validation, or side effects. If an edge function or shared dependency changed even when the page files did not, re-run Stages 2c to 4 for the affected inventory rows only.
 
 ## Tooling
 

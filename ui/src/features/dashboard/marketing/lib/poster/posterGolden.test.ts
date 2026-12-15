@@ -64,9 +64,14 @@ function hash(text: string): string {
   return h.toString(16).padStart(8, '0');
 }
 
-function golden(archetype: (typeof V1)[number], format: DesignTemplateFormat): string {
+function golden(
+  archetype: (typeof V1)[number],
+  format: DesignTemplateFormat,
+  version: 1 | 3 = 3
+): string {
   const spec = normalizePosterSpec(
     {
+      version,
       archetype,
       fontPairing: POSTER_ARCHETYPE_DEFAULT_FONTS[archetype],
       copy: COPY,
@@ -75,12 +80,41 @@ function golden(archetype: (typeof V1)[number], format: DesignTemplateFormat): s
     },
     FACTS
   );
+  expect(spec.version).toBe(version);
   const doc = compilePosterDocument(spec, FACTS, format, {
     photoSizes: { 'https://example.com/a.jpg': { width: 1600, height: 1200 } },
   });
   const page = doc.pages[0]!;
   return hash(JSON.stringify({ background: page.background, children: page.children }));
 }
+
+/** Legacy spec version 1 (stored posters from before the v2 safe zones). */
+const GOLDEN_V1: Record<string, string> = {
+  'wave-duo/instagram-post': 'aefa91dd',
+  'wave-duo/instagram-portrait': 'ebcdd197',
+  'wave-duo/instagram-story': 'f7c78c4d',
+  'wave-duo/facebook-post': '906e45aa',
+  'sky-headline/instagram-post': '8ce3fedc',
+  'sky-headline/instagram-portrait': 'b5f574b5',
+  'sky-headline/instagram-story': 'b8eba129',
+  'sky-headline/facebook-post': '4a748aba',
+  'night-glass/instagram-post': '36b68435',
+  'night-glass/instagram-portrait': '2033e8b2',
+  'night-glass/instagram-story': '3fac36cd',
+  'night-glass/facebook-post': '951f413e',
+  'minimal-title/instagram-post': '5601b6a8',
+  'minimal-title/instagram-portrait': 'c9d1204b',
+  'minimal-title/instagram-story': 'd7f02af5',
+  'minimal-title/facebook-post': 'c2bda870',
+  'magazine-cover/instagram-post': '49709ecd',
+  'magazine-cover/instagram-portrait': '14f8da38',
+  'magazine-cover/instagram-story': 'ca6579dd',
+  'magazine-cover/facebook-post': 'bee0cb93',
+  'feature-sticker/instagram-post': '9f0cafb7',
+  'feature-sticker/instagram-portrait': '0b702577',
+  'feature-sticker/instagram-story': '590403fb',
+  'feature-sticker/facebook-post': '5ca3852f',
+};
 
 const GOLDEN: Record<string, string> = {
   'wave-duo/instagram-post': 'aefa91dd',
@@ -113,7 +147,16 @@ describe('v1 poster golden documents', () => {
   it.each(V1.flatMap((a) => FORMATS.map((f) => [a, f] as const)))(
     '%s / %s is unchanged',
     (a, f) => {
-      expect(golden(a, f)).toBe(GOLDEN[`${a}/${f}`] ?? 'unrecorded');
+      expect(golden(a, f, 1)).toBe(GOLDEN_V1[`${a}/${f}`] ?? 'unrecorded');
+    }
+  );
+});
+
+describe('v3 flyer poster golden documents', () => {
+  it.each(V1.flatMap((a) => FORMATS.map((f) => [a, f] as const)))(
+    '%s / %s is unchanged',
+    (a, f) => {
+      expect(golden(a, f, 3)).toBe(GOLDEN[`${a}/${f}`] ?? 'unrecorded');
     }
   );
 });

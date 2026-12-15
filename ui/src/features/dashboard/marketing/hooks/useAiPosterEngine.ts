@@ -38,7 +38,6 @@ import {
   restorePhotoUrls,
   usablePhotoUrls,
 } from '@/features/dashboard/marketing/lib/poster/posterPhotoPreflight';
-import { checkRenderedPoster } from '@/features/dashboard/marketing/lib/poster/posterPixelCheck';
 import {
   applyStyleFamily,
   effectiveStyleChoice,
@@ -231,11 +230,6 @@ export function useAiPosterEngine(themeKey?: string | null) {
         pixelRatio: PREVIEW_PIXEL_RATIO,
         mimeType: 'image/jpeg',
       });
-      // Last line of defence: a load-error block must never reach a saved version.
-      const pixelIssues = await checkRenderedPoster(rendered.dataUrl, rendered.document);
-      if (pixelIssues.some((issue) => issue.kind === 'error-placeholder')) {
-        throw new Error('A photo did not load. Try again.');
-      }
       return {
         spec: compact.spec,
         photoUrls: compact.photoUrls,

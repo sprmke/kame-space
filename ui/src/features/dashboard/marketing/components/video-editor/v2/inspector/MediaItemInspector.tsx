@@ -73,6 +73,7 @@ export function MediaItemInspector({ item, actions }: Props) {
     if (!studio || animating) return;
     setAnimating(true);
     try {
+      if (!(await actions.flushBeforeLeave())) return;
       const response = await fetch(item.media.url);
       if (!response.ok) throw new Error('fetch failed');
       const blob = await response.blob();

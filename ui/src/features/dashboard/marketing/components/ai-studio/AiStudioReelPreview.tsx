@@ -65,7 +65,7 @@ export function AiStudioReelPreview({ open, onOpenChange, engine, photoUrls, onE
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !engine.ready) return;
     let cancelled = false;
     setReel(null);
     setError(null);
@@ -84,9 +84,9 @@ export function AiStudioReelPreview({ open, onOpenChange, engine, photoUrls, onE
     return () => {
       cancelled = true;
     };
-    // `engine` changes identity with its inputs; the reel only depends on the choice.
+    // Rebuild when the listing data becomes ready, the recipe changes, or a direction lands.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, recipe, direction, photoUrls.join('|')]);
+  }, [open, recipe, direction, photoUrls.join('|'), engine.ready, engine.buildReelFor]);
 
   const frames = useMemo(() => (reel ? videoProjectDurationInFrames(reel.project) : 0), [reel]);
 

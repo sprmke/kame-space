@@ -226,9 +226,10 @@ function buildWaveDuo(ctx: PosterBuildContext): PosterBuildResult {
   // Story stacks photo, copy and features vertically; a second photo would crowd it.
   const hasSecond = Boolean(photoB) && !canvas.isWide && !canvas.isStory;
 
+  const legacy = spec.version === 1;
   const photoABox = pick(canvas, {
     square: { x: W * 0.44, y: 0, w: W * 0.56, h: H * (hasSecond ? 0.56 : 0.64) },
-    story: { x: 0, y: 0, w: W, h: H * 0.36 },
+    story: { x: 0, y: 0, w: W, h: H * (legacy ? 0.4 : 0.36) },
     wide: { x: W * 0.5, y: 0, w: W * 0.5, h: H },
   });
   if (photoA) {
@@ -255,7 +256,7 @@ function buildWaveDuo(ctx: PosterBuildContext): PosterBuildResult {
   }
   const col = pick(canvas, {
     square: { x: pad, w: W * 0.42 - pad, top: pad * 1.1 },
-    story: { x: pad, w: W - pad * 2, top: H * 0.39 },
+    story: { x: pad, w: W - pad * 2, top: H * (legacy ? 0.43 : 0.39) },
     wide: { x: pad, w: W * 0.47 - pad, top: pad * 0.9 },
   });
   const center = col.x + col.w / 2;
@@ -653,6 +654,7 @@ function buildSkyHeadline(ctx: PosterBuildContext): PosterBuildResult {
   const nameSize = canvas.s(pick(canvas, { square: 0.085, story: 0.1, wide: 0.08 }));
   // The listing name prints once: when the headline already is the name, skip this line.
   const headlineIsName =
+    spec.version !== 1 &&
     spec.copy.headline.trim().toLowerCase() === facts.propertyName.trim().toLowerCase();
   if (!headlineIsName && room(nameSize * 1.2)) {
     const name = posterText({
@@ -1090,7 +1092,7 @@ function buildMinimalTitle(ctx: PosterBuildContext): PosterBuildResult {
     })
   );
   addLegibilityScrims(canvas, children, { top: { color: palette.scrimLight, alpha: 0.9 } });
-  if (!photo) centerStackVertically(canvas, children, startY, cursor);
+  if (!photo && spec.version !== 1) centerStackVertically(canvas, children, startY, cursor);
   return { background: palette.field, children };
 }
 
@@ -1181,7 +1183,7 @@ function buildMagazineCover(ctx: PosterBuildContext): PosterBuildResult {
     floor: canvas.minText,
     name: 'Brand',
     value: brand,
-    role: fonts.wordmark ?? WORDMARK_ROLE,
+    role: spec.version === 1 ? WORDMARK_ROLE : (fonts.wordmark ?? WORDMARK_ROLE),
     x: pad + atSize * 1.5,
     y: cursor,
     width: textW - atSize * 1.5,
@@ -1265,7 +1267,14 @@ function buildMagazineCover(ctx: PosterBuildContext): PosterBuildResult {
   const hasLogo = spec.include.logo && Boolean(facts.logoUrl);
   if (features.length > 0) {
     const stripH = canvas.s(pick(canvas, { square: 0.085, story: 0.08, wide: 0.1 }));
-    const stripW = W - pad * 2 - (hasLogo && !canvas.isStory ? logoSize + pad * 0.3 : 0);
+    const stripW =
+      W -
+      pad * 2 -
+      (hasLogo && !canvas.isStory
+        ? spec.version === 1
+          ? logoSize * 0.55
+          : logoSize + pad * 0.3
+        : 0);
     const stripY = bottom - stripH;
     const iconSize = stripH * 0.4;
     const labelWidth = (count: number) => (stripW - stripH * 0.4) / count - iconSize - stripH * 0.2;

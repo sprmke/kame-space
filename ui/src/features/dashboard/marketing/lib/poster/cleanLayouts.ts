@@ -18,6 +18,7 @@ import {
   rect,
   type PosterTextInput,
 } from '@/features/dashboard/marketing/lib/poster/posterModules';
+import { offerDetailLine } from '@/features/dashboard/marketing/lib/poster/posterOffer';
 
 /**
  * Clean layout family (plan Phase 2.10): few elements, one hero line, text on calm
@@ -63,6 +64,30 @@ function factsLine(ctx: PosterBuildContext): string {
 
 function eyebrowValue(ctx: PosterBuildContext): string {
   return ctx.spec.copy.eyebrow || ctx.spec.copy.accent;
+}
+
+/** Promotion expiry and voucher code never get dropped by another layout's slot choice. */
+function offerDetailValue(ctx: PosterBuildContext): string {
+  return ctx.facts.offer ? (offerDetailLine(ctx.facts.offer) ?? '') : '';
+}
+
+/** Avoid printing the same offer detail line twice as both subhead and detail block. */
+function subheadValue(ctx: PosterBuildContext): string {
+  const subhead = ctx.spec.copy.subhead;
+  return subhead && subhead !== offerDetailValue(ctx) ? subhead : '';
+}
+
+function offerDetailItem(
+  ctx: PosterBuildContext,
+  x: number,
+  width: number,
+  options: Pick<TextOptions, 'role' | 'maxFontSize' | 'fill' | 'align' | 'opacity' | 'onSurface'>
+): FlowItem {
+  return textItem(ctx, 'Offer details', 6, space(ctx.canvas, 3), x, width, {
+    value: offerDetailValue(ctx),
+    maxLines: 2,
+    ...options,
+  });
 }
 
 function heroPhoto(
@@ -144,13 +169,19 @@ export function buildPhotoFirst(ctx: PosterBuildContext): PosterBuildResult {
       fill: palette.lightInk,
     }),
     textItem(ctx, 'Subhead', 3, space(canvas, 3), box.x, textWidth, {
-      value: spec.copy.subhead,
+      value: subheadValue(ctx),
       role: fonts.body,
       maxFontSize: typeSize(canvas, 'support'),
       maxLines: 2,
       fill: palette.lightInk,
       opacity: 0.92,
       optional: true,
+    }),
+    offerDetailItem(ctx, box.x, textWidth, {
+      role: fonts.body,
+      maxFontSize: typeSize(canvas, 'support'),
+      fill: palette.lightInk,
+      opacity: 0.92,
     }),
     textItem(ctx, 'Facts', 1, 0, box.x, textWidth, {
       value: factsLine(ctx),
@@ -206,13 +237,20 @@ export function buildFramedEditorial(ctx: PosterBuildContext): PosterBuildResult
       onSurface: true,
     }),
     textItem(ctx, 'Subhead', 3, space(canvas, 3), textX, textWidth, {
-      value: spec.copy.subhead,
+      value: subheadValue(ctx),
       role: fonts.body,
       maxFontSize: typeSize(canvas, 'support'),
       maxLines: 2,
       fill: palette.fieldInk,
       opacity: 0.85,
       optional: true,
+      onSurface: true,
+    }),
+    offerDetailItem(ctx, textX, textWidth, {
+      role: fonts.body,
+      maxFontSize: typeSize(canvas, 'support'),
+      fill: palette.fieldInk,
+      opacity: 0.85,
       onSurface: true,
     }),
     textItem(ctx, 'Facts', 1, 0, textX, textWidth, {
@@ -284,14 +322,21 @@ export function buildBigType(ctx: PosterBuildContext): PosterBuildResult {
       fill: palette.fieldInk,
       onSurface: true,
     }),
-    textItem(ctx, 'Subhead', 3, 0, box.x, textWidth, {
-      value: spec.copy.subhead,
+    textItem(ctx, 'Subhead', 3, space(canvas, 3), box.x, textWidth, {
+      value: subheadValue(ctx),
       role: fonts.body,
       maxFontSize: typeSize(canvas, 'support'),
       maxLines: 2,
       fill: palette.fieldInk,
       opacity: 0.85,
       optional: true,
+      onSurface: true,
+    }),
+    offerDetailItem(ctx, box.x, textWidth, {
+      role: fonts.body,
+      maxFontSize: typeSize(canvas, 'support'),
+      fill: palette.fieldInk,
+      opacity: 0.85,
       onSurface: true,
     }),
   ];
@@ -439,6 +484,23 @@ export function buildInfoCard(ctx: PosterBuildContext): PosterBuildResult {
       fill: palette.fieldInk,
       onSurface: true,
     }),
+    textItem(ctx, 'Subhead', 3, space(canvas, 3), textX, textWidth, {
+      value: subheadValue(ctx),
+      role: fonts.body,
+      maxFontSize: typeSize(canvas, 'support'),
+      maxLines: 2,
+      fill: palette.fieldInk,
+      opacity: 0.85,
+      optional: true,
+      onSurface: true,
+    }),
+    offerDetailItem(ctx, textX, textWidth, {
+      role: fonts.body,
+      maxFontSize: typeSize(canvas, 'support'),
+      fill: palette.fieldInk,
+      opacity: 0.85,
+      onSurface: true,
+    }),
     infoRowItem(ctx, textX, textWidth),
     textItem(ctx, 'Facts', 1, 0, textX, textWidth, {
       value: factsLine(ctx),
@@ -510,13 +572,20 @@ export function buildSplitPanel(ctx: PosterBuildContext): PosterBuildResult {
       onSurface: true,
     }),
     textItem(ctx, 'Subhead', 3, space(canvas, 3), textX, textWidth, {
-      value: spec.copy.subhead,
+      value: subheadValue(ctx),
       role: fonts.body,
       maxFontSize: typeSize(canvas, 'support'),
       maxLines: 2,
       fill: palette.fieldInk,
       opacity: 0.85,
       optional: true,
+      onSurface: true,
+    }),
+    offerDetailItem(ctx, textX, textWidth, {
+      role: fonts.body,
+      maxFontSize: typeSize(canvas, 'support'),
+      fill: palette.fieldInk,
+      opacity: 0.85,
       onSurface: true,
     }),
     textItem(ctx, 'Facts', 1, space(canvas, 2), textX, textWidth, {
@@ -590,8 +659,8 @@ export function buildQuoteCard(ctx: PosterBuildContext): PosterBuildResult {
       fill: palette.fieldInk,
       onSurface: true,
     }),
-    textItem(ctx, 'Subhead', 3, 0, textX, textWidth, {
-      value: spec.copy.subhead,
+    textItem(ctx, 'Subhead', 3, space(canvas, 3), textX, textWidth, {
+      value: subheadValue(ctx),
       role: fonts.body,
       maxFontSize: typeSize(canvas, 'support'),
       maxLines: 2,
@@ -599,6 +668,14 @@ export function buildQuoteCard(ctx: PosterBuildContext): PosterBuildResult {
       fill: palette.fieldInk,
       opacity: 0.85,
       optional: true,
+      onSurface: true,
+    }),
+    offerDetailItem(ctx, textX, textWidth, {
+      role: fonts.body,
+      maxFontSize: typeSize(canvas, 'support'),
+      align,
+      fill: palette.fieldInk,
+      opacity: 0.85,
       onSurface: true,
     }),
   ];
@@ -691,7 +768,7 @@ function lifestyleLayout(
       onSurface: true,
     }),
     textItem(ctx, 'Subhead', 3, space(canvas, 3), textX, textWidth, {
-      value: spec.copy.subhead,
+      value: subheadValue(ctx),
       role: fonts.body,
       maxFontSize: typeSize(canvas, 'support'),
       maxLines: 2,
@@ -699,6 +776,14 @@ function lifestyleLayout(
       fill: palette.fieldInk,
       opacity: 0.85,
       optional: true,
+      onSurface: true,
+    }),
+    offerDetailItem(ctx, textX, textWidth, {
+      role: fonts.body,
+      maxFontSize: typeSize(canvas, 'support'),
+      align,
+      fill: palette.fieldInk,
+      opacity: 0.85,
       onSurface: true,
     }),
     textItem(ctx, 'Facts', 1, 0, textX, textWidth, {

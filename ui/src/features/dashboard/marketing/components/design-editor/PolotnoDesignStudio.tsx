@@ -794,10 +794,19 @@ export function PolotnoDesignStudio({ document, nav, onPublish }: Props) {
         // goal and rides on the prompt so the director writes for it.
         const posterGoal = POSTER_GOAL_FOR_RAIL_CATEGORY[input.preferences.category] ?? 'vibe';
         const label = RAIL_CATEGORY_HINT[input.preferences.category];
+        const content = input.preferences.content.trim();
+        const look = input.prompt.trim();
         const posterFormat = DESIGN_AI_FORMATS.includes(format) ? format : DESIGN_AI_FORMATS[0]!;
+        const prompt = [
+          label ? `${label}:` : null,
+          content,
+          look,
+        ]
+          .filter(Boolean)
+          .join('\n');
         const batch = await posterEngine.generateBatch({
           goal: posterGoal,
-          prompt: label ? `${label}: ${input.prompt}` : input.prompt,
+          prompt,
           format: posterFormat,
         });
         const lead = batch.specs[0];
