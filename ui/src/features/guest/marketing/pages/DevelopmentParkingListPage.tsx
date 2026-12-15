@@ -40,6 +40,7 @@ import { ListingResultsPagination } from '@/features/guest/marketing/shared/comp
 import { useListingUrlQuery } from '@/features/guest/marketing/shared/hooks/useListingUrlQuery';
 import { formatListingCount } from '@/features/guest/marketing/shared/lib/listingCountLabel';
 import { buildParkingFilterChips } from '@/features/guest/marketing/shared/lib/listingFilterChips';
+import { useListingFiltersOpen } from '@/features/guest/marketing/shared/lib/listingFiltersOpen';
 
 import { PublicListingBrowseSkeleton } from '@/components/skeletons/GuestMarketingSkeleton';
 import { Button } from '@/components/ui/button';
@@ -70,7 +71,7 @@ export function DevelopmentParkingListPage() {
   const prefetchPage = usePrefetchPublicParkings();
   const parkingsResult = usePublicParkings(query, Boolean(developmentSlug));
 
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useListingFiltersOpen();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const filters = useMemo(() => parkingsQueryToFilterState(query), [query]);
   const setFilters = (next: ParkingFilterState) =>

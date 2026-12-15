@@ -275,7 +275,14 @@ Follow `.cursor/rules/branch-lifecycle.mdc`:
 ```bash
 git status --porcelain        # empty
 git push -u origin HEAD
-gh pr create --base develop --fill
+gh pr create --base develop --body "$(cat <<'EOF'
+## Summary
+- What changed and why
+
+## Screenshots
+<!-- Required for UI/UX: paired Before/After images. N/A if no user-visible change. -->
+EOF
+)"
 ```
 
 Report the PR URL. **Do not merge.** Merging is the user's decision; ask, then act on the answer.

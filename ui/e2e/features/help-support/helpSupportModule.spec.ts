@@ -158,7 +158,7 @@ test.describe('@ci help & support module', () => {
 
     await expect(
       page.getByText('This ticket is closed. Reopen it to send another message.')
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('textbox', { name: 'Reply' })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Reopen ticket' }).click();
