@@ -5,24 +5,24 @@ Screenshots captured with the mocked Playwright harnesses on 2026-12-06.
 - **before**: the `develop` build (`b4e0222f4`) served on port 4180.
 - **after**: this branch.
 
-Every shot runs with mocked edge functions, so no production data is shown. The
-year in some trip mock data is earlier than today, which is why the card can show
-a 2026 deadline.
+The 12 JPEGs live in the `agent-evidence` GitHub release, not in git. They are
+linked from the [#652 comment](https://github.com/sprmke/kame-space/pull/652#issuecomment-7452907791).
+Every shot runs with mocked edge functions, so no production data is shown.
 
-| Screen                          | Before                      | After                       |
-| ------------------------------- | --------------------------- | --------------------------- |
-| Property Settings, Manage sheet | `settings-before.jpg`       | `settings-after.jpg`        |
-| Booking detail                  | `booking-detail-before.jpg` | `booking-detail-after.jpg`  |
-| Bookings list                   | `bookings-list-before.jpg`  | `bookings-list-after.jpg`   |
-| Trip page                       | `trip-before.jpg`           | `trip-after.jpg`            |
-| Cancel sheet (phone)            | `cancel-before.jpg`         | `cancel-after.jpg`          |
-| Trip change sheet, review step  | n/a (new)                   | `trip-review-after.jpg`     |
-| Settings sheet (phone)          | n/a (layout changed)        | `settings-mobile-after.jpg` |
+| Screen                          | Frame (width x height)         |
+| ------------------------------- | ------------------------------ |
+| Property Settings, Manage sheet | 1280 x 720                     |
+| Booking detail                  | 486 x 420 panel after, 1280 x 720 before |
+| Bookings list                   | 1280 x 720                     |
+| Trip page                       | 1280 full-page before, 534 x 213 row after |
+| Cancel sheet (phone)            | 375 x 812                      |
+| Trip change sheet, review step  | 1280 x 720 (desktop)           |
+| Settings sheet (phone)          | 375 x 812                      |
 
 Regenerate with:
 
 ```bash
 npx playwright test e2e/features/date-change/screenshots.after.spec.ts --project=chromium
-# before: check out develop in a worktree, serve it on 4180, then
+# before: check out develop at b4e0222f4 in a worktree, serve it on 4180, then
 PLAYWRIGHT_PORT=4180 npx playwright test e2e/features/date-change/screenshots.before.spec.ts --project=chromium
 ```
