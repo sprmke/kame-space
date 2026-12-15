@@ -1,0 +1,19 @@
+name: UI PR screenshots
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+jobs:
+  ui-pr-screenshots:
+    name: ui-pr-screenshots
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Require before/after screenshots on UI PRs
+        env:
+          GITHUB_EVENT_NAME: pull_request
+        run: bash scripts/dev/check-ui-pr-screenshots.sh

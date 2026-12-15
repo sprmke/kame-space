@@ -79,7 +79,7 @@ export function SpotlightHero() {
   const reduceMotion = usePrefersReducedMotion();
 
   return (
-    <section className="public-page-top public-shell relative z-20">
+    <section className="spotlight-hero public-page-top public-shell relative z-20">
       <div className="bg-muted relative flex min-h-[540px] flex-col justify-end rounded-3xl sm:min-h-[580px] lg:h-[min(76svh,700px)] lg:rounded-[2rem]">
         {/* Photo layer is clipped on its own so the search dropdown can overflow the panel. */}
         <div className="absolute inset-0 overflow-hidden rounded-[inherit]">

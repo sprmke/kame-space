@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { Star, Users, Bed, Bath, Building2, Award, Clock, Home } from 'lucide-react';
+import { Star, Users, Bed, Bath, Building2, Award, Clock, Home, Shield } from 'lucide-react';
 
 import {
   developmentDetailPath,
@@ -7,16 +7,17 @@ import {
 } from '@/features/guest/marketing/developments/lib/resolvePublicDevelopment';
 import { shouldShowPropertyFloors } from '@/features/guest/marketing/properties/lib/propertyOverviewStats';
 import type { ResolvedPropertyHost } from '@/features/guest/marketing/properties/types/publicProperty';
-import { ListingCheckInOutTimes } from '@/features/guest/marketing/shared/components/ListingCheckInOutTimes';
 import { ListingExpandableText } from '@/features/guest/marketing/shared/components/ListingExpandableText';
-import { ListingFeatureItem } from '@/features/guest/marketing/shared/components/ListingFeatureItem';
+import {
+  ListingFactPanel,
+  type ListingFact,
+} from '@/features/guest/marketing/shared/components/ListingFactPanel';
 import {
   ListingHostCard,
   type ListingHostInfo,
 } from '@/features/guest/marketing/shared/components/ListingHostCard';
 import { ListingPlaceMeta } from '@/features/guest/marketing/shared/components/ListingPlaceMeta';
 import { ListingRecommendedBadge } from '@/features/guest/marketing/shared/components/ListingRecommendedBadge';
-import { ListingStatItem } from '@/features/guest/marketing/shared/components/ListingStatItem';
 import { buildPropertyPlacementLabels } from '@/features/guest/marketing/shared/lib/listingPlacement';
 
 import type { ResolvedCancellationPolicyDisplay } from '@/features/dashboard/org/lib/cancellationPolicy';
@@ -104,6 +105,59 @@ export function PropertyOverview({
   const orgName = host?.organizationName?.trim() || 'Host';
   const hostAvatar = host?.organizationLogoUrl || host?.ownerAvatarUrl || null;
 
+  const facts: ListingFact[] = [];
+  if (stats.maxGuests) {
+    facts.push({ id: 'guests', icon: Users, label: 'Guests', value: String(stats.maxGuests) });
+  }
+  if (stats.bedrooms) {
+    facts.push({
+      id: 'bedrooms',
+      icon: Bed,
+      label: stats.bedrooms === 1 ? 'Bedroom' : 'Bedrooms',
+      value: String(stats.bedrooms),
+    });
+  }
+  if (stats.bathrooms) {
+    facts.push({
+      id: 'bathrooms',
+      icon: Bath,
+      label: stats.bathrooms === 1 ? 'Bathroom' : 'Bathrooms',
+      value: String(stats.bathrooms),
+    });
+  }
+  if (showFloors) {
+    facts.push({
+      id: 'floors',
+      icon: Building2,
+      label: floorCount === 1 ? 'Floor' : 'Floors',
+      value: String(floorCount),
+    });
+  }
+  facts.push(
+    {
+      id: 'check-in',
+      icon: Clock,
+      label: 'Check-in',
+      value: checkInTime,
+      note: selfCheckIn ? 'Self check-in' : null,
+    },
+    { id: 'check-out', icon: Clock, label: 'Check-out', value: checkOutTime }
+  );
+  if (cancellationPolicy?.showListingHighlight) {
+    facts.push({
+      id: 'cancellation',
+      icon: Shield,
+      label: 'Cancellation',
+      value: cancellationPolicy.title,
+    });
+  }
+
+  const hostSubtitle = showMarketingFeatures
+    ? isSuperhost
+      ? 'Superhost with excellent reviews'
+      : 'Hosting for over a year'
+    : null;
+
   const listingHost: ListingHostInfo | null = host
     ? {
         organizationName: orgName,
@@ -169,85 +223,16 @@ export function PropertyOverview({
         </motion.div>
       </div>
 
-      {/* Stats Grid - container-aware so narrow preview/content columns never crush cells */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.15 }}
-        className="border-border bg-card @md:gap-4 @md:px-4 @2xl:grid-cols-4 @2xl:px-6 @md:py-3 grid grid-cols-2 gap-2 rounded-2xl border px-3 py-2.5"
-      >
-        {stats.maxGuests ? (
-          <ListingStatItem icon={Users} value={stats.maxGuests} label="guests" />
-        ) : null}
-        {stats.bedrooms ? (
-          <ListingStatItem
-            icon={Bed}
-            value={stats.bedrooms}
-            label={stats.bedrooms === 1 ? 'bedroom' : 'bedrooms'}
-          />
-        ) : null}
-        {stats.bathrooms ? (
-          <ListingStatItem
-            icon={Bath}
-            value={stats.bathrooms}
-            label={stats.bathrooms === 1 ? 'bathroom' : 'bathrooms'}
-          />
-        ) : null}
-        {showFloors ? (
-          <ListingStatItem
-            icon={Building2}
-            value={floorCount}
-            label={floorCount === 1 ? 'floor' : 'floors'}
-          />
-        ) : null}
-      </motion.div>
+      <ListingFactPanel facts={facts} motionDelay={0.15} />
 
-      {/* Host Info */}
       {listingHost ? (
-        <ListingHostCard host={listingHost} motionDelay={0.2} onContactHost={onContactHost} />
+        <ListingHostCard
+          host={listingHost}
+          subtitle={hostSubtitle}
+          motionDelay={0.2}
+          onContactHost={onContactHost}
+        />
       ) : null}
-
-      {selfCheckIn || showMarketingFeatures ? (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.25 }}
-          className="flex flex-col items-start justify-start gap-5 sm:flex-row sm:gap-10"
-        >
-          {selfCheckIn ? (
-            <ListingFeatureItem
-              icon={Clock}
-              title="Self check-in"
-              description="Check yourself in with the lockbox."
-            />
-          ) : null}
-          {showMarketingFeatures ? (
-            <ListingFeatureItem
-              icon={Award}
-              title={isSuperhost ? 'Superhost' : 'Experienced host'}
-              description={
-                isSuperhost
-                  ? `${orgName} is a Superhost with excellent reviews.`
-                  : `${orgName} has been hosting for over a year.`
-              }
-            />
-          ) : null}
-        </motion.div>
-      ) : null}
-
-      <ListingCheckInOutTimes
-        checkInTime={checkInTime}
-        checkOutTime={checkOutTime}
-        motionDelay={0.3}
-        cancellation={
-          cancellationPolicy?.showListingHighlight
-            ? {
-                title: cancellationPolicy.title,
-                description: cancellationPolicy.description,
-              }
-            : null
-        }
-      />
 
       {/* Description */}
       {description && (
