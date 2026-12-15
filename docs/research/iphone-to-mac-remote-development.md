@@ -115,9 +115,16 @@ VITE_ALLOWED_HOSTS=macbook-pro.tailnet-name.ts.net bun run ui
 `bun run ui` and `./dev.sh --ui-only --env dev` reuse an already-running Vite server for this worktree and print “UI already running for this worktree.” without reading the new env. Check the sticky port, stop that server, then start the selected backend profile with `VITE_ALLOWED_HOSTS` set:
 
 ```bash
+# Run from this worktree root.
 PORT="$(tr -d '[:space:]' < .local/vite-port)"
-# Stop only this worktree's existing Vite listener
-kill "$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t)"
+PID="$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null | head -1)"
+CWD="$(lsof -a -p "$PID" -d cwd 2>/dev/null | awk 'NR==2 { print $NF; exit }')"
+# Same ownership check as listener_is_ours in scripts/dev/ui-worktree.sh
+if [[ -n "$PID" && ( "$CWD" == "$PWD" || "$CWD" == "$PWD"/* ) ]]; then
+  kill "$PID"
+else
+  echo "Port $PORT is not this worktree's Vite listener; leaving it running."
+fi
 # Local backend profile
 VITE_ALLOWED_HOSTS=macbook-pro.tailnet-name.ts.net bun run ui
 # Or hosted-dev backend profile

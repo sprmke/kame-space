@@ -75,18 +75,54 @@ describe('generatePosters', () => {
 
   it('sends Content as a separate field from the mood prompt', async () => {
     fetchMock.mockResolvedValueOnce(
-      respond(200, { success: true, data: { contentType: 'poster', photoUrls: [], variants: [] } })
+      respond(200, {
+        success: true,
+        data: {
+          contentType: 'poster',
+          photoUrls: [],
+          variants: [{ archetype: 'photo-first', copy: { headline: '20% off this weekend' } }],
+        },
+      })
     );
-    await generatePosters('prop-1', {
-      goal: 'vibe',
+    const result = await generatePosters('prop-1', {
+      goal: 'promo',
       prompt: 'mood '.repeat(50).trim(),
-      content: 'content '.repeat(50).trim(),
+      content: '20% off this weekend',
       facts: FACTS,
       brandColor: null,
     });
     const body = JSON.parse(fetchMock.mock.calls[0]![1].body as string);
     expect(body.prompt).toMatch(/^mood/);
-    expect(body.content).toMatch(/^content/);
+    expect(body.content).toBe('20% off this weekend');
+    expect(result.aiDirected).toBe(true);
+  });
+
+  it('fails instead of saving a generic fallback when host Content cannot be directed', async () => {
+    fetchMock.mockResolvedValueOnce(respond(503, { success: false, error: 'busy' }));
+    await expect(
+      generatePosters('prop-1', {
+        goal: 'promo',
+        prompt: '',
+        content: '20% off this weekend',
+        facts: FACTS,
+        brandColor: null,
+      })
+    ).rejects.toThrow('Could not make a post with your content');
+  });
+
+  it('fails instead of saving a generic fallback when the director returns no variants for Content', async () => {
+    fetchMock.mockResolvedValueOnce(
+      respond(200, { success: true, data: { contentType: 'poster', photoUrls: [], variants: [] } })
+    );
+    await expect(
+      generatePosters('prop-1', {
+        goal: 'promo',
+        prompt: '',
+        content: '20% off this weekend',
+        facts: FACTS,
+        brandColor: null,
+      })
+    ).rejects.toThrow('Could not make a post with your content');
   });
 
   it('falls back to rule-based posters when the director fails', async () => {

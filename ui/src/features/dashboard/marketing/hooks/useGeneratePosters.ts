@@ -119,10 +119,13 @@ export async function requestReelDirection(
  * a reason other than quota (timeout, invalid output), the host still gets finished
  * rule-based posters from the same design system instead of an error.
  */
+const CONTENT_FALLBACK_ERROR = "Could not make a post with your content. Try again.";
+
 export async function generatePosters(
   propertyId: string | null,
   input: GeneratePostersInput
 ): Promise<GeneratePostersResult> {
+  const hasHostContent = Boolean(input.content?.trim());
   try {
     const response = await requestPosterSpecs(propertyId, input);
     const variants = Array.isArray(response?.variants) ? response.variants : [];
@@ -135,7 +138,11 @@ export async function generatePosters(
   } catch (error) {
     // Quota / plan limits must surface (upgrade prompt), not be papered over.
     if (isAiQuotaError(error)) throw error;
+    if (hasHostContent) throw new Error(CONTENT_FALLBACK_ERROR);
   }
+  // A rule-based fallback cannot carry arbitrary host Content; report failure
+  // instead of silently saving a generic poster without the host's copy.
+  if (hasHostContent) throw new Error(CONTENT_FALLBACK_ERROR);
   return {
     specs: buildRuleBasedPosterSpecs(input.facts, input.goal, {
       accent: input.brandColor,
