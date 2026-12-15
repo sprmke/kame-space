@@ -6,7 +6,12 @@ alwaysApply: true
 # Local evidence — screenshots and videos stay off git
 
 **Non-negotiable:** do not commit screenshots, recordings, comparison PNGs, or other
-binary QA media into this repository. They bloat history and every clone.
+binary QA media into any feature branch or into `develop`. They bloat history and every clone.
+
+**One sanctioned exception:** the dedicated `evidence` branch. It exists only to serve evidence
+inline in PR bodies (raw URLs render, release assets do not), is never merged into `develop`, and
+holds nothing but annotated evidence images. Keep it to that purpose; everything else stays out of
+git.
 
 ## Where files live (durable, shared)
 
@@ -43,10 +48,14 @@ worktree, or removing a worktree does **not** delete it.
 4. Keep markdown READMEs / comparison indexes in git; keep the media out.
 5. Before claiming a UX PR is reviewable, run `bun run evidence:migrate` so copies are in
    the durable store.
+6. Publish the pairs that must render in the PR to the **`evidence`** branch and link them with
+   `raw.githubusercontent.com` URLs. Never point an `<img>` at an `agent-evidence` release asset:
+   those resolve to `application/octet-stream` and render broken.
 
 ## Never
 
-- `git add` `*.png` / `*.webm` / `*.mp4` under `docs/workflow/**` (pre-commit + CI refuse it)
+- `git add` `*.png` / `*.webm` / `*.mp4` on a feature branch or `develop` (pre-commit + CI refuse it).
+  The `evidence` branch is the only exception.
 - Commit Playwright `test-results/`, `ui/e2e/artifacts/` dumps, or root-level stray shots
 - Rely on worktree-local ignored folders as the only copy (worktree delete wipes them)
 

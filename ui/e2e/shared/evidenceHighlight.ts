@@ -1,18 +1,19 @@
-import type { Locator, Page } from '@playwright/test';
+import type { ElementHandle, Locator, Page } from '@playwright/test';
 
 /**
  * Capture-time evidence marking: draws the red change boxes required by
  * `.cursor/rules/pr-ui-evidence.mdc` directly on the page before a screenshot,
  * so the box hugs the real element instead of a guessed rectangle.
  *
- * Use `markChanged` on the before and the after build with the same selector
- * list. Pair the shots at the same viewport, crop and theme; the rule explains
- * why a mismatched pair is not evidence.
+ * Use `markChanged` on the before and the after build with the same `regions`
+ * list. Numbers come from each region's position in that list, so a region keeps
+ * the same number on both frames even when it only exists on one of them.
  */
 
 const MARK_COLOR = '#ff1f1f';
 const LABEL_BG = '#ff1f1f';
 const LABEL_FG = '#ffffff';
+const BADGE_HEIGHT = 22;
 
 export type EvidenceRegion = {
   /** Element to box. The first visible match is used. */
@@ -26,9 +27,21 @@ type MarkOptions = {
   strokeWidth?: number;
 };
 
-let markCount = 0;
+type PriorStyles = {
+  outline: { value: string; priority: string };
+  offset: { value: string; priority: string };
+};
 
-/** Outline every region in red and, when there is more than one, number it. */
+type MarkedElement = {
+  element: ElementHandle<Element>;
+  outline: PriorStyles['outline'];
+  offset: PriorStyles['offset'];
+};
+
+let marks: MarkedElement[] = [];
+let badges: ElementHandle<Element>[] = [];
+
+/** Outline every region in red, numbering each one from its index in `regions`. */
 export async function markChanged(
   page: Page,
   regions: EvidenceRegion[],
@@ -36,33 +49,59 @@ export async function markChanged(
 ): Promise<void> {
   const strokeWidth = options.strokeWidth ?? 4;
   const numbered = regions.length > 1;
-  markCount = 0;
 
-  for (const region of regions) {
-    const target = region.locator.first();
+  await clearMarks(page);
+
+  for (let index = 0; index < regions.length; index += 1) {
+    const region = regions[index];
+    // `filter({ visible: true })` skips hidden matches so a leading hidden node does
+    // not swallow the region.
+    const target = region.locator.filter({ visible: true }).first();
     if ((await target.count()) === 0) continue;
-    if (!(await target.isVisible().catch(() => false))) continue;
 
-    markCount += 1;
-    const index = markCount;
-    const caption = region.label ?? (numbered ? String(index) : null);
+    const handle = await target.elementHandle();
+    if (!handle) continue;
 
-    await target.evaluate(
-      (element, config) => {
-        const el = element as HTMLElement;
-        el.style.setProperty('outline', `${config.strokeWidth}px solid ${config.color}`, 'important');
-        el.style.setProperty('outline-offset', '3px', 'important');
-        el.dataset.kameEvidenceMark = 'true';
+    const caption = region.label
+      ? numbered
+        ? `${index + 1}. ${region.label}`
+        : region.label
+      : numbered
+        ? String(index + 1)
+        : null;
 
-        if (!config.caption) return;
-        const rect = el.getBoundingClientRect();
-        const badge = document.createElement('div');
+    const result = await handle.evaluateHandle(
+      (el, config) => {
+        const node = el as HTMLElement;
+        const doc = node.ownerDocument;
+        const prior = {
+          outline: {
+            value: node.style.getPropertyValue('outline'),
+            priority: node.style.getPropertyPriority('outline'),
+          },
+          offset: {
+            value: node.style.getPropertyValue('outline-offset'),
+            priority: node.style.getPropertyPriority('outline-offset'),
+          },
+        };
+        node.style.setProperty('outline', `${config.strokeWidth}px solid ${config.color}`, 'important');
+        node.style.setProperty('outline-offset', '3px', 'important');
+        node.dataset.kameEvidenceMark = 'true';
+
+        if (!config.caption) return { prior, badge: null };
+
+        const rect = node.getBoundingClientRect();
+        const badge = doc.createElement('div');
         badge.dataset.kameEvidenceBadge = 'true';
         badge.textContent = config.caption;
+        // Keep the badge outside the changed content: above when there is room,
+        // otherwise below the element.
+        const fitsAbove = rect.top >= config.badgeHeight;
+        const top = fitsAbove ? rect.top - config.badgeHeight : rect.bottom + 2;
         Object.assign(badge.style, {
           position: 'fixed',
           left: `${Math.max(rect.left, 0)}px`,
-          top: `${Math.max(rect.top - 24, 0)}px`,
+          top: `${Math.max(top, 0)}px`,
           zIndex: '2147483647',
           background: config.bg,
           color: config.fg,
@@ -72,30 +111,84 @@ export async function markChanged(
           pointerEvents: 'none',
           whiteSpace: 'nowrap',
         } satisfies Partial<CSSStyleDeclaration>);
-        document.body.appendChild(badge);
+        doc.body.appendChild(badge);
+        return { prior, badge };
       },
-      { strokeWidth, color: MARK_COLOR, bg: LABEL_BG, fg: LABEL_FG, caption }
+      {
+        strokeWidth,
+        color: MARK_COLOR,
+        bg: LABEL_BG,
+        fg: LABEL_FG,
+        caption,
+        badgeHeight: BADGE_HEIGHT,
+      }
     );
+
+    const priorHandle = await result.getProperty('prior');
+    const prior = (await priorHandle.jsonValue()) as PriorStyles;
+
+    marks.push({ element: handle, outline: prior.outline, offset: prior.offset });
+
+    const badgeHandle = await result.getProperty('badge');
+    const badgeElement = badgeHandle.asElement();
+    if (badgeElement) badges.push(badgeElement as ElementHandle<Element>);
+
+    await priorHandle.dispose();
+    await badgeHandle.dispose();
+    await result.dispose();
   }
 }
 
 /** Remove the marks so later captures in the same test are clean. */
 export async function clearMarks(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    document.querySelectorAll('[data-kame-evidence-mark]').forEach((el) => {
-      const node = el as HTMLElement;
-      node.style.removeProperty('outline');
-      node.style.removeProperty('outline-offset');
-      delete node.dataset.kameEvidenceMark;
-    });
-    document.querySelectorAll('[data-kame-evidence-badge]').forEach((el) => el.remove());
-  });
-  markCount = 0;
+  for (const mark of marks) {
+    await mark.element
+      .evaluate((el, prior) => {
+        const node = el as HTMLElement;
+        for (const [prop, saved] of [
+          ['outline', prior.outline],
+          ['outline-offset', prior.offset],
+        ] as const) {
+          if (saved.value) node.style.setProperty(prop, saved.value, saved.priority);
+          else node.style.removeProperty(prop);
+        }
+        delete node.dataset.kameEvidenceMark;
+      }, { outline: mark.outline, offset: mark.offset })
+      .catch(() => undefined);
+  }
+  for (const badge of badges) {
+    await badge.evaluate((el) => el.remove()).catch(() => undefined);
+  }
+  marks = [];
+  badges = [];
+  await page
+    .evaluate(() => {
+      document.querySelectorAll('[data-kame-evidence-badge]').forEach((el) => el.remove());
+    })
+    .catch(() => undefined);
 }
 
 /**
- * Mark the regions, screenshot, then clean up. Animations are disabled so a
- * before/after pair never differs only because a fade was mid-flight.
+ * Settle finite animations so a badge measured now still matches the pixels the
+ * screenshot captures (Playwright finishes animations during screenshot prep).
+ */
+async function settleAnimations(page: Page): Promise<void> {
+  await page
+    .evaluate(() => {
+      for (const animation of document.getAnimations()) {
+        try {
+          animation.finish();
+        } catch {
+          // Infinite animations cannot finish; leave them running.
+        }
+      }
+    })
+    .catch(() => undefined);
+}
+
+/**
+ * Mark the regions, screenshot, then always clean up. A cleanup failure never
+ * hides the original capture failure.
  */
 export async function captureEvidence(
   page: Page,
@@ -103,11 +196,29 @@ export async function captureEvidence(
   regions: EvidenceRegion[] = [],
   options: MarkOptions & { fullPage?: boolean } = {}
 ): Promise<void> {
-  if (regions.length) await markChanged(page, regions, options);
-  await page.screenshot({
-    path: filePath,
-    fullPage: options.fullPage ?? false,
-    animations: 'disabled',
-  });
-  if (regions.length) await clearMarks(page);
+  let failure: unknown;
+  try {
+    await settleAnimations(page);
+    if (regions.length) await markChanged(page, regions, options);
+    await page.screenshot({
+      path: filePath,
+      fullPage: options.fullPage ?? false,
+      animations: 'disabled',
+    });
+  } catch (error) {
+    failure = error;
+  }
+
+  // Always clean up, including after a failed capture, without hiding the capture error.
+  let cleanupFailure: unknown;
+  if (regions.length) {
+    try {
+      await clearMarks(page);
+    } catch (error) {
+      cleanupFailure = error;
+    }
+  }
+
+  if (failure) throw failure;
+  if (cleanupFailure) throw cleanupFailure;
 }

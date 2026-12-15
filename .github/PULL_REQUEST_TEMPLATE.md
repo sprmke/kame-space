@@ -24,11 +24,11 @@
 
 ui-evidence:
 
-- [ ] Before and after pairs for every changed screen, same route, role, data, viewport, crop and theme.
+- [ ] Cropped before/after composites for every changed screen (`--pair-out`), same route, role, data, viewport, crop and theme.
 - [ ] Red box on every changed region, on both frames, numbered when there are several.
 - [ ] Every box number explained below or in the table.
 - [ ] `375` and `1280` captured when responsive behavior changed.
-- [ ] Media in the local evidence root or the `agent-evidence` release, not committed.
+- [ ] Images published on the `evidence` branch and linked with `raw.githubusercontent.com` URLs, so they render in this PR. Release assets do not render inline.
 
 | #   | Region | Before | After |
 | --- | ------ | ------ | ----- |
