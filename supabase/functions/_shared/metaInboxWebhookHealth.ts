@@ -29,15 +29,28 @@ const EXPECTED_WEBHOOK_FIELDS = META_WEBHOOK_SUBSCRIBED_FIELDS.split(',')
   .map((field) => field.trim())
   .filter(Boolean);
 
+type MetaSubscribedFieldRecord = { name?: unknown; version?: unknown };
+type MetaSubscribedFieldValue = string | MetaSubscribedFieldRecord;
+
 type MetaSubscribedAppRow = {
   id?: string;
   app_id?: string;
-  subscribed_fields?: string[] | string | null;
+  subscribed_fields?: MetaSubscribedFieldValue[] | string | null;
 };
 
-function normalizeSubscribedFields(value: MetaSubscribedAppRow['subscribed_fields']): string[] {
+function normalizeSubscribedFields(
+  value: MetaSubscribedFieldValue[] | string | null | undefined
+): string[] {
   if (Array.isArray(value)) {
-    return value.map((field) => String(field).trim()).filter(Boolean);
+    return value
+      .map((field) => {
+        if (typeof field === 'string') return field.trim();
+        if (field && typeof field === 'object' && 'name' in field) {
+          return String(field.name ?? '').trim();
+        }
+        return '';
+      })
+      .filter(Boolean);
   }
   if (typeof value === 'string') {
     return value
@@ -230,7 +243,9 @@ export async function fetchMetaAppSubscriptions(): Promise<MetaAppSubscription[]
     object: String(row.object ?? ''),
     callbackUrl: typeof row.callback_url === 'string' ? row.callback_url : null,
     active: row.active !== false,
-    fields: normalizeSubscribedFields((row.fields as string[] | string | null) ?? null),
+    fields: normalizeSubscribedFields(
+      (row.fields as MetaSubscribedFieldValue[] | string | null) ?? null
+    ),
   }));
 }
 

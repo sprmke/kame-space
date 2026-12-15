@@ -57,9 +57,9 @@ report. Filtering belongs in those two modules, not in per-feature catches.
 Older fetch call sites throw plain `Error`s without a status for expected product outcomes.
 `reportQueryError` drops exactly these messages: `Property not found`, `Parking not found`,
 `Access restricted`, and `Unsupported file type ...`. A real server fault must therefore return
-5xx instead of reusing one of these messages: `loadPropertyPricing` (including its
-`loadDateOverrides` query) and `loadPublicParkingBySlug` throw `internalError(...)` (500) on a
-database error so the client still reports it.
+5xx instead of reusing one of these messages: `loadDateOverrides` (called by
+`loadPropertyPricing`) and the parking lookup in `loadPublicParkingBySlug` throw
+`internalError(...)` (500) on a database error so the client still reports it.
 
 ### Ownership between the edge wrapper and QueryCache
 
@@ -70,9 +70,13 @@ is skipped by `reportQueryError`, so one failed request produces one issue, not 
 ### Global and service-worker filters
 
 - `ui/src/lib/sentry/init.ts` `ignoreErrors`: ResizeObserver loop warnings, the non-Error
-  `undefined` rejection, unsafe-eval CSP messages, the `sw.js` script load failure, and Safari's
-  `Database deleted by request of the user`. Service-worker **registration** failures are not
-  ignored: a failed registration is a real fault (lost push and offline).
+  `undefined` rejection, unsafe-eval CSP messages, and Safari's
+  `Database deleted by request of the user`. WebKit's
+  `Script https://kamespace.com/sw.js load failed` text is dropped in `beforeSend` only when it
+  is not tagged `runtime: service_worker`, so `PwaProvider`'s `onRegisterError` registration
+  report still reaches Sentry. Service-worker **registration** failures, including MIME and
+  scope rejections, are not ignored: a failed registration is a real fault (lost push and
+  offline).
 - `ui/src/lib/sentry/swBridge.ts` drops service-worker messages that are not code faults: browser
   storage failures (storage evicted/quota/closed database) and connectivity failures
   (`network error occurred`, `failed to fetch`, `load failed`, `networkerror`). Everything else

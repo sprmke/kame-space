@@ -323,8 +323,9 @@ export async function raiseOpsAlert(input: OpsAlertInput): Promise<OpsAlertOutco
 
     if (!row) return { notified: false, skipped: 'db' };
 
-    const isNew = !existing;
-    if (!isNew && !shouldNotify(existing as OpsAlertRow, input.tier, now)) {
+    // Throttle against the same row snapshot the claim CAS checks, so a notification
+    // completed between the occurrence update and the claim cannot both pass.
+    if (!shouldNotify(row, input.tier, now)) {
       return { notified: false };
     }
 

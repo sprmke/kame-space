@@ -1,6 +1,7 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import {
   auditMetaAppSubscriptions,
+  fetchMetaAppSubscriptions,
   META_OUTAGE_RECOVERY_HOURS,
   reconcileMetaAppSubscriptions,
   requiredMetaAppFields,
@@ -113,6 +114,61 @@ Deno.test('reconcileMetaAppSubscriptions: Instagram drift is not auto-repaired',
   assertEquals(result.attempted, 0);
   assertEquals(result.repaired, []);
   assertEquals(result.failed, []);
+});
+
+Deno.test('fetchMetaAppSubscriptions: record fields and string fields both audit clean', async () => {
+  const previousFetch = globalThis.fetch;
+  const previousAppId = Deno.env.get('META_APP_ID');
+  const previousAppSecret = Deno.env.get('META_APP_SECRET');
+  Deno.env.set('META_APP_ID', 'test-app');
+  Deno.env.set('META_APP_SECRET', 'test-secret');
+
+  const pageFields = requiredMetaAppFields('page');
+  const instagramFields = requiredMetaAppFields('instagram');
+  const responseBody = {
+    data: [
+      {
+        object: 'page',
+        callback_url: CALLBACK,
+        active: true,
+        fields: pageFields.map((name) => ({ name, version: 'v26.0' })),
+      },
+      {
+        object: 'instagram',
+        callback_url: CALLBACK,
+        active: true,
+        fields: instagramFields,
+      },
+    ],
+  };
+  globalThis.fetch = (() =>
+    Promise.resolve(
+      new Response(JSON.stringify(responseBody), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    )) as unknown as typeof fetch;
+
+  try {
+    const subscriptions = await fetchMetaAppSubscriptions();
+    const page = subscriptions.find((entry) => entry.object === 'page');
+    const instagram = subscriptions.find((entry) => entry.object === 'instagram');
+    assertEquals(page?.fields, pageFields);
+    assertEquals(instagram?.fields, instagramFields);
+    assertEquals(
+      auditMetaAppSubscriptions(subscriptions, {
+        expectedCallbackUrl: CALLBACK,
+        requiredFields: { page: pageFields, instagram: instagramFields },
+      }),
+      []
+    );
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousAppId === undefined) Deno.env.delete('META_APP_ID');
+    else Deno.env.set('META_APP_ID', previousAppId);
+    if (previousAppSecret === undefined) Deno.env.delete('META_APP_SECRET');
+    else Deno.env.set('META_APP_SECRET', previousAppSecret);
+  }
 });
 
 Deno.test('requiredMetaAppFields: instagram uses instagram field names, page keeps page names', () => {

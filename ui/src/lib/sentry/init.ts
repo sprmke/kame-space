@@ -89,6 +89,24 @@ export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   return event;
 }
 
+const SW_SCRIPT_LOAD_FAILURE = /Script https:\/\/kamespace\.com\/sw\.js load failed/i;
+
+function eventErrorText(event: Sentry.ErrorEvent): string {
+  const values = event.exception?.values?.map((value) => value.value ?? '').join(' ') ?? '';
+  return `${event.message ?? ''} ${values}`;
+}
+
+/**
+ * WebKit reports a failed service-worker script fetch as this message. Ignore it when the
+ * browser raises it outside our registration handler, but keep PwaProvider's explicit
+ * registration report (`runtime: service_worker`) so a dead worker stays visible.
+ */
+export function shouldIgnoreSwScriptLoadNoise(event: Sentry.ErrorEvent): boolean {
+  if (!SW_SCRIPT_LOAD_FAILURE.test(eventErrorText(event))) return false;
+  const tags = (event.tags ?? {}) as Record<string, unknown>;
+  return tags.runtime !== 'service_worker';
+}
+
 export function initSentry(): void {
   if (!dsn || initialised) return;
 
@@ -139,13 +157,15 @@ export function initSentry(): void {
         'ResizeObserver loop limit exceeded',
         'ResizeObserver loop completed with undelivered notifications',
         'Non-Error promise rejection captured with value: undefined',
-        // Browser / extension CSP and SW registration noise (not app faults).
+        // Browser / extension CSP noise (not app faults).
         /Refused to evaluate a string as JavaScript because 'unsafe-eval'/i,
-        /Script https:\/\/kamespace\.com\/sw\.js load failed/i,
         // Safari / WKWebView cleared site storage (user or OS); not an app fault.
         /Database deleted by request of the user/i,
       ],
-      beforeSend: scrubEvent,
+      beforeSend(event) {
+        if (shouldIgnoreSwScriptLoadNoise(event)) return null;
+        return scrubEvent(event);
+      },
       beforeBreadcrumb: scrubBreadcrumb,
     });
     initialised = true;
