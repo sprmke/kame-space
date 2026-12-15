@@ -1663,6 +1663,9 @@
     padding-top: calc(var(--public-nav-h) + 0.75rem);
   }
 
+  /* Home search dim sits above the nav (50) and bottom notices (45-46). The open
+     search is portaled above that dim, so the hero photo stays under it. */
+
   @media (min-width: 768px) {
     .public-page-top {
       padding-top: calc(var(--public-nav-h) + 1rem);

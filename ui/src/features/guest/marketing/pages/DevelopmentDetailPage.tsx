@@ -20,8 +20,6 @@ import {
   listingDescription,
 } from '@/lib/seo/seoMeta';
 import { usePageMeta } from '@/lib/seo/usePageMeta';
-import { ListingBreadcrumbs } from '@/features/guest/marketing/shared/components/ListingBreadcrumbs';
-
 export function DevelopmentDetailPage() {
   const { slug = '' } = useParams<{ slug: string }>();
   const developmentResult = usePublicDevelopment(slug);
@@ -97,10 +95,7 @@ export function DevelopmentDetailPage() {
 
   return (
     <div className="bg-background min-h-screen">
-      <div className="public-page-top @xl:px-6 @5xl:px-8 container mx-auto px-4 pb-0">
-        <ListingBreadcrumbs items={breadcrumbItems} />
-      </div>
-      <DevelopmentHero development={development} />
+      <DevelopmentHero development={development} breadcrumbItems={breadcrumbItems} />
       <DevelopmentAmenities development={development} />
       <DevelopmentAvailableSection development={development} />
     </div>
