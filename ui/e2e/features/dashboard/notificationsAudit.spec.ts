@@ -395,7 +395,7 @@ test.describe('@demo notifications audit', () => {
       );
       await page.getByRole('button', { name: 'Mark all as read' }).click();
       await refetched;
-      await page.waitForTimeout(300);
+      await expect(page.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0);
       await shot(page, 'desktop-10-marked-read');
 
       await page.goto(`${HUB}?module=finance`);
