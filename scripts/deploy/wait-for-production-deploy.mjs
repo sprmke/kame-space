@@ -26,16 +26,36 @@ class ApiError extends Error {
   }
 }
 
-async function getJson(fetchImpl, token, url) {
-  const res = await fetchImpl(url, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: `Bearer ${token}`,
-      'X-GitHub-Api-Version': '2022-11-28',
-    },
-  });
-  if (!res.ok) throw new ApiError(res.status, url);
-  return res.json();
+async function getJson(fetchImpl, token, url, { deadline, now } = {}) {
+  const remaining = deadline === undefined ? undefined : deadline - now();
+  if (remaining !== undefined && remaining <= 0) {
+    throw new Error(`Deadline passed before requesting ${url}`);
+  }
+
+  const controller = new AbortController();
+  const timer =
+    remaining === undefined ? null : setTimeout(() => controller.abort(), Math.max(1, remaining));
+  try {
+    const res = await fetchImpl(url, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new ApiError(res.status, url);
+    // Reading the body is covered by the same abort signal, so a stalled body is cut off too.
+    const text = await res.text();
+    return JSON.parse(text);
+  } catch (err) {
+    if (err && typeof err === 'object' && err.name === 'AbortError') {
+      throw new Error(`GitHub API request timed out for ${url}`);
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 const transient = (err) => err instanceof ApiError && (err.status >= 500 || err.status === 429);
@@ -59,10 +79,16 @@ export async function waitForProductionDeploy({
 }) {
   const deadline = now() + timeoutMs;
   const listUrl = `${API}/repos/${repo}/deployments?sha=${sha}&per_page=100`;
+  const timeoutError = () =>
+    new Error(
+      `No successful ${environment} deployment of ${sha} after ${Math.round(timeoutMs / 1000)}s. ` +
+        'Check the Vercel dashboard for a stuck or skipped build.'
+    );
 
   for (;;) {
+    if (now() >= deadline) throw timeoutError();
     try {
-      const deployments = (await getJson(fetchImpl, token, listUrl))
+      const deployments = (await getJson(fetchImpl, token, listUrl, { deadline, now }))
         .filter((d) => d.environment === environment)
         .sort((a, b) => b.id - a.id);
       const latest = deployments[0];
@@ -70,7 +96,7 @@ export async function waitForProductionDeploy({
         log(`No ${environment} deployment of ${sha} yet; Vercel is still building.`);
       } else {
         const statusesUrl = `${API}/repos/${repo}/deployments/${latest.id}/statuses?per_page=1`;
-        const [status] = await getJson(fetchImpl, token, statusesUrl);
+        const [status] = await getJson(fetchImpl, token, statusesUrl, { deadline, now });
         const state = status?.state ?? 'pending';
         const link = status?.log_url || status?.target_url || status?.environment_url || '';
         if (DONE_OK.has(state)) {
@@ -90,12 +116,6 @@ export async function waitForProductionDeploy({
       log(`${err.message}; retrying.`);
     }
 
-    if (now() >= deadline) {
-      throw new Error(
-        `No successful ${environment} deployment of ${sha} after ${Math.round(timeoutMs / 1000)}s. ` +
-          'Check the Vercel dashboard for a stuck or skipped build.'
-      );
-    }
     await sleep(pollMs);
   }
 }

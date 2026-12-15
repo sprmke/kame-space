@@ -163,4 +163,31 @@ describe('waitForProductionDeploy', () => {
     await expect(promise).rejects.toThrow(/403/);
     expect(c.slept).toEqual([]);
   });
+
+  test('a stalled request is aborted at the deadline', async () => {
+    let seenSignal = null;
+    const fetchImpl = (_url, init) => {
+      seenSignal = init?.signal ?? null;
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          const error = new Error('aborted');
+          error.name = 'AbortError';
+          reject(error);
+        });
+      });
+    };
+    const promise = waitForProductionDeploy({
+      repo: REPO,
+      sha: SHA,
+      token: 'test-token',
+      timeoutMs: 30,
+      pollMs: 1,
+      fetchImpl,
+      sleep: async () => {},
+      now: () => 0,
+      log: () => {},
+    });
+    await expect(promise).rejects.toThrow(/timed out/);
+    expect(seenSignal?.aborted).toBe(true);
+  });
 });
