@@ -9,6 +9,7 @@ import {
   pendingDocumentsClearPatchForGuestEditRevert,
 } from './statusMachine.ts';
 import {
+  approvalPaymentGuard,
   canChangeStayDates,
   dateChangeRequestPdfClearPatch,
   netApprovedStayTotal,
@@ -96,4 +97,40 @@ Deno.test('occupied nights are [check-in, check-out) and same-day is one night',
   ]);
   assertEquals(occupiedNightKeys('2027-02-04', '2027-02-04'), ['2027-02-04']);
   assertEquals(occupiedNightKeys('2027-02-07', '2027-02-04'), []);
+});
+
+
+Deno.test('guest approval swaps on the payment fields that shaped its quote', () => {
+  const guard = approvalPaymentGuard({
+    down_payment: 2000,
+    guest_balance_paid_amount: 500,
+    security_deposit: null,
+    has_pets: true,
+    pet_fee: 300,
+    guest_additional_fee: 200,
+    need_parking: false,
+    parking_fee_included_in_downpayment: null,
+    parking_rate_guest: null,
+  });
+  const byColumn = Object.fromEntries(guard.map((entry) => [entry.column, entry.value]));
+  assertEquals(byColumn.guest_balance_paid_amount, 500);
+  assertEquals(byColumn.down_payment, 2000);
+  assertEquals(byColumn.security_deposit, null);
+  assertEquals(byColumn.has_pets, true);
+  assertEquals(byColumn.pet_fee, 300);
+  assertEquals(byColumn.need_parking, false);
+  assertEquals(
+    guard.map((entry) => entry.column),
+    [
+      'down_payment',
+      'guest_balance_paid_amount',
+      'security_deposit',
+      'has_pets',
+      'pet_fee',
+      'guest_additional_fee',
+      'need_parking',
+      'parking_fee_included_in_downpayment',
+      'parking_rate_guest',
+    ]
+  );
 });

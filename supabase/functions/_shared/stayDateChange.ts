@@ -35,6 +35,33 @@ export function canChangeStayDates(status: string | null | undefined): boolean {
   return STAY_DATE_CHANGE_STATUSES.has(String(status ?? '').trim());
 }
 
+/** Booking money inputs that shaped the approval quote. */
+const APPROVAL_PAYMENT_GUARD_COLUMNS = [
+  'down_payment',
+  'guest_balance_paid_amount',
+  'security_deposit',
+  'has_pets',
+  'pet_fee',
+  'guest_additional_fee',
+  'need_parking',
+  'parking_fee_included_in_downpayment',
+  'parking_rate_guest',
+] as const;
+
+/**
+ * Compare-and-swap values for a guest-request approval. A payment saved after
+ * the booking was read makes the approval write match no row, so the stale
+ * allocation cannot be committed.
+ */
+export function approvalPaymentGuard(
+  booking: Record<string, unknown>
+): Array<{ column: string; value: unknown }> {
+  return APPROVAL_PAYMENT_GUARD_COLUMNS.map((column) => ({
+    column,
+    value: booking[column] ?? null,
+  }));
+}
+
 export class StayDateChangeError extends Error {
   status: number;
   code: string;
@@ -217,14 +244,21 @@ export async function applyStayDateChange(
   }
 
   const supabase = createServiceClient();
-  const { data, error } = await supabase
+  let updateQuery = supabase
     .from('guest_submissions')
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq('id', bookingId)
     .eq('property_id', propertyId)
-    .eq('status', expectedStatus)
-    .select('*')
-    .maybeSingle();
+    .eq('status', expectedStatus);
+  if (input.approval) {
+    for (const guard of approvalPaymentGuard(booking)) {
+      updateQuery =
+        guard.value === null
+          ? updateQuery.is(guard.column, null)
+          : updateQuery.eq(guard.column, guard.value);
+    }
+  }
+  const { data, error } = await updateQuery.select('*').maybeSingle();
 
   if (error) {
     // 23P01 = exclusion_violation from the DB stay-overlap guard.
