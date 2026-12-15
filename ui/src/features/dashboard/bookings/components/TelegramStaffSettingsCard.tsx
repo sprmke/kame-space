@@ -88,6 +88,8 @@ export function TelegramStaffSettingsCard({ embedded: _embedded = true }: { embe
     isDirty,
     discardDraft,
     markDraftSaved,
+    cronSyncPending,
+    recordCronSyncResult,
     botToken,
     setBotToken,
     chatId,
@@ -145,11 +147,16 @@ export function TelegramStaffSettingsCard({ embedded: _embedded = true }: { embe
           (patch as Record<string, unknown>)[key] = draft[key];
         }
       }
+      if (cronSyncPending) {
+        // Retry an unacknowledged scheduler sync without requiring another config change.
+        patch.dailySummaryTimeManila = draft.dailySummaryTimeManila;
+      }
+      if (Object.keys(patch).length === 0) return true;
       const result = await update.mutateAsync(patch);
       markDraftSaved(draft);
-      const { cronSync } = (result ?? {}) as { cronSync?: { ok?: boolean } };
+      const syncFailed = recordCronSyncResult(result);
       toast.success('Staff settings saved');
-      if (cronSync && cronSync.ok !== true) {
+      if (syncFailed) {
         toast.error(telegramScheduleSyncError());
       }
       return true;
@@ -162,6 +169,7 @@ export function TelegramStaffSettingsCard({ embedded: _embedded = true }: { embe
   useUnsavedChangesGuard({
     isDirty,
     onSave: persistSettings,
+    onDiscard: discardDraft,
     enabled: !templatesOpen && !scheduleOpen,
   });
   const { onOpenChange: onScheduleOpenChange, dialogProps: scheduleUnsavedProps } = useGuardedClose(

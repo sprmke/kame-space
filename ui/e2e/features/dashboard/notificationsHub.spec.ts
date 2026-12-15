@@ -47,31 +47,25 @@ async function mockNotificationsList(page: Page) {
 
 /** The push cards fetch when the Manage sheet opens; keep it hermetic. */
 async function mockNotificationPreferences(page: Page) {
+  const preferences: Record<string, unknown> = {
+    mutedGroups: [],
+    quietHoursEnabled: false,
+    quietHoursStart: '22:00',
+    quietHoursEnd: '07:00',
+    quietHoursTimezone: 'Asia/Manila',
+  };
   await page.route('**/functions/v1/notification-preferences**', async (route) => {
-    if (route.request().method() === 'PUT') {
-      const body = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>;
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ success: true, data: { preferences: body } }),
-      });
-      return;
+    const method = route.request().method();
+    if (method === 'PATCH') {
+      const patch = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>;
+      Object.assign(preferences, patch);
+    } else if (method === 'PUT') {
+      Object.assign(preferences, JSON.parse(route.request().postData() ?? '{}'));
     }
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({
-        success: true,
-        data: {
-          preferences: {
-            mutedGroups: [],
-            quietHoursEnabled: false,
-            quietHoursStart: '22:00',
-            quietHoursEnd: '07:00',
-            quietHoursTimezone: 'Asia/Manila',
-          },
-        },
-      }),
+      body: JSON.stringify({ success: true, data: { preferences } }),
     });
   });
 }

@@ -104,13 +104,13 @@ export async function fetchNotificationPreferences(): Promise<NotificationPrefer
 }
 
 export async function saveNotificationPreferences(
-  preferences: NotificationPreferences
+  patch: Partial<NotificationPreferences>
 ): Promise<NotificationPreferences> {
   const jwt = await getSessionJwt();
   const res = await fetch(scopedFunctionsUrl('/notification-preferences', null), {
-    method: 'PUT',
+    method: 'PATCH',
     headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(preferences),
+    body: JSON.stringify(patch),
   });
   return parse(res);
 }

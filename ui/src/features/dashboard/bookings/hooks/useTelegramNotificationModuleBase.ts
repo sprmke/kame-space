@@ -12,6 +12,10 @@ import { useTelegramCredentialAutoSave } from '@/features/dashboard/bookings/hoo
 import { useTelegramCredentialFields } from '@/features/dashboard/bookings/hooks/useTelegramCredentialFields';
 import { useTelegramModuleConnection } from '@/features/dashboard/bookings/hooks/useTelegramModuleConnection';
 import type { TelegramEnvVerifyDto } from '@/features/dashboard/bookings/lib/telegramEnvVerify';
+import {
+  rebaseTelegramDraft,
+  telegramCronSyncFailed,
+} from '@/features/dashboard/bookings/lib/telegramSettingsDraft';
 import { assetScopeKey, useAdminAssetScope } from '@/features/dashboard/org/lib/adminAssetScope';
 import { handleAiMutationError, isAiQuotaError } from '@/features/dashboard/org/lib/aiQuotaToast';
 import { useUpgradeModal } from '@/features/dashboard/plans/components/UpgradeModalProvider';
@@ -48,35 +52,6 @@ function telegramDraftSnapshot(dto: TelegramSettingsDtoBase | null) {
   return JSON.stringify(rest);
 }
 
-function valuesEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== typeof b || a === null || b === null) return false;
-  if (typeof a !== 'object') return false;
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
-/**
- * Merge a refreshed server payload into a dirty draft: fields the user edited
- * (draft differs from the previous baseline) stay local, untouched fields pick
- * up the refreshed value so a full-draft save cannot overwrite newer data.
- */
-function rebaseDraftOnRefresh<T extends object>(draft: T, baseline: T, refreshed: T): T {
-  const draftRecord = draft as Record<string, unknown>;
-  const baselineRecord = baseline as Record<string, unknown>;
-  const result: Record<string, unknown> = { ...(refreshed as Record<string, unknown>) };
-  const keys = new Set([
-    ...Object.keys(refreshed),
-    ...Object.keys(draft),
-    ...Object.keys(baseline),
-  ]);
-  for (const key of keys) {
-    if (!valuesEqual(draftRecord[key], baselineRecord[key])) {
-      result[key] = draftRecord[key];
-    }
-  }
-  return result as T;
-}
-
 export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsDtoBase>(config: {
   useSettings: () => {
     data?: TDto;
@@ -101,6 +76,7 @@ export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsD
   const { open: openUpgradeModal } = useUpgradeModal();
   const [draft, setDraft] = React.useState<TDto | null>(null);
   const [baseline, setBaseline] = React.useState<TDto | null>(null);
+  const [cronSyncPendingKey, setCronSyncPendingKey] = React.useState<string | null>(null);
   const { botToken, setBotToken, chatId, setChatId } = useTelegramCredentialFields(
     data?.credentials,
     globalBot.token
@@ -132,9 +108,24 @@ export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsD
     }
     // A background refresh merges untouched fields into the draft and advances the
     // baseline, so locally edited fields survive without reverting newer server data.
-    setDraft(rebaseDraftOnRefresh(currentDraft, currentBaseline, data));
+    setDraft(rebaseTelegramDraft(currentDraft, currentBaseline, data));
     setBaseline(data);
   }, [data, scopeKey]);
+
+  React.useEffect(() => {
+    setCronSyncPendingKey(null);
+  }, [scopeKey]);
+
+  const cronSyncPending = cronSyncPendingKey === scopeKey;
+  /** Track a PATCH whose scheduler sync was not acknowledged, so the next save retries it. */
+  const recordCronSyncResult = React.useCallback(
+    (result: unknown) => {
+      const failed = telegramCronSyncFailed(result);
+      setCronSyncPendingKey(failed ? scopeKey : null);
+      return failed;
+    },
+    [scopeKey]
+  );
 
   const isDirty = React.useMemo(
     () => telegramDraftSnapshot(draft) !== telegramDraftSnapshot(baseline),
@@ -241,6 +232,8 @@ export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsD
     isDirty,
     discardDraft,
     markDraftSaved,
+    cronSyncPending,
+    recordCronSyncResult,
     botToken,
     setBotToken,
     chatId,

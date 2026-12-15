@@ -11,6 +11,7 @@ import { jsonError, jsonSuccess, readJsonBody } from '../_shared/httpResponse.ts
 import {
   loadNotificationPreferences,
   normalizeNotificationPreferences,
+  parseNotificationPreferencesPatch,
   parseNotificationPreferencesPayload,
 } from '../_shared/notificationPreferences.ts';
 import { createServiceClient } from '../_shared/orgAuth.ts';
@@ -25,6 +26,38 @@ serveAuthenticated('notification-preferences', async (req, user) => {
   if (req.method === 'GET') {
     const preferences = await loadNotificationPreferences(sb, user.id);
     return jsonSuccess(req, { preferences });
+  }
+
+  if (req.method === 'PATCH') {
+    const parsed = parseNotificationPreferencesPatch(await readJsonBody(req));
+    if (!parsed.ok) return jsonError(req, parsed.error);
+    const value = parsed.value;
+    const row: Record<string, unknown> = {
+      user_id: user.id,
+      updated_at: new Date().toISOString(),
+    };
+    if (value.mutedGroups !== undefined) row.muted_groups = value.mutedGroups;
+    if (value.quietHoursEnabled !== undefined) {
+      row.quiet_hours_enabled = value.quietHoursEnabled;
+    }
+    if (value.quietHoursStart !== undefined) row.quiet_hours_start = `${value.quietHoursStart}:00`;
+    if (value.quietHoursEnd !== undefined) row.quiet_hours_end = `${value.quietHoursEnd}:00`;
+    if (value.quietHoursTimezone !== undefined) {
+      row.quiet_hours_timezone = value.quietHoursTimezone;
+    }
+
+    // Upsert only the changed columns: on conflict, untouched columns keep their
+    // current value, so concurrent edits from another device are not overwritten.
+    const { data, error } = await sb
+      .from('notification_preferences')
+      .upsert(row, { onConflict: 'user_id' })
+      .select(PREFERENCE_COLUMNS)
+      .maybeSingle();
+
+    if (error) return jsonError(req, error.message, 500);
+    return jsonSuccess(req, {
+      preferences: normalizeNotificationPreferences(data as Record<string, unknown> | null),
+    });
   }
 
   if (req.method !== 'PUT') return jsonError(req, 'Method not allowed', 405);

@@ -29,12 +29,14 @@ export function useNotificationPreferences() {
   const hasData = query.data !== undefined;
 
   const save = useMutation({
-    mutationFn: ({ next }: { next: NotificationPreferences; successMessage?: string }) =>
-      saveNotificationPreferences(next),
-    onMutate: async ({ next }) => {
+    mutationFn: ({ patch }: { patch: Partial<NotificationPreferences>; successMessage?: string }) =>
+      saveNotificationPreferences(patch),
+    onMutate: async ({ patch }) => {
       await qc.cancelQueries({ queryKey: NOTIFICATION_PREFERENCES_QUERY_KEY });
       const previous = qc.getQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_QUERY_KEY);
-      qc.setQueryData(NOTIFICATION_PREFERENCES_QUERY_KEY, next);
+      if (previous) {
+        qc.setQueryData(NOTIFICATION_PREFERENCES_QUERY_KEY, { ...previous, ...patch });
+      }
       return { previous };
     },
     onError: (err, _vars, ctx) => {
@@ -60,16 +62,12 @@ export function useNotificationPreferences() {
         return;
       }
       /*
-       * Serialize writes. Each payload is built when the write runs, not when it
-       * is queued, so a save from the other card cannot overwrite a newer edit.
+       * Serialize writes and send only the changed fields. The server merges
+       * field-level patches, so another device editing a different section (or
+       * the other card on this page) cannot be overwritten by this save.
        */
       sharedWriteQueue = sharedWriteQueue
-        .then(() => {
-          const current =
-            qc.getQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_QUERY_KEY) ??
-            DEFAULT_NOTIFICATION_PREFERENCES;
-          return save.mutateAsync({ next: { ...current, ...patch }, successMessage });
-        })
+        .then(() => save.mutateAsync({ patch, successMessage }))
         .catch(() => undefined);
     },
     [qc, save]

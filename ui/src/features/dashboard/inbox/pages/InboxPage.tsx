@@ -118,17 +118,26 @@ export function InboxPage({
   });
   // `?search=` lets other screens (bookings list) open the inbox with the guest name typed in.
   const [searchInput, setSearchInput] = useState(() => searchParams.get('search') ?? '');
-  const deepLinkProtectedRef = useRef(Boolean(searchParams.get('conversationId')));
+  // Conversation explicitly opened by an external deep link (bell tap, shared link).
+  // It stays open even while the target is outside the loaded page of threads.
+  const deepLinkProtectedIdRef = useRef<string | null>(searchParams.get('conversationId'));
   // Tracks the conversationId this page itself wrote to the URL via selectConversation,
   // so an external deep-link navigation (bell tap, shared link) can be told apart.
   const selfWrittenConversationIdRef = useRef<string | null>(null);
+  const platformFilterRef = useRef(platformFilter);
+  platformFilterRef.current = platformFilter;
+  const syncingDeepLinkPlatformRef = useRef(false);
   const firstFilterEffect = useRef(true);
   useEffect(() => {
     if (firstFilterEffect.current) {
       firstFilterEffect.current = false;
       return;
     }
-    deepLinkProtectedRef.current = false;
+    if (syncingDeepLinkPlatformRef.current) {
+      syncingDeepLinkPlatformRef.current = false;
+      return;
+    }
+    deepLinkProtectedIdRef.current = null;
   }, [statusFilter, platformFilter, searchInput]);
   const debouncedSearchInput = useDebouncedValue(searchInput, 300);
   const search = debouncedSearchInput.trim();
@@ -142,15 +151,21 @@ export function InboxPage({
   useEffect(() => {
     if (!conversationIdParam) {
       selfWrittenConversationIdRef.current = null;
+      deepLinkProtectedIdRef.current = null;
       return;
     }
     const selfWritten = selfWrittenConversationIdRef.current === conversationIdParam;
     selfWrittenConversationIdRef.current = null;
     // Every external deep-link target is protected, not only the mount-time one.
-    if (!selfWritten) deepLinkProtectedRef.current = true;
+    if (!selfWritten) deepLinkProtectedIdRef.current = conversationIdParam;
     setSelectedId(conversationIdParam);
     setMobileShowConversation(true);
-    if (platformParam === 'web' || platformParam === 'facebook' || platformParam === 'instagram') {
+    if (
+      (platformParam === 'web' || platformParam === 'facebook' || platformParam === 'instagram') &&
+      platformParam !== platformFilterRef.current
+    ) {
+      syncingDeepLinkPlatformRef.current = true;
+      platformFilterRef.current = platformParam;
       setPlatformFilter(platformParam);
     }
   }, [conversationIdParam, platformParam]);
@@ -178,6 +193,7 @@ export function InboxPage({
     const next = new URLSearchParams(searchParams);
     next.set('conversationId', id);
     next.delete('messageId');
+    deepLinkProtectedIdRef.current = null;
     selfWrittenConversationIdRef.current = id;
     setSearchParams(next, { replace: true });
   };
@@ -345,7 +361,7 @@ export function InboxPage({
     const nextId = resolveInboxAutoSelectId(
       conversationIds,
       selectedId,
-      deepLinkProtectedRef.current
+      deepLinkProtectedIdRef.current !== null && deepLinkProtectedIdRef.current === selectedId
     );
     if (!nextId || nextId === selectedId) return;
     selectConversation(nextId, { openMobile: false });

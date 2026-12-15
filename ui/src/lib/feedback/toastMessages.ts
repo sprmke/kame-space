@@ -240,7 +240,7 @@ export function installFriendlyToasts(): void {
 }
 
 export function telegramScheduleSyncError(
-  fallback = 'Reminder schedule could not be updated. Your other changes were saved.'
+  fallback = 'Reminder schedule could not be updated. Your other changes were saved. Save again to retry.'
 ): string {
   return fallback;
 }
