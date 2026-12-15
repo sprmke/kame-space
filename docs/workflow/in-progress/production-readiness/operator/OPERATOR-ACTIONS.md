@@ -1,7 +1,7 @@
 ---
 title: 'Operator actions for launch'
 status: active
-updated: 2026-11-20
+updated: 2026-12-15
 stage: in-progress
 kind: reference
 readiness: operator-blocked

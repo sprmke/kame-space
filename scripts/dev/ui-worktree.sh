@@ -63,7 +63,7 @@ listener_is_ours() {
   local pid cwd
   pid="$(listener_pid "$port")"
   [[ -n "$pid" ]] || return 1
-  cwd="$(lsof -a -p "$pid" -d cwd 2>/dev/null | awk 'NR==2 { print $NF; exit }')"
+  cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)"
   [[ -n "$cwd" ]] || return 1
   [[ "$cwd" == "$ROOT" || "$cwd" == "$ROOT"/* ]]
 }

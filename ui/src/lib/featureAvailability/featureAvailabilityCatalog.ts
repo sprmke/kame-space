@@ -16,6 +16,7 @@ export const FEATURE_AVAILABILITY_KEYS = [
   'pricing.channel_sync.booking_com',
   'marketing.ai_studio',
   'marketing.ai_studio.generate',
+  'marketing.ai_studio.poster_v2',
   'marketing.planner',
   'marketing.planner.ai',
   'marketing.trends',
@@ -186,6 +187,15 @@ export const FEATURE_AVAILABILITY_CATALOG: readonly FeatureAvailabilityCatalogEn
     label: 'AI studio generation',
     description:
       'Creating and refining content, and uploading references. Past sessions stay viewable.',
+  },
+  {
+    key: 'marketing.ai_studio.poster_v2',
+    parent: 'marketing.ai_studio',
+    module: 'marketing',
+    surface: 'button',
+    label: 'AI studio new layouts',
+    description:
+      'Clean and Lifestyle poster layouts. Off falls back to the original Flyer layouts for new posts. Saved posts are unchanged.',
   },
   {
     key: 'marketing.trends',

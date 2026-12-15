@@ -3,7 +3,17 @@ stage: for-testing
 title: 'Marketing Planner: AI strategy, schedule and execution for listing promotion'
 status: for-testing
 tags:
-  [workflow, for-testing, marketing, ai, publishing, meta, scheduling, analytics, plans-and-permissions]
+  [
+    workflow,
+    for-testing,
+    marketing,
+    ai,
+    publishing,
+    meta,
+    scheduling,
+    analytics,
+    plans-and-permissions,
+  ]
 updated: 2026-11-16
 kind: plan
 ---
@@ -69,7 +79,7 @@ The planner is mostly a **brain and a to-do list on top of existing parts**. Not
 | AI post / photo / clip               | AI Studio (`marketing-ai-sessions`, `generate-marketing-template` `contentType: 'poster'`, `generate-marketing-media`), angles `Vibe · Promo · Amenities · Feature · Stay info`               | Planner hands off a filled description + angle. Credits shown before Generate as today.                                                                                                                                  |
 | Availability calendar image          | Calendar builder + AI calendar                                                                                                                                                                | A very common Philippine host post ("available dates this month"). First-class planner format.                                                                                                                           |
 | Captions                             | `generate-marketing-caption` / `_shared/marketingCaptionAi.ts`                                                                                                                                | Superseded for planner items by the plan brief (Phase 4), kept for the publish dialog.                                                                                                                                   |
-| Publishing                           | `publish-to-meta`, `_shared/metaPublishing.ts`, `marketing_publications`, `PublishDialog`, `PublishHistory`                                                                                   | Gaps (scheduling cron, permalink, retry, Reels in UI) are in [`marketing-meta-publishing-gaps.md`](../planned/marketing-meta-publishing-gaps.md).                                                                                 |
+| Publishing                           | `publish-to-meta`, `_shared/metaPublishing.ts`, `marketing_publications`, `PublishDialog`, `PublishHistory`                                                                                   | Gaps (scheduling cron, permalink, retry, Reels in UI) are in [`marketing-meta-publishing-gaps.md`](../planned/marketing-meta-publishing-gaps.md).                                                                        |
 | Meta connection                      | `social_channel_connections` via Guest Inbox (`meta-inbox-oauth-*`), scopes in `_shared/metaInboxConfig.ts`                                                                                   | Insight scopes are **not** requested today (see §5.9).                                                                                                                                                                   |
 | Page traffic + UTM                   | `property_page_views` (`utm_source`, `utm_medium`, `utm_campaign`, `referrer_host`), `property-page-view`, `usePropertyPageViewTracking`                                                      | Attribution half-built already. Booking submissions do not record UTM yet.                                                                                                                                               |
 | Advisory AI over metrics             | `analytics-ai-review` (+ cron), `_shared/hostPlaybook.ts` (`applies_when` matcher)                                                                                                            | Pattern to copy: deterministic evidence, LLM writes words, deep links into the app.                                                                                                                                      |
@@ -403,12 +413,12 @@ Indexes: `(property_id, scheduled_for)`, `(status, scheduled_for)` for the crons
 
 **Changes to existing tables**
 
-| Table                    | Change                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Table                    | Change                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `marketing_publications` | `plan_item_id`, `permalink`, `media_items jsonb` (carousel), `request_payload jsonb` (retry), `attempt_count`, `next_attempt_at`, `last_error_code`; status CHECK adds `scheduled`, `publishing`, `held`, `cancelled`; publish_type CHECK adds `carousel`. Coordinate with [`marketing-meta-publishing-gaps.md`](../planned/marketing-meta-publishing-gaps.md) so one migration covers both. |
-| `guest_submissions`      | `attribution jsonb` (first-touch `utm_source/medium/campaign`, `landing_at`, `plan_item_code`), set by `submit-form` from a client-captured value; no PII                                                                                                                                                                                                                           |
-| `property_page_views`    | Index `(property_id, utm_campaign, viewed_at)` for item results                                                                                                                                                                                                                                                                                                                     |
-| `pricing_plans.features` | New keys `marketingPlanner`, `aiMarketingPlanner` (§5.7)                                                                                                                                                                                                                                                                                                                            |
+| `guest_submissions`      | `attribution jsonb` (first-touch `utm_source/medium/campaign`, `landing_at`, `plan_item_code`), set by `submit-form` from a client-captured value; no PII                                                                                                                                                                                                                                    |
+| `property_page_views`    | Index `(property_id, utm_campaign, viewed_at)` for item results                                                                                                                                                                                                                                                                                                                              |
+| `pricing_plans.features` | New keys `marketingPlanner`, `aiMarketingPlanner` (§5.7)                                                                                                                                                                                                                                                                                                                                     |
 
 RLS stays enabled with service-role grants only; access is enforced in edge functions (house rule).
 
@@ -752,23 +762,23 @@ Gate before claiming any phase done: `bun run ci:quality` (lint, type-check, uni
 
 ## 8. Docs to update (same change as each phase)
 
-| Doc                                                                        | Change                                                                                           |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `docs/guides/routes/org/property/marketing.md`                             | New **Plan** section (URL state, item lifecycle, save paths, gates) + at least 8 Host-facing Q&A |
-| `docs/guides/routes/org/property/dashboard.md`                             | Marketing today card                                                                             |
-| `docs/guides/routes/org/property/notifications.md`                         | New notification types and Telegram reminder option                                              |
-| `docs/guides/routes/org/property/analytics.md`                             | Marketing results section (Phase 5)                                                              |
-| `docs/architecture/marketing-planner.md` (new)                             | Architecture of record                                                                           |
-| `docs/architecture/overview.md`, `docs/PROJECT.md`                         | Module, edge functions, crons, tables                                                            |
-| `docs/architecture/plans-feature-matrix.md`                                | `marketingPlanner`, `aiMarketingPlanner`, leaf mapping                                           |
-| `docs/architecture/feature-availability.md`                                | `marketing.planner*` keys                                                                        |
-| `docs/architecture/ai-platform.md`                                         | Feature row, privacy row, eval suite                                                             |
-| `docs/architecture/data-model.md`, `edge-functions.md`                     | Tables and functions                                                                             |
-| `docs/archive/operations/scheduled-jobs-and-testing.md`                    | Four new jobs                                                                                    |
-| `docs/archive/operations/meta-app-review.md`                               | Insight scopes, screencast script                                                                |
-| `docs/archive/operations/migration-runbook.md`                             | Seed and backfill notes                                                                          |
-| `docs/guides/support/faqs.md` + Host-facing knowledge sync                 | Planner FAQs (what to post, Share yourself, why an item was held)                                |
-| `/for-hosts/pricing` via `planPresentation.ts`, `org/plans.md`             | Tier bullets and compare rows                                                                    |
+| Doc                                                                                 | Change                                                                                           |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `docs/guides/routes/org/property/marketing.md`                                      | New **Plan** section (URL state, item lifecycle, save paths, gates) + at least 8 Host-facing Q&A |
+| `docs/guides/routes/org/property/dashboard.md`                                      | Marketing today card                                                                             |
+| `docs/guides/routes/org/property/notifications.md`                                  | New notification types and Telegram reminder option                                              |
+| `docs/guides/routes/org/property/analytics.md`                                      | Marketing results section (Phase 5)                                                              |
+| `docs/architecture/marketing-planner.md` (new)                                      | Architecture of record                                                                           |
+| `docs/architecture/overview.md`, `docs/PROJECT.md`                                  | Module, edge functions, crons, tables                                                            |
+| `docs/architecture/plans-feature-matrix.md`                                         | `marketingPlanner`, `aiMarketingPlanner`, leaf mapping                                           |
+| `docs/architecture/feature-availability.md`                                         | `marketing.planner*` keys                                                                        |
+| `docs/architecture/ai-platform.md`                                                  | Feature row, privacy row, eval suite                                                             |
+| `docs/architecture/data-model.md`, `edge-functions.md`                              | Tables and functions                                                                             |
+| `docs/archive/operations/scheduled-jobs-and-testing.md`                             | Four new jobs                                                                                    |
+| `docs/archive/operations/meta-app-review.md`                                        | Insight scopes, screencast script                                                                |
+| `docs/archive/operations/migration-runbook.md`                                      | Seed and backfill notes                                                                          |
+| `docs/guides/support/faqs.md` + Host-facing knowledge sync                          | Planner FAQs (what to post, Share yourself, why an item was held)                                |
+| `/for-hosts/pricing` via `planPresentation.ts`, `org/plans.md`                      | Tier bullets and compare rows                                                                    |
 | [`marketing-meta-publishing-gaps.md`](../planned/marketing-meta-publishing-gaps.md) | Mark items shipped by Phase 3                                                                    |
 | [`ai-opportunities-roadmap.md`](../planned/ai-opportunities-roadmap.md) #12         | Link to this plan                                                                                |
 

@@ -108,7 +108,8 @@ Deno.test('parsePostVersionInputs checks shape, caps and URLs', () => {
   if (typeof parsed === 'string') throw new Error(parsed);
   assertEquals(parsed[0]!.photoUrls, ['https://x/a.jpg']);
   assertEquals(parsePostVersionInputs([]), 'versions is required');
-  assertEquals(parsePostVersionInputs(Array(5).fill(good)), 'At most 4 versions at a time');
+  assertEquals(parsePostVersionInputs(Array(5).fill(good)).length, 5);
+  assertEquals(parsePostVersionInputs(Array(6).fill(good)), 'At most 5 versions at a time');
   assertEquals(parsePostVersionInputs([{ ...good, goal: 'party' }]), 'goal is not valid');
   assertEquals(parsePostVersionInputs([{ ...good, format: 'tiktok' }]), 'format is not valid');
   assertEquals(
@@ -150,5 +151,24 @@ Deno.test('refineParentError keeps refinements inside their conversation', () =>
       'video'
     ),
     null
+  );
+});
+
+Deno.test('parsePostVersionInputs accepts a reel direction and pins goal and format', () => {
+  const good = {
+    spec: { recipe: 'highlights', copy: { headline: 'Hi' } },
+    photoUrls: ['https://img/a.jpg'],
+  };
+  const parsed = parsePostVersionInputs([good], 'reel');
+  if (typeof parsed === 'string') throw new Error(parsed);
+  assertEquals(parsed[0]!.goal, 'vibe');
+  assertEquals(parsed[0]!.format, 'instagram-story');
+  assertEquals(
+    parsePostVersionInputs([{ ...good, spec: { recipe: 'spin', copy: {} } }], 'reel'),
+    'recipe is not valid'
+  );
+  assertEquals(
+    parsePostVersionInputs([{ ...good, spec: { recipe: 'tour' } }], 'reel'),
+    'copy must be an object'
   );
 });

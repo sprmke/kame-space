@@ -235,7 +235,8 @@ Full index: `.claude/README.md` (Claude Code) · `.cursor/rules/README.md` (Curs
 ## Global agent skills
 
 This machine has 159 shared skills in `~/.agents/skill-library` (Claude Code, Cursor,
-Codex and OpenCode all read them). Only five behaviour skills are always visible.
-For anything else, open `~/.agents/skill-library/agent-skills-index/SKILL.md`, find the
-skill that fits, then read `~/.agents/skill-library/<skill>/SKILL.md`.
-Manage with `~/.agents/bin/agent-stack.sh`. Repo skills and rules always win.
+Codex and OpenCode all read them). Six skills are always visible (five behaviour +
+`humanizer` for AI-tell-free prose). For anything else, open
+`~/.agents/skill-library/agent-skills-index/SKILL.md`, find the skill that fits, then
+read `~/.agents/skill-library/<skill>/SKILL.md`. Manage with
+`~/.agents/bin/agent-stack.sh`. Repo skills and rules always win.

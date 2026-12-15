@@ -36,7 +36,11 @@ export type InspectorActions = {
   setRate: (itemId: string, rate: VideoPlaybackRate) => void;
   setTransition: (itemId: string, type: VideoTransition) => void;
   replaceMedia: (itemId: string) => void;
+  /** Snap the main-track cuts onto this music clip's beats. */
+  cutToBeat: (audioId: string) => Promise<void>;
   remove: (itemId: string) => void;
+  /** Saves pending edits before leaving the editor for another surface. */
+  flushBeforeLeave: () => Promise<boolean>;
 };
 
 /** A small heading that groups the controls under it, so a long inspector reads in chunks. */

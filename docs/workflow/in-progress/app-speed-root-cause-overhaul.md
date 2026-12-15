@@ -3,8 +3,19 @@ title: 'App speed: root-cause performance overhaul'
 status: in-progress
 stage: in-progress
 kind: plan
-tags: [workflow, in-progress, performance, pwa, supabase, edge-functions, lighthouse, production-readiness, caching]
-updated: 2026-11-16
+tags:
+  [
+    workflow,
+    in-progress,
+    performance,
+    pwa,
+    supabase,
+    edge-functions,
+    lighthouse,
+    production-readiness,
+    caching,
+  ]
+updated: 2026-12-15
 readiness: unverified
 launch_gate: A
 launch_blocker: true

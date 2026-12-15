@@ -43,6 +43,7 @@ if (!isCrawlerUserAgent(CRAWLER_UA)) {
   );
   process.exit(2);
 }
+
 const BROWSER_UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0 Safari/537.36';
 
@@ -105,7 +106,7 @@ const root = resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 const outDir =
   typeof args.get('out') === 'string'
     ? resolve(root, args.get('out') as string)
-    : join(root, 'docs/workflow/done/seo-evidence');
+    : join(root, 'docs/workflow/in-progress/seo-evidence');
 
 async function fetchText(url: string, userAgent: string) {
   const res = await fetch(url, {

@@ -11,6 +11,7 @@ DECLARE
   v_org uuid := '405ea07f-cc21-4bcc-b540-28729be79f0d';
   v_prop uuid := 'e5555555-5555-4555-8555-555555555501';
   v_owner uuid := 'd74b9d44-6244-40f0-9160-7c281738e8c0';
+  v_host_owner uuid := '5eed0000-0000-4000-8000-000000000006';
   v_profile uuid;
   v_conv uuid := '5eedb100-0000-4000-8000-000000000001';
 BEGIN
@@ -117,9 +118,10 @@ BEGIN
     id, organization_id, user_id, property_id, title, last_message_at
   )
   VALUES
-    (v_conv, v_org, v_owner, v_prop, 'Weekend occupancy review', now() - interval '2 hours'),
-    ('5eedb100-0000-4000-8000-000000000002', v_org, v_owner, v_prop, 'Draft a December promo', now() - interval '2 days')
+    (v_conv, v_org, v_host_owner, v_prop, 'Weekend occupancy review', now() - interval '2 hours'),
+    ('5eedb100-0000-4000-8000-000000000002', v_org, v_host_owner, v_prop, 'Draft a December promo', now() - interval '2 days')
   ON CONFLICT (id) DO UPDATE SET
+    user_id = EXCLUDED.user_id,
     title = EXCLUDED.title,
     last_message_at = EXCLUDED.last_message_at,
     updated_at = now();

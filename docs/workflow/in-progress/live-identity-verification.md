@@ -3,7 +3,7 @@ stage: in-progress
 title: 'Live Identity Verification — guided capture, phone handoff, PhilSys QR, liveness'
 status: in-progress
 tags: [planning, in-progress, identity, verification, guest, host, super-admin, trust-safety]
-updated: 2026-11-19
+updated: 2026-12-15
 ---
 
 # Live Identity Verification

@@ -1,8 +1,9 @@
 ---
 title: 'Full-app test architecture: page-mirrored suites, access matrix, enforced coverage'
 status: in-progress
-tags: [workflow, in-progress, testing, vitest, playwright, deno, pgtap, ci-cd, rbac, plans, governance]
-updated: 2026-11-16
+tags:
+  [workflow, in-progress, testing, vitest, playwright, deno, pgtap, ci-cd, rbac, plans, governance]
+updated: 2026-12-15
 stage: in-progress
 kind: plan
 ---

@@ -2,7 +2,7 @@
 title: 'PR-019 / PR-036 — webhook idempotency'
 status: active
 tags: [workflow, production-readiness, evidence, money, reliability]
-updated: 2026-11-20
+updated: 2026-12-15
 stage: in-progress
 kind: evidence
 readiness: verified

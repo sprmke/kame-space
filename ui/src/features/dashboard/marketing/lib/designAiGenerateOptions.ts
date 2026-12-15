@@ -6,6 +6,7 @@ import type {
   DesignTemplateTokens,
 } from '@/features/dashboard/marketing/lib/designAiTokens';
 import type { PolotnoDesignDocument } from '@/features/dashboard/marketing/lib/polotno/polotnoCampaignDocuments';
+import type { PosterArchetypeId } from '@/features/dashboard/marketing/lib/poster/posterSpec';
 
 export type DesignAiSuggestion = {
   id: string;
@@ -242,6 +243,23 @@ export type DesignAiGeneratePreferences = {
     accent: string;
   };
 };
+
+/** Maps the design wizard's layout pick to the closest poster engine layout. */
+const POSTER_ARCHETYPE_FOR_DESIGN_LAYOUT: Record<DesignLayoutArchetype, PosterArchetypeId> = {
+  'hero-photo': 'photo-first',
+  'split-panel': 'split-panel',
+  'centered-card': 'info-card',
+  'editorial-minimal': 'minimal-title',
+  'gradient-frame': 'framed-editorial',
+  'photo-bottom': 'big-type',
+  'left-stack': 'split-panel',
+};
+
+export function posterArchetypeForDesignLayout(
+  layout: DesignLayoutArchetype | 'auto'
+): PosterArchetypeId | null {
+  return layout === 'auto' ? null : (POSTER_ARCHETYPE_FOR_DESIGN_LAYOUT[layout] ?? null);
+}
 
 export const DEFAULT_DESIGN_AI_PREFERENCES: DesignAiGeneratePreferences = {
   layoutArchetype: 'auto',

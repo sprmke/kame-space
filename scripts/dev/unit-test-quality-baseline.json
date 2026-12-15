@@ -87,7 +87,6 @@
     "ui/src/features/dashboard/marketing/lib/calendarPropertyPhoto.ts",
     "ui/src/features/dashboard/marketing/lib/collage/collageLayouts.ts",
     "ui/src/features/dashboard/marketing/lib/collage/collageStoreOps.ts",
-    "ui/src/features/dashboard/marketing/lib/designAiGenerateOptions.ts",
     "ui/src/features/dashboard/marketing/lib/designAiTokens.ts",
     "ui/src/features/dashboard/marketing/lib/designAutosave.ts",
     "ui/src/features/dashboard/marketing/lib/designBrandColors.ts",

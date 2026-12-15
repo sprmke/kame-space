@@ -1,7 +1,7 @@
 ---
 title: 'Prod env matrix (Phase 9.3)'
 status: active
-updated: 2026-11-19
+updated: 2026-12-15
 launch_gate: G
 readiness: partial
 ---

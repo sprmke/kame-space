@@ -71,6 +71,13 @@ for path in supabase/migrations/*.sql; do
           inherited=$((inherited + 1))
         fi
       done < <(rg -o 'CREATE OR REPLACE FUNCTION (public\.[a-zA-Z0-9_]+)' -r '$1' "$path" || true)
+    else
+      while IFS= read -r fn; do
+        [[ -z "$fn" ]] && continue
+        if grep -rEq "REVOKE (ALL|EXECUTE) ON FUNCTION ${fn//./\\.}" supabase/migrations --exclude="$filename"; then
+          inherited=$((inherited + 1))
+        fi
+      done < <(grep -oE 'CREATE OR REPLACE FUNCTION public\.[a-zA-Z0-9_]+' "$path" | sed 's/.*FUNCTION //' || true)
     fi
     if (( definer_count > revoke_count + inherited )); then
       echo "MISSING PUBLIC revoke for SECURITY DEFINER function: $path" >&2

@@ -27,7 +27,8 @@ published run exists for today, has at least five topics, and has a non-empty we
 | Parking      | `monaco-level-2-slot-27`                                                                                 |
 | Development  | `azure-north-residences`                                                                                 |
 | Plan         | Business (`pro`), active                                                                                 |
-| Seed owner   | `seed-owner@example.com` / `seed-password`                                                               |
+| Org owner    | `owner.demo@example.com` / `seed-password` (ordinary host, not a super admin)                            |
+| Super admin  | `seed-owner@example.com` / `seed-password` (platform operator and `/admin` account)                      |
 | Demo guest   | `guest.demo@example.com` / `seed-password`                                                               |
 | Team         | `manager.demo@`, `operations.demo@`, `viewer.demo@`, `parking.demo@` (all `@example.com`, same password) |
 
@@ -62,7 +63,8 @@ Every command is local-only. None of them touch a hosted Supabase project.
 
 The seed creates email/password logins, so Google OAuth is not required:
 
-- Owner: `seed-owner@example.com` / `seed-password`
+- Owner (ordinary org owner): `owner.demo@example.com` / `seed-password`
+- Platform super admin: `seed-owner@example.com` / `seed-password`
 - Guest portal: `guest.demo@example.com` / `seed-password`
 
 On `/for-hosts/login` and `/for-guests/login`, local dev shows a **Use local test
@@ -71,14 +73,15 @@ Google's embedded-browser restrictions and gives each Orca browser tab its own
 working session. The button only renders with `import.meta.env.DEV`, so it never
 appears in a production build.
 
-- Host button email: `VITE_LOCAL_TEST_EMAIL`, else `seed-owner@example.com`
-  (the seeded org owner, platform super admin, and `/admin` account)
+- Host button email: `VITE_LOCAL_TEST_EMAIL`, else `owner.demo@example.com`
+  (the seeded ordinary org owner; use `seed-owner@example.com` for the platform super admin and `/admin`)
 - Guest button email: `VITE_LOCAL_GUEST_EMAIL`, else `guest.demo@example.com`
 
 If the host button returns `Invalid login credentials`, the local seed owner is
 not in this database yet: run `bun run seed:local` (or `bun run db:reset`). The
-seed creates `seed-owner@example.com` with password `seed-password`, ownership of
-`kame-homes`, and the platform super-admin row. That email must also be in
+seed creates `owner.demo@example.com` as the ordinary owner of `kame-homes` with
+password `seed-password`, plus `seed-owner@example.com` as the platform
+super-admin account. `seed-owner@example.com` must also be in
 `ADMIN_ALLOWED_EMAILS` and `SUPER_ADMIN_EMAILS` in `supabase/.env.local`;
 `.cursor/write-env-files.sh` writes both on a fresh clone. Restart `functions
 serve` after editing that file.

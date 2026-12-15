@@ -4,8 +4,19 @@ import { HardDriveDownload, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { getPwaCapabilities, requestPersistentStorage } from '@/lib/pwa/capabilities';
 import { formatAppVersionLabel } from '@/lib/pwa/formatAppVersion';
+import { outboxCount } from '@/lib/pwa/outbox';
 import { purgeOfflineState } from '@/lib/pwa/purgeOfflineState';
 import { checkForPwaUpdate } from '@/lib/pwa/useRegisterSW';
 import { cn } from '@/lib/utils';
@@ -70,6 +81,7 @@ function AppFact({
 function OfflineDataPanel() {
   const [state, setState] = useState<StorageState>({ usage: null, quota: null, persisted: null });
   const [clearing, setClearing] = useState(false);
+  const [pendingOutbox, setPendingOutbox] = useState<number | null>(null);
   const caps = getPwaCapabilities();
   const showKeep = state.persisted === false && caps.persistentStorage;
 
@@ -96,44 +108,86 @@ function OfflineDataPanel() {
     };
   }, [caps.storageEstimate]);
 
+  const clear = () => {
+    setPendingOutbox(null);
+    setClearing(true);
+    void purgeOfflineState()
+      .then(() => {
+        toast.success('Offline copy cleared');
+        setState((prev) => ({ ...prev, usage: 0 }));
+      })
+      .finally(() => setClearing(false));
+  };
+
+  const requestClear = () => {
+    setClearing(true);
+    void outboxCount()
+      .then((count) => {
+        setClearing(false);
+        // Always confirm: another tab may queue a mutation after this count.
+        setPendingOutbox(count);
+      })
+      .catch(() => {
+        setClearing(false);
+        toast.error('Could not check unsent changes. Nothing was cleared.');
+      });
+  };
+
   return (
-    <AppFact label="Offline copy" value={storageUsageLabel(state)}>
-      {showKeep ? (
+    <>
+      <AppFact label="Offline copy" value={storageUsageLabel(state)}>
+        {showKeep ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className={actionButtonClassName}
+            onClick={() => {
+              void requestPersistentStorage().then((ok) => {
+                setState((prev) => ({ ...prev, persisted: ok }));
+                if (ok) toast.success('Offline copy will be kept');
+              });
+            }}
+          >
+            <HardDriveDownload className="size-3.5 shrink-0" aria-hidden />
+            Keep offline copy
+          </Button>
+        ) : null}
         <Button
           type="button"
           size="sm"
           variant="outline"
           className={actionButtonClassName}
-          onClick={() => {
-            void requestPersistentStorage().then((ok) => {
-              setState((prev) => ({ ...prev, persisted: ok }));
-              if (ok) toast.success('Offline copy will be kept');
-            });
-          }}
+          disabled={clearing}
+          onClick={requestClear}
         >
-          <HardDriveDownload className="size-3.5 shrink-0" aria-hidden />
-          Keep offline copy
+          {clearing ? 'Clearing…' : 'Clear offline copy'}
         </Button>
-      ) : null}
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className={actionButtonClassName}
-        disabled={clearing}
-        onClick={() => {
-          setClearing(true);
-          void purgeOfflineState()
-            .then(() => {
-              toast.success('Offline copy cleared');
-              setState((prev) => ({ ...prev, usage: 0 }));
-            })
-            .finally(() => setClearing(false));
+      </AppFact>
+      <AlertDialog
+        open={pendingOutbox !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingOutbox(null);
         }}
       >
-        {clearing ? 'Clearing…' : 'Clear offline copy'}
-      </Button>
-    </AppFact>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear offline copy?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingOutbox === 1
+                ? '1 unsent change will be deleted and cannot be sent.'
+                : (pendingOutbox ?? 0) > 1
+                  ? `${pendingOutbox} unsent changes will be deleted and cannot be sent.`
+                  : 'Offline drafts and cached pages will be removed. Any unsent changes queued since opening this dialog will also be deleted.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction onClick={clear}>Clear anyway</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 

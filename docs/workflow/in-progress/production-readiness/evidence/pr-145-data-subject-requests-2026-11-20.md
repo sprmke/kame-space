@@ -2,7 +2,7 @@
 title: 'PR-145 — data-subject export and deletion requests'
 status: active
 tags: [workflow, production-readiness, evidence, privacy, compliance]
-updated: 2026-11-20
+updated: 2026-12-15
 stage: in-progress
 kind: evidence
 readiness: partial

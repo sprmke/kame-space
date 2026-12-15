@@ -54,7 +54,7 @@ const REPORT = '5eedc100-0000-4000-8000-000000000001';
 
 const GROUPS = {
   host: {
-    account: 'seed-owner@example.com',
+    account: 'owner.demo@example.com',
     paths: [
       `/org/${ORG}/dashboard`,
       `/org/${ORG}/properties`,
@@ -120,7 +120,7 @@ const GROUPS = {
       '/admin',
       '/admin/properties',
       '/admin/hosts',
-      `/admin/hosts/d74b9d44-6244-40f0-9160-7c281738e8c0`,
+      `/admin/hosts/5eed0000-0000-4000-8000-000000000006`,
       '/admin/orgs',
       `/admin/orgs/${ORG}`,
       '/admin/developments',

@@ -18,6 +18,7 @@
 DO $$
 DECLARE
   v_owner uuid := 'd74b9d44-6244-40f0-9160-7c281738e8c0';
+  v_host_owner uuid := '5eed0000-0000-4000-8000-000000000006';
   v_org uuid := '405ea07f-cc21-4bcc-b540-28729be79f0d';
   v_dev uuid := 'a1111111-1111-4111-8111-111111111100';
   v_prop uuid := 'e5555555-5555-4555-8555-555555555501';
@@ -60,6 +61,7 @@ BEGIN
          entry.email, crypt('seed-password', gen_salt('bf')), now(),
          '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now()
   FROM (VALUES
+    (v_host_owner, 'owner.demo@example.com'),
     (v_guest, 'guest.demo@example.com'),
     (v_manager, 'manager.demo@example.com'),
     (v_ops, 'operations.demo@example.com'),
@@ -75,6 +77,7 @@ BEGIN
          jsonb_build_object('sub', entry.id::text, 'email', entry.email, 'email_verified', true),
          'email', now(), now(), now()
   FROM (VALUES
+    (v_host_owner, 'owner.demo@example.com'),
     (v_guest, 'guest.demo@example.com'),
     (v_manager, 'manager.demo@example.com'),
     (v_ops, 'operations.demo@example.com'),
@@ -93,14 +96,14 @@ BEGIN
       phone_change = coalesce(phone_change, ''),
       phone_change_token = coalesce(phone_change_token, ''),
       reauthentication_token = coalesce(reauthentication_token, '')
-  WHERE id IN (v_owner, v_guest, v_manager, v_ops, v_viewer, v_parking_staff);
+  WHERE id IN (v_owner, v_host_owner, v_guest, v_manager, v_ops, v_viewer, v_parking_staff);
 
   ---------------------------------------------------------------------------
   -- Organization
   ---------------------------------------------------------------------------
   INSERT INTO public.organizations (id, owner_id, name, slug, description, host_modes, settings)
   VALUES (
-    v_org, v_owner, 'Kame Space', 'kame-homes',
+    v_org, v_host_owner, 'Kame Space', 'kame-homes',
     'Local demo host for the canonical seed dataset.',
     ARRAY['property', 'parking']::text[],
     '{}'::jsonb
@@ -115,7 +118,7 @@ BEGIN
   ---------------------------------------------------------------------------
   -- Platform super admin
   ---------------------------------------------------------------------------
-  -- One seeded account for local review: org owner, every property, and /admin.
+  -- seed-owner is the platform super-admin persona; the org owner is the ordinary host.
   INSERT INTO public.platform_super_admins (user_id)
   SELECT v_owner
   WHERE NOT EXISTS (

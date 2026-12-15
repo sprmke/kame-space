@@ -48,7 +48,7 @@ export type UseRegisterSWReturn = {
   updateServiceWorker: (reloadPage?: boolean) => Promise<void>;
   /** "Later": hide the prompt for four hours, not for the whole session. */
   snoozeUpdate: () => void;
-  /** Manual "Check updates" (Profile → App card, super-admin health). */
+  /** Manual "Check updates" (Profile → On this device, super-admin health). */
   checkForUpdate: () => void;
   /** Call on every route change — the safest moment to apply a waiting update. */
   notifyRouteChange: () => void;
@@ -238,7 +238,7 @@ function createController(
 
   const accept = async (reloadPage = true, source: UpdateApplySource = 'user'): Promise<void> => {
     if (accepting) return;
-    // Loop guard only blocks automatic applies. The New version available prompt is what
+    // Loop guard only blocks automatic applies. The Update ready prompt is what
     // we show after that guard trips — Reload / Force update must still work.
     if (reloadPage && isUpdateApplyBlocked(source, window.sessionStorage)) {
       return;
