@@ -118,10 +118,16 @@ VITE_ALLOWED_HOSTS=macbook-pro.tailnet-name.ts.net bun run ui
 # Run from this worktree root.
 PORT="$(tr -d '[:space:]' < .local/vite-port)"
 PID="$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null | head -1)"
-CWD="$(lsof -a -p "$PID" -d cwd 2>/dev/null | awk 'NR==2 { print $NF; exit }')"
-# Same ownership check as listener_is_ours in scripts/dev/ui-worktree.sh
-if [[ -n "$PID" && ( "$CWD" == "$PWD" || "$CWD" == "$PWD"/* ) ]]; then
+CWD="$(lsof -a -p "$PID" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1)"
+CMD="$(ps -p "$PID" -o command= 2>/dev/null || true)"
+# Same ownership check as listener_is_ours in scripts/dev/ui-worktree.sh, plus a Vite check.
+if [[ -n "$PID" && ( "$CWD" == "$PWD" || "$CWD" == "$PWD"/* ) && "$CMD" == *vite* ]]; then
   kill "$PID"
+  # Wait for the port to free before restarting; otherwise the launcher reuses the old server.
+  for _ in {1..50}; do
+    [[ -z "$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null)" ]] && break
+    sleep 0.1
+  done
 else
   echo "Port $PORT is not this worktree's Vite listener; leaving it running."
 fi
