@@ -98,4 +98,5 @@ See epics #101–#119 in historical [`archive/todos/BACKLOG_DRAFT.md`](./archive
 | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | [`.cursor/rules/README.md`](../.cursor/rules/README.md)                       | Rules + skills index                                                                         |
 | [`.cursor/skills/docs-first/SKILL.md`](../.cursor/skills/docs-first/SKILL.md) | Docs-first workflow                                                                          |
+| [`architecture/ai-code-review.md`](./architecture/ai-code-review.md)          | CodeRabbit AI PR review (free open-source plan), commands and limits                         |
 | [`marketing/social/README.md`](../marketing/social/README.md)                 | Social creative studio (FB / IG / TikTok images + videos, Remotion), skill `social-creative` |
