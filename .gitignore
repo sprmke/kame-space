@@ -153,3 +153,6 @@ supabase/functions/tests/fixtures/auth-parity-seed.local.json
 cli-develop
 .vercel
 scripts/marketing/ai-studio-samples/.cache/
+
+# Python bytecode (the incident intake is run by the workflow)
+__pycache__/
