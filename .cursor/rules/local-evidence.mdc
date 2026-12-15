@@ -6,7 +6,12 @@ alwaysApply: true
 # Local evidence — screenshots and videos stay off git
 
 **Non-negotiable:** do not commit screenshots, recordings, comparison PNGs, or other
-binary QA media into this repository. They bloat history and every clone.
+binary QA media into any feature branch or into `develop`. They bloat history and every clone.
+
+**One sanctioned exception:** the dedicated `evidence` branch. It exists only to serve evidence
+inline in PR bodies (raw URLs render, release assets do not), is never merged into `develop`, and
+holds nothing but annotated evidence images. Keep it to that purpose; everything else stays out of
+git.
 
 ## Where files live (durable, shared)
 
@@ -32,18 +37,27 @@ worktree, or removing a worktree does **not** delete it.
 
 1. Capture before/after stills and slow-mo videos into the local evidence root (or into a
    gitignored path under `docs/workflow/**`, then `bun run evidence:migrate`).
-2. In the PR body, describe findings and link **local paths** for the reviewer on this
-   machine, and/or upload a small set to the **`agent-evidence`** GitHub release and embed
-   those URLs. Do **not** `git add` the binaries.
-3. Keep markdown READMEs / comparison indexes in git; keep the media out.
-4. Before claiming a UX PR is reviewable, run `bun run evidence:migrate` so copies are in
+2. Every before/after pair for a **visible** UI change carries a **red box on each changed
+   region**, on both frames, numbered and explained in the PR body. Full spec:
+   `.cursor/rules/pr-ui-evidence.mdc`. Annotate with `bun run evidence:annotate`.
+3. In the PR body, describe findings and embed the pairs with **raw URLs from the `evidence`
+   branch**: `https://raw.githubusercontent.com/<owner>/<repo>/evidence/pr<NNN>/<slug>-after.png`.
+   Raw URLs serve `image/png` and render inline. The `agent-evidence` GitHub release is a
+   download bucket only: its asset URLs resolve to `application/octet-stream`, so an `<img>`
+   pointing at them shows broken or empty. Do **not** `git add` the binaries to a normal branch.
+4. Keep markdown READMEs / comparison indexes in git; keep the media out.
+5. Before claiming a UX PR is reviewable, run `bun run evidence:migrate` so copies are in
    the durable store.
-5. UI/UX PRs also follow **`ui-pr-screenshots.mdc`**: every changed surface needs paired
-   Before and After shots in the PR body.
+6. Publish the pairs that must render in the PR to the **`evidence`** branch and link them with
+   `raw.githubusercontent.com` URLs. Never point an `<img>` at an `agent-evidence` release asset:
+   those resolve to `application/octet-stream` and render broken.
+7. UI/UX PRs also follow **`ui-pr-screenshots.mdc`** and **`pr-ui-evidence.mdc`**: every changed
+   surface needs paired Before and After shots with red boxes in the PR body.
 
 ## Never
 
-- `git add` `*.png` / `*.webm` / `*.mp4` under `docs/workflow/**` (pre-commit + CI refuse it)
+- `git add` `*.png` / `*.webm` / `*.mp4` on a feature branch or `develop` (pre-commit + CI refuse it).
+  The `evidence` branch is the only exception.
 - Commit Playwright `test-results/`, `ui/e2e/artifacts/` dumps, or root-level stray shots
 - Rely on worktree-local ignored folders as the only copy (worktree delete wipes them)
 

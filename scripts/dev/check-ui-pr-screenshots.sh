@@ -30,6 +30,30 @@ self_test() {
     echo "FAIL: a body with no screenshots should fail"
     fail=1
   fi
+  if ui_pr_body_has_screenshot_evidence $'ui-evidence: N/A — no user-visible surface changed; covered by unit tests.'; then
+    :
+  else
+    echo "FAIL: ui-evidence N/A with a reason should pass"
+    fail=1
+  fi
+  if ui_pr_body_has_screenshot_evidence $'ui-evidence: N/A'; then
+    echo "FAIL: ui-evidence N/A without a reason should fail"
+    fail=1
+  fi
+  if ui_pr_body_has_screenshot_evidence $'## UI evidence\nui-evidence: missing\n- [ ] Before\n- [ ] After\n- [ ] Images linked with raw.githubusercontent.com URLs'; then
+    echo "FAIL: checklist text alone should not count as image evidence"
+    fail=1
+  fi
+  if ui_pr_body_has_screenshot_evidence "$(cat "$ROOT/.github/PULL_REQUEST_TEMPLATE.md")"; then
+    echo "FAIL: the PR template itself should not count as image evidence"
+    fail=1
+  fi
+  if ui_pr_body_has_screenshot_evidence $'Before: https://raw.githubusercontent.com/sprmke/kame-space/evidence/pr1/a-before.png\nAfter: https://raw.githubusercontent.com/sprmke/kame-space/evidence/pr1/a-after.png'; then
+    :
+  else
+    echo "FAIL: raw image links should pass"
+    fail=1
+  fi
   if [[ "$fail" -ne 0 ]]; then
     exit 1
   fi

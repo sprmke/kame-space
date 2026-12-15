@@ -74,21 +74,26 @@ ui_pr_extract_body() {
   printf '%s' "$cmd"
 }
 
+# A PR whose diff touches ui/** but has no rendered difference can state
+# `ui-evidence: N/A — <why>` instead of screenshots. Require a non-empty reason.
+ui_pr_body_has_ui_evidence_exemption() {
+  local body="$1"
+  grep -Eqi '^[[:space:]]*ui-evidence:[[:space:]]*n/a[[:space:]]+(([-:.(]|–|—)[[:space:]]*)?[[:alnum:]]' <<<"$body"
+}
+
 ui_pr_body_has_screenshot_evidence() {
   local body="$1"
   local lower
   lower=$(printf '%s' "$body" | tr '[:upper:]' '[:lower:]')
 
+  if ui_pr_body_has_ui_evidence_exemption "$body"; then
+    return 0
+  fi
   [[ "$lower" == *"--fill"* && "$lower" != *"--body"* && "$lower" != *"--body-file"* ]] && return 1
   [[ "$lower" == *"before"* ]] || return 1
   [[ "$lower" == *"after"* ]] || return 1
-  if [[ "$lower" == *"!["* ]] \
-    || [[ "$lower" == *"<img"* ]] \
-    || [[ "$lower" == *"agent-evidence"* ]] \
-    || [[ "$lower" == *".local-evidence"* ]] \
-    || [[ "$lower" == *".png"* ]] \
-    || [[ "$lower" == *".webp"* ]] \
-    || [[ "$lower" == *"githubusercontent.com"* ]]; then
+  # Require a real image link, not just a hostname or the word "png" in checklist text.
+  if grep -Eqi '!\[[^]]*\]\([^)]*\.(png|jpe?g|webp|gif)([?#][^)]*)?\)|<img[^>]+src=|<https?://[^ >]+\.(png|jpe?g|webp|gif)>|https?://[^ )"'"'"']+\.(png|jpe?g|webp|gif)([?#][^ )"'"'"']*)?' <<<"$body"; then
     return 0
   fi
   return 1
