@@ -44,7 +44,7 @@ Reproduce:
 
 ```bash
 bun run test:e2e:team:tour:video                      # 11 slow-motion scenarios
-TEAM_SHOT_DIR=test-results/team-fixes/after bun run test:e2e:team:shots
+TEAM_SHOT_DIR=docs/workflow/in-progress/team-ux-review/screenshots/after bun run test:e2e:team:shots
 ```
 
 ### Before → after, surface by surface

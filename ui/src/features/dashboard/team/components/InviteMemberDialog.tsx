@@ -110,6 +110,7 @@ export function InviteMemberDialog({
             <FieldLabel htmlFor="invite-email" label="Email" required />
             <Input
               id="invite-email"
+              required
               type="email"
               inputMode="email"
               autoComplete="email"
@@ -132,6 +133,7 @@ export function InviteMemberDialog({
             <FieldLabel htmlFor="invite-contact-phone" label="Phone" required />
             <Input
               id="invite-contact-phone"
+              required
               type="tel"
               inputMode="tel"
               autoComplete="tel"
@@ -158,7 +160,7 @@ export function InviteMemberDialog({
                 handleRoleSelectChange(value, onRoleChange, onAddCustomRole)
               }
             >
-              <SelectTrigger id="invite-role" aria-label="Role" className="h-10">
+              <SelectTrigger id="invite-role" aria-label="Role" aria-required className="h-10">
                 <SelectValue>{getRoleLabelForScope(scope, roleId, customRoles)}</SelectValue>
               </SelectTrigger>
               <SelectContent>

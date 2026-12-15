@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 
 import { Link, useParams } from 'react-router-dom';
 
-import { ArrowRight, Megaphone } from 'lucide-react';
+import { AlertCircle, ArrowRight, Megaphone, RefreshCw } from 'lucide-react';
 
 import { useMarketingPlan } from '@/features/dashboard/marketing/hooks/useMarketingPlan';
 import { planItemStatusView } from '@/features/dashboard/marketing/lib/planner/planItemStatus';
@@ -80,6 +80,19 @@ export function PlannerTodayCard({ className }: Props) {
               style={{ opacity: 1 - i * 0.12 }}
             />
           ))}
+        </div>
+      ) : query.isError ? (
+        <div className="border-border/60 flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-8 text-center">
+          <AlertCircle className="text-destructive size-6" aria-hidden />
+          <p className="text-foreground text-sm font-semibold">Could not load the plan</p>
+          <button
+            type="button"
+            className="border-border bg-card text-foreground hover:bg-muted inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold"
+            onClick={() => void query.refetch()}
+          >
+            <RefreshCw className="size-4" aria-hidden />
+            Try again
+          </button>
         </div>
       ) : items.length === 0 ? (
         <div className="border-border/60 flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-8 text-center">

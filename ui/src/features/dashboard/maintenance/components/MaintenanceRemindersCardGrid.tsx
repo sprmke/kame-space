@@ -4,6 +4,7 @@ import { AlertTriangle, Bell, CheckCircle2, Clock3, Pencil, Repeat, Trash2 } fro
 
 import { recurrenceIntervalLabel } from '@/features/dashboard/finance/lib/recurrence';
 import { maintenanceReminderStatus } from '@/features/dashboard/maintenance/lib/maintenanceReminders';
+import { manilaTodayIso } from '@/lib/date/manilaPeriod';
 import type {
   MaintenanceItem,
   MaintenanceReminderStatus,
@@ -26,12 +27,18 @@ type Props = ItemActions & {
   items: MaintenanceItem[];
   isLoading: boolean;
   isRefreshing?: boolean;
+  /** Another completion is saving; keep the control visibly unavailable. */
+  markDonePending?: boolean;
+  /** Reactive Manila date so overdue badges roll over without a refetch. */
+  todayIso?: string;
 };
 
 export function MaintenanceRemindersCardGrid({
   items,
   isLoading,
   isRefreshing = false,
+  markDonePending = false,
+  todayIso = manilaTodayIso(),
   onEdit,
   onDelete,
   onOpenSeries,
@@ -59,6 +66,8 @@ export function MaintenanceRemindersCardGrid({
           onDelete={onDelete ? () => onDelete(item) : undefined}
           onOpenSeries={onOpenSeries ? () => onOpenSeries(item) : undefined}
           onMarkDone={onMarkDone ? () => onMarkDone(item) : undefined}
+          markDonePending={markDonePending}
+          todayIso={todayIso}
         />
       ))}
     </div>
@@ -71,14 +80,18 @@ function MaintenanceReminderCard({
   onDelete,
   onOpenSeries,
   onMarkDone,
+  markDonePending,
+  todayIso,
 }: {
   item: MaintenanceItem;
   onEdit?: () => void;
   onDelete?: () => void;
   onOpenSeries?: () => void;
   onMarkDone?: () => void;
+  markDonePending?: boolean;
+  todayIso: string;
 }) {
-  const status = maintenanceReminderStatus(item);
+  const status = maintenanceReminderStatus(item, todayIso);
   const isComplete = status === 'completed';
   const isRecurring = Boolean(item.recurrence_series_id);
   const recurrenceLabel = recurrenceIntervalLabel(item.recurrence_interval);
@@ -92,6 +105,7 @@ function MaintenanceReminderCard({
             key: 'done',
             label: 'Mark done',
             icon: <CheckCircle2 className="size-5" aria-hidden />,
+            disabled: markDonePending,
             onSelect: () => onMarkDone(),
           },
         ]
@@ -237,6 +251,7 @@ function MaintenanceReminderCard({
           {onMarkDone && !isComplete ? (
             <CardIconAction
               label={`Mark ${item.label} done`}
+              disabled={markDonePending}
               onClick={(e) => {
                 e.stopPropagation();
                 onMarkDone();
@@ -280,12 +295,14 @@ function CardIconAction({
   onClick,
   destructive,
   edge,
+  disabled = false,
   children,
 }: {
   label: string;
   onClick: (e: MouseEvent<HTMLButtonElement>) => void;
   destructive?: boolean;
   edge?: 'left' | 'right';
+  disabled?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -293,9 +310,11 @@ function CardIconAction({
       type="button"
       aria-label={label}
       onClick={onClick}
+      disabled={disabled}
       className={cn(
         'text-muted-foreground hover:bg-muted/80 hover:text-foreground inline-flex min-h-[44px] min-w-[44px] items-center justify-center p-2.5 transition-colors',
         destructive && 'hover:bg-destructive/10 hover:text-destructive',
+        disabled && 'pointer-events-none opacity-40',
         edge === 'right' && 'rounded-br-xl'
       )}
     >

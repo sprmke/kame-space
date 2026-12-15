@@ -194,7 +194,7 @@ export function ParkingBookingsPage() {
   const dateNav = useDateNavigation({
     initialPreset: 'month',
     initialRange:
-      initialFromDate && initialToDate ? { from: initialFromDate, to: initialToDate } : null,
+      initialFromDate && initialToDate ? { from: initialFromDate, to: initialToDate } : undefined,
   });
 
   const patch = useCallback(

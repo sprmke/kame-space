@@ -88,7 +88,7 @@ export function ParkingFinancePage() {
   const initialTo = fromIsoDate(query.to);
   const dateNav = useDateNavigation({
     initialPreset: 'month',
-    initialRange: initialFrom && initialTo ? { from: initialFrom, to: initialTo } : null,
+    initialRange: initialFrom && initialTo ? { from: initialFrom, to: initialTo } : undefined,
   });
 
   useSyncDateRangeWithQuery(dateNav, query.from, query.to, ({ from, to }) => {

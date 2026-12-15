@@ -62,7 +62,7 @@ export function DashboardPage() {
   const dateNav = useDateNavigation({
     initialPreset:
       initialFrom && initialTo ? detectPresetFromRange(initialFrom, initialTo) : 'month',
-    initialRange: initialFrom && initialTo ? { from: initialFrom, to: initialTo } : null,
+    initialRange: initialFrom && initialTo ? { from: initialFrom, to: initialTo } : undefined,
   });
 
   useEffect(() => {

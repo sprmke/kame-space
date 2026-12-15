@@ -10,6 +10,7 @@ export type AdminListCardOverflowAction = {
   label: string;
   icon?: ReactNode;
   destructive?: boolean;
+  disabled?: boolean;
   onSelect: () => void;
 };
 

@@ -1,7 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-import { installMaintenanceMocks } from './maintenance/shared/maintenanceHarness';
+import {
+  MAINTENANCE_FIXTURES,
+  installMaintenanceMocks,
+  maintenanceItem,
+  manilaIso,
+} from './maintenance/shared/maintenanceHarness';
 import {
   installPropertyTeamRbacMocks,
   teamRbacPaths,
@@ -19,9 +24,12 @@ import {
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
-async function openMaintenance(page: Page) {
+async function openMaintenance(
+  page: Page,
+  options?: Parameters<typeof installMaintenanceMocks>[1]
+) {
   await installPropertyTeamRbacMocks(page, 'full_access');
-  await installMaintenanceMocks(page);
+  await installMaintenanceMocks(page, options);
   await page.goto(teamRbacPaths.maintenance);
   await expect(page.getByRole('heading', { name: 'Maintenance', exact: true }).first()).toBeVisible(
     { timeout: 20_000 }
@@ -91,7 +99,13 @@ test.describe('@ci maintenance workspace', () => {
   });
 
   test('shows Overdue even when Telegram reminders are off', async ({ page }) => {
-    await openMaintenance(page);
+    await openMaintenance(page, {
+      items: MAINTENANCE_FIXTURES.map((item) =>
+        item.id === 'rem-3'
+          ? { ...item, telegram_reminder_enabled: false, telegram_due_date: null }
+          : item
+      ),
+    });
 
     await expect(
       page.locator('tr', { hasText: 'Deep clean kitchen' }).getByText('Overdue')
@@ -257,7 +271,30 @@ test.describe('@ci maintenance workspace', () => {
         'maintenance.export:view',
       ],
     });
-    await installMaintenanceMocks(page);
+    await installMaintenanceMocks(page, {
+      items: [
+        maintenanceItem({
+          id: 'rem-1',
+          label: 'Aircon filter service',
+          scheduled_on: manilaIso(0),
+        }),
+        maintenanceItem({
+          id: 'rem-2',
+          label: 'Pool pump inspection',
+          scheduled_on: manilaIso(0),
+          completed_at: `${manilaIso(0)}T04:00:00.000Z`,
+        }),
+        maintenanceItem({
+          id: 'rem-3',
+          label: 'Deep clean kitchen',
+          scheduled_on: manilaIso(0),
+          recurrence_series_id: 'series-1',
+          recurrence_interval: 'monthly',
+          telegram_reminder_enabled: true,
+          telegram_due_date: manilaIso(0),
+        }),
+      ],
+    });
     await page.goto(teamRbacPaths.maintenance);
     await expect(
       page.getByRole('heading', { name: 'Maintenance', exact: true }).first()
@@ -273,12 +310,12 @@ test.describe('@ci maintenance workspace', () => {
     // Calendar is not a back door to the same actions.
     await page.getByRole('button', { name: /Choose reminders view/ }).click();
     await page.getByRole('option', { name: 'Calendar', exact: true }).click();
-    const dayWithItems = page.getByRole('button', { name: /reminder/ }).first();
-    if (await dayWithItems.count()) {
-      await dayWithItems.click();
-      await expect(page.getByRole('button', { name: /^Edit$/ })).toHaveCount(0);
-      await expect(page.getByRole('button', { name: /^Delete$/ })).toHaveCount(0);
-    }
+    const dayWithItems = page.getByRole('button', { name: /– 3 reminders$/ }).first();
+    await expect(dayWithItems).toBeVisible();
+    await dayWithItems.click();
+    await expect(page.getByRole('button', { name: /^Deep clean kitchen/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Edit$/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Delete$/ })).toHaveCount(0);
   });
 
   test('empty period points at All dates, and All dates persists across filters', async ({

@@ -16,4 +16,5 @@ jobs:
       - name: Require before/after screenshots on UI PRs
         env:
           GITHUB_EVENT_NAME: pull_request
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/dev/check-ui-pr-screenshots.sh

@@ -385,7 +385,7 @@ export function AiVideoScene() {
                       />
                     </div>
                     <div className="mt-2 flex justify-between text-xs font-semibold text-white">
-                      <span>0:0{Math.floor(seconds)}</span>
+                      <span>0:0{Math.min(8, Math.floor(seconds))}</span>
                       <span>0:08</span>
                     </div>
                   </div>

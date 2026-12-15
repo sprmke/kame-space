@@ -359,7 +359,7 @@ export function PropertyTeamPage() {
 
             <div className="space-y-3 sm:space-y-4">
               <SlidingTabs
-                value={selectedTab}
+                value={activeTab}
                 onValueChange={(value) => setSelectedTab(value as TeamTab)}
               >
                 <SlidingTabsList

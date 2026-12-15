@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 
-
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AnimatePresence, motion } from 'framer-motion';
@@ -215,6 +214,7 @@ export function HeroSearch({
   const barRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const locationInputRef = useRef<HTMLInputElement>(null);
+  const lastLiftedFieldRef = useRef<SearchField | null>(null);
   const segmentRefs = useRef<Record<SearchField, HTMLButtonElement | null>>({
     where: null,
     when: null,
@@ -580,10 +580,60 @@ export function HeroSearch({
   }, [activeField, updateDropdownLayout]);
 
   useEffect(() => {
-    if (activeField !== 'where') return;
-    const id = window.requestAnimationFrame(() => locationInputRef.current?.focus());
+    if (!activeField) return;
+    let stopped = false;
+    let retryFrame = 0;
+    let attempts = 0;
+
+    /* The calendar is lazy, so its day buttons may mount after this effect runs. */
+    const focusFirstDay = () => {
+      if (stopped) return;
+      const target = contentRef.current?.querySelector<HTMLElement>(
+        '[data-day] button:not([disabled])'
+      );
+      if (target) {
+        target.focus();
+        return;
+      }
+      attempts += 1;
+      if (attempts < 180) retryFrame = window.requestAnimationFrame(focusFirstDay);
+    };
+
+    const id = window.requestAnimationFrame(() => {
+      if (activeField === 'where') {
+        locationInputRef.current?.focus();
+        return;
+      }
+      if (!liftSearch) return;
+      /* When/Who controls move into the portal; focus their replacement control. */
+      if (activeField === 'when') {
+        focusFirstDay();
+        return;
+      }
+      contentRef.current
+        ?.querySelector<HTMLElement>(
+          'button[aria-label^="Increase "]:not([disabled]), button[aria-label^="Decrease "]:not([disabled])'
+        )
+        ?.focus();
+    });
+    return () => {
+      stopped = true;
+      window.cancelAnimationFrame(id);
+      window.cancelAnimationFrame(retryFrame);
+    };
+  }, [activeField, liftSearch]);
+
+  useEffect(() => {
+    if (activeField) {
+      if (liftSearch) lastLiftedFieldRef.current = activeField;
+      return undefined;
+    }
+    const field = lastLiftedFieldRef.current;
+    if (!field) return undefined;
+    lastLiftedFieldRef.current = null;
+    const id = window.requestAnimationFrame(() => segmentRefs.current[field]?.focus());
     return () => window.cancelAnimationFrame(id);
-  }, [activeField]);
+  }, [activeField, liftSearch]);
 
   useEffect(() => {
     if (!activeField) return;

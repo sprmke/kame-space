@@ -101,6 +101,8 @@ export function TicketsWorkspacePage({ basePathOverride }: TicketsWorkspacePageP
   const isEmpty = listReady && tickets.length === 0;
   const visibleTicketId = ticketId ?? (!isMobile && isNew ? backgroundTicketId : null);
   const paneOpen = Boolean(visibleTicketId);
+  /* A failed list must not hide a thread that is already loaded from its own query. */
+  const listErrorWithoutSelection = isError && !visibleTicketId;
 
   const loadState = resolveTicketsWorkspaceLoadState({
     isPending,
@@ -266,7 +268,7 @@ export function TicketsWorkspacePage({ basePathOverride }: TicketsWorkspacePageP
         <div
           className={cn(
             'border-border/80 flex h-full min-h-0 shrink-0 flex-col',
-            isEmpty || isError
+            isEmpty || listErrorWithoutSelection
               ? 'w-full'
               : cn(
                   'w-full lg:w-[min(100%,400px)]',
@@ -281,7 +283,7 @@ export function TicketsWorkspacePage({ basePathOverride }: TicketsWorkspacePageP
               </div>
             ) : null
           ) : // Host: title only when the list has tickets (no flash on empty / error).
-          !isEmpty && !isError ? (
+          !isEmpty && !listErrorWithoutSelection ? (
             <div className="flex shrink-0 items-center justify-between gap-3 border-b px-3 py-2.5">
               <h3
                 id="my-tickets-heading"
@@ -296,7 +298,7 @@ export function TicketsWorkspacePage({ basePathOverride }: TicketsWorkspacePageP
           <div
             className={cn(
               'min-h-0 flex-1 overscroll-contain',
-              isEmpty || isError
+              isEmpty || listErrorWithoutSelection
                 ? 'flex flex-col items-center justify-center overflow-hidden p-4'
                 : 'overflow-y-auto'
             )}
@@ -386,7 +388,7 @@ export function TicketsWorkspacePage({ basePathOverride }: TicketsWorkspacePageP
         <div
           className={cn(
             'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
-            isEmpty || isError ? 'hidden' : paneOpen ? 'flex' : 'hidden lg:flex'
+            isEmpty || listErrorWithoutSelection ? 'hidden' : paneOpen ? 'flex' : 'hidden lg:flex'
           )}
         >
           {visibleTicketId ? (

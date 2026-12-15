@@ -108,6 +108,7 @@ export function SlidingTabsList({
   pillClassName,
   remeasureDeps = EMPTY_REMEASURE_DEPS,
   size = 'primary',
+  onKeyDown,
   ...props
 }: SlidingTabsListProps) {
   const { value } = useSlidingTabsContext();
@@ -115,11 +116,32 @@ export function SlidingTabsList({
 
   const listCtx = React.useMemo(() => ({ setItemRef, size }), [setItemRef, size]);
 
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    onKeyDown?.(event);
+    if (event.defaultPrevented) return;
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+    const tabs = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([disabled])')
+    );
+    if (tabs.length === 0) return;
+    const currentIndex = tabs.indexOf(document.activeElement as HTMLButtonElement);
+    if (currentIndex < 0) return;
+    let nextIndex = currentIndex;
+    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length;
+    if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    if (event.key === 'Home') nextIndex = 0;
+    if (event.key === 'End') nextIndex = tabs.length - 1;
+    event.preventDefault();
+    tabs[nextIndex].focus();
+    tabs[nextIndex].click();
+  };
+
   return (
     <SlidingTabsListContext.Provider value={listCtx}>
       <div
         ref={containerRef}
         role="tablist"
+        onKeyDown={handleKeyDown}
         className={cn(
           'bg-muted text-muted-foreground relative',
           slidingTabsListClass[size],
@@ -164,6 +186,7 @@ export const SlidingTabsTrigger = React.forwardRef<HTMLButtonElement, SlidingTab
         type="button"
         role="tab"
         aria-selected={active}
+        tabIndex={disabled ? -1 : active ? 0 : -1}
         disabled={disabled}
         onClick={(event) => {
           onClick?.(event);
@@ -183,17 +206,21 @@ export const SlidingTabsTrigger = React.forwardRef<HTMLButtonElement, SlidingTab
   }
 );
 
-type SlidingTabsContentProps = {
+type SlidingTabsContentProps = React.HTMLAttributes<HTMLDivElement> & {
   value: string;
   children: React.ReactNode;
-  className?: string;
 };
 
-export function SlidingTabsContent({ value, children, className }: SlidingTabsContentProps) {
+export function SlidingTabsContent({
+  value,
+  children,
+  className,
+  ...props
+}: SlidingTabsContentProps) {
   const { value: activeValue } = useSlidingTabsContext();
   if (activeValue !== value) return null;
   return (
-    <div role="tabpanel" className={className}>
+    <div role="tabpanel" className={className} {...props}>
       {children}
     </div>
   );

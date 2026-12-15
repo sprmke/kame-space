@@ -1,14 +1,12 @@
 import { useLocation } from 'react-router-dom';
 
 import { useSupportTicketScope } from '@/features/dashboard/help-support/hooks/useSupportTicketScope';
-import {
-  isHelpSupportTicketDetailPath,
-  type HelpSupportSection,
-} from '@/features/dashboard/help-support/lib/helpSupportPaths';
+import { type HelpSupportSection } from '@/features/dashboard/help-support/lib/helpSupportPaths';
+import { isHelpSupportTicketDetailPath } from '@/lib/help-support/helpSupportTicketPaths';
 import {
   readTicketsWorkspaceLayoutHint,
   ticketsWorkspaceLayoutStorageKey,
-} from '@/features/dashboard/help-support/lib/ticketsWorkspaceLayout';
+} from '@/lib/help-support/ticketsWorkspaceLayout';
 
 import { TicketsWorkspaceSkeleton } from '@/components/skeletons/TicketsWorkspaceSkeleton';
 import { Card } from '@/components/ui/card';

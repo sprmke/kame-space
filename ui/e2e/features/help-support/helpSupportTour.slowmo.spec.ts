@@ -112,7 +112,7 @@ test.describe('help & support tour @demo', () => {
     await demoPause(page, 1);
     await page.getByRole('button', { name: 'Send reply' }).click();
     await demoPause(page, 1.8);
-    expect(state.replies.length).toBeGreaterThan(0);
+    await expect.poll(() => state.replies.length).toBeGreaterThan(0);
 
     await page.goto(`${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_RESOLVED}`);
     await demoPause(page, 1.6);
@@ -155,7 +155,7 @@ test.describe('help & support tour @demo', () => {
     await demoPause(page, 0.8);
     await dialog.getByRole('button', { name: 'Submit' }).click();
     await demoPause(page, 2.2);
-    expect(state.submitted).toHaveLength(1);
+    await expect.poll(() => state.submitted).toHaveLength(1);
   });
 
   test('05 the same module at org and parking scope', async ({ page }) => {

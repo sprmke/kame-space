@@ -1,6 +1,10 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { MAINTENANCE_LIMITS, validateMaintenanceItemFields } from './maintenanceValidation.ts';
+import {
+  MAINTENANCE_LIMITS,
+  validateMaintenanceItemFields,
+  validateMaintenanceItemPatchFields,
+} from './maintenanceValidation.ts';
 
 Deno.test('validateMaintenanceItemFields accepts a normal reminder', () => {
   assertEquals(
@@ -66,4 +70,25 @@ Deno.test('validateMaintenanceItemFields rejects malformed dates', () => {
 
 Deno.test('validateMaintenanceItemFields skips an absent scheduled date (PATCH)', () => {
   assertEquals(validateMaintenanceItemFields({ label: 'Task', category: 'Aircon' }), null);
+});
+
+Deno.test('validateMaintenanceItemPatchFields allows a completion-only patch', () => {
+  assertEquals(validateMaintenanceItemPatchFields({}), null);
+});
+
+Deno.test('validateMaintenanceItemPatchFields validates only supplied fields', () => {
+  assertEquals(
+    validateMaintenanceItemPatchFields({ label: 'Task', category: 'Aircon' }),
+    null
+  );
+  assertEquals(validateMaintenanceItemPatchFields({ label: '' }), 'Invalid fields');
+  assertEquals(validateMaintenanceItemPatchFields({ category: '' }), 'Invalid fields');
+  assertEquals(
+    validateMaintenanceItemPatchFields({ label: 'a'.repeat(MAINTENANCE_LIMITS.label + 1) }),
+    `Label must be ${MAINTENANCE_LIMITS.label} characters or fewer`
+  );
+  assertEquals(
+    validateMaintenanceItemPatchFields({ scheduledOn: '11/30/2026' }),
+    'Valid scheduled date required'
+  );
 });

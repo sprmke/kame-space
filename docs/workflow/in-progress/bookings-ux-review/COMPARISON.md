@@ -2,7 +2,7 @@
 title: 'Bookings UX review — before / after'
 status: active
 tags: [ux, ui, bookings, review, qa, before-after]
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Before / after
@@ -85,6 +85,7 @@ dark 1440). `compare/` holds labelled side-by-side pairs for the surfaces that c
 
 ```bash
 bun run test:e2e:bookings:screens     # writes docs/.../screenshots/ (the current state)
+bun run evidence:migrate              # links the new captures into the local evidence store
 ```
 
 The `before/` set is frozen at `dbf287449`; `compare/` is generated from `before/` +

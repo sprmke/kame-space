@@ -35,6 +35,32 @@ describe('installEntryOffer', () => {
     ).toBe('ready');
   });
 
+  it('keeps a host entry inside an in-app browser when there is no guide or prompt', () => {
+    expect(
+      installEntryOffer({
+        standalone: false,
+        hasGuide: false,
+        canPrompt: false,
+        promptCheckSettled: true,
+        hasHostFallback: true,
+        inAppBrowser: true,
+      })
+    ).toBe('ready');
+  });
+
+  it('ignores the host fallback outside an in-app browser', () => {
+    expect(
+      installEntryOffer({
+        standalone: false,
+        hasGuide: false,
+        canPrompt: false,
+        promptCheckSettled: true,
+        hasHostFallback: true,
+        inAppBrowser: false,
+      })
+    ).toBe('hidden');
+  });
+
   it('holds a skeleton until a guide-less browser finishes the prompt check', () => {
     expect(
       installEntryOffer({

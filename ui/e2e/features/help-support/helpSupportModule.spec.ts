@@ -91,7 +91,7 @@ test.describe('@ci help & support module', () => {
     await openHelpSupport(page, 'property');
     const search = page.getByRole('textbox', { name: 'Search FAQs' });
 
-    await search.fill('profit');
+    await search.fill('selected period');
     await expect(
       page.locator('summary').filter({ hasText: 'How is net profit calculated?' })
     ).toBeVisible();
@@ -230,7 +230,7 @@ test.describe('@ci help & support module', () => {
     const state = await installHelpSupportMocks(page, { scope: 'org' });
     await gotoHelp(page, `${HELP_E2E_ORG_PATH}/tickets`);
     await expect(page.getByText('My Tickets')).toBeVisible();
-    expect(state.lastListQuery).toContain('org_slug=sample-stays-ph');
+    await expect.poll(() => state.lastListQuery).toContain('org_slug=sample-stays-ph');
     expect(state.lastListQuery).not.toContain('property_id=');
     expect(state.lastListQuery).not.toContain('parking_id=');
   });
@@ -241,7 +241,9 @@ test.describe('@ci help & support module', () => {
     await expect(page.getByRole('textbox', { name: 'Search FAQs' })).toBeVisible();
     await gotoHelp(page, `${HELP_E2E_PROPERTY_PATH}/tickets`);
     await expect(page.getByText('My Tickets')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole('button', { name: 'New' })).toBeVisible();
+    await page.getByRole('button', { name: 'New' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'New ticket' })).toBeVisible();
   });
 
   test('empty and error states stay single-pane', async ({ page }) => {

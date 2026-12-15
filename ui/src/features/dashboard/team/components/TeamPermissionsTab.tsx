@@ -78,7 +78,12 @@ export function TeamPermissionsTab({
                   remeasureDeps={[columns.length]}
                 >
                   {columns.map((role) => (
-                    <SlidingTabsTrigger key={role.id} value={role.id}>
+                    <SlidingTabsTrigger
+                      key={role.id}
+                      value={role.id}
+                      id={`team-role-tab-${role.id}`}
+                      aria-controls="team-role-permissions"
+                    >
                       <RoleDot scope={scope} roleId={role.id} customRoles={customRoles} />
                       <span>{role.label}</span>
                     </SlidingTabsTrigger>
@@ -86,46 +91,58 @@ export function TeamPermissionsTab({
                 </SlidingTabsList>
               </SlidingTabs>
 
-              {config.categories.map((category) => (
-                <section key={category}>
-                  <h4 className="text-muted-foreground mb-1 text-xs font-medium uppercase tracking-wide">
-                    {category}
-                  </h4>
-                  <ul className="divide-border border-border divide-y rounded-lg border">
-                    {config.permissions
-                      .filter((permission) => permission.category === category)
-                      .map((permission) => {
-                        const Icon = permission.icon;
-                        const allowed = Boolean(activeRole?.permissions.includes(permission.id));
-                        return (
-                          <li key={permission.id} className="flex items-start gap-2.5 px-3 py-2.5">
-                            <Icon
-                              className="text-muted-foreground mt-0.5 size-4 shrink-0"
-                              aria-hidden
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p className="text-sm leading-snug">{permission.name}</p>
-                              <p className="text-muted-foreground text-xs leading-snug">
-                                {permission.description}
-                              </p>
-                            </div>
-                            {allowed ? (
-                              <Check
-                                className="mt-0.5 size-4 shrink-0 text-green-600 dark:text-green-500"
-                                aria-label="Allowed"
+              <div
+                id="team-role-permissions"
+                role="tabpanel"
+                aria-labelledby={
+                  activeRole ? `team-role-tab-${activeRole.id}` : 'team-role-permissions'
+                }
+                className="space-y-4"
+              >
+                {config.categories.map((category) => (
+                  <section key={category}>
+                    <h4 className="text-muted-foreground mb-1 text-xs font-medium uppercase tracking-wide">
+                      {category}
+                    </h4>
+                    <ul className="divide-border border-border divide-y rounded-lg border">
+                      {config.permissions
+                        .filter((permission) => permission.category === category)
+                        .map((permission) => {
+                          const Icon = permission.icon;
+                          const allowed = Boolean(activeRole?.permissions.includes(permission.id));
+                          return (
+                            <li
+                              key={permission.id}
+                              className="flex items-start gap-2.5 px-3 py-2.5"
+                            >
+                              <Icon
+                                className="text-muted-foreground mt-0.5 size-4 shrink-0"
+                                aria-hidden
                               />
-                            ) : (
-                              <X
-                                className="text-muted-foreground/40 mt-0.5 size-4 shrink-0"
-                                aria-label="Not allowed"
-                              />
-                            )}
-                          </li>
-                        );
-                      })}
-                  </ul>
-                </section>
-              ))}
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm leading-snug">{permission.name}</p>
+                                <p className="text-muted-foreground text-xs leading-snug">
+                                  {permission.description}
+                                </p>
+                              </div>
+                              {allowed ? (
+                                <Check
+                                  className="mt-0.5 size-4 shrink-0 text-green-600 dark:text-green-500"
+                                  aria-label="Allowed"
+                                />
+                              ) : (
+                                <X
+                                  className="text-muted-foreground/40 mt-0.5 size-4 shrink-0"
+                                  aria-label="Not allowed"
+                                />
+                              )}
+                            </li>
+                          );
+                        })}
+                    </ul>
+                  </section>
+                ))}
+              </div>
             </div>
           ) : (
             <div className="overflow-x-auto rounded-xl">

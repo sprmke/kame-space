@@ -148,6 +148,7 @@ import { AiAssistantPanelSkeleton } from '@/components/skeletons/AiAssistantSkel
 import { Skeleton } from '@/components/ui/skeleton';
 import { SlidingActivePill } from '@/components/ui/SlidingActivePill';
 import { useAfterFirstPaint } from '@/hooks/useAfterFirstPaint';
+import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { prefetchChunkOnce } from '@/hooks/usePrefetchOnIntent';
 import { useSlidingActivePill } from '@/hooks/useSlidingActivePill';
 import { useFavicon } from '@/lib/favicon';
@@ -332,6 +333,7 @@ function PropertyLifecycleBannerSlot() {
 
 function AdminLayoutShell({ children, fillMain = false }: Props) {
   const fabSuppressed = useContext(AdminLayoutFabSuppressedActiveContext);
+  const isBelowLg = useIsBelowLg();
   const brandStyle = useAdminBrandThemeStyle();
   const location = useLocation();
   /**
@@ -339,7 +341,8 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
    * floating Quick access pill sits exactly over the rail's primary CTA on phone and tablet
    * (review P2-10). The same actions stay one tap away in the bottom bar's More sheet.
    */
-  const hideQuickAccessFab = /\/property\/[^/]+\/bookings\/[^/]+$/.test(location.pathname);
+  const hideQuickAccessFab =
+    isBelowLg && /\/property\/[^/]+\/bookings\/[^/]+$/.test(location.pathname);
   const navigate = useNavigate();
   const {
     orgSlug: routeOrgSlug,
