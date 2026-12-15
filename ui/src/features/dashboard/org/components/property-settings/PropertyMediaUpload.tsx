@@ -51,6 +51,16 @@ import {
 import type { PropertyMediaItem } from '@/features/dashboard/org/lib/propertySettingsConstants';
 import { useUploadDevelopmentMedia } from '@/features/dashboard/super-admin/hooks/useUploadDevelopmentMedia';
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -526,6 +536,8 @@ export function PropertyMediaUpload({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [altItem, setAltItem] = useState<PropertyMediaItem | null>(null);
   const [altOpen, setAltOpen] = useState(false);
+  /** Removal is destructive and one tap away on phone, so it gets a confirm step. */
+  const [pendingRemove, setPendingRemove] = useState<PropertyMediaItem | null>(null);
 
   const { images, video } = partitionPropertyMedia(items);
   const counts = countPropertyMedia(items);
@@ -740,7 +752,7 @@ export function PropertyMediaUpload({
                       busy={busyId === item.id}
                       reorderDisabled={uploadingKind !== null}
                       onSetPrimary={() => setPrimary(item.id)}
-                      onRemove={() => void handleRemove(item)}
+                      onRemove={() => setPendingRemove(item)}
                       onPreview={() => openPreview(item)}
                       onEditAlt={() => {
                         setAltItem(item);
@@ -765,7 +777,7 @@ export function PropertyMediaUpload({
                   item={video}
                   disabled={disabled}
                   busy={busyId === video.id}
-                  onRemove={() => void handleRemove(video)}
+                  onRemove={() => setPendingRemove(video)}
                   onPreview={() => openPreview(video)}
                 />
               ) : (
@@ -781,6 +793,37 @@ export function PropertyMediaUpload({
           </DndContext>
         </>
       )}
+
+      <AlertDialog
+        open={pendingRemove !== null}
+        onOpenChange={(next) => {
+          if (!next) setPendingRemove(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {pendingRemove?.type === 'video' ? 'Remove this video?' : 'Remove this photo?'}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              It is deleted from the listing and cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                const item = pendingRemove;
+                setPendingRemove(null);
+                if (item) void handleRemove(item);
+              }}
+            >
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <PropertyMediaAltDialog
         item={altItem}

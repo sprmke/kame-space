@@ -114,7 +114,16 @@ export function PublicPageLivePreview({ src, pageId, label, propertyName, coverU
   return (
     <div ref={containerRef} className="bg-muted/40 relative size-full overflow-hidden" aria-hidden>
       {!loaded ? (
-        <div className="bg-muted/80 absolute inset-0 animate-pulse motion-reduce:animate-none" />
+        /* Page-shaped skeleton, not a flat slab: a nav band plus a hero and two text rows,
+         * so a slow preview reads as "loading a page" instead of a broken card. */
+        <div className="bg-muted/60 absolute inset-0 animate-pulse motion-reduce:animate-none">
+          <div className="bg-background/70 h-[9%] w-full" />
+          <div className="px-[6%] pt-[7%]">
+            <div className="bg-background/70 h-[38%] w-full rounded-[3px]" />
+            <div className="bg-background/60 mt-[6%] h-[4px] w-1/3 rounded-full" />
+            <div className="bg-background/60 mt-[3%] h-[3px] w-2/3 rounded-full" />
+          </div>
+        </div>
       ) : null}
       {shouldLoad ? (
         <iframe
@@ -124,6 +133,8 @@ export function PublicPageLivePreview({ src, pageId, label, propertyName, coverU
             'bg-background pointer-events-none absolute left-0 top-0 overflow-hidden border-0 opacity-0 transition-opacity duration-300 motion-reduce:transition-none',
             loaded && 'opacity-100'
           )}
+          /* The showcase src carries a short-lived admin token; never leak it in a Referer. */
+          referrerPolicy="no-referrer"
           style={{
             width: PREVIEW_WIDTH,
             height: previewHeight,

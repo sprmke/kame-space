@@ -93,9 +93,29 @@ export function findCustomRoleFormStepIndex(
 }
 
 /** Permissions for the seeded Full Access template, or empty if missing. */
+/**
+ * Starting permission set for a brand-new custom role.
+ *
+ * This used to seed the widest template (Full Access), so one mistaken click handed a new
+ * role everything. Start from the seeded **Read Only** template instead: the operator opts
+ * into capability rather than opting out of it, and the wizard still opens on a valid
+ * (non-empty) selection. Falls back to the narrowest template, then to empty.
+ */
+const NARROWEST_SEEDED_TEMPLATE = 'read only';
+
 export function defaultBaselineRolePermissions(
   templates: readonly { name: string; permissions: readonly string[] }[]
 ): string[] {
-  const fullAccess = templates.find((role) => role.name.trim().toLowerCase() === 'full access');
-  return fullAccess ? [...fullAccess.permissions] : [];
+  const withPermissions = templates.filter((role) => role.permissions.length > 0);
+  if (withPermissions.length === 0) return [];
+
+  const readOnly = withPermissions.find(
+    (role) => role.name.trim().toLowerCase() === NARROWEST_SEEDED_TEMPLATE
+  );
+  if (readOnly) return [...readOnly.permissions];
+
+  const narrowest = withPermissions.reduce((smallest, role) =>
+    role.permissions.length < smallest.permissions.length ? role : smallest
+  );
+  return [...narrowest.permissions];
 }
