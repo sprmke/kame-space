@@ -1,4 +1,7 @@
+import { placeEvidenceBadges } from '../../src/lib/e2e/evidenceBadgePlacement';
+
 import type { ElementHandle, Locator, Page } from '@playwright/test';
+
 
 /**
  * Capture-time evidence marking: draws the red change boxes required by
@@ -144,31 +147,61 @@ export async function markChanged(
   }
 
   if (placed.some((region) => region.caption)) {
+    const { sizes, viewport } = await page.evaluate(
+      (config) => {
+        const probe = document.createElement('div');
+        Object.assign(probe.style, {
+          position: 'absolute',
+          visibility: 'hidden',
+          left: '0px',
+          top: '0px',
+          background: config.bg,
+          color: config.fg,
+          font: '700 13px/20px system-ui, sans-serif',
+          padding: '1px 8px',
+          borderRadius: '4px',
+          pointerEvents: 'none',
+          whiteSpace: 'nowrap',
+        } satisfies Partial<CSSStyleDeclaration>);
+        document.body.appendChild(probe);
+        const sizes = config.items.map((item) => {
+          if (!item.caption) return null;
+          probe.textContent = item.caption;
+          return {
+            width: probe.offsetWidth,
+            height: Math.max(probe.offsetHeight, config.badgeHeight),
+          };
+        });
+        probe.remove();
+        return {
+          sizes,
+          viewport: { width: window.innerWidth, height: window.innerHeight },
+        };
+      },
+      { items: placed, badgeHeight: BADGE_HEIGHT, bg: LABEL_BG, fg: LABEL_FG }
+    );
+
+    const placements = placeEvidenceBadges({
+      regions: placed.map((region, index) => ({
+        rect: region.rect,
+        caption: region.caption,
+        badge: sizes[index] ?? undefined,
+      })),
+      viewport,
+      strokeWidth,
+    });
+
     await page.evaluate(
       (config) => {
         const doc = document;
-        // Match the outline + offset drawn around each changed region so a badge
-        // never covers a region's red stroke or content.
-        const expand = config.strokeWidth / 2 + 4 + 3;
-        const regionBoxes = config.items.map((item) => ({
-          left: item.rect.left - expand,
-          top: item.rect.top - expand,
-          right: item.rect.right + expand,
-          bottom: item.rect.bottom + expand,
-        }));
-        const placedBadges: { left: number; top: number; right: number; bottom: number }[] = [];
-        const overlaps = (a: { left: number; top: number; right: number; bottom: number }, b: { left: number; top: number; right: number; bottom: number }) =>
-          !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
-
         for (const item of config.items) {
-          if (!item.caption) continue;
           const badge = doc.createElement('div');
           badge.dataset.kameEvidenceBadge = 'true';
           badge.textContent = item.caption;
           Object.assign(badge.style, {
             position: 'fixed',
-            left: '0px',
-            top: '0px',
+            left: `${item.left}px`,
+            top: `${item.top}px`,
             zIndex: '2147483647',
             background: config.bg,
             color: config.fg,
@@ -179,52 +212,9 @@ export async function markChanged(
             whiteSpace: 'nowrap',
           } satisfies Partial<CSSStyleDeclaration>);
           doc.body.appendChild(badge);
-          const bw = badge.offsetWidth;
-          const bh = Math.max(badge.offsetHeight, config.badgeHeight);
-          const r = item.rect;
-          // Clear the full exclusion margin around every changed region.
-          const candidates = [
-            { left: r.left, top: r.top - expand - bh },
-            { left: r.right - bw, top: r.top - expand - bh },
-            { left: r.left, top: r.bottom + expand },
-            { left: r.right - bw, top: r.bottom + expand },
-            { left: r.right + expand, top: r.top },
-            { left: r.left - expand - bw, top: r.top },
-            { left: r.right + expand, top: r.bottom - bh },
-            { left: r.left - expand - bw, top: r.bottom - bh },
-          ].map((c) => ({
-            left: Math.max(0, Math.min(c.left, window.innerWidth - bw)),
-            top: Math.max(0, Math.min(c.top, window.innerHeight - bh)),
-          }));
-          const free = (c: { left: number; top: number }) => {
-            const box = { left: c.left, top: c.top, right: c.left + bw, bottom: c.top + bh };
-            return (
-              !regionBoxes.some((rb) => overlaps(box, rb)) &&
-              !placedBadges.some((pb) => overlaps(box, pb))
-            );
-          };
-          const chosen = candidates.find(free);
-          if (!chosen) {
-            badge.remove();
-            continue;
-          }
-          badge.style.left = `${chosen.left}px`;
-          badge.style.top = `${chosen.top}px`;
-          placedBadges.push({
-            left: chosen.left,
-            top: chosen.top,
-            right: chosen.left + bw,
-            bottom: chosen.top + bh,
-          });
         }
       },
-      {
-        items: placed,
-        badgeHeight: BADGE_HEIGHT,
-        bg: LABEL_BG,
-        fg: LABEL_FG,
-        strokeWidth,
-      }
+      { items: placements, bg: LABEL_BG, fg: LABEL_FG }
     );
     const state = stateFor(page);
     state.badges = ((await page.$$('[data-kame-evidence-badge]')) ?? []) as ElementHandle<Element>[];
