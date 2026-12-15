@@ -109,6 +109,7 @@ Query/body scope: **`parking_id`** / **`parkingId`**.
 | ----- | ---------------------------------------------------------------------------- | ------------- |
 | Unit  | `parkingStatusMachine_test.ts`                                               | —             |
 | E2E   | [`parking-playwright.md`](../testing/parking-playwright.md) guest/host specs | PayMongo live |
+| E2E   | `ui/e2e/features/team/teamTour.slowmo.spec.ts` parking tour (`@demo`)        | —             |
 | N/A   | Parking host dashboard shell load                                            | —             |
 
 ---
