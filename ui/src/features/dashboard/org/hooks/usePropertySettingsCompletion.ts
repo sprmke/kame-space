@@ -7,6 +7,7 @@ import {
 import type { AppSettingsFormValues } from '@/features/dashboard/bookings/hooks/useAppSettings';
 import { useOrgContext } from '@/features/dashboard/org/components/RequireOrgContext';
 import { useOrgSettings } from '@/features/dashboard/org/hooks/useOrgSettings';
+import { useResidenceUnitTypes } from '@/features/dashboard/org/hooks/useResidenceUnitTypes';
 import { DEFAULT_RESIDENCE_NAME } from '@/features/dashboard/org/lib/propertyDisplay';
 import { isCondoPropertyType } from '@/features/dashboard/org/lib/propertyResidences';
 import { computePropertySettingsCompletion } from '@/features/dashboard/org/lib/propertySettingsCompletion';
@@ -38,6 +39,8 @@ export function usePropertySettingsCompletionForDraft({
 }: CompletionInput) {
   const { data: appSettings } = useAppSettings();
   const { data: orgSettings } = useOrgSettings();
+  const effectiveResidence = profile.residenceName.trim() || DEFAULT_RESIDENCE_NAME;
+  const { data: unitTypes } = useResidenceUnitTypes(effectiveResidence);
 
   const orgSocialLinks = useMemo(
     () =>
@@ -53,7 +56,6 @@ export function usePropertySettingsCompletionForDraft({
   );
 
   const towerConflict = useMemo(() => {
-    const effectiveResidence = profile.residenceName.trim() || DEFAULT_RESIDENCE_NAME;
     if (
       !isCondoPropertyType(profile.type) ||
       !isPropertyTowerForResidence(profile.tower, effectiveResidence) ||
@@ -62,7 +64,7 @@ export function usePropertySettingsCompletionForDraft({
       return false;
     }
     return towerUnitConflict;
-  }, [profile.type, profile.residenceName, profile.tower, profile.unitNumber, towerUnitConflict]);
+  }, [profile.type, effectiveResidence, profile.tower, profile.unitNumber, towerUnitConflict]);
 
   const completion = useMemo(
     () =>
@@ -73,8 +75,9 @@ export function usePropertySettingsCompletionForDraft({
         orgSocialLinks,
         nameConflict: nameUnavailable,
         towerConflict,
+        unitTypes: unitTypes && unitTypes.length > 0 ? unitTypes : undefined,
       }),
-    [profile, operational, appSettings, orgSocialLinks, nameUnavailable, towerConflict]
+    [profile, operational, appSettings, orgSocialLinks, nameUnavailable, towerConflict, unitTypes]
   );
 
   return { completion };

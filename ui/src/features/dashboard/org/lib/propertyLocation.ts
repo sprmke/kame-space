@@ -214,14 +214,13 @@ export function propertyLocationFieldsEqual(
   );
 }
 
-/** Required for Manage Save — address + map pin (city/province/country filled by geocode). */
+/** Required for Manage Save — address, city, province and country; the pin is optional. */
 export function isPropertyLocationManageValid(fields: PropertyLocationFields): boolean {
-  return (
-    fields.address.trim().length > 0 &&
-    fields.latitude != null &&
-    Number.isFinite(fields.latitude) &&
-    fields.longitude != null &&
-    Number.isFinite(fields.longitude)
+  // The pin improves directions but must not gate saving: Maps can be unavailable and every
+  // guest surface falls back to the address. The four text fields are marked required in the
+  // form, so the Save gate has to agree with them.
+  return [fields.address, fields.city, fields.province, fields.country].every(
+    (value) => value.trim().length > 0
   );
 }
 

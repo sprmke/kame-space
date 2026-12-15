@@ -2,7 +2,7 @@
 title: 'Edge cases: automation, AI actions and super-admin'
 status: active
 tags: [workflow, in-progress, production-readiness, edge-cases, ai, super-admin, crons]
-updated: 2026-11-30
+updated: 2026-12-15
 stage: in-progress
 kind: plan
 readiness: untracked

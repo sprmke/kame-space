@@ -250,6 +250,87 @@ describe('buildProfilePatchForSections', () => {
   it('buildProfilePatchForSections is exported', () => {
     expect(typeof buildProfilePatchForSections).toBe('function');
   });
+
+  it('omits the derived total capacity when the details section is not saved', () => {
+    // Residence/unit type changed (basic) and the derived split (details) is not editable.
+    const draft = baseProfile({
+      residenceName: 'Azure North',
+      unitTypeId: 'studio',
+      maxAdults: 4,
+      maxChildren: 1,
+      maxGuests: 5,
+    });
+    const basicOnly = buildProfilePatchForSections(draft, 'prop-1', ['basic']);
+    expect(basicOnly?.residenceName).toBe('Azure North');
+    expect(basicOnly?.maxGuests).toBeUndefined();
+
+    const withDetails = buildProfilePatchForSections(draft, 'prop-1', ['basic', 'details']);
+    expect(withDetails?.maxGuests).toBe(5);
+    expect(withDetails?.settings?.maxAdults).toBe(4);
+  });
+
+  it('omits unchanged identity fields from a Basic Information save', () => {
+    const baseline = baseProfile();
+    const draft = baseProfile({ description: 'Updated listing copy' });
+    const patch = buildProfilePatchForSections(draft, 'prop-1', ['basic'], baseline);
+    expect(patch?.settings?.description).toBe('Updated listing copy');
+    expect(patch).not.toHaveProperty('name');
+    expect(patch).not.toHaveProperty('tower');
+    expect(patch).not.toHaveProperty('unitNumber');
+    expect(patch).not.toHaveProperty('residenceName');
+
+    const condoBaseline = baseProfile({ type: 'condo' });
+    const unitOnly = buildProfilePatchForSections(
+      baseProfile({ type: 'condo', unitNumber: '2605', description: 'Updated listing copy' }),
+      'prop-1',
+      ['basic'],
+      condoBaseline
+    );
+    expect(unitOnly?.unitNumber).toBe('2605');
+    expect(unitOnly?.tower).toBe('Monaco');
+
+    const towerOnly = buildProfilePatchForSections(
+      baseProfile({ type: 'condo', tower: 'Bali' }),
+      'prop-1',
+      ['basic'],
+      condoBaseline
+    );
+    expect(towerOnly?.tower).toBe('Bali');
+    expect(towerOnly?.unitNumber).toBe('2604');
+  });
+
+  it('blocks a residence change when the unit type does not belong to the new catalog', () => {
+    const baseline = baseProfile({
+      type: 'condo',
+      unitTypeId: 'standard',
+      residenceName: 'Azure North Residences',
+    });
+    const draft = baseProfile({
+      type: 'condo',
+      unitTypeId: '',
+      residenceName: 'Other Residence',
+    });
+    const operational = baseOperational();
+    const completion: PropertySettingsCompletionResult = {
+      ...emptyCompletion(),
+      fieldErrors: { 'property-unit-type': 'Select a unit type for this residence' },
+      issueSectionIds: ['details'],
+      isComplete: false,
+    };
+    const plan = planPropertySettingsSave({
+      profileDraft: draft,
+      profileBaseline: baseline,
+      operationalDraft: operational,
+      operationalBaseline: operational,
+      completion,
+      inheritedBrandColor: '',
+    });
+    expect(plan.hasSavableWork).toBe(false);
+    expect(plan.profileSections).not.toContain('basic');
+    expect(plan.blockedSections).toContain('details');
+    expect(plan.blockedSections).toContain('basic');
+    expect(plan.firstBlockedSectionId).toBe('details');
+  });
 });
 
 describe('buildAppSettingsPatchForSections', () => {
