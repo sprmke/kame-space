@@ -615,6 +615,7 @@ function evaluateBasicSectionSave(input: {
   operationalBaseline: AppSettingsFormValues | null;
   completion: PropertySettingsCompletionResult;
   inheritedBrandColor: string;
+  residenceChangeBlocked?: boolean;
 }): {
   profileSavable: boolean;
   brandColorSavable: boolean;
@@ -640,6 +641,7 @@ function evaluateBasicSectionSave(input: {
   const profileSavable =
     profileDirtyIds.length > 0 &&
     !basicSectionMessage &&
+    !input.residenceChangeBlocked &&
     !fieldIdsHaveValidationErrors(profileDirtyIds, input.completion);
 
   const brandColorSavable =
@@ -693,7 +695,6 @@ export function planPropertySettingsSave(input: {
 
   const savableSections: PropertySettingsSectionId[] = [];
   const blockedSections: PropertySettingsSectionId[] = [];
-  const basicSave = evaluateBasicSectionSave(input);
   const basicDirty = dirtySections.includes('basic');
 
   for (const sectionId of dirtySections) {
@@ -714,6 +715,22 @@ export function planPropertySettingsSave(input: {
       savableSections.push(sectionId);
     }
   }
+
+  const residenceChanged =
+    input.profileDraft.residenceName.trim() !== input.profileBaseline.residenceName.trim();
+  const unitTypeChanged =
+    input.profileDraft.unitTypeId.trim() !== input.profileBaseline.unitTypeId.trim();
+  // A residence change must persist with a valid unit type for the new catalog. If the
+  // unit type changes and Details cannot save, block Basic too so the server never keeps
+  // the old stored unit type beside the new residence.
+  const residenceChangeBlocked =
+    residenceChanged &&
+    (Boolean(input.completion.fieldErrors['property-unit-type']) ||
+      (unitTypeChanged && !savableSections.includes('details')));
+  if (residenceChangeBlocked && !blockedSections.includes('details')) {
+    blockedSections.unshift('details');
+  }
+  const basicSave = evaluateBasicSectionSave({ ...input, residenceChangeBlocked });
 
   if (basicDirty || basicSave.profileSavable || basicSave.brandColorSavable) {
     if (basicSave.profileSavable || basicSave.brandColorSavable) {
@@ -775,10 +792,13 @@ export function buildProfilePatchForSections(
       if (dbPatch.name && (!baseline || draft.name.trim() !== baseline.name.trim())) {
         payload.name = dbPatch.name;
       }
-      if (dbPatch.tower && (!baseline || draft.tower !== baseline.tower)) {
+      // Tower and unit are validated as a pair by update-property, so send both when
+      // either changed; omit both for unrelated Basic edits.
+      const towerOrUnitChanged =
+        Boolean(dbPatch.tower && dbPatch.unitNumber) &&
+        (!baseline || draft.tower !== baseline.tower || draft.unitNumber !== baseline.unitNumber);
+      if (towerOrUnitChanged) {
         payload.tower = dbPatch.tower;
-      }
-      if (dbPatch.unitNumber && (!baseline || draft.unitNumber !== baseline.unitNumber)) {
         payload.unitNumber = dbPatch.unitNumber;
       }
       if (

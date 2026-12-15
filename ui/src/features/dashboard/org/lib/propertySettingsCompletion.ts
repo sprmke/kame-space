@@ -2,6 +2,10 @@ import type {
   AppSettingsDto,
   AppSettingsFormValues,
 } from '@/features/dashboard/bookings/hooks/useAppSettings';
+import {
+  findUnitTypeById,
+  type DevelopmentUnitType,
+} from '@/features/dashboard/bookings/lib/unitTypes';
 import { validateOrgBrandColor } from '@/features/dashboard/org/lib/orgSettingsValidation';
 import { MAX_PROPERTY_PAYMENT_METHODS } from '@/features/dashboard/org/lib/paymentMethods';
 import {
@@ -100,6 +104,8 @@ export type PropertySettingsCompletionInput = {
   orgSocialLinks: OrgSocialLinks | null;
   nameConflict?: boolean;
   towerConflict?: boolean;
+  /** Residence unit type catalog. When omitted, membership is not checked. */
+  unitTypes?: DevelopmentUnitType[];
 };
 
 export type PropertySettingsCompletionResult = {
@@ -265,8 +271,11 @@ export function computePropertySettingsCompletion(
   if (!profile.checkOutTime.trim()) {
     addFieldError('property-check-out', 'Set a check-out time', 'details');
   }
-  if (!profile.unitTypeId.trim()) {
+  const unitTypeId = profile.unitTypeId.trim();
+  if (!unitTypeId) {
     addFieldError('property-unit-type', 'Select a unit type', 'details');
+  } else if (input.unitTypes && !findUnitTypeById(input.unitTypes, unitTypeId)) {
+    addFieldError('property-unit-type', 'Select a unit type for this residence', 'details');
   }
 
   // ── Amenities ──

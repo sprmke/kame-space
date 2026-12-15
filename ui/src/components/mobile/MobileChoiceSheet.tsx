@@ -37,6 +37,7 @@ export function MobileChoiceSheet({
   // Radix's modal handler does not restore focus to an opener that is not a
   // BottomSheetTrigger, so remember the opener ourselves and focus it on close.
   const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open) {
@@ -47,7 +48,19 @@ export function MobileChoiceSheet({
     const previous = restoreFocusRef.current;
     restoreFocusRef.current = null;
     if (previous && document.contains(previous)) {
-      const frame = requestAnimationFrame(() => previous.focus({ preventScroll: true }));
+      const frame = requestAnimationFrame(() => {
+        const active = document.activeElement;
+        // A closing action (Reply, Edit) may focus its own target in an earlier frame.
+        // Keep that focus instead of pulling it back to the message actions trigger.
+        const movedOutsideSheet =
+          active instanceof HTMLElement &&
+          active !== previous &&
+          active !== document.body &&
+          active !== document.documentElement &&
+          !contentRef.current?.contains(active);
+        if (movedOutsideSheet) return;
+        previous.focus({ preventScroll: true });
+      });
       return () => cancelAnimationFrame(frame);
     }
   }, [open]);
@@ -60,6 +73,7 @@ export function MobileChoiceSheet({
     ) {
       return;
     }
+    if (target?.getAttribute('role') !== 'option') return;
     const options = Array.from(
       event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]:not([disabled])')
     );
@@ -79,7 +93,7 @@ export function MobileChoiceSheet({
 
   return (
     <BottomSheet open={open} onOpenChange={onOpenChange}>
-      <BottomSheetContent className={cn('gap-0', className)}>
+      <BottomSheetContent ref={contentRef} className={cn('gap-0', className)}>
         <BottomSheetHeader className="border-border/60 space-y-0 border-b px-4 pb-3 pt-1 text-left">
           <BottomSheetTitle className="text-base font-semibold">{title}</BottomSheetTitle>
           {description ? (

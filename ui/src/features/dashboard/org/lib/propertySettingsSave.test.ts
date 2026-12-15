@@ -280,14 +280,56 @@ describe('buildProfilePatchForSections', () => {
     expect(patch).not.toHaveProperty('residenceName');
 
     const condoBaseline = baseProfile({ type: 'condo' });
-    const moved = buildProfilePatchForSections(
+    const unitOnly = buildProfilePatchForSections(
       baseProfile({ type: 'condo', unitNumber: '2605', description: 'Updated listing copy' }),
       'prop-1',
       ['basic'],
       condoBaseline
     );
-    expect(moved?.unitNumber).toBe('2605');
-    expect(moved).not.toHaveProperty('tower');
+    expect(unitOnly?.unitNumber).toBe('2605');
+    expect(unitOnly?.tower).toBe('Monaco');
+
+    const towerOnly = buildProfilePatchForSections(
+      baseProfile({ type: 'condo', tower: 'Bali' }),
+      'prop-1',
+      ['basic'],
+      condoBaseline
+    );
+    expect(towerOnly?.tower).toBe('Bali');
+    expect(towerOnly?.unitNumber).toBe('2604');
+  });
+
+  it('blocks a residence change when the unit type does not belong to the new catalog', () => {
+    const baseline = baseProfile({
+      type: 'condo',
+      unitTypeId: 'standard',
+      residenceName: 'Azure North Residences',
+    });
+    const draft = baseProfile({
+      type: 'condo',
+      unitTypeId: '',
+      residenceName: 'Other Residence',
+    });
+    const operational = baseOperational();
+    const completion: PropertySettingsCompletionResult = {
+      ...emptyCompletion(),
+      fieldErrors: { 'property-unit-type': 'Select a unit type for this residence' },
+      issueSectionIds: ['details'],
+      isComplete: false,
+    };
+    const plan = planPropertySettingsSave({
+      profileDraft: draft,
+      profileBaseline: baseline,
+      operationalDraft: operational,
+      operationalBaseline: operational,
+      completion,
+      inheritedBrandColor: '',
+    });
+    expect(plan.hasSavableWork).toBe(false);
+    expect(plan.profileSections).not.toContain('basic');
+    expect(plan.blockedSections).toContain('details');
+    expect(plan.blockedSections).toContain('basic');
+    expect(plan.firstBlockedSectionId).toBe('details');
   });
 });
 

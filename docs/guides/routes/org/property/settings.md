@@ -239,7 +239,7 @@ Stored in `properties.settings` (+ `properties.max_guests` derived from adults +
 
 **Layout:** row 1 — Unit type, Bedrooms, Bathrooms; row 2 — Floor, Max adults, Max children; then check-in / check-out times, **Cleaning Time**, and self check-in.
 
-**Unit type** options come from the property's development/residence via **`GET get-residence-unit-types`**. Changing unit type updates `bedrooms`, `bathrooms`, `maxAdults`, `maxChildren`, and `max_guests` (computed sum) on save. Changing Residence clears Tower and Unit type so the host picks again from the new residence catalog. Super admin configures per-type bedrooms/bathrooms/max guests under **Development → Unit types**.
+**Unit type** options come from the property's development/residence via **`GET get-residence-unit-types`**. Changing unit type updates `bedrooms`, `bathrooms`, `maxAdults`, `maxChildren`, and `max_guests` (computed sum) on save. Changing Residence clears Tower and Unit type, and the residence change saves only after the host picks a unit type valid for the new residence catalog. Super admin configures per-type bedrooms/bathrooms/max guests under **Development → Unit types**.
 
 Check-in/out times are picked via the shared **`TimePicker`** (`ui/src/components/ui/time-picker.tsx`, 30-min increments — same component used on the guest form), saved as 24-hour **`HH:mm`** strings. They appear on the public property page, house-rule presets, and — after save — pre-fill the guest booking form Stay step via **`get-guest-payment-info`** → `useGuestPaymentInfo()`.
 
