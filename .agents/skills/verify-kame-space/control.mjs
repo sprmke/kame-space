@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Control CLI for the verify-kame-space skill. Run `node control.mjs --help`.
 import { execFileSync, spawn } from 'node:child_process';
 import {
   appendFileSync,
@@ -23,8 +22,7 @@ const CONSOLE_FILE = resolve(STATE_DIR, 'console.jsonl');
 const STACK_API = 'http://127.0.0.1:54321';
 const PORT_RANGE = [5200, 5299];
 
-// Forced on every Vite this CLI starts, so it can only talk to the local stack.
-const LOCAL_ENV = {
+const LOCAL_ONLY_VITE_ENV = {
   VITE_SUPABASE_URL: `${STACK_API}/functions/v1`,
   VITE_API_URL: `${STACK_API}/functions/v1`,
   VITE_SUPABASE_PROJECT_URL: STACK_API,
@@ -34,7 +32,7 @@ const LOCAL_ENV = {
   VITE_SENTRY_DSN: '',
 };
 
-export const USERS = {
+const USERS = {
   owner: {
     page: '/for-hosts/login',
     button: 'Use local owner account',
@@ -174,7 +172,7 @@ export function parseArgs(argv) {
   return { command, args, flags };
 }
 
-export function helpText() {
+function helpText() {
   const lines = [
     'verify-kame-space control CLI: launch, drive and inspect Kame Space on local seed data.',
     'Every command prints one JSON object; ok:false comes with a hint.',
@@ -212,7 +210,6 @@ function readState() {
 }
 
 function alive(pid) {
-  if (!pid) return false;
   try {
     process.kill(pid, 0);
     return true;
@@ -338,7 +335,7 @@ async function up({ fresh, port, theme = 'light' }) {
   if (!['light', 'dark'].includes(theme)) throw new UsageError('--theme must be light or dark');
   if (existsSync(STATE_FILE)) {
     const state = readState();
-    if (alive(state.browser?.pid) && (state.ui.reused || alive(state.ui.pid))) {
+    if (alive(state.browser.pid) && (state.ui.reused || alive(state.ui.pid))) {
       return { ok: true, alreadyUp: true, ...state };
     }
     throw new CliError(
@@ -381,7 +378,7 @@ async function up({ fresh, port, theme = 'light' }) {
     const pid = startDetached(
       vite,
       ['--host', '127.0.0.1', '--port', String(uiPort), '--strictPort'],
-      { cwd: resolve(ROOT, 'ui'), env: { ...process.env, ...LOCAL_ENV }, log }
+      { cwd: resolve(ROOT, 'ui'), env: { ...process.env, ...LOCAL_ONLY_VITE_ENV }, log }
     );
     ui = { port: uiPort, url: `http://127.0.0.1:${uiPort}`, pid, reused: false, log };
   }
@@ -404,13 +401,11 @@ async function up({ fresh, port, theme = 'light' }) {
   );
 
   const state = {
-    version: 1,
     worktree: ROOT,
     head: gitHead(),
     startedAt: new Date().toISOString(),
-    stack: { api: STACK_API, startedByUs: false },
     ui,
-    browser: { pid: browserPid, cdpPort, profile, log: browserLog, theme },
+    browser: { pid: browserPid, cdpPort, profile, log: browserLog },
   };
   writeFileSync(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`);
   writeFileSync(CONSOLE_FILE, '');
@@ -722,12 +717,10 @@ async function run({ command, args, flags }) {
       return withPage(undefined, async (page) => ({ settled: await settle(page) }));
     case 'console': {
       readState();
-      const entries = existsSync(CONSOLE_FILE)
-        ? readFileSync(CONSOLE_FILE, 'utf8')
-            .split('\n')
-            .filter(Boolean)
-            .map((l) => JSON.parse(l))
-        : [];
+      const entries = readFileSync(CONSOLE_FILE, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l));
       if (flags.clear) writeFileSync(CONSOLE_FILE, '');
       return { ok: true, entries };
     }
@@ -773,8 +766,6 @@ async function run({ command, args, flags }) {
         return { user: args.user, as, settled: await settle(page) };
       });
     }
-    default:
-      throw new UsageError(`unknown command "${command}"`);
   }
 }
 
