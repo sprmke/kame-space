@@ -17,7 +17,10 @@ import { resolveScopedPropertyAccess } from '../_shared/propertyScope.ts';
 import { serveAuthenticated } from '../_shared/serveEdge.ts';
 import { logAssetActivity } from '../_shared/assetActivity.ts';
 import { assertAssetRowInScope } from '../_shared/assetRowScope.ts';
-import { validateMaintenanceItemFields } from '../_shared/maintenanceValidation.ts';
+import {
+  validateMaintenanceItemFields,
+  validateMaintenanceItemPatchFields,
+} from '../_shared/maintenanceValidation.ts';
 import { capturePostHogEvent } from '../_shared/posthog.ts';
 
 serveAuthenticated('maintenance-items', async (req, user) => {
@@ -160,23 +163,22 @@ serveAuthenticated('maintenance-items', async (req, user) => {
       return jsonError(req, 'Missing id');
     }
     const scope = isRecurrenceEditScope(body.scope) ? body.scope : 'this';
-    const label = typeof body.label === 'string' ? body.label.trim() : '';
-    const category = typeof body.category === 'string' ? body.category.trim() : '';
+    const label = typeof body.label === 'string' ? body.label.trim() : undefined;
+    const category = typeof body.category === 'string' ? body.category.trim() : undefined;
     const scheduledOn =
       typeof body.scheduled_on === 'string' ? body.scheduled_on.slice(0, 10) : undefined;
-    const fieldError = validateMaintenanceItemFields({
-      label,
-      category,
+    const fieldError = validateMaintenanceItemPatchFields({
+      ...(label !== undefined ? { label } : {}),
+      ...(category !== undefined ? { category } : {}),
       ...(scheduledOn !== undefined ? { scheduledOn } : {}),
       notes: body.notes,
       recurrenceUntil:
         typeof body.recurrence_until === 'string' ? body.recurrence_until.slice(0, 10) : null,
     });
     if (fieldError) return jsonError(req, fieldError);
-    const patch: Parameters<typeof updateMaintenanceItem>[1] = {
-      label,
-      category,
-    };
+    const patch: Parameters<typeof updateMaintenanceItem>[1] = {};
+    if (label !== undefined) patch.label = label;
+    if (category !== undefined) patch.category = category;
     if (scheduledOn !== undefined) {
       patch.scheduled_on = scheduledOn;
     }
@@ -208,8 +210,12 @@ serveAuthenticated('maintenance-items', async (req, user) => {
       accessKind: access.accessKind,
       memberId: access.memberId,
       targetId: id,
-      targetLabel: label,
-      metadata: { category, edit_scope: scope, updated_count: result.updated_count },
+      targetLabel: label ?? result.row.label,
+      metadata: {
+        category: category ?? result.row.category ?? '',
+        edit_scope: scope,
+        updated_count: result.updated_count,
+      },
     });
     return jsonSuccess(req, result.row, {
       updated_count: result.updated_count,

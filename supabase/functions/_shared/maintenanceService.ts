@@ -138,21 +138,27 @@ export async function listMaintenanceItems(params: {
   }
 
   if (params.includeOverdue !== false) {
-    let overdueQuery = supabase
-      .from('maintenance_items')
-      .select('*')
-      .lt('scheduled_on', params.from)
-      .is('completed_at', null)
-      .order('scheduled_on', { ascending: true })
-      .limit(200);
-    if (params.propertyId) overdueQuery = overdueQuery.eq('property_id', params.propertyId);
-    const { data: overdueData, error: overdueError } = await overdueQuery;
-    if (overdueError) {
-      throw new Error(`maintenance_items overdue query failed: ${overdueError.message}`);
-    }
-    for (const raw of overdueData ?? []) {
-      const item = mapMaintenanceItemRow(raw as Record<string, unknown>);
-      merged.set(item.id, item);
+    // Fetch the whole overdue backlog in pages instead of silently truncating at 200 rows.
+    const overduePageSize = 500;
+    for (let offset = 0; ; offset += overduePageSize) {
+      let overdueQuery = supabase
+        .from('maintenance_items')
+        .select('*')
+        .lt('scheduled_on', params.from)
+        .is('completed_at', null)
+        .order('scheduled_on', { ascending: true })
+        .range(offset, offset + overduePageSize - 1);
+      if (params.propertyId) overdueQuery = overdueQuery.eq('property_id', params.propertyId);
+      const { data: overdueData, error: overdueError } = await overdueQuery;
+      if (overdueError) {
+        throw new Error(`maintenance_items overdue query failed: ${overdueError.message}`);
+      }
+      const batch = overdueData ?? [];
+      for (const raw of batch) {
+        const item = mapMaintenanceItemRow(raw as Record<string, unknown>);
+        merged.set(item.id, item);
+      }
+      if (batch.length < overduePageSize) break;
     }
   }
 

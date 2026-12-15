@@ -51,7 +51,16 @@ if [[ -z "${GITHUB_EVENT_PATH:-}" || ! -f "$GITHUB_EVENT_PATH" ]]; then
   exit 1
 fi
 
-body="$(jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH")"
+# Re-runs keep the original event payload, so read the current PR body from the API when
+# possible; a corrected body then passes a manual retry without a new commit.
+pr_number="$(jq -r '.pull_request.number // .number // empty' "$GITHUB_EVENT_PATH")"
+body=""
+if [[ -n "$pr_number" && -n "${GITHUB_REPOSITORY:-}" ]] && command -v gh >/dev/null 2>&1; then
+  body="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}" --jq '.body // ""' 2>/dev/null || true)"
+fi
+if [[ -z "${body:-}" ]]; then
+  body="$(jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH")"
+fi
 base="$(jq -r '.pull_request.base.sha // empty' "$GITHUB_EVENT_PATH")"
 if [[ -z "$base" ]]; then
   echo "Could not read pull_request.base.sha"

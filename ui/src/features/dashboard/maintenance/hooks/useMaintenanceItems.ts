@@ -147,18 +147,12 @@ export function useMaintenanceItemMutations(query: MaintenanceQuery) {
   });
 
   /**
-   * Quick complete / reopen from the list. The API requires label + category on every
-   * PATCH, so we send the row's current values and flip `marked_complete` only. Telegram
-   * fields are omitted on purpose so the server preserves them.
+   * Quick complete / reopen from the list. Sends `marked_complete` only so a newer edit by
+   * another host (label, category, notes) is never overwritten with a stale copy.
    */
   const setDone = useMutation({
     mutationFn: ({ item, done }: { item: MaintenanceItem; done: boolean }) =>
-      updateMaintenanceItemApi(
-        item.id,
-        { label: item.label, category: item.category ?? '', marked_complete: done },
-        'this',
-        propertyId
-      ),
+      updateMaintenanceItemApi(item.id, { marked_complete: done }, 'this', propertyId),
     onSuccess: async (result, { item, done }) => {
       qc.setQueryData<MaintenanceItem[]>(
         listKey,
@@ -180,7 +174,7 @@ export function useMaintenanceItemMutations(query: MaintenanceQuery) {
     try {
       const result = await updateMaintenanceItemApi(
         item.id,
-        { label: item.label, category: item.category ?? '', marked_complete: false },
+        { marked_complete: false },
         'this',
         propertyId
       );
