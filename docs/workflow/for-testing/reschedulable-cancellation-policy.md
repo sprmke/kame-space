@@ -20,7 +20,7 @@ kind: plan
 
 # Date change policies (reschedulable bookings)
 
-Hosts can pick a third answer to "what happens if the guest can't make it?". Today they choose between **Refund** (a deadline preset or a custom schedule) and **No refund** (Non-refundable). This plan adds **Date change**: no money back, but before a deadline the guest can move the booking to new dates and what they paid carries over. Hosts pick the same deadline options they already know (Flexible, Moderate, Standard, Limited, Firm, Custom). Guests see the exact terms on the listing and the booking form, agree to them, and change their dates from the trip page. The host approves every change.
+Hosts can pick a third answer to "what happens if the guest can't make it?". Today they choose between **Refund** (a deadline preset or a custom schedule) and **No refund** (Non-refundable). This plan adds **Date change**: no money back, but before a deadline the guest can move the booking to new dates and only the stay payment carries over; paid pet, additional and parking fees do not. Hosts pick the same deadline options they already know (Flexible, Moderate, Standard, Limited, Firm, Custom). Guests see the exact terms on the listing and the booking form, agree to them, and change their dates from the trip page. The host approves every change.
 
 Builds on the shipped cancellation engine: [`../in-progress/cancellation-policy-and-process.md`](../in-progress/cancellation-policy-and-process.md) (policy v2, booking-time snapshot, refund calculator, request lifecycle). Related backlog: [`STAY-01` / `STAY-02` / `STAY-03`](../in-progress/production-readiness/edge-cases/04-stay-changes-and-lifecycle.md) (guest date-change requests, money changes after booking, reschedule status reset).
 
@@ -37,7 +37,7 @@ Builds on the shipped cancellation engine: [`../in-progress/cancellation-policy-
 | M3  | A date change preserves `guest_balance_paid_amount` and its receipt. It also preserves `parking_rate_paid` and the parking receipt, because those are money records too. The parking step still re-opens for the new dates. | Never erase money on a date change. Dropping a paid parking amount is the same defect as dropping the balance payment. |
 | M4  | Requests are judged at `requested_at`, for cancellation and date change alike.                                                                                                                                              | A slow host reply must not push the guest into a worse tier.                                                           |
 | D1  | `remedy` is `'reschedule'` only when chosen; `'refund'` is never written.                                                                                                                                                   | Keeps every stored policy, snapshot and hash byte-identical (pinned test).                                             |
-| D2  | `rescheduleWindowDays` accepts only 90, 180, 365; anything else normalizes to 180.                                                                                                                                          | The host UI offers three choices; a stale or hand-edited value cannot invent a fourth.                                 |
+| D2  | `rescheduleWindowDays` accepts 30, 60, 90, 120, 150, 180 or 365 days, plus 0 for no limit; anything else normalizes to 180.                                                                                                 | The host UI offers those choices; a stale or hand-edited value cannot invent another.                                  |
 | D3  | Date change status writes go through a new `_shared/stayDateChange.ts` helper, which the host Reschedule operation also uses.                                                                                               | One write path, one place for the money-preservation fix and the overlap mapping.                                      |
 | D4  | Guest change request limits: one approved change, one open request at a time, and a date change request and a cancellation request cannot both be open.                                                                     | Matches the plan; the DB partial unique index is the backstop.                                                         |
 | D5  | `newStayTotalPhp` is computed server-side from `loadPropertyPricing` + `computeDefaultBookingRateFromDefaults`. The client never sends a price the server trusts.                                                           | F6: the form's client estimate ignores overrides and holidays.                                                         |
@@ -80,7 +80,7 @@ These touch money, so they wait for a yes. Each has a recommended default; the r
 
 - Decision: the policy gets one new field, `remedy`, absent for refund policies so every stored policy, snapshot and hash stays byte-identical (agent default).
 - Decision: a guest can change dates **once** per booking. Host reschedules never count against it (agent default).
-- Decision: new dates must start within a **window** the host picks: 3, 6 or 12 months from the current check-in. Default 6 months (agent default).
+- Decision: new dates must start within a **window** the host picks: 30, 60, 90, 120, 150, 180 or 365 days from the current check-in, or no limit. Default 180 days (agent default).
 - Decision: every guest date change is a **request the host approves**. The building pass (GAF) and the rate are date-bound and confirmed by hand today, so an instant change would skip both (agent default).
 - Decision: the new dates are **not held** while the request is open. They are re-checked on approval; the DB overlap trigger is the final guard (agent default).
 - Decision: the host can approve at or below the price the guest saw, never above it. A higher price means decline with a message; counter-offers are out of scope (agent default).
@@ -122,15 +122,15 @@ These touch money, so they wait for a yes. Each has a recommended default; the r
 
 Plain-language contract, the same on every surface.
 
-| Moment                                  | Refund policy (today)                        | Date change policy (new)                                                                                  | No refund (today) |
-| --------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ----------------- |
-| Guest cancels before the first deadline | Refund per tier                              | **No refund.** The cancel sheet suggests changing dates instead.                                          | No refund         |
-| Guest wants new dates before a deadline | Message the host                             | **Change dates** on the trip page. What they paid carries over (minus a change fee on partial tiers, M1). | Message the host  |
-| After the last deadline                 | No refund                                    | No self-service change, no refund. "Message your host."                                                   | No refund         |
-| Host cancels                            | 100% of what the guest paid                  | **100% of what the guest paid** (unchanged rule: a host cancel always refunds in full)                    | 100%              |
-| Host reschedules                        | Allowed (statuses up to `READY_FOR_CHECKIN`) | Allowed, unchanged. Does not use up the guest's change.                                                   | Allowed           |
-| How many guest changes                  | n/a                                          | **One** approved change per booking                                                                       | n/a               |
-| How far the new dates can go            | n/a                                          | New check-in within the host's window (3, 6 or 12 months) from the current check-in                       | n/a               |
+| Moment                                  | Refund policy (today)                        | Date change policy (new)                                                                                                                                       | No refund (today) |
+| --------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| Guest cancels before the first deadline | Refund per tier                              | **No refund.** The cancel sheet suggests changing dates instead.                                                                                               | No refund         |
+| Guest wants new dates before a deadline | Message the host                             | **Change dates** on the trip page. Only the stay payment carries over (minus a change fee on partial tiers, M1); paid pet, additional and parking fees do not. | Message the host  |
+| After the last deadline                 | No refund                                    | No self-service change, no refund. "Message your host."                                                                                                        | No refund         |
+| Host cancels                            | 100% of what the guest paid                  | **100% of what the guest paid** (unchanged rule: a host cancel always refunds in full)                                                                         | 100%              |
+| Host reschedules                        | Allowed (statuses up to `READY_FOR_CHECKIN`) | Allowed, unchanged. Does not use up the guest's change.                                                                                                        | Allowed           |
+| How many guest changes                  | n/a                                          | **One** approved change per booking                                                                                                                            | n/a               |
+| How far the new dates can go            | n/a                                          | New check-in within the host's window (30, 60, 90, 120, 150, 180 or 365 days, or no limit) from the current check-in                                           | n/a               |
 
 Deadlines, time zone and inclusivity follow the cancellation engine: Asia/Manila, property check-in time, deadline inclusive for the guest (E12/E13 in the cancellation plan).
 
@@ -164,7 +164,7 @@ type CancellationPolicy = {
   fallbackRefundPercent: number; // stays 0
   /** Absent = 'refund'. Only written when 'reschedule', so existing policies, snapshots and hashes do not change. */
   remedy?: 'reschedule';
-  /** Only with remedy 'reschedule'. New check-in must be within this many days of the current check-in. 90 | 180 | 365. */
+  /** Only with remedy 'reschedule'. New check-in must be within this many days of the current check-in: 30 | 60 | 90 | 120 | 150 | 180 | 365 | 0 (no limit). */
   rescheduleWindowDays?: number;
   legacyTitle?: string;
   legacyDescription?: string;

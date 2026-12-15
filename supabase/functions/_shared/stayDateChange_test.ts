@@ -32,27 +32,28 @@ Deno.test('a date change keeps every money record the guest paid', () => {
   assertEquals(patch.parking_owner, null);
 });
 
-Deno.test('the generic revert still clears money (unchanged behaviour)', () => {
+Deno.test('the generic revert keeps received balance payments but still clears parking money', () => {
   const patch = pendingDocumentsClearPatchForGuestEditRevert();
-  assertEquals(patch.guest_balance_paid_amount, null);
+  assert(!('guest_balance_paid_amount' in patch));
+  assert(!('guest_balance_payment_receipt_url' in patch));
   assertEquals(patch.parking_rate_paid, null);
 });
 
-Deno.test('the two patches differ only in money and parking receipt keys', () => {
+Deno.test('the two patches differ only in parking money keys', () => {
   const generic = pendingDocumentsClearPatchForGuestEditRevert();
   const dateChange = dateChangeStatusClearPatch();
-  const moneyKeys = new Set([
-    'guest_balance_paid_amount',
-    'guest_balance_payment_receipt_url',
-    'parking_rate_paid',
+  const parkingKeys = new Set(['parking_rate_paid', 'parking_payment_receipt_url']);
+  assertEquals(Object.keys(generic).filter((key) => parkingKeys.has(key)).sort(), [
     'parking_payment_receipt_url',
+    'parking_rate_paid',
   ]);
+  assertEquals(
+    Object.keys(dateChange).filter((key) => parkingKeys.has(key)),
+    []
+  );
   for (const key of Object.keys(generic)) {
-    if (moneyKeys.has(key)) {
-      assert(!(key in dateChange), `${key} must not be cleared on a date change`);
-    } else {
-      assertEquals(dateChange[key], generic[key], `${key} should reset the same way`);
-    }
+    if (parkingKeys.has(key)) continue;
+    assertEquals(dateChange[key], generic[key], `${key} should reset the same way`);
   }
 });
 
