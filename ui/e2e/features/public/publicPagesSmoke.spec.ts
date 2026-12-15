@@ -103,8 +103,14 @@ test.describe('@smoke @critical public marketing pages', () => {
     await expect(kept).toHaveCount(8);
 
     // Picking an AI job stops the auto-play and leaves the approve step to a real tap.
-    await page.getByRole('button', { name: 'Pricing', exact: true }).click();
-    await page.getByRole('button', { name: 'Apply', exact: true }).click();
+    // Tablet chrome covers the nearest-edge scroll position, so center each control first.
+    const pricing = page.getByRole('button', { name: 'Pricing', exact: true });
+    await pricing.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+    await pricing.click();
+    const apply = page.getByRole('button', { name: 'Apply', exact: true });
+    await expect(apply).toBeVisible();
+    await apply.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+    await apply.click();
     await expect(page.getByRole('button', { name: 'Rate applied' })).toBeVisible();
     await expectPublicPageReady(page);
   });

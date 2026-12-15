@@ -11,9 +11,26 @@
 - [ ] `plans-and-permissions` — considered Plans entitlements / Team RBAC for any new dashboard feature, or marked N/A.
 - [ ] New analytics events added for any new user-facing feature (doc 28), or N/A.
 
+## Screenshots
+
+Required when this PR changes UI/UX. Pair Before and After for every changed surface
+at 375 and 1440 (plus 768 if tablet layout changed). Upload review images to the
+`agent-evidence` release. Do not commit the binaries.
+
+### <Surface> · 375
+
+**Before:**
+**After:**
+
+### <Surface> · 1440
+
+**Before:**
+**After:**
+
 ## Test evidence
 
 - [ ] `bun run ci:quality` passes locally (lint, type-check, unit, edge, smoke E2E, build).
 - [ ] Manually verified in the browser for UI changes (golden path + edge cases).
+- [ ] UI/UX PRs include before and after screenshots (`ui-pr-screenshots.mdc`), or N/A because no user-visible surface changed.
 
 <!-- Paste relevant command output, screenshots, or a short description of manual verification. -->
