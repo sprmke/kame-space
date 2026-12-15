@@ -1,0 +1,941 @@
+#!/usr/bin/env node
+import { execFileSync, spawn } from 'node:child_process';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { createServer } from 'node:net';
+import { homedir } from 'node:os';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+const STATE_DIR = resolve(ROOT, '.local/verify-kame-space');
+const STATE_FILE = resolve(STATE_DIR, 'state.json');
+const CONSOLE_FILE = resolve(STATE_DIR, 'console.jsonl');
+const STACK_API = 'http://127.0.0.1:54321';
+const PORT_RANGE = [5200, 5299];
+
+const LOCAL_ONLY_VITE_ENV = {
+  VITE_SUPABASE_URL: `${STACK_API}/functions/v1`,
+  VITE_API_URL: `${STACK_API}/functions/v1`,
+  VITE_SUPABASE_PROJECT_URL: STACK_API,
+  VITE_LOCAL_TEST_EMAIL: 'seed-owner@example.com',
+  VITE_LOCAL_GUEST_EMAIL: 'guest.demo@example.com',
+  VITE_POSTHOG_KEY: '',
+  VITE_SENTRY_DSN: '',
+};
+
+const USERS = {
+  owner: {
+    page: '/for-hosts/login',
+    button: 'Use local owner account',
+    email: 'seed-owner@example.com',
+  },
+  guest: {
+    page: '/for-guests/login',
+    button: 'Use local guest account',
+    email: 'guest.demo@example.com',
+  },
+};
+
+export const COMMANDS = {
+  up: {
+    args: [],
+    flags: { fresh: 'boolean', port: 'number', theme: 'string' },
+    help: "Start this worktree's UI (or reuse its running one) and a headless browser. --theme light|dark (default light).",
+    example: 'node control.mjs up',
+  },
+  doctor: {
+    args: [],
+    flags: {},
+    help: 'Read-only: is the instance ours, local-only, answering, and can the seed owner sign in.',
+    example: 'node control.mjs doctor',
+  },
+  open: {
+    args: ['path'],
+    flags: { width: 'number' },
+    help: 'Navigate to an app path and wait for the network to settle.',
+    example: 'node control.mjs open /properties/kame-home/form',
+  },
+  snapshot: {
+    args: [],
+    flags: { width: 'number' },
+    help: 'Accessibility tree of the current page (roles and names to click and fill).',
+    example: 'node control.mjs snapshot',
+  },
+  screenshot: {
+    args: ['file?'],
+    flags: { pr: 'number', name: 'string', width: 'number', full: 'boolean' },
+    help: 'PNG of the current page. --pr writes to the kame-ops evidence folder for the HEAD commit.',
+    example: 'node control.mjs screenshot --pr 730 --name bookings --width 375',
+  },
+  click: {
+    args: ['role', 'name'],
+    flags: { exact: 'boolean', nth: 'number' },
+    help: 'Click the element with this ARIA role and accessible name.',
+    example: 'node control.mjs click button "Continue"',
+  },
+  fill: {
+    args: ['label', 'text'],
+    flags: { exact: 'boolean', nth: 'number' },
+    help: 'Type into the field with this label (falls back to placeholder).',
+    example: 'node control.mjs fill "Email" guest.demo@example.com',
+  },
+  press: {
+    args: ['keys'],
+    flags: {},
+    help: 'Press a key or chord on the focused element.',
+    example: 'node control.mjs press Enter',
+  },
+  'wait-settle': {
+    args: [],
+    flags: {},
+    help: 'Wait until the network is idle (up to 10s).',
+    example: 'node control.mjs wait-settle',
+  },
+  console: {
+    args: [],
+    flags: { clear: 'boolean' },
+    help: 'Console errors, page errors and 4xx/5xx responses seen since up.',
+    example: 'node control.mjs console --clear',
+  },
+  login: {
+    args: ['user'],
+    flags: {},
+    help: `Sign in through the real login page as a seeded user: ${Object.keys(USERS).join(', ')}.`,
+    example: 'node control.mjs login owner',
+  },
+  down: {
+    args: [],
+    flags: {},
+    help: "Stop only the processes this worktree's up started (by PID). The shared stack stays up.",
+    example: 'node control.mjs down',
+  },
+};
+
+export class UsageError extends Error {}
+
+export function parseArgs(argv) {
+  if (argv.length === 0 || argv.includes('--help') || argv.includes('-h')) {
+    return { command: 'help', args: {}, flags: {} };
+  }
+  const [command, ...rest] = argv;
+  const spec = COMMANDS[command];
+  if (!spec) throw new UsageError(`unknown command "${command}"; run --help`);
+
+  const positionals = [];
+  const flags = {};
+  for (let i = 0; i < rest.length; i++) {
+    const token = rest[i];
+    if (!token.startsWith('--')) {
+      positionals.push(token);
+      continue;
+    }
+    const [rawName, inline] = token.slice(2).split(/=(.*)/s, 2);
+    const type = spec.flags[rawName];
+    if (!type) throw new UsageError(`${command} has no --${rawName} flag; run --help`);
+    if (type === 'boolean') {
+      if (inline !== undefined) throw new UsageError(`--${rawName} takes no value`);
+      flags[rawName] = true;
+      continue;
+    }
+    const value = inline ?? rest[++i];
+    if (value === undefined) throw new UsageError(`--${rawName} needs a value`);
+    if (type === 'number') {
+      if (!/^\d+$/.test(value)) throw new UsageError(`--${rawName} must be a whole number`);
+      flags[rawName] = Number(value);
+    } else {
+      flags[rawName] = value;
+    }
+  }
+
+  const required = spec.args.filter((name) => !name.endsWith('?'));
+  if (positionals.length < required.length) {
+    throw new UsageError(`${command} needs <${required.join('> <')}>; e.g. ${spec.example}`);
+  }
+  if (positionals.length > spec.args.length) {
+    throw new UsageError(
+      `${command} takes at most ${spec.args.length} argument(s); quote values with spaces`
+    );
+  }
+  const args = {};
+  spec.args.forEach((name, i) => {
+    if (positionals[i] !== undefined) args[name.replace('?', '')] = positionals[i];
+  });
+  return { command, args, flags };
+}
+
+function helpText() {
+  const lines = [
+    'verify-kame-space control CLI: launch, drive and inspect Kame Space on local seed data.',
+    'Every command prints one JSON object; ok:false comes with a hint.',
+    '',
+    'Usage: node .agents/skills/verify-kame-space/control.mjs <command> [args] [--flags]',
+    '',
+  ];
+  for (const [name, spec] of Object.entries(COMMANDS)) {
+    const args = spec.args.map((a) => (a.endsWith('?') ? `[${a.slice(0, -1)}]` : `<${a}>`));
+    const flags = Object.entries(spec.flags).map(([f, t]) =>
+      t === 'boolean' ? `[--${f}]` : `[--${f} <${t}>]`
+    );
+    lines.push(`  ${[name, ...args, ...flags].join(' ')}`);
+    lines.push(`      ${spec.help}`);
+    lines.push(`      e.g. ${spec.example}`);
+  }
+  return lines.join('\n');
+}
+
+class CliError extends Error {
+  constructor(message, hint) {
+    super(message);
+    this.hint = hint;
+  }
+}
+
+function readState() {
+  if (!existsSync(STATE_FILE)) {
+    throw new CliError(
+      'no instance for this worktree',
+      'run `node control.mjs up` in this worktree'
+    );
+  }
+  return JSON.parse(readFileSync(STATE_FILE, 'utf8'));
+}
+
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function commandOf(pid) {
+  try {
+    return execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).trim();
+  } catch {
+    return '';
+  }
+}
+
+function listenerPid(port) {
+  try {
+    const out = execFileSync('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], {
+      encoding: 'utf8',
+    });
+    return Number(out.trim().split('\n')[0]) || null;
+  } catch {
+    return null;
+  }
+}
+
+function cwdOf(pid) {
+  try {
+    const out = execFileSync('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'], {
+      encoding: 'utf8',
+    });
+    return (
+      out
+        .split('\n')
+        .find((l) => l.startsWith('n'))
+        ?.slice(1) ?? ''
+    );
+  } catch {
+    return '';
+  }
+}
+
+export const insideDir = (root, path) => path === root || path.startsWith(`${root}/`);
+
+export const isLocalUrl = (value) =>
+  /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(value ?? '');
+
+export function apiTargetsLocal(env) {
+  if (!env?.VITE_SUPABASE_URL) return false;
+  return [env.VITE_SUPABASE_URL, env.VITE_API_URL, env.VITE_SUPABASE_PROJECT_URL]
+    .filter(Boolean)
+    .every(isLocalUrl);
+}
+
+export const sameOrigin = (target, base) => new URL(target, base).origin === new URL(base).origin;
+
+function startTimeOf(pid) {
+  try {
+    return execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).trim();
+  } catch {
+    return '';
+  }
+}
+
+function writeState(state) {
+  writeFileSync(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`);
+}
+
+function portFree(port) {
+  return new Promise((done) => {
+    const server = createServer();
+    server.once('error', () => done(false));
+    server.listen(port, '127.0.0.1', () => server.close(() => done(true)));
+  });
+}
+
+function freePort() {
+  return new Promise((done, fail) => {
+    const server = createServer();
+    server.once('error', fail);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => done(port));
+    });
+  });
+}
+
+async function httpStatus(url, init) {
+  try {
+    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(5000) });
+    return res.status;
+  } catch {
+    return 0;
+  }
+}
+
+async function waitFor(check, timeoutMs, pid) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    if (await check()) return true;
+    if (pid && !alive(pid)) return false;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return false;
+}
+
+function gitHead() {
+  return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
+}
+
+function stickyPort() {
+  const file = resolve(ROOT, '.local/vite-port');
+  const value = existsSync(file) ? Number(readFileSync(file, 'utf8').trim()) : NaN;
+  return Number.isInteger(value) ? value : null;
+}
+
+async function pickPort(requested) {
+  if (requested) {
+    if (await portFree(requested)) return requested;
+    throw new CliError(
+      `port ${requested} is owned by pid ${listenerPid(requested)}, not this run`,
+      'drop --port to let up pick a free one'
+    );
+  }
+  for (let port = PORT_RANGE[0]; port <= PORT_RANGE[1]; port++) {
+    if (await portFree(port)) return port;
+  }
+  throw new CliError(
+    `no free port in ${PORT_RANGE.join('-')}`,
+    'stop a UI you started earlier with `control.mjs down`'
+  );
+}
+
+function startDetached(command, args, { cwd, env, log }) {
+  const fd = openSync(log, 'w');
+  const child = spawn(command, args, { cwd, env, detached: true, stdio: ['ignore', fd, fd] });
+  child.unref();
+  return child.pid;
+}
+
+async function stackHealthy() {
+  return (await httpStatus(`${STACK_API}/functions/v1/get-health`)) === 200;
+}
+
+async function up({ fresh, port, theme }) {
+  if (theme && !['light', 'dark'].includes(theme)) {
+    throw new UsageError('--theme must be light or dark');
+  }
+  if (existsSync(STATE_FILE)) {
+    const state = readState();
+    if (alive(state.browser.pid) && (state.ui.reused || alive(state.ui.pid))) {
+      const note =
+        theme && theme !== state.theme
+          ? `already up with theme ${state.theme}; run down, then up --theme ${theme}`
+          : undefined;
+      return { ok: true, alreadyUp: true, note, ...state };
+    }
+    throw new CliError(
+      'a previous run left a stale state file',
+      'run `node control.mjs down`, then up again'
+    );
+  }
+  if (!(await stackHealthy())) {
+    throw new CliError(
+      `the shared local Supabase stack is not healthy (${STACK_API}/functions/v1/get-health)`,
+      'start it once with `./dev.sh` in a terminal you keep open; control.mjs never starts, stops or restarts it'
+    );
+  }
+  const vite = resolve(ROOT, 'node_modules/.bin/vite');
+  if (!existsSync(vite)) throw new CliError('dependencies are not installed', 'run `bun install`');
+  const { chromium } = await import('playwright');
+  const executable = chromium.executablePath();
+  if (!existsSync(executable)) {
+    throw new CliError(
+      `Playwright Chromium is not installed at ${executable}`,
+      'NEEDS MIKE: install the Playwright browsers; agents never run playwright install'
+    );
+  }
+  mkdirSync(STATE_DIR, { recursive: true });
+
+  let ui;
+  let reuseSkipped;
+  const sticky = stickyPort();
+  const owner = sticky ? listenerPid(sticky) : null;
+  if (!fresh && !port && owner && insideDir(ROOT, cwdOf(owner))) {
+    const url = `http://127.0.0.1:${sticky}`;
+    if (apiTargetsLocal(await servedEnv(url))) {
+      ui = { port: sticky, url, pid: null, reused: true, ownerPid: owner };
+    } else {
+      reuseSkipped = `the UI on port ${sticky} does not use the local API; started a local-only one`;
+    }
+  }
+  if (!ui) {
+    const uiPort = await pickPort(port);
+    const log = resolve(STATE_DIR, 'ui.log');
+    const pid = startDetached(
+      vite,
+      ['--host', '127.0.0.1', '--port', String(uiPort), '--strictPort'],
+      { cwd: resolve(ROOT, 'ui'), env: { ...process.env, ...LOCAL_ONLY_VITE_ENV }, log }
+    );
+    ui = {
+      port: uiPort,
+      url: `http://127.0.0.1:${uiPort}`,
+      pid,
+      pidStart: startTimeOf(pid),
+      reused: false,
+      log,
+    };
+  }
+
+  const cdpPort = await freePort();
+  const profile = resolve(STATE_DIR, 'profile');
+  const browserLog = resolve(STATE_DIR, 'browser.log');
+  const browserPid = startDetached(
+    executable,
+    [
+      '--headless=new',
+      `--remote-debugging-port=${cdpPort}`,
+      `--user-data-dir=${profile}`,
+      '--window-size=1280,800',
+      '--no-first-run',
+      '--no-default-browser-check',
+      'about:blank',
+    ],
+    { cwd: STATE_DIR, env: process.env, log: browserLog }
+  );
+
+  const state = {
+    worktree: ROOT,
+    head: gitHead(),
+    startedAt: new Date().toISOString(),
+    theme: theme ?? 'light',
+    viewport: 1280,
+    ui,
+    browser: {
+      pid: browserPid,
+      pidStart: startTimeOf(browserPid),
+      cdpPort,
+      profile,
+      log: browserLog,
+    },
+  };
+  writeState(state);
+  writeFileSync(CONSOLE_FILE, '');
+
+  const uiReady = await waitFor(async () => (await httpStatus(ui.url)) === 200, 90_000, ui.pid);
+  if (!uiReady) {
+    throw new CliError(
+      `UI did not answer on ${ui.url}`,
+      `read ${ui.log ?? 'the UI terminal'}, then run down`
+    );
+  }
+  const browserReady = await waitFor(
+    async () => (await httpStatus(`http://127.0.0.1:${cdpPort}/json/version`)) === 200,
+    30_000,
+    browserPid
+  );
+  if (!browserReady)
+    throw new CliError('headless browser did not start', `read ${browserLog}, then run down`);
+  await withPage(1280, async (page) => {
+    await page.goto(ui.url, { waitUntil: 'domcontentloaded' });
+    await page.evaluate((value) => localStorage.setItem('kame-ui-theme', value), state.theme);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    return {};
+  });
+  return { ok: true, reuseSkipped, ...state };
+}
+
+async function stopGroup({ pid, pidStart }, expect) {
+  if (!alive(pid)) return 'not running';
+  if (!expect.test(commandOf(pid)) || startTimeOf(pid) !== pidStart) {
+    return 'pid reused by another program; left alone';
+  }
+  try {
+    process.kill(-pid, 'SIGTERM');
+    if (await waitFor(async () => !alive(pid), 5000)) return 'stopped';
+    process.kill(-pid, 'SIGKILL');
+    return 'killed';
+  } catch {
+    return 'not running';
+  }
+}
+
+async function down() {
+  if (!existsSync(STATE_FILE)) return { ok: true, stopped: [], note: 'nothing to stop' };
+  const state = readState();
+  const stopped = [];
+  stopped.push({
+    what: 'browser',
+    pid: state.browser.pid,
+    result: await stopGroup(state.browser, /chrom/i),
+  });
+  if (state.ui.reused) {
+    stopped.push({ what: 'ui', pid: state.ui.ownerPid, result: 'reused, not ours; left running' });
+  } else {
+    stopped.push({ what: 'ui', pid: state.ui.pid, result: await stopGroup(state.ui, /vite/) });
+  }
+  rmSync(state.browser.profile, { recursive: true, force: true });
+  rmSync(STATE_FILE);
+  return { ok: true, stopped, stack: 'shared local Supabase left running' };
+}
+
+async function servedEnv(uiUrl) {
+  const res = await fetch(`${uiUrl}/src/lib/supabase/client.ts`, {
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null);
+  const match = res && (await res.text()).match(/import\.meta\.env = (\{.*?\});/);
+  try {
+    return match ? JSON.parse(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function doctor() {
+  const checks = [];
+  const add = (name, ok, detail, hint) =>
+    checks.push({ name, ok, detail, ...(ok ? {} : { hint }) });
+  const state = readState();
+
+  if (state.ui.reused) {
+    const owner = listenerPid(state.ui.port);
+    add(
+      'ui-owner',
+      Boolean(owner) && insideDir(ROOT, cwdOf(owner)),
+      `port ${state.ui.port} pid ${owner}`,
+      'run down, then up'
+    );
+  } else {
+    add(
+      'ui-owner',
+      alive(state.ui.pid) && listenerPid(state.ui.port) !== null,
+      `pid ${state.ui.pid}`,
+      'run down, then up'
+    );
+  }
+  const uiStatus = await httpStatus(state.ui.url);
+  add(
+    'ui-answers',
+    uiStatus === 200,
+    `${state.ui.url} -> ${uiStatus}`,
+    `read ${state.ui.log ?? 'the UI terminal'}`
+  );
+
+  const head = gitHead();
+  add(
+    'head',
+    true,
+    head === state.head
+      ? head
+      : `up at ${state.head.slice(0, 12)}, now ${head.slice(0, 12)} (Vite serves live source)`
+  );
+
+  const env = uiStatus === 200 ? await servedEnv(state.ui.url) : null;
+  const apiUrls = env
+    ? [env.VITE_SUPABASE_URL, env.VITE_API_URL, env.VITE_SUPABASE_PROJECT_URL]
+    : [];
+  const local = apiTargetsLocal(env);
+  add(
+    'api-is-local',
+    local,
+    env ? apiUrls.filter(Boolean).join(', ') : 'could not read the served env',
+    'down, then `up --fresh` so control.mjs forces the local API'
+  );
+
+  add(
+    'stack',
+    await stackHealthy(),
+    `${STACK_API}/functions/v1/get-health`,
+    'start the shared stack once with ./dev.sh'
+  );
+
+  if (local && !env.VITE_SUPABASE_ANON_KEY) {
+    add('seed-owner-signs-in', false, 'no anon key in the served env', 'check ui/.env.development');
+  } else if (local) {
+    const res = await fetch(`${STACK_API}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: { apikey: env.VITE_SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: USERS.owner.email, password: 'seed-password' }),
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => null);
+    add(
+      'seed-owner-signs-in',
+      res?.status === 200,
+      `${USERS.owner.email} -> ${res?.status ?? 'no answer'}`,
+      'run `bun run seed:local`'
+    );
+  }
+
+  const cdp = await httpStatus(`http://127.0.0.1:${state.browser.cdpPort}/json/version`);
+  add(
+    'browser',
+    alive(state.browser.pid) && cdp === 200,
+    `pid ${state.browser.pid} cdp ${cdp}`,
+    'run down, then up'
+  );
+
+  return { ok: checks.every((c) => c.ok), checks };
+}
+
+async function withPage(width, action) {
+  const state = readState();
+  if (!alive(state.browser.pid)) {
+    throw new CliError('the browser from up is gone', 'run `node control.mjs down`, then up');
+  }
+  if (state.ui.reused && !apiTargetsLocal(await servedEnv(state.ui.url))) {
+    throw new CliError(
+      `the UI on ${state.ui.url} no longer uses the local API`,
+      'run down, then up --fresh'
+    );
+  }
+  if (width && width !== state.viewport) writeState({ ...state, viewport: width });
+  const viewportWidth = width ?? state.viewport;
+  const { chromium } = await import('playwright');
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${state.browser.cdpPort}`);
+  const context = browser.contexts()[0];
+  const page =
+    context.pages().find((p) => !p.url().startsWith('devtools:')) ?? (await context.newPage());
+  const resized = await page.evaluate((w) => innerWidth !== w, viewportWidth);
+  await page.setViewportSize({ width: viewportWidth, height: viewportWidth < 768 ? 812 : 800 });
+  if (resized) await waitForStableLayout(page);
+  const betweenCommands = await page
+    .evaluate(() => window.__verifyErrors?.splice(0) ?? [])
+    .catch(() => []);
+
+  const consoleErrors = [];
+  const httpErrors = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text().slice(0, 300));
+  });
+  page.on('pageerror', (err) => consoleErrors.push(`pageerror: ${String(err).slice(0, 300)}`));
+  page.on('response', (res) => {
+    if (res.status() >= 400)
+      httpErrors.push(`${res.status()} ${res.request().method()} ${res.url().slice(0, 200)}`);
+  });
+
+  try {
+    const result = await action(page, state).catch((error) => {
+      error.context = {
+        url: page.url(),
+        consoleErrors,
+        httpErrors,
+        errorsBeforeCommand: betweenCommands,
+      };
+      throw error;
+    });
+    const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    return {
+      ok: true,
+      ...result,
+      url: page.url(),
+      title: await page.title(),
+      viewport,
+      consoleErrors,
+      httpErrors,
+      errorsBeforeCommand: betweenCommands,
+    };
+  } finally {
+    const at = new Date().toISOString();
+    const lines = [
+      ...betweenCommands.map((e) => ({ at, ...e, between: true })),
+      ...consoleErrors.map((text) => ({ at, kind: 'console', text })),
+      ...httpErrors.map((text) => ({ at, kind: 'http', text })),
+    ];
+    for (const line of lines) appendFileSync(CONSOLE_FILE, `${JSON.stringify(line)}\n`);
+    await page.evaluate(collectErrorsBetweenCommands).catch(() => {});
+    await browser.close();
+  }
+}
+
+function collectErrorsBetweenCommands() {
+  if (window.__verifyErrors) {
+    window.__verifyErrors.splice(0);
+    return;
+  }
+  const errors = [];
+  window.__verifyErrors = errors;
+  const push = (kind, text) => errors.push({ kind, text: String(text).slice(0, 300) });
+  window.addEventListener('error', (e) => push('console', `pageerror: ${e.message}`));
+  window.addEventListener('unhandledrejection', (e) => push('console', `pageerror: ${e.reason}`));
+  const original = console.error;
+  console.error = (...parts) => {
+    push('console', parts.map(String).join(' '));
+    original.apply(console, parts);
+  };
+  new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) {
+      if (entry.responseStatus >= 400) push('http', `${entry.responseStatus} ${entry.name}`);
+    }
+  }).observe({ type: 'resource' });
+}
+
+async function waitForStableLayout(page) {
+  return page
+    .waitForFunction(
+      () => {
+        const signature = [...document.querySelectorAll('body *')]
+          .slice(0, 4000)
+          .filter((el) => el.getAnimations().length === 0)
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            return `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}`;
+          })
+          .join('|');
+        const stable = signature === window.__verifyLayout;
+        window.__verifyLayout = signature;
+        return stable;
+      },
+      undefined,
+      { polling: 250, timeout: 5000 }
+    )
+    .then(
+      () => true,
+      () => false
+    );
+}
+
+async function settle(page) {
+  const idle = await page
+    .waitForLoadState('networkidle', { timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  await page.waitForTimeout(300);
+  return idle;
+}
+
+async function target(page, candidates, what, { nth }) {
+  const locator = candidates.filter({ visible: true });
+  const appeared = await locator
+    .first()
+    .waitFor({ timeout: 10_000 })
+    .then(
+      () => true,
+      () => false
+    );
+  const count = appeared ? await locator.count() : 0;
+  if (count === 0)
+    throw new CliError(
+      `no ${what} on ${page.url()}`,
+      'run snapshot to see the roles and names on the page'
+    );
+  if (count > 1 && nth === undefined) {
+    throw new CliError(`${count} matches for ${what}`, 'add --nth <i> (0-based), or --exact');
+  }
+  return locator.nth(nth ?? 0);
+}
+
+function evidencePath({ file, pr, name, width }) {
+  if (file) {
+    const path = resolve(process.cwd(), file);
+    if (insideDir(ROOT, path)) {
+      throw new CliError(
+        `${path} is inside the worktree; media is never committed`,
+        'drop the path (durable evidence root) or pass --pr <n>'
+      );
+    }
+    return path;
+  }
+  const base = `${name ?? 'verify'}${width ? `-${width}` : ''}.png`;
+  if (pr) {
+    const dir = resolve(
+      homedir(),
+      'Projects/personal-projects/kame-ops/state/evidence',
+      `kame-space-${pr}`,
+      gitHead().slice(0, 12)
+    );
+    return resolve(dir, base);
+  }
+  const root = execFileSync('bash', [resolve(ROOT, 'scripts/dev/local-evidence.sh'), 'path'], {
+    encoding: 'utf8',
+  }).trim();
+  return resolve(
+    root,
+    'verify-kame-space',
+    `${new Date().toISOString().replace(/[:.]/g, '-')}-${base}`
+  );
+}
+
+async function run({ command, args, flags }) {
+  switch (command) {
+    case 'up':
+      return up(flags);
+    case 'down':
+      return down();
+    case 'doctor':
+      return doctor();
+    case 'open':
+      return withPage(flags.width, async (page, state) => {
+        if (!sameOrigin(args.path, state.ui.url)) {
+          throw new CliError(
+            `open only drives ${state.ui.url}`,
+            'pass a path such as /properties/kame-home'
+          );
+        }
+        const res = await page.goto(new URL(args.path, state.ui.url).href, {
+          waitUntil: 'domcontentloaded',
+        });
+        return { status: res?.status() ?? null, settled: await settle(page) };
+      });
+    case 'snapshot':
+      return withPage(flags.width, async (page) => ({
+        snapshot: await page.locator('body').ariaSnapshot(),
+      }));
+    case 'screenshot':
+      return withPage(flags.width, async (page) => {
+        const path = evidencePath({ ...flags, file: args.file });
+        mkdirSync(dirname(path), { recursive: true });
+        const stable = await waitForStableLayout(page);
+        await page.screenshot({ path, fullPage: Boolean(flags.full), animations: 'disabled' });
+        return { file: path, stable };
+      });
+    case 'click':
+      return withPage(undefined, async (page) => {
+        const el = await target(
+          page,
+          page.getByRole(args.role, { name: args.name, exact: flags.exact }),
+          `${args.role} "${args.name}"`,
+          flags
+        );
+        await el.click();
+        return { clicked: `${args.role} "${args.name}"`, settled: await settle(page) };
+      });
+    case 'fill':
+      return withPage(undefined, async (page) => {
+        let by = 'label';
+        let locator = page.getByLabel(args.label, { exact: flags.exact });
+        if ((await locator.count()) === 0) {
+          const byPlaceholder = page.getByPlaceholder(args.label, { exact: flags.exact });
+          if ((await byPlaceholder.count()) > 0) {
+            by = 'placeholder';
+            locator = byPlaceholder;
+          }
+        }
+        const el = await target(page, locator, `field "${args.label}"`, flags);
+        await el.fill(args.text);
+        return { filled: args.label, by };
+      });
+    case 'press':
+      return withPage(undefined, async (page) => {
+        await page.keyboard.press(args.keys);
+        return { pressed: args.keys, settled: await settle(page) };
+      });
+    case 'wait-settle':
+      return withPage(undefined, async (page) => ({ settled: await settle(page) }));
+    case 'console': {
+      readState();
+      const entries = readFileSync(CONSOLE_FILE, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l));
+      if (flags.clear) writeFileSync(CONSOLE_FILE, '');
+      return { ok: true, entries };
+    }
+    case 'login': {
+      const user = USERS[args.user];
+      if (!user)
+        throw new CliError(
+          `unknown test user "${args.user}"`,
+          `use one of: ${Object.keys(USERS).join(', ')}`
+        );
+      return withPage(undefined, async (page, state) => {
+        const loginUrl = new URL(user.page, state.ui.url).href;
+        await page.goto(loginUrl, { waitUntil: 'domcontentloaded' });
+        await page.evaluate(() => {
+          for (const key of Object.keys(localStorage))
+            if (key.startsWith('sb-')) localStorage.removeItem(key);
+        });
+        await page.goto(loginUrl, { waitUntil: 'domcontentloaded' });
+        const button = page.getByRole('button', { name: user.button });
+        const shown = await button.waitFor({ timeout: 20_000 }).then(
+          () => true,
+          () => false
+        );
+        if (!shown) {
+          throw new CliError(
+            `"${user.button}" is not on ${user.page}`,
+            'it only renders on a Vite dev server; run doctor'
+          );
+        }
+        const as = ((await button.getAttribute('title')) ?? '').replace(/^Sign in as /, '');
+        await button.click();
+        const left = await page
+          .waitForURL((url) => !url.pathname.endsWith('/login'), { timeout: 20_000 })
+          .then(
+            () => true,
+            () => false
+          );
+        if (!left)
+          throw new CliError(
+            `still on ${page.url()} after signing in as ${as}`,
+            'run `bun run seed:local`, then doctor'
+          );
+        return { user: args.user, as, settled: await settle(page) };
+      });
+    }
+  }
+}
+
+async function main() {
+  let parsed;
+  try {
+    parsed = parseArgs(process.argv.slice(2));
+  } catch (error) {
+    process.stdout.write(
+      `${JSON.stringify({ ok: false, error: error.message, hint: 'run --help' })}\n`
+    );
+    process.exit(2);
+  }
+  if (parsed.command === 'help') {
+    process.stdout.write(`${helpText()}\n`);
+    return;
+  }
+  try {
+    const result = await run(parsed);
+    process.stdout.write(`${JSON.stringify({ command: parsed.command, ...result }, null, 2)}\n`);
+    process.exit(result.ok ? 0 : 1);
+  } catch (error) {
+    process.stdout.write(
+      `${JSON.stringify({ ok: false, command: parsed.command, error: error.message, hint: error.hint ?? null, ...error.context }, null, 2)}\n`
+    );
+    process.exit(1);
+  }
+}
+
+const entry = process.argv[1];
+if (entry && existsSync(entry) && import.meta.url === pathToFileURL(realpathSync(entry)).href) {
+  await main();
+}

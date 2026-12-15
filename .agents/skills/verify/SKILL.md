@@ -38,6 +38,9 @@ Stop and fix before manual verification if any step fails.
 
 ## 3. UI changes not covered by specs
 
+Use skill **`verify-kame-space`** first: `node .agents/skills/verify-kame-space/control.mjs up`, drive the feature
+from its `features/` map, screenshot, `down`. The steps below are the manual fallback.
+
 1. `./dev.sh --ui-only` (Playwright webServer injects `VITE_POSTHOG_*` so dev does not crash E2E).
 2. **Playwright CLI** (`playwright-cli` skill) for token-cheap snapshots.
 3. **Playwright MCP** for exploratory flows only; commit regressions to `ui/e2e/features/<domain>/`.

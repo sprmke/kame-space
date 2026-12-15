@@ -1,0 +1,127 @@
+---
+name: verify-kame-space
+description: Launch Kame Space locally on seed data, drive it like a user and capture proof (accessibility snapshot, screenshot, console and HTTP errors) that a UI or flow change works. Use before calling any UI, route or user-flow change done, when a PR needs screenshots, or when asked to "verify in the app", "drive the app" or "prove it works".
+---
+
+# Verify Kame Space
+
+Prove a change on the real app, not just in tests. One CLI, `control.mjs`, starts this worktree's UI against the
+shared **local** Supabase stack and drives a headless browser. Every command prints one JSON object; when `ok` is
+false it carries a `hint` that says what to do.
+
+```bash
+C=.agents/skills/verify-kame-space/control.mjs   # run from the worktree root
+node $C --help
+```
+
+Automated checks still come first: `bun run ci:quality` (skill `verify`). This skill covers what they cannot see.
+Where each feature lives and how to prove it: [features/README.md](features/README.md).
+
+## Launch
+
+Needs the shared local stack (Docker Supabase on `:54321`, seed loaded). It is shared by every worktree and
+`control.mjs` never starts, stops or restarts it. If it is down, start it once with `./dev.sh` in a terminal you keep
+open (or ask Mike); `bun run db:reset` loads the canonical seed (`docs/guides/testing/local-seed-data.md`).
+
+```bash
+node $C up            # reuse this worktree's running Vite (Orca "UI" tab), else start one
+node $C up --fresh    # always start our own Vite on a free port (5200-5299)
+node $C up --theme dark
+```
+
+`up` is ready when it prints `"ok": true` with `ui.url`. It:
+
+- reuses this worktree's Vite on its sticky port (`.local/vite-port`) only when it listens and its served API is
+  local; otherwise (or with `--fresh`) starts `vite --host 127.0.0.1 --port <free> --strictPort` in `ui/` with the
+  API forced to `http://127.0.0.1:54321`, so it never drives a hosted or production project (`reuseSkipped` says
+  why it did not reuse). Every later command checks a reused UI is still local;
+- starts headless Chromium (the repo's Playwright build) with its own profile, 1280x800, and the app theme set to
+  `--theme` (the same setting the in-app theme toggle saves);
+- writes `.local/verify-kame-space/state.json` (PIDs, ports, HEAD) in this worktree only, so two worktrees run side
+  by side without touching each other.
+
+## Doctor
+
+```bash
+node $C doctor
+```
+
+Read-only. Answers "is this instance worth driving". Each check has `ok`, `detail` and, when it fails, `hint`:
+
+| Check                 | Passes when                                                                      |
+| --------------------- | -------------------------------------------------------------------------------- |
+| `ui-owner`            | the UI process is ours (our PID, or a listener whose cwd is this worktree)       |
+| `ui-answers`          | the UI URL returns 200                                                           |
+| `head`                | always; notes when HEAD moved since `up` (Vite serves live source)               |
+| `api-is-local`        | the app the UI serves points at `127.0.0.1` / `localhost` only                   |
+| `stack`               | `http://127.0.0.1:54321/functions/v1/get-health` returns 200                     |
+| `seed-owner-signs-in` | `seed-owner@example.com` signs in against local Auth (else `bun run seed:local`) |
+| `browser`             | our Chromium is alive and answers on its debugging port                          |
+
+If any check fails, follow its `hint`; for a UI problem that is usually `down` then `up --fresh`.
+
+## Drive
+
+The browser keeps one tab between commands, so state (sign-in, filled fields, open dialogs) carries over.
+
+```bash
+node $C login owner                       # or: guest. Uses the real login page's local test-account button
+node $C open /org/kame-homes/property/kame-home/bookings
+node $C snapshot                          # accessibility tree: the roles and names to use below
+node $C click button "Essential only"     # dismiss the cookie banner once per run
+node $C fill "Search bookings" "Tomas"
+node $C click link "Tomas Tan"
+node $C press Enter
+node $C wait-settle
+node $C open / --width 375                # phone layout; the width is saved and reused until you pass another
+```
+
+- Handles are ARIA roles and accessible names, labels, placeholders and routes. Never coordinates.
+- Ambiguous match: add `--nth <i>` (0-based); `--exact` narrows by the full name. Hidden responsive twins are skipped.
+- Every drive command returns `url`, `title`, `viewport`, the `consoleErrors` and `httpErrors` seen during it, and
+  `errorsBeforeCommand` (console errors, page errors and 4xx/5xx responses on the same page since the last command).
+  `node $C console` lists all of them since `up` (`--clear` to reset). A failed command still returns its `url`
+  and these error lists next to `error` and `hint`. Errors on a page that was replaced between
+  commands are not seen.
+- `open` only drives this worktree's UI; it refuses any other origin.
+- Test users: `owner` = `seed-owner@example.com` (org owner, platform super admin), `guest` = `guest.demo@example.com`.
+  `login` signs out the previous seeded session first.
+
+## Evidence
+
+```bash
+node $C screenshot --pr <n> --name bookings --width 1280  # desktop
+node $C screenshot --pr <n> --name bookings --width 768   # tablet
+node $C screenshot --pr <n> --name bookings --width 375   # phone
+~/Projects/personal-projects/kame-ops/bin/st-agent evidence upload <pr url>
+```
+
+`--pr` writes to `~/Projects/personal-projects/kame-ops/state/evidence/kame-space-<n>/<HEAD 12>/`, where
+`st-agent evidence upload` finds it (commit and push first so HEAD is the PR head). Without `--pr` files go to the
+repo's durable local evidence root (`bun run evidence:path`, outside the worktree) under `verify-kame-space/`; a
+positional path writes exactly there and must be outside the worktree. Never commit media to the branch
+(`.cursor/rules/local-evidence.mdc`). `screenshot` waits until the layout stops moving (up to 5s) and reports
+`stable`; when it is `false`, take the shot again before using it.
+A layout change needs all three widths (375, 768, 1280), as the repo's mobile rules require.
+
+Proof standards:
+
+- Drive the real user path: the same buttons, links and forms a user touches. No test-only endpoints, no setting
+  state from code.
+- Capture the action and the resulting state: the snapshot or screenshot after the click, not only before.
+- Check side effects where the feature has one: the row in the host's bookings table, the status change, the
+  toast. Show `consoleErrors` and `httpErrors` are empty, or explain each.
+- Seed data and test accounts only, in screenshots too.
+- When seed data or the local env lacks what a journey needs, the journey fails. Record the reason in the feature
+  file's Gotchas and open an issue; never weaken the journey to make it pass.
+
+## Cleanup
+
+```bash
+node $C down
+```
+
+Stops only what this worktree's `up` started, by recorded PID: our Chromium, and our Vite unless it was reused. The
+shared Supabase stack, other worktrees' servers and a reused Orca UI tab keep running. It deletes the browser
+profile and the state file, and keeps the evidence and the logs. Run `down` after every
+failed try too. `down` with nothing running is a no-op.
