@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Star, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Star, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
 import type { PublicReviewSummary } from '@/features/guest/marketing/properties/types/publicProperty';
@@ -13,6 +13,13 @@ import { GUEST_REVIEW_CATEGORY_LABELS } from '@/features/reviews/lib/reviewCatal
 
 import { MobileChoiceItem, MobileChoiceSheet } from '@/components/mobile/MobileChoiceSheet';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
 
 export interface PropertyReviewItem {
@@ -350,6 +357,8 @@ export function PropertyReviews({
 }: PropertyReviewsProps) {
   const [sort, setSort] = useState<ReviewSort>('newest');
   const [sortOpen, setSortOpen] = useState(false);
+  const isBelowLg = useIsBelowLg();
+  const sortLabel = sort === 'newest' ? 'Newest' : sort === 'highest' ? 'Highest' : 'Lowest';
   const resolvedReviews = useMemo(() => {
     const copy = [...reviews];
     if (sort === 'highest') return copy.sort((a, b) => b.rating - a.rating);
@@ -426,44 +435,67 @@ export function PropertyReviews({
       ) : null}
 
       <div className="flex items-center justify-between gap-3">
-        <p className="text-muted-foreground text-sm">
-          Sort: {sort === 'newest' ? 'Newest' : sort === 'highest' ? 'Highest' : 'Lowest'}
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-[44px]"
-          onClick={() => setSortOpen(true)}
-        >
-          Sort
-        </Button>
+        <p className="text-muted-foreground text-sm">Sort: {sortLabel}</p>
+        {isBelowLg ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-[44px]"
+            aria-haspopup="dialog"
+            aria-expanded={sortOpen}
+            onClick={() => setSortOpen(true)}
+          >
+            Sort
+          </Button>
+        ) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" className="min-h-[44px]">
+                Sort
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-[10rem]">
+              {(
+                [
+                  ['newest', 'Newest'],
+                  ['highest', 'Highest'],
+                  ['lowest', 'Lowest'],
+                ] as const
+              ).map(([value, label]) => (
+                <DropdownMenuItem
+                  key={value}
+                  onSelect={() => setSort(value)}
+                  className={cn(sort === value && 'font-semibold')}
+                >
+                  <span className="min-w-0 flex-1">{label}</span>
+                  {sort === value ? <Check className="text-primary size-4" aria-hidden /> : null}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
-      <MobileChoiceSheet open={sortOpen} onOpenChange={setSortOpen} title="Sort reviews">
-        <MobileChoiceItem
-          selected={sort === 'newest'}
-          label="Newest"
-          onSelect={() => {
-            setSort('newest');
-            setSortOpen(false);
-          }}
-        />
-        <MobileChoiceItem
-          selected={sort === 'highest'}
-          label="Highest"
-          onSelect={() => {
-            setSort('highest');
-            setSortOpen(false);
-          }}
-        />
-        <MobileChoiceItem
-          selected={sort === 'lowest'}
-          label="Lowest"
-          onSelect={() => {
-            setSort('lowest');
-            setSortOpen(false);
-          }}
-        />
-      </MobileChoiceSheet>
+      {isBelowLg ? (
+        <MobileChoiceSheet open={sortOpen} onOpenChange={setSortOpen} title="Sort reviews">
+          {(
+            [
+              ['newest', 'Newest'],
+              ['highest', 'Highest'],
+              ['lowest', 'Lowest'],
+            ] as const
+          ).map(([value, label]) => (
+            <MobileChoiceItem
+              key={value}
+              selected={sort === value}
+              label={label}
+              onSelect={() => {
+                setSort(value);
+                setSortOpen(false);
+              }}
+            />
+          ))}
+        </MobileChoiceSheet>
+      ) : null}
 
       <div className="space-y-6">
         {displayedReviews.map((review, index) => {

@@ -41,6 +41,7 @@ import { ListingResultsPagination } from '@/features/guest/marketing/shared/comp
 import { useListingUrlQuery } from '@/features/guest/marketing/shared/hooks/useListingUrlQuery';
 import { formatListingCount } from '@/features/guest/marketing/shared/lib/listingCountLabel';
 import { buildPropertyFilterChips } from '@/features/guest/marketing/shared/lib/listingFilterChips';
+import { useListingFiltersOpen } from '@/features/guest/marketing/shared/lib/listingFiltersOpen';
 
 import { PublicListingBrowseSkeleton } from '@/components/skeletons/GuestMarketingSkeleton';
 import { ListingGridSkeleton } from '@/components/skeletons/ListingGridSkeleton';
@@ -54,7 +55,7 @@ export function DevelopmentPropertiesPage() {
   const developmentResult = usePublicDevelopment(slug);
   const { data: development, isLoading, isError } = developmentResult;
 
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useListingFiltersOpen();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const resultsRef = useRef<HTMLElement>(null);
   const developmentScope = useMemo(() => [slug.trim().toLowerCase()], [slug]);

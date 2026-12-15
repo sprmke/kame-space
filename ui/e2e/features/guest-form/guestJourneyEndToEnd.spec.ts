@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 
+import { attachMissingGuestValidIds } from './shared/guestFormHarness';
 import {
   installGuestJourneyMocks,
   JOURNEY_BOOKING_ID,
@@ -97,10 +98,19 @@ test.describe('@smoke @critical guest journey', () => {
       });
 
       // Dev builds seed the form with sample data, so the steps advance without typing.
+      // Wait until the seed has filled the name, then attach any ID the seed left empty.
+      await expect
+        .poll(async () => page.getByLabel('Full Name').inputValue(), { timeout: 20_000 })
+        .not.toBe('');
+
       // Wait on the heading changing rather than a timer.
       for (let attempt = 0; attempt < 6; attempt += 1) {
         const heading = (await page.locator('#guest-form-step-heading').textContent())?.trim();
         if (heading === 'Payment') break;
+        await attachMissingGuestValidIds(page);
+        await expect(page.getByRole('button', { name: 'Continue' })).toBeEnabled({
+          timeout: 20_000,
+        });
         await page.getByRole('button', { name: 'Continue' }).click();
         await expect
           .poll(
@@ -118,9 +128,15 @@ test.describe('@smoke @critical guest journey', () => {
       const submit = page.getByRole('button', { name: 'Submit guest form' });
       await expect(submit).toBeDisabled();
 
-      await page
-        .getByRole('checkbox', { name: /I agree to the cancellation policy/i })
-        .check({ force: true });
+      const agree = page.getByRole('checkbox', { name: /I agree to the cancellation policy/i });
+      await expect(agree).toBeVisible();
+      await agree.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+      await expect(async () => {
+        if ((await agree.getAttribute('aria-checked')) !== 'true') {
+          await agree.click();
+        }
+        await expect(agree).toBeChecked();
+      }).toPass({ timeout: 10_000 });
 
       await expect(submit).toBeEnabled({ timeout: 10_000 });
     });

@@ -1,0 +1,79 @@
+---
+name: ui-pr-screenshots
+description: >-
+  REQUIRED before opening or updating a PR that changes UI/UX. Capture before and
+  after screenshots of every changed surface, store them off git, and put the
+  pairs in the PR body. Mirrors always-on Cursor rule ui-pr-screenshots.mdc.
+---
+
+# UI PR screenshots
+
+Always-on rule: **`.cursor/rules/ui-pr-screenshots.mdc`**.
+Storage: **`.cursor/rules/local-evidence.mdc`**.
+
+Invoke this skill before `gh pr create` or `/kh-submit-for-review` whenever the
+branch changes a user-visible surface.
+
+## 1. Decide the set
+
+List every changed surface from the diff: route, modal, sheet, menu, empty state,
+skeleton. For each, plan Before and After at **375** and **1440**. Add **768** if
+tablet layout changed.
+
+## 2. Capture Before
+
+Prefer this order:
+
+1. Shots taken **before** the first UI edit on this branch.
+2. The same route on `https://kamespace.com`.
+3. A clean `develop` preview of the same route.
+
+Same viewport, same scroll position, same open/closed state as After.
+
+## 3. Capture After
+
+Use this worktree's running UI. Drive the real flow: open the page, open the sheet
+or modal, wait for data. A single render still is not enough if the change is an
+interaction.
+
+If the UI is blank or the API is down, stop. Do not open the PR.
+
+## 4. Store and publish
+
+```bash
+EVIDENCE="$(bun run evidence:path)"
+# write files under $EVIDENCE/pr/<branch>/before-…png and after-…png
+bun run evidence:migrate
+```
+
+Upload the review set to the `agent-evidence` GitHub release and copy the asset
+URLs. Keep local paths in the PR body for a reviewer on this machine.
+
+Never `git add` PNG/WebP/MP4 evidence.
+
+## 5. PR body
+
+```markdown
+## Screenshots
+
+### <Surface name> · 375
+
+**Before:** ![](before-url)
+**After:** ![](after-url)
+
+### <Surface name> · 1440
+
+**Before:** ![](before-url)
+**After:** ![](after-url)
+
+Local: `<evidence-root>/pr/<branch>/`
+```
+
+`gh pr create --fill` is not allowed for a UI PR. Use an explicit `--body`.
+
+## Done only when
+
+- Every changed surface has Before and After at the required widths
+- Files are in the local evidence root
+- PR body embeds the pairs
+- Binaries are not in git

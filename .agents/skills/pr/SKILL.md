@@ -159,7 +159,10 @@ You may use one of these, you may use several, it is unlikely you will use all o
 
 Concrete evidence that the change works. Show a before and after.
 
-Screenshots are S-tier - when the environment is set up for it and the change is visual.
+Screenshots are mandatory for any UI/UX change. Follow
+**`.cursor/rules/ui-pr-screenshots.mdc`** and skill **`ui-pr-screenshots`**:
+pair Before and After for every changed surface, upload to `agent-evidence`,
+and embed the images in this section. `gh pr create --fill` is not enough.
 
 Execution-based evidence is A-tier. Test results, console output. Show the exact test that now fails and passes, using pseudocode.
 
