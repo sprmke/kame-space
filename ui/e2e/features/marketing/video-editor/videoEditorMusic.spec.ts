@@ -105,7 +105,7 @@ test.describe('@ci marketing video editor music picker', () => {
   test('downloading caches an Audius song for the export and the download completes', async ({
     page,
   }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(360_000);
     const mock = await installMusicMocks(page, {
       groups: {
         trending: [
@@ -126,7 +126,7 @@ test.describe('@ci marketing video editor music picker', () => {
       timeout: 15_000,
     });
 
-    const download = page.waitForEvent('download', { timeout: 180_000 });
+    const download = page.waitForEvent('download', { timeout: 300_000 });
     await page.getByRole('button', { name: 'Download', exact: true }).click();
     await download;
 

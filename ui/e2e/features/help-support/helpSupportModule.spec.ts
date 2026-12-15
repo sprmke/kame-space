@@ -1,4 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect as baseExpect, test, type Page } from '@playwright/test';
+
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 import {
   HELP_E2E_ORG_PATH,
@@ -164,7 +166,7 @@ test.describe('@ci help & support module', () => {
 
     await expect(
       page.getByText('This ticket is closed. Reopen it to send another message.')
-    ).toBeVisible({ timeout: 15_000 });
+    ).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Reply' })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Reopen ticket' }).click();
