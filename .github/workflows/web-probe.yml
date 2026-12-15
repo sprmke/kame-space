@@ -19,7 +19,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: web-probe
+  # Release-triggered runs wait for promotion and must not be cancelled by a manual or
+  # weekly live-only run that would probe the outgoing build. Keep the scopes separate.
+  group: web-probe-${{ github.event_name == 'push' && 'release' || 'live' }}
   cancel-in-progress: true
 
 # deployments: read lets the wait step read the GitHub deployments Vercel posts.
