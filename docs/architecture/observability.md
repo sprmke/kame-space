@@ -52,6 +52,32 @@ The browser half of the rule is applied at two seams, `reportQueryError` and
 Server faults (5xx), thrown logic errors, and a chunk load that survives recovery still
 report. Filtering belongs in those two modules, not in per-feature catches.
 
+### Message-based exclusions (plain errors with no HTTP status)
+
+Older fetch call sites throw plain `Error`s without a status for expected product outcomes.
+`reportQueryError` drops exactly these messages: `Property not found`, `Parking not found`,
+`Access restricted`, and `Unsupported file type ...`. A real server fault must therefore return
+5xx instead of reusing one of these messages: `loadPropertyPricing` and
+`loadPublicParkingBySlug` throw `internalError(...)` (500) on a database error so the client
+still reports it.
+
+### Ownership between the edge wrapper and QueryCache
+
+Admin edge calls are already reported by `reportEdgeFailure`. Anything marked as reported
+(`AdminEdgeFetchError` with `sentryReported !== false`, or a plain `{ sentryReported: true }`)
+is skipped by `reportQueryError`, so one failed request produces one issue, not two.
+
+### Global and service-worker filters
+
+- `ui/src/lib/sentry/init.ts` `ignoreErrors`: ResizeObserver loop warnings, the non-Error
+  `undefined` rejection, unsafe-eval CSP messages, the `sw.js` script load failure, and Safari's
+  `Database deleted by request of the user`. Service-worker **registration** failures are not
+  ignored: a failed registration is a real fault (lost push and offline).
+- `ui/src/lib/sentry/swBridge.ts` drops service-worker messages that are not code faults: browser
+  storage failures (storage evicted/quota/closed database) and connectivity failures
+  (`network error occurred`, `failed to fetch`, `load failed`, `networkerror`). Everything else
+  from the worker is captured with `runtime: service_worker`.
+
 ## Shared ids
 
 | Field         | Browser                                            | Edge                                   |

@@ -13,7 +13,7 @@ import {
   type MetaAppSubscriptionProblem,
 } from './metaInboxWebhookHealth.ts';
 import { verifyCronSecret } from './cronSecretGate.ts';
-import { raiseOpsAlertAfterResponse } from './ops/opsAlert.ts';
+import { raiseOpsAlertAfterResponse, resolveOpsAlert } from './ops/opsAlert.ts';
 
 export function verifyMetaInboxWebhookHealthcheckCronSecret(req: Request): boolean {
   return verifyCronSecret(req, {
@@ -34,26 +34,44 @@ async function auditAppSubscription(): Promise<{
   error: string | null;
   repaired: string[];
 }> {
+  let problems: MetaAppSubscriptionProblem[] = [];
+  let repaired: string[] = [];
   try {
     let subscriptions = await fetchMetaAppSubscriptions();
-    let problems = auditMetaAppSubscriptions(subscriptions, {
+    problems = auditMetaAppSubscriptions(subscriptions, {
       expectedCallbackUrl: expectedMetaWebhookCallbackUrl(),
-      requiredFields: requiredMetaAppFields(),
+      requiredFields: {
+        page: requiredMetaAppFields('page'),
+        instagram: requiredMetaAppFields('instagram'),
+      },
     });
 
-    let repaired: string[] = [];
     if (problems.length > 0) {
       const result = await reconcileMetaAppSubscriptions(problems);
       repaired = result.repaired;
-      if (result.repaired.length > 0) {
-        subscriptions = await fetchMetaAppSubscriptions();
-        problems = auditMetaAppSubscriptions(subscriptions, {
-          expectedCallbackUrl: expectedMetaWebhookCallbackUrl(),
-          requiredFields: requiredMetaAppFields(),
-        });
-      }
       if (result.failed.length > 0) {
         console.error('[meta-inbox-webhook-healthcheck] app subscribe failed:', result.failed);
+      }
+      if (result.repaired.length > 0) {
+        try {
+          subscriptions = await fetchMetaAppSubscriptions();
+          problems = auditMetaAppSubscriptions(subscriptions, {
+            expectedCallbackUrl: expectedMetaWebhookCallbackUrl(),
+            requiredFields: {
+        page: requiredMetaAppFields('page'),
+        instagram: requiredMetaAppFields('instagram'),
+      },
+          });
+        } catch (verifyError) {
+          // Verification read failed after some repairs: keep what we repaired and the last
+          // known problems, mark the verification failed, and do not raise or resolve drift.
+          const message =
+            verifyError instanceof Error
+              ? verifyError.message
+              : 'App subscription verification read failed';
+          console.warn('[meta-inbox-webhook-healthcheck] app subscription verification:', message);
+          return { problems, error: message, repaired };
+        }
       }
     }
 
@@ -72,12 +90,16 @@ async function auditAppSubscription(): Promise<{
           repaired,
         },
       });
+    } else {
+      // A clean audit resolves a previously raised drift alert so a later recurrence is not
+      // suppressed by the alert dedupe window.
+      await resolveOpsAlert('meta:app_subscription_drift', 'Meta app webhook subscriptions clean');
     }
     return { problems, error: null, repaired };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'App subscription check failed';
     console.warn('[meta-inbox-webhook-healthcheck] app subscription check:', message);
-    return { problems: [], error: message, repaired: [] };
+    return { problems, error: message, repaired };
   }
 }
 

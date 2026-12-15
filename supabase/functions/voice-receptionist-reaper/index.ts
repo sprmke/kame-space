@@ -30,5 +30,11 @@ serveCronPost('voice-receptionist-reaper', verifyVoiceReaperSecret, async () => 
       },
     });
   }
+  if (result.skippedReason) {
+    return {
+      ...result,
+      __heartbeatError: `stale-session load skipped: ${result.skippedReason}`,
+    };
+  }
   return result;
 });

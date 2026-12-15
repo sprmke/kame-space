@@ -251,15 +251,17 @@ async function sendOpsEmail(subject: string, message: string): Promise<boolean> 
   return result?.ok === true;
 }
 
-async function deliver(row: OpsAlertRow, message: string): Promise<void> {
+async function deliver(row: OpsAlertRow, message: string): Promise<boolean> {
   const telegram = await sendTelegram(message);
+  let email = false;
   // Email is the durable record and the backup when Telegram is down; P0/P1 only.
   if (row.tier === 'p0' || row.tier === 'p1' || row.tier === 'drill') {
-    await sendOpsEmail(scrubOpsAlertText(row.title), message);
+    email = await sendOpsEmail(scrubOpsAlertText(row.title), message);
   }
   if (!telegram) {
     console.warn(`[ops-alert] telegram not configured or failed for ${row.alert_key}`);
   }
+  return telegram || email;
 }
 
 /**
@@ -325,6 +327,22 @@ export async function raiseOpsAlert(input: OpsAlertInput): Promise<OpsAlertOutco
       return { notified: false };
     }
 
+    // Claim notification ownership atomically: only one concurrent request can move
+    // last_notified_at to `now`, so two expired-interval requests cannot both send.
+    const previousLastNotifiedAt = row.last_notified_at ?? null;
+    let claim = supabase.from('ops_alerts').update({ last_notified_at: nowIso }).eq('id', row.id);
+    if (input.tier === 'drill') {
+      claim = claim.or(`last_notified_at.is.null,last_notified_at.lt.${nowIso}`);
+    } else {
+      const staleBefore = new Date(now.getTime() - reNotifyIntervalMs(input.tier)).toISOString();
+      claim = claim.or(`last_notified_at.is.null,last_notified_at.lte.${staleBefore}`);
+    }
+    const { data: claimed } = await claim.select(OPS_ALERT_COLUMNS).maybeSingle();
+    if (!claimed) {
+      // Another request owns notification for this alert.
+      return { notified: false };
+    }
+
     const { data: recent } = await supabase
       .from('ops_alerts')
       .select(OPS_ALERT_COLUMNS)
@@ -338,11 +356,19 @@ export async function raiseOpsAlert(input: OpsAlertInput): Promise<OpsAlertOutco
     );
 
     const message = storm ? formatStormMessage(recentRows) : formatOpsAlertMessage(row);
-    await deliver(row, message);
+    const delivered = await deliver(row, message);
+    if (!delivered) {
+      // Release the claim so the next occurrence can retry notification.
+      await supabase
+        .from('ops_alerts')
+        .update({ last_notified_at: previousLastNotifiedAt })
+        .eq('id', row.id);
+      return { notified: false, skipped: 'error' };
+    }
 
     await supabase
       .from('ops_alerts')
-      .update({ last_notified_at: nowIso, notify_count: (row.notify_count ?? 0) + 1 })
+      .update({ notify_count: (row.notify_count ?? 0) + 1 })
       .eq('id', row.id);
 
     return { notified: true, storm };

@@ -2,6 +2,7 @@ import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import {
   auditMetaAppSubscriptions,
   META_OUTAGE_RECOVERY_HOURS,
+  requiredMetaAppFields,
   type MetaAppSubscription,
 } from './metaInboxWebhookHealth.ts';
 
@@ -94,4 +95,15 @@ Deno.test('auditMetaAppSubscriptions: missing fields list every required field o
   assertEquals(problems.length, 2);
   assertEquals(problems[0]!.detail.includes('message_echoes'), true);
   assertEquals(problems[0]!.detail.includes('standby'), true);
+});
+
+Deno.test('requiredMetaAppFields: instagram uses instagram field names, page keeps page names', () => {
+  const page = requiredMetaAppFields('page');
+  const instagram = requiredMetaAppFields('instagram');
+  assertEquals(page.includes('message_reads'), true);
+  assertEquals(instagram.includes('message_reads'), false);
+  assertEquals(instagram.includes('messaging_seen'), true);
+  assertEquals(instagram.includes('messaging_referral'), true);
+  assertEquals(instagram.includes('messaging_handover'), true);
+  assertEquals(instagram.includes('messaging_handovers'), false);
 });

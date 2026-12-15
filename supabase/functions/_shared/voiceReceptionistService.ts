@@ -865,6 +865,8 @@ export async function reapStaleVoiceReceptionistSessions(): Promise<{
   reaped: number;
   transcriptsDeleted: number;
   propertyStats: Array<{ propertyId: string; reaped: number; transcriptsDeleted: number }>;
+  /** Set when connectivity forced a soft skip, so the cron heartbeat records a failure. */
+  skippedReason?: string;
 }> {
   const sb = db();
   const connectingBefore = new Date(Date.now() - 2 * 60_000).toISOString();
@@ -885,7 +887,12 @@ export async function reapStaleVoiceReceptionistSessions(): Promise<{
     // issue; a missing column or query bug still throws so health sees consecutive fails.
     if (/error sending request|connection (?:reset|error)|timed out|dns error/i.test(error.message)) {
       console.warn('[voiceReceptionistService] stale-session load skipped:', error.message);
-      return { reaped: 0, transcriptsDeleted: 0, propertyStats: [] };
+      return {
+        reaped: 0,
+        transcriptsDeleted: 0,
+        propertyStats: [],
+        skippedReason: error.message,
+      };
     }
     throw new Error(`Failed to load stale voice sessions: ${error.message}`);
   }

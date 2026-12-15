@@ -2,6 +2,7 @@
  * Property pricing — load/save defaults (app_settings) + date overrides + booked nights.
  */
 
+import { internalError } from './httpResponse.ts';
 import { manilaTodayYmd } from './calendarAvailabilityManila.ts';
 import { airbnbReservationUrlFromDescription } from './calendarSyncService.ts';
 import { createServiceClient } from './orgAuth.ts';
@@ -491,7 +492,8 @@ export async function loadPropertyPricing(
   ]);
 
   if (error) {
-    throw new Error(`Failed to load property pricing: ${error.message}`);
+    // Server-side DB failure: a 500 keeps it reportable instead of the wrapper's default 400.
+    throw internalError(`Failed to load property pricing: ${error.message}`);
   }
 
   return {

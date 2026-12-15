@@ -6,6 +6,7 @@ import { toHostFacingError } from './hostFacingError.ts';
 import {
   getMetaAppCredentials,
   META_GRAPH_BASE,
+  META_INSTAGRAM_WEBHOOK_SUBSCRIBED_FIELDS,
   META_WEBHOOK_SUBSCRIBED_FIELDS,
   metaInboxPublicBaseUrl,
   metaWebhookVerifyToken,
@@ -139,8 +140,12 @@ export function expectedMetaWebhookCallbackUrl(): string {
  * what actually gates delivery. A Page can look perfectly subscribed while the app itself is
  * pointing at an ngrok tunnel or is switched off.
  */
-export function requiredMetaAppFields(): string[] {
-  return EXPECTED_WEBHOOK_FIELDS;
+const EXPECTED_INSTAGRAM_WEBHOOK_FIELDS = META_INSTAGRAM_WEBHOOK_SUBSCRIBED_FIELDS.split(',')
+  .map((field) => field.trim())
+  .filter(Boolean);
+
+export function requiredMetaAppFields(object: 'page' | 'instagram' = 'page'): string[] {
+  return object === 'instagram' ? EXPECTED_INSTAGRAM_WEBHOOK_FIELDS : EXPECTED_WEBHOOK_FIELDS;
 }
 
 export type MetaAppSubscriptionProblem = {
@@ -156,7 +161,10 @@ export type MetaAppSubscriptionProblem = {
  */
 export function auditMetaAppSubscriptions(
   subscriptions: MetaAppSubscription[],
-  opts: { expectedCallbackUrl: string; requiredFields: string[] }
+  opts: {
+    expectedCallbackUrl: string;
+    requiredFields: string[] | Record<'page' | 'instagram', string[]>;
+  }
 ): MetaAppSubscriptionProblem[] {
   const problems: MetaAppSubscriptionProblem[] = [];
   const normalize = (url: string | null) => (url ?? '').trim().replace(/\/+$/, '');
@@ -177,7 +185,10 @@ export function auditMetaAppSubscriptions(
         detail: `App subscription for ${object} points at ${row.callbackUrl ?? '(none)'}.`,
       });
     }
-    const missing = opts.requiredFields.filter((field) => !row.fields.includes(field));
+    const required = Array.isArray(opts.requiredFields)
+      ? opts.requiredFields
+      : opts.requiredFields[object];
+    const missing = required.filter((field) => !row.fields.includes(field));
     if (missing.length > 0) {
       problems.push({
         object,
@@ -225,7 +236,10 @@ export async function subscribeMetaAppWebhook(object: 'page' | 'instagram'): Pro
   const url = new URL(`${META_GRAPH_BASE}/${appId}/subscriptions`);
   url.searchParams.set('object', object);
   url.searchParams.set('callback_url', expectedMetaWebhookCallbackUrl());
-  url.searchParams.set('fields', META_WEBHOOK_SUBSCRIBED_FIELDS);
+  url.searchParams.set(
+    'fields',
+    object === 'instagram' ? META_INSTAGRAM_WEBHOOK_SUBSCRIBED_FIELDS : META_WEBHOOK_SUBSCRIBED_FIELDS
+  );
   url.searchParams.set('verify_token', verifyToken);
   url.searchParams.set('access_token', `${appId}|${appSecret}`);
   const res = await fetch(url.toString(), { method: 'POST' });

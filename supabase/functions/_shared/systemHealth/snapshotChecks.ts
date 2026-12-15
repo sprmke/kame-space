@@ -174,6 +174,7 @@ export function evaluateDatabase(
   // Without pg_cron, Vault is not on the cron call path (typical local Docker). Do not
   // flood the page with parity noise for secrets that cannot be exercised here.
   const cronPathActive = snapshot.extensions.pg_cron;
+  const pgNetActive = snapshot.extensions.pg_net;
   for (const pair of secretPairs) {
     const envSet = Boolean(get(pair.env)?.trim());
     const vaultName = vaultSecretName(pair.env);
@@ -181,7 +182,11 @@ export function evaluateDatabase(
     let status: HealthStatus = 'ok';
     let detail = 'Edge and Vault match';
     let hint: string | undefined;
-    if (!isProd && !cronPathActive) {
+    // Push fan-out triggers read the Vault twin under a pg_net guard only, so their parity
+    // still matters when pg_cron is absent but pg_net is installed.
+    const vaultPathActive =
+      pair.env === 'PUSH_FANOUT_SECRET' ? pgNetActive : cronPathActive;
+    if (!isProd && !vaultPathActive) {
       status = 'off';
       detail = envSet ? 'Edge secret set (Vault unused without pg_cron)' : 'Neither set';
     } else if (vaultSet === null) {
