@@ -128,10 +128,18 @@ export async function markChanged(
       offset: prior.offset,
     });
 
-    const rect = (await handle.evaluate((el) => {
-      const r = (el as HTMLElement).getBoundingClientRect();
-      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
-    })) as RegionRect;
+    // `boundingBox()` is relative to the main-page viewport, so targets inside
+    // child frames line up with badges drawn in the main document.
+    const box = await target.boundingBox();
+    if (!box) continue;
+    const rect: RegionRect = {
+      left: box.x,
+      top: box.y,
+      right: box.x + box.width,
+      bottom: box.y + box.height,
+      width: box.width,
+      height: box.height,
+    };
     placed.push({ rect, caption });
   }
 
@@ -174,13 +182,16 @@ export async function markChanged(
           const bw = badge.offsetWidth;
           const bh = Math.max(badge.offsetHeight, config.badgeHeight);
           const r = item.rect;
+          // Clear the full exclusion margin around every changed region.
           const candidates = [
-            { left: r.left, top: r.top - bh },
-            { left: r.left, top: r.bottom + 2 },
-            { left: r.right - bw, top: r.top - bh },
-            { left: r.right - bw, top: r.bottom + 2 },
-            { left: r.right + 4, top: r.top },
-            { left: r.left - bw - 4, top: r.top },
+            { left: r.left, top: r.top - expand - bh },
+            { left: r.right - bw, top: r.top - expand - bh },
+            { left: r.left, top: r.bottom + expand },
+            { left: r.right - bw, top: r.bottom + expand },
+            { left: r.right + expand, top: r.top },
+            { left: r.left - expand - bw, top: r.top },
+            { left: r.right + expand, top: r.bottom - bh },
+            { left: r.left - expand - bw, top: r.bottom - bh },
           ].map((c) => ({
             left: Math.max(0, Math.min(c.left, window.innerWidth - bw)),
             top: Math.max(0, Math.min(c.top, window.innerHeight - bh)),
@@ -192,7 +203,11 @@ export async function markChanged(
               !placedBadges.some((pb) => overlaps(box, pb))
             );
           };
-          const chosen = candidates.find(free) ?? candidates[0];
+          const chosen = candidates.find(free);
+          if (!chosen) {
+            badge.remove();
+            continue;
+          }
           badge.style.left = `${chosen.left}px`;
           badge.style.top = `${chosen.top}px`;
           placedBadges.push({
@@ -290,10 +305,11 @@ export async function captureEvidence(
       .evaluate(() => (document.fonts ? document.fonts.ready : Promise.resolve()))
       .catch(() => undefined);
     await settleAnimations(page);
-    if (regions.length) await markChanged(page, regions, options);
+    // Read target positions only after fonts and animations have settled.
     await page
       .evaluate(() => (document.fonts ? document.fonts.ready : Promise.resolve()))
       .catch(() => undefined);
+    if (regions.length) await markChanged(page, regions, options);
     await page.screenshot({
       path: filePath,
       fullPage: options.fullPage ?? false,

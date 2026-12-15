@@ -34,6 +34,10 @@ self_test() {
     echo "FAIL: checklist text alone should not count as image evidence"
     fail=1
   fi
+  if ui_pr_body_has_screenshot_evidence "$(cat "$ROOT/.github/PULL_REQUEST_TEMPLATE.md")"; then
+    echo "FAIL: the PR template itself should not count as image evidence"
+    fail=1
+  fi
   if ui_pr_body_has_screenshot_evidence $'Before: https://raw.githubusercontent.com/sprmke/kame-space/evidence/pr1/a-before.png\nAfter: https://raw.githubusercontent.com/sprmke/kame-space/evidence/pr1/a-after.png'; then
     :
   else
