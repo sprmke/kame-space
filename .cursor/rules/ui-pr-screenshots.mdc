@@ -1,0 +1,78 @@
+---
+description: UI/UX PRs must include before and after screenshots of every changed surface
+alwaysApply: true
+---
+
+# UI PR screenshots — required before review
+
+**Non-negotiable:** if a pull request changes how the product looks or is used, the PR
+must show **before and after screenshots** of every changed surface. Reviewers must be
+able to see the real UI change before merge or deploy.
+
+This applies to Cursor, Claude Code, Codex, OpenCode, and any other agent that opens or
+updates a PR in this repo.
+
+Storage and git rules stay in **`.cursor/rules/local-evidence.mdc`**. Capture recipe:
+skill **`ui-pr-screenshots`**.
+
+## When this applies
+
+A change is a UI/UX change when the PR touches any of:
+
+- `ui/src/**` pages, components, layouts, styles, copy, icons, or navigation
+- `ui/index.html` or guest/host chrome in `ui/public/`
+- CSS, Tailwind classes, spacing, type, color, empty states, skeletons, modals, sheets
+
+Skip only when **no** user-visible surface changed: backend, SQL, docs-only, tests-only,
+internal rename with no rendered difference.
+
+## Required shots
+
+| Shot       | Source                                                                    |
+| ---------- | ------------------------------------------------------------------------- |
+| **Before** | Current `develop` / production UI for the same route, state, and viewport |
+| **After**  | This branch, same route, state, and viewport                              |
+
+Capture **before the first UI edit** when possible. If the edit already landed, take
+Before from `https://kamespace.com` or a clean `develop` preview, and After from this
+worktree.
+
+Every changed surface needs a pair:
+
+- each changed page or route
+- opened modal, sheet, menu, or empty/error state when that is what changed
+- **375** and **1440** always; **768** when tablet layout changed
+
+Do not reuse one hero crop for a multi-screen change. Do not invent, mock, or describe a
+screenshot that was not captured.
+
+## Where files go
+
+1. Write PNGs under the local evidence root (`bun run evidence:path`).
+2. Run `bun run evidence:migrate`.
+3. Upload the small review set to the **`agent-evidence`** GitHub release.
+4. Put paired **Before** / **After** images in the PR body (release URLs). Also list
+   local paths for a reviewer on this machine.
+
+Never `git add` the binaries.
+
+## PR gate
+
+Do **not** run `gh pr create` or claim the PR is reviewable until the body has:
+
+- a **Screenshots** section
+- labeled Before and After for every changed surface
+- image URLs a remote reviewer can open
+
+`gh pr create --fill` is not enough for a UI PR. Shell hooks deny a UI `gh pr create`
+whose body has no before/after screenshot evidence.
+
+If capture is blocked (no browser, no working UI, API down), **do not open the PR**.
+Say what blocked capture.
+
+## Related
+
+- Rule: `local-evidence.mdc`
+- Skill: `ui-pr-screenshots`
+- Architecture: `docs/architecture/local-evidence.md`
+- Branch finish: `branch-lifecycle.mdc`

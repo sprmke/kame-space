@@ -150,6 +150,11 @@ for (const viewport of [
       await dialog.getByRole('button', { name: /^Booking.com/ }).click();
       await expect(dialog.getByText(/sending back closed dates/)).toBeVisible();
 
+      // A click can leave the pointer on the step help. The open hint must stay
+      // inside the dialog, or the panel measures as scrolling sideways.
+      await dialog.getByRole('button', { name: 'About Send dates to Booking.com' }).hover();
+      await expect(dialog.getByRole('tooltip')).toBeVisible();
+
       // No horizontal scroll inside the dialog at any width.
       await expectNoHorizontalOverflow(dialog, 'channel sync dialog');
     });

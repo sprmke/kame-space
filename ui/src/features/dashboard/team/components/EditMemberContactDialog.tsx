@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { RoleSelectOptions } from '@/features/dashboard/team/components/RoleSelectOptions';
 import { getOrgMemberRoleLabel } from '@/features/dashboard/team/lib/orgMemberRoleDisplay';
 import { ORG_ROLES, getOrgRoleLabel } from '@/features/dashboard/team/lib/orgTeamConstants';
-import { getRoleLabel } from '@/features/dashboard/team/lib/propertyTeamRoles';
+import { getPropertyMemberRoleLabel } from '@/features/dashboard/team/lib/propertyMemberRoleDisplay';
 import { handleRoleSelectChange } from '@/features/dashboard/team/lib/roleSelectUtils';
 import { getRoleLabelForScope } from '@/features/dashboard/team/lib/teamRoleHelpers';
 import type {
@@ -89,7 +89,7 @@ export function EditMemberContactDialog({
     roleConfig?.scope === 'org'
       ? getOrgRoleLabel(roleConfig.roleId)
       : roleConfig?.scope === 'property'
-        ? getRoleLabel(roleConfig.roleId, roleConfig.customRoles)
+        ? getPropertyMemberRoleLabel(roleConfig.roleId, member?.permissions, roleConfig.customRoles)
         : roleConfig?.scope === 'parking'
           ? getRoleLabelForScope('parking', roleConfig.roleId, roleConfig.customRoles)
           : null;
@@ -175,7 +175,13 @@ export function EditMemberContactDialog({
                     }
                   >
                     <SelectTrigger id="team-member-role" className="h-10 min-h-[44px]">
-                      <SelectValue>{getRoleLabel(roleId, roleConfig.customRoles)}</SelectValue>
+                      <SelectValue>
+                        {getPropertyMemberRoleLabel(
+                          roleId,
+                          member?.permissions,
+                          roleConfig.customRoles
+                        )}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <RoleSelectOptions
