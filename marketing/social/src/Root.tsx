@@ -14,9 +14,13 @@ import {
   SplitConcept,
 } from './concepts';
 import { angleCarousels, angleStills, angleVideos } from './angles/registry';
+import { experimentStills } from './experiments/campaign';
 import { HOOK_FRAMES, KIT_SLIDES } from './features/extras';
 import { FilipinoFolder } from './filipino/compositions';
 import { features } from './features/registry';
+import { hostGuestCarousels, hostGuestStills } from './host-guest/campaign';
+import { christmasCarousels, christmasStills } from './pasko/campaign';
+import { GAME_NIGHT_FRAMES, GameNightShort, philippineNowStills } from './ph-now/campaign';
 import { formats, FPS, type Format, type FormatId } from './theme';
 import { makeVideo, videoConcepts, videoLength } from './videos';
 import { mascotCarousels, mascotStills, mascotVideos } from './mascot/registry';
@@ -63,7 +67,14 @@ export function Root() {
           })}
         </Folder>
       ))}
-      {[...angleStills, ...mascotStills].map(([id, C, fmts]) => (
+      {[
+        ...angleStills,
+        ...mascotStills,
+        ...hostGuestStills,
+        ...experimentStills,
+        ...philippineNowStills,
+        ...christmasStills,
+      ].map(([id, C, fmts]) => (
         <Folder key={id} name={`c${id}`}>
           {fmts.map((fid) => {
             const fmt = formats[fid];
@@ -80,22 +91,24 @@ export function Root() {
           })}
         </Folder>
       ))}
-      {[...angleCarousels, ...mascotCarousels].map(([id, n, Slide]) => (
-        <Folder key={id} name={`c${id}`}>
-          {Array.from({ length: n }, (_, i) => {
-            const Comp = () => <Slide index={i} format={formats.portrait} />;
-            return (
-              <Still
-                key={i}
-                id={`still-${id}-${i + 1}`}
-                component={Comp}
-                width={1080}
-                height={1350}
-              />
-            );
-          })}
-        </Folder>
-      ))}
+      {[...angleCarousels, ...mascotCarousels, ...hostGuestCarousels, ...christmasCarousels].map(
+        ([id, n, Slide]) => (
+          <Folder key={id} name={`c${id}`}>
+            {Array.from({ length: n }, (_, i) => {
+              const Comp = () => <Slide index={i} format={formats.portrait} />;
+              return (
+                <Still
+                  key={i}
+                  id={`still-${id}-${i + 1}`}
+                  component={Comp}
+                  width={1080}
+                  height={1350}
+                />
+              );
+            })}
+          </Folder>
+        )
+      )}
       <Folder name="c08-carousel">
         {Array.from({ length: PANO_SLIDES }, (_, i) => {
           const Comp = () => <PanoSlide index={i} format={formats.portrait} />;
@@ -194,6 +207,14 @@ export function Root() {
           })
         )}
       </Folder>
+      <Composition
+        id="video-41-game-night-story"
+        component={GameNightShort}
+        durationInFrames={GAME_NIGHT_FRAMES}
+        fps={FPS}
+        width={formats.story.width}
+        height={formats.story.height}
+      />
       <FilipinoFolder />
     </>
   );
