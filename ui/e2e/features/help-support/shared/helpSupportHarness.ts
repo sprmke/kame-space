@@ -481,6 +481,8 @@ export type InstallHelpSupportOptions = {
   failTickets?: boolean;
   failTicketDetail?: boolean;
   failSubmit?: boolean;
+  /** Hold the `list-support-tickets` answer for this long, like a slow CI runner. */
+  listDelayMs?: number;
   /** Template for the mocked host session. Read-only still has Help access. */
   permissionTemplate?: 'full_access' | 'read_only' | 'owner';
 };
@@ -549,6 +551,9 @@ export async function installHelpSupportMocks(
 
       case 'list-support-tickets':
         state.lastListQuery = url.search;
+        if (options.listDelayMs) {
+          await new Promise((resolve) => setTimeout(resolve, options.listDelayMs));
+        }
         if (options.failTickets) {
           await fail('tickets_unavailable');
           return;
