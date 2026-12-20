@@ -1,0 +1,354 @@
+{
+  "generated": "2026-12-20",
+  "baseline": {
+    "main": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "develop": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1"
+  },
+  "instructions": "Before filing any new finding, check it against ALL FOUR sources below. If it matches, comment/update the existing item instead of filing a new issue, and record the match in findings.json under 'dedupe'.",
+  "sources": {
+    "github_issues_open": [
+      {
+        "number": 742,
+        "title": "AI gateway: provider chains, Anthropic and OpenAI-compatible transports, circuit breaker (phase 1)",
+        "labels": ["dev-review"]
+      },
+      {
+        "number": 741,
+        "title": "Ship social ad campaigns for hosts and guests (marketing/social)",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 739,
+        "title": "Use Claude, OpenAI and OpenCode API credits for AI features with automatic fallback",
+        "labels": []
+      },
+      {
+        "number": 734,
+        "title": "kame-space's branch protection blocks the software factory's own low/medium auto-merge",
+        "labels": ["agent-found", "dev-review"]
+      },
+      {
+        "number": 733,
+        "title": "Incident: Supabase errors in 0006052f-20d3-4673-b257-e69b4ef46843",
+        "labels": [
+          "priority:p1",
+          "incident",
+          "source:supabase",
+          "incident:reproduced",
+          "agent-found",
+          "agent-ready"
+        ]
+      },
+      {
+        "number": 732,
+        "title": "Incident: Sentry error in kame-space-web",
+        "labels": [
+          "priority:p1",
+          "incident",
+          "source:sentry",
+          "incident:root-caused",
+          "agent-found",
+          "agent-ready"
+        ]
+      },
+      {
+        "number": 730,
+        "title": "Ignore Python __pycache__ so skill scripts leave git status clean",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 727,
+        "title": "CI: pass GH_TOKEN to the UI screenshot check so reruns see the live PR body",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 726,
+        "title": "Bookings search shows two clear buttons in Chrome",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 724,
+        "title": "Local guest form submit fails: IDENTITY_HASH_PEPPER missing from the local functions env",
+        "labels": ["agent-found", "dev-review"]
+      },
+      {
+        "number": 722,
+        "title": "CI: UI screenshot check uses the stale event base sha and body (false red on non-UI PRs, reruns ignore new evidence)",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 721,
+        "title": "Add a verify-kame-space skill: control CLI and feature map so agents prove their own changes",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 716,
+        "title": "Guest chat: closing the AI receptionist panel can leave focus nowhere (aiReceptionistPhaseFixes.spec.ts:33 flakes)",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 714,
+        "title": "Kame 3D rig throws on remount in dev (StrictMode rebuilds on a lost WebGL context)",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 713,
+        "title": "Flaky e2e smoke: guest form Continue stays disabled and cancellation checkbox misses on retry",
+        "labels": ["agent-found", "dev-review"]
+      },
+      {
+        "number": 712,
+        "title": "e2e: helpSupportModule \"closed ticket\" test fails 3 of 3 on PRs that do not touch help-support",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 710,
+        "title": "Flaky e2e smoke: PWA offline deep-link shell test fails intermittently",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 709,
+        "title": "Flaky e2e smoke: voice receptionist 'connection stays offline' fails on mobile-chromium",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 707,
+        "title": "Add CodeRabbit free AI review on PRs (open-source plan, no paid features)",
+        "labels": ["agent-found"]
+      },
+      {
+        "number": 704,
+        "title": "Cancellation policy: clearer reschedule wording and fees that do not move",
+        "labels": ["module:bookings"]
+      },
+      {
+        "number": 701,
+        "title": "propertyBookingLinkedParking flakes in CI under shard load",
+        "labels": []
+      },
+      {
+        "number": 699,
+        "title": "PR #488 (AI Studio overhaul) bundles unrelated WIP \u2014 split before merge",
+        "labels": ["module:ai", "module:marketing"]
+      },
+      {
+        "number": 698,
+        "title": "Standardize ship-card template usage across Cursor-authored UX PRs",
+        "labels": []
+      },
+      {
+        "number": 697,
+        "title": "Track decision: swap live guest landing `/` to v2 after reviewing the /home-v2 preview (PR #616)",
+        "labels": ["module:marketing-site"]
+      },
+      {
+        "number": 696,
+        "title": "Property-level Help & Support has no sidebar entry; discovery relies only on the Quick Access FAB",
+        "labels": []
+      },
+      {
+        "number": 695,
+        "title": "Compose sheet clips upload dropzone at 960px desktop viewport height",
+        "labels": []
+      },
+      {
+        "number": 694,
+        "title": "Decide: should property-scoped members see the org-wide notification feed?",
+        "labels": ["module:notifications"]
+      },
+      {
+        "number": 693,
+        "title": "Need reusable seeded host login (Playwright storageState) for admin-UI before/after screenshot capture",
+        "labels": []
+      },
+      {
+        "number": 692,
+        "title": "Help & Support ticket reads are org-wide at the RLS layer, not scoped to submitter/org-admin",
+        "labels": ["module:security"]
+      },
+      {
+        "number": 691,
+        "title": "Evidence screenshots/videos committed directly to feature branches (#645, #604, #600, #602, #597, #596)",
+        "labels": []
+      },
+      {
+        "number": 690,
+        "title": "Incident: Sentry error in id:4512354438021120",
+        "labels": [
+          "priority:p1",
+          "incident",
+          "source:sentry",
+          "incident:root-caused",
+          "external",
+          "agent-found",
+          "agent-ready"
+        ]
+      },
+      {
+        "number": 689,
+        "title": "Incident: Sentry error in id:4512354438021120",
+        "labels": [
+          "priority:p1",
+          "incident",
+          "source:sentry",
+          "incident:root-caused",
+          "not-a-bug",
+          "agent-found",
+          "dev-review"
+        ]
+      },
+      {
+        "number": 688,
+        "title": "Incident: Sentry error in id:4512354438021120",
+        "labels": [
+          "priority:p1",
+          "incident",
+          "source:sentry",
+          "incident:root-caused",
+          "config",
+          "agent-found",
+          "agent-ready"
+        ]
+      },
+      {
+        "number": 676,
+        "title": "Refresh the out-of-date global agent skills section in AGENTS.md",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 675,
+        "title": "Cut the project skill listing to fit Claude and Codex budgets",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 674,
+        "title": "Turn on the PostHog Claude plugin for this repo only",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 658,
+        "title": "Web deploy probe checks the old build: fixed 3-minute sleep instead of waiting for the Production deploy",
+        "labels": ["module:tooling", "type:bug", "source:deploy", "agent-found", "agent-ready"]
+      },
+      {
+        "number": 656,
+        "title": "ops: add incident intake to kame-space",
+        "labels": ["agent-found"]
+      },
+      {
+        "number": 655,
+        "title": "Date change host card: stay editors locked out, no phone badge, silent load errors (follow-up to #652)",
+        "labels": ["module:bookings", "type:bug", "agent-found", "agent-ready"]
+      },
+      {
+        "number": 654,
+        "title": "Date change follow-ups from #652: cancellation timing, balance email, voucher carry-over, open-request race",
+        "labels": ["module:bookings", "type:bug"]
+      },
+      {
+        "number": 647,
+        "title": "fix(tooling): workflow-media guard files fail check-brand on seven open PRs",
+        "labels": []
+      },
+      {
+        "number": 644,
+        "title": "[4.12] Pricing availability UX: resume WIP and open a develop PR",
+        "labels": ["priority:p2", "type:feature"]
+      },
+      {
+        "number": 642,
+        "title": "[4.10] Decide fate of parked PRs #554 (mobile v3) and #488 (AI Studio)",
+        "labels": ["priority:p1", "type:feature"]
+      },
+      {
+        "number": 641,
+        "title": "[4.9] Templates: bulk actions and keyboard shortcuts on the rail",
+        "labels": ["priority:p2", "type:feature"]
+      },
+      {
+        "number": 640,
+        "title": "[4.8] Super admin UX: remaining audit filter, AI grouping, price basis",
+        "labels": ["priority:p2", "type:feature"]
+      },
+      {
+        "number": 639,
+        "title": "[4.7] Guest journey: polish backlog G17\u2013G27",
+        "labels": ["priority:p2", "type:feature"]
+      },
+      {
+        "number": 638,
+        "title": "[4.6] Guest journey: self-serve resend for expired booking links (G7)",
+        "labels": ["priority:p1", "type:feature"]
+      },
+      {
+        "number": 637,
+        "title": "[4.5] Showcase reviews card: empty and content layout decision",
+        "labels": ["priority:p2", "type:feature"]
+      },
+      {
+        "number": 636,
+        "title": "[4.4] Public Pages + Marketing: cross-link guest surfaces between modules",
+        "labels": ["priority:p2", "type:feature"]
+      },
+      {
+        "number": 635,
+        "title": "[4.3] Public Pages: decide phone gallery density (nine tall previews)",
+        "labels": ["priority:p2", "type:feature"]
+      },
+      {
+        "number": 634,
+        "title": "[4.2] Public Pages: differentiate the six showcase template thumbnails",
+        "labels": ["priority:p2", "type:feature"]
+      },
+      {
+        "number": 633,
+        "title": "[4.1] Public Pages: replace showcase preview JWT with a scoped ticket",
+        "labels": ["priority:p1", "type:feature"]
+      },
+      {
+        "number": 628,
+        "title": "fix(tooling): removing the worktree that started the shared local Supabase stack kills port 54321 after a Docker restart",
+        "labels": ["module:tooling", "type:bug"]
+      },
+      {
+        "number": 625,
+        "title": "Refine the v1 guest home: clearer copy, why section and book-direct reasons",
+        "labels": ["module:marketing-site", "type:enhancement"]
+      },
+      {
+        "number": 620,
+        "title": "chore(agents): track the done-gate Cursor rule so worktrees from develop get it",
+        "labels": []
+      },
+      {
+        "number": 619,
+        "title": "Home booking steps card runs under the phone tab bar at 375x667",
+        "labels": []
+      },
+      {
+        "number": 615,
+        "title": "CI on develop is red: e2e-ci (2/4) fails, and the same shard flakes on PRs that change no app code",
+        "labels": []
+      },
+      {
+        "number": 614,
+        "title": "Guest landing v2 preview below the hero",
+        "labels": []
+      }
+    ],
+    "ux_register": "docs/workflow/in-progress/full-app-ux-audit/issue-register.json (181 items, read directly, no status field so treat P0/P1 as needing a live recheck)",
+    "readiness_ledger": "docs/workflow/in-progress/production-readiness/LEDGER.md (145 rows, PR-001..PR-157, read directly)",
+    "ux_review_deferred_lists": [
+      "docs/workflow/in-progress/bookings-ux-review/",
+      "docs/workflow/in-progress/finance-ux-review/",
+      "docs/workflow/in-progress/help-support-ux-review/",
+      "docs/workflow/in-progress/public-pages-ux-review/",
+      "docs/workflow/in-progress/reviews-ux-review/",
+      "docs/workflow/in-progress/super-admin-ux-review/",
+      "docs/workflow/in-progress/team-ux-review/",
+      "docs/workflow/in-progress/templates-ux-review/",
+      "docs/workflow/in-progress/guest-flow-ux-audit/",
+      "docs/workflow/in-progress/new-listing-ux-audit/"
+    ]
+  }
+}
