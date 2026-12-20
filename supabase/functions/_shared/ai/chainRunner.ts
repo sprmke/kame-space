@@ -14,6 +14,9 @@
  * | bad_request (400)                           | to another adapter   | none                             |
  * | aborted                                     | no                   | none                             |
  *
+ * A provider at or over its `AI_BUDGET_USD_<PROVIDER>` cap is dropped before the first call
+ * (providerBudget.ts); when that leaves no step the call fails with quota_exhausted.
+ *
  * "Another model" skips the later steps that call the same model on another key pool (Gemini
  * free then paid): a slow or empty answer repeats there, and the deadline is better spent on Groq.
  *
@@ -34,6 +37,8 @@
 import type { ChainStep } from '../aiModelRouter.ts';
 import { logEvent } from '../requestLog.ts';
 import { AiProviderError } from './llmTransport.ts';
+import { stepsWithinBudget } from './providerBudget.ts';
+import { providerVendor } from './providers.ts';
 
 const MIN_STEP_MS = 1_000;
 /** Time a step needs after its cutoff to settle (timeout and retry cleanup). */
@@ -134,9 +139,17 @@ export async function runChain<T>(
 ): Promise<ChainResult<T>> {
   const started = Date.now();
   const deadlineAt = started + options.deadlineMs;
-  const open = steps.filter((step) => !isStepDown(step, started));
-  const order = open.length > 0 ? open : steps;
-  if (order.length === 0) throw options.notConfigured();
+  if (steps.length === 0) throw options.notConfigured();
+  const affordable = await stepsWithinBudget(steps, started);
+  if (affordable.length === 0) {
+    throw new AiProviderError(
+      providerVendor(steps[0].provider),
+      'quota_exhausted',
+      'The AI budget cap is reached for every provider this feature can use'
+    );
+  }
+  const open = affordable.filter((step) => !isStepDown(step, started));
+  const order = open.length > 0 ? open : affordable;
 
   let lastError: AiProviderError | null = null;
   let emptyRetried = false;

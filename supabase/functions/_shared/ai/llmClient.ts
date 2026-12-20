@@ -36,6 +36,7 @@ import {
 } from '../aiUsageService.ts';
 import { logEvent } from '../requestLog.ts';
 import { runChain } from './chainRunner.ts';
+import { recordProviderSpend } from './providerBudget.ts';
 import {
   AiProviderError,
   anthropicMessages,
@@ -239,6 +240,15 @@ export async function meter(
   cachedCostUsd?: number
 ): Promise<number> {
   const { organizationId, mode = 'credits' } = req.billing;
+  const estimatedCostUsd = cacheHit
+    ? (cachedCostUsd ?? 0)
+    : estimateTokenCostUsd(
+        raw.step ?? getModelConfig(req.feature),
+        raw.inputTokens,
+        raw.outputTokens
+      );
+  // Provider spend is real money whoever is billed, so unbilled and platform-only calls count.
+  if (!cacheHit) await recordProviderSpend(raw.provider, estimatedCostUsd);
   if (!organizationId || mode === 'none') return 0;
   const usage = {
     organizationId,
@@ -248,13 +258,7 @@ export async function meter(
     model: raw.model,
     inputTokens: raw.inputTokens,
     outputTokens: raw.outputTokens,
-    estimatedCostUsd: cacheHit
-      ? (cachedCostUsd ?? 0)
-      : estimateTokenCostUsd(
-          raw.step ?? getModelConfig(req.feature),
-          raw.inputTokens,
-          raw.outputTokens
-        ),
+    estimatedCostUsd,
     cacheHit,
     actorUserId: req.billing.actorUserId ?? null,
     actorType: req.billing.actorType,
