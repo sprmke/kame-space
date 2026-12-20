@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-20 (refreshed after c12)",
+  "generated": "2026-12-20 (refreshed after c7)",
   "baseline": {
     "main": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
     "develop": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1"
@@ -7,6 +7,18 @@
   "instructions": "Before filing any new finding, check it against ALL FOUR sources below. If it matches, comment/update the existing item instead of filing a new issue, and record the match in findings.json under 'dedupe'.",
   "sources": {
     "github_issues_open": [
+      {
+        "number": 814,
+        "title": "Real mobile/4G LCP is 9-15+ seconds on core routes, confirmed live (folds into app-speed effort)",
+        "labels": [
+          "module:marketing-site",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
       {
         "number": 813,
         "title": "Refund self-heal uses the wrong policy; iCal import misreads TZID; holiday premiums expire Jan 1 2027",

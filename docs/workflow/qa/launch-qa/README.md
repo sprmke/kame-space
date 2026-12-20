@@ -104,7 +104,13 @@ cluster rather than filed fresh. 3 more P2 data bugs bundled (#813): a missing-r
 the wrong cancellation policy, iCal imports misreading time zones, and default holiday premiums that
 silently expire Jan 1, 2027.
 | B6 | Team/RBAC matrix | L | codex | **blocked** (wedged edge runtime, 0 findings) | ctx_cbdd98cf26be | needs a retry after the stack recovers |
-| C7 | Real-user performance (prod, no local stack needed) | P | codex | running | ctx_ccb0533faed2 | - |
+| C7 | Real-user performance (prod, no local stack needed) | P | codex | **done** | ctx_ccb0533faed2 | #814 |
+
+**C7 note:** the worker's local mobile-replay LCP numbers (18-28s) were flagged by it as likely inflated
+(no production compression, some assets missing); the coordinator re-measured `/` and `/properties`
+directly against production with true `--throttling-method=simulate --form-factor=mobile` and got lower
+but still poor numbers (LCP 9.1s and 15.5s). Filed with the corrected numbers, folded into the existing
+app-speed effort rather than treated as a new investigation (#814).
 | A7-REMAINDER | Property inbox, reviews, notifications, templates (retry) | L | claude | running | ctx_9fcdd11d452b | - |
 | B6-RETRY | Team/RBAC matrix (retry, runtime recovered on its own) | L | claude | running | ctx_8a625789ec80 | - |
 | C11 | Notification content review (code-only, no local stack needed) | L | codex | **done** | ctx_85f19e624871 | #810 #811, comment on #753 |
