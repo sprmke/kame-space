@@ -106,7 +106,7 @@ Lane P, G0, Playwright Chromium at 1280px and 375px, production (`b9fe0f143`). S
 
 ## Wave 0 (automated baseline)
 
-- [~] Z1 suite run (running, retry 2) · [x] Z2 scanners (done: #747 #749 #750 #751 #753)
+- [x] Z1 suite run (done: #768 #769, comment #753) · [x] Z2 scanners (done: #747 #749 #750 #751 #753)
 - [x] Z3 Supabase advisors (blocked, see README) · [x] Z4 Lighthouse (local smoke + all 7 prod routes by coordinator: #748)
 - [x] Z5 axe sweep (54 URLs x 2 widths, anonymous public only; done)
 - [ ] Z6 ZAP baseline (not run — Docker/zaproxy not attempted this wave, pick up in a later pass)
