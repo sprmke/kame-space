@@ -10,6 +10,7 @@ import {
 import { updateCustomPageTemplate, type CustomPageType } from './customPages.ts';
 import { createServiceClient } from './orgAuth.ts';
 import { mergePropertyAutomationToggles } from './propertyAutomationToggles.ts';
+import { normalizeBeds } from './propertyListingDetails.ts';
 import { clampToRange, getResidencePropertyDefaults } from './propertyResidenceDefaults.ts';
 import { loadPropertyPricing, savePropertyPricing } from './propertyPricing.ts';
 import {
@@ -60,6 +61,7 @@ const PROPERTY_DETAILS_KEYS = [
   'checkInTime',
   'checkOutTime',
   'selfCheckIn',
+  'beds',
 ] as const;
 
 const LISTING_CONTENT_KEYS = ['description'] as const;
@@ -213,6 +215,7 @@ const propertyDetailsGroup: CloneGroup = {
     if (typeof payload.checkInTime === 'string') settingsPatch.checkInTime = payload.checkInTime;
     if (typeof payload.checkOutTime === 'string') settingsPatch.checkOutTime = payload.checkOutTime;
     if (typeof payload.selfCheckIn === 'boolean') settingsPatch.selfCheckIn = payload.selfCheckIn;
+    if (payload.beds !== undefined) settingsPatch.beds = normalizeBeds(payload.beds);
 
     const maxAdults =
       typeof settingsPatch.maxAdults === 'number'

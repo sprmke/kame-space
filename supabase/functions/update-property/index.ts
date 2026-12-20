@@ -16,6 +16,7 @@ import {
   findPropertyNameConflict,
 } from '../_shared/propertyNameConflict.ts';
 import { validatePropertyMediaArray } from '../_shared/propertyMedia.ts';
+import { normalizeBeds, normalizeListedOn } from '../_shared/propertyListingDetails.ts';
 import { validatePropertySettingsPatch } from '../_shared/propertySettingsValidation.ts';
 import {
   DUPLICATE_TOWER_UNIT_MESSAGE,
@@ -154,6 +155,8 @@ serveAuthenticated('update-property', async (req) => {
     if (settingsValidationError) {
       return jsonError(req, settingsValidationError);
     }
+    if (incoming.beds !== undefined) incoming.beds = normalizeBeds(incoming.beds);
+    if (incoming.listedOn !== undefined) incoming.listedOn = normalizeListedOn(incoming.listedOn);
 
     patch.settings = { ...currentSettings, ...incoming };
   }
