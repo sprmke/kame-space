@@ -37,18 +37,43 @@ update it after every workstream reports. Coverage ticks: [`COVERAGE.md`](./COVE
 
 ## Workstream status
 
-| ID              | Title                      | Lane | Provider                                                                     | Status   | Dispatch         | Findings filed                        |
-| --------------- | -------------------------- | ---- | ---------------------------------------------------------------------------- | -------- | ---------------- | ------------------------------------- |
-| Z1              | Local suite health         | L    | claude (retry 2; opencode capped, cursor failed to start)                    | running  | ctx_f6730806a0ac | -                                     |
-| Z2              | Security scanners (static) | L    | claude (retry; cursor failed to start)                                       | **done** | ctx_f50c24e50b75 | #747 #749 #750 #751 #753              |
-| Z3              | Supabase advisors          | P    | (direct, blocked)                                                            | blocked  | n/a              | SUPABASE_ACCESS_TOKEN not exported    |
-| Z-SCAN (Z4/5/6) | Lighthouse, axe, ZAP       | P+L  | codex (retry; opencode2 capped); prod Lighthouse run by coordinator directly | **done** | ctx_7c0aafea9ae5 | #748 #752 #753                        |
-| A1              | Public discovery sweep     | P    | codex                                                                        | **done** | ctx_d4dd9add078d | #756 #757 #758, comments on #753 #755 |
-| C3              | Web client security        | L+P  | claude                                                                       | running  | ctx_b0df2488cee4 | -                                     |
-| C14             | SEO and sharing            | P    | codex                                                                        | **done** | ctx_ccec3d1b2d15 | #755, comment on #753                 |
-| C13             | Operations health          | L+P  | codex                                                                        | **done** | ctx_a4ffc641c182 | #759, comment on #753                 |
-| C5              | Privacy                    | L+P  | codex                                                                        | running  | ctx_ebad1911c8b3 | -                                     |
-| C15             | Docs truth                 | L+P  | codex (retry; cursor failed to start a 3rd time)                             | running  | ctx_6fa3f200b3c0 | -                                     |
+| ID              | Title                      | Lane | Provider                                                                     | Status   | Dispatch         | Findings filed                                 |
+| --------------- | -------------------------- | ---- | ---------------------------------------------------------------------------- | -------- | ---------------- | ---------------------------------------------- |
+| Z1              | Local suite health         | L    | claude (retry 2; opencode capped, cursor failed to start)                    | running  | ctx_f6730806a0ac | -                                              |
+| Z2              | Security scanners (static) | L    | claude (retry; cursor failed to start)                                       | **done** | ctx_f50c24e50b75 | #747 #749 #750 #751 #753                       |
+| Z3              | Supabase advisors          | P    | (direct, blocked)                                                            | blocked  | n/a              | SUPABASE_ACCESS_TOKEN not exported             |
+| Z-SCAN (Z4/5/6) | Lighthouse, axe, ZAP       | P+L  | codex (retry; opencode2 capped); prod Lighthouse run by coordinator directly | **done** | ctx_7c0aafea9ae5 | #748 #752 #753                                 |
+| A1              | Public discovery sweep     | P    | codex                                                                        | **done** | ctx_d4dd9add078d | #756 #757 #758, comments on #753 #755          |
+| C3              | Web client security        | L+P  | claude                                                                       | **done** | ctx_b0df2488cee4 | GHSA-j84g-hgx3-gmh3 (private), comment on #753 |
+| C14             | SEO and sharing            | P    | codex                                                                        | **done** | ctx_ccec3d1b2d15 | #755, comment on #753                          |
+| C13             | Operations health          | L+P  | codex                                                                        | **done** | ctx_a4ffc641c182 | #759, comment on #753                          |
+| C5              | Privacy                    | L+P  | codex                                                                        | **done** | ctx_ebad1911c8b3 | #762 #763 #764, comment on #753                |
+| C15             | Docs truth                 | L+P  | codex (retry; cursor failed to start a 3rd time)                             | **done** | ctx_6fa3f200b3c0 | #765 #766, comment on #758                     |
+
+**C3 verified findings:** `QA-SEC-301` (P1, security-sensitive): the super-admin email allow list
+(`VITE_SUPER_ADMIN_EMAILS`) is inlined in the public JS bundle — confirmed by the coordinator (Vite always
+inlines `VITE_`-prefixed vars; `docs/workflow/done/env-config-health-remediation.md` already names this exact
+trade-off, left undecided 2026-11-04; `docs/architecture/validation-and-env.md` already calls it "not
+PII-safe"). No email addresses appear anywhere in this campaign's output. Filed as a **private draft security
+advisory** [`GHSA-j84g-hgx3-gmh3`](https://github.com/sprmke/kame-space/security/advisories/GHSA-j84g-hgx3-gmh3),
+not a public issue, plus a private vault note and a to-do card asking Mike to decide keep-vs-replace. 4 P3s
+(CSP hardening, HSTS preload, a voice-link filter gap, step-up tokens left in storage after sign-out) added
+to the #753 polish backlog. CSP is enforced (not report-only) and matches `vercel.json`; all 6
+`dangerouslySetInnerHTML` sites use DOMPurify; no open redirect; no other secret in the bundle.
+
+**C5 verified findings:** 4 P1s, all re-verified by the coordinator reading every cited file:line directly
+(not just trusting the worker): 6 edge-function call sites log full unmasked emails including every
+admin-auth attempt (#764); the identity-capture purge cron can stall forever behind its first 100 rows,
+confirmed by tracing the query/delete logic — no row is ever marked processed, so once 100+ rows accumulate
+newer captures never get purged (#763); the data-subject export/delete flow never touches guest chat,
+identity captures or booking documents, confirmed by reading the export query's field list directly (#762).
+2 P2s (Sentry free-text PII leakage risk, 180-day non-revocable booking links — a product policy call, not a
+bug) added to #753.
+
+**C15 verified findings:** 0 P0/P1. 9 route guides checked for drift: `QA-DOC-1508` (P2, the Pro pricing card
+overpromises Meta publishing that's actually gated at Business — revenue-trust issue, filed separately as
+#765); `QA-DOC-1503` dedupes to the parking zero-state issue (#758, commented); the remaining 7 drifted
+guides bundled into #766.
 
 **C14 verified findings:** 0 P0/P1. `QA-PUB-1401` (P2, soft 404 on invalid listing slugs and unknown routes)
 matched the UX register's `MK-43` (filed 2026-11-19, `verified: false`, never tracked on GitHub) — reconfirmed

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-20 (refreshed after a1)",
+  "generated": "2026-12-20 (refreshed after c3/c5/c15)",
   "baseline": {
     "main": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
     "develop": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1"
@@ -7,6 +7,83 @@
   "instructions": "Before filing any new finding, check it against ALL FOUR sources below. If it matches, comment/update the existing item instead of filing a new issue, and record the match in findings.json under 'dedupe'.",
   "sources": {
     "github_issues_open": [
+      {
+        "number": 766,
+        "title": "7 route guides have drifted from live behavior (landing, trips, plans, sign-in, pricing, admin settings)",
+        "labels": [
+          "documentation",
+          "priority:p2",
+          "type:tech-debt",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 765,
+        "title": "Pro pricing card promotes Meta publishing that actually starts at Business",
+        "labels": [
+          "module:pricing",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 764,
+        "title": "6 edge function call sites log full, unmasked email addresses",
+        "labels": [
+          "module:security",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 763,
+        "title": "Identity-capture purge cron can stall forever behind its first 100 rows",
+        "labels": [
+          "module:security",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 762,
+        "title": "Data-subject export and deletion don't cover guest chat, identity captures or booking documents",
+        "labels": [
+          "module:security",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 760,
+        "title": "Flaky e2e smoke: parking guest flow fails locally (Finding a host heading not shown)",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 759,
+        "title": "5 cron jobs missing from System health; a failed ops-alert still counts as delivered",
+        "labels": [
+          "module:observability",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
       {
         "number": 758,
         "title": "7 public-surface UX and accessibility issues (search, parkings, support, property detail)",
@@ -325,8 +402,7 @@
           "source:sentry",
           "incident:root-caused",
           "external",
-          "agent-found",
-          "agent-ready"
+          "agent-found"
         ]
       },
       {
