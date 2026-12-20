@@ -1,0 +1,39 @@
+[
+  {
+    "id": "QA-AUTH-401",
+    "title": "Invite preview omits the role",
+    "workstream": "A4",
+    "route": "/accept-invite?scope=org&token=…",
+    "persona": "Signed-out invitee and signed-in invitee",
+    "plan": "Business",
+    "viewport": "1280px and 375px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Create a pending org invite with an assigned role and open its link in a fresh local browser context.",
+      "Compare the invitation card with the successful get-team-invite-preview response.",
+      "Sign in as the invitee and reopen the link without accepting it yet."
+    ],
+    "expected": "The invitation card shows the assigned role before acceptance, as documented in the accept-invite route guide.",
+    "actual": "The preview returns Full Access as the role label. The card shows Kame Space and the sign-in or Accept action, but omits the role.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a4.md#qa-auth-401--invite-preview-omits-the-role",
+      ".local-evidence/docs/workflow/qa/launch-qa/sessions/a4/invite-preview-phone.png"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-20, local lane L"],
+    "issue": null
+  }
+]
