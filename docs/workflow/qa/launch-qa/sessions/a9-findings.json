@@ -1,0 +1,149 @@
+[
+  {
+    "id": "QA-PARK-091",
+    "title": "Parking-only staff cannot open their assigned slot",
+    "workstream": "A9",
+    "route": "/org/:orgSlug/parking/:parkingSlug",
+    "persona": "Seeded parking Staff",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Sign in as the seeded parking Staff account through the local host login.",
+      "Open the Slot 27 dashboard or its Bookings deep link.",
+      "Compare the access result with the Staff membership shown by the seed owner on Team."
+    ],
+    "expected": "Staff can open the assigned slot and use the tools allowed by their parking role.",
+    "actual": "The active Staff account receives No organization access. list-parkings returns HTTP 403. The owner can open the same route.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a9.md#qa-park-091--p1--parking-only-staff-cannot-open-their-assigned-slot",
+      "kame-ops/state/evidence/launch-qa/a9/qa-park-091.txt"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-20 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": null
+  },
+  {
+    "id": "QA-PARK-092",
+    "title": "Dashboard calendar and finance panels show false empty states",
+    "workstream": "A9",
+    "route": "/org/:orgSlug/parking/:parkingSlug",
+    "persona": "Seeded parking owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open the Slot 27 dashboard and select December 2026.",
+      "Read the calendar entry for December 14 and the Cash flow and Breakdown sections.",
+      "Open the seeded December 14–16 completed reservation and compare with December Finance."
+    ],
+    "expected": "The dashboard shows calendar occupancy and financial activity matching the selected date range.",
+    "actual": "December shows ₱1,260.00 in revenue and 45% occupancy, but every calendar date says no bookings. Cash flow and breakdown show empty despite December Finance entries.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a9.md#qa-park-092--p1--dashboard-calendar-and-finance-panels-show-false-empty-states",
+      "kame-ops/state/evidence/launch-qa/a9/qa-park-092.txt"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-20 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": null
+  },
+  {
+    "id": "QA-PARK-093",
+    "title": "Local sandbox checkout cannot create a payment link after claim",
+    "workstream": "A9",
+    "route": "/parkings/requests/:id",
+    "persona": "Seeded guest and parking owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "As the signed-in demo guest, use the public Slot 27 form to request February 20–21, 2027.",
+      "As the seeded host, open the broadcast detail and accept the request.",
+      "Return to the guest status page and click Pay now. Retry from the same page after the failure."
+    ],
+    "expected": "The sandbox opens a payment link for the accepted parking booking.",
+    "actual": "Both attempts return HTTP 500 with Failed to create payment link. The local ledger records provider HTTP 404. The request stays at Pay to confirm. The hosted outcome is unverified.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a9.md#qa-park-093--p1--local-sandbox-checkout-cannot-create-a-payment-link-after-claim",
+      "kame-ops/state/evidence/launch-qa/a9/qa-park-093.txt"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-20 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": null
+  },
+  {
+    "id": "QA-PARK-094",
+    "title": "Parking bookings briefly shows property workflow labels on load",
+    "workstream": "A9",
+    "route": "/org/:orgSlug/parking/:parkingSlug/bookings",
+    "persona": "Seeded parking owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Cold-open the seeded slot Bookings route in a fresh signed-in browser context.",
+      "Watch the first booking list placeholder before the parking data and permissions load."
+    ],
+    "expected": "Fixed loading labels describe the parking workflow.",
+    "actual": "The first placeholder shows property workflow labels including Pending Docs, GAF, Pet, SD Refund, and Confirmed Stays. The labels switch to the parking workflow after the shell resolves.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a9.md#qa-park-094--p3--parking-bookings-briefly-shows-property-workflow-labels-on-load",
+      "kame-ops/state/evidence/launch-qa/a9/qa-park-094.txt"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-20 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": null
+  }
+]

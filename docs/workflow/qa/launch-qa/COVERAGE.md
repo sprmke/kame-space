@@ -1,0 +1,122 @@
+---
+stage: in-progress
+title: 'Launch QA campaign: coverage checklist'
+status: active
+updated: 2026-12-20
+kind: reference
+---
+
+# Coverage checklist
+
+Legend: `[ ]` not started · `[~]` in progress · `[x]` done · `[B]` blocked (reason in parens). One row per route
+group from the plan's section 3; a workstream updates its rows when it reports.
+
+## 3.1 Public / anonymous guest — workstream A1 — done
+
+Lane P, G0, Playwright Chromium at 1280px and 375px, production (`b9fe0f143`). See
+[A1 session](sessions/a1.md). Findings filed: #756 #757 #758, comments on #753 and #755.
+
+- [x] `/` home
+- [ ] `/explore-preview`, `/v2` (outside this dispatch)
+- [x] `/search` (populated, blank and no-match queries)
+- [x] `/for-hosts`, `/for-hosts/pricing`
+- [ ] `/for-hosts/preview`, `/for-hosts/v2`–`/v5` redirects (outside this dispatch)
+- [x] `/services`
+- [x] `/hosts/:orgSlug` (`kame-homes`)
+- [x] `/properties`, `/properties/in/:location`, `/properties/:slug` (`san-fernando`, `kame-home`)
+- [x] `/parkings` (empty public catalog)
+- [B] `/parkings/in/:location` (`san-fernando` redirects to the empty index — likely just no published
+  production parking in that location, re-check with a real slug in A9)
+- [B] `/parkings/:slug` (no published parking link discovered; the local-seed slug doesn't exist on
+  production, re-check with a real slug in A9)
+- [ ] `/parkings/:slug/form`, `/parkings/requests/:id` (outside this dispatch)
+- [x] `/developments`, `/developments/:slug` (`azure-north-residences`)
+- [ ] `/developments/in/:location`, `/developments/:slug/properties`, `/developments/:slug/parking` (outside this dispatch)
+- [x] `/about`, `/contact`, `/support`, `/terms`, `/privacy`, `/cookies`
+- [x] `*` 404
+- [ ] `*` 404
+
+## 3.1b Listing/token pages — workstream A2
+
+- [ ] `/properties/:slug/calendar`
+- [ ] `/properties/:slug/messages`
+- [ ] `/properties/:slug/form`
+- [ ] `/properties/:slug/success`
+- [ ] `/properties/:slug/trip`
+- [ ] `/properties/:slug/sd-form`, `/guest-review`
+- [ ] `/properties/:slug/parking/:bookingId`
+- [ ] `/properties/:slug/stay-guide`
+- [ ] `/properties/:slug/showcase`
+- [ ] `/properties/:slug/document`
+- [ ] `/verify/:sessionToken`
+
+## 3.2 Guest account — workstream A3
+
+- [ ] profile, trips, messages, vouchers, reviews, favorites, tickets, help + redirects
+
+## 3.3 Auth / onboarding / invites — workstream A4
+
+- [ ] `/for-hosts/login`, `/for-guests/login`, legacy redirects
+- [ ] `/onboarding`, `/org` hub, `/verification-rejected`
+- [ ] `/accept-invite`
+
+## 3.4 Host org level — workstream A5
+
+- [ ] dashboard, bookings, reviews, properties, parkings, team, plans, settings, analytics, announcements,
+      help-support, activity/inbox redirects
+
+## 3.5 Host property level
+
+- [ ] dashboard, bookings, booking detail — **A6**
+- [ ] finance, pricing, analytics, maintenance — **A6**
+- [ ] marketing, inbox, reviews, notifications, templates — **A7**
+- [ ] public pages (+editor), team, settings (~20 sections), announcements, help — **A8**
+
+## 3.6 Host parking level — workstream A9
+
+Lane L, seeded Monaco slot, Chromium. [Session notes](sessions/a9.md) · [Findings](sessions/a9-findings.json).
+
+- [x] Dashboard, bookings and detail, finance, pricing, messages, notifications, team, settings, activity,
+      announcements, help-support (see session for subchecks and blockers).
+- [B] Parking-only Staff sign-in to slot workspace (active assignment, access denied).
+- [B] Signed-in guest journey after claim (sandbox checkout did not return a payment link).
+
+## 3.7 Super admin — workstream A10 — done (#774, comments on #753)
+
+- [x] Production signed-out gate across the section routes, details, 404 and legacy redirects.
+- [x] Seeded super-admin views and signed-in viewer denial across overview, developments (+detail),
+      approvals, support (+FAQs), playbook, announcements, hosts (+detail), orgs (+hub), properties, AI
+      console, rate limits, health (+sections), marketing trends, ops reports (+detail), audit, platform
+      settings, feature availability, pricing plans, subscriptions, payment settings, parking payouts, 404.
+- [x] Local org verification decisions, payout ledger row and pre-OTP checks for settings and rate-limit
+      writes.
+- [B] Local OTP delivery, verification and retry (super-admin OTP goes through Resend, not Inbucket).
+
+See [A10 session](sessions/a10.md) for route results.
+
+## 3.8 Cross-cutting — workstream A11
+
+- [ ] header/tab bar, AI assistant panel + full-page mode, voice panel, notifications bell, setup guide overlay,
+      get-verified/listing-verification modals, contract renewal modal, cross-device handoff, unsaved-changes
+      dialog, sensitive-settings OTP, PWA overlays, cookie banner, maintenance banner, error boundaries,
+      offline/maintenance.html, `/app` launcher, legacy redirects
+
+## Journeys (Wave B) — pass/fail recorded in findings.json, ticked here when run once clean
+
+- [x] B1 guest stay end-to-end (done: 25 findings, issues 778-786, comments on 628,724,753) · [ ] B2 guest edge cases · [ ] B3 parking end-to-end · [ ] B4 new host onboarding
+- [ ] B5 host busy week · [ ] B6 team/RBAC matrix · [ ] B7 plans/billing matrix · [ ] B8 super admin day
+- [ ] B9 marketing creator · [ ] B10 AI quality · [ ] B11 multi-property/org · [ ] B12 channel sync
+
+## Specialist audits (Wave C) — ticked when a report lands in sessions/
+
+- [x] C1 authZ/IDOR (done: GHSA-fc2r-w3jg-mqvw private, #773, comment #753) · [x] C3 web client security (done: GHSA-j84g-hgx3-gmh3 private, comment #753) · [x] C2 public surface (done: #767, #771, comment #753) · [~] C4 LLM/agent security (running)
+- [x] C5 privacy (done: #762 #763 #764, comment #753) · [x] C6 load/capacity (done: #776, comment #753) · [ ] C7 RUM perf · [x] C8 a11y depth (done: #770, comment #753) · [x] C9 mobile/PWA (done: comment #753)
+- [ ] C10 UX critique · [ ] C11 notifications content · [ ] C12 money/data integrity · [x] C13 operations (done: #759, comment #753)
+- [x] C14 SEO (done: #755, comment #753) · [x] C15 docs truth (done: #765 #766, comment #758) · [ ] C16 browser matrix
+
+## Wave 0 (automated baseline)
+
+- [x] Z1 suite run (done: #768 #769, comment #753) · [x] Z2 scanners (done: #747 #749 #750 #751 #753)
+- [x] Z3 Supabase advisors (blocked, see README) · [x] Z4 Lighthouse (local smoke + all 7 prod routes by coordinator: #748)
+- [x] Z5 axe sweep (54 URLs x 2 widths, anonymous public only; done)
+- [ ] Z6 ZAP baseline (not run — Docker/zaproxy not attempted this wave, pick up in a later pass)
