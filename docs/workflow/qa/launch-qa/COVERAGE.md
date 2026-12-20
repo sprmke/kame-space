@@ -50,9 +50,9 @@ Lane P, G0, Playwright Chromium at 1280px and 375px, production (`b9fe0f143`). S
 - [ ] `/properties/:slug/document`
 - [ ] `/verify/:sessionToken`
 
-## 3.2 Guest account — workstream A3
+## 3.2 Guest account — workstream A3 — done (#822, comment #753)
 
-- [ ] profile, trips, messages, vouchers, reviews, favorites, tickets, help + redirects
+- [x] profile, trips, messages, vouchers, reviews, favorites, tickets, help + redirects
 
 ## 3.3 Auth / onboarding / invites — workstream A4 — done (comment on #753)
 

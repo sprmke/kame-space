@@ -8573,5 +8573,150 @@
     "dedupe": [753],
     "verified_by": [],
     "issue": 753
+  },
+  {
+    "id": "QA-ACC-301",
+    "title": "A future completed stay appears under Past",
+    "workstream": "A3",
+    "route": "/account/trips",
+    "persona": "Seeded demo guest",
+    "plan": "Business seed workspace",
+    "viewport": "1280\u00d7900 and 375\u00d7812",
+    "browser": "Playwright Chrome",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "On Dec 20, 2026, sign in locally as the seeded demo guest and open Trips.",
+      "Read the dates in Past and open the Feb 27\u201328, 2027 row."
+    ],
+    "expected": "The Past heading describes stays whose dates have passed.",
+    "actual": "The Feb 27\u201328, 2027 stay appears in Past with a Completed pill. The detail response confirms the same booking and status.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a3.md#qa-acc-301--a-future-completed-stay-appears-under-past",
+      "kame-ops/state/evidence/launch-qa/a3/local-trips-past.png"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["AC-12"],
+    "verified_by": ["Codex, 2026-12-20, lane L"],
+    "issue": 822
+  },
+  {
+    "id": "QA-ACC-302",
+    "title": "Messages labels the host as seed-owner",
+    "workstream": "A3",
+    "route": "/account/messages",
+    "persona": "Seeded demo guest",
+    "plan": "Business seed workspace",
+    "viewport": "1280\u00d7900 and 375\u00d7812",
+    "browser": "Playwright Chrome",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Sign in locally as the seeded demo guest.",
+      "Open Messages on a phone-width viewport and read the Monaco 2604 thread preview.",
+      "Open the conversation and check the desktop heading."
+    ],
+    "expected": "The preview and conversation identify the host by a guest-facing name.",
+    "actual": "The preview and desktop conversation heading display the internal-looking seed-owner label. The phone row opens its thread.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a3.md#qa-acc-302--messages-labels-the-host-as-seed-owner",
+      "kame-ops/state/evidence/launch-qa/a3/local-messages-list-phone.png"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["AC-16"],
+    "verified_by": ["Codex, 2026-12-20, lane L"],
+    "issue": 822
+  },
+  {
+    "id": "QA-ACC-303",
+    "title": "Account route guides disagree with local redirects",
+    "workstream": "A3",
+    "route": "/account; /account/stays; /account/messages",
+    "persona": "Seeded demo guest",
+    "plan": "Business seed workspace",
+    "viewport": "1280\u00d7900",
+    "browser": "Playwright Chrome",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Sign in locally as the seeded demo guest.",
+      "Open /account and /account/stays directly.",
+      "Compare the final URLs with the route index and Profile guide."
+    ],
+    "expected": "The guide index and Profile guide match the canonical routes on develop.",
+    "actual": "Local /account lands on /account/trips and /account/stays lands on /account/messages. The guide index and Profile guide still describe Profile as the account landing and Stays as the chat destination.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a3.md#qa-acc-303--account-route-guides-disagree-with-local-redirects"
+    ],
+    "category": "docs",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-20, lane L"],
+    "issue": 753
+  },
+  {
+    "id": "QA-ACC-304",
+    "title": "Signed-out account links open a dialog without redirect=",
+    "workstream": "A3",
+    "route": "/account/*",
+    "persona": "Signed-out visitor",
+    "plan": "N/A",
+    "viewport": "1280\u00d7900",
+    "browser": "Playwright Chrome",
+    "lane": "P",
+    "sha": null,
+    "steps": [
+      "Open /account/profile and /account/tickets?compose=1 in a fresh production browser context.",
+      "Wait for the guest sign-in prompt and inspect the final URL, without authenticating."
+    ],
+    "expected": "The A3 brief expects navigation to guest sign-in with the original destination in redirect=.",
+    "actual": "The guest sign-in dialog opens on the original page. The path and compose query remain in the address bar. No redirect= parameter is emitted. Unauthenticated access is gated.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a3.md#qa-acc-304--signed-out-account-links-open-a-dialog-without-redirect",
+      "kame-ops/state/evidence/launch-qa/a3/prod-ticket-compose-sign-in.png"
+    ],
+    "category": "docs",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-20, lane P"],
+    "issue": 753
   }
 ]

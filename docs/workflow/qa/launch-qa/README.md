@@ -123,7 +123,7 @@ P3s bundled on #753. Also confirmed the earlier AI prompt-injection finding (#GH
 no new action — already filed.
 | B6-RETRY | Team/RBAC matrix (retry, runtime recovered on its own) | L | claude | **done** | ctx_8a625789ec80 | #816 #817 #818 #819 #820 |
 | B7 | Plans and billing matrix | L | claude | running | ctx_9f07acc80bf4 | - |
-| A3 | Guest account surfaces | L+P | codex | running | ctx_7cd138b14e78 | - |
+| A3 | Guest account surfaces | L+P | codex | **done** | ctx_7cd138b14e78 | #822, comment on #753 |
 
 **B6-RETRY: the thorough RBAC pass this campaign wanted.** 161 role × section cells checked across 7 fresh
 custom-role personas, plus 77 write/escalation probes — every unauthorized write or self-escalation
