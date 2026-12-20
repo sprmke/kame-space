@@ -1,0 +1,426 @@
+[
+  {
+    "workstream": "B5",
+    "persona": "Seed owner",
+    "plan": "Business",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "security_sensitive": false,
+    "issue": null,
+    "id": "QA-B5-01",
+    "route": "/org/:orgSlug/property/:propertySlug/bookings/:bookingId (transition-booking)",
+    "viewport": "1280 × 900",
+    "browser": "Playwright Chromium",
+    "confidence": "reproduced",
+    "title": "A stale Proceed moves a Ready-for-check-in booking backward and overwrites its agreed price",
+    "steps": [
+      "Open booking 02 (Pending Review) in tab A as the seed owner.",
+      "From another session, proceed it with pricing ₱7,020 and mark the GAF approved, so it auto-advances to Ready for check-in.",
+      "Wait 15 s. Tab A still shows Pending Review (no refresh). Tick the manual review box, press Proceed to Pending Documents, then Confirm.",
+      "Repeat on booking 27 over the API: at Ready for check-in, send toStatus PENDING_DOCUMENTS. Then move it forward again.",
+      "Concurrency variant: send two Proceed requests for booking 26 at once with different pricing (₱7,000 and ₱9,900)."
+    ],
+    "expected": "The server refuses an action built on an old status (expected-from-status check) and the tab tells the host the booking changed. The price the guest was already emailed is not overwritten.",
+    "actual": "Toast 'Moved to Pending Documents'. Booking 02 went from READY_FOR_CHECKIN back to PENDING_DOCUMENTS with the GAF still marked approved. The stale form first saved via update-booking-details, changing booking_rate from 7020 to 10400 and balance from 5020 to 8400. Moving booking 27 forward again re-sent the ready_for_checkin email; only the bell notification was deduped. In the concurrent variant both requests returned 200 and the ₱9,900 pricing was silently dropped. Cause: transition-booking takes no expected status, the UI always sends manual=true, and MANUAL_OVERRIDE_GRAPH allows READY_FOR_CHECKIN → PENDING_DOCUMENTS. The PWA offline outbox replays through the same path (withIdempotency guards duplicates, not staleness).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b5/u7.mjs",
+      "kame-ops/state/evidence/launch-qa/b5/shots/stale-02-before-click.png",
+      "kame-ops/state/evidence/launch-qa/b5/shots/stale-02-after-click.png",
+      "kame-ops/state/evidence/launch-qa/b5/run.log",
+      "kame-ops/state/evidence/launch-qa/b5/run2.ts"
+    ],
+    "category": "data",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "dedupe": ["#780 (related: failed proceed commits status; different trigger)"],
+    "verified_by": [
+      "Claude (Opus 5.5), 2026-12-21 Manila, local stack. Second-provider verification pending."
+    ]
+  },
+  {
+    "workstream": "B5",
+    "persona": "Seed owner",
+    "plan": "Business",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "security_sensitive": false,
+    "issue": null,
+    "id": "QA-B5-02",
+    "route": "cancel-booking / transition-booking (WorkflowOrchestrator.transition)",
+    "confidence": "reproduced",
+    "title": "The losing side of a concurrent transition still writes its fields (cancel leaves cancelled_at on a live booking)",
+    "steps": [
+      "Proceed booking 28 to Pending Documents.",
+      "At the same moment, send a GAF mark-complete (auto-advances to Ready for check-in) and a host cancel-booking with reason travel_issue.",
+      "Read the row and activity_log.",
+      "Variant: with an OTA row overlapping booking 30, press Proceed with pricing ₱7,300."
+    ],
+    "expected": "The request that loses the race changes nothing and is recorded. A refused proceed leaves no pricing behind.",
+    "actual": "cancel-booking returned 409 'Booking status changed. Refresh and try again.' Booking 28 is READY_FOR_CHECKIN with cancelled_at, cancelled_by=host, cancellation_reason_code=travel_issue and the note set. No activity row records the attempt. Booking 30 stayed PENDING_REVIEW but kept booking_rate 7300, down_payment 2000 and balance 5300; Finance counts ₱7,300 outstanding and the review form pre-fills from it. Cause: workflowOrchestrator.ts:830-836 calls DatabaseService.setWorkflowFields (no status guard) before updateBookingStatus(…, expectedFrom), so a STATUS_CONFLICT or trigger failure happens after the fields are already written.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b5/run2.ts",
+      "kame-ops/state/evidence/launch-qa/b5/run4.ts",
+      "kame-ops/state/evidence/launch-qa/b5/run.log",
+      "kame-ops/state/evidence/launch-qa/b5/fin2.ts"
+    ],
+    "category": "data",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 1,
+      "irreversibility": 1
+    },
+    "dedupe": ["#780 (same orchestrator write ordering, different symptom)"],
+    "viewport": null,
+    "browser": null,
+    "verified_by": [
+      "Claude (Opus 5.5), 2026-12-21 Manila, local stack. Second-provider verification pending."
+    ]
+  },
+  {
+    "workstream": "B5",
+    "persona": "Seed owner",
+    "plan": "Business",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "security_sensitive": false,
+    "issue": null,
+    "id": "QA-B5-03",
+    "route": "/org/:orgSlug/property/:propertySlug/bookings/:bookingId",
+    "viewport": "1280 × 900",
+    "browser": "Playwright Chromium",
+    "confidence": "reproduced",
+    "title": "A direct booking overlapped by an OTA reservation is frozen and the host sees a raw database error",
+    "steps": [
+      "Create a disposable Airbnb feed row and an OTA reservation (external_feed_id set) on booking 30's dates, as channel sync does when Airbnb sells overlapping nights.",
+      "Open booking 30, tick the manual review box, press Proceed to Pending Documents, then Confirm."
+    ],
+    "expected": "The host is told the stay clashes with a named Airbnb reservation, with a link and the ways out (cancel one, move dates).",
+    "actual": "Toast: 'Failed to update booking status: BOOKING_DATE_CONFLICT: stay overlaps booking d58737fb-74ba-4979-b9f1-0b14c659627c'. Every forward transition of the direct booking trips trg_guest_submissions_no_overlap, which skips OTA rows on their own updates but still checks direct rows against them. The OTA booking can proceed; the paid direct booking cannot. Only cancelling works.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b5/u6.mjs",
+      "kame-ops/state/evidence/launch-qa/b5/shots/detail-30-proceed-error.png",
+      "kame-ops/state/evidence/launch-qa/b5/run4.ts"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "dedupe": [
+      "#826 (channel sync misses same-pull conflicts; this is the downstream effect on the direct booking)"
+    ],
+    "verified_by": [
+      "Claude (Opus 5.5), 2026-12-21 Manila, local stack. Second-provider verification pending."
+    ]
+  },
+  {
+    "workstream": "B5",
+    "persona": "Seed owner",
+    "plan": "Business",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "security_sensitive": false,
+    "issue": null,
+    "id": "QA-B5-04",
+    "route": "review-lifecycle-cron emails (reviewEmails.ts)",
+    "confidence": "reproduced",
+    "title": "Review request and reminder emails double-escape the review link, so the guest's access token is lost",
+    "steps": [
+      "Render sendReviewRequestEmail and sendReviewReminderEmail for booking 18 through the real send code, with only Resend's HTTP call stubbed.",
+      "Inspect the href of the Leave a review button."
+    ],
+    "expected": "href='…/guest-review?bookingId=<id>&amp;access=<token>' (single HTML escape).",
+    "actual": "href='https://kamespace.com/properties/kame-home/guest-review?bookingId=d3b9…&amp;amp;access=v1.…'. A browser decodes that to '&amp;access=', so the query parameter becomes 'amp;access' and the token never reaches the page. reviewEmails.ts:136 escapes review_url, and the template renderer escapes it again. Both review emails go to every guest after check-out. I did not open the landing page to see what a token-less guest gets.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b5/emails/16-review_request_#18.html",
+      "kame-ops/state/evidence/launch-qa/b5/emails/17-review_reminder_#18.html",
+      "kame-ops/state/evidence/launch-qa/b5/emails.ts"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "dedupe": [],
+    "viewport": null,
+    "browser": null,
+    "verified_by": [
+      "Claude (Opus 5.5), 2026-12-21 Manila, local stack. Second-provider verification pending."
+    ]
+  },
+  {
+    "workstream": "B5",
+    "persona": "Seed owner",
+    "plan": "Business",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "security_sensitive": false,
+    "issue": null,
+    "id": "QA-B5-05",
+    "route": "pending-review-expiry cron (pendingReviewPolicy.ts)",
+    "confidence": "reproduced",
+    "title": "Pending-review expiry treats a guest who uploaded a down-payment receipt as unpaid and auto-cancels them",
+    "steps": [
+      "Look at the 3 Direct PENDING_REVIEW bookings created through the real guest form on this stack: all have payment_receipt_url set and down_payment null, because submit-form never writes down_payment.",
+      "Call pendingReviewAmountPaid and decidePendingReviewAction with that row shape at day 5 (never chased) and day 8 (chased on day 5).",
+      "Render sendPendingReviewChaseHost for a booking with a receipt."
+    ],
+    "expected": "A booking whose guest already sent money is never auto-expired, and the host is not told nothing was charged.",
+    "actual": "amountPaid 0. Day 5 returns 'chase'; day 8 returns 'expire'; the same row with down_payment 2000 returns 'wait'. The chase email says 'Nothing has been charged, so there is nothing to refund.' On expiry, cancelBooking runs with request_expired, computing the refund from a snapshot whose down_payment is null, while the guest's GCash payment is real. Confidence note: decision function run on real row shapes; the cron sweep itself was not run end to end.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b5/expiry.ts",
+      "kame-ops/state/evidence/launch-qa/b5/emails/09-pending_review_chase_host_#30.html"
+    ],
+    "category": "data",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 1,
+      "irreversibility": 2
+    },
+    "dedupe": [],
+    "viewport": null,
+    "browser": null,
+    "verified_by": [
+      "Claude (Opus 5.5), 2026-12-21 Manila, local stack. Second-provider verification pending."
+    ]
+  },
+  {
+    "workstream": "B5",
+    "persona": "Seed owner",
+    "plan": "Business",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "security_sensitive": false,
+    "issue": null,
+    "id": "QA-B5-06",
+    "route": "/org/:orgSlug/property/:propertySlug/messages",
+    "viewport": "1280 × 900",
+    "browser": "Playwright Chromium",
+    "confidence": "reproduced",
+    "title": "A returning guest's second booking reuses the first booking's inbox thread and dates",
+    "steps": [
+      "Give bookings 09 (Jun 25-27) and 10 (Jun 28-30) the same guest account.",
+      "Use Message guest (social-inbox-ensure-booking-chat) on 09, then on 10.",
+      "Add a guest message about each stay and reply to both. Open Messages."
+    ],
+    "expected": "Each stay has its own thread, or the thread shows which booking each message belongs to.",
+    "actual": "Booking 10's call returned 09's conversation (created:false, booking_id 09). The thread header shows only 'Jun 25-27, 2027' and holds messages about both stays. hostWebChatFromBooking.ts keys web threads on property plus guest and never updates booking_id or the inquiry dates for a later stay.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b5/inbox.ts",
+      "kame-ops/state/evidence/launch-qa/b5/shots/inbox-iris-thread.png"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "dedupe": ["#821 (inbox thread context, different cause)"],
+    "verified_by": [
+      "Claude (Opus 5.5), 2026-12-21 Manila, local stack. Second-provider verification pending."
+    ]
+  },
+  {
+    "workstream": "B5",
+    "persona": "Seed owner",
+    "plan": "Business",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "security_sensitive": false,
+    "issue": null,
+    "id": "QA-B5-07",
+    "route": "ready-for-checkin email / finance",
+    "confidence": "reproduced",
+    "title": "Parking stay check-in email lists the parking fee above a total that leaves it out",
+    "steps": [
+      "Proceed booking 20 (need_parking) with booking rate ₱7,200, down payment ₱2,000, SD ₱2,000 and guest parking fee ₱400. Complete GAF and parking.",
+      "Render the ready_for_checkin email; read Finance for the booking."
+    ],
+    "expected": "The guest sees whether the ₱400 is already paid or still due, and the total agrees with it.",
+    "actual": "Email: 'Booking rate ₱7,200 · Down payment paid ₱2,000 · Booking rate balance ₱5,200 · Security deposit ₱2,000 · Guest parking fee ₱400.00 Non-refundable; no rescheduling · Total balance ₱7,200.00'. computeTotalGuestBalanceFromBooking excludes parking (it treats the fee as bundled in the down payment) yet subtracts the full down payment from the booking rate. Finance adds parking_rate_guest to host net. If the ₱2,000 receipt included parking, the guest is underbilled ₱400. If it didn't, the email needs a 'paid' marker.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b5/emails/05-ready_for_checkin_#20_parking.html"
+    ],
+    "category": "data",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "dedupe": [],
+    "viewport": null,
+    "browser": null,
+    "verified_by": [
+      "Claude (Opus 5.5), 2026-12-21 Manila, local stack. Second-provider verification pending."
+    ]
+  },
+  {
+    "workstream": "B5",
+    "persona": "Seed owner",
+    "plan": "Business",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "security_sensitive": false,
+    "issue": null,
+    "id": "QA-B5-08",
+    "route": "local dev: respond-to-guest-review and all guest email senders",
+    "viewport": "1280 × 900",
+    "browser": "Playwright Chromium",
+    "confidence": "reproduced",
+    "title": "Local stack lacks GUEST_BOOKING_ACCESS_SECRET; review reply shows a raw env-var error though it saved",
+    "steps": ["Reply to Uma J.'s review from Reviews on the local stack."],
+    "expected": "Reply saves with a success message; local dev documents or seeds the secret.",
+    "actual": "Reply saved (response_text set) but the toast read 'GUEST_BOOKING_ACCESS_SECRET is required'. Every guest-facing email sender throws the same error locally, and RESEND_API_KEY is also unset now, so no workflow email can be exercised. Local only.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b5/u15.mjs",
+      "kame-ops/state/evidence/launch-qa/b5/shots/review-reply-Uma.png"
+    ],
+    "category": "ops",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 0,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "dedupe": ["#783 (local dev email gaps; add this secret)"],
+    "verified_by": [
+      "Claude (Opus 5.5), 2026-12-21 Manila, local stack. Second-provider verification pending."
+    ]
+  },
+  {
+    "workstream": "B5",
+    "persona": "Seed owner",
+    "plan": "Business",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "security_sensitive": false,
+    "issue": null,
+    "id": "QA-B5-09",
+    "route": ".cursor/rules/booking-workflow.mdc §3",
+    "confidence": "reproduced",
+    "title": "Workflow rule says check-out opens the review window; the orchestrator never does",
+    "steps": [
+      "Move 14 bookings from Ready for check-in to Ready for check-out.",
+      "Query booking_review_windows; grep ensureReviewWindow callers."
+    ],
+    "expected": "Doc and code agree.",
+    "actual": "No windows were created. ensureReviewWindow is called only by review-lifecycle-cron (past checkouts), submit-guest-review and submit-host-guest-review. Confidence note: confirmed by code read and by 14 check-outs creating no window.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b5/run.log"],
+    "category": "docs",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 0,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "dedupe": ["#766 (doc drift family)"],
+    "viewport": null,
+    "browser": null,
+    "verified_by": [
+      "Claude (Opus 5.5), 2026-12-21 Manila, local stack. Second-provider verification pending."
+    ]
+  },
+  {
+    "workstream": "B5",
+    "persona": "Seed owner",
+    "plan": "Business",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "security_sensitive": false,
+    "issue": null,
+    "id": "QA-B5-10",
+    "route": "booking-acknowledgement / gaf-request emails, activity log",
+    "confidence": "reproduced",
+    "title": "Email and activity copy: 'Approved GAF … for approval', 'Advise' vs 'Advice', backward move called 'advanced'",
+    "steps": [
+      "Read the rendered booking acknowledgement and GAF request emails for booking 04.",
+      "Read activity_log for booking 27 after the backward move."
+    ],
+    "expected": "Plain, accurate copy.",
+    "actual": "Acknowledgement: 'We have sent your Approved GAF to the building administration for approval.' GAF request heading 'Guest Advise Form Request', body 'Guest Advice Form (GAF)'. Activity: 'advanced … from READY_FOR_CHECKIN to PENDING_DOCUMENTS'.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b5/emails/02-booking_acknowledgement_#04.html",
+      "kame-ops/state/evidence/launch-qa/b5/emails/01-gaf_request_#04.html"
+    ],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "dedupe": ["#753 (polish backlog)"],
+    "viewport": null,
+    "browser": null,
+    "verified_by": [
+      "Claude (Opus 5.5), 2026-12-21 Manila, local stack. Second-provider verification pending."
+    ]
+  },
+  {
+    "workstream": "B5",
+    "persona": "Seed owner",
+    "plan": "Business",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "security_sensitive": false,
+    "issue": null,
+    "id": "QA-B5-11",
+    "route": "/org/:orgSlug/property/:propertySlug/bookings",
+    "viewport": "1280 × 900",
+    "browser": "Playwright Chromium",
+    "confidence": "reproduced",
+    "title": "Bookings search only looks inside the selected month and the empty state does not say so",
+    "steps": [
+      "Open Bookings (defaults to December 2026).",
+      "Search 'QA-B5' (30 bookings exist in Jun to Aug 2027)."
+    ],
+    "expected": "Search finds the guest across dates, or the empty state says to change the month.",
+    "actual": "'No bookings found. Adjust your filters or clear the search.' The URL carries from=2026-12-01&to=2026-12-31.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b5/shots/bookings-search-qab5.png"],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "dedupe": ["#828 (org-wide month filter)"],
+    "verified_by": [
+      "Claude (Opus 5.5), 2026-12-21 Manila, local stack. Second-provider verification pending."
+    ]
+  }
+]
