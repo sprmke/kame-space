@@ -1,0 +1,103 @@
+[
+  {
+    "id": "QA-X-1101",
+    "title": "Saving an organization description changes its URL and interrupts Save & leave",
+    "route": "/org/:orgSlug/settings",
+    "steps": [
+      "Use a local organization whose slug differs from its display name, such as the canonical seed.",
+      "Change only Description, click Properties in the sidebar and choose Save & leave."
+    ],
+    "expected": "The description saves, the org slug stays the same and Properties opens.",
+    "actual": "HTTP 200 saved the description and changed the slug from kame-homes to kame-space. The UI landed on the renamed organization’s Settings instead of Properties.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/a11/unsaved-changes.txt"],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "confidence": "seen once",
+    "workstream": "A11",
+    "persona": "Seeded host owner",
+    "plan": "Business",
+    "viewport": "1280x850",
+    "browser": "Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-X-1102",
+    "title": "Legacy finance link drops its settings destination",
+    "route": "/finance?tab=settings",
+    "steps": [
+      "Sign in locally and open the seeded property dashboard to establish property context.",
+      "Open /finance?tab=settings.",
+      "Compare it with the current scoped property Finance URL using the same query."
+    ],
+    "expected": "Both links open Finance notifications settings for the selected property.",
+    "actual": "The flat URL opened Finance without the query. The scoped URL redirected to Notifications with module=finance.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/a11/local-navigation.txt"],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "workstream": "A11",
+    "persona": "Seeded host owner",
+    "plan": "Business",
+    "viewport": "1280x850",
+    "browser": "Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-X-1103",
+    "title": "Setup guide has no explicit close control",
+    "route": "/org/:orgSlug/property/:propertySlug",
+    "steps": [
+      "Open a local listing with incomplete setup.",
+      "Choose Finish setup and inspect the overlay controls.",
+      "Try Escape and a backdrop click on separate opens."
+    ],
+    "expected": "The overlay has a visible Close control alongside standard dismissal methods.",
+    "actual": "Escape and the backdrop closed it. There was no X or labeled close action in the overlay.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/a11/overlays.txt"],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "workstream": "A11",
+    "persona": "Seeded host owner",
+    "plan": "Business",
+    "viewport": "1280x850",
+    "browser": "Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  }
+]
