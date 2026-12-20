@@ -7,7 +7,10 @@ import { DEFAULT_AZURE_NORTH_UNIT_TYPES, GENERIC_UNIT_TYPES } from './unitTypes.
 const AZURE = 'Azure North Residences';
 
 Deno.test('buildNewPropertySeed: Azure gets residence defaults, location and capacity', () => {
-  const seed = buildNewPropertySeed({ residenceName: AZURE, unitTypes: DEFAULT_AZURE_NORTH_UNIT_TYPES });
+  const seed = buildNewPropertySeed({
+    residenceName: AZURE,
+    unitTypes: DEFAULT_AZURE_NORTH_UNIT_TYPES,
+  });
   assertEquals(seed.settings.checkInTime, '14:00');
   assertEquals(seed.settings.checkOutTime, '12:00');
   assertEquals(seed.settings.city, 'San Fernando');

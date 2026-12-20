@@ -5,10 +5,7 @@
 
 import type { createServiceClient } from './orgAuth.ts';
 import { normalizeListedOn, type ListingChannelId } from './propertyListingDetails.ts';
-import {
-  azureNorthLocationSeed,
-  isAzureNorthResidence,
-} from './propertyLocationDefaults.ts';
+import { azureNorthLocationSeed, isAzureNorthResidence } from './propertyLocationDefaults.ts';
 import {
   DEFAULT_RESIDENCE_NAME,
   defaultPropertySettingsForResidence,

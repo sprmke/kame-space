@@ -14,7 +14,10 @@ import {
   INITIAL_ENABLED_HOUSE_RULES,
   resolveHouseRulesForDisplay,
 } from '@/features/dashboard/org/lib/propertyHouseRulesConstants';
-import { bedSummaryLabel, normalizeBeds } from '@/features/dashboard/org/lib/propertyListingDetails';
+import {
+  bedSummaryLabel,
+  normalizeBeds,
+} from '@/features/dashboard/org/lib/propertyListingDetails';
 
 /** Same default as guest forms / org settings preview */
 export const DEFAULT_ORG_LOGO_URL = '/images/logo.png';
