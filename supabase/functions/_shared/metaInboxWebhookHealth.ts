@@ -47,10 +47,18 @@ function normalizeSubscribedFields(value: MetaSubscribedAppRow['subscribed_field
   return [];
 }
 
-/** `/app/subscriptions` returns fields as `{ name, version }`; Page `subscribed_apps` returns strings. */
+/** `/app/subscriptions` returns fields as `{ name, version }`. */
 function normalizeAppSubscriptionFields(value: unknown): string[] {
-  const names = Array.isArray(value) ? value.map((field) => field?.name ?? field) : value;
-  return normalizeSubscribedFields(names as MetaSubscribedAppRow['subscribed_fields']);
+  if (!Array.isArray(value)) {
+    return normalizeSubscribedFields(typeof value === 'string' ? value : null);
+  }
+  return normalizeSubscribedFields(
+    value.map((field: unknown) =>
+      typeof field === 'object' && field !== null && 'name' in field
+        ? String(field.name)
+        : String(field)
+    )
+  );
 }
 
 function sameNullableScope(a?: string | null, b?: string | null): boolean {

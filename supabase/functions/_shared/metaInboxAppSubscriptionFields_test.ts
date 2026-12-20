@@ -5,7 +5,7 @@ import {
   requiredMetaAppFields,
 } from './metaInboxWebhookHealth.ts';
 
-// Incident kame-space#688. Seed values only; fetch is stubbed, no network.
+// Incident kame-space#688.
 const CALLBACK = 'https://seed.supabase.co/functions/v1/meta-inbox-webhook';
 
 const PAGE_FIELDS = [
@@ -20,7 +20,6 @@ const PAGE_FIELDS = [
   'messaging_referrals',
 ];
 
-// Instagram's own messaging webhook fields (singular handover/referral, messaging_seen).
 const INSTAGRAM_FIELDS = [
   'messages',
   'message_echoes',
@@ -58,36 +57,36 @@ async function auditGraphResponse(data: unknown[]) {
 
 // Graph GET /app/subscriptions returns each field as { name, version }, not a bare string
 // (Meta Webhooks "Subscriptions Edge" guide example; restfb models it as SubscriptionField).
-Deno.test('incident 688: a fully subscribed page app subscription in Graph shape passes the audit', async () => {
-  const problems = await auditGraphResponse([
-    {
-      object: 'page',
-      callback_url: CALLBACK,
-      active: true,
-      fields: PAGE_FIELDS.map((name) => ({ name, version: 'v21.0' })),
-    },
-    {
-      object: 'instagram',
-      callback_url: CALLBACK,
-      active: true,
-      fields: INSTAGRAM_FIELDS.map((name) => ({ name, version: 'v21.0' })),
-    },
-  ]);
-  const pageProblems = problems.filter((problem) => problem.object === 'page');
-  console.log('audit message:', problems.map((problem) => problem.detail).join(' ') || '(none)');
-  assertEquals(pageProblems, []);
-});
+Deno.test(
+  'incident 688: a fully subscribed page app subscription in Graph shape passes the audit',
+  async () => {
+    const problems = await auditGraphResponse([
+      {
+        object: 'page',
+        callback_url: CALLBACK,
+        active: true,
+        fields: PAGE_FIELDS.map((name) => ({ name, version: 'v21.0' })),
+      },
+      {
+        object: 'instagram',
+        callback_url: CALLBACK,
+        active: true,
+        fields: INSTAGRAM_FIELDS.map((name) => ({ name, version: 'v21.0' })),
+      },
+    ]);
+    const pageProblems = problems.filter((problem) => problem.object === 'page');
+    assertEquals(pageProblems, []);
+  }
+);
 
-// Instagram uses different field names, so the Page list can never be satisfied for it.
-Deno.test('incident 688: an instagram app subscription with every Instagram messaging field passes the audit', async () => {
-  const problems = await auditGraphResponse([
-    { object: 'page', callback_url: CALLBACK, active: true, fields: PAGE_FIELDS },
-    { object: 'instagram', callback_url: CALLBACK, active: true, fields: INSTAGRAM_FIELDS },
-  ]);
-  const instagramProblems = problems.filter((problem) => problem.object === 'instagram');
-  console.log(
-    'instagram problems:',
-    instagramProblems.map((problem) => problem.detail).join(' ') || '(none)'
-  );
-  assertEquals(instagramProblems, []);
-});
+Deno.test(
+  'incident 688: an instagram app subscription with every Instagram messaging field passes the audit',
+  async () => {
+    const problems = await auditGraphResponse([
+      { object: 'page', callback_url: CALLBACK, active: true, fields: PAGE_FIELDS },
+      { object: 'instagram', callback_url: CALLBACK, active: true, fields: INSTAGRAM_FIELDS },
+    ]);
+    const instagramProblems = problems.filter((problem) => problem.object === 'instagram');
+    assertEquals(instagramProblems, []);
+  }
+);
