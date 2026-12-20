@@ -50,7 +50,7 @@ Read-only. Answers "is this instance worth driving". Each check has `ok`, `detai
 
 | Check                 | Passes when                                                                      |
 | --------------------- | -------------------------------------------------------------------------------- |
-| `ui-owner`            | the UI process is ours (our PID, or a listener whose cwd is this worktree)       |
+| `ui-owner`            | the UI listener is ours (in our Vite's process group, or cwd in this worktree)   |
 | `ui-answers`          | the UI URL returns 200                                                           |
 | `head`                | always; notes when HEAD moved since `up` (Vite serves live source)               |
 | `api-is-local`        | the app the UI serves points at `127.0.0.1` / `localhost` only                   |
@@ -78,10 +78,11 @@ node $C open / --width 375                # phone layout; the width is saved and
 
 - Handles are ARIA roles and accessible names, labels, placeholders and routes. Never coordinates.
 - Ambiguous match: add `--nth <i>` (0-based); `--exact` narrows by the full name. Hidden responsive twins are skipped.
+- A value that starts with `-` goes after `--`: `node $C fill -- "Notes" "-h"`.
 - Every drive command returns `url`, `title`, `viewport`, the `consoleErrors` and `httpErrors` seen during it, and
   `errorsBeforeCommand` (console errors, page errors and 4xx/5xx responses on the same page since the last command).
-  `node $C console` lists all of them since `up` (`--clear` to reset). A failed command still returns its `url`
-  and these error lists next to `error` and `hint`. Errors on a page that was replaced between
+  `node $C console` lists all of them since `up`, including errors still waiting on the page (`--clear` resets
+  both). A failed command still returns its `url` and these error lists next to `error` and `hint`. Errors on a page that was replaced between
   commands are not seen.
 - `open` only drives this worktree's UI; it refuses any other origin.
 - Test users: `owner` = `seed-owner@example.com` (org owner, platform super admin), `guest` = `guest.demo@example.com`.
@@ -97,7 +98,8 @@ node $C screenshot --pr <n> --name bookings --width 375   # phone
 ```
 
 `--pr` writes to `~/Projects/personal-projects/kame-ops/state/evidence/kame-space-<n>/<HEAD 12>/`, where
-`st-agent evidence upload` finds it (commit and push first so HEAD is the PR head). Without `--pr` files go to the
+`st-agent evidence upload` finds it (commit and push first so HEAD is the PR head); without that folder `--pr` stops
+and says to drop it. `--name` is a plain file name: letters, digits, `-` and `_`. Without `--pr` files go to the
 repo's durable local evidence root (`bun run evidence:path`, outside the worktree) under `verify-kame-space/`; a
 positional path writes exactly there and must be outside the worktree. Never commit media to the branch
 (`.cursor/rules/local-evidence.mdc`). `screenshot` waits until the layout stops moving (up to 5s) and reports

@@ -1,15 +1,24 @@
 import { describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
   COMMANDS,
+  SEED_PASSWORD,
   UsageError,
   apiTargetsLocal,
+  claimFile,
+  consoleEntries,
+  evidenceFile,
   insideDir,
   isLocalUrl,
   parseArgs,
+  prEvidenceDir,
   sameOrigin,
+  uiOwned,
 } from './control.mjs';
 
 const CLI = fileURLToPath(new URL('./control.mjs', import.meta.url));
@@ -42,6 +51,18 @@ describe('parseArgs', () => {
       nth: 1,
       exact: true,
     });
+  });
+
+  test('-- ends the flags, so values may look like flags', () => {
+    expect(parseArgs(['fill', '--', 'Notes', '-h']).args).toEqual({ label: 'Notes', text: '-h' });
+    expect(parseArgs(['fill', '--exact', '--', 'Notes', '--help']).args).toEqual({
+      label: 'Notes',
+      text: '--help',
+    });
+  });
+
+  test('a flag value is never read as help', () => {
+    expect(parseArgs(['screenshot', '--name', '-h']).flags).toEqual({ name: '-h' });
   });
 
   test('optional positional may be left out', () => {
@@ -108,6 +129,82 @@ describe('local-only guards', () => {
     expect(insideDir('/w/721', '/w/721')).toBe(true);
     expect(insideDir('/w/721', '/w/721/ui')).toBe(true);
     expect(insideDir('/w/721', '/w/721-other')).toBe(false);
+  });
+});
+
+describe('instance ownership', () => {
+  const root = '/w/721';
+
+  test('a reused UI with no listener is not ours', () => {
+    expect(uiOwned({ reused: true }, null, root)).toBe(false);
+  });
+
+  test('a reused UI must listen from inside the worktree', () => {
+    expect(uiOwned({ reused: true }, { pid: 9, pgid: 9, cwd: '/w/721/ui' }, root)).toBe(true);
+    expect(uiOwned({ reused: true }, { pid: 9, pgid: 9, cwd: '/w/721-other/ui' }, root)).toBe(
+      false
+    );
+  });
+
+  test('a UI up started must listen from its own process group', () => {
+    expect(uiOwned({ pid: 40 }, { pid: 41, pgid: 40, cwd: '/elsewhere' }, root)).toBe(true);
+    expect(uiOwned({ pid: 40 }, { pid: 77, pgid: 77, cwd: '/w/721/ui' }, root)).toBe(false);
+  });
+
+  test('a second claim on the state file fails', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'verify-claim-')), 'state.json');
+    claimFile(file, '{"claimedBy":1}\n');
+    expect(() => claimFile(file, '{"claimedBy":2}\n')).toThrow(/another up is starting/);
+    expect(readFileSync(file, 'utf8')).toBe('{"claimedBy":1}\n');
+  });
+});
+
+describe('console', () => {
+  test('errors still buffered in the page are reported with the saved log', () => {
+    const saved = `${JSON.stringify({ at: 't0', kind: 'http', text: '500 GET /x' })}\n`;
+    expect(consoleEntries(saved, [{ kind: 'console', text: 'boom' }], 't1')).toEqual([
+      { at: 't0', kind: 'http', text: '500 GET /x' },
+      { at: 't1', kind: 'console', text: 'boom', between: true },
+    ]);
+    expect(consoleEntries('', [], 't1')).toEqual([]);
+  });
+});
+
+describe('screenshot paths', () => {
+  const dir = '/evidence/kame-space-725/abc';
+
+  test('--name stays a file inside the evidence folder', () => {
+    expect(evidenceFile(dir, { name: 'bookings', width: 375 })).toBe(`${dir}/bookings-375.png`);
+    expect(evidenceFile(dir, {})).toBe(`${dir}/verify.png`);
+    expect(evidenceFile(dir, { name: 'home', prefix: 'ts-' })).toBe(`${dir}/ts-home.png`);
+  });
+
+  test('--name cannot leave the evidence folder', () => {
+    for (const name of ['../escape', '/tmp/escape', 'a/b', '..', '.hidden', '']) {
+      expect(() => evidenceFile(dir, { name })).toThrow(/not a plain file name/);
+    }
+  });
+
+  test('--pr needs the kame-ops evidence folder', () => {
+    const home = mkdtempSync(join(tmpdir(), 'verify-home-'));
+    const root = join(home, 'evidence');
+    expect(() => prEvidenceDir(root, 725, 'abcdef0123456789')).toThrow(
+      /no kame-ops evidence folder/
+    );
+    mkdirSync(root);
+    expect(prEvidenceDir(root, 725, 'abcdef0123456789')).toBe(
+      join(root, 'kame-space-725', 'abcdef012345')
+    );
+  });
+});
+
+describe('seed data', () => {
+  test('doctor signs in with the same password the app uses', () => {
+    const source = readFileSync(
+      new URL('../../../ui/src/features/guest/auth/lib/localTestAuth.ts', import.meta.url),
+      'utf8'
+    );
+    expect(source.match(/LOCAL_TEST_PASSWORD = '([^']+)'/)?.[1]).toBe(SEED_PASSWORD);
   });
 });
 

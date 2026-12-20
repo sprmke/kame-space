@@ -20,6 +20,9 @@ const STATE_DIR = resolve(ROOT, '.local/verify-kame-space');
 const STATE_FILE = resolve(STATE_DIR, 'state.json');
 const CONSOLE_FILE = resolve(STATE_DIR, 'console.jsonl');
 const STACK_API = 'http://127.0.0.1:54321';
+const KAME_OPS_EVIDENCE = resolve(homedir(), 'Projects/personal-projects/kame-ops/state/evidence');
+export const SEED_PASSWORD = 'seed-password';
+const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const PORT_RANGE = [5200, 5299];
 
 const LOCAL_ONLY_VITE_ENV = {
@@ -122,19 +125,26 @@ export const COMMANDS = {
 
 export class UsageError extends Error {}
 
+const HELP = { command: 'help', args: {}, flags: {} };
+const isHelp = (token) => token === '--help' || token === '-h';
+
 export function parseArgs(argv) {
-  if (argv.length === 0 || argv.includes('--help') || argv.includes('-h')) {
-    return { command: 'help', args: {}, flags: {} };
-  }
   const [command, ...rest] = argv;
+  if (command === undefined || isHelp(command)) return HELP;
   const spec = COMMANDS[command];
   if (!spec) throw new UsageError(`unknown command "${command}"; run --help`);
 
   const positionals = [];
   const flags = {};
+  let flagsEnded = false;
   for (let i = 0; i < rest.length; i++) {
     const token = rest[i];
-    if (!token.startsWith('--')) {
+    if (!flagsEnded && token === '--') {
+      flagsEnded = true;
+      continue;
+    }
+    if (!flagsEnded && isHelp(token)) return HELP;
+    if (flagsEnded || !token.startsWith('--')) {
       positionals.push(token);
       continue;
     }
@@ -199,6 +209,10 @@ class CliError extends Error {
   }
 }
 
+function readStateFile() {
+  return existsSync(STATE_FILE) ? JSON.parse(readFileSync(STATE_FILE, 'utf8')) : {};
+}
+
 function readState() {
   if (!existsSync(STATE_FILE)) {
     throw new CliError(
@@ -206,7 +220,23 @@ function readState() {
       'run `node control.mjs up` in this worktree'
     );
   }
-  return JSON.parse(readFileSync(STATE_FILE, 'utf8'));
+  const state = readStateFile();
+  if (!state.browser) {
+    throw new CliError(
+      `up (pid ${state.claimedBy}) is still starting in this worktree`,
+      'wait for it; if it died, run `node control.mjs down`'
+    );
+  }
+  return state;
+}
+
+export function claimFile(path, content) {
+  try {
+    writeFileSync(path, content, { flag: 'wx' });
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    throw new CliError('another up is starting in this worktree', 'wait for it, then run doctor');
+  }
 }
 
 function alive(pid) {
@@ -218,9 +248,9 @@ function alive(pid) {
   }
 }
 
-function commandOf(pid) {
+function psField(pid, field) {
   try {
-    return execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf8' }).trim();
+    return execFileSync('ps', ['-o', `${field}=`, '-p', String(pid)], { encoding: 'utf8' }).trim();
   } catch {
     return '';
   }
@@ -255,6 +285,16 @@ function cwdOf(pid) {
 
 export const insideDir = (root, path) => path === root || path.startsWith(`${root}/`);
 
+function uiListener(port) {
+  const pid = listenerPid(port);
+  return pid && { pid, pgid: Number(psField(pid, 'pgid')), cwd: cwdOf(pid) };
+}
+
+export function uiOwned(ui, listener, root) {
+  if (!listener) return false;
+  return ui.reused ? insideDir(root, listener.cwd) : listener.pgid === ui.pid;
+}
+
 export const isLocalUrl = (value) =>
   /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(value ?? '');
 
@@ -266,14 +306,6 @@ export function apiTargetsLocal(env) {
 }
 
 export const sameOrigin = (target, base) => new URL(target, base).origin === new URL(base).origin;
-
-function startTimeOf(pid) {
-  try {
-    return execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8' }).trim();
-  } catch {
-    return '';
-  }
-}
 
 function writeState(state) {
   writeFileSync(STATE_FILE, `${JSON.stringify(state, null, 2)}\n`);
@@ -361,7 +393,7 @@ async function up({ fresh, port, theme }) {
   }
   if (existsSync(STATE_FILE)) {
     const state = readState();
-    if (alive(state.browser.pid) && (state.ui.reused || alive(state.ui.pid))) {
+    if (alive(state.browser.pid) && uiOwned(state.ui, uiListener(state.ui.port), ROOT)) {
       const note =
         theme && theme !== state.theme
           ? `already up with theme ${state.theme}; run down, then up --theme ${theme}`
@@ -390,7 +422,16 @@ async function up({ fresh, port, theme }) {
     );
   }
   mkdirSync(STATE_DIR, { recursive: true });
+  claimFile(STATE_FILE, `${JSON.stringify({ claimedBy: process.pid })}\n`);
+  try {
+    return await startInstance({ fresh, port, theme, executable, vite });
+  } catch (error) {
+    if (!readStateFile().browser) rmSync(STATE_FILE, { force: true });
+    throw error;
+  }
+}
 
+async function startInstance({ fresh, port, theme, executable, vite }) {
   let ui;
   let reuseSkipped;
   const sticky = stickyPort();
@@ -415,7 +456,7 @@ async function up({ fresh, port, theme }) {
       port: uiPort,
       url: `http://127.0.0.1:${uiPort}`,
       pid,
-      pidStart: startTimeOf(pid),
+      pidStart: psField(pid, 'lstart'),
       reused: false,
       log,
     };
@@ -447,7 +488,7 @@ async function up({ fresh, port, theme }) {
     ui,
     browser: {
       pid: browserPid,
-      pidStart: startTimeOf(browserPid),
+      pidStart: psField(browserPid, 'lstart'),
       cdpPort,
       profile,
       log: browserLog,
@@ -481,7 +522,7 @@ async function up({ fresh, port, theme }) {
 
 async function stopGroup({ pid, pidStart }, expect) {
   if (!alive(pid)) return 'not running';
-  if (!expect.test(commandOf(pid)) || startTimeOf(pid) !== pidStart) {
+  if (!expect.test(psField(pid, 'command')) || psField(pid, 'lstart') !== pidStart) {
     return 'pid reused by another program; left alone';
   }
   try {
@@ -496,7 +537,11 @@ async function stopGroup({ pid, pidStart }, expect) {
 
 async function down() {
   if (!existsSync(STATE_FILE)) return { ok: true, stopped: [], note: 'nothing to stop' };
-  const state = readState();
+  const state = readStateFile();
+  if (!state.browser) {
+    rmSync(STATE_FILE);
+    return { ok: true, stopped: [], note: 'removed the claim of an up that did not finish' };
+  }
   const stopped = [];
   stopped.push({
     what: 'browser',
@@ -531,22 +576,13 @@ async function doctor() {
     checks.push({ name, ok, detail, ...(ok ? {} : { hint }) });
   const state = readState();
 
-  if (state.ui.reused) {
-    const owner = listenerPid(state.ui.port);
-    add(
-      'ui-owner',
-      Boolean(owner) && insideDir(ROOT, cwdOf(owner)),
-      `port ${state.ui.port} pid ${owner}`,
-      'run down, then up'
-    );
-  } else {
-    add(
-      'ui-owner',
-      alive(state.ui.pid) && listenerPid(state.ui.port) !== null,
-      `pid ${state.ui.pid}`,
-      'run down, then up'
-    );
-  }
+  const listener = uiListener(state.ui.port);
+  add(
+    'ui-owner',
+    uiOwned(state.ui, listener, ROOT),
+    `port ${state.ui.port} pid ${listener?.pid ?? 'none'}`,
+    'run down, then up'
+  );
   const uiStatus = await httpStatus(state.ui.url);
   add(
     'ui-answers',
@@ -589,7 +625,7 @@ async function doctor() {
     const res = await fetch(`${STACK_API}/auth/v1/token?grant_type=password`, {
       method: 'POST',
       headers: { apikey: env.VITE_SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: USERS.owner.email, password: 'seed-password' }),
+      body: JSON.stringify({ email: USERS.owner.email, password: SEED_PASSWORD }),
       signal: AbortSignal.timeout(10_000),
     }).catch(() => null);
     add(
@@ -624,17 +660,12 @@ async function withPage(width, action) {
   }
   if (width && width !== state.viewport) writeState({ ...state, viewport: width });
   const viewportWidth = width ?? state.viewport;
-  const { chromium } = await import('playwright');
-  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${state.browser.cdpPort}`);
-  const context = browser.contexts()[0];
-  const page =
-    context.pages().find((p) => !p.url().startsWith('devtools:')) ?? (await context.newPage());
+  const { browser, page: openPage } = await connect(state);
+  const page = openPage ?? (await browser.contexts()[0].newPage());
   const resized = await page.evaluate((w) => innerWidth !== w, viewportWidth);
   await page.setViewportSize({ width: viewportWidth, height: viewportWidth < 768 ? 812 : 800 });
   if (resized) await waitForStableLayout(page);
-  const betweenCommands = await page
-    .evaluate(() => window.__verifyErrors?.splice(0) ?? [])
-    .catch(() => []);
+  const betweenCommands = await drainErrors(page);
 
   const consoleErrors = [];
   const httpErrors = [];
@@ -671,12 +702,45 @@ async function withPage(width, action) {
   } finally {
     const at = new Date().toISOString();
     const lines = [
-      ...betweenCommands.map((e) => ({ at, ...e, between: true })),
+      ...markBetween(betweenCommands, at),
       ...consoleErrors.map((text) => ({ at, kind: 'console', text })),
       ...httpErrors.map((text) => ({ at, kind: 'http', text })),
     ];
     for (const line of lines) appendFileSync(CONSOLE_FILE, `${JSON.stringify(line)}\n`);
     await page.evaluate(collectErrorsBetweenCommands).catch(() => {});
+    await browser.close();
+  }
+}
+
+async function connect(state) {
+  const { chromium } = await import('playwright');
+  const browser = await chromium.connectOverCDP(`http://127.0.0.1:${state.browser.cdpPort}`);
+  const page = browser
+    .contexts()[0]
+    .pages()
+    .find((p) => !p.url().startsWith('devtools:'));
+  return { browser, page };
+}
+
+const drainErrors = (page) =>
+  page.evaluate(() => window.__verifyErrors?.splice(0) ?? []).catch(() => []);
+
+const markBetween = (errors, at) => errors.map((e) => ({ at, ...e, between: true }));
+
+export const consoleEntries = (logText, pending, at) => [
+  ...logText
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => JSON.parse(l)),
+  ...markBetween(pending, at),
+];
+
+async function pendingPageErrors(state) {
+  if (!alive(state.browser.pid)) return [];
+  const { browser, page } = await connect(state);
+  try {
+    return page ? await drainErrors(page) : [];
+  } finally {
     await browser.close();
   }
 }
@@ -758,6 +822,26 @@ async function target(page, candidates, what, { nth }) {
   return locator.nth(nth ?? 0);
 }
 
+export function evidenceFile(dir, { name = 'verify', width, prefix = '' }) {
+  if (!SAFE_NAME.test(name)) {
+    throw new CliError(
+      `--name "${name}" is not a plain file name`,
+      'use letters, digits, - and _ only, e.g. --name bookings'
+    );
+  }
+  return resolve(dir, `${prefix}${name}${width ? `-${width}` : ''}.png`);
+}
+
+export function prEvidenceDir(evidenceRoot, pr, head) {
+  if (!existsSync(evidenceRoot)) {
+    throw new CliError(
+      `no kame-ops evidence folder at ${evidenceRoot}`,
+      'drop --pr to write to the repo evidence root'
+    );
+  }
+  return resolve(evidenceRoot, `kame-space-${pr}`, head.slice(0, 12));
+}
+
 function evidencePath({ file, pr, name, width }) {
   if (file) {
     const path = resolve(process.cwd(), file);
@@ -769,24 +853,15 @@ function evidencePath({ file, pr, name, width }) {
     }
     return path;
   }
-  const base = `${name ?? 'verify'}${width ? `-${width}` : ''}.png`;
-  if (pr) {
-    const dir = resolve(
-      homedir(),
-      'Projects/personal-projects/kame-ops/state/evidence',
-      `kame-space-${pr}`,
-      gitHead().slice(0, 12)
-    );
-    return resolve(dir, base);
-  }
+  if (pr) return evidenceFile(prEvidenceDir(KAME_OPS_EVIDENCE, pr, gitHead()), { name, width });
   const root = execFileSync('bash', [resolve(ROOT, 'scripts/dev/local-evidence.sh'), 'path'], {
     encoding: 'utf8',
   }).trim();
-  return resolve(
-    root,
-    'verify-kame-space',
-    `${new Date().toISOString().replace(/[:.]/g, '-')}-${base}`
-  );
+  return evidenceFile(resolve(root, 'verify-kame-space'), {
+    name,
+    width,
+    prefix: `${new Date().toISOString().replace(/[:.]/g, '-')}-`,
+  });
 }
 
 async function run({ command, args, flags }) {
@@ -856,12 +931,16 @@ async function run({ command, args, flags }) {
     case 'wait-settle':
       return withPage(undefined, async (page) => ({ settled: await settle(page) }));
     case 'console': {
-      readState();
-      const entries = readFileSync(CONSOLE_FILE, 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .map((l) => JSON.parse(l));
-      if (flags.clear) writeFileSync(CONSOLE_FILE, '');
+      const state = readState();
+      const entries = consoleEntries(
+        readFileSync(CONSOLE_FILE, 'utf8'),
+        await pendingPageErrors(state),
+        new Date().toISOString()
+      );
+      writeFileSync(
+        CONSOLE_FILE,
+        flags.clear ? '' : entries.map((e) => `${JSON.stringify(e)}\n`).join('')
+      );
       return { ok: true, entries };
     }
     case 'login': {
