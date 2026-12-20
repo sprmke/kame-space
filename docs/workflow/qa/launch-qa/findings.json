@@ -3056,5 +3056,43 @@
     "confidence": "reproduced",
     "security_sensitive": true,
     "dedupe": ["QA-SEC-101"]
+  },
+  {
+    "id": "QA-SEC-401",
+    "title": "Dashboard assistant history is not bound to the active organization",
+    "workstream": "C4",
+    "route": "dashboard-assistant-chat",
+    "persona": "staff with access to multiple organizations",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Review the scope checks on existing dashboard assistant conversations and compare them with the scope used for fresh grounding."
+    ],
+    "expected": "The assistant loads conversation history only after verifying that it belongs to both the caller and the active organization.",
+    "actual": "The chat handler verifies existing conversation ownership by user ID without matching the stored organization to the active organization. Conversation history, summary and derived facts are then loaded by conversation ID and included alongside active-organization grounding. The scope gap is visible in source. No runtime cross-tenant disclosure or unauthorized write was observed.",
+    "evidence": [
+      "supabase/functions/dashboard-assistant-chat/index.ts:426",
+      "supabase/functions/dashboard-assistant-chat/index.ts:591",
+      "supabase/functions/_shared/dashboardAssistantConversationContext.ts:254"
+    ],
+    "category": "security",
+    "severity": "P2",
+    "score": {
+      "security": 1,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "suspected",
+    "security_sensitive": true,
+    "dedupe": [],
+    "verified_by": [
+      "claude (coordinator): re-read both cited files directly, confirmed the user_id-only ownership check"
+    ],
+    "issue": 775
   }
 ]

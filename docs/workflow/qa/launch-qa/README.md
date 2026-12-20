@@ -65,7 +65,10 @@ picture.
 | B1 | Guest stay journey end-to-end | L | claude | running | ctx_8056e78d05f4 | - |
 | A10 | Super admin sweep | P+L | codex | **done** | ctx_ab7d4f54e9e5 | #774, comments on #753 |
 | C9 | Mobile and PWA | P+L | codex | running | ctx_e95715fc1101 | - |
-| C4 | LLM/agent security | L | codex | running | ctx_16fc53da1042 | - |
+| C4 | LLM/agent security (static) | L | codex | **done** | ctx_16fc53da1042 | #775 |
+| C4-LIVE | LLM/agent security (live injection probes) | L | claude | running | ctx_63776bd37dec | - |
+
+**C4 note:** the static review found one real, low-severity finding (`QA-SEC-401`, #775: dashboard AI assistant conversation history isn't scoped to the active org for multi-org users). It declined the live prompt-injection probes as out of its own permitted scope (0 of 20 AI calls used, same provider-safety pattern as C1-VERIFY's first codex attempt). Dispatched the live portion separately as `C4-LIVE` on Claude with the same reinforced-authorization framing that worked for C1-VERIFY.
 
 **A10 verified findings:** `QA-SA-1001` — `approve-org-verification`/`reject-org-verification` never call
 `requireSuperAdminStepUp`, unlike 17 other money/entitlement-adjacent super-admin actions, and approving
