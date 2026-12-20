@@ -518,7 +518,7 @@ export function ChannelSyncScene() {
                 {
                   at: 86,
                   text: 'Direct bookings in your export',
-                  meta: 'Oct 14 – 17 · Kyle Santos',
+                  meta: 'Oct 14 – 17 · Booked',
                   tone: 'primary' as const,
                 },
                 {

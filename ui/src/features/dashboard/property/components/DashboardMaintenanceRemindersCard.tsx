@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 
 import { Link } from 'react-router-dom';
 
-import { ArrowRight, CheckCircle2, Clock3, Wrench } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, Clock3, Wrench } from 'lucide-react';
 
 import { useMaintenanceItems } from '@/features/dashboard/maintenance/hooks/useMaintenanceItems';
 import { useMaintenanceSummary } from '@/features/dashboard/maintenance/hooks/useMaintenanceSummary';
@@ -66,6 +66,7 @@ export function DashboardMaintenanceRemindersCard({ from, to, rangeLabel, classN
   const isRefreshing = (summaryQuery.isFetching || itemsQuery.isFetching) && !isLoading;
   const maintenanceHref = `${propertySectionPath(orgSlug, propertySlug, 'maintenance')}?from=${from}&to=${to}`;
   const pending = summary?.pending ?? 0;
+  const overdue = summary?.overdue ?? 0;
   const completed = summary?.completed ?? 0;
 
   return (
@@ -105,6 +106,17 @@ export function DashboardMaintenanceRemindersCard({ from, to, rangeLabel, classN
             <Clock3 className="size-3 shrink-0" aria-hidden />
             {pending} pending
           </span>
+          {overdue > 0 ? (
+            <span
+              className={cn(
+                ATTENTION_SEVERITY_STYLES.critical.chip,
+                'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold normal-case text-rose-900 dark:text-rose-100'
+              )}
+            >
+              <AlertTriangle className="size-3 shrink-0" aria-hidden />
+              {overdue} overdue
+            </span>
+          ) : null}
           <span className="border-border/60 bg-muted/40 text-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold">
             <CheckCircle2 className="text-muted-foreground size-3 shrink-0" aria-hidden />
             {completed} done

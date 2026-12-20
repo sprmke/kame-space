@@ -17,7 +17,10 @@ import { resolveScopedPropertyAccess } from '../_shared/propertyScope.ts';
 import { serveAuthenticated } from '../_shared/serveEdge.ts';
 import { logAssetActivity } from '../_shared/assetActivity.ts';
 import { assertAssetRowInScope } from '../_shared/assetRowScope.ts';
-import { validateMaintenanceItemFields } from '../_shared/maintenanceValidation.ts';
+import {
+  validateMaintenanceItemFields,
+  validateMaintenanceItemPatchFields,
+} from '../_shared/maintenanceValidation.ts';
 import { capturePostHogEvent } from '../_shared/posthog.ts';
 
 serveAuthenticated('maintenance-items', async (req, user) => {
@@ -160,28 +163,36 @@ serveAuthenticated('maintenance-items', async (req, user) => {
       return jsonError(req, 'Missing id');
     }
     const scope = isRecurrenceEditScope(body.scope) ? body.scope : 'this';
-    const label = typeof body.label === 'string' ? body.label.trim() : '';
-    const category = typeof body.category === 'string' ? body.category.trim() : '';
+    const label = typeof body.label === 'string' ? body.label.trim() : undefined;
+    const category = typeof body.category === 'string' ? body.category.trim() : undefined;
     const scheduledOn =
       typeof body.scheduled_on === 'string' ? body.scheduled_on.slice(0, 10) : undefined;
-    const fieldError = validateMaintenanceItemFields({
-      label,
-      category,
+    const fieldError = validateMaintenanceItemPatchFields({
+      ...(label !== undefined ? { label } : {}),
+      ...(category !== undefined ? { category } : {}),
       ...(scheduledOn !== undefined ? { scheduledOn } : {}),
       notes: body.notes,
       recurrenceUntil:
         typeof body.recurrence_until === 'string' ? body.recurrence_until.slice(0, 10) : null,
     });
     if (fieldError) return jsonError(req, fieldError);
-    const patch: Parameters<typeof updateMaintenanceItem>[1] = {
-      label,
-      category,
-    };
+    const patch: Parameters<typeof updateMaintenanceItem>[1] = {};
+    if (label !== undefined) patch.label = label;
+    if (category !== undefined) patch.category = category;
     if (scheduledOn !== undefined) {
       patch.scheduled_on = scheduledOn;
     }
     if (body.notes !== undefined) {
       patch.notes = typeof body.notes === 'string' ? body.notes : null;
+    }
+    if (body.expected_completed_at !== undefined) {
+      if (body.expected_completed_at === null) {
+        patch.expected_completed_at = null;
+      } else if (typeof body.expected_completed_at === 'string' && body.expected_completed_at) {
+        patch.expected_completed_at = body.expected_completed_at;
+      } else {
+        return jsonError(req, 'Invalid fields');
+      }
     }
     patch.telegramReminder = parseMaintenanceTelegramReminderInput(body);
     const recurrence_interval =
@@ -198,7 +209,19 @@ serveAuthenticated('maintenance-items', async (req, user) => {
       patch.recurrence_until = body.recurrence_until.slice(0, 10);
     }
     await assertAssetRowInScope({ table: 'maintenance_items', scope: { propertyId }, id });
-    const result = await updateMaintenanceItem(id, patch, scope);
+    let result: Awaited<ReturnType<typeof updateMaintenanceItem>>;
+    try {
+      result = await updateMaintenanceItem(id, patch, scope);
+    } catch (e) {
+      if (e instanceof Error && e.message === 'maintenance_item_changed') {
+        return jsonError(
+          req,
+          'This reminder changed since you loaded it. Refresh and try again.',
+          409
+        );
+      }
+      throw e;
+    }
     await logAssetActivity({
       req,
       user,
@@ -208,8 +231,12 @@ serveAuthenticated('maintenance-items', async (req, user) => {
       accessKind: access.accessKind,
       memberId: access.memberId,
       targetId: id,
-      targetLabel: label,
-      metadata: { category, edit_scope: scope, updated_count: result.updated_count },
+      targetLabel: label ?? result.row.label,
+      metadata: {
+        category: category ?? result.row.category ?? '',
+        edit_scope: scope,
+        updated_count: result.updated_count,
+      },
     });
     return jsonSuccess(req, result.row, {
       updated_count: result.updated_count,

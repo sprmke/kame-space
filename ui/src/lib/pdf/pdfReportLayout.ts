@@ -192,23 +192,79 @@ export function drawSectionEyebrow(
   doc: jsPDF,
   y: number,
   title: string,
-  subtitle?: string
+  subtitle?: string,
+  /** Space the following block needs; keep it on the same page as the last subtitle line. */
+  minBottomAfter = 0
 ): number {
   const m = PDF_LAYOUT.margin;
+  const pageBottom =
+    doc.internal.pageSize.getHeight() -
+    PDF_LAYOUT.margin -
+    minBottomAfter -
+    PDF_LAYOUT.afterSectionTitle;
 
-  setPdfFont(doc, 'bold', PDF_TYPE.section);
-  setPdfText(doc, PDF_COLORS.foreground);
-  doc.text(title, m, y);
+  const drawTitle = () => {
+    setPdfFont(doc, 'bold', PDF_TYPE.section);
+    setPdfText(doc, PDF_COLORS.foreground);
+    doc.text(title, m, y);
+  };
 
-  if (subtitle) {
-    y += 5;
-    setPdfFont(doc, 'semibold', PDF_TYPE.caption);
-    setPdfText(doc, PDF_COLORS.muted);
-    doc.text(subtitle, m, y);
-    return y + PDF_LAYOUT.afterSectionTitle;
+  if (!subtitle) {
+    y = ensurePageSpace(doc, y, PDF_LAYOUT.afterSectionTitle + 2 + minBottomAfter);
+    drawTitle();
+    return y + PDF_LAYOUT.afterSectionTitle + 2;
   }
 
-  return y + PDF_LAYOUT.afterSectionTitle + 2;
+  setPdfFont(doc, 'semibold', PDF_TYPE.caption);
+  const lines = doc.splitTextToSize(subtitle, contentWidth(doc)) as string[];
+  const lineHeight = PDF_LAYOUT.metaLine;
+  const titleGap = 5;
+  const totalNeed = titleGap + lines.length * lineHeight;
+
+  // Whole block fits here.
+  if (y + totalNeed <= pageBottom) {
+    drawTitle();
+    y += titleGap;
+    setPdfFont(doc, 'semibold', PDF_TYPE.caption);
+    setPdfText(doc, PDF_COLORS.muted);
+    doc.text(lines, m, y);
+    return y + Math.max(0, lines.length - 1) * lineHeight + PDF_LAYOUT.afterSectionTitle;
+  }
+
+  // Try a fresh page before splitting the subtitle.
+  if (PDF_LAYOUT.margin + totalNeed <= pageBottom) {
+    y = startNewPage(doc);
+    drawTitle();
+    y += titleGap;
+    setPdfFont(doc, 'semibold', PDF_TYPE.caption);
+    setPdfText(doc, PDF_COLORS.muted);
+    doc.text(lines, m, y);
+    return y + Math.max(0, lines.length - 1) * lineHeight + PDF_LAYOUT.afterSectionTitle;
+  }
+
+  // A subtitle longer than one page: keep the title once, then continue the wrapped lines
+  // across pages, reserving `minBottomAfter` on the last one.
+  if (y + titleGap > pageBottom) y = startNewPage(doc);
+  drawTitle();
+  y += titleGap;
+  setPdfFont(doc, 'semibold', PDF_TYPE.caption);
+  setPdfText(doc, PDF_COLORS.muted);
+
+  let index = 0;
+  while (index < lines.length) {
+    const available = Math.floor((pageBottom - y) / lineHeight) + 1;
+    if (available <= 0) {
+      y = startNewPage(doc);
+      continue;
+    }
+    const chunk = lines.slice(index, index + available);
+    doc.text(chunk, m, y);
+    index += chunk.length;
+    y += Math.max(0, chunk.length - 1) * lineHeight;
+    if (index < lines.length) y = startNewPage(doc);
+  }
+
+  return y + PDF_LAYOUT.afterSectionTitle;
 }
 
 /** Extra gap before a major report section (overview → stays → transactions). */

@@ -38,7 +38,8 @@ export function MarketingImage({
   sizes,
 }: MarketingImageProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const [broken, setBroken] = useState(false);
+  const [brokenSrc, setBrokenSrc] = useState<string | null>(null);
+  const broken = brokenSrc === src;
   const responsive = useMemo(
     () => buildResponsiveImage(src, { storageTransforms: storageTransformsEnabled() }),
     [src]
@@ -55,7 +56,7 @@ export function MarketingImage({
     decoding: 'async' as const,
     onError: () => {
       if (useResponsive) setFailedSrc(src);
-      else setBroken(true);
+      else setBrokenSrc(src);
     },
   };
 

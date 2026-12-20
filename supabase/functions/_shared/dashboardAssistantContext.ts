@@ -202,7 +202,7 @@ export type HostSafeGroundingFacts = {
       netProfit: string;
     };
   } | null;
-  maintenance: { total: number; completed: number; pending: number } | null;
+  maintenance: { total: number; completed: number; pending: number; overdue: number } | null;
   permissions: string[];
 };
 
@@ -309,16 +309,20 @@ export async function buildHostSafeGroundingFacts(
   ) {
     const today = manilaTodayIso();
     const monthStart = `${today.slice(0, 7)}-01`;
-    const totals = { total: 0, completed: 0, pending: 0 };
+    const totals = { total: 0, completed: 0, pending: 0, overdue: 0 };
     for (const id of propertyIds) {
       const result = await computeMaintenanceSummary({
         propertyId: id,
         from: monthStart,
         to: today,
+        // Month-to-date grounding must stay period-bounded; the overdue backlog is a
+        // separate question and is answered by the maintenance tools.
+        includeOverdue: false,
       });
       totals.total += result.total;
       totals.completed += result.completed;
       totals.pending += result.pending;
+      totals.overdue += result.overdue;
     }
     maintenance = totals;
   }

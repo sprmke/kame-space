@@ -52,6 +52,8 @@ type Args = {
   canEditParking?: boolean;
   /** When false, hide Add/Edit pets. */
   canEditPets?: boolean;
+  /** When false, hide Copy guest form link (issuing the token needs workflow edit). */
+  canShareGuestForm?: boolean;
   /** When false, hide Find parking / guest parking link actions. */
   canManagePayParking?: boolean;
   /** Show the Reschedule row — gated on stay-edit permission + a pre-check-out status. */
@@ -79,6 +81,7 @@ export function buildBookingDetailActions({
   canRunAiSummary = true,
   canEditParking = true,
   canEditPets = true,
+  canShareGuestForm = true,
   canManagePayParking = true,
   canReschedule = false,
   hasOwnDefaultParking = false,
@@ -203,7 +206,7 @@ export function buildBookingDetailActions({
   }
 
   // OTA-ingested booking still awaiting review — let the host forward the completion form.
-  if (guestFormCompletion?.eligible) {
+  if (canShareGuestForm && guestFormCompletion?.eligible) {
     actions.push({
       key: 'guest-form-completion-copy',
       label: guestFormCompletion.pending ? 'Creating guest form link…' : 'Copy guest form link',

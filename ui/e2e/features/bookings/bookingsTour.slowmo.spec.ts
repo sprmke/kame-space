@@ -72,8 +72,8 @@ test.describe('bookings tour @demo', () => {
     await page.keyboard.press('Escape');
     await demoPause(page, 0.6);
 
-    // The trigger's accessible name is its current value ("Priority"), not a purpose label.
-    await page.getByRole('button', { name: /^Priority|^Check-in date|^Newest|^Oldest/ }).click();
+    // The trigger's accessible name is "Sort bookings: <current value>".
+    await page.getByRole('button', { name: /^Sort bookings:/ }).click();
     await demoPause(page, 1.6);
     await page.keyboard.press('Escape');
     await demoPause(page, 0.6);

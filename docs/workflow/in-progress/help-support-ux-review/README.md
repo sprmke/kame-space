@@ -211,8 +211,9 @@ bun run test:e2e:help:screens       # recapture into screenshots/after
 
 ### Recordings
 
-Slow-motion videos land in [`recordings/`](./recordings) after
-`bun run test:e2e:help:tour:video`:
+Slow-motion videos land under `test-results/playwright/` after
+`bun run test:e2e:help:tour:video`. Copy them into [`recordings/`](./recordings) with the
+names below before linking:
 
 | Video                                 | Scenario                                                    | Width |
 | ------------------------------------- | ----------------------------------------------------------- | ----- |
