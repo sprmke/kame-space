@@ -67,6 +67,8 @@ picture.
 | C9 | Mobile and PWA | P+L | codex | **done** | ctx_e95715fc1101 | comment on #753 |
 | C4 | LLM/agent security (static) | L | codex | **done** | ctx_16fc53da1042 | #775 |
 | C4-LIVE | LLM/agent security (live injection probes) | L | claude | running | ctx_63776bd37dec | - |
+| A5 | Host org level sweep | L | codex | running | ctx_0b6daede578c | - |
+| C6 | Load and capacity | L | codex | running | ctx_278318184979 | - |
 
 **C4 note:** the static review found one real, low-severity finding (`QA-SEC-401`, #775: dashboard AI assistant conversation history isn't scoped to the active org for multi-org users). It declined the live prompt-injection probes as out of its own permitted scope (0 of 20 AI calls used, same provider-safety pattern as C1-VERIFY's first codex attempt). Dispatched the live portion separately as `C4-LIVE` on Claude with the same reinforced-authorization framing that worked for C1-VERIFY.
 
