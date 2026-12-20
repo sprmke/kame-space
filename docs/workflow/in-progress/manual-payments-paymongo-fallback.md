@@ -1,5 +1,5 @@
 ---
-stage: planned
+stage: in-progress
 title: 'Manual payments while PayMongo is off (receipt upload + review, super-admin switch)'
 status: planned
 tags: [planning, billing, paymongo, parking, plans, payments, super-admin]
