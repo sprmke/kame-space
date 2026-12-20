@@ -70,7 +70,7 @@ Lane P, G0, Playwright Chromium at 1280px and 375px, production (`b9fe0f143`). S
 - [ ] dashboard, bookings, booking detail — **A6**
 - [ ] finance, pricing, analytics, maintenance — **A6**
 - [ ] marketing, inbox, reviews, notifications, templates — **A7**
-- [ ] public pages (+editor), team, settings (~20 sections), announcements, help — **A8**
+- [x] public pages (+editor), team, settings (~20 sections), announcements, help — **A8** (done: #791, comment #753)
 
 ## 3.6 Host parking level — workstream A9
 
