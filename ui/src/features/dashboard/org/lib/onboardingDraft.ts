@@ -65,8 +65,7 @@ function sanitizeDraft(raw: unknown): OnboardingDraft | null {
   };
 }
 
-/** True when the draft holds something worth restoring. */
-export function onboardingDraftHasContent(draft: OnboardingDraft): boolean {
+function onboardingDraftHasContent(draft: OnboardingDraft): boolean {
   return Boolean(
     draft.orgName.trim() ||
     draft.contactPhone.trim() ||
@@ -123,7 +122,6 @@ export function clearOnboardingDraft(storage: DraftStorage, userId: string): voi
   try {
     storage.removeItem(onboardingDraftKey(userId));
   } catch {
-    // Same as above: nothing to recover.
   }
 }
 

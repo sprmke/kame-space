@@ -2,12 +2,12 @@ import {
   defaultUnitTypesForResidence,
   resolveUnitTypeIdFromCapacity,
 } from '@/features/dashboard/bookings/lib/unitTypes';
+import { slugifyOrgName } from '@/features/dashboard/org/lib/orgSettingsForm';
 import {
   cancellationPolicyEqual,
   readCancellationPolicyFromSettings,
   type CancellationPolicy,
 } from '@/features/dashboard/org/lib/cancellationPolicy';
-import { slugifyOrgName } from '@/features/dashboard/org/lib/orgSettingsForm';
 import { DEFAULT_RESIDENCE_NAME } from '@/features/dashboard/org/lib/propertyDisplay';
 import {
   INITIAL_ENABLED_HOUSE_RULES,
@@ -408,8 +408,8 @@ export function propertyProfileSettingsPatch(draft: PropertyProfileDraft): Recor
     checkOutTime: draft.checkOutTime,
     cleaningBufferMinutes: draft.cleaningBufferMinutes,
     selfCheckIn: draft.selfCheckIn,
-    beds: normalizeBeds(draft.beds),
-    listedOn: normalizeListedOn(draft.listedOn),
+    beds: draft.beds,
+    listedOn: draft.listedOn,
     media: draft.media,
     enabledAmenities: draft.enabledAmenities,
     customAmenities: draft.customAmenities,

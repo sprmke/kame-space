@@ -99,7 +99,7 @@ serveAuthenticated('create-property', async (req, user) => {
   const seed = buildNewPropertySeed({
     residenceName,
     unitTypes: await loadResidenceUnitTypes(supabase, residenceName),
-    unitTypeId: body.unitTypeId,
+    unitTypeId: typeof body.unitTypeId === 'string' ? body.unitTypeId : null,
     listedOn: normalizeListedOn(body.listedOn),
     maxGuests,
     address,

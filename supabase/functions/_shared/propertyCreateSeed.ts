@@ -9,13 +9,14 @@ import { azureNorthLocationSeed, isAzureNorthResidence } from './propertyLocatio
 import {
   DEFAULT_RESIDENCE_NAME,
   defaultPropertySettingsForResidence,
+  getResidencePropertyDefaults,
 } from './propertyResidenceDefaults.ts';
 import { mergeUnitTypes, type DevelopmentUnitType } from './unitTypes.ts';
 
 export type NewPropertySeedInput = {
   residenceName: string | null;
   unitTypes: DevelopmentUnitType[];
-  unitTypeId?: unknown;
+  unitTypeId?: string | null;
   listedOn?: ListingChannelId[] | null;
   maxGuests?: number | null;
   address?: string | null;
@@ -36,7 +37,7 @@ export function buildNewPropertySeed(input: NewPropertySeedInput): NewPropertySe
     ...(azureLocation?.settings ?? {}),
   };
 
-  const requestedId = typeof input.unitTypeId === 'string' ? input.unitTypeId.trim() : '';
+  const requestedId = input.unitTypeId?.trim() ?? '';
   const unitType = requestedId
     ? (input.unitTypes.find((entry) => entry.id === requestedId) ?? null)
     : null;
@@ -52,9 +53,10 @@ export function buildNewPropertySeed(input: NewPropertySeedInput): NewPropertySe
   const listedOn = normalizeListedOn(input.listedOn);
   if (listedOn) settings.listedOn = listedOn;
 
+  const defaults = getResidencePropertyDefaults(residence);
   const maxGuests = unitType
-    ? (settings.maxGuests as number)
-    : (input.maxGuests ?? (settings.maxGuests as number));
+    ? unitType.maxAdults + unitType.maxChildren
+    : (input.maxGuests ?? defaults.maxAdults.default + defaults.maxChildren.default);
 
   return {
     settings,

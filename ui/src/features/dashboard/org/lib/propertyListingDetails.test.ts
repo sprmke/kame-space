@@ -4,7 +4,6 @@ import {
   bedSummaryLabel,
   bedsSleepCapacity,
   listedOnCalendarChannelLabels,
-  listedOnHasCalendarChannel,
   normalizeBeds,
   normalizeListedOn,
   suggestedBedsForUnit,
@@ -42,13 +41,6 @@ describe('validateListedOn', () => {
 });
 
 describe('calendar channels', () => {
-  it('treats Facebook as not a calendar channel', () => {
-    expect(listedOnHasCalendarChannel(['facebook'])).toBe(false);
-    expect(listedOnHasCalendarChannel([])).toBe(false);
-    expect(listedOnHasCalendarChannel(null)).toBe(false);
-    expect(listedOnHasCalendarChannel(['facebook', 'agoda'])).toBe(true);
-  });
-
   it('lists calendar channel labels in order', () => {
     expect(listedOnCalendarChannelLabels(['booking', 'facebook', 'airbnb'])).toEqual([
       'Airbnb',

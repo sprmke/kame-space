@@ -14,6 +14,7 @@ import { ListedOnChips } from '@/features/dashboard/org/components/listing-detai
 import { UnitTypeChips } from '@/features/dashboard/org/components/listing-details/UnitTypeChips';
 import { OnboardingFeatureShowcase } from '@/features/dashboard/org/components/onboarding/OnboardingFeatureShowcase';
 import { OnboardingHostVerificationSection } from '@/features/dashboard/org/components/onboarding/OnboardingHostVerificationSection';
+import { HostIdentityVerifyButton } from '@/features/verification/components/HostIdentityVerifyButton';
 import {
   OnboardingProfileHeader,
   readGoogleAvatarUrl,
@@ -49,6 +50,7 @@ import {
 } from '@/features/dashboard/org/lib/orgLanding';
 import { DUPLICATE_ORGANIZATION_NAME_MESSAGE } from '@/features/dashboard/org/lib/orgSettingsValidation';
 import {
+  ORG_VERIFICATION_RIGHTS,
   type OrgVerificationRights,
   verificationRightsNeedsContractEnd,
   validateVerificationContractEndDate,
@@ -60,6 +62,8 @@ import {
   DEFAULT_PARKING_RESIDENCE_NAME,
   DEFAULT_PARKING_TOWER,
   getParkingLevelsForTower,
+  isAzureNorthParkingLevel,
+  isAzureNorthParkingTower,
   type AzureNorthParkingLevel,
   type AzureNorthParkingTower,
 } from '@/features/dashboard/org/lib/parkingResidences';
@@ -78,6 +82,7 @@ import {
 } from '@/features/dashboard/org/lib/propertyResidences';
 import {
   formatTowerAndUnit,
+  isPropertyTower,
   isPropertyTowerForResidence,
   isValidUnitNumber,
   sanitizeUnitNumberInput,
@@ -92,7 +97,6 @@ import {
 } from '@/features/dashboard/org/lib/tenantPaths';
 import type { Organization } from '@/features/dashboard/org/types';
 
-import { HostIdentityVerifyButton } from '@/features/verification/components/HostIdentityVerifyButton';
 
 import { AvailabilityCheckInput } from '@/components/AvailabilityCheckInput';
 import { LegalLink } from '@/components/legal/LegalLink';
@@ -317,20 +321,27 @@ export function OnboardingPage() {
     setContactPhone(draft.contactPhone);
     setHostProperty(draft.hostProperty);
     setHostParking(draft.hostParking);
-    setUserRole(draft.userRole as OrgVerificationRights | '');
+    const restoredRole = ORG_VERIFICATION_RIGHTS.find((option) => option.value === draft.userRole);
+    if (restoredRole) setUserRole(restoredRole.value);
     setUserContractEndDate(draft.userContractEndDate);
     setPropertyName(draft.propertyName);
-    if (isPropertyTowerForResidence(draft.tower, DEFAULT_RESIDENCE_NAME)) {
-      setTower(draft.tower as PropertyTower);
+    if (
+      isPropertyTower(draft.tower) &&
+      isPropertyTowerForResidence(draft.tower, DEFAULT_RESIDENCE_NAME)
+    ) {
+      setTower(draft.tower);
     }
     setUnitNumber(draft.unitNumber);
     setUnitTouched(Boolean(draft.unitNumber));
     setUnitTypeId(draft.unitTypeId);
     setListedOn(draft.listedOn);
-    if ((AZURE_NORTH_PARKING_TOWERS as readonly string[]).includes(draft.parkingTower)) {
-      setParkingTower(draft.parkingTower as AzureNorthParkingTower);
-      if (getParkingLevelsForTower(draft.parkingTower).includes(draft.parkingLevel)) {
-        setParkingLevel(draft.parkingLevel as AzureNorthParkingLevel);
+    if (isAzureNorthParkingTower(draft.parkingTower)) {
+      setParkingTower(draft.parkingTower);
+      if (
+        isAzureNorthParkingLevel(draft.parkingLevel) &&
+        getParkingLevelsForTower(draft.parkingTower).includes(draft.parkingLevel)
+      ) {
+        setParkingLevel(draft.parkingLevel);
       }
     }
     setSlotNumber(draft.slotNumber);

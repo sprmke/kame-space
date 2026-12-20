@@ -1,10 +1,10 @@
 import type { AppSettingsFormValues } from '@/features/dashboard/bookings/hooks/useAppSettings';
-import { cancellationPolicyEqual } from '@/features/dashboard/org/lib/cancellationPolicy';
 import {
   paymentMethodsEqual,
   syncLegacyPaymentFieldsFromMethods,
   type PropertyPaymentMethod,
 } from '@/features/dashboard/org/lib/paymentMethods';
+import { cancellationPolicyEqual } from '@/features/dashboard/org/lib/cancellationPolicy';
 import {
   automationTogglesEqual,
   type PropertyAutomationToggles,

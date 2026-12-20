@@ -318,7 +318,7 @@ serveAuthenticated('create-organization', async (req, user) => {
     const seed = buildNewPropertySeed({
       residenceName,
       unitTypes: await loadResidenceUnitTypes(supabase, residenceName),
-      unitTypeId: body.unitTypeId,
+      unitTypeId: typeof body.unitTypeId === 'string' ? body.unitTypeId : null,
       listedOn: normalizeListedOn(body.listedOn),
     });
     propertyUnitTypeId = seed.unitTypeId;

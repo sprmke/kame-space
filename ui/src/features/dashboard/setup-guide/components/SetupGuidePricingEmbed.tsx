@@ -17,15 +17,15 @@ import {
   parkingPricingDefaultsFromDto,
 } from '@/features/dashboard/parking/lib/parkingPricingDefaults';
 import {
+  isValidParkingRate,
+  PARKING_MIN_RATE_MESSAGE,
+} from '@/features/dashboard/parking/lib/parkingRateRules';
+import {
   buildParkingPricingSavePatch,
   parkingPricingBaselineFromDto,
   parkingPricingFormHasBaseRateChanges,
   type ParkingPricingFormBaseline,
 } from '@/features/dashboard/parking/lib/parkingPricingSave';
-import {
-  isValidParkingRate,
-  PARKING_MIN_RATE_MESSAGE,
-} from '@/features/dashboard/parking/lib/parkingRateRules';
 import { PricingRatesFormCard } from '@/features/dashboard/pricing/components/PricingRatesFormCard';
 import {
   usePropertyPricing,

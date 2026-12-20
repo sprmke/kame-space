@@ -86,10 +86,6 @@ export function validateListedOn(raw: unknown): string | null {
   return null;
 }
 
-export function listedOnHasCalendarChannel(listedOn: readonly ListingChannelId[] | null): boolean {
-  return Boolean(listedOn?.some((id) => CALENDAR_LISTING_CHANNEL_IDS.includes(id)));
-}
-
 /** Calendar channels the host picked, as labels in canonical order. */
 export function listedOnCalendarChannelLabels(
   listedOn: readonly ListingChannelId[] | null
