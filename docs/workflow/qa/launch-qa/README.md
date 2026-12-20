@@ -88,7 +88,7 @@ including an approvals filter that silently excludes the thing its label names).
 | C12 | Money/data integrity audit | L | claude (retry; codex stopped itself on a safety check) | running | ctx_57176ccbc905 | - |
 | B6 | Team/RBAC matrix | L | codex | **blocked** (wedged edge runtime, 0 findings) | ctx_cbdd98cf26be | needs a retry after the stack recovers |
 | C7 | Real-user performance (prod, no local stack needed) | P | codex | running | ctx_ccb0533faed2 | - |
-| C11 | Notification content review (code-only, no local stack needed) | L | codex | running | ctx_85f19e624871 | - |
+| C11 | Notification content review (code-only, no local stack needed) | L | codex | **done** | ctx_85f19e624871 | #810 #811, comment on #753 |
 | C16 | Browser matrix (WebKit, Firefox) | L | codex | **done** | ctx_bce22e03741c | comment on #796 (no new findings) |
 | C6 | Load and capacity | L | codex | **done** | ctx_278318184979 | #776, comment on #753 |
 
