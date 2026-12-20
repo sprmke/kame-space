@@ -18,6 +18,7 @@ import type { FinanceBookingLedgerRow } from '@/features/dashboard/finance/lib/t
 import { AdminListCardOverflowMenu } from '@/components/mobile/AdminListCardOverflowMenu';
 import { SwipeableRow } from '@/components/mobile/native/SwipeableRow';
 import { FinanceStaysCardGridSkeleton } from '@/components/skeletons/AdminSkeletons';
+import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { toneIconWrapClasses } from '@/lib/statusToneColors';
 import { cn } from '@/lib/utils';
 import { formatMoney } from '@/utils/format/currency';
@@ -40,6 +41,7 @@ export function FinanceLedgerCardGrid({
   onOpenSeries,
 }: Props) {
   const [drawerStay, setDrawerStay] = useState<FinanceBookingLedgerRow | null>(null);
+  const isBelowLg = useIsBelowLg();
 
   if (isLoading) return <FinanceStaysCardGridSkeleton />;
   if (rows.length === 0) return null;
@@ -305,7 +307,11 @@ export function FinanceLedgerCardGrid({
             </div>
           );
 
-          if (entry.source === 'transaction' && (onEditTransaction || onDeleteTransaction)) {
+          if (
+            isBelowLg &&
+            entry.source === 'transaction' &&
+            (onEditTransaction || onDeleteTransaction)
+          ) {
             return (
               <SwipeableRow
                 key={entry.id}

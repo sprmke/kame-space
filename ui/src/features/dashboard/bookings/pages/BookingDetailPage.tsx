@@ -469,7 +469,7 @@ export function BookingDetailPage() {
         {/* Desktop / tablet back; phone uses AppBar back. */}
         <Link
           to={bookingsHref}
-          className="text-muted-foreground hover:text-foreground hidden items-center gap-1.5 text-xs font-medium transition-colors md:inline-flex"
+          className="text-muted-foreground hover:text-foreground focus-ring -my-2 hidden min-h-[44px] items-center gap-1.5 rounded-md px-1 text-xs font-medium transition-colors md:inline-flex"
         >
           <ArrowLeft className="size-3.5" />
           Back to Bookings

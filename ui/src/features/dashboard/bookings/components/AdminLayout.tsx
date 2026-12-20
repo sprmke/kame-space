@@ -2,6 +2,7 @@ import {
   Suspense,
   lazy,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -93,6 +94,11 @@ import {
 } from '@/features/dashboard/bookings/lib/adminTabMemory';
 import { resolveActiveNavHref } from '@/features/dashboard/bookings/lib/navActive';
 import { DashboardChromeProvider } from '@/features/dashboard/lib/dashboardChromeContext';
+import { AdminQuickAccessHub } from '@/features/dashboard/bookings/components/AdminQuickAccessHub';
+import {
+  resolveQuickAccessPaths,
+  resolveQuickAccessScope,
+} from '@/features/dashboard/bookings/lib/adminQuickAccess';
 import { recordWorkRecent } from '@/features/dashboard/native-hubs/lib/workRecent';
 import { NotificationBell } from '@/features/dashboard/notifications/components/NotificationBell';
 import { NotificationsProvider } from '@/features/dashboard/notifications/components/NotificationsProvider';
@@ -347,8 +353,14 @@ function PropertyLifecycleBannerSlot() {
 }
 
 function AdminLayoutShell({ children, fillMain = false }: Props) {
+  const fabSuppressed = useContext(AdminLayoutFabSuppressedActiveContext);
   const brandStyle = useAdminBrandThemeStyle();
   const location = useLocation();
+  /**
+   * Booking detail owns its own action surfaces (Edit + ⋯ + the Progress rail) and the
+   * floating Quick access pill sits over the rail's primary CTA (review P2-10).
+   */
+  const hideQuickAccessFab = /\/property\/[^/]+\/bookings\/[^/]+$/.test(location.pathname);
   const navigate = useNavigate();
   useNavDirection();
   const { resolvedTheme } = useTheme();
@@ -492,6 +504,7 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
   const [assistantUnavailableReason, setAssistantUnavailableReason] =
     useState<AssistantUnavailableReason | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const { open: openUpgradeModal } = useUpgradeModal();
   // One collapse preference for both modes, so a mode switch never resizes the sidebar.
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed);
@@ -531,7 +544,39 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
 
   useEffect(() => {
     setNotificationsOpen(false);
+    setToolsOpen(false);
   }, [location.pathname]);
+
+  const quickAccessPaths = useMemo(() => {
+    const orgSlug = tenant?.orgSlug ?? parkingTenant?.orgSlug ?? routeOrgSlug;
+    return resolveQuickAccessPaths({
+      scope: resolveQuickAccessScope(location.pathname),
+      orgSlug,
+      propertySlug: tenant?.propertySlug ?? routePropertySlug,
+      parkingSlug: parkingTenant?.parkingSlug ?? routeParkingSlug,
+    });
+  }, [
+    location.pathname,
+    tenant?.orgSlug,
+    tenant?.propertySlug,
+    parkingTenant?.orgSlug,
+    parkingTenant?.parkingSlug,
+    routeOrgSlug,
+    routePropertySlug,
+    routeParkingSlug,
+  ]);
+
+  const openNotificationsFromHub = useCallback(() => {
+    setToolsOpen(false);
+    setAssistantOpen(false);
+    setNotificationsOpen(true);
+  }, []);
+
+  const openAssistantFromHub = useCallback(() => {
+    setToolsOpen(false);
+    setNotificationsOpen(false);
+    setAssistantOpen(true);
+  }, []);
 
   useEffect(() => {
     if (!activeNavHref) return;
@@ -562,6 +607,7 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
 
     lastHandledAssistantOpenRequestIdRef.current = assistantOpenRequestId;
     setNotificationsOpen(false);
+    setToolsOpen(false);
 
     if (outcome.kind === 'open') {
       setAssistantOpen(true);
@@ -965,31 +1011,50 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
 
             <GuestProfileModal open={profileModalOpen} onOpenChange={setProfileModalOpen} />
 
-            {/* Phone: Alerts live under Inbox / Alerts tab. Desktop keeps the FAB bell. */}
             {!superAdmin ? (
-              <NotificationBell
-                variant="fab"
-                open={notificationsOpen}
-                onOpenChange={(open) => {
-                  if (open) setAssistantOpen(false);
-                  setNotificationsOpen(open);
-                }}
-                className={cn(
-                  'max-lg:hidden',
-                  !aiMode &&
-                    showAssistantFab &&
-                    'bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+4.25rem)]'
-                )}
-              />
+              <>
+                <AdminQuickAccessHub
+                  className="max-lg:hidden"
+                  open={toolsOpen}
+                  onOpenChange={(open) => {
+                    if (open) {
+                      setAssistantOpen(false);
+                      setNotificationsOpen(false);
+                    }
+                    setToolsOpen(open);
+                  }}
+                  showFab={!aiMode && !fabSuppressed && !hideQuickAccessFab}
+                  unreadCount={unreadNotificationCount}
+                  showAssistant={!aiMode && showAssistantFab}
+                  messagesHref={quickAccessPaths.messagesHref}
+                  helpHref={quickAccessPaths.helpHref}
+                  onOpenNotifications={openNotificationsFromHub}
+                  onOpenAssistant={openAssistantFromHub}
+                />
+                <NotificationBell
+                  variant="panel"
+                  open={notificationsOpen}
+                  onOpenChange={(open) => {
+                    if (open) {
+                      setToolsOpen(false);
+                      setAssistantOpen(false);
+                    }
+                    setNotificationsOpen(open);
+                  }}
+                />
+              </>
             ) : null}
             {!superAdmin && !aiMode ? (
               <AiAssistantLauncherButton
                 open={assistantOpen}
+                showFab={false}
                 onOpenChange={(open) => {
-                  if (open) setNotificationsOpen(false);
+                  if (open) {
+                    setToolsOpen(false);
+                    setNotificationsOpen(false);
+                  }
                   setAssistantOpen(open);
                 }}
-                showFab
               />
             ) : null}
             <AiAssistantUnavailableDialog
