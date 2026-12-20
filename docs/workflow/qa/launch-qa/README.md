@@ -85,7 +85,7 @@ including an approvals filter that silently excludes the thing its label names).
 | A6 | Property dashboard/bookings/finance/pricing/analytics/maintenance | L | codex | **done** | ctx_862e07e2109d | #800 #801, comment on #753 |
 | A7 | Property marketing/inbox/reviews/notifications/templates | L | claude | running | ctx_ff5c6511c729 | - |
 | A11 | Cross-cutting chrome, overlays, PWA, error pages | P+L | codex | running | ctx_26f979cf2506 | - |
-| C16 | Browser matrix (WebKit, Firefox) | L | codex | running | ctx_bce22e03741c | - |
+| C16 | Browser matrix (WebKit, Firefox) | L | codex | **done** | ctx_bce22e03741c | comment on #796 (no new findings) |
 | C6 | Load and capacity | L | codex | **done** | ctx_278318184979 | #776, comment on #753 |
 
 **C4 note:** the static review found one real, low-severity finding (`QA-SEC-401`, #775: dashboard AI assistant conversation history isn't scoped to the active org for multi-org users). It declined the live prompt-injection probes as out of its own permitted scope (0 of 20 AI calls used, same provider-safety pattern as C1-VERIFY's first codex attempt). Dispatched the live portion separately as `C4-LIVE` on Claude with the same reinforced-authorization framing that worked for C1-VERIFY.
