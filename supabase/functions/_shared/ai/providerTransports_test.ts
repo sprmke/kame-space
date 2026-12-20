@@ -545,3 +545,41 @@ Deno.test(
     );
   }
 );
+
+/** A 200 whose body never finishes; the stream errors when the request signal fires. */
+function stubHangingBody() {
+  globalThis.fetch = ((_input: string | URL | Request, init?: RequestInit) => {
+    const signal = init?.signal;
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"choices":'));
+        signal?.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+      },
+    });
+    return Promise.resolve(new Response(body, { status: 200 }));
+  }) as typeof fetch;
+}
+
+Deno.test('transport - a 2xx body cut off by the attempt timeout is a timeout', async () => {
+  await withEnv({}, async () => {
+    stubHangingBody();
+    const err = await assertRejects(
+      () => chatCompletion('groq', ['gq'], {}, { timeoutMs: 50, attemptsPerKey: 1 }),
+      AiProviderError
+    );
+    assertEquals(err.code, 'timeout');
+  });
+});
+
+Deno.test('transport - a 2xx body cut off by the caller is aborted', async () => {
+  await withEnv({}, async () => {
+    stubHangingBody();
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 20);
+    const err = await assertRejects(
+      () => chatCompletion('groq', ['gq'], {}, { timeoutMs: 5_000, signal: controller.signal }),
+      AiProviderError
+    );
+    assertEquals(err.code, 'aborted');
+  });
+});

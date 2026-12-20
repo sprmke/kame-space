@@ -177,7 +177,22 @@ async function attemptJson(
     );
   }
 
-  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  let json: Record<string, unknown>;
+  try {
+    json = (await res.json()) as Record<string, unknown>;
+  } catch {
+    if (options.signal?.aborted) {
+      throw new AiProviderError(provider, 'aborted', 'AI request cancelled');
+    }
+    if (timeoutSignal.aborted) {
+      throw new AiProviderError(
+        provider,
+        'timeout',
+        `AI request timed out after ${options.timeoutMs}ms`
+      );
+    }
+    json = {};
+  }
   if (!res.ok) {
     const message = providerError(json, `${provider} API returned ${res.status}`);
     throw new AiProviderError(

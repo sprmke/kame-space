@@ -338,8 +338,36 @@ Deno.test(
         { deadlineMs: 60_000, notConfigured }
       );
       assertEquals(out.value, 'from groq');
-      assertEquals(budgets, { gemini_free: 58_000, groq: 2_000 });
+      assertEquals(budgets, { gemini_free: 57_500, groq: 2_500 });
       assertEquals(isStepDown(free), false);
+    } finally {
+      Date.now = realNow;
+    }
+  }
+);
+
+Deno.test(
+  'runChain - a step that settles just after its cutoff still leaves Groq its turn',
+  async () => {
+    setup();
+    const realNow = Date.now;
+    let now = 1_000_000;
+    Date.now = () => now;
+    try {
+      const free = step('gemini_free', 'gemini-2.5-flash');
+      const tried: string[] = [];
+      const out = await runChain(
+        [free, GROQ],
+        (s, ctx) => {
+          tried.push(s.provider);
+          if (s.provider === 'groq') return Promise.resolve('from groq');
+          now = ctx.deadlineAt + 200;
+          return Promise.reject(fail('timeout'));
+        },
+        { deadlineMs: 60_000, notConfigured }
+      );
+      assertEquals(out.value, 'from groq');
+      assertEquals(tried, ['gemini_free', 'groq']);
     } finally {
       Date.now = realNow;
     }

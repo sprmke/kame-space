@@ -24,8 +24,9 @@
  * The breaker lives in this isolate only (issue #742): an exhausted provider costs at most one
  * failed call per isolate per window. When every step is down the chain runs anyway, so the
  * breaker never turns a feature off by itself. A step after the first starts only when at
- * least MIN_STEP_MS of the feature's deadline is left, and no step may use the MIN_STEP_MS that
- * each later distinct provider is owed, so a slow Gemini pool cannot starve Groq. A timeout
+ * least MIN_STEP_MS of the feature's deadline is left, and no step may use the MIN_STEP_MS (plus
+ * HANDOFF_MARGIN_MS to settle) that each later distinct provider is owed, so a slow Gemini pool
+ * cannot starve Groq. A timeout
  * caused by the shrinking deadline does not count against the provider, and once a step has
  * streamed output to the caller its failure ends the call (no failover after the first token).
  */
@@ -35,6 +36,8 @@ import { logEvent } from '../requestLog.ts';
 import { AiProviderError } from './llmTransport.ts';
 
 const MIN_STEP_MS = 1_000;
+/** Time a step needs after its cutoff to settle (timeout and retry cleanup). */
+const HANDOFF_MARGIN_MS = 250;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const FAILURE_WINDOW_MS = 2 * MINUTE_MS;
@@ -152,7 +155,10 @@ export async function runChain<T>(
     laterProviders.delete(step.provider);
     const stepDeadlineAt = Math.min(
       deadlineAt,
-      Math.max(deadlineAt - laterProviders.size * MIN_STEP_MS, Date.now() + MIN_STEP_MS)
+      Math.max(
+        deadlineAt - laterProviders.size * (MIN_STEP_MS + HANDOFF_MARGIN_MS),
+        Date.now() + MIN_STEP_MS
+      )
     );
     let streamed = false;
     try {
