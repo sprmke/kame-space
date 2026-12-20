@@ -226,8 +226,7 @@ async function withRetries(
   let lastError: AiProviderError | null = null;
   let otherKeyError: AiProviderError | null = null;
   // `auth` means every key was rejected (the breaker then parks the pool for an hour); a pool
-  // with some keys rejected and others failing for another reason counts as rate limited, or as
-  // out of credits when that was the other failure.
+  // with some keys rejected and others failing for another reason counts as rate limited.
   const poolError = (): AiProviderError | null =>
     lastError?.code === 'auth' && otherKeyError
       ? new AiProviderError(
