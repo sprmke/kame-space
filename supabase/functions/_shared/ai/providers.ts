@@ -27,7 +27,7 @@ type ProviderSpec = {
   /** Inline part MIME types the provider accepts; null = any (Gemini). */
   inputMimeTypes: ReadonlySet<string> | null;
   /** Whether guest personal data (IDs, receipts, messages) may be sent to it. */
-  guestDataAllowed: boolean;
+  piiAllowed: boolean;
 };
 
 const PROVIDERS: Record<ProviderId, ProviderSpec> = {
@@ -35,38 +35,38 @@ const PROVIDERS: Record<ProviderId, ProviderSpec> = {
     vendor: 'anthropic',
     keyEnv: 'ANTHROPIC_API_KEY',
     inputMimeTypes: new Set([...IMAGE_MIME_TYPES, 'application/pdf']),
-    guestDataAllowed: true,
+    piiAllowed: true,
   },
   openai: {
     vendor: 'openai',
     keyEnv: 'OPENAI_API_KEY',
     inputMimeTypes: new Set(IMAGE_MIME_TYPES),
-    guestDataAllowed: true,
+    piiAllowed: true,
   },
   // Routes to third-party model hosts with per-model retention: text only, never guest data.
   opencode_go: {
     vendor: 'opencode_go',
     keyEnv: 'OPENCODE_GO_API_KEY',
     inputMimeTypes: new Set(),
-    guestDataAllowed: false,
+    piiAllowed: false,
   },
   gemini_paid: {
     vendor: 'gemini',
     keyEnv: 'GEMINI_API_KEY',
     inputMimeTypes: null,
-    guestDataAllowed: true,
+    piiAllowed: true,
   },
   gemini_free: {
     vendor: 'gemini',
     keyEnv: 'GEMINI_API_KEYS',
     inputMimeTypes: null,
-    guestDataAllowed: true,
+    piiAllowed: true,
   },
   groq: {
     vendor: 'groq',
     keyEnv: 'GROQ_API_KEY',
     inputMimeTypes: new Set(IMAGE_MIME_TYPES),
-    guestDataAllowed: true,
+    piiAllowed: true,
   },
 };
 
@@ -96,6 +96,6 @@ export function acceptsMimeType(id: ProviderId, mimeType: string): boolean {
   return accepted === null || accepted.has(mimeType);
 }
 
-export function allowsGuestData(id: ProviderId): boolean {
-  return PROVIDERS[id].guestDataAllowed;
+export function allowsPii(id: ProviderId): boolean {
+  return PROVIDERS[id].piiAllowed;
 }

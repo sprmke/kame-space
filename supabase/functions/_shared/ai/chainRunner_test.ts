@@ -18,7 +18,7 @@ const OPENAI = step('openai');
 const GROQ = step('groq');
 
 const notConfigured = () => new AiProviderError('gemini', 'not_configured', 'none');
-const options = { deadlineMs: 30_000, notConfigured };
+const options = { deadlineMs: 30_000, notConfigured, pii: false };
 
 const fail = (code: AiErrorCode, status: number | null = null, retryAfter: string | null = null) =>
   new AiProviderError('anthropic', code, code, status, retryAfter);
@@ -208,7 +208,7 @@ Deno.test(
             await new Promise((r) => setTimeout(r, Math.max(0, ctx.deadlineAt - Date.now() - 500)));
             throw fail('timeout');
           },
-          { deadlineMs: 1_200, notConfigured }
+          { ...options, deadlineMs: 1_200 }
         ),
       AiProviderError
     );
@@ -258,10 +258,7 @@ Deno.test(
     setup();
     for (let i = 0; i < 3; i++) {
       await assertRejects(() =>
-        runChain([CLAUDE], () => Promise.reject(fail('timeout')), {
-          deadlineMs: 500,
-          notConfigured,
-        })
+        runChain([CLAUDE], () => Promise.reject(fail('timeout')), { ...options, deadlineMs: 500 })
       );
     }
     assertEquals(isStepDown(CLAUDE), false);
@@ -335,7 +332,7 @@ Deno.test(
           now = ctx.deadlineAt;
           return Promise.reject(fail('timeout'));
         },
-        { deadlineMs: 60_000, notConfigured }
+        { ...options, deadlineMs: 60_000 }
       );
       assertEquals(out.value, 'from groq');
       assertEquals(budgets, { gemini_free: 57_500, groq: 2_500 });
@@ -364,7 +361,7 @@ Deno.test(
           now = ctx.deadlineAt + 200;
           return Promise.reject(fail('timeout'));
         },
-        { deadlineMs: 60_000, notConfigured }
+        { ...options, deadlineMs: 60_000 }
       );
       assertEquals(out.value, 'from groq');
       assertEquals(tried, ['gemini_free', 'groq']);
@@ -373,3 +370,27 @@ Deno.test(
     }
   }
 );
+
+Deno.test('runChain - a PII feature never calls a provider that may not see PII', async () => {
+  setup();
+  const tried: string[] = [];
+  const out = await runChain(
+    [step('opencode_go'), GROQ],
+    (s) => {
+      tried.push(s.provider);
+      return Promise.resolve(`answer from ${s.provider}`);
+    },
+    { ...options, pii: true }
+  );
+  assertEquals([out.step.provider, out.fallbackUsed, tried], ['groq', true, ['groq']]);
+});
+
+Deno.test('runChain - a PII feature with only PII-barred steps is not configured', async () => {
+  setup();
+  await assertRejects(
+    () =>
+      runChain([step('opencode_go')], () => Promise.resolve('leaked'), { ...options, pii: true }),
+    AiProviderError,
+    'none'
+  );
+});

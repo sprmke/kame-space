@@ -288,3 +288,25 @@ Deno.test('generateText - every key revoked trips the hour-long auth breaker', a
     assertEquals(isStepDown(step, Date.now() + 59 * 60_000), true);
   });
 });
+
+Deno.test(
+  'generateText - only free Gemini keys: credits-first features answer as before',
+  async () => {
+    for (const feature of ['import_column_map', 'receipt_validation'] as const) {
+      await withEnv({ GEMINI_API_KEYS: 'free1' }, async () => {
+        const calls = stubFetch(() => geminiOk('Hello'));
+        const result = await generateText({ ...baseRequest, feature });
+        assertEquals(
+          [result.provider, result.model, result.fallbackUsed],
+          ['gemini', getModelConfig(feature).model, false],
+          feature
+        );
+        assertEquals(
+          calls.map((c) => [new URL(c.url).hostname, c.headers['x-goog-api-key']]),
+          [['generativelanguage.googleapis.com', 'free1']],
+          feature
+        );
+      });
+    }
+  }
+);
