@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { decideChunkRecovery, isChunkLoadError, reloadForChunkError } from '@/lib/chunkReload';
 
@@ -158,5 +158,99 @@ describe('chunk-load reporting', () => {
     });
 
     vi.doUnmock('@/lib/sentry/capture');
+  });
+});
+
+describe('installChunkErrorRecovery', () => {
+  // Vite 7 `__vitePreload` (vite/dist/node/chunks/config.js, `preload`): a rejected lazy import
+  // dispatches `vite:preloadError`; when a listener calls preventDefault() the import resolves
+  // to undefined instead of rethrowing.
+  function vitePreload<T>(baseModule: () => Promise<T>): Promise<T> {
+    return baseModule().catch((err: unknown) => {
+      const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), {
+        payload: err,
+      });
+      window.dispatchEvent(event);
+      if (!event.defaultPrevented) throw err;
+    }) as Promise<T>;
+  }
+
+  async function setUpGiveUp() {
+    vi.resetModules();
+    const capture = vi.fn();
+    vi.doMock('@/lib/sentry/capture', () => ({ captureError: capture }));
+    const storage = memoryStorage();
+    // An earlier document already reloaded and a later one already reset the worker.
+    storage.setItem(
+      'kh-chunk-reload-at',
+      JSON.stringify({ pageId: 'earlier-document', attempts: 2, at: Date.now() })
+    );
+    vi.stubGlobal(
+      'window',
+      Object.assign(new EventTarget(), { sessionStorage: storage, location: { reload: vi.fn() } })
+    );
+    const { installChunkErrorRecovery } = await import('@/lib/chunkReload');
+    installChunkErrorRecovery();
+    const browserError = new TypeError('Importing a module script failed.');
+    const loadRoute = () =>
+      vitePreload(() => Promise.reject<{ PropertyDetailPage: () => null }>(browserError)).then(
+        (m) => ({ default: m.PropertyDetailPage })
+      );
+    return { capture, browserError, loadRoute };
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.doUnmock('@/lib/sentry/capture');
+  });
+
+  it('lets a lazy route that still fails after recovery reject with the browser error', async () => {
+    const { browserError, loadRoute } = await setUpGiveUp();
+    await expect(loadRoute()).rejects.toBe(browserError);
+  });
+
+  it('reports the browser error as the cause of the give-up event', async () => {
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
+    await loadRoute().catch(() => undefined);
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(capture.mock.calls[0]?.[0]).toMatchObject({ cause: browserError });
+  });
+
+  it('tells a second caller on the same document it is already handled, not give-up again', async () => {
+    const { capture, loadRoute } = await setUpGiveUp();
+    await loadRoute().catch(() => undefined);
+    const { reloadForChunkError: fromBoundary } = await import('@/lib/chunkReload');
+    // `true`, not `false`: AppErrorBoundary.componentDidCatch's own
+    // `isChunkLoadError(error) && reloadForChunkError()` must short-circuit on this
+    // second call, or it falls through to its own captureRenderError and the one
+    // give-up becomes two distinct Sentry events.
+    expect(fromBoundary()).toBe(true);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it('matches AppErrorBoundary.componentDidCatch\'s own pattern end to end: one Sentry report, not two', async () => {
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
+    const { isChunkLoadError, reloadForChunkError } = await import('@/lib/chunkReload');
+    const captureRenderError = vi.fn();
+
+    // The exact shape of AppErrorBoundary.componentDidCatch: on a chunk-load error,
+    // only call captureRenderError when reloadForChunkError() says it was not handled.
+    function componentDidCatch(error: Error) {
+      if (isChunkLoadError(error) && reloadForChunkError()) return;
+      captureRenderError(error);
+    }
+
+    // First failure: the vite:preloadError listener already gave up and reported once.
+    let firstRejection: Error | undefined;
+    await loadRoute().catch((error: unknown) => {
+      firstRejection = error as Error;
+    });
+    expect(firstRejection).toBe(browserError);
+
+    // The rejection above is exactly what reaches the error boundary in the real app.
+    componentDidCatch(firstRejection as Error);
+
+    expect(capture).toHaveBeenCalledTimes(1); // the listener's own give-up report
+    expect(captureRenderError).not.toHaveBeenCalled(); // not a second, duplicate report
   });
 });
