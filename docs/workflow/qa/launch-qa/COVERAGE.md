@@ -73,10 +73,15 @@ Lane P, G0, Playwright Chromium at 1280px and 375px, production (`b9fe0f143`). S
 - [ ] marketing, inbox, reviews, notifications, templates — **A7**
 - [x] public pages (+editor), team, settings (~20 sections), announcements, help — **A8** (done: #791, comment #753)
 
-## 3.6 Host parking level — workstream A9
+## 3.6 Host parking level — workstream A9 — done (#793, comments on #777, #783, #753)
 
-- [ ] dashboard, bookings(+detail), finance, pricing, messages, notifications, team, settings, activity,
-      announcements, help
+Lane L, seeded Monaco slot, Chromium. See [a9 session](sessions/a9.md).
+
+- [x] Dashboard, bookings and detail, finance, pricing, messages, notifications, team, settings, activity,
+      announcements, help-support (see session for subchecks and blockers).
+- [B] Parking-only Staff sign-in to slot workspace (active assignment, access denied — same seed bug as
+  #777, now confirmed across all 3 built-in parking roles too).
+- [B] Signed-in guest journey after claim (sandbox checkout did not return a payment link — #783).
 
 ## 3.7 Super admin — workstream A10 — done (#774, comments on #753)
 

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-20 (refreshed after b1, a5, c4-live)",
+  "generated": "2026-12-20 (refreshed after a9)",
   "baseline": {
     "main": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
     "develop": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1"
@@ -7,6 +7,40 @@
   "instructions": "Before filing any new finding, check it against ALL FOUR sources below. If it matches, comment/update the existing item instead of filing a new issue, and record the match in findings.json under 'dedupe'.",
   "sources": {
     "github_issues_open": [
+      {
+        "number": 793,
+        "title": "Parking dashboard KPI cards disagree with the calendar and cash-flow panels",
+        "labels": [
+          "module:parking",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 792,
+        "title": "AI gateway follow-ups from the #761 review: key-pool error choice, backoff past deadline, import provider type, unused markStreamed",
+        "labels": ["agent-found", "agent-ready"]
+      },
+      {
+        "number": 791,
+        "title": "Settings save rejects on a stale field (losing the title); public page editor edits silently don't persist",
+        "labels": [
+          "module:settings",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 790,
+        "title": "AI integration card only knows Gemini and Groq, so a Claude or OpenAI-only setup reads as no keys",
+        "labels": ["agent-found", "agent-ready"]
+      },
       {
         "number": 789,
         "title": "Dashboard and Analytics disagree on 'revenue' for the same bookings; role creation has no audit entry",
