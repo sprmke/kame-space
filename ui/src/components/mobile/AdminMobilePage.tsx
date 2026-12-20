@@ -73,7 +73,7 @@ export function AdminMobilePage({
     return (
       <div data-admin-mobile-page className={cn('flex min-h-0 w-full flex-1 flex-col')}>
         <div className={cn('bg-canvas relative z-0 flex min-h-0 min-w-0 flex-1 flex-col')}>
-          <MobilePageStack dense={dense} className={cn('min-h-0 flex-1 px-4 md:px-6', className)}>
+          <MobilePageStack dense={dense} className={cn('min-h-0 flex-1', className)}>
             <div className="hidden shrink-0 lg:block">
               <AdminPageHeader
                 id={titleId}
