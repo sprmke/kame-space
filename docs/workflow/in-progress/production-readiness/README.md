@@ -2,7 +2,7 @@
 title: 'Production readiness'
 status: active
 tags: [workflow, in-progress, production-readiness, security, qa, launch]
-updated: 2026-12-21
+updated: 2026-11-21
 stage: in-progress
 kind: reference
 ---

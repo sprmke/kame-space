@@ -2,7 +2,7 @@
 title: 'Bookings & Booking Detail UX/UI review'
 status: active
 tags: [ux, ui, bookings, workflow, plans, rbac, review, qa, e2e, property]
-updated: 2026-12-21
+updated: 2026-12-14
 ---
 
 # Bookings & Booking Detail — UX/UI review

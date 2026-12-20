@@ -1,7 +1,7 @@
 ---
 title: 'To fix (working)'
 status: active
-updated: 2026-12-21
+updated: 2026-11-20
 stage: in-progress
 kind: reference
 ---
@@ -82,10 +82,10 @@ CD Dev deploy (run `39276416110`, `b8fe276b`): quality passed, then `supabase db
 | PR-002 | B    | ✅  | Supabase Auth captcha: **verified on production 2026-11-20** (`captcha_failed` on a token-less password sign-in). Same script with `--anon-key`                                                                                                                                                                                                                                                                                                                                          | agent         |
 | PR-003 | D    | ⛔  | Paid Gemini and Groq keys, plus a Google Cloud budget with a billing-disable action. Steps in [`OPERATOR-ACTIONS.md`](./operator/OPERATOR-ACTIONS.md#p0-3-runbook-paid-ai-key-and-spend-caps). The in-app platform ceiling (PR-006) is already on at 150 USD/day and no longer depends on the quota switch                                                                                                                                                                               | operator      |
 
-| PR-008 | B | ✅ | Guest-link tokens: live on dev past grace, all reads 401 without/forged token; writes captcha + same check (evidence `phase6-auth-abuse`) | agent |
-| PR-024 | F | ⛔ | Restore drill with measured RTO (needs `DEV_DB_URL`) | operator |
-| PR-030 | C | ⛔ | PayMongo sandbox E2E | operator |
-| PR-088 | G | ⏸️ | mt-prod / cutover not this track | operator |
+| PR-008 | B    | ✅  | Guest-link tokens: live on dev past grace, all reads 401 without/forged token; writes captcha + same check (evidence `phase6-auth-abuse`)                                                                                                                                                                                                                                                                                                                                                | agent         |
+| PR-024 | F    | ⛔  | Restore drill with measured RTO (needs `DEV_DB_URL`)                                                                                                                                                                                                                                                                                                                                                                                                                                     | operator      |
+| PR-030 | C    | ⛔  | PayMongo sandbox E2E                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | operator      |
+| PR-088 | G    | ⏸️  | mt-prod / cutover not this track                                                                                                                                                                                                                                                                                                                                                                                                                                                         | operator      |
 
 Hosted-dev deploy (PR-076) **done** 2026-10-19 from `3e269a98`.
 
