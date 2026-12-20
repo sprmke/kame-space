@@ -16,7 +16,7 @@
 
 import { redactBookingForPermissions } from '../_shared/bookingPayload.ts';
 import { computeTotalGuestBalanceFromBooking } from '../_shared/totalGuestBalance.ts';
-import { jsonError, jsonSuccess } from '../_shared/httpResponse.ts';
+import { internalError, jsonError, jsonSuccess } from '../_shared/httpResponse.ts';
 import { createServiceClient, verifyParkingTeamAccess } from '../_shared/orgAuth.ts';
 import {
   listPropertyIdsForOrganization,
@@ -56,6 +56,20 @@ async function loadBookingById(bookingId: string): Promise<LoadedBooking | null>
   return data as LoadedBooking;
 }
 
+async function wasBroadcastToParking(bookingId: string, parkingId: string): Promise<boolean> {
+  const { data, error } = await createServiceClient()
+    .from('parking_booking_broadcasts')
+    .select('id')
+    .eq('booking_id', bookingId)
+    .eq('parking_id', parkingId)
+    .maybeSingle();
+  if (error) {
+    console.error('[get-booking] parking broadcast lookup failed:', error.message);
+    throw internalError('Could not verify parking access');
+  }
+  return data != null;
+}
+
 serveAuthenticated('get-booking', async (req) => {
   if (req.method !== 'GET') {
     return jsonError(req, 'Method not allowed', 405);
@@ -75,7 +89,7 @@ serveAuthenticated('get-booking', async (req) => {
 
   let booking: LoadedBooking | null = null;
   let propertyIdForMeta: string | null = null;
-  /** Effective leaves for this request; null when the scope cannot state them (org/parking). */
+  /** Effective leaves for this request; null when the scope cannot state them (org). */
   let callerPermissions: string[] | null = null;
 
   if (explicitPropertyId) {
@@ -91,16 +105,17 @@ serveAuthenticated('get-booking', async (req) => {
       return jsonError(req, 'Booking not found', 404);
     }
   } else if (explicitParkingId) {
-    await verifyParkingTeamAccess(req, explicitParkingId, 'bookings:view');
+    const access = await verifyParkingTeamAccess(req, explicitParkingId, 'bookings:view');
+    callerPermissions = access.permissions;
+    const wasBroadcastHere = await wasBroadcastToParking(bookingId, explicitParkingId);
     booking = await loadBookingById(bookingId);
     if (!booking) {
       return jsonError(req, 'Booking not found', 404);
     }
-    if (booking.parking_id === explicitParkingId) {
-      // claimed parking booking
-    } else if (booking.parking_id == null) {
-      // pre-claim broadcast candidate; UI verifies candidacy separately
-    } else {
+    const isClaimedHere = booking.parking_id === explicitParkingId;
+    const isUnclaimedBroadcastHere =
+      wasBroadcastHere && booking.parking_id == null && booking.property_id == null;
+    if (!isClaimedHere && !isUnclaimedBroadcastHere) {
       return jsonError(req, 'Booking not found', 404);
     }
   } else if (orgSlug || orgId) {
@@ -140,7 +155,7 @@ serveAuthenticated('get-booking', async (req) => {
   }
 
   if (wantFullRow) {
-    // Owner / platform admin carry the full catalog, so this is a no-op for them.
+    // Property-scope owners and platform admins carry the full catalog, so this is a no-op for them.
     return jsonSuccess(
       req,
       callerPermissions ? redactBookingForPermissions(booking, callerPermissions) : booking
