@@ -1,1242 +1,3123 @@
-{
-  "generated": "2026-12-20 (refreshed after b11)",
-  "baseline": {
-    "main": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
-    "develop": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1"
-  },
-  "instructions": "Before filing any new finding, check it against ALL FOUR sources below. If it matches, comment/update the existing item instead of filing a new issue, and record the match in findings.json under 'dedupe'.",
-  "sources": {
-    "github_issues_open": [
+[
+  {
+    "labels": [
       {
-        "number": 829,
-        "title": "Org Bookings has no listing filter; Copy settings mislabels overwrites and half-copies nested groups",
-        "labels": [
-          "module:bookings",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
+        "id": "LA_kwDONpdLpM8AAAACtn-m7w",
+        "name": "module:bookings",
+        "description": "",
+        "color": "ededed"
       },
       {
-        "number": 828,
-        "title": "Org-wide Bookings silently shows only the current month with no way to see or clear the filter",
-        "labels": [
-          "module:bookings",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
       },
       {
-        "number": 827,
-        "title": "Channel sync status label lies on a failed import; local export link uses a Docker-only hostname",
-        "labels": [
-          "module:bookings",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
       },
       {
-        "number": 826,
-        "title": "Channel sync misses a conflict when two overlapping reservations arrive in the same pull",
-        "labels": [
-          "module:bookings",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
       },
       {
-        "number": 825,
-        "title": "Reactivation billing/downgrade bugs: wrong price charged, downgrade count understated, AI retry wasted on a known-empty wallet",
-        "labels": [
-          "module:pricing",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
       },
       {
-        "number": 824,
-        "title": "Org-level paid features are refused to paying orgs whose listings are paused or pending verification",
-        "labels": [
-          "module:pricing",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 823,
-        "title": "Paying to reactivate a suspended plan leaves every paused team member paused",
-        "labels": [
-          "module:team",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 822,
-        "title": "A future stay shows as Completed in guest Trips; Messages shows an internal host label instead of a real name",
-        "labels": [
-          "module:bookings",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 821,
-        "title": "Inbox delta refresh drops thread context; quick-reply placeholders insert literal labels; no audit trail for template/automation changes",
-        "labels": [
-          "module:inbox",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 820,
-        "title": "Four places where a visible UI affordance disagrees with the permission gate behind it",
-        "labels": [
-          "module:team",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 819,
-        "title": "org-plan leaks subscription price and upcoming payment to members without plans permission",
-        "labels": [
-          "module:pricing",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 818,
-        "title": "Accepting a team invite can silently deactivate an existing org admin (seat math pools org and property budgets)",
-        "labels": [
-          "module:team",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 817,
-        "title": "Org Settings sub-sections use inconsistent permission keys (some open to any member, one blocks its own grantees)",
-        "labels": [
-          "module:team",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 816,
-        "title": "Org Settings is owner-only at the API; a 'Full Access' member sees 'Organization not found' and can never save",
-        "labels": [
-          "module:team",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 814,
-        "title": "Real mobile/4G LCP is 9-15+ seconds on core routes, confirmed live (folds into app-speed effort)",
-        "labels": [
-          "module:marketing-site",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 813,
-        "title": "Refund self-heal uses the wrong policy; iCal import misreads TZID; holiday premiums expire Jan 1 2027",
-        "labels": [
-          "module:bookings",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 812,
-        "title": "Date-change and AI price quotes price every night one calendar day early (UTC vs Manila)",
-        "labels": [
-          "module:pricing",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 811,
-        "title": "Telegram placeholder substitution can corrupt literal text; push/payment notifications can hide important content",
-        "labels": [
-          "module:telegram",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 810,
-        "title": "Email templates: missing asset bundles, a preview-generator crash, and a contract-expiry email that can misstate listing status",
-        "labels": [
-          "module:emails",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 809,
-        "title": "Marketing: dissolve video templates render black, Planner miscalculates in-progress seasons, Today view goes stale after Build plan",
-        "labels": [
-          "module:marketing",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 808,
-        "title": "Saving an org's description silently changes its slug; legacy Finance link redirects to the wrong page",
-        "labels": [
-          "module:multi-tenancy",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 806,
-        "title": "Docs-only pushes fill the single Vercel build slot and the daily deployment limit",
-        "labels": ["agent-found", "dev-review"]
-      },
-      {
-        "number": 805,
-        "title": "Verification decisions notify no one and leave no audit trail; New booking modal uses the guest's voice",
-        "labels": [
-          "module:super-admin",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 804,
-        "title": "Onboarding: silent upload rejections, a tedious date picker, and a property-name-uniqueness scope mismatch",
-        "labels": [
-          "module:onboarding",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 803,
-        "title": "Setup Guide: a render loop, silent save failures, a contradictory 'Optional' label, and broken progress numbers",
-        "labels": [
-          "module:onboarding",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 802,
-        "title": "A listing can go live with no real address; ~34 amenities never appear on the public page",
-        "labels": [
-          "module:onboarding",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 801,
-        "title": "Booking CSV import accepts an impossible far-future checkout date with no warning",
-        "labels": [
-          "module:bookings",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 800,
-        "title": "Analytics Export PDF crashes; occupancy change is mislabeled as percentage points",
-        "labels": [
-          "module:dashboard",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 799,
-        "title": "Onboarding leaves the Verify step before uploads finish; a failed verification submit is invisible",
-        "labels": [
-          "module:onboarding",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 798,
-        "title": "Two shipped edge-function crashes (cancellation policy save, listing submit/approve) that CI's type-check allowlist missed",
-        "labels": [
-          "module:tooling",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 797,
-        "title": "A new listing can be permanently and invisibly stranded as approved-but-inactive",
-        "labels": [
-          "module:onboarding",
-          "priority:p0",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 796,
-        "title": "Required ID and receipt uploads on the booking form have no keyboard trigger",
-        "labels": [
-          "module:guest-form",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 795,
-        "title": "Super admin: Property filter misses property listings; period selector only scopes AI spend; mobile Approvals toolbar is 4 rows deep",
-        "labels": [
-          "module:super-admin",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 794,
-        "title": "Booking payment screen buries the cancellation terms; mobile step actions scroll off-screen",
-        "labels": [
-          "module:guest-form",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 793,
-        "title": "Parking dashboard KPI cards disagree with the calendar and cash-flow panels",
-        "labels": [
-          "module:parking",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 792,
-        "title": "AI gateway follow-ups from the #761 review: key-pool error choice, backoff past deadline, import provider type, unused markStreamed",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 791,
-        "title": "Settings save rejects on a stale field (losing the title); public page editor edits silently don't persist",
-        "labels": [
-          "module:settings",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 790,
-        "title": "AI integration card only knows Gemini and Groq, so a Claude or OpenAI-only setup reads as no keys",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 789,
-        "title": "Dashboard and Analytics disagree on 'revenue' for the same bookings; role creation has no audit entry",
-        "labels": [
-          "module:dashboard",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 788,
-        "title": "AI routing phase 3: Claude and OpenAI for the assistant tool loop, OpenAI image and captions fallback",
-        "labels": ["agent-found"]
-      },
-      {
-        "number": 787,
-        "title": "AI routing phase 2: put Claude and OpenAI first for text and vision features, gated by live evals",
-        "labels": ["agent-found"]
-      },
-      {
-        "number": 786,
-        "title": "Booking page: viewing mints tokens and fake activity rows; checkout before checkin allowed; expense labels invert the refund",
-        "labels": [
-          "module:bookings",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 785,
-        "title": "config.toml still declares 5 guest-PII buckets public (migrations already fixed it; config.toml is a landmine)",
-        "labels": [
-          "module:security",
-          "priority:p2",
-          "type:tech-debt",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 784,
-        "title": "Name fields force-lowercase after the first letter, breaking ID and bank-name matches",
-        "labels": [
-          "module:guest-form",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 783,
-        "title": "Local dev: workflow email hits live Resend, and no GAF/pet PDF templates are seeded",
-        "labels": [
-          "module:tooling",
-          "priority:p2",
-          "type:tech-debt",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 782,
-        "title": "Guest chat AI: 5+ stays in one message gets no reply; reply-email template missing from config",
-        "labels": [
-          "module:guest-chat",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 781,
-        "title": "Guest price quote undercounts rate overrides; cancellation copy ignores an already-paid downpayment",
-        "labels": [
-          "module:bookings",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 780,
-        "title": "A failed Proceed-to-documents step still commits the booking's new status",
-        "labels": [
-          "module:bookings",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 779,
-        "title": "Viewing a Ready-for-check-in booking silently marks the guest as fully paid, corrupting refund math",
-        "labels": [
-          "module:bookings",
-          "priority:p0",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 778,
-        "title": "Guests cannot book any stay that crosses New Year (date compared as strings, not dates)",
-        "labels": [
-          "module:guest-form",
-          "priority:p0",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 777,
-        "title": "Seeded org manager loses all access: seed script bug plus a fragile empty-permissions fallback",
-        "labels": [
-          "module:team",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 776,
-        "title": "Load/capacity evidence is stale and local p95 ran hot on a shared, contended stack",
-        "labels": [
-          "module:tooling",
-          "priority:p2",
-          "type:tech-debt",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 775,
-        "title": "Dashboard AI assistant conversation history is not scoped to the active organization",
-        "labels": [
-          "module:ai",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 774,
-        "title": "Org verification approve/reject skip the super-admin step-up OTP",
-        "labels": [
-          "module:security",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 773,
-        "title": "publish-to-meta accepts any Meta connection in the org, not just the caller's listing",
-        "labels": [
-          "module:marketing",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 771,
-        "title": "Approval-email webhook: idempotency check-then-act race, impact contained but worth closing",
-        "labels": [
-          "module:bookings",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 770,
-        "title": "4 keyboard focus-management bugs on search, home, support FAQ and pricing",
-        "labels": [
-          "module:ui",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 769,
-        "title": "Hardcoded port breaks the documented PLAYWRIGHT_PORT override; 3 @ci specs never run in CI",
-        "labels": [
-          "module:tooling",
-          "priority:p2",
-          "type:tech-debt",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 768,
-        "title": "9 flaky-quarantine entries expire 2026-12-31 citing 3 deleted issues; CI goes red 2027-01-01",
-        "labels": [
-          "module:tooling",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 767,
-        "title": "Durable rate limiter fails open when its own counter errors",
-        "labels": [
-          "module:security",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 766,
-        "title": "7 route guides have drifted from live behavior (landing, trips, plans, sign-in, pricing, admin settings)",
-        "labels": [
-          "documentation",
-          "priority:p2",
-          "type:tech-debt",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 765,
-        "title": "Pro pricing card promotes Meta publishing that actually starts at Business",
-        "labels": [
-          "module:pricing",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 764,
-        "title": "6 edge function call sites log full, unmasked email addresses",
-        "labels": [
-          "module:security",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 763,
-        "title": "Identity-capture purge cron can stall forever behind its first 100 rows",
-        "labels": [
-          "module:security",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 762,
-        "title": "Data-subject export and deletion don't cover guest chat, identity captures or booking documents",
-        "labels": [
-          "module:security",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 760,
-        "title": "Flaky e2e smoke: parking guest flow fails locally (Finding a host heading not shown)",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 759,
-        "title": "5 cron jobs missing from System health; a failed ops-alert still counts as delivered",
-        "labels": [
-          "module:observability",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 758,
-        "title": "7 public-surface UX and accessibility issues (search, parkings, support, property detail)",
-        "labels": [
-          "module:ui",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 757,
-        "title": "Development cards still advertise a \u20b10 nightly rate (MK-11, still open)",
-        "labels": [
-          "module:marketing-site",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 756,
-        "title": "Sign-in dialog traps every anonymous visitor on contact and booking forms (GL-01, still open)",
-        "labels": [
-          "module:ui",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 755,
-        "title": "Soft 404: unknown routes and invalid listings return HTTP 200 to browsers (MK-43, still open)",
-        "labels": [
-          "module:marketing-site",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 754,
-        "title": "AI gateway: per-provider monthly budget cap (AI_BUDGET_USD_<PROVIDER>)",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 753,
-        "title": "Launch QA polish backlog: minor a11y, CI scanner coverage, secret-scan blind spots",
-        "labels": [
-          "priority:p3",
-          "type:tech-debt",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 752,
-        "title": "4 accessibility violations on home, for-hosts and guest login (axe, launch QA sweep)",
-        "labels": [
-          "module:ui",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 751,
-        "title": "Dependency advisories grew to 24 (2 critical, dev-only) since the S-4 security baseline",
-        "labels": [
-          "priority:p2",
-          "type:tech-debt",
-          "dependencies",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 750,
-        "title": "7 public endpoints buffer the full request body before auth or size checks",
-        "labels": [
-          "module:security",
-          "priority:p2",
-          "type:security",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 749,
-        "title": "Docs hygiene: redact guest capability tokens committed in UX audit screenshot manifest",
-        "labels": [
-          "module:security",
-          "priority:p2",
-          "type:tech-debt",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 748,
-        "title": "Production /for-hosts Lighthouse performance score is 29, below the 50 floor",
-        "labels": [
-          "module:marketing-site",
-          "priority:p2",
-          "type:bug",
-          "agent-found",
-          "dev-review",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 747,
-        "title": "Telegram settings/log functions 401 for every real host in production (missing config.toml entries)",
-        "labels": [
-          "module:telegram",
-          "priority:p1",
-          "type:bug",
-          "agent-found",
-          "agent-ready",
-          "qa-launch-2026-12"
-        ]
-      },
-      {
-        "number": 745,
-        "title": "Decide: allow one hidden, bookable test listing on production (test-tenant exception)",
-        "labels": ["priority:p2", "agent-found", "dev-review", "qa-launch-2026-12"]
-      },
-      {
-        "number": 744,
-        "title": "Retired Gemini models still in aiModelRouter: Veo 3.1 preview (shut down Oct 22) and gemini-2.5-flash (rerouted Dec 1)",
-        "labels": ["agent-found", "dev-review"]
-      },
-      {
-        "number": 742,
-        "title": "AI gateway: provider chains, Anthropic and OpenAI-compatible transports, circuit breaker (phase 1)",
-        "labels": ["agent-ready"]
-      },
-      {
-        "number": 741,
-        "title": "Ship social ad campaigns for hosts and guests (marketing/social)",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 739,
-        "title": "Use Claude, OpenAI and OpenCode API credits for AI features with automatic fallback",
-        "labels": []
-      },
-      {
-        "number": 734,
-        "title": "kame-space's branch protection blocks the software factory's own low/medium auto-merge",
-        "labels": ["agent-found", "dev-review"]
-      },
-      {
-        "number": 733,
-        "title": "Incident: Supabase errors in 0006052f-20d3-4673-b257-e69b4ef46843",
-        "labels": [
-          "priority:p1",
-          "incident",
-          "source:supabase",
-          "incident:root-caused",
-          "agent-found",
-          "agent-ready"
-        ]
-      },
-      {
-        "number": 732,
-        "title": "Incident: Sentry error in kame-space-web",
-        "labels": [
-          "priority:p1",
-          "incident",
-          "source:sentry",
-          "incident:root-caused",
-          "agent-found"
-        ]
-      },
-      {
-        "number": 730,
-        "title": "Ignore Python __pycache__ so skill scripts leave git status clean",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 727,
-        "title": "CI: pass GH_TOKEN to the UI screenshot check so reruns see the live PR body",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 726,
-        "title": "Bookings search shows two clear buttons in Chrome",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 724,
-        "title": "Local guest form submit fails: IDENTITY_HASH_PEPPER missing from the local functions env",
-        "labels": ["agent-found", "dev-review"]
-      },
-      {
-        "number": 722,
-        "title": "CI: UI screenshot check uses the stale event base sha and body (false red on non-UI PRs, reruns ignore new evidence)",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 721,
-        "title": "Add a verify-kame-space skill: control CLI and feature map so agents prove their own changes",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 714,
-        "title": "Kame 3D rig throws on remount in dev (StrictMode rebuilds on a lost WebGL context)",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 713,
-        "title": "Flaky e2e smoke: guest form Continue stays disabled and cancellation checkbox misses on retry",
-        "labels": ["agent-found", "dev-review"]
-      },
-      {
-        "number": 712,
-        "title": "e2e: helpSupportModule \"closed ticket\" test fails 3 of 3 on PRs that do not touch help-support",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 710,
-        "title": "Flaky e2e smoke: PWA offline deep-link shell test fails intermittently",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 709,
-        "title": "Flaky e2e smoke: voice receptionist 'connection stays offline' fails on mobile-chromium",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 707,
-        "title": "Add CodeRabbit free AI review on PRs (open-source plan, no paid features)",
-        "labels": ["agent-found"]
-      },
-      {
-        "number": 704,
-        "title": "Cancellation policy: clearer reschedule wording and fees that do not move",
-        "labels": ["module:bookings"]
-      },
-      {
-        "number": 701,
-        "title": "propertyBookingLinkedParking flakes in CI under shard load",
-        "labels": []
-      },
-      {
-        "number": 699,
-        "title": "PR #488 (AI Studio overhaul) bundles unrelated WIP \u2014 split before merge",
-        "labels": ["module:ai", "module:marketing"]
-      },
-      {
-        "number": 698,
-        "title": "Standardize ship-card template usage across Cursor-authored UX PRs",
-        "labels": []
-      },
-      {
-        "number": 697,
-        "title": "Track decision: swap live guest landing `/` to v2 after reviewing the /home-v2 preview (PR #616)",
-        "labels": ["module:marketing-site"]
-      },
-      {
-        "number": 696,
-        "title": "Property-level Help & Support has no sidebar entry; discovery relies only on the Quick Access FAB",
-        "labels": []
-      },
-      {
-        "number": 695,
-        "title": "Compose sheet clips upload dropzone at 960px desktop viewport height",
-        "labels": []
-      },
-      {
-        "number": 694,
-        "title": "Decide: should property-scoped members see the org-wide notification feed?",
-        "labels": ["module:notifications"]
-      },
-      {
-        "number": 693,
-        "title": "Need reusable seeded host login (Playwright storageState) for admin-UI before/after screenshot capture",
-        "labels": []
-      },
-      {
-        "number": 692,
-        "title": "Help & Support ticket reads are org-wide at the RLS layer, not scoped to submitter/org-admin",
-        "labels": ["module:security"]
-      },
-      {
-        "number": 691,
-        "title": "Evidence screenshots/videos committed directly to feature branches (#645, #604, #600, #602, #597, #596)",
-        "labels": []
-      },
-      {
-        "number": 690,
-        "title": "Incident: Sentry error in id:4512354438021120",
-        "labels": [
-          "priority:p1",
-          "incident",
-          "source:sentry",
-          "incident:root-caused",
-          "external",
-          "agent-found"
-        ]
-      },
-      {
-        "number": 689,
-        "title": "Incident: Sentry error in id:4512354438021120",
-        "labels": [
-          "priority:p1",
-          "incident",
-          "source:sentry",
-          "incident:root-caused",
-          "not-a-bug",
-          "agent-found",
-          "dev-review"
-        ]
-      },
-      {
-        "number": 676,
-        "title": "Refresh the out-of-date global agent skills section in AGENTS.md",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 675,
-        "title": "Cut the project skill listing to fit Claude and Codex budgets",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 674,
-        "title": "Turn on the PostHog Claude plugin for this repo only",
-        "labels": ["agent-found", "agent-ready"]
-      },
-      {
-        "number": 658,
-        "title": "Web deploy probe checks the old build: fixed 3-minute sleep instead of waiting for the Production deploy",
-        "labels": ["module:tooling", "type:bug", "source:deploy", "agent-found", "agent-ready"]
-      },
-      {
-        "number": 656,
-        "title": "ops: add incident intake to kame-space",
-        "labels": ["agent-found"]
-      },
-      {
-        "number": 655,
-        "title": "Date change host card: stay editors locked out, no phone badge, silent load errors (follow-up to #652)",
-        "labels": ["module:bookings", "type:bug", "agent-found", "agent-ready"]
-      },
-      {
-        "number": 654,
-        "title": "Date change follow-ups from #652: cancellation timing, balance email, voucher carry-over, open-request race",
-        "labels": ["module:bookings", "type:bug"]
-      },
-      {
-        "number": 647,
-        "title": "fix(tooling): workflow-media guard files fail check-brand on seven open PRs",
-        "labels": []
-      },
-      {
-        "number": 644,
-        "title": "[4.12] Pricing availability UX: resume WIP and open a develop PR",
-        "labels": ["priority:p2", "type:feature"]
-      },
-      {
-        "number": 642,
-        "title": "[4.10] Decide fate of parked PRs #554 (mobile v3) and #488 (AI Studio)",
-        "labels": ["priority:p1", "type:feature"]
-      },
-      {
-        "number": 641,
-        "title": "[4.9] Templates: bulk actions and keyboard shortcuts on the rail",
-        "labels": ["priority:p2", "type:feature"]
-      },
-      {
-        "number": 640,
-        "title": "[4.8] Super admin UX: remaining audit filter, AI grouping, price basis",
-        "labels": ["priority:p2", "type:feature"]
-      },
-      {
-        "number": 639,
-        "title": "[4.7] Guest journey: polish backlog G17\u2013G27",
-        "labels": ["priority:p2", "type:feature"]
-      },
-      {
-        "number": 638,
-        "title": "[4.6] Guest journey: self-serve resend for expired booking links (G7)",
-        "labels": ["priority:p1", "type:feature"]
-      },
-      {
-        "number": 637,
-        "title": "[4.5] Showcase reviews card: empty and content layout decision",
-        "labels": ["priority:p2", "type:feature"]
-      },
-      {
-        "number": 636,
-        "title": "[4.4] Public Pages + Marketing: cross-link guest surfaces between modules",
-        "labels": ["priority:p2", "type:feature"]
-      },
-      {
-        "number": 635,
-        "title": "[4.3] Public Pages: decide phone gallery density (nine tall previews)",
-        "labels": ["priority:p2", "type:feature"]
-      },
-      {
-        "number": 634,
-        "title": "[4.2] Public Pages: differentiate the six showcase template thumbnails",
-        "labels": ["priority:p2", "type:feature"]
-      },
-      {
-        "number": 633,
-        "title": "[4.1] Public Pages: replace showcase preview JWT with a scoped ticket",
-        "labels": ["priority:p1", "type:feature"]
-      },
-      {
-        "number": 628,
-        "title": "fix(tooling): removing the worktree that started the shared local Supabase stack kills port 54321 after a Docker restart",
-        "labels": ["module:tooling", "type:bug"]
-      },
-      {
-        "number": 625,
-        "title": "Refine the v1 guest home: clearer copy, why section and book-direct reasons",
-        "labels": ["module:marketing-site", "type:enhancement"]
-      },
-      {
-        "number": 620,
-        "title": "chore(agents): track the done-gate Cursor rule so worktrees from develop get it",
-        "labels": []
-      },
-      {
-        "number": 619,
-        "title": "Home booking steps card runs under the phone tab bar at 375x667",
-        "labels": []
-      },
-      {
-        "number": 615,
-        "title": "CI on develop is red: e2e-ci (2/4) fails, and the same shard flakes on PRs that change no app code",
-        "labels": []
-      },
-      {
-        "number": 614,
-        "title": "Guest landing v2 preview below the hero",
-        "labels": []
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
       }
     ],
-    "ux_register": "docs/workflow/in-progress/full-app-ux-audit/issue-register.json (181 items, read directly, no status field so treat P0/P1 as needing a live recheck)",
-    "readiness_ledger": "docs/workflow/in-progress/production-readiness/LEDGER.md (145 rows, PR-001..PR-157, read directly)",
-    "ux_review_deferred_lists": [
-      "docs/workflow/in-progress/bookings-ux-review/",
-      "docs/workflow/in-progress/finance-ux-review/",
-      "docs/workflow/in-progress/help-support-ux-review/",
-      "docs/workflow/in-progress/public-pages-ux-review/",
-      "docs/workflow/in-progress/reviews-ux-review/",
-      "docs/workflow/in-progress/super-admin-ux-review/",
-      "docs/workflow/in-progress/team-ux-review/",
-      "docs/workflow/in-progress/templates-ux-review/",
-      "docs/workflow/in-progress/guest-flow-ux-audit/",
-      "docs/workflow/in-progress/new-listing-ux-audit/"
-    ]
+    "number": 829,
+    "title": "Org Bookings has no listing filter; Copy settings mislabels overwrites and half-copies nested groups",
+    "url": "https://github.com/sprmke/kame-space/issues/829"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-m7w",
+        "name": "module:bookings",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 828,
+    "title": "Org-wide Bookings silently shows only the current month with no way to see or clear the filter",
+    "url": "https://github.com/sprmke/kame-space/issues/828"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-m7w",
+        "name": "module:bookings",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 827,
+    "title": "Channel sync status label lies on a failed import; local export link uses a Docker-only hostname",
+    "url": "https://github.com/sprmke/kame-space/issues/827"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-m7w",
+        "name": "module:bookings",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 826,
+    "title": "Channel sync misses a conflict when two overlapping reservations arrive in the same pull",
+    "url": "https://github.com/sprmke/kame-space/issues/826"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-vZw",
+        "name": "module:pricing",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 825,
+    "title": "Reactivation billing/downgrade bugs: wrong price charged, downgrade count understated, AI retry wasted on a known-empty wallet",
+    "url": "https://github.com/sprmke/kame-space/issues/825"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-vZw",
+        "name": "module:pricing",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 824,
+    "title": "Org-level paid features are refused to paying orgs whose listings are paused or pending verification",
+    "url": "https://github.com/sprmke/kame-space/issues/824"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-zVg",
+        "name": "module:team",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 823,
+    "title": "Paying to reactivate a suspended plan leaves every paused team member paused",
+    "url": "https://github.com/sprmke/kame-space/issues/823"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-m7w",
+        "name": "module:bookings",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 822,
+    "title": "A future stay shows as Completed in guest Trips; Messages shows an internal host label instead of a real name",
+    "url": "https://github.com/sprmke/kame-space/issues/822"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-qqg",
+        "name": "module:inbox",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 821,
+    "title": "Inbox delta refresh drops thread context; quick-reply placeholders insert literal labels; no audit trail for template/automation changes",
+    "url": "https://github.com/sprmke/kame-space/issues/821"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-zVg",
+        "name": "module:team",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 820,
+    "title": "Four places where a visible UI affordance disagrees with the permission gate behind it",
+    "url": "https://github.com/sprmke/kame-space/issues/820"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-vZw",
+        "name": "module:pricing",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 819,
+    "title": "org-plan leaks subscription price and upcoming payment to members without plans permission",
+    "url": "https://github.com/sprmke/kame-space/issues/819"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-zVg",
+        "name": "module:team",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 818,
+    "title": "Accepting a team invite can silently deactivate an existing org admin (seat math pools org and property budgets)",
+    "url": "https://github.com/sprmke/kame-space/issues/818"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-zVg",
+        "name": "module:team",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 817,
+    "title": "Org Settings sub-sections use inconsistent permission keys (some open to any member, one blocks its own grantees)",
+    "url": "https://github.com/sprmke/kame-space/issues/817"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-zVg",
+        "name": "module:team",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 816,
+    "title": "Org Settings is owner-only at the API; a 'Full Access' member sees 'Organization not found' and can never save",
+    "url": "https://github.com/sprmke/kame-space/issues/816"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-sOQ",
+        "name": "module:marketing-site",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 814,
+    "title": "Real mobile/4G LCP is 9-15+ seconds on core routes, confirmed live (folds into app-speed effort)",
+    "url": "https://github.com/sprmke/kame-space/issues/814"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-m7w",
+        "name": "module:bookings",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 813,
+    "title": "Refund self-heal uses the wrong policy; iCal import misreads TZID; holiday premiums expire Jan 1 2027",
+    "url": "https://github.com/sprmke/kame-space/issues/813"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-vZw",
+        "name": "module:pricing",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 812,
+    "title": "Date-change and AI price quotes price every night one calendar day early (UTC vs Manila)",
+    "url": "https://github.com/sprmke/kame-space/issues/812"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-0kw",
+        "name": "module:telegram",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 811,
+    "title": "Telegram placeholder substitution can corrupt literal text; push/payment notifications can hide important content",
+    "url": "https://github.com/sprmke/kame-space/issues/811"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-oKQ",
+        "name": "module:emails",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 810,
+    "title": "Email templates: missing asset bundles, a preview-generator crash, and a contract-expiry email that can misstate listing status",
+    "url": "https://github.com/sprmke/kame-space/issues/810"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-rnA",
+        "name": "module:marketing",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 809,
+    "title": "Marketing: dissolve video templates render black, Planner miscalculates in-progress seasons, Today view goes stale after Build plan",
+    "url": "https://github.com/sprmke/kame-space/issues/809"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-tCA",
+        "name": "module:multi-tenancy",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 808,
+    "title": "Saving an org's description silently changes its slug; legacy Finance link redirects to the wrong page",
+    "url": "https://github.com/sprmke/kame-space/issues/808"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-yMw",
+        "name": "module:super-admin",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 805,
+    "title": "Verification decisions notify no one and leave no audit trail; New booking modal uses the guest's voice",
+    "url": "https://github.com/sprmke/kame-space/issues/805"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-uiQ",
+        "name": "module:onboarding",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 804,
+    "title": "Onboarding: silent upload rejections, a tedious date picker, and a property-name-uniqueness scope mismatch",
+    "url": "https://github.com/sprmke/kame-space/issues/804"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-uiQ",
+        "name": "module:onboarding",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 803,
+    "title": "Setup Guide: a render loop, silent save failures, a contradictory 'Optional' label, and broken progress numbers",
+    "url": "https://github.com/sprmke/kame-space/issues/803"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-uiQ",
+        "name": "module:onboarding",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 802,
+    "title": "A listing can go live with no real address; ~34 amenities never appear on the public page",
+    "url": "https://github.com/sprmke/kame-space/issues/802"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-m7w",
+        "name": "module:bookings",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 801,
+    "title": "Booking CSV import accepts an impossible far-future checkout date with no warning",
+    "url": "https://github.com/sprmke/kame-space/issues/801"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-nwg",
+        "name": "module:dashboard",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 800,
+    "title": "Analytics Export PDF crashes; occupancy change is mislabeled as percentage points",
+    "url": "https://github.com/sprmke/kame-space/issues/800"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-uiQ",
+        "name": "module:onboarding",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 799,
+    "title": "Onboarding leaves the Verify step before uploads finish; a failed verification submit is invisible",
+    "url": "https://github.com/sprmke/kame-space/issues/799"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-1-w",
+        "name": "module:tooling",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 798,
+    "title": "Two shipped edge-function crashes (cancellation policy save, listing submit/approve) that CI's type-check allowlist missed",
+    "url": "https://github.com/sprmke/kame-space/issues/798"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-uiQ",
+        "name": "module:onboarding",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3Cw",
+        "name": "priority:p0",
+        "description": "",
+        "color": "b60205"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 797,
+    "title": "A new listing can be permanently and invisibly stranded as approved-but-inactive",
+    "url": "https://github.com/sprmke/kame-space/issues/797"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-pcw",
+        "name": "module:guest-form",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 796,
+    "title": "Required ID and receipt uploads on the booking form have no keyboard trigger",
+    "url": "https://github.com/sprmke/kame-space/issues/796"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-yMw",
+        "name": "module:super-admin",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 795,
+    "title": "Super admin: Property filter misses property listings; period selector only scopes AI spend; mobile Approvals toolbar is 4 rows deep",
+    "url": "https://github.com/sprmke/kame-space/issues/795"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-pcw",
+        "name": "module:guest-form",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 794,
+    "title": "Booking payment screen buries the cancellation terms; mobile step actions scroll off-screen",
+    "url": "https://github.com/sprmke/kame-space/issues/794"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-vGQ",
+        "name": "module:parking",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 793,
+    "title": "Parking dashboard KPI cards disagree with the calendar and cash-flow panels",
+    "url": "https://github.com/sprmke/kame-space/issues/793"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-xJA",
+        "name": "module:settings",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 791,
+    "title": "Settings save rejects on a stale field (losing the title); public page editor edits silently don't persist",
+    "url": "https://github.com/sprmke/kame-space/issues/791"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-nwg",
+        "name": "module:dashboard",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 789,
+    "title": "Dashboard and Analytics disagree on 'revenue' for the same bookings; role creation has no audit entry",
+    "url": "https://github.com/sprmke/kame-space/issues/789"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-m7w",
+        "name": "module:bookings",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 786,
+    "title": "Booking page: viewing mints tokens and fake activity rows; checkout before checkin allowed; expense labels invert the refund",
+    "url": "https://github.com/sprmke/kame-space/issues/786"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-waA",
+        "name": "module:security",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-_sQ",
+        "name": "type:tech-debt",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 785,
+    "title": "config.toml still declares 5 guest-PII buckets public (migrations already fixed it; config.toml is a landmine)",
+    "url": "https://github.com/sprmke/kame-space/issues/785"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-pcw",
+        "name": "module:guest-form",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 784,
+    "title": "Name fields force-lowercase after the first letter, breaking ID and bank-name matches",
+    "url": "https://github.com/sprmke/kame-space/issues/784"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-1-w",
+        "name": "module:tooling",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-_sQ",
+        "name": "type:tech-debt",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 783,
+    "title": "Local dev: workflow email hits live Resend, and no GAF/pet PDF templates are seeded",
+    "url": "https://github.com/sprmke/kame-space/issues/783"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-o0g",
+        "name": "module:guest-chat",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 782,
+    "title": "Guest chat AI: 5+ stays in one message gets no reply; reply-email template missing from config",
+    "url": "https://github.com/sprmke/kame-space/issues/782"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-m7w",
+        "name": "module:bookings",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 781,
+    "title": "Guest price quote undercounts rate overrides; cancellation copy ignores an already-paid downpayment",
+    "url": "https://github.com/sprmke/kame-space/issues/781"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-m7w",
+        "name": "module:bookings",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 780,
+    "title": "A failed Proceed-to-documents step still commits the booking's new status",
+    "url": "https://github.com/sprmke/kame-space/issues/780"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-m7w",
+        "name": "module:bookings",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3Cw",
+        "name": "priority:p0",
+        "description": "",
+        "color": "b60205"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 779,
+    "title": "Viewing a Ready-for-check-in booking silently marks the guest as fully paid, corrupting refund math",
+    "url": "https://github.com/sprmke/kame-space/issues/779"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-pcw",
+        "name": "module:guest-form",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3Cw",
+        "name": "priority:p0",
+        "description": "",
+        "color": "b60205"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 778,
+    "title": "Guests cannot book any stay that crosses New Year (date compared as strings, not dates)",
+    "url": "https://github.com/sprmke/kame-space/issues/778"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-zVg",
+        "name": "module:team",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 777,
+    "title": "Seeded org manager loses all access: seed script bug plus a fragile empty-permissions fallback",
+    "url": "https://github.com/sprmke/kame-space/issues/777"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-1-w",
+        "name": "module:tooling",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-_sQ",
+        "name": "type:tech-debt",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 776,
+    "title": "Load/capacity evidence is stale and local p95 ran hot on a shared, contended stack",
+    "url": "https://github.com/sprmke/kame-space/issues/776"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-l2Q",
+        "name": "module:ai",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 775,
+    "title": "Dashboard AI assistant conversation history is not scoped to the active organization",
+    "url": "https://github.com/sprmke/kame-space/issues/775"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-waA",
+        "name": "module:security",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 774,
+    "title": "Org verification approve/reject skip the super-admin step-up OTP",
+    "url": "https://github.com/sprmke/kame-space/issues/774"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-rnA",
+        "name": "module:marketing",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 773,
+    "title": "publish-to-meta accepts any Meta connection in the org, not just the caller's listing",
+    "url": "https://github.com/sprmke/kame-space/issues/773"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-m7w",
+        "name": "module:bookings",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 771,
+    "title": "Approval-email webhook: idempotency check-then-act race, impact contained but worth closing",
+    "url": "https://github.com/sprmke/kame-space/issues/771"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-2gQ",
+        "name": "module:ui",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 770,
+    "title": "4 keyboard focus-management bugs on search, home, support FAQ and pricing",
+    "url": "https://github.com/sprmke/kame-space/issues/770"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-1-w",
+        "name": "module:tooling",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-_sQ",
+        "name": "type:tech-debt",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 769,
+    "title": "Hardcoded port breaks the documented PLAYWRIGHT_PORT override; 3 @ci specs never run in CI",
+    "url": "https://github.com/sprmke/kame-space/issues/769"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-1-w",
+        "name": "module:tooling",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 768,
+    "title": "9 flaky-quarantine entries expire 2026-12-31 citing 3 deleted issues; CI goes red 2027-01-01",
+    "url": "https://github.com/sprmke/kame-space/issues/768"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-waA",
+        "name": "module:security",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 767,
+    "title": "Durable rate limiter fails open when its own counter errors",
+    "url": "https://github.com/sprmke/kame-space/issues/767"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAAB3KIVVw",
+        "name": "documentation",
+        "description": "Improvements or additions to documentation",
+        "color": "0075ca"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-_sQ",
+        "name": "type:tech-debt",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 766,
+    "title": "7 route guides have drifted from live behavior (landing, trips, plans, sign-in, pricing, admin settings)",
+    "url": "https://github.com/sprmke/kame-space/issues/766"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-vZw",
+        "name": "module:pricing",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 765,
+    "title": "Pro pricing card promotes Meta publishing that actually starts at Business",
+    "url": "https://github.com/sprmke/kame-space/issues/765"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-waA",
+        "name": "module:security",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 764,
+    "title": "6 edge function call sites log full, unmasked email addresses",
+    "url": "https://github.com/sprmke/kame-space/issues/764"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-waA",
+        "name": "module:security",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 763,
+    "title": "Identity-capture purge cron can stall forever behind its first 100 rows",
+    "url": "https://github.com/sprmke/kame-space/issues/763"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-waA",
+        "name": "module:security",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 762,
+    "title": "Data-subject export and deletion don't cover guest chat, identity captures or booking documents",
+    "url": "https://github.com/sprmke/kame-space/issues/762"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-t4A",
+        "name": "module:observability",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 759,
+    "title": "5 cron jobs missing from System health; a failed ops-alert still counts as delivered",
+    "url": "https://github.com/sprmke/kame-space/issues/759"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-2gQ",
+        "name": "module:ui",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 758,
+    "title": "7 public-surface UX and accessibility issues (search, parkings, support, property detail)",
+    "url": "https://github.com/sprmke/kame-space/issues/758"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-sOQ",
+        "name": "module:marketing-site",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 757,
+    "title": "Development cards still advertise a ₱0 nightly rate (MK-11, still open)",
+    "url": "https://github.com/sprmke/kame-space/issues/757"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-2gQ",
+        "name": "module:ui",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 756,
+    "title": "Sign-in dialog traps every anonymous visitor on contact and booking forms (GL-01, still open)",
+    "url": "https://github.com/sprmke/kame-space/issues/756"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-sOQ",
+        "name": "module:marketing-site",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 755,
+    "title": "Soft 404: unknown routes and invalid listings return HTTP 200 to browsers (MK-43, still open)",
+    "url": "https://github.com/sprmke/kame-space/issues/755"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-44w",
+        "name": "priority:p3",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-_sQ",
+        "name": "type:tech-debt",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 753,
+    "title": "Launch QA polish backlog: minor a11y, CI scanner coverage, secret-scan blind spots",
+    "url": "https://github.com/sprmke/kame-space/issues/753"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-2gQ",
+        "name": "module:ui",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 752,
+    "title": "4 accessibility violations on home, for-hosts and guest login (axe, launch QA sweep)",
+    "url": "https://github.com/sprmke/kame-space/issues/752"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-_sQ",
+        "name": "type:tech-debt",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADAZjR6w",
+        "name": "dependencies",
+        "description": "Pull requests that update a dependency file",
+        "color": "0366d6"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 751,
+    "title": "Dependency advisories grew to 24 (2 critical, dev-only) since the S-4 security baseline",
+    "url": "https://github.com/sprmke/kame-space/issues/751"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-waA",
+        "name": "module:security",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn--0w",
+        "name": "type:security",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 750,
+    "title": "7 public endpoints buffer the full request body before auth or size checks",
+    "url": "https://github.com/sprmke/kame-space/issues/750"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-waA",
+        "name": "module:security",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-_sQ",
+        "name": "type:tech-debt",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 749,
+    "title": "Docs hygiene: redact guest capability tokens committed in UX audit screenshot manifest",
+    "url": "https://github.com/sprmke/kame-space/issues/749"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-sOQ",
+        "name": "module:marketing-site",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 748,
+    "title": "Production /for-hosts Lighthouse performance score is 29, below the 50 floor",
+    "url": "https://github.com/sprmke/kame-space/issues/748"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-0kw",
+        "name": "module:telegram",
+        "description": "",
+        "color": "ededed"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-3oQ",
+        "name": "priority:p1",
+        "description": "",
+        "color": "d93f0b"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-65g",
+        "name": "type:bug",
+        "description": "",
+        "color": "ee0701"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Ylg",
+        "name": "agent-ready",
+        "description": "An agent may take it without asking",
+        "color": "0e8a16"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 747,
+    "title": "Telegram settings/log functions 401 for every real host in production (missing config.toml entries)",
+    "url": "https://github.com/sprmke/kame-space/issues/747"
+  },
+  {
+    "labels": [
+      {
+        "id": "LA_kwDONpdLpM8AAAACtn-4Sw",
+        "name": "priority:p2",
+        "description": "",
+        "color": "fbca04"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8Xyw",
+        "name": "agent-found",
+        "description": "Found by an agent",
+        "color": "7057ff"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADHF8ZVA",
+        "name": "dev-review",
+        "description": "A person must decide before an agent acts",
+        "color": "e99695"
+      },
+      {
+        "id": "LA_kwDONpdLpM8AAAADJ8ZA1w",
+        "name": "qa-launch-2026-12",
+        "description": "Launch QA campaign, Dec 2026",
+        "color": "0E8A16"
+      }
+    ],
+    "number": 745,
+    "title": "Decide: allow one hidden, bookable test listing on production (test-tenant exception)",
+    "url": "https://github.com/sprmke/kame-space/issues/745"
   }
-}
+]

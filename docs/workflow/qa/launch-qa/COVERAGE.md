@@ -38,17 +38,17 @@ Lane P, G0, Playwright Chromium at 1280px and 375px, production (`b9fe0f143`). S
 
 ## 3.1b Listing/token pages — workstream A2 — done (comments on #724, #637)
 
-- [ ] `/properties/:slug/calendar`
-- [ ] `/properties/:slug/messages`
-- [ ] `/properties/:slug/form`
-- [ ] `/properties/:slug/success`
-- [ ] `/properties/:slug/trip`
-- [ ] `/properties/:slug/sd-form`, `/guest-review`
-- [ ] `/properties/:slug/parking/:bookingId`
-- [ ] `/properties/:slug/stay-guide`
-- [ ] `/properties/:slug/showcase`
-- [ ] `/properties/:slug/document`
-- [ ] `/verify/:sessionToken`
+- [x] `/properties/:slug/calendar` — A2
+- [x] `/properties/:slug/messages` — A2
+- [x] `/properties/:slug/form` — covered by B1
+- [x] `/properties/:slug/success` — covered by B1
+- [x] `/properties/:slug/trip` — covered by B1
+- [x] `/properties/:slug/sd-form`, `/guest-review` — covered by B1
+- [ ] `/properties/:slug/parking/:bookingId` — not covered by A2 or B1; pick up with B3 (parking end-to-end)
+- [x] `/properties/:slug/stay-guide` — A2
+- [x] `/properties/:slug/showcase` — A2
+- [x] `/properties/:slug/document` — A2
+- [x] `/verify/:sessionToken` — A2
 
 ## 3.2 Guest account — workstream A3 — done (#822, comment #753)
 
@@ -61,9 +61,9 @@ Lane P, G0, Playwright Chromium at 1280px and 375px, production (`b9fe0f143`). S
 - [x] `/accept-invite` (local: wrong account 403, matching account joins and lands on dashboard; role label missing from preview)
 - [ ] `/onboarding`, `/org` hub (full org-creation flow — see workstream B4)
 
-## 3.4 Host org level — workstream A5
+## 3.4 Host org level — workstream A5 — done (5 findings in register)
 
-- [ ] dashboard, bookings, reviews, properties, parkings, team, plans, settings, analytics, announcements,
+- [x] dashboard, bookings, reviews, properties, parkings, team, plans, settings, analytics, announcements,
       help-support, activity/inbox redirects
 
 ## 3.5 Host property level
@@ -118,7 +118,7 @@ See [A10 session](sessions/a10.md) for route results.
 
 ## Specialist audits (Wave C) — ticked when a report lands in sessions/
 
-- [x] C1 authZ/IDOR (done: GHSA-fc2r-w3jg-mqvw private, #773, comment #753) · [x] C3 web client security (done: GHSA-j84g-hgx3-gmh3 private, comment #753) · [x] C2 public surface (done: #767, #771, comment #753) · [~] C4 LLM/agent security (running)
+- [x] C1 authZ/IDOR (done: GHSA-fc2r-w3jg-mqvw private, #773, comment #753) · [x] C3 web client security (done: GHSA-j84g-hgx3-gmh3 private, comment #753) · [x] C2 public surface (done: #767, #771, comment #753) · [x] C4 LLM/agent security (done: 4 findings in register, see GHSA-38f2-fhpw-55xg)
 - [x] C5 privacy (done: #762 #763 #764, comment #753) · [x] C6 load/capacity (done: #776, comment #753) · [x] C7 RUM perf (done: #814, corrected by coordinator measurement) · [x] C8 a11y depth (done: #770, comment #753) · [x] C9 mobile/PWA (done: comment #753)
 - [x] C10 UX critique (done: #794 #795 #796, comment #753) · [x] C11 notifications content (done: #810 #811, comment #753) · [x] C12 money/data integrity (done: #812 #813, comments #654 #771) · [x] C13 operations (done: #759, comment #753)
 - [x] C14 SEO (done: #755, comment #753) · [x] C15 docs truth (done: #765 #766, comment #758) · [x] C16 browser matrix (done: confirms #796 cross-browser, no new findings)
