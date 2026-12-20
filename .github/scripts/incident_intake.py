@@ -63,8 +63,10 @@ EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 PHONE = re.compile(r"(?<!\w)\+?\d[\d\s().-]{8,}\d(?!\w)")
 JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")
 KEY = re.compile(
-    r"\b(?:sk|pk|rk|whsec|ghp|gho|ghu|ghs|ghr|sb_secret|sb_publishable|sbp|xox[baprs])_[A-Za-z0-9_-]{8,}\b|"
-    r"\bgithub_pat_[A-Za-z0-9_]{10,}\b",
+    r"\b(?:sk|pk|rk|re|whsec|ghp|gho|ghu|ghs|ghr|sb_secret|sb_publishable|sbp|xox[baprs])_[A-Za-z0-9_-]{8,}\b|"
+    r"\bgithub_pat_[A-Za-z0-9_]{10,}\b|"
+    # AWS access keys, Google API keys, Google OAuth access tokens and client secrets.
+    r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b|\bAIza[0-9A-Za-z_-]{30,}|\bya29\.[0-9A-Za-z_-]{10,}|\bGOCSPX-[0-9A-Za-z_-]{10,}",
     re.I,
 )
 CREDENTIAL_KEY = (
