@@ -271,10 +271,22 @@ covers both:
 PREVIEW_URL=https://kamespace.com bun run verify:deployed-preview
 ```
 
-`.github/workflows/web-probe.yml` runs it after every push to `main` (eight attempts, one
-minute apart, so a probe never fails on the ~2 minute window right at promote where the new
-`index.html` is live but some of its chunks still 404 at the edge). Checks added for these
-failures:
+`.github/workflows/web-probe.yml` runs it after every push to `main`. It first waits for the
+Production deployment of that exact commit (`scripts/deploy/wait-for-production-deploy.mjs`),
+so the probe never checks the previous build. Releases take 5 to 7 minutes to go live; the
+wait fails the job when Vercel reports `failure` or `error`, or when the deployment is not
+live within 15 minutes. Then it probes up to eight times, one minute apart, so a probe never
+fails on the ~2 minute window right at promote where the new `index.html` is live but some of
+its chunks still 404 at the edge. Manual and weekly runs skip the wait and check whatever is
+live. The `seo-audit` job waits the same way before its crawl.
+
+How the wait reads Vercel: the Git integration posts a GitHub deployment in the environment
+named exactly `Production` (capital P; the Supabase deploy job's `production` environment is a
+different one), and only once the build has finished, with a single `success` or `failure`
+status. Until then "no deployment yet" means it is still building. The step needs only
+`deployments: read` on the workflow token; no Vercel token.
+
+Checks added for these failures:
 
 | Check           | Fails when                                                                       |
 | --------------- | -------------------------------------------------------------------------------- |
