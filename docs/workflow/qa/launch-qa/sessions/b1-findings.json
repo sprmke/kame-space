@@ -1,0 +1,862 @@
+[
+  {
+    "id": "QA-GST-B101",
+    "title": "Guests cannot book any stay that crosses New Year (check-in in December, check-out in January)",
+    "workstream": "B1",
+    "route": "submit-form (/properties/:slug/form)",
+    "persona": "G1 demo guest (guest.demo@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Sign in as the demo guest and open /properties/kame-home.",
+      "Pick check-in Dec 31, 2026 and check-out Jan 2, 2027 (both free), press Reserve and fill the form.",
+      "Upload a downpayment receipt, tick the cancellation policy and press Submit guest form."
+    ],
+    "expected": "The booking is created and the guest lands on the trip page.",
+    "actual": "submit-form answers 400 'Check-out date cannot be before check-in date'; the toast blames the guest's dates and disappears after about 7 s. supabase/functions/_shared/guestFormSubmitValidation.ts:22 compares the MM-DD-YYYY strings ('01-02-2027' < '12-31-2026'). Shipped in #226 (2026-11-03), present on origin/main and origin/develop; guestFormSubmitValidation_test.ts has no cross-year case. Other date paths (bookingDetailsPatch, stayDateChange) normalize to YYYY-MM-DD first and are fine. Production not tested by B1, but develop is the production backend, so every Dec to Jan booking is likely rejected now, in peak season.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b1/b1-06-submit-error-year-boundary.png",
+      "kame-ops/state/evidence/launch-qa/b1/b1-07-year-boundary-toast.png",
+      "docs/workflow/qa/launch-qa/sessions/b1.md#4-submit-blocked-twice"
+    ],
+    "category": "functional",
+    "severity": "P0",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B1 worker), 2026-12-20 10:38 UTC, local stack on develop 61fe96d"
+    ],
+    "issue": null
+  },
+  {
+    "id": "QA-DATA-B102",
+    "title": "Opening a Ready for check-in booking silently records the guest as fully paid, inflating refunds and hiding the balance from the guest",
+    "workstream": "B1",
+    "route": "/org/:orgSlug/property/:propertySlug/bookings/:id (GuestBalanceSettlementForm)",
+    "persona": "H1 org owner (seed-owner@example.com) and G1 demo guest (guest.demo@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Have a booking at READY_FOR_CHECKIN with only the downpayment paid (guest_balance_paid_amount null).",
+      "As the host, open its booking detail page and do nothing.",
+      "Check guest_submissions.guest_balance_paid_amount, the activity log, the guest trip page, and the host Cancel booking dialog (do not confirm)."
+    ],
+    "expected": "Nothing is written until the host enters the amount the guest actually paid. The guest keeps seeing the balance due and a Send receipt action.",
+    "actual": "Within a second the page saves guest_balance_paid_amount = the full total balance (₱9,700 on bec644d4, ₱9,000 on probe a1d5477c), logged as 'seed-owner edited ... (1 field)'. Cause: GuestBalanceSettlementForm.tsx:64-73 defaults 'paid' to the full balance and the effect at :158-180 autosaves it on READY_FOR_CHECKIN. Effects: guest trip shows 'Paid in full · Done' and 'You paid ₱11,700' with no Send receipt action; host Guest view says 'Nothing is outstanding for the guest'; cash paid = down_payment + guest_balance_paid_amount (cancellationRefund.ts:205), so the host Cancel dialog previews 'Paid ₱11,000 · Refund ₱11,000 · Host cancelled, full refund' for a guest who paid ₱2,000, and a host cancel before check-in cannot go below that floor; guestMustRequestCancellation also flips to true.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b1/b1-17-trip-rfci.png",
+      "kame-ops/state/evidence/launch-qa/b1/b1-18-host-rfci.png",
+      "kame-ops/state/evidence/launch-qa/b1/b1-40-probe-cancel-refund.png",
+      "docs/workflow/qa/launch-qa/sessions/b1.md#8-guest-at-ready_for_checkin"
+    ],
+    "category": "data",
+    "severity": "P0",
+    "score": {
+      "security": 0,
+      "money_data": 3,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 2
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B1 worker), 2026-12-20 10:55 UTC, local stack on develop 61fe96d"
+    ],
+    "issue": null
+  },
+  {
+    "id": "QA-PROP-B103",
+    "title": "A failed Proceed to Pending Documents still moves the booking, with no GAF, no emails and no audit entry",
+    "workstream": "B1",
+    "route": "transition-booking / workflowOrchestrator.transition()",
+    "persona": "H1 org owner (seed-owner@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Use a property whose document requirements include the GAF (kame-home), with the GAF PDF template missing from Storage (or any PDF generation failure).",
+      "As the host open a PENDING_REVIEW booking, tick the review box, press Proceed to Pending Documents and Confirm.",
+      "Reload the page and read guest_submissions.status and activity_log."
+    ],
+    "expected": "If the GAF request cannot be generated the transition is blocked and the booking stays in Pending Review (the booking-workflow rule says generation failures block the transition).",
+    "actual": "The host gets a 400 error toast, but the booking is already PENDING_DOCUMENTS (status_updated_at 10:43:43.047 UTC). workflowOrchestrator.ts:835 persists the status before the PDF step (about line 920) throws. No GAF request PDF, no GAF email to the building, no booking acknowledgement to the guest, no booking.status_changed activity row. The guest trip turns 'Confirmed' with no email. Automation Triggers offers 'Send Booking acknowledgement' but nothing that regenerates or sends the GAF request; recovery needs Return to Review then Proceed again.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b1/b1-13-proceed-modal.png",
+      "kame-ops/state/evidence/launch-qa/b1/b1-14-after-reload.png",
+      "kame-ops/state/evidence/launch-qa/b1/b1-15-automation-triggers.png",
+      "docs/workflow/qa/launch-qa/sessions/b1.md#6-host-pending_review-to-pending_documents"
+    ],
+    "category": "data",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B1 worker), 2026-12-20 10:45 UTC, local stack on develop 61fe96d"
+    ],
+    "issue": null
+  },
+  {
+    "id": "QA-GST-B104",
+    "title": "Guests are quoted a lower stay price than the host's own rates (three different totals for one stay)",
+    "workstream": "B1",
+    "route": "/properties/:slug (booking box), /properties/:slug/form (Stay and Payment steps), host Review Pricing",
+    "persona": "G1 demo guest (guest.demo@example.com) and H1 org owner (seed-owner@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open /properties/kame-home and pick Dec 27 to 29, 2026: the booking box quotes ₱4,500 × 2 nights = ₱9,000.",
+      "Continue into the form; Stay and Payment steps show Estimated stay ₱9,000.",
+      "As the host open Pricing & availability (Dec 27 Sun ₱5,200, Dec 28 Mon ₱4,500) and the booking's Review Pricing (defaults to ₱9,700).",
+      "Repeat with Dec 31 to Jan 2: booking box ₱9,000, form estimate ₱11,250, host calendar ₱6,750 for Dec 31 plus the Friday weekend rate."
+    ],
+    "expected": "The listing, the form estimate and the host's default booking rate agree, using weekend rates, holiday premiums and date overrides.",
+    "actual": "The booking box multiplies the base rate by nights. The form (GuestForm.tsx:558) passes the base rate as both weekday and weekend rate and no date overrides, so only the platform default holiday premium applies. Host Review Pricing uses weekday/weekend rates. The guest is underquoted (₱9,000 vs ₱9,700, about 8%), and more around overridden dates (Dec 21 to 26 overrides up to ₱6,200).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b1/b1-02-after-dates.png",
+      "kame-ops/state/evidence/launch-qa/b1/b1-05-payment-step.png",
+      "kame-ops/state/evidence/launch-qa/b1/b1-12-host-pricing-dec.png",
+      "docs/workflow/qa/launch-qa/sessions/b1.md#3-booking-form-dialog-over-the-listing"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["LG-04 (related: payment step now shows a stay total, but it is wrong)"],
+    "verified_by": [
+      "Claude Opus 5.5 (B1 worker), 2026-12-20 10:43 UTC, local stack on develop 61fe96d"
+    ],
+    "issue": null
+  },
+  {
+    "id": "QA-GST-B105",
+    "title": "Trip page tells a guest who paid the downpayment that 'Nothing has been charged yet'",
+    "workstream": "B1",
+    "route": "/properties/:slug/trip (PENDING_REVIEW)",
+    "persona": "G1 demo guest (guest.demo@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Book as a guest (the form requires paying and uploading a ₱2,000 downpayment receipt).",
+      "Open the trip page while the request is in PENDING_REVIEW."
+    ],
+    "expected": "The cancel card acknowledges the downpayment already sent and says what happens to it if the guest cancels.",
+    "actual": "It says 'Need to cancel? Nothing has been charged yet, so cancelling costs nothing.' GuestTripCancellationSection.tsx:314 sets nothingPaidYet whenever status is PENDING_REVIEW, regardless of the uploaded receipt. Down payment is not recorded until host review, so the refund maths during review would also count ₱0 paid (suspected, cancel not executed).",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b1/b1-09-trip-pending.png"],
+    "category": "copy",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B1 worker), 2026-12-20 10:42 UTC, local stack on develop 61fe96d"
+    ],
+    "issue": null
+  },
+  {
+    "id": "QA-OPS-B106",
+    "title": "Local workflow email goes to the real Resend API, not the local mail catcher, and seed addresses are rejected",
+    "workstream": "B1",
+    "route": "_shared/sendResendEmail.ts (all workflow emails), local stack",
+    "persona": "H1 org owner (seed-owner@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "n/a",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "On the local stack, move any seeded booking from PENDING_REVIEW to PENDING_DOCUMENTS.",
+      "Read the transition response sideEffects and the edge log; check Mailpit at :54324."
+    ],
+    "expected": "Local workflow email is caught by Mailpit (or a sandbox), as guest-journey-manual.md and the campaign plan assume, so emails can be checked without sending real mail.",
+    "actual": "emailsFailed: [gaf_request, booking_acknowledgement] (later ready_for_checkin too). Edge log: 'Failed to send email (422): Invalid `to` field. Please use our testing email address instead of domains like example.com'. Local edge functions call the live Resend API; only Supabase Auth mail reaches Mailpit. No workflow email can be verified locally with seed data, and a tester who types a real address would send real email.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/b1.md#6-host-pending_review-to-pending_documents"
+    ],
+    "category": "ops",
+    "severity": "P2",
+    "score": {
+      "security": 1,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-OPS-B107",
+    "title": "Local stack has no GAF or pet PDF templates in Storage, so the first Proceed to Pending Documents always fails locally",
+    "workstream": "B1",
+    "route": "storage bucket templates (local)",
+    "persona": "H1 org owner (seed-owner@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "n/a",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Fresh or seeded local stack; open any PENDING_REVIEW kame-home booking as host and Proceed to Pending Documents."
+    ],
+    "expected": "Seed or setup uploads templates/guest-form-template.pdf and pet-form-template.pdf (copies exist in ui/public/templates), or local-seed-data.md says how.",
+    "actual": "storage.objects had no rows in bucket templates; the transition fails with 'GAF request PDF could not be generated. Ensure templates/guest-form-template.pdf exists in Storage.' No script or doc covers it. B1 uploaded the repo copies to unblock the journey.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b1/b1-13-proceed-modal.png"],
+    "category": "ops",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-OPS-B108",
+    "title": "Shared local stack goes down after a Docker restart because the API gateway mounts a file from a removed worktree",
+    "workstream": "B1",
+    "route": "supabase_kong_guest-form-management (local)",
+    "persona": "n/a",
+    "plan": "Business (pro)",
+    "viewport": "n/a",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Start the shared stack from worktree A, remove worktree A, restart Docker.",
+      "docker ps -a shows the gateway Exited (127); curl :54321 returns nothing."
+    ],
+    "expected": "The stack survives worktree removal and Docker restarts.",
+    "actual": "Reproduced on 2026-12-20: gateway mounts lungfish-team/supabase/templates/auth/sign-in-code.html; Docker recreated it as an empty directory and the container could not start, taking every local lane down for about an hour. Fixed for now by replacing the placeholder with the real file and starting the existing container. Edge runtime now mounts launch-qa-b1/supabase/functions, so the same failure will recur when that worktree is removed.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/b1.md#stack-repair-before-starting-campaign-wide"
+    ],
+    "category": "ops",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 3,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["#628"],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-OPS-B109",
+    "title": "Local guest booking form cannot create any booking (IDENTITY_HASH_PEPPER missing)",
+    "workstream": "B1",
+    "route": "submit-form (local)",
+    "persona": "G1 demo guest (guest.demo@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": ["On the local stack submit the guest booking form with valid dates."],
+    "expected": "The booking is created.",
+    "actual": "400 'Failed to process form data: IDENTITY_HASH_PEPPER is required'. Every submit hashes the guest email first (databaseService.ts:390), so no local lane can exercise the guest submit path. B1 worked around it by inserting the booking row with SQL.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/b1.md#4-submit-blocked-twice"],
+    "category": "ops",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["#724"],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-GST-B110",
+    "title": "Name fields force lowercase after the first letter of each word, altering names that must match IDs and bank accounts",
+    "workstream": "B1",
+    "route": "/properties/:slug/form, /properties/:slug/sd-form",
+    "persona": "G1 demo guest (guest.demo@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "In the booking form type a name with capitals inside a word, for example '[QA-B1] Maria Santos' (or 'JP Dela Cruz', 'Juan Santos III', 'McArthur Reyes').",
+      "Tab out; also enter an account name on the deposit refund step and submit."
+    ],
+    "expected": "Names stay exactly as typed; the form label says 'Your exact full name' and the GAF goes to building security.",
+    "actual": "toCapitalCase (ui/src/utils/text/formatters.ts:14) lowercases every letter after the first in each word: '[QA-B1]' became '[qa-b1]' in Full Name, guest names and Friend's Name, and the stored sd_refund_account_name is '[qa-b1] Maria Santos'. 'JP' would become 'Jp', 'III' 'Iii', 'McArthur' 'Mcarthur'.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b1/b1-04-step1-filled.png"],
+    "category": "data",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-SEC-B111",
+    "title": "config.toml re-publishes guest receipt, pet vaccination and parking endorsement buckets on CLI-started stacks",
+    "workstream": "B1",
+    "route": "supabase/config.toml [storage.buckets.*]",
+    "persona": "n/a",
+    "plan": "Business (pro)",
+    "viewport": "n/a",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": ["Start a stack with the Supabase CLI and query storage.buckets."],
+    "expected": "payment-receipts, pet-vaccinations and parking-endorsements stay private, as migration 20261310120100_guest_doc_storage_private_reads.sql sets, matching the payment step's 'Your receipt is kept private'.",
+    "actual": "Locally they are public = true because supabase/config.toml:170-183 declares them public and the CLI applies config over the migration. Production should follow migrations only; B1 did not check hosted bucket flags. Risk: any stack or config push driven from config.toml exposes guest receipts.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/b1.md#6-host-pending_review-to-pending_documents"
+    ],
+    "category": "privacy",
+    "severity": "P2",
+    "score": {
+      "security": 2,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 1,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-PROP-B112",
+    "title": "Viewing a booking writes to it and logs actions the host never took",
+    "workstream": "B1",
+    "route": "/org/:orgSlug/property/:propertySlug/bookings/:id",
+    "persona": "H1 org owner (seed-owner@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "As the host open any booking detail page and only look at it (tick the review checkbox on a pending one).",
+      "Read activity_log for the booking."
+    ],
+    "expected": "Viewing writes nothing; the activity log records only real host actions.",
+    "actual": "Every page load calls issue-guest-trip-link (useBookingTripLink.ts:49 useQuery) and logs 'seed-owner copied a guest trip link' (NOTICE) plus 'stay guide link issued', minting a new 180-day link each time. Ticking the manual review checkbox saved 7 pricing defaults logged as 'edited ... (7 fields)'. On READY_FOR_CHECKIN the balance autosave logs an edit (see B102). The audit trail cannot tell real link shares or edits from page views.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b1/b1-41-host-activity-tab.png"],
+    "category": "data",
+    "severity": "P2",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-PROP-B113",
+    "title": "Host can move a booking to check-out a week before check-in, and the guest is told they checked out",
+    "workstream": "B1",
+    "route": "transition-booking READY_FOR_CHECKIN to READY_FOR_CHECKOUT",
+    "persona": "H1 org owner (seed-owner@example.com) and G1 demo guest (guest.demo@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "On Dec 20 open a READY_FOR_CHECKIN booking for Dec 27 to 29 and press Proceed to Check-out, Confirm.",
+      "Open the guest trip page."
+    ],
+    "expected": "A warning or block when the check-in date has not arrived; the guest never sees 'Checked out' before arrival.",
+    "actual": "No warning; the move succeeds. The guest trip shows 'Checked out · Get your deposit back' on Dec 20, and after completion the closing summary reads 'Completed Dec 20, 2026' for a Dec 27 to 29 stay.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b1/b1-19-proceed-checkout-modal.png",
+      "kame-ops/state/evidence/launch-qa/b1/b1-20-trip-rfco.png"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 1,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-PROP-B114",
+    "title": "Deposit settlement: adding an 'Additional Expense' increases the guest's refund",
+    "workstream": "B1",
+    "route": "booking detail PENDING_SD_REFUND (Security deposit settlement)",
+    "persona": "H1 org owner (seed-owner@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open a PENDING_SD_REFUND booking with a ₱2,000 deposit.",
+      "Under Additional Expenses press Add and enter ₱300."
+    ],
+    "expected": "Labels make clear which side deducts from the guest's refund, so a host charging a breakage cannot refund more by mistake.",
+    "actual": "Refund becomes ₱2,300 ('base + expenses − profits'); deductions must go under 'Additional Profits'. The guest side calls them 'Deductions' and 'Added by your host'. A host recording damage under Expenses refunds the guest extra money.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b1/b1-26-host-sd-refund.png",
+      "kame-ops/state/evidence/launch-qa/b1/b1-27-add-expense.png"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-GST-B115",
+    "title": "Listing facts contradict other surfaces (Floor 1 vs Floor 26; Free Parking vs paid-only parking)",
+    "workstream": "B1",
+    "route": "/properties/:slug, /properties/:slug/form (Parking step)",
+    "persona": "G0 and G1",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open /properties/kame-home and read the facts grid, address line, description and amenities.",
+      "Open the booking form Parking step."
+    ],
+    "expected": "One floor value and one parking story everywhere.",
+    "actual": "Facts grid 'Floor 1' vs address line 'Floor 26' and description '26th floor'. Amenities list 'Free Parking' while the form says 'No slot: building drop-off only' or reserve paid parking. May be seed data in two separate fields, but the page renders both without reconciling them.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b1/b1-02-after-dates.png"],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-GST-B116",
+    "title": "Wrong file type on an ID upload uses a native browser alert",
+    "workstream": "B1",
+    "route": "/properties/:slug/form (Guest step, Valid ID)",
+    "persona": "G1 demo guest (guest.demo@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": ["On the Guest step choose Replace Image for a valid ID and pick a non-image file."],
+    "expected": "An inline error under the field.",
+    "actual": "A blocking window.alert 'Please upload only JPG, JPEG, PNG or HEIC image formats'.",
+    "evidence": [],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-GST-B117",
+    "title": "Guest list rough edges: optional names turn required, only the last slot is removable, capacity text flickers",
+    "workstream": "B1",
+    "route": "/properties/:slug/form (Guest step)",
+    "persona": "G1 demo guest (guest.demo@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open the form with several guest slots, clear the third guest's optional name and age.",
+      "Try to remove the second or third guest while a later slot exists.",
+      "Watch the capacity note while the property loads."
+    ],
+    "expected": "Clear optional fields, any slot removable, no placeholder copy before data loads.",
+    "actual": "Clearing the optional 'Name' shows 'Please enter the complete name of the third guest'; only the last slot has a remove button, so reaching 2 guests needs removing slots from the end; the note first says '1 child' and 'for property check-in' and then switches to '2 children' and 'Azure North check-in'. Dev autofill created 5 slots, so the default slot count in production is unverified.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b1/b1-04-step1-filled.png"],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-GST-B118",
+    "title": "GAF is expanded three different ways to guests and hosts",
+    "workstream": "B1",
+    "route": "/properties/:slug/form (full page), trip page, host Proceed modal",
+    "persona": "G1 demo guest (guest.demo@example.com) and H1 org owner (seed-owner@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open the full-page booking form, the trip page Documents row, and the host Proceed to Pending Documents modal."
+    ],
+    "expected": "One plain name for the building form, or no expansion on guest surfaces.",
+    "actual": "'Guest Advise Form' (form title), 'Guest access form (GAF)' (trip), 'Guest Acknowledgment Form (GAF)' (host modal). The modal bullets also mix grammar ('This will: Saves your changes').",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b1/b1-13-proceed-modal.png",
+      "kame-ops/state/evidence/launch-qa/b1/b1-17-trip-rfci.png"
+    ],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-GST-B119",
+    "title": "Voucher result tells guests to screenshot the code, though it is saved to their account",
+    "workstream": "B1",
+    "route": "/properties/:slug/sd-form (Surprise step)",
+    "persona": "G1 demo guest (guest.demo@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": ["Claim the voucher on the deposit refund form."],
+    "expected": "Copy that points to Account > Vouchers and the booking form picker.",
+    "actual": "'Screenshot your voucher code. Show it on your next booking.' The voucher is already listed in /account/vouchers and offered in the form's voucher picker.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b1/b1-23-voucher-result.png"],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-DATA-B120",
+    "title": "Property voucher prizes in the legacy shape are silently replaced by platform defaults (up to 50% off or a free stay)",
+    "workstream": "B1",
+    "route": "get-sd-form, _shared/voucher.ts normalizeVoucherPrizes",
+    "persona": "G1 demo guest (guest.demo@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Local seed: app_settings.voucher_prizes for kame-home is [{id, comment, percentOff 10/15/20}] with no chancePercent.",
+      "Open the deposit refund form voucher step."
+    ],
+    "expected": "The wheel offers the host's 10/15/20% pool, or the host is told their pool is invalid.",
+    "actual": "get-sd-form returns platform defaults (5% to 50% and FREE-STAY); copy says 'win up to 50% off or a free stay'. Host settings save chancePercent, so new pools are fine; scripts/dev/seed/03-settings.sql uses the old shape. Worth a read-only check for legacy-shaped rows on production, since those hosts would be offering prizes they never set.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b1/b1-22-sdform-voucher.png"],
+    "category": "data",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-GST-B121",
+    "title": "Locked booking form offers to restore an old draft",
+    "workstream": "B1",
+    "route": "/properties/:slug/form?bookingId= (completed booking)",
+    "persona": "G1 demo guest (guest.demo@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "375px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Edit a request once without submitting, then after the booking is completed open the form again."
+    ],
+    "expected": "No restore prompt on a locked form.",
+    "actual": "Banner 'This booking was already reviewed. Contact your host to change details.' plus a bottom card 'Continue where you left off? Saved Dec 20, 6:42 PM · Restore'.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b1/b1-33-375-form.png"],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-GST-B122",
+    "title": "Booking form date picker lets check-out span a booked night",
+    "workstream": "B1",
+    "route": "/properties/:slug/form (Stay step)",
+    "persona": "G1 demo guest (guest.demo@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "On the Stay step set check-in Dec 27 (Dec 29 is booked by another guest).",
+      "Open the check-out picker."
+    ],
+    "expected": "Dates after the next booked night are disabled, as on the listing date picker.",
+    "actual": "Dec 30, Dec 31, Jan 1 and Jan 2 are enabled as check-out options; only the server overlap check would stop it (not submitted).",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b1/b1-08-form-checkin-picker.png"],
+    "category": "functional",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-PROP-B123",
+    "title": "Booking activity feed shows raw codes and duplicate entries",
+    "workstream": "B1",
+    "route": "booking detail Activity tab, activity_log summaries",
+    "persona": "H1 org owner (seed-owner@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": ["Run a booking through the workflow and open its Activity tab."],
+    "expected": "Readable status names and dates, one row per action, correct verbs.",
+    "actual": "'Advanced [QA-B1] Maria Santos · 12-27-2026 from PENDING_SD_REFUND to COMPLETED' (raw codes, MM-DD-YYYY), 'advanced' used for a backward move, guest actor shown as the first word of the name ('[QA-B1]'), and the balance receipt upload logged twice 2 s apart.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b1/b1-41-host-activity-tab.png"],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-GST-B124",
+    "title": "Small accessibility gaps on the date and choice controls",
+    "workstream": "B1",
+    "route": "/properties/:slug (date dialog), /properties/:slug/form (Parking and Pets choices)",
+    "persona": "G1 demo guest (guest.demo@example.com)",
+    "plan": "Business (pro)",
+    "viewport": "1280px, 375px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open the listing date dialog after choosing a check-in; inspect day buttons before it.",
+      "Inspect the Parking and Pets choice buttons after selecting one.",
+      "At 375px measure breadcrumb links."
+    ],
+    "expected": "Disabled days are not announced as available; choice buttons expose pressed state; tap targets at least 44px.",
+    "actual": "Disabled days keep the name 'December 21, available'; parking and pets choice buttons have no aria-pressed or checked state; breadcrumb links are 16px tall. axe (WCAG A/AA) found 0 violations on trip, sd-form and account trips, with a positive control proving the scan works.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b1/b1-01-datepicker.png",
+      "kame-ops/state/evidence/launch-qa/b1/b1-30-375-kame-home.png"
+    ],
+    "category": "a11y",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-OPS-B125",
+    "title": "Local get-public-platform-status rate-limits itself when many worktree tabs are open",
+    "workstream": "B1",
+    "route": "get-public-platform-status (local)",
+    "persona": "G0",
+    "plan": "Business (pro)",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "With about 20 local Vite worktrees open in tabs, load any page and read the console."
+    ],
+    "expected": "No 429 from the platform status poll in local development.",
+    "actual": "429 Too Many Requests on get-public-platform-status; every tab polls it from 127.0.0.1 so they share one public rate-limit bucket. Local only; noisy for agents reading console errors.",
+    "evidence": [],
+    "category": "ops",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  }
+]
