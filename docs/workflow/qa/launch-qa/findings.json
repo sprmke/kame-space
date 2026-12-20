@@ -4836,5 +4836,415 @@
     "dedupe": [],
     "verified_by": ["Codex, 2026-12-20 Asia/Manila, Playwright Chromium against local seed"],
     "issue": 753
+  },
+  {
+    "id": "QA-GST-C1001",
+    "title": "Required booking document controls have no keyboard trigger",
+    "workstream": "C10",
+    "route": "/properties/:slug/form",
+    "persona": "G1 (seeded guest)",
+    "plan": null,
+    "viewport": "375 \u00d7 812",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Sign in as the seeded guest on loopback and open the property booking form.",
+      "Tab from the primary guest fields toward the required identity image control. Inspect the label and file input.",
+      "With an authorized local fixture or an in-memory test image, advance to Payment. Tab through the receipt area and inspect its file control. Stop before submission."
+    ],
+    "expected": "Required document selection and replacement can be activated by keyboard with visible focus and an accessible name.",
+    "actual": "Both selectors are plain labels around display:none file inputs. They have no tabbable trigger for selection or replacement. The independent keyboard walkthrough required before filing is pending.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c10.md",
+      "ui/src/features/guest/form/components/GuestFormValidIdUpload.tsx:77",
+      "ui/src/features/guest/form/components/GuestForm.tsx:2736"
+    ],
+    "category": "ux",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "C10 Assessment B, Codex Chromium and source review, 2026-12-20 Asia/Manila",
+      "claude (coordinator): confirmed label+hidden-input pattern directly in GuestFormValidIdUpload.tsx, confirmed neither label nor hidden input is tabbable"
+    ],
+    "issue": 796
+  },
+  {
+    "id": "QA-GST-C1002",
+    "title": "Booking payment shows transfer controls before the cancellation terms",
+    "workstream": "C10",
+    "route": "/properties/:slug/form",
+    "persona": "G1 (seeded guest)",
+    "plan": null,
+    "viewport": "375 \u00d7 812 and 1440 \u00d7 900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Use the documented local guest sign-in. Open the booking form for the seeded property.",
+      "Advance to Payment using ephemeral sample inputs. Read in order from the stay breakdown through the transfer details, receipt and agreement."
+    ],
+    "expected": "Before the first transfer control, the guest can verify the dates, party, add-ons, cancellation deadline and what still needs host approval.",
+    "actual": "The screen shows number of nights and Pay this now to hold your dates above the account details and receipt. The cancellation agreement is lower and the exact stay range and party are absent from the payment summary.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c10.md",
+      "ui/src/features/guest/form/components/GuestFormPaymentStepContent.tsx",
+      "ui/src/features/guest/form/components/GuestForm.tsx:2933"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "C10 Assessment A visual walkthrough and source review, 2026-12-20 Asia/Manila"
+    ],
+    "issue": 794
+  },
+  {
+    "id": "QA-GST-C1003",
+    "title": "Mobile booking step actions scroll out of the viewport",
+    "workstream": "C10",
+    "route": "/properties/:slug/form",
+    "persona": "G1 (seeded guest)",
+    "plan": null,
+    "viewport": "375 \u00d7 812",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open the local booking form at 375 \u00d7 812 as the seeded guest.",
+      "Stay at the top of Guest and inspect the Continue position. Advance through the ephemeral steps and repeat on Payment without submitting."
+    ],
+    "expected": "The primary step action stays in reach at the bottom of the phone viewport while the content scrolls.",
+    "actual": "Continue sits below y=1900 on Guest and Submit also sits outside the first Payment viewport. The nominally fixed toolbar is inside a transformed containing block.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c10.md",
+      "ui/src/features/guest/form/components/GuestForm.tsx:2957"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "C10 Assessment A mobile visual and computed layout inspection, 2026-12-20 Asia/Manila"
+    ],
+    "issue": 794
+  },
+  {
+    "id": "QA-GST-C1004",
+    "title": "Paid parking choice reads as a confirmed reservation",
+    "workstream": "C10",
+    "route": "/properties/:slug/form",
+    "persona": "G1 (seeded guest)",
+    "plan": null,
+    "viewport": "375 \u00d7 812 and 1440 \u00d7 900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open the local property booking form as the seeded guest.",
+      "Advance to Parking and compare the opt-in label with the explanation immediately beneath it."
+    ],
+    "expected": "The option describes expressing interest in paid parking or receiving a link to book it after stay confirmation.",
+    "actual": "The label says Yes, reserve paid parking, while supporting copy says parking is booked and paid for separately after confirmation.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c10.md",
+      "ui/src/features/guest/form/components/GuestForm.tsx:2367"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C10 Assessments A and B, local Chromium, 2026-12-20 Asia/Manila"],
+    "issue": 753
+  },
+  {
+    "id": "QA-PROP-C1005",
+    "title": "Phone Quick access overlaps the dashboard attention rows",
+    "workstream": "C10",
+    "route": "/org/:orgSlug/property/:propertySlug",
+    "persona": "H1 (seeded owner)",
+    "plan": "Business",
+    "viewport": "375 \u00d7 812",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Sign in as the seeded owner at 375 \u00d7 812 and open the property Dashboard index.",
+      "At the initial scroll position compare the Quick access button and the first Needs attention rows."
+    ],
+    "expected": "The floating control leaves operational rows and their trailing content visible.",
+    "actual": "The first row starts around y=551. Quick access occupies x307\u2013359, y564\u2013616 and overlaps the trailing part of the attention area.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c10.md",
+      "ui/src/features/dashboard/property/pages/DashboardPage.tsx"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C10 Assessment A visual and source review, 2026-12-20 Asia/Manila"],
+    "issue": 753
+  },
+  {
+    "id": "QA-PROP-C1006",
+    "title": "Manual booking review has no direct route to the evidence it asks hosts to check",
+    "workstream": "C10",
+    "route": "/org/:orgSlug/property/:propertySlug/bookings/:bookingId",
+    "persona": "H1 (seeded owner)",
+    "plan": "Business",
+    "viewport": "375 \u00d7 812",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "As the seeded owner, pre-block the automatic write routes issue-guest-trip-link, issue-stay-guide-link and update-booking-details before opening a local Pending Review booking.",
+      "At 375 \u00d7 812 read the Manual review acknowledgment and inspect the adjacent workflow and collapsed Details controls without acknowledging."
+    ],
+    "expected": "The review prompt directs the host to the details, documents and receipts it asks them to confirm.",
+    "actual": "The acknowledgment names all three kinds of evidence but provides no links or completion cues. The supporting record is elsewhere in the workspace.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c10.md",
+      "ui/src/features/dashboard/bookings/components/workflow-panel/WorkflowPendingReviewAck.tsx:30"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C10 Assessment A visual and source review, 2026-12-20 Asia/Manila"],
+    "issue": 753
+  },
+  {
+    "id": "QA-PROP-C1007",
+    "title": "Property Details mixes unit, capacity and stay timing in one field group",
+    "workstream": "C10",
+    "route": "/org/:orgSlug/property/:propertySlug/settings",
+    "persona": "H1 (seeded owner)",
+    "plan": "Business",
+    "viewport": "375\u2013390 px and 1440 px",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open Settings as the seeded owner and scroll to Property Details on a phone-sized viewport.",
+      "Follow the fields from unit characteristics through capacity and then check-in, check-out and cleaning."
+    ],
+    "expected": "Hosts can identify the unit, guest capacity and turnover fields by scanning labeled groups.",
+    "actual": "Nine controls read as one stack on phone. Cleaning Time is visually separated from arrival and departure by layout instead of belonging to a named stay-timing group.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c10.md",
+      "ui/src/features/dashboard/org/components/property-settings/PropertyProfileSettingsSections.tsx:712"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C10 Assessment A layout review, 2026-12-20 Asia/Manila"],
+    "issue": 753
+  },
+  {
+    "id": "QA-SA-C1008",
+    "title": "The Property approval filter excludes property listing verifications",
+    "workstream": "C10",
+    "route": "/admin/approvals",
+    "persona": "SA (local seeded super admin)",
+    "plan": null,
+    "viewport": "375 \u00d7 812 and 1440 \u00d7 900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Sign in as local seeded super admin and open Approvals with the default options.",
+      "Compare the Property badge on the seeded listing verification row with the Property and Listing verification type options."
+    ],
+    "expected": "The toolbar distinguishes property organization approvals from listing verifications.",
+    "actual": "Property is also a row badge for a listing. In the type filter Property selects organization verification only, so an operator can overlook property listings by choosing the identically named option.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c10.md",
+      "ui/src/features/dashboard/super-admin/components/super-admin-approvals/SuperAdminApprovalsToolbar.tsx:21",
+      "ui/src/features/dashboard/super-admin/lib/superAdminApprovalsFilters.ts:25"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C10 Assessment A Chromium visual and source review, 2026-12-20 Asia/Manila"],
+    "issue": 795
+  },
+  {
+    "id": "QA-SA-C1009",
+    "title": "The Overview period control looks global but scopes AI spend",
+    "workstream": "C10",
+    "route": "/admin",
+    "persona": "SA (local seeded super admin)",
+    "plan": null,
+    "viewport": "375 \u00d7 812 and 1440 \u00d7 900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Sign in locally and open the super-admin Overview.",
+      "Compare the page-header date selector with the Growth, Plan mix and AI spend sections. Inspect the overview calculation scope."
+    ],
+    "expected": "The control identifies which figures change period, and charts or totals with a different time basis are clearly labeled.",
+    "actual": "A page-header Time range selector shows 30d, 90d and 12mo. The server uses it for AI spend while Growth is always a trailing twelve months and the inventory cards are current totals.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c10.md",
+      "ui/src/features/dashboard/super-admin/pages/SuperAdminOverviewPage.tsx:43",
+      "supabase/functions/super-admin-overview/index.ts:40"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C10 Assessment A Chromium visual and source review, 2026-12-20 Asia/Manila"],
+    "issue": 795
+  },
+  {
+    "id": "QA-SA-C1010",
+    "title": "Mobile Approvals stacks four toolbar rows before the queue",
+    "workstream": "C10",
+    "route": "/admin/approvals",
+    "persona": "SA (local seeded super admin)",
+    "plan": null,
+    "viewport": "375 \u00d7 812",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open the local Approvals queue at 375 \u00d7 812 and wait for its first pending card.",
+      "Compare the vertical space used by search, type, status and page size before the first review item."
+    ],
+    "expected": "Mobile queue tools keep search available and group secondary filters and page size so a review item can surface sooner.",
+    "actual": "Search, type, status and page size are stacked at about y351, y399, y447 and y499. The first review card starts around y555.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c10.md",
+      "ui/src/features/dashboard/super-admin/components/super-admin-approvals/SuperAdminApprovalsToolbar.tsx"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C10 Assessments A and B, local Chromium, 2026-12-20 Asia/Manila"],
+    "issue": 795
+  },
+  {
+    "id": "QA-SA-C1011",
+    "title": "A filtered empty Approvals queue has no Reset filters action",
+    "workstream": "C10",
+    "route": "/admin/approvals",
+    "persona": "SA (local seeded super admin)",
+    "plan": null,
+    "viewport": "375 \u00d7 812 and 1440 \u00d7 900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open the local Approvals queue as the seeded super admin.",
+      "Search for a synthetic string that matches no row. Observe the empty state without issuing any approval decision."
+    ],
+    "expected": "The empty state offers a single action to restore the default queue and clear the search.",
+    "actual": "No approvals match your filters explains the state but provides no recovery action, so the operator must return to the toolbar and reverse prior selections.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c10.md",
+      "ui/src/features/dashboard/super-admin/pages/SuperAdminApprovalsPage.tsx:54"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "C10 Assessment A reproduced the no-match state in local Chromium on desktop and mobile, 2026-12-20 Asia/Manila"
+    ],
+    "issue": 753
   }
 ]

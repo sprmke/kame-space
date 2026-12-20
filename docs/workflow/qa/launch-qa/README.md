@@ -69,7 +69,16 @@ picture.
 | C4-LIVE | LLM/agent security (live injection probes) | L | claude | **done** | ctx_63776bd37dec | GHSA-38f2-fhpw-55xg (private), #782 |
 | A5 | Host org level sweep | L | codex | **done** | ctx_0b6daede578c | #777, #789, comment on #753 |
 | A8 | Property public pages, team, settings | L | codex | **done** | ctx_575878ed4730 | #791, comment on #753 |
-| C10 | UX critique (impeccable skill) | P+L | codex | running | ctx_ba3b08e95580 | - |
+| C10 | UX critique (impeccable skill) | P+L | codex | **done** | ctx_ba3b08e95580 | #794 #795 #796, comment on #753 |
+
+**C10 (impeccable critique) scores, all rated "Acceptable" (middle tier, not excellent):** public discovery
+21/40 · guest booking 23/40 · host dashboard and bookings 25/40 · settings and public pages 24/40 ·
+super-admin overview and approvals 22/40. Two independent sub-agent passes per surface, as the skill's
+rubric designs it. One P1 (`QA-GST-C1001`): the guest booking form's required ID and payment-receipt
+uploads have **no keyboard trigger at all** — a hidden file input inside a non-tabbable label, confirmed
+directly by the coordinator — a keyboard-only user cannot complete a booking (#796). 6 P2s split into a
+guest payment-ordering/mobile-scroll bundle (#794) and a super-admin filter/scope-confusion bundle (#795,
+including an approvals filter that silently excludes the thing its label names). 4 P3s on #753.
 | B4 | New host onboarding journey | L | claude | running | ctx_aea76d9b3adb | - |
 | A4 | Auth, onboarding entry, invites | P+L | codex | **done** | ctx_bfb8a1fd5ca6 | comment on #753 |
 | A9 | Parking host sweep | L | codex | **done** | ctx_7465c8c8f270 | #793, comments on #777 #783 #753 |
