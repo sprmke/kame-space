@@ -97,7 +97,6 @@ import {
 } from '@/features/dashboard/org/lib/tenantPaths';
 import type { Organization } from '@/features/dashboard/org/types';
 
-
 import { AvailabilityCheckInput } from '@/components/AvailabilityCheckInput';
 import { LegalLink } from '@/components/legal/LegalLink';
 import { RouteGuardSkeleton } from '@/components/skeletons/AdminSkeletons';
@@ -119,7 +118,6 @@ import {
   resolveNameAvailabilityState,
 } from '@/lib/availabilityCheckState';
 import { FORM_PLACEHOLDERS } from '@/lib/constants/formPlaceholders';
-import { LEGAL_LAST_UPDATED } from '@/lib/legal/legalMeta';
 import { prepareUpload } from '@/lib/media/prepareUpload';
 import { appPageTitle, usePageTitle } from '@/lib/pageTitle';
 import { captureAppEvent } from '@/lib/posthog/capture';
@@ -622,7 +620,6 @@ export function OnboardingPage() {
       hostModes,
       residenceName: DEFAULT_RESIDENCE_NAME,
       termsAccepted: true,
-      termsVersion: LEGAL_LAST_UPDATED,
     };
 
     if (showPropertyBlock && propertyReady) {
@@ -1284,7 +1281,10 @@ export function OnboardingPage() {
                               <Checkbox
                                 id="onboarding-terms"
                                 checked={termsAccepted}
-                                onCheckedChange={(value) => setTermsAccepted(value === true)}
+                                onCheckedChange={(value) => {
+                                  setTermsTouched(true);
+                                  setTermsAccepted(value === true);
+                                }}
                                 aria-invalid={termsTouched && !termsAccepted}
                                 aria-describedby={
                                   termsTouched && !termsAccepted

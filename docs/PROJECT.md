@@ -404,7 +404,7 @@ _Last updated from repository analysis (internal documentation)._
 
 ### Onboarding listing details
 
-`/onboarding` step 2 asks **unit type** (capacity follows it) and optional **Also listed on** per property; step 3 requires a Terms and right-to-rent checkbox (`create-organization` body `termsAccepted` + `termsVersion`, stored once as `organizations.settings.termsAcceptance`). Steps 1 and 2 are kept in `localStorage` (`kame.onboardingDraft.v1.<userId>`, 7 days). Property details adds `settings.beds` and `settings.listedOn` (`_shared/propertyListingDetails.ts` + UI mirror; `update-property` validates both under `settings.propertyDetails:edit`). The public property DTO exposes `beds`; the listing page and receptionist answers show the bed summary. No migration. Guide: [`docs/guides/routes/onboarding.md`](guides/routes/onboarding.md).
+`/onboarding` step 2 asks **unit type** (capacity follows it) and optional **Also listed on** per property; step 3 requires a Terms and right-to-rent checkbox in the UI (`create-organization` body `termsAccepted`, stored once as `organizations.settings.termsAcceptance` with the server's `TERMS_VERSION`; server-side requirement follows in #842). Steps 1 and 2 are kept in `localStorage` (`kame.onboardingDraft.v1.<userId>`, 7 days). Property details adds `settings.beds` and `settings.listedOn` (`_shared/propertyListingDetails.ts` + UI mirror; `update-property` validates both under `settings.propertyDetails:edit`). The public property DTO exposes `beds`; the listing page and receptionist answers show the bed summary. No migration. Guide: [`docs/guides/routes/onboarding.md`](guides/routes/onboarding.md).
 
 ### Host Setup Guide + Recommended reward
 

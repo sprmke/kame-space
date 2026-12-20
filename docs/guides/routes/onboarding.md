@@ -125,7 +125,7 @@ One rights select on the hosting step — **Property Rights** inside the Propert
 
 ## Save path
 
-1. **Finish setup** → `POST create-organization` (contact + hostModes + property/parking; **`contactRole`** from Step 2 Property Rights / Parking Rights; `unitTypeId`, `listedOn`, `termsAccepted: true`, `termsVersion` = `LEGAL_LAST_UPDATED`). Without `termsAccepted` the server returns 400 "Accept the Terms to finish. If you do not see the checkbox, refresh the page." The server:
+1. **Finish setup** → `POST create-organization` (contact + hostModes + property/parking; **`contactRole`** from Step 2 Property Rights / Parking Rights; `unitTypeId`, `listedOn`, `termsAccepted: true`). The UI blocks Finish until the box is ticked; the server records acceptance when `termsAccepted` is true and does not reject requests without it yet, because the live UI on `main` does not send it (strict check: #842). The version stored is the server's `TERMS_VERSION`, kept equal to `LEGAL_LAST_UPDATED` by `termsVersionParity.test.ts`. The server:
    - resolves the unit type from the residence catalog and stores capacity, bedrooms and bathrooms from it (clients never send capacity numbers here);
    - seeds the first property like **Add property** (`buildNewPropertySeed`: residence defaults, Azure location, address, `max_guests`) and seeds settings rows with the residence;
    - merges `organizations.settings` and adds `termsAcceptance: { version, acceptedAt, acceptedBy }`;

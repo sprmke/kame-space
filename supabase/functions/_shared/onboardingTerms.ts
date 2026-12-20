@@ -3,10 +3,8 @@
  * Stored on `organizations.settings.termsAcceptance`; `update-organization` never writes it.
  */
 
-export const TERMS_REQUIRED_MESSAGE =
-  'Accept the Terms to finish. If you do not see the checkbox, refresh the page.';
-
-const TERMS_VERSION_MAX_LENGTH = 40;
+/** Server copy of `LEGAL_LAST_UPDATED` (`ui/src/lib/legal/legalMeta.ts`); a parity test keeps them equal. */
+export const TERMS_VERSION = '9 November 2026';
 
 export type TermsAcceptance = {
   version: string;
@@ -14,18 +12,29 @@ export type TermsAcceptance = {
   acceptedBy: string;
 };
 
-/** The version the host saw (the policies' last-updated date), or null when not accepted. */
-export function readAcceptedTermsVersion(body: Record<string, unknown>): string | null {
-  if (body.termsAccepted !== true) return null;
-  const version = typeof body.termsVersion === 'string' ? body.termsVersion.trim() : '';
-  if (!version || version.length > TERMS_VERSION_MAX_LENGTH) return null;
-  return version;
+export function hostAcceptedTerms(body: Record<string, unknown>): boolean {
+  return body.termsAccepted === true;
 }
 
-export function buildTermsAcceptance(
-  version: string,
-  userId: string,
-  now: Date = new Date()
-): TermsAcceptance {
-  return { version, acceptedAt: now.toISOString(), acceptedBy: userId };
+export function buildTermsAcceptance(userId: string, now: Date = new Date()): TermsAcceptance {
+  return { version: TERMS_VERSION, acceptedAt: now.toISOString(), acceptedBy: userId };
+}
+
+/** Org settings after onboarding: keeps existing keys, adds contact and (when accepted) terms. */
+export function buildOnboardingOrgSettings(
+  current: Record<string, unknown>,
+  input: {
+    contactName: string;
+    contactRole: string;
+    contactPhone: string;
+    termsAcceptance: TermsAcceptance | null;
+  }
+): Record<string, unknown> {
+  return {
+    ...current,
+    contactName: input.contactName,
+    contactRole: input.contactRole,
+    contactPhone: input.contactPhone,
+    ...(input.termsAcceptance ? { termsAcceptance: input.termsAcceptance } : {}),
+  };
 }

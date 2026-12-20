@@ -1,9 +1,11 @@
 import { Check } from 'lucide-react';
 
 import type { DevelopmentUnitType } from '@/features/dashboard/bookings/lib/unitTypes';
+import {
+  LISTING_CHIP_ROW_CLASS,
+  listingChipClass,
+} from '@/features/dashboard/org/lib/listingChipClass';
 import { unitTypeCapacityLine } from '@/features/dashboard/org/lib/unitTypeCapacity';
-
-import { cn } from '@/lib/utils';
 
 type Props = {
   unitTypes: DevelopmentUnitType[];
@@ -18,7 +20,7 @@ export function UnitTypeChips({ unitTypes, value, onChange, labelledBy, disabled
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-2" role="group" aria-labelledby={labelledBy}>
+      <div className={LISTING_CHIP_ROW_CLASS} role="group" aria-labelledby={labelledBy}>
         {unitTypes.map((entry) => {
           const active = entry.id === value;
           return (
@@ -28,10 +30,7 @@ export function UnitTypeChips({ unitTypes, value, onChange, labelledBy, disabled
               aria-pressed={active}
               disabled={disabled}
               onClick={() => onChange(entry.id)}
-              className={cn(
-                'border-border text-foreground hover:bg-muted/50 inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60',
-                active && 'border-primary bg-primary/10 text-primary'
-              )}
+              className={listingChipClass(active)}
             >
               {active ? <Check className="size-3.5" strokeWidth={2.5} aria-hidden /> : null}
               {entry.label}

@@ -1,29 +1,57 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { buildTermsAcceptance, readAcceptedTermsVersion } from './onboardingTerms.ts';
+import {
+  buildOnboardingOrgSettings,
+  buildTermsAcceptance,
+  hostAcceptedTerms,
+  TERMS_VERSION,
+} from './onboardingTerms.ts';
 
-Deno.test('readAcceptedTermsVersion: needs an explicit true and a version', () => {
-  assertEquals(readAcceptedTermsVersion({}), null);
-  assertEquals(readAcceptedTermsVersion({ termsAccepted: 'true', termsVersion: 'x' }), null);
-  assertEquals(readAcceptedTermsVersion({ termsAccepted: true }), null);
-  assertEquals(readAcceptedTermsVersion({ termsAccepted: true, termsVersion: '   ' }), null);
+Deno.test('hostAcceptedTerms: needs an explicit true', () => {
+  assertEquals(hostAcceptedTerms({}), false);
+  assertEquals(hostAcceptedTerms({ termsAccepted: 'true' }), false);
+  assertEquals(hostAcceptedTerms({ termsAccepted: true }), true);
+});
+
+Deno.test('buildTermsAcceptance: records the server version, time and user', () => {
+  assertEquals(buildTermsAcceptance('user-1', new Date('2026-12-21T00:00:00Z')), {
+    version: TERMS_VERSION,
+    acceptedAt: '2026-12-21T00:00:00.000Z',
+    acceptedBy: 'user-1',
+  });
+});
+
+Deno.test('buildOnboardingOrgSettings: keeps existing keys and adds contact and terms', () => {
+  const terms = buildTermsAcceptance('user-1', new Date('2026-12-21T00:00:00Z'));
   assertEquals(
-    readAcceptedTermsVersion({ termsAccepted: true, termsVersion: 'x'.repeat(41) }),
-    null
-  );
-  assertEquals(
-    readAcceptedTermsVersion({ termsAccepted: true, termsVersion: ' 9 November 2026 ' }),
-    '9 November 2026'
+    buildOnboardingOrgSettings(
+      { brandColor: '#000000', contactName: 'Old' },
+      {
+        contactName: 'Test Host',
+        contactRole: 'property_owner',
+        contactPhone: '09171234567',
+        termsAcceptance: terms,
+      }
+    ),
+    {
+      brandColor: '#000000',
+      contactName: 'Test Host',
+      contactRole: 'property_owner',
+      contactPhone: '09171234567',
+      termsAcceptance: terms,
+    }
   );
 });
 
-Deno.test('buildTermsAcceptance: records version, time and user', () => {
-  assertEquals(
-    buildTermsAcceptance('9 November 2026', 'user-1', new Date('2026-12-21T00:00:00Z')),
+Deno.test('buildOnboardingOrgSettings: no terms key when not accepted', () => {
+  const settings = buildOnboardingOrgSettings(
+    {},
     {
-      version: '9 November 2026',
-      acceptedAt: '2026-12-21T00:00:00.000Z',
-      acceptedBy: 'user-1',
+      contactName: 'Test Host',
+      contactRole: 'property_owner',
+      contactPhone: '09171234567',
+      termsAcceptance: null,
     }
   );
+  assertEquals('termsAcceptance' in settings, false);
 });

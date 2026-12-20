@@ -1,12 +1,14 @@
 import { Check } from 'lucide-react';
 
 import {
+  LISTING_CHIP_ROW_CLASS,
+  listingChipClass,
+} from '@/features/dashboard/org/lib/listingChipClass';
+import {
   LISTING_CHANNEL_IDS,
   LISTING_CHANNEL_LABELS,
   type ListingChannelId,
 } from '@/features/dashboard/org/lib/propertyListingDetails';
-
-import { cn } from '@/lib/utils';
 
 type Props = {
   /** `null` = not answered, `[]` = Nowhere yet. */
@@ -15,13 +17,6 @@ type Props = {
   labelledBy: string;
   disabled?: boolean;
 };
-
-function chipClass(selected: boolean) {
-  return cn(
-    'border-border text-foreground hover:bg-muted/50 inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60',
-    selected && 'border-primary bg-primary/10 text-primary'
-  );
-}
 
 /** Other places the unit is listed. Channels toggle; "Nowhere yet" clears them. */
 export function ListedOnChips({ value, onChange, labelledBy, disabled }: Props) {
@@ -33,7 +28,7 @@ export function ListedOnChips({ value, onChange, labelledBy, disabled }: Props) 
   const nowhere = Array.isArray(value) && value.length === 0;
 
   return (
-    <div className="flex flex-wrap gap-2" role="group" aria-labelledby={labelledBy}>
+    <div className={LISTING_CHIP_ROW_CLASS} role="group" aria-labelledby={labelledBy}>
       {LISTING_CHANNEL_IDS.map((id) => {
         const selected = Boolean(value?.includes(id));
         return (
@@ -43,7 +38,7 @@ export function ListedOnChips({ value, onChange, labelledBy, disabled }: Props) 
             aria-pressed={selected}
             disabled={disabled}
             onClick={() => toggle(id)}
-            className={chipClass(selected)}
+            className={listingChipClass(selected)}
           >
             {selected ? <Check className="size-3.5" strokeWidth={2.5} aria-hidden /> : null}
             {LISTING_CHANNEL_LABELS[id]}
@@ -55,7 +50,7 @@ export function ListedOnChips({ value, onChange, labelledBy, disabled }: Props) 
         aria-pressed={nowhere}
         disabled={disabled}
         onClick={() => onChange(nowhere ? null : [])}
-        className={chipClass(nowhere)}
+        className={listingChipClass(nowhere)}
       >
         {nowhere ? <Check className="size-3.5" strokeWidth={2.5} aria-hidden /> : null}
         Nowhere yet

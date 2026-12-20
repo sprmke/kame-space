@@ -68,6 +68,16 @@ test.describe('@ci property details beds and other channels', () => {
 
     const sheet = page.getByRole('dialog', { name: 'Beds' });
     await expect(sheet).toBeVisible();
+    // Closing an untouched sheet must not ask to save the suggested beds.
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await page
+      .getByText('Not set', { exact: true })
+      .locator('..')
+      .getByRole('button', { name: 'Manage' })
+      .click();
+    await expect(sheet).toBeVisible();
     // Starts from the unit type suggestion when beds are not set.
     await sheet.getByRole('button', { name: 'Add a sofa bed' }).click();
     await expect(sheet.getByText(/Sleeps about 4/)).toBeVisible();

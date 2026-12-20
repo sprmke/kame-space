@@ -5,6 +5,7 @@ import { Minus, Plus } from 'lucide-react';
 import { SettingsManageButton } from '@/features/dashboard/org/components/property-settings/PropertySettingsFields';
 import {
   BED_COUNT_MAX,
+  BEDS_TOTAL_MAX,
   BED_TYPE_IDS,
   BED_TYPE_LABELS,
   bedSummaryLabel,
@@ -61,6 +62,8 @@ function BedCounters({
   onChange: (next: PropertyBed[] | null) => void;
 }) {
   const sleeps = bedsSleepCapacity(beds);
+  const total = (beds ?? []).reduce((sum, bed) => sum + bed.count, 0);
+  const atTotalLimit = total >= BEDS_TOTAL_MAX;
   return (
     <div className="space-y-1">
       <ul className="divide-border/60 divide-y">
@@ -93,7 +96,7 @@ function BedCounters({
                   variant="outline"
                   size="icon"
                   className="size-11 rounded-full"
-                  disabled={disabled || count >= BED_COUNT_MAX}
+                  disabled={disabled || count >= BED_COUNT_MAX || atTotalLimit}
                   aria-label={`Add a ${BED_TYPE_LABELS[type].one}`}
                   onClick={() => onChange(withCount(beds, type, count + 1))}
                 >
@@ -104,6 +107,9 @@ function BedCounters({
           );
         })}
       </ul>
+      {atTotalLimit ? (
+        <p className="text-muted-foreground pt-1 text-xs">Up to {BEDS_TOTAL_MAX} beds in total</p>
+      ) : null}
       {sleeps > 0 ? (
         <p className="text-muted-foreground pt-1 text-xs">
           {sleeps < maxGuests
@@ -131,7 +137,7 @@ export function PropertyBedsField({
   const openManage = () => {
     const start = value ?? normalizeBeds(suggested);
     setSession(start);
-    setSessionBaseline(value);
+    setSessionBaseline(start);
     setOpen(true);
   };
 
@@ -191,7 +197,10 @@ export function PropertyBedsField({
       </div>
 
       <ResponsiveModal open={open} onOpenChange={guardedOpenChange}>
-        <ResponsiveModalContent className="flex max-h-[min(92dvh,44rem)] w-[min(calc(100vw-1.5rem),28rem)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(95vw,28rem)] sm:p-0">
+        <ResponsiveModalContent
+          sheetLayout="split"
+          className="flex max-h-[min(92dvh,44rem)] w-[min(calc(100vw-1.5rem),28rem)] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(95vw,28rem)] sm:p-0"
+        >
           <ResponsiveModalHeader className="border-border/60 shrink-0 space-y-0 border-b px-4 py-3 sm:px-5">
             <ResponsiveModalTitle className="pr-8 text-base sm:text-lg">Beds</ResponsiveModalTitle>
           </ResponsiveModalHeader>

@@ -101,7 +101,6 @@ test.describe('@ci host onboarding with live identity capture', () => {
 
     expect(state.calls.createOrg).toBe(1);
     expect(state.lastCreateOrgBody).toMatchObject({ termsAccepted: true });
-    expect(typeof state.lastCreateOrgBody?.termsVersion).toBe('string');
     expect(state.calls.submitOrg).toBe(1);
     expect(state.lastSubmitOrgBody).toMatchObject({
       tier: 'base',

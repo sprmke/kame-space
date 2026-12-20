@@ -57,9 +57,10 @@ import { seedPropertySettings } from '../_shared/propertySettingsSeed.ts';
 import { buildNewPropertySeed, loadResidenceUnitTypes } from '../_shared/propertyCreateSeed.ts';
 import { normalizeListedOn, validateListedOn } from '../_shared/propertyListingDetails.ts';
 import {
+  buildOnboardingOrgSettings,
   buildTermsAcceptance,
-  readAcceptedTermsVersion,
-  TERMS_REQUIRED_MESSAGE,
+  hostAcceptedTerms,
+  TERMS_VERSION,
 } from '../_shared/onboardingTerms.ts';
 import { seedPropertyTeamTemplates } from '../_shared/propertyTeamTemplates.ts';
 
@@ -121,10 +122,8 @@ serveAuthenticated('create-organization', async (req, user) => {
   });
   if (contactErr) return jsonError(req, contactErr);
 
-  const termsVersion = readAcceptedTermsVersion(body);
-  if (!termsVersion) {
-    return jsonError(req, TERMS_REQUIRED_MESSAGE);
-  }
+  // Optional until the UI that sends it is live on main; see the plan's D14.
+  const termsAcceptance = hostAcceptedTerms(body) ? buildTermsAcceptance(user.id) : null;
 
   if (body.listedOn !== undefined) {
     const listedOnErr = validateListedOn(body.listedOn);
@@ -232,20 +231,15 @@ serveAuthenticated('create-organization', async (req, user) => {
     return jsonError(req, 'Failed to seed organization settings', 500);
   }
 
-  const currentOrgSettings =
-    org.settings && typeof org.settings === 'object' && !Array.isArray(org.settings)
-      ? (org.settings as Record<string, unknown>)
-      : {};
   const { error: contactSettingsError } = await supabase
     .from('organizations')
     .update({
-      settings: {
-        ...currentOrgSettings,
-        contactName,
-        contactRole,
-        contactPhone,
-        termsAcceptance: buildTermsAcceptance(termsVersion, user.id),
-      },
+      settings: buildOnboardingOrgSettings(
+        org.settings && typeof org.settings === 'object' && !Array.isArray(org.settings)
+          ? (org.settings as Record<string, unknown>)
+          : {},
+        { contactName, contactRole, contactPhone, termsAcceptance }
+      ),
     })
     .eq('id', org.id);
 
@@ -465,7 +459,7 @@ serveAuthenticated('create-organization', async (req, user) => {
     metadata: {
       with_property: !!property,
       with_parking: !!parking,
-      terms_version: termsVersion,
+      terms_version: termsAcceptance ? TERMS_VERSION : null,
     },
   });
   if (property && typeof (property as { id?: string }).id === 'string') {
