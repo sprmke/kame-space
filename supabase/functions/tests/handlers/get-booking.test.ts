@@ -99,6 +99,7 @@ type Scenario = {
   booking: BookingFixture | null;
   broadcasts: string[];
   broadcastLookupFails: boolean;
+  claimedByParkingADuringBroadcastLookup: boolean;
   orgMember: Record<string, unknown> | null;
 };
 
@@ -109,6 +110,7 @@ const DEFAULT_SCENARIO: Scenario = {
   booking: BOOKING_ROW,
   broadcasts: [],
   broadcastLookupFails: false,
+  claimedByParkingADuringBroadcastLookup: false,
   orgMember: null,
 };
 
@@ -205,6 +207,9 @@ globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
   if (url.includes('/rest/v1/parking_booking_broadcasts')) {
     if (scenario.broadcastLookupFails) {
       return json({ message: 'synthetic database failure' }, 500);
+    }
+    if (scenario.claimedByParkingADuringBroadcastLookup && scenario.booking) {
+      scenario.booking = { ...scenario.booking, parking_id: PARKING_A, status: 'PENDING_PAYMENT' };
     }
     const pair = `${eqParam(url, 'booking_id')}:${eqParam(url, 'parking_id')}`;
     return json(scenario.broadcasts.includes(pair) ? { id: 'broadcast-1' } : null);
@@ -342,6 +347,24 @@ Deno.test('get-booking parking scope answers 500 when the broadcast lookup fails
   assert(!text.includes('synthetic database failure'));
   assert(!text.includes('Test Parking Guest'));
 });
+
+Deno.test(
+  'get-booking parking scope hides a request claimed by another parking mid-read',
+  async () => {
+    resetScenario({
+      ...ORG_B_OWNER,
+      booking: UNCLAIMED_PARKING_REQUEST,
+      broadcasts: [`${UNCLAIMED_PARKING_REQUEST.id}:${PARKING_B}`],
+      claimedByParkingADuringBroadcastLookup: true,
+    });
+    const response = await getBooking(
+      `booking_id=${UNCLAIMED_PARKING_REQUEST.id}&parking_id=${PARKING_B}&format=row`
+    );
+    const text = await response.text();
+    assertEquals(response.status, 404);
+    assert(!text.includes('Test Parking Guest'));
+  }
+);
 
 Deno.test('get-booking parking scope returns the parking host their claimed booking', async () => {
   resetScenario({ ...ORG_B_OWNER, booking: CLAIMED_PARKING_BOOKING });

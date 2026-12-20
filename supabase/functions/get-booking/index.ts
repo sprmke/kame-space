@@ -107,16 +107,15 @@ serveAuthenticated('get-booking', async (req) => {
   } else if (explicitParkingId) {
     const access = await verifyParkingTeamAccess(req, explicitParkingId, 'bookings:view');
     callerPermissions = access.permissions;
+    const wasBroadcastHere = await wasBroadcastToParking(bookingId, explicitParkingId);
     booking = await loadBookingById(bookingId);
     if (!booking) {
       return jsonError(req, 'Booking not found', 404);
     }
     const isClaimedHere = booking.parking_id === explicitParkingId;
-    const isBroadcastHere =
-      booking.parking_id == null &&
-      booking.property_id == null &&
-      (await wasBroadcastToParking(booking.id, explicitParkingId));
-    if (!isClaimedHere && !isBroadcastHere) {
+    const isUnclaimedBroadcastHere =
+      wasBroadcastHere && booking.parking_id == null && booking.property_id == null;
+    if (!isClaimedHere && !isUnclaimedBroadcastHere) {
       return jsonError(req, 'Booking not found', 404);
     }
   } else if (orgSlug || orgId) {
@@ -156,7 +155,7 @@ serveAuthenticated('get-booking', async (req) => {
   }
 
   if (wantFullRow) {
-    // Property owners and platform admins carry the full catalog, so this is a no-op for them.
+    // Property-scope owners and platform admins carry the full catalog, so this is a no-op for them.
     return jsonSuccess(
       req,
       callerPermissions ? redactBookingForPermissions(booking, callerPermissions) : booking
