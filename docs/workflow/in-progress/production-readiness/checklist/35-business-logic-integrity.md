@@ -2,7 +2,7 @@
 title: 'Business-logic integrity'
 status: active
 tags: [workflow, in-progress, production-readiness]
-updated: 2026-12-15
+updated: 2026-12-21
 stage: in-progress
 kind: plan
 origin_stage: untracked

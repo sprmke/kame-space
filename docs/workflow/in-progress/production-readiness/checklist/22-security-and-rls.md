@@ -2,7 +2,7 @@
 title: 'Security and RLS'
 status: active
 tags: [workflow, planned, production-readiness, security, rls, privacy]
-updated: 2026-12-15
+updated: 2026-12-21
 stage: in-progress
 kind: plan
 origin_stage: planned

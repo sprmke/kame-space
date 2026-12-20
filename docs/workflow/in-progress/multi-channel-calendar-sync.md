@@ -3,7 +3,7 @@ title: 'Multi-channel calendar sync: Agoda and Booking.com for Philippine hosts'
 status: in-progress
 tags:
   [workflow, in-progress, calendar, integrations, airbnb, agoda, booking-com, ical, channel-sync]
-updated: 2026-12-15
+updated: 2026-12-21
 stage: in-progress
 kind: plan
 ---

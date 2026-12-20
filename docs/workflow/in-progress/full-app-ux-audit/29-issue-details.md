@@ -2,7 +2,7 @@
 title: 'Audit 29b: issue details'
 status: active
 tags: [audit, register, details]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # 29b: Issue details

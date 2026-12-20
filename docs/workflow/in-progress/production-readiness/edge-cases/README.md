@@ -2,7 +2,7 @@
 title: 'Edge-case gap register'
 status: active
 tags: [workflow, in-progress, production-readiness, edge-cases, money, trust-safety]
-updated: 2026-12-15
+updated: 2026-12-21
 stage: in-progress
 kind: plan
 origin_stage: untracked

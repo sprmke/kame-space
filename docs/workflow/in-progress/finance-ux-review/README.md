@@ -2,7 +2,7 @@
 title: 'Finance module UX/UI review'
 status: active
 tags: [ux, ui, finance, review, qa, e2e]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # Finance module UX/UI review — property scope

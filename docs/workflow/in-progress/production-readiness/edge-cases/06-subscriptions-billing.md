@@ -2,7 +2,7 @@
 title: 'Edge cases: subscriptions and billing'
 status: active
 tags: [workflow, in-progress, production-readiness, edge-cases, billing, plans]
-updated: 2026-12-15
+updated: 2026-12-21
 stage: in-progress
 kind: plan
 readiness: untracked

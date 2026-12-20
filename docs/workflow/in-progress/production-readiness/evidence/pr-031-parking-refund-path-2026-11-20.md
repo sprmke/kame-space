@@ -2,7 +2,7 @@
 title: 'PR-031 — parking refund/override path re-verified'
 status: active
 tags: [workflow, production-readiness, evidence, money, parking]
-updated: 2026-12-15
+updated: 2026-12-21
 stage: in-progress
 kind: evidence
 readiness: verified

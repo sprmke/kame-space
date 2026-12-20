@@ -2,7 +2,7 @@
 title: 'PR-027 — ops alert dispatcher'
 status: active
 tags: [workflow, production-readiness, evidence, operations, alerting]
-updated: 2026-12-15
+updated: 2026-12-21
 stage: in-progress
 kind: evidence
 readiness: partial

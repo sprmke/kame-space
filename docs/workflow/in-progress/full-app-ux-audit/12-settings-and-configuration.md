@@ -2,7 +2,7 @@
 title: 'Audit 12: settings and configuration'
 status: active
 tags: [audit, settings, configuration, validation]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # 12: Settings and configuration

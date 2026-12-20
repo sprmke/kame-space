@@ -1,7 +1,7 @@
 ---
 title: 'ASVS 5.0 L2 (selected)'
 status: active
-updated: 2026-12-15
+updated: 2026-12-21
 launch_gate: B
 readiness: unverified
 ---

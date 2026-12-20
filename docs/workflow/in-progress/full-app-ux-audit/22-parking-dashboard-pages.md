@@ -2,7 +2,7 @@
 title: 'Audit 22: parking dashboard pages'
 status: active
 tags: [audit, dashboard, parking]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # 22: Parking dashboard pages

@@ -2,7 +2,7 @@
 title: 'Auth and permissions'
 status: active
 tags: [workflow, planned, production-readiness, auth, rbac, security]
-updated: 2026-12-15
+updated: 2026-12-21
 stage: in-progress
 kind: plan
 origin_stage: planned

@@ -2,7 +2,7 @@
 title: 'Audit 26: parking and super admin design critique'
 status: active
 tags: [audit, design, parking, super-admin, mobile]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # 26: Parking and super admin design critique

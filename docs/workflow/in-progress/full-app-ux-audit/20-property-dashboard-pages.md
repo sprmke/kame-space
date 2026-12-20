@@ -2,7 +2,7 @@
 title: 'Audit 20: property dashboard pages'
 status: active
 tags: [audit, dashboard, property]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # 20: Property dashboard pages

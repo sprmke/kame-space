@@ -2,7 +2,7 @@
 title: 'Audit 06: cross-cutting'
 status: active
 tags: [audit, responsive, accessibility, performance]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # 06: Cross-cutting findings

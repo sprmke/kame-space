@@ -2,7 +2,7 @@
 title: 'Audit 03: booking workflow'
 status: active
 tags: [audit, bookings, workflow]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # 03: Booking workflow (list → detail → transitions → side effects)

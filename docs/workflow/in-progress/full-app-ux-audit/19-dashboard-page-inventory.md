@@ -2,7 +2,7 @@
 title: 'Audit 19: dashboard page inventory and gates'
 status: active
 tags: [audit, dashboard, tiers, rbac, inventory]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # 19: Dashboard page inventory and gates

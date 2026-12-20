@@ -2,7 +2,7 @@
 title: 'Audit 09: roles, permissions and access control'
 status: active
 tags: [audit, rbac, security, permissions]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # 09: Roles, permissions and access control

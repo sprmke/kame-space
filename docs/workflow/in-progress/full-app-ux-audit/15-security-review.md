@@ -2,7 +2,7 @@
 title: 'Audit 15: security review'
 status: active
 tags: [audit, security]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # 15: Security review

@@ -2,7 +2,7 @@
 title: 'PR-032 — DB double-booking guard'
 status: active
 tags: [workflow, production-readiness, evidence, money, data-integrity]
-updated: 2026-12-15
+updated: 2026-12-21
 stage: in-progress
 kind: evidence
 readiness: verified

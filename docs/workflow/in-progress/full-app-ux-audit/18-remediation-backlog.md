@@ -2,7 +2,7 @@
 title: 'Audit 18: remediation backlog'
 status: active
 tags: [audit, backlog, remediation]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # 18: Remediation backlog

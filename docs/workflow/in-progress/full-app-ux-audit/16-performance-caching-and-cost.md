@@ -2,7 +2,7 @@
 title: 'Audit 16: performance, caching and cost'
 status: active
 tags: [audit, performance, caching, cost, ai]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # 16: Performance, caching and cost
