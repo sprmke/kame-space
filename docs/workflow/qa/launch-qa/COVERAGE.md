@@ -87,12 +87,14 @@ group from the plan's section 3; a workstream updates its rows when it reports.
 
 ## Specialist audits (Wave C) — ticked when a report lands in sessions/
 
-- [ ] C1 authZ/IDOR · [ ] C2 public surface · [ ] C3 web client security · [ ] C4 LLM/agent security
+- [ ] C1 authZ/IDOR · [~] C3 web client security (running) · [ ] C2 public surface · [ ] C4 LLM/agent security
 - [ ] C5 privacy · [ ] C6 load/capacity · [ ] C7 RUM perf · [ ] C8 a11y depth · [ ] C9 mobile/PWA
 - [ ] C10 UX critique · [ ] C11 notifications content · [ ] C12 money/data integrity · [ ] C13 operations
-- [ ] C14 SEO · [ ] C15 docs truth · [ ] C16 browser matrix
+- [~] C14 SEO (running) · [ ] C15 docs truth · [ ] C16 browser matrix
 
 ## Wave 0 (automated baseline)
 
-- [ ] Z1 suite run · [ ] Z2 scanners · [x] Z3 Supabase advisors (blocked, see README) · [ ] Z4 Lighthouse
-- [ ] Z5 axe sweep · [ ] Z6 ZAP baseline
+- [~] Z1 suite run (running, retry 2) · [x] Z2 scanners (done: #747 #749 #750 #751 #753)
+- [x] Z3 Supabase advisors (blocked, see README) · [x] Z4 Lighthouse (local smoke + all 7 prod routes by coordinator: #748)
+- [x] Z5 axe sweep (54 URLs x 2 widths, anonymous public only; done)
+- [ ] Z6 ZAP baseline (not run — Docker/zaproxy not attempted this wave, pick up in a later pass)

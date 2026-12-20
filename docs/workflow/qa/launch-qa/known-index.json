@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-20",
+  "generated": "2026-12-20 (refreshed after wave 1)",
   "baseline": {
     "main": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
     "develop": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1"
@@ -8,9 +8,102 @@
   "sources": {
     "github_issues_open": [
       {
+        "number": 753,
+        "title": "Launch QA polish backlog: minor a11y, CI scanner coverage, secret-scan blind spots",
+        "labels": [
+          "priority:p3",
+          "type:tech-debt",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 752,
+        "title": "4 accessibility violations on home, for-hosts and guest login (axe, launch QA sweep)",
+        "labels": [
+          "module:ui",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 751,
+        "title": "Dependency advisories grew to 24 (2 critical, dev-only) since the S-4 security baseline",
+        "labels": [
+          "priority:p2",
+          "type:tech-debt",
+          "dependencies",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 750,
+        "title": "7 public endpoints buffer the full request body before auth or size checks",
+        "labels": [
+          "module:security",
+          "priority:p2",
+          "type:security",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 749,
+        "title": "Docs hygiene: redact guest capability tokens committed in UX audit screenshot manifest",
+        "labels": [
+          "module:security",
+          "priority:p2",
+          "type:tech-debt",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 748,
+        "title": "Production /for-hosts Lighthouse performance score is 29, below the 50 floor",
+        "labels": [
+          "module:marketing-site",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 747,
+        "title": "Telegram settings/log functions 401 for every real host in production (missing config.toml entries)",
+        "labels": [
+          "module:telegram",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 745,
+        "title": "Decide: allow one hidden, bookable test listing on production (test-tenant exception)",
+        "labels": ["priority:p2", "agent-found", "dev-review", "qa-launch-2026-12"]
+      },
+      {
+        "number": 744,
+        "title": "Retired Gemini models still in aiModelRouter: Veo 3.1 preview (shut down Oct 22) and gemini-2.5-flash (rerouted Dec 1)",
+        "labels": ["agent-found", "dev-review"]
+      },
+      {
         "number": 742,
         "title": "AI gateway: provider chains, Anthropic and OpenAI-compatible transports, circuit breaker (phase 1)",
-        "labels": ["dev-review"]
+        "labels": ["agent-ready"]
       },
       {
         "number": 741,
@@ -47,8 +140,7 @@
           "incident",
           "source:sentry",
           "incident:root-caused",
-          "agent-found",
-          "agent-ready"
+          "agent-found"
         ]
       },
       {
@@ -204,7 +296,7 @@
           "priority:p1",
           "incident",
           "source:sentry",
-          "incident:root-caused",
+          "incident:verifying",
           "config",
           "agent-found",
           "agent-ready"

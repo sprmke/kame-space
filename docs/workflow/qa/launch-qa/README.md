@@ -37,10 +37,51 @@ update it after every workstream reports. Coverage ticks: [`COVERAGE.md`](./COVE
 
 ## Workstream status
 
-| ID  | Title | Lane | Provider | Status | Dispatch | Findings filed |
-| --- | ----- | ---- | -------- | ------ | -------- | -------------- |
+| ID              | Title                      | Lane | Provider                                                                     | Status   | Dispatch         | Findings filed                     |
+| --------------- | -------------------------- | ---- | ---------------------------------------------------------------------------- | -------- | ---------------- | ---------------------------------- |
+| Z1              | Local suite health         | L    | claude (retry 2; opencode capped, cursor failed to start)                    | running  | ctx_f6730806a0ac | -                                  |
+| Z2              | Security scanners (static) | L    | claude (retry; cursor failed to start)                                       | **done** | ctx_f50c24e50b75 | #747 #749 #750 #751 #753           |
+| Z3              | Supabase advisors          | P    | (direct, blocked)                                                            | blocked  | n/a              | SUPABASE_ACCESS_TOKEN not exported |
+| Z-SCAN (Z4/5/6) | Lighthouse, axe, ZAP       | P+L  | codex (retry; opencode2 capped); prod Lighthouse run by coordinator directly | **done** | ctx_7c0aafea9ae5 | #748 #752 #753                     |
+| A1              | Public discovery sweep     | P    | codex                                                                        | running  | ctx_d4dd9add078d | -                                  |
+| C3              | Web client security        | L+P  | claude                                                                       | running  | ctx_b0df2488cee4 | -                                  |
+| C14             | SEO and sharing            | P    | codex                                                                        | running  | ctx_ccec3d1b2d15 | -                                  |
 
-(rows added as each workstream is dispatched)
+**Z2/Z-SCAN verified findings, filed:** [#747](https://github.com/sprmke/kame-space/issues/747) P1 telegram
+functions 401 in prod (verified live by coordinator) · [#748](https://github.com/sprmke/kame-space/issues/748)
+P2 `/for-hosts` Lighthouse score 29 (measured live by coordinator, all 7 route scores in the issue) ·
+[#749](https://github.com/sprmke/kame-space/issues/749) P2 token redaction (downgraded from the scanner's
+automatic P0 after confirming local-seed-only, see below) · [#750](https://github.com/sprmke/kame-space/issues/750)
+P2 unbounded body reads · [#751](https://github.com/sprmke/kame-space/issues/751) P2 dependency advisories ·
+[#752](https://github.com/sprmke/kame-space/issues/752) P2 4 axe violations · [#753](https://github.com/sprmke/kame-space/issues/753)
+P3 polish backlog (bundles both workstreams' minor items).
+
+**QA-SEC-201 triage note:** gitleaks flagged 17 "generic-api-key" hits in a committed UX-audit screenshot
+manifest as P0 (the brief makes every scanner hit P0 by default). Coordinator corroborated these are local-seed
+guest link tokens (every `finalUrl` in the manifest is `localhost:5173`, and the capture README requires the
+local stack) before filing — downgraded to P2, `security_sensitive: false`, filed as a public issue (#749). No
+private advisory needed.
+
+**QA-SEC-202 triage note:** the Z2 brief flagged 3 functions missing a `config.toml` entry. Coordinator probed
+all 3 live against production with unauthenticated and garbage-JWT requests, comparing error shapes against
+known-good functions: `notification-preferences` reaches its handler fine (false positive, not filed);
+`telegram-delivery-settings` and `telegram-message-log` are confirmed gated by Kong's own JWT check and 401 for
+every real signed-in host — filed as #747, P1.
+
+### Provider availability (checked 2026-12-20, this session)
+
+| Provider                                   | Status     | Note                                                                                                                                                                                                                                                       |
+| ------------------------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude                                     | available  | used for Z1, Z2                                                                                                                                                                                                                                            |
+| Codex                                      | available  | used for A1, Z-SCAN                                                                                                                                                                                                                                        |
+| OpenCode (both `opencode` and `opencode2`) | **capped** | "OpenCode Go 5 hour usage limit reached" on both instances — same plan quota. Not retried until the window clears (do not enable Extra Usage without asking Mike — it is a spend decision). Retry after approx. 2026-12-20 ~19:00 UTC.                     |
+| Cursor                                     | **broken** | 2/2 "Cursor couldn't start" failures at dispatch time, unrelated worktrees. Likely a local `cursor-agent` CLI/auth issue, not task-specific. Not retried further this wave; falling back to Claude/Codex for its assigned workstreams until this is fixed. |
+
+Net effect: this campaign currently runs on **Claude and Codex only**. Cursor and OpenCode workstream assignments in the
+plan are reassigned to these two until availability returns.
+
+(more rows added as each workstream is dispatched; the next batch waits for this wave to progress, per Orca's
+~4-concurrent guidance)
 
 ## NEEDS MIKE (does not block other workstreams)
 
