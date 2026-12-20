@@ -99,8 +99,8 @@ Lane P, G0, Playwright Chromium at 1280px and 375px, production (`b9fe0f143`). S
 
 ## Specialist audits (Wave C) — ticked when a report lands in sessions/
 
-- [ ] C1 authZ/IDOR · [x] C3 web client security (done: GHSA-j84g-hgx3-gmh3 private, comment #753) · [ ] C2 public surface · [ ] C4 LLM/agent security
-- [x] C5 privacy (done: #762 #763 #764, comment #753) · [ ] C6 load/capacity · [ ] C7 RUM perf · [ ] C8 a11y depth · [ ] C9 mobile/PWA
+- [~~] C1 authZ/IDOR (running) · [x] C3 web client security (done: GHSA-j84g-hgx3-gmh3 private, comment #753) · [~~] C2 public surface (running) · [ ] C4 LLM/agent security
+- [x] C5 privacy (done: #762 #763 #764, comment #753) · [ ] C6 load/capacity · [ ] C7 RUM perf · [~] C8 a11y depth (running) · [ ] C9 mobile/PWA
 - [ ] C10 UX critique · [ ] C11 notifications content · [ ] C12 money/data integrity · [x] C13 operations (done: #759, comment #753)
 - [x] C14 SEO (done: #755, comment #753) · [x] C15 docs truth (done: #765 #766, comment #758) · [ ] C16 browser matrix
 

@@ -49,6 +49,9 @@ update it after every workstream reports. Coverage ticks: [`COVERAGE.md`](./COVE
 | C13             | Operations health          | L+P  | codex                                                                        | **done** | ctx_a4ffc641c182 | #759, comment on #753                          |
 | C5              | Privacy                    | L+P  | codex                                                                        | **done** | ctx_ebad1911c8b3 | #762 #763 #764, comment on #753                |
 | C15             | Docs truth                 | L+P  | codex (retry; cursor failed to start a 3rd time)                             | **done** | ctx_6fa3f200b3c0 | #765 #766, comment on #758                     |
+| C1              | authZ/IDOR                 | L+P  | claude                                                                       | running  | ctx_5d6357853ecc | -                                              |
+| C2              | Public surface security    | L+P  | codex                                                                        | running  | ctx_6be1e9e63262 | -                                              |
+| C8              | Accessibility depth        | L+P  | codex                                                                        | running  | ctx_b12a521c3fdb | -                                              |
 
 **C3 verified findings:** `QA-SEC-301` (P1, security-sensitive): the super-admin email allow list
 (`VITE_SUPER_ADMIN_EMAILS`) is inlined in the public JS bundle — confirmed by the coordinator (Vite always
