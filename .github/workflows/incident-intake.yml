@@ -25,6 +25,7 @@ permissions:
   contents: read
   issues: write
   actions: read
+  deployments: read
 
 jobs:
   intake:
