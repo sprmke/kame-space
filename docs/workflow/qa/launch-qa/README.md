@@ -84,7 +84,7 @@ including an approvals filter that silently excludes the thing its label names).
 | A9 | Parking host sweep | L | codex | **done** | ctx_7465c8c8f270 | #793, comments on #777 #783 #753 |
 | A6 | Property dashboard/bookings/finance/pricing/analytics/maintenance | L | codex | **done** | ctx_862e07e2109d | #800 #801, comment on #753 |
 | A7 | Property marketing/inbox/reviews/notifications/templates | L | claude | running | ctx_ff5c6511c729 | - |
-| A11 | Cross-cutting chrome, overlays, PWA, error pages | P+L | codex | running | ctx_26f979cf2506 | - |
+| A11 | Cross-cutting chrome, overlays, PWA, error pages | P+L | codex | **done** | ctx_26f979cf2506 | #808, comment on #753 |
 | C16 | Browser matrix (WebKit, Firefox) | L | codex | **done** | ctx_bce22e03741c | comment on #796 (no new findings) |
 | C6 | Load and capacity | L | codex | **done** | ctx_278318184979 | #776, comment on #753 |
 

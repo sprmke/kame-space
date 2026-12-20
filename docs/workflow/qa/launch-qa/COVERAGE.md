@@ -97,9 +97,9 @@ Lane L, seeded Monaco slot, Chromium. See [a9 session](sessions/a9.md).
 
 See [A10 session](sessions/a10.md) for route results.
 
-## 3.8 Cross-cutting — workstream A11
+## 3.8 Cross-cutting — workstream A11 — done (#808, comment #753)
 
-- [ ] header/tab bar, AI assistant panel + full-page mode, voice panel, notifications bell, setup guide overlay,
+- [x] header/tab bar, AI assistant panel + full-page mode, voice panel, notifications bell, setup guide overlay,
       get-verified/listing-verification modals, contract renewal modal, cross-device handoff, unsaved-changes
       dialog, sensitive-settings OTP, PWA overlays, cookie banner, maintenance banner, error boundaries,
       offline/maintenance.html, `/app` launcher, legacy redirects
