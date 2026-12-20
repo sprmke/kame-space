@@ -1,0 +1,76 @@
+[
+  {
+    "id": "QA-A11Y-C1601",
+    "title": "Required ID and receipt replacement controls still have no keyboard trigger",
+    "workstream": "C16",
+    "route": "/properties/kame-home/form",
+    "persona": "G1 (seeded guest)",
+    "plan": null,
+    "viewport": "1280x900",
+    "browser": "webkit",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Sign in with the local demo guest account and open the Monaco 2604 booking form. Use the dev sample data, which preloads booking document previews.",
+      "On Guest, use Tab and Option+Tab around the Valid ID replacement label and check whether it can receive focus or open a chooser.",
+      "Proceed through Stay, Parking and Pets to Payment. Repeat the keyboard check on Downpayment receipt. Click each label with a pointer to compare behavior and stop before submitting."
+    ],
+    "expected": "Each required document picker can be reached and opened using the keyboard.",
+    "actual": "Tab and Option+Tab skipped the file picker controls. Both replacement labels lacked tabindex and contained a display:none input. Neither accepted focus. Pointer clicks opened both choosers. Chromium reproduced the same failure.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/c16/c16-webkit.log",
+      "kame-ops/state/evidence/launch-qa/c16/c16-verify.log"
+    ],
+    "category": "a11y",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [796, "QA-GST-C1001"],
+    "verified_by": ["C16 Codex Playwright webkit and Chromium, 2026-12-20 Asia/Manila"],
+    "issue": 796
+  },
+  {
+    "id": "QA-A11Y-C1602",
+    "title": "Required ID and receipt replacement controls still have no keyboard trigger",
+    "workstream": "C16",
+    "route": "/properties/kame-home/form",
+    "persona": "G1 (seeded guest)",
+    "plan": null,
+    "viewport": "1280x900",
+    "browser": "firefox",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Sign in with the local demo guest account and open the Monaco 2604 booking form. Use the dev sample data, which preloads booking document previews.",
+      "On Guest, use Tab around the Valid ID replacement label and check whether it can receive focus or open a chooser.",
+      "Proceed through Stay, Parking and Pets to Payment. Repeat the keyboard check on Downpayment receipt. Click each label with a pointer to compare behavior and stop before submitting."
+    ],
+    "expected": "Each required document picker can be reached and opened using the keyboard.",
+    "actual": "Tab skipped the file picker controls. Both replacement labels lacked tabindex and contained a display:none input. Neither accepted focus. Pointer clicks opened both choosers. Chromium reproduced the same failure.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/c16/c16-firefox.log",
+      "kame-ops/state/evidence/launch-qa/c16/c16-verify.log"
+    ],
+    "category": "a11y",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [796, "QA-GST-C1001"],
+    "verified_by": ["C16 Codex Playwright firefox and Chromium, 2026-12-20 Asia/Manila"],
+    "issue": 796
+  }
+]
