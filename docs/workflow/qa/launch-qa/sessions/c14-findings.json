@@ -1,0 +1,68 @@
+[
+  {
+    "workstream": "C14",
+    "persona": "guest-anon",
+    "plan": null,
+    "viewport": null,
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "evidence": [],
+    "category": "seo",
+    "security_sensitive": false,
+    "verified_by": [],
+    "issue": null,
+    "id": "QA-PUB-1401",
+    "title": "Invalid property slug returns HTTP 200 to browsers",
+    "route": "/properties/:propertySlug",
+    "browser": "HTTP GET with Chrome 131, Googlebot, Facebook and Twitter user agents",
+    "steps": [
+      "Send an anonymous GET to /properties/qa-nonexistent-c14-97e6d4 with a desktop Chrome user agent and read the document status and title.",
+      "Repeat with Googlebot, facebookexternalhit/1.1 and Twitterbot/1.0, leaving at least one second between requests. Inspect the HTTP status and robots meta."
+    ],
+    "expected": "The document for a nonexistent listing returns HTTP 404.",
+    "actual": "Chrome receives a 200 generic SPA shell. Googlebot, Facebook and Twitter receive 404 plus noindex. The SEO architecture guide documents this browser/crawler split. Client rendering was not exercised.",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "dedupe": ["MK-43"]
+  },
+  {
+    "workstream": "C14",
+    "persona": "guest-anon",
+    "plan": null,
+    "viewport": null,
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "evidence": [],
+    "category": "seo",
+    "security_sensitive": false,
+    "verified_by": [],
+    "issue": null,
+    "id": "QA-PUB-1402",
+    "title": "Shared search links use the generic site preview",
+    "route": "/search",
+    "browser": "HTTP GET with Facebook, Twitter and Googlebot user agents",
+    "steps": [
+      "Send anonymous GET requests to /search as facebookexternalhit/1.1 and Twitterbot/1.0, leaving at least one second between requests.",
+      "Compare the title, description and canonical with the route and the sharing fields for /properties."
+    ],
+    "expected": "A shared search URL has a title and description identifying the search page. The route retains its intended noindex policy.",
+    "actual": "Both share bots receive “Kame Space” and the site-wide description with the branded PNG. The raw head contains no canonical. Sitemap exclusion and robots disallow are in place.",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "dedupe": []
+  }
+]
