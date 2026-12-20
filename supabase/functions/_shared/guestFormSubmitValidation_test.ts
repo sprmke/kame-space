@@ -37,6 +37,7 @@ Deno.test('check-out may equal check-in but never come before it', () => {
 Deno.test('a stay across New Year passes in either date format', () => {
   assertEquals(validateGuestFormCheckOutNotBeforeCheckIn('12-31-2026', '01-02-2027'), { ok: true });
   assertEquals(validateGuestFormCheckOutNotBeforeCheckIn('2026-12-31', '2027-01-02'), { ok: true });
+  assertEquals(validateGuestFormCheckOutNotBeforeCheckIn('12-31-2026', '2027-01-02'), { ok: true });
 });
 
 Deno.test('MM-DD-YYYY dates keep same-year and same-day behaviour', () => {
@@ -55,6 +56,12 @@ Deno.test('check-out a year before check-in is rejected in either date format', 
 
 Deno.test('dates that are not real dates are rejected', () => {
   assertEquals(validateGuestFormCheckOutNotBeforeCheckIn('not-a-date', '01-02-2027').ok, false);
+  assertEquals(validateGuestFormCheckOutNotBeforeCheckIn('02-27-2026', '02-31-2026'), {
+    ok: false,
+    message: 'Check-in and check-out dates must be valid dates',
+  });
+  assertEquals(validateGuestFormCheckOutNotBeforeCheckIn('2027-02-27', '2027-02-29').ok, false);
+  assertEquals(validateGuestFormCheckOutNotBeforeCheckIn('02-27-2028', '02-29-2028'), { ok: true });
   assertEquals(validateGuestFormCheckOutNotBeforeCheckIn('', '01-02-2027'), {
     ok: false,
     message: 'Check-in and check-out dates are required',
