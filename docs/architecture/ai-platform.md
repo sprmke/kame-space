@@ -57,25 +57,27 @@ The browser never holds a provider key. Gemini Live uses a server-minted, single
 
 Each feature has `chain: ChainStep[]` (`{ provider, model, inputUsdPer1M, outputUsdPer1M, timeoutMs }`), built by helpers in the router. Until phase 2 of [`ai-multi-provider-routing`](https://github.com/sprmke/kame-space/issues/739) every chain keeps the order from before chains: the feature's Gemini model on the free key pool, then the paid key, then Groq where the feature had `groqFallback: true`. Free before paid keeps today's key choice (`GEMINI_API_KEYS` wins when both are set); the paid key is now also tried when the free pool fails. Inbox suggest and auto-reply keep their `gemini-2.5-flash` retry as `toolLoopOnly` steps: only the tool loop (`llmTools.ts`, Gemini only until phase 3) uses them. `aiModelRouter_test.ts` proves every feature's chain against the old flags.
 
-| Error                                                                     | Next step?    | Breaker (per provider and model, in this isolate)        |
-| ------------------------------------------------------------------------- | ------------- | -------------------------------------------------------- |
-| `quota_exhausted` (Anthropic credit balance, OpenAI `insufficient_quota`) | yes, at once  | down 1 hour                                              |
-| `rate_limited` (429)                                                      | yes, at once  | down for `retry-after`, else 60 s                        |
-| `timeout`, `network`, `provider_error` (5xx, Anthropic 529)               | yes           | down 60 s after 3 failures in 2 minutes                  |
-| `auth` (401/403, revoked key)                                             | yes           | down 1 hour, plus an `ai.provider.auth_failed` error log |
-| `not_configured`                                                          | yes           | none                                                     |
-| `empty_response` (refusal, blocked output)                                | once per call | none                                                     |
-| `bad_request` (400), `aborted`                                            | no            | none                                                     |
+| Error                                                                     | Next step?                      | Breaker (per provider and model, in this isolate)        |
+| ------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------- |
+| `quota_exhausted` (Anthropic credit balance, OpenAI `insufficient_quota`) | yes, at once                    | down 1 hour                                              |
+| `rate_limited` (429)                                                      | yes, at once                    | down for `retry-after`, else 60 s                        |
+| `timeout`                                                                 | yes, to another model           | down 60 s after 3 failures in 2 minutes                  |
+| `network`, `provider_error` (5xx, Anthropic 529)                          | yes                             | down 60 s after 3 failures in 2 minutes                  |
+| `auth` (401/403, revoked key)                                             | yes                             | down 1 hour, plus an `ai.provider.auth_failed` error log |
+| `not_configured`                                                          | yes                             | none                                                     |
+| `empty_response` (refusal, blocked output)                                | once per call, to another model | none                                                     |
+| `bad_request` (400), `aborted`                                            | no                              | none                                                     |
 
 - **Breaker is in-isolate only** (no table): an exhausted provider costs at most one failed call per edge isolate per window. When every step is down the chain runs anyway, so the breaker never turns a feature off by itself. A shared DB breaker is a follow-up only if usage events show it is needed.
 - **Deadline:** `deadlineMs` = 3 × `timeoutMs` (a retried primary plus one fallback). Each attempt's timeout is capped by the time left, and a fallback step starts only with at least 1 s left. A timeout caused by the shrinking deadline does not count against the provider's breaker.
 - **Streaming:** a step that has streamed output (`markStreamed`) never fails over.
-- **Inputs:** a step is skipped when its provider lacks a key or cannot take an inline part (PDFs: Gemini and Anthropic only; images: not OpenCode Go). Guest-data features (receipts, ID checks, booking summaries, import column mapping, inbox, review drafts, assistant) never route to OpenCode Go.
-- **Before chains**, a Gemini 400 or empty answer fell through to Groq. Now a 400 stops (it fails the same everywhere) and an empty answer tries the next step once.
+- **Inputs:** a step is skipped when its provider lacks a key or cannot take an inline part (PDFs: Gemini and Anthropic only; images: not OpenCode Go). Only features with no guest data (`NO_GUEST_DATA_FEATURES`: marketing, smart pricing, the probe) may route to OpenCode Go; every other feature, including new ones, never does.
+- **Another model:** after a timeout or an empty answer the chain skips the later steps that call the same model on the other Gemini key pool, so the deadline goes to Groq as before. A 429, quota or auth error still tries the other pool (a different project).
+- **Before chains**, a Gemini 400 or empty answer fell through to Groq. Now a 400 stops (it fails the same everywhere) and an empty answer tries the next model once.
 - **Override:** `AI_CHAIN_OVERRIDE_<FEATURE>=anthropic,gemini_free` replaces a feature's chain with those providers in order (local testing, or an emergency switch). A provider the chain does not list uses its tier model (`claude-haiku-5-5` / `claude-sonnet-5-5`, `gpt-5.4-nano` / `gpt-5.4-mini`, Groq Llama 4 Scout); OpenCode Go uses `OPENCODE_GO_MODEL` and is priced at 0 (flat monthly plan).
 - **Metering:** cost uses the answering step's own price. The usage event `provider` column holds the vendor: `gemini` (both key pools, so old rows, the super-admin views and the 24h health checks read as before), `groq`, `anthropic`, `openai`, `opencode_go`. The exact chain provider (`gemini_free` / `gemini_paid`) is on the `ai-gateway` log line as `providerId`. `fallback_used` is true when an earlier step failed or was skipped.
 
-**Env vars:** `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENCODE_GO_API_KEY`, `OPENCODE_GO_BASE_URL` (default `https://opencode.ai/inference/go/v1`), `OPENCODE_GO_MODEL`, `AI_CHAIN_OVERRIDE_<FEATURE>`; existing `GEMINI_API_KEY`, `GEMINI_API_KEYS`, `GROQ_API_KEY`, `GEMINI_MODEL_OVERRIDE[_<FEATURE>]`.
+**Env vars:** `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENCODE_GO_API_KEY`, `OPENCODE_GO_BASE_URL` (default `https://opencode.ai/inference/go/v1`), `OPENCODE_GO_MODEL`, `AI_CHAIN_OVERRIDE_<FEATURE>` (one per feature, listed in `scripts/dev/env-file-schemas.mjs`); existing `GEMINI_API_KEY`, `GEMINI_API_KEYS`, `GROQ_API_KEY`, `GEMINI_MODEL_OVERRIDE[_<FEATURE>]`.
 
 ## 3. Structured output and advisory verdicts
 

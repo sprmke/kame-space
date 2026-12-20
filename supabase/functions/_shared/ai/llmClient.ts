@@ -144,11 +144,10 @@ type RawCompletion = Completion & {
 
 function callStep(
   step: ChainStep,
-  model: string,
   neutral: NeutralRequest,
   transport: TransportOptions & { sessionId?: string }
 ): Promise<Completion> {
-  const { provider } = step;
+  const { provider, model } = step;
   const keys = providerKeys(provider);
   switch (provider) {
     case 'gemini_free':
@@ -185,27 +184,28 @@ async function callProviders(
     thinkingBudget: config.thinkingBudget,
     jsonSchema: req.jsonSchema,
   };
-  const steps = config.chain.filter(
-    (step) =>
-      !step.toolLoopOnly &&
-      isProviderConfigured(step.provider) &&
-      parts.every((p) => 'text' in p || acceptsMimeType(step.provider, p.inlineData.mimeType))
-  );
+  const steps = config.chain
+    .filter(
+      (step) =>
+        !step.toolLoopOnly &&
+        isProviderConfigured(step.provider) &&
+        parts.every((p) => 'text' in p || acceptsMimeType(step.provider, p.inlineData.mimeType))
+    )
+    .map((step) =>
+      req.model && step.provider.startsWith('gemini_') && step.model === config.model
+        ? { ...step, model: req.model }
+        : step
+    );
   const { value, step, fallbackUsed } = await runChain(
     steps,
-    (step, ctx) => {
-      const model =
-        req.model && step.provider.startsWith('gemini_') && step.model === config.model
-          ? req.model
-          : step.model;
-      return callStep(step, model, neutral, {
+    (step, ctx) =>
+      callStep(step, neutral, {
         timeoutMs: req.timeoutMs ?? step.timeoutMs,
         signal: req.signal,
         attemptsPerKey: req.attemptsPerKey,
         deadlineAt: ctx.deadlineAt,
         sessionId: requestId,
-      }).then((completion) => ({ ...completion, model }));
-    },
+      }).then((completion) => ({ ...completion, model: step.model })),
     {
       deadlineMs: config.deadlineMs,
       notConfigured: () =>

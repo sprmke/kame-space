@@ -250,3 +250,51 @@ Deno.test(
     assertEquals(isStepDown(CLAUDE), false);
   }
 );
+
+Deno.test(
+  'runChain - a timeout skips the same model on the other key pool and reaches Groq',
+  async () => {
+    setup();
+    const free = step('gemini_free', 'gemini-2.5-flash');
+    const paid = step('gemini_paid', 'gemini-2.5-flash');
+    const tried: string[] = [];
+    const out = await runChain(
+      [free, paid, GROQ],
+      (s) => {
+        tried.push(s.provider);
+        return s.provider === 'groq'
+          ? Promise.resolve('from groq')
+          : Promise.reject(fail('timeout'));
+      },
+      options
+    );
+    assertEquals(out.value, 'from groq');
+    assertEquals(tried, ['gemini_free', 'groq']);
+  }
+);
+
+Deno.test('runChain - an empty answer skips the same model on the other key pool', async () => {
+  setup();
+  const free = step('gemini_free', 'gemini-2.5-flash');
+  const paid = step('gemini_paid', 'gemini-2.5-flash');
+  const { result, tried } = run([free, paid, GROQ], { gemini_free: fail('empty_response') });
+  assertEquals((await result).step.provider, 'groq');
+  assertEquals(tried, ['gemini_free', 'groq']);
+});
+
+Deno.test('runChain - a rate limit still tries the same model on the other key pool', async () => {
+  setup();
+  const free = step('gemini_free', 'gemini-2.5-flash');
+  const paid = step('gemini_paid', 'gemini-2.5-flash');
+  const { result, tried } = run([free, paid, GROQ], { gemini_free: fail('rate_limited', 429) });
+  assertEquals((await result).step.provider, 'gemini_paid');
+  assertEquals(tried, ['gemini_free', 'gemini_paid']);
+});
+
+Deno.test('runChain - a step that answers while down is healthy again', async () => {
+  setup();
+  await run([CLAUDE], { anthropic: fail('quota_exhausted') }).result.catch(() => undefined);
+  assertEquals(isStepDown(CLAUDE), true);
+  await run([CLAUDE], {}).result;
+  assertEquals(isStepDown(CLAUDE), false);
+});

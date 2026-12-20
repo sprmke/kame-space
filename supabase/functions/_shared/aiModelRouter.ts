@@ -160,19 +160,22 @@ const PROVIDER_TIER_MODELS: Partial<
   groq: { flash_lite: GROQ_FALLBACK_MODEL, flash: GROQ_FALLBACK_MODEL },
 };
 
-/** Features whose prompts carry guest personal data; providers without `guestDataAllowed` never see them. */
-const GUEST_DATA_FEATURES: ReadonlySet<AiFeature> = new Set([
-  'receipt_validation',
-  'identity_extraction',
-  'booking_ai_summary_guests',
-  'booking_ai_summary_pets',
-  'booking_ai_summary_pricing',
-  'import_column_map',
-  'inbox_suggest',
-  'inbox_auto_reply',
-  'review_draft',
-  'dashboard_assistant',
-  'dashboard_assistant_complex',
+/**
+ * Features whose prompts carry no guest personal data (listing content, aggregates, the probe).
+ * Every other feature, including new ones, counts as guest data and never reaches a provider
+ * without `guestDataAllowed`.
+ */
+const NO_GUEST_DATA_FEATURES: ReadonlySet<AiFeature> = new Set([
+  'ai_integration_verify',
+  'marketing_caption',
+  'marketing_template',
+  'marketing_image_prompt_enhance',
+  'marketing_video_prompt_enhance',
+  'marketing_image_generate',
+  'marketing_video_generate',
+  'marketing_plan_brief',
+  'marketing_trends_classify',
+  'smart_pricing',
 ]);
 
 /** Voice-preview TTS models, tried in order (not host-billed; see geminiLiveVoicePreview.ts). */
@@ -480,7 +483,7 @@ export function getModelConfig(feature: AiFeature): AiModelConfig {
     ...base,
     model,
     chain: applyChainOverride(feature, { ...base, model }, chain).filter(
-      (step) => !GUEST_DATA_FEATURES.has(feature) || allowsGuestData(step.provider)
+      (step) => NO_GUEST_DATA_FEATURES.has(feature) || allowsGuestData(step.provider)
     ),
     deadlineMs: base.timeoutMs * DEADLINE_ATTEMPTS,
   };

@@ -6,11 +6,15 @@
  * | ------------------------------------------- | -------------------- | -------------------------------- |
  * | quota_exhausted (credits or plan used up)   | yes                  | down 1 hour                      |
  * | rate_limited (429)                          | yes                  | down `retry-after`, else 60 s    |
- * | timeout, network, provider_error (5xx)      | yes                  | down 60 s after 3 in 2 minutes   |
+ * | timeout                                     | yes, to another model | down 60 s after 3 in 2 minutes  |
+ * | network, provider_error (5xx)               | yes                  | down 60 s after 3 in 2 minutes   |
  * | auth (401/403, revoked key)                 | yes                  | down 1 hour, plus an error log   |
  * | not_configured                              | yes                  | none                             |
- * | empty_response (refusal, blocked output)    | once per call        | none                             |
+ * | empty_response (refusal, blocked output)    | once, another model  | none                             |
  * | bad_request (400), aborted                  | no                   | none                             |
+ *
+ * "Another model" skips the later steps that call the same model on another key pool (Gemini
+ * free then paid): a slow or empty answer repeats there, and the deadline is better spent on Groq.
  *
  * The breaker lives in this isolate only (issue #742): an exhausted provider costs at most one
  * failed call per isolate per window. When every step is down the chain runs anyway, so the
@@ -118,13 +122,15 @@ export async function runChain<T>(
 
   let lastError: AiProviderError | null = null;
   let emptyRetried = false;
+  const skipModels = new Set<string>();
 
   for (const [i, step] of order.entries()) {
+    if (skipModels.has(step.model)) continue;
     if (i > 0 && deadlineAt - Date.now() < MIN_STEP_MS) break;
     let streamed = false;
     try {
       const value = await attempt(step, { deadlineAt, markStreamed: () => (streamed = true) });
-      breakers.get(breakerKey(step))?.failures.splice(0);
+      breakers.delete(breakerKey(step));
       return { value, step, fallbackUsed: steps.indexOf(step) > 0 };
     } catch (err) {
       if (!(err instanceof AiProviderError)) throw err;
@@ -137,6 +143,7 @@ export async function runChain<T>(
         if (emptyRetried) throw err;
         emptyRetried = true;
       }
+      if (err.code === 'empty_response' || err.code === 'timeout') skipModels.add(step.model);
     }
   }
   throw lastError;
