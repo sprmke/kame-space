@@ -36,6 +36,19 @@ self_test() {
     echo "FAIL: ui-evidence N/A with a reason should pass"
     fail=1
   fi
+  if ui_pr_body_has_screenshot_evidence $'ui-evidence: N/A: no screen changed.'; then
+    :
+  else
+    echo "FAIL: ui-evidence N/A: with a reason should pass"
+    fail=1
+  fi
+  heredoc_cmd=$'gh pr create --body "$(cat <<\'EOF\'\nSee the "Before" and "After" shots.\n![shot](https://github.com/x/y/releases/download/agent-evidence/a.png)\nEOF\n)"'
+  if ui_pr_body_has_screenshot_evidence "$(ui_pr_extract_body "$heredoc_cmd")"; then
+    :
+  else
+    echo "FAIL: a heredoc --body with quotes and screenshots should pass"
+    fail=1
+  fi
   if ui_pr_body_has_screenshot_evidence $'ui-evidence: N/A'; then
     echo "FAIL: ui-evidence N/A without a reason should fail"
     fail=1

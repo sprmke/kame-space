@@ -307,7 +307,8 @@ async function loadDateOverrides(propertyId: string): Promise<Record<string, num
     .eq('property_id', propertyId);
 
   if (error) {
-    throw internalError(`Failed to load pricing overrides: ${error.message}`);
+    console.error('[propertyPricing] pricing overrides load failed:', error.message);
+    throw internalError('Failed to load pricing overrides');
   }
 
   const map: Record<string, number> = {};
@@ -492,8 +493,8 @@ export async function loadPropertyPricing(
   ]);
 
   if (error) {
-    // Server-side DB failure: a 500 keeps it reportable instead of the wrapper's default 400.
-    throw internalError(`Failed to load property pricing: ${error.message}`);
+    console.error('[propertyPricing] property pricing load failed:', error.message);
+    throw internalError('Failed to load property pricing');
   }
 
   return {

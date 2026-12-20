@@ -89,7 +89,7 @@ export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   return event;
 }
 
-const SW_SCRIPT_LOAD_FAILURE = /Script https:\/\/kamespace\.com\/sw\.js load failed/i;
+const SW_SCRIPT_LOAD_FAILURE = /Script \S+\/sw\.js load failed/i;
 
 function eventErrorText(event: Sentry.ErrorEvent): string {
   const values = event.exception?.values?.map((value) => value.value ?? '').join(' ') ?? '';

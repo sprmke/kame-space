@@ -14,6 +14,7 @@ import {
 } from './metaInboxWebhookHealth.ts';
 import { verifyCronSecret } from './cronSecretGate.ts';
 import { raiseOpsAlertAfterResponse, resolveOpsAlert } from './ops/opsAlert.ts';
+import { isProductionEnv } from './systemHealth/types.ts';
 
 export function verifyMetaInboxWebhookHealthcheckCronSecret(req: Request): boolean {
   return verifyCronSecret(req, {
@@ -43,7 +44,7 @@ async function auditAppSubscription(): Promise<{
       requiredFields: requiredMetaAppFields,
     });
 
-    if (problems.length > 0) {
+    if (problems.length > 0 && isProductionEnv((key) => Deno.env.get(key))) {
       const result = await reconcileMetaAppSubscriptions(problems);
       repaired = result.repaired;
       if (result.failed.length > 0) {

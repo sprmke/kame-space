@@ -127,7 +127,8 @@ serveAuthenticated('update-booking-details', async (req) => {
       return jsonError(req, message, 404);
     }
     if (message.startsWith('Failed to update booking:')) {
-      throw internalError(message, 'booking_update_failed');
+      console.error('[update-booking-details]', message);
+      throw internalError('Failed to update booking', 'booking_update_failed');
     }
     return jsonError(req, message, 400);
   }

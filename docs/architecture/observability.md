@@ -74,14 +74,14 @@ is skipped by `reportQueryError`, so one failed request produces one issue, not 
 - `ui/src/lib/sentry/init.ts` `ignoreErrors`: ResizeObserver loop warnings, the non-Error
   `undefined` rejection, unsafe-eval CSP messages, and Safari's
   `Database deleted by request of the user`. WebKit's
-  `Script https://kamespace.com/sw.js load failed` text is dropped in `beforeSend` only when it
+  `Script <origin>/sw.js load failed` text (any host) is dropped in `beforeSend` only when it
   is not tagged `runtime: service_worker`, so `PwaProvider`'s `onRegisterError` registration
   report still reaches Sentry. Service-worker **registration** failures, including MIME and
   scope rejections, are not ignored: a failed registration is a real fault (lost push and
   offline).
 - `ui/src/lib/sentry/swBridge.ts` drops service-worker messages that are not code faults: browser
   storage failures (storage evicted/quota/closed database) and connectivity failures
-  (`network error occurred`, `failed to fetch`, `load failed`, `networkerror`). Everything else
+  (`network error occurred`, `failed to fetch`, a bare `Load failed`, `networkerror`). Everything else
   from the worker is captured with `runtime: service_worker`.
 
 ## Shared ids

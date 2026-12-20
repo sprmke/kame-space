@@ -133,11 +133,10 @@ function isReportable(error: unknown): boolean {
   if (isOffline()) return false;
   if (isTransportFailure(error)) return false;
   if (isAuthMissing(error)) return false;
-  if (isExpectedOutcome(error)) return false;
   if (isAlreadyReportedByEdgeWrapper(error)) return false;
 
   const status = statusOf(error);
-  if (status === null) return true; // thrown non-HTTP error: a real fault
+  if (status === null) return !isExpectedOutcome(error);
   if (status === 0) return false; // transport failure: never reached the server
   if (status === 401) return false; // the auth flow owns this
   return status >= 500;

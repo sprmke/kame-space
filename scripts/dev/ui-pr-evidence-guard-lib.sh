@@ -71,6 +71,11 @@ ui_pr_extract_body() {
     fi
   fi
 
+  local subst_re='--body[[:space:]]+"\$\('
+  if [[ "$cmd" =~ $subst_re ]]; then
+    printf '%s' "$cmd"
+    return 0
+  fi
   local dq_re='--body[[:space:]]+"([^"]*)"'
   if [[ "$cmd" =~ $dq_re ]]; then
     printf '%s' "${BASH_REMATCH[1]}"
@@ -95,7 +100,7 @@ ui_pr_extract_body() {
 # start of a body line; prose mentioning the marker does not exempt a PR.
 ui_pr_body_has_ui_evidence_exemption() {
   local body="$1"
-  grep -Eqi '^[[:space:]]*ui-evidence:[[:space:]]*n/a[[:space:]]+(([-:.(]|–|—)[[:space:]]*)?[[:alnum:]]' <<<"$body"
+  grep -Eqi '^[[:space:]]*ui-evidence:[[:space:]]*n/a([[:space:]]*([-:.(]|–|—)[[:space:]]*|[[:space:]]+)[[:alnum:]]' <<<"$body"
 }
 
 ui_pr_body_has_screenshot_evidence() {

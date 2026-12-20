@@ -59,7 +59,8 @@ Two invariants worth remembering:
 **Check the app-level subscription first.** The health check now reads
 `GET /app/subscriptions` on every run and reports `wrong_callback_url`, `inactive`, `missing`
 or `missing_fields` per object, then raises a deduped ops alert (not a Sentry flood). Automated
-repair (`subscribeMetaAppWebhook`) only runs for `page`, because Meta's
+repair (`subscribeMetaAppWebhook`) only runs in production (the app's callback URL is global,
+so a dev or tunnel run must never take it over) and only for `page`, because Meta's
 `/{app-id}/subscriptions` edge does not support Instagram webhooks. Instagram drift is
 reported for manual correction in the Meta App Dashboard. App-level and Page-level
 subscriptions are separate settings, and the app-level one is what actually gates delivery: a

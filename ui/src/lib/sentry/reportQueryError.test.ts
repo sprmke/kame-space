@@ -107,6 +107,13 @@ describe('reportQueryError', () => {
     expect(captureMock).not.toHaveBeenCalled();
   });
 
+  it('still reports a 5xx whose message matches an expected outcome', () => {
+    const error = new Error('Property not found') as Error & { status: number };
+    error.status = 500;
+    reportQueryError(error, 'query', ['public-property']);
+    expect(captureMock).toHaveBeenCalledTimes(1);
+  });
+
   it('honours the meta opt-out for endpoints allowed to fail', () => {
     reportQueryError(edgeError(503), 'query', ['health-poll'], { sentry: false });
     expect(captureMock).not.toHaveBeenCalled();

@@ -232,9 +232,8 @@ export async function loadPublicParkingBySlug(slug: string) {
     .maybeSingle();
 
   if (error) {
-    // A database fault is a 500, not "parking not found"; the public handler only returns 404
-    // for a genuinely missing slug.
-    throw internalError(`Failed to load public parking: ${error.message}`);
+    console.error('[parkingScope] public parking load failed:', error.message);
+    throw internalError('Failed to load public parking');
   }
   if (!data) return null;
 

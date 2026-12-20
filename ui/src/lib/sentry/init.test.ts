@@ -106,6 +106,14 @@ describe('shouldIgnoreSwScriptLoadNoise', () => {
     ).toBe(true);
   });
 
+  it('drops the same WebKit text on a preview host', () => {
+    expect(
+      shouldIgnoreSwScriptLoadNoise({
+        message: 'Script https://kame-space-git-pr.vercel.app/sw.js load failed',
+      } as unknown as ErrorEvent)
+    ).toBe(true);
+  });
+
   it('keeps the tagged service-worker registration report', () => {
     expect(
       shouldIgnoreSwScriptLoadNoise({

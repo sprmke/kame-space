@@ -345,10 +345,17 @@ export async function raiseOpsAlert(input: OpsAlertInput): Promise<OpsAlertOutco
     } else {
       claim = claim.is('last_notified_at', null);
     }
-    const { data: claimed } = await claim.select(OPS_ALERT_COLUMNS).maybeSingle();
-    if (!claimed) {
+    const { data: claimed, error: claimError } = await claim
+      .select(OPS_ALERT_COLUMNS)
+      .maybeSingle();
+    if (claimError) {
+      // A rejected claim query (filter or missing column) must not silence every page:
+      // send without a lease, as before the claim existed.
+      console.error('[ops-alert] notify claim failed:', claimError.message);
+    } else if (!claimed) {
       return { notified: false };
     }
+    const ownsClaim = !claimError;
 
     const { data: recent } = await supabase
       .from('ops_alerts')
@@ -366,25 +373,30 @@ export async function raiseOpsAlert(input: OpsAlertInput): Promise<OpsAlertOutco
     const delivered = await deliver(row, message);
     if (!delivered) {
       // Release only the claim owned by this invocation; a newer claim stays intact.
-      await supabase
-        .from('ops_alerts')
-        .update({ notify_claim_id: null, notify_claim_expires_at: null })
-        .eq('id', row.id)
-        .eq('notify_claim_id', claimId);
+      if (ownsClaim) {
+        await supabase
+          .from('ops_alerts')
+          .update({ notify_claim_id: null, notify_claim_expires_at: null })
+          .eq('id', row.id)
+          .eq('notify_claim_id', claimId);
+      }
       return { notified: false, skipped: 'error' };
     }
 
     // Completion is separate from ownership: record delivery only for our own claim.
-    await supabase
-      .from('ops_alerts')
-      .update({
-        last_notified_at: new Date().toISOString(),
-        notify_count: (row.notify_count ?? 0) + 1,
-        notify_claim_id: null,
-        notify_claim_expires_at: null,
-      })
-      .eq('id', row.id)
-      .eq('notify_claim_id', claimId);
+    const delivery = {
+      last_notified_at: new Date().toISOString(),
+      notify_count: (row.notify_count ?? 0) + 1,
+    };
+    if (ownsClaim) {
+      await supabase
+        .from('ops_alerts')
+        .update({ ...delivery, notify_claim_id: null, notify_claim_expires_at: null })
+        .eq('id', row.id)
+        .eq('notify_claim_id', claimId);
+    } else {
+      await supabase.from('ops_alerts').update(delivery).eq('id', row.id);
+    }
 
     return { notified: true, storm };
   } catch (error) {

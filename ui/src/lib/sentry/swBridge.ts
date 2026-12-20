@@ -30,7 +30,7 @@ const NON_FAULT_PATTERNS = [
   ...STORAGE_FAILURE_PATTERNS,
   /network error occurred/i,
   /failed to fetch/i,
-  /load failed/i,
+  /^load failed$/i,
   /networkerror/i,
 ];
 
