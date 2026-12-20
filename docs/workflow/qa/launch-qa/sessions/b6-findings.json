@@ -1,1 +1,300 @@
-[]
+[
+  {
+    "workstream": "B6",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "issue": null,
+    "id": "QA-ORG-B601",
+    "title": "Org Settings is owner-only at the API: members granted Settings view or edit see \"Organization not found\" and can never save",
+    "route": "/org/:orgSlug/settings; org-settings (GET, PATCH), upload-org-settings-asset",
+    "persona": "Org custom roles: Team and settings viewer (org.settings:view) and Org settings editor (org.settings:view, org.settings.basic:edit, org.settings.socials:edit)",
+    "plan": "Business",
+    "steps": [
+      "As the org owner, create an org custom role with org.settings:view, org.settings.basic:edit and org.settings.socials:edit and assign it to a member.",
+      "Sign in as that member. The sidebar shows Settings and /org/:orgSlug/settings opens.",
+      "Watch GET org-settings?org_slug=..., then send PATCH org-settings with {} or {\"emailLogoUrl\": \"\"} as the member."
+    ],
+    "expected": "A member holding org.settings:view can read org settings and one holding the basic or socials edit leaf can save them, as the role editor promises.",
+    "actual": "The page shows \"Organization not found.\" GET and both PATCH shapes return 403 Access restricted for the member, while the owner passes the gate (400 validation on the same bodies). Cause: org-settings is wrapped in serveAdmin, which runs verifyAdminJwt (ADMIN_ALLOWED_EMAILS or owner of any org) before the handler's own resolveOrgAccessContext leaf check, so no org member can ever reach it. upload-org-settings-asset calls verifyAdminJwt too. The built-in org Full Access template also grants these leaves, so every non-owner admin has a Settings page that cannot load.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b6/orgsettings-org-settings.png",
+      "kame-ops/state/evidence/launch-qa/b6/teamview-org-settings.png",
+      "docs/workflow/qa/launch-qa/sessions/b6.md#matrix-role-x-section-x-ui-x-api"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B6 retry worker), 2026-12-20 13:10-13:50 UTC, local stack on develop 4d7af37"
+    ]
+  },
+  {
+    "workstream": "B6",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "issue": null,
+    "id": "QA-ORG-B602",
+    "title": "Org Settings sub-sections ignore the Settings leaf: roles without org.settings:view can read them, and a role with it is refused AI usage",
+    "route": "/org/:orgSlug/settings (AI, voice receptionist, superhost cards); voice-receptionist-settings, get-org-superhost-progress, ai-platform-usage",
+    "persona": "Hub reader (org.dashboard:view, org.bookings:view); property-only members (Bookings and finance reader, Marketing reader); Team and settings viewer",
+    "plan": "Business",
+    "steps": [
+      "Sign in as a member without org.settings:view (an org role with only dashboard and bookings, or a property-only member).",
+      "Call GET voice-receptionist-settings?org_slug=<org> and GET get-org-superhost-progress?org_slug=<org>.",
+      "As the dashboard-only org role call GET ai-platform-usage?org_slug=<org>; repeat as a role that holds org.settings:view."
+    ],
+    "expected": "The three reads behind the org Settings cards follow the Settings leaf: allowed for org.settings:view holders, refused for everyone else (the UI never shows these cards to them).",
+    "actual": "voice-receptionist-settings and get-org-superhost-progress return 200 to every org or property member (org voice persona prompt, voice and disabled listings; org rating and superhost criteria). ai-platform-usage is gated on org.dashboard:view, so the dashboard-only role gets the org AI spend in USD, call counts and credits (200) while the settings viewer gets 403 on the card that sits on its own Settings page. voice-receptionist-settings documents \"any org member for GET\" in its header, so this may be intended for that one; the other two have no UI consumer outside org Settings.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/b6.md#matrix-role-x-section-x-ui-x-api"],
+    "category": "security",
+    "severity": "P1",
+    "score": {
+      "security": 1,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": true,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B6 retry worker), 2026-12-20 13:10-13:50 UTC, local stack on develop 4d7af37"
+    ]
+  },
+  {
+    "workstream": "B6",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "issue": null,
+    "id": "QA-ORG-B603",
+    "title": "Accepting a team invite can silently deactivate an existing org admin: invite caps count org and property seats separately, reconciliation pools them",
+    "route": "accept-org-invite, accept-property-invite; _shared/planEntitlements.ts reconcileOrgAdminSeats, requireTeamInviteAllowed, requireOrgTeamInviteAllowed",
+    "persona": "Org owner inviting staff; affected party is an existing org admin",
+    "plan": "Business (maxMembers 10)",
+    "steps": [
+      "Start from an org on Business with 2 active org admins, 3 active direct property members and 1 pending invite of each kind (the local seed).",
+      "Create 2 org invites and 2 property invites. Each passes its own cap check: org side counts 1 + org admins + org invites (4, 5 < 10); property side counts 1 + property members + property invites (5, 6 < 10).",
+      "Have the first org invitee accept."
+    ],
+    "expected": "Either the second set of invites is refused at the cap, or acceptance never removes access from someone who already had it.",
+    "actual": "On accept, reconcileOrgAdminSeats computes the org admin budget as maxMembers - 1 - active property members - pending property invites - pending org invites = 1, finds 3 active org admins and flips the two newest to inactive with plan_limited = true: the new invitee and an org admin who had been active since 2026-12-14. Nobody is told. In this run the invite rows were inserted directly (to keep email off), but the arithmetic above shows the real invite endpoints would have accepted them. The seed makes it worse because the seeded org admins also hold direct property_members rows (assigned_via_org = false), so they count twice. Related: #777 (seed bug on the same seeded admins). Needs the cross-provider reproduction before filing; it was observed once, the cause is read from code.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/b6.md#local-state-left-behind-needs-cleanup-after-verification"
+    ],
+    "category": "data",
+    "severity": "P1",
+    "score": {
+      "security": 1,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B6 retry worker), 2026-12-20 13:10-13:50 UTC, local stack on develop 4d7af37"
+    ]
+  },
+  {
+    "workstream": "B6",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "issue": null,
+    "id": "QA-PROP-B604",
+    "title": "Upgrade prompt for a team member opens the owner checkout and shows \"Access restricted\"",
+    "route": "/org/:orgSlug/property/:propertySlug/marketing (Generate); preview-org-plan-change",
+    "persona": "Marketing creator on Starter (marketing:view, content:add/edit, generate:add, templates:add)",
+    "plan": "Starter",
+    "steps": [
+      "Sign in as a property member with marketing.generate:add on a Starter listing.",
+      "Marketing, open the theme, pick Post, choose a suggestion, press Generate 4 posts."
+    ],
+    "expected": "A plan-limited message for a member who cannot buy: the feature needs Business, ask the owner to upgrade.",
+    "actual": "The \"Upgrade to Business\" checkout dialog opens with a red \"Access restricted\" banner and a Continue to payment button. preview-org-plan-change is owner-only (verifyOrgOwner) and returns 403 to the member; the owner gets 200 with the charge. The API itself separates the cases correctly (generate-marketing-caption answers 429 aiMarketingGeneration with upgradeHook for this member, 403 for a member without the leaf).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b6/mktcreator-starter-generate.png",
+      "kame-ops/state/evidence/launch-qa/b6/mktcreator-starter-studio.png"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B6 retry worker), 2026-12-20 13:10-13:50 UTC, local stack on develop 4d7af37"
+    ]
+  },
+  {
+    "workstream": "B6",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "issue": null,
+    "id": "QA-PROP-B605",
+    "title": "Property Announcements opens for every member but fails to load without bookings:view",
+    "route": "/org/:orgSlug/property/:propertySlug/announcements; list-host-announcements",
+    "persona": "Marketing reader (marketing:view only), Business and Starter",
+    "plan": "Business, Starter",
+    "steps": [
+      "Sign in as a property member whose role has no bookings:view.",
+      "Open /org/:orgSlug/property/:propertySlug/announcements."
+    ],
+    "expected": "Announcements is a baseline page for any active member (PROPERTY_SECTION_VIEW_PERMISSION comment and RequirePropertyPermission special case), so the list loads.",
+    "actual": "The page opens and shows \"Could not load announcements.\" with Retry. list-host-announcements?orgId&propertyId returns 403 because the API requires bookings:view. The org-level call is gated on org.dashboard:view, so org roles without it get the same 403 in the shell.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b6/mkt-property-announcements.png"],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B6 retry worker), 2026-12-20 13:10-13:50 UTC, local stack on develop 4d7af37"
+    ]
+  },
+  {
+    "workstream": "B6",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "issue": null,
+    "id": "QA-PROP-B606",
+    "title": "Paused or archived banner never shows to members without settings:view",
+    "route": "PropertyLifecycleBanner (every property page); property-lifecycle GET",
+    "persona": "Marketing creator and Marketing reader on a paused Starter listing; Bookings and finance reader",
+    "plan": "Starter, Business",
+    "steps": [
+      "Pause a listing as the owner.",
+      "Open any property page as the owner, then as a member whose role lacks settings:view."
+    ],
+    "expected": "Everyone working on the listing sees that it is paused or archived; only the Resume or Restore action needs settings.listingStatus:edit (which is how the banner component is written).",
+    "actual": "The owner sees \"Paused. Not taking new bookings... Resume\". The member sees no banner: property-lifecycle GET requires settings:view and returns 403. On an archived listing members are read-only, so their saves fail with \"This property is archived\" and nothing on screen explains why.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b6/starter-owner-paused-banner.png",
+      "kame-ops/state/evidence/launch-qa/b6/mktcreator-starter-no-banner.png"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B6 retry worker), 2026-12-20 13:10-13:50 UTC, local stack on develop 4d7af37"
+    ]
+  },
+  {
+    "workstream": "B6",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "issue": null,
+    "id": "QA-ORG-B607",
+    "title": "Org sidebar shows Help & Support to roles whose route guard bounces them to another page",
+    "route": "/org/:orgSlug/help-support; ORG_NAV_VIEW_PERMISSION vs ORG_SECTION_VIEW_PERMISSION",
+    "persona": "Team and settings viewer; Org settings editor (no org.dashboard:view)",
+    "plan": "Business",
+    "steps": [
+      "Sign in as an org role without org.dashboard:view.",
+      "Click Help & Support in the sidebar."
+    ],
+    "expected": "Help is reachable from the link the sidebar shows.",
+    "actual": "The click lands back on Team (or Settings). The route needs org.dashboard:view; the sidebar entry is shown anyway. These roles have no way to reach Help, FAQs or tickets from the org shell. Related but different: #696 (property-level Help has no sidebar entry).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b6/teamview-click-help.png",
+      "kame-ops/state/evidence/launch-qa/b6/teamview-org-help-support.png"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B6 retry worker), 2026-12-20 13:10-13:50 UTC, local stack on develop 4d7af37"
+    ]
+  },
+  {
+    "workstream": "B6",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "issue": null,
+    "id": "QA-ORG-B608",
+    "title": "org-plan returns the renewal amount, due date and price snapshot to members without org.plans:view",
+    "route": "org-plan (called by every page shell)",
+    "persona": "Hub reader; Bookings and finance reader; Marketing reader",
+    "plan": "Business",
+    "steps": [
+      "Sign in as a member without org.plans:view (any property-only member).",
+      "Call GET org-plan?orgId=<org>."
+    ],
+    "expected": "Members without org.plans:view get the plan name the sidebar badge needs and nothing about money, like transactions and billing details.",
+    "actual": "transactions and billingDetails are hidden (canViewBilling), but upcomingPayment (amount 1439 PHP, due date, line items) and subscription (pricePhpSnapshot, source, period dates) come back to every member, including property-only staff.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/b6.md#matrix-role-x-section-x-ui-x-api"],
+    "category": "privacy",
+    "severity": "P2",
+    "score": {
+      "security": 1,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": true,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B6 retry worker), 2026-12-20 13:10-13:50 UTC, local stack on develop 4d7af37"
+    ]
+  }
+]
