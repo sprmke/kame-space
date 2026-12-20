@@ -1,12 +1,6 @@
 /** Match Telegram template editor highlight styling. */
 export const TEMPLATE_PLACEHOLDER_HIGHLIGHT_CLASS = 'template-token-highlight';
 
-export const TEMPLATE_PLACEHOLDER_HIGHLIGHT_CLASS_PREVIEW =
-  'rounded-sm bg-primary/15 font-medium text-primary';
-
-export const TEMPLATE_PLACEHOLDER_HIGHLIGHT_CLASS_EDIT =
-  'rounded-sm bg-primary/15 font-medium text-primary [box-decoration-break:clone]';
-
 export const TEMPLATE_PLACEHOLDER_TOKEN_PATTERN = /\{\{[^}]+\}\}/g;
 const TOKEN_TEST = /^\{\{[\w-]+\}\}$/;
 

@@ -4,13 +4,14 @@
  * without pulling the editor bundle.
  */
 
-import { sanitizeRichTextHtml } from '@/lib/sanitizeHtml';
-import { cn } from '@/lib/utils';
-
 import {
   TEMPLATE_PLACEHOLDER_HIGHLIGHT_CLASS,
   highlightPlaceholdersInHtml,
 } from '@/features/dashboard/bookings/lib/templatePlaceholderTokens';
+
+import { sanitizeRichTextHtml } from '@/lib/sanitizeHtml';
+import { cn } from '@/lib/utils';
+
 
 export const PROPERTY_TEMPLATE_RICH_TEXT_CLASS = 'property-template-rich-text';
 

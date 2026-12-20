@@ -5,8 +5,6 @@ import {
   isKnownTemplatePlaceholderToken,
   highlightPlaceholdersInHtml,
   TEMPLATE_PLACEHOLDER_HIGHLIGHT_CLASS,
-  TEMPLATE_PLACEHOLDER_HIGHLIGHT_CLASS_PREVIEW,
-  TEMPLATE_PLACEHOLDER_HIGHLIGHT_CLASS_EDIT,
   TEMPLATE_PLACEHOLDER_TOKEN_PATTERN,
 } from '@/features/dashboard/bookings/lib/templatePlaceholderTokens';
 
@@ -47,17 +45,5 @@ describe('highlightPlaceholdersInHtml', () => {
 describe('TEMPLATE_PLACEHOLDER_TOKEN_PATTERN', () => {
   it('matches every token in a string', () => {
     expect('{{a}} and {{b}}'.match(TEMPLATE_PLACEHOLDER_TOKEN_PATTERN)).toEqual(['{{a}}', '{{b}}']);
-  });
-});
-
-describe('TEMPLATE_PLACEHOLDER_HIGHLIGHT_CLASS_PREVIEW', () => {
-  it('is defined', () => {
-    expect(TEMPLATE_PLACEHOLDER_HIGHLIGHT_CLASS_PREVIEW).toBeDefined();
-  });
-});
-
-describe('TEMPLATE_PLACEHOLDER_HIGHLIGHT_CLASS_EDIT', () => {
-  it('is defined', () => {
-    expect(TEMPLATE_PLACEHOLDER_HIGHLIGHT_CLASS_EDIT).toBeDefined();
   });
 });
