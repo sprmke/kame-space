@@ -70,7 +70,7 @@ function defaultPaidFromBooking(booking: BookingRow): number {
     const p = typeof saved === 'string' ? Number(saved) : saved;
     if (!Number.isNaN(p) && p >= 0) return Math.round(p * 100) / 100;
   }
-  return Math.round(bal * 100) / 100;
+  return 0;
 }
 
 function parsePaidInput(raw: string): number | null {
@@ -115,6 +115,7 @@ export function GuestBalanceSettlementForm({
   const [receiptAiSummary, setReceiptAiSummary] = useState('');
   const blockingVerdict = receiptAiVerdict ?? booking.balance_receipt_ai_verdict ?? null;
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [paidEditedByHost, setPaidEditedByHost] = useState(false);
 
   useEffect(() => {
     if (!receiptUrl.trim()) {
@@ -155,9 +156,9 @@ export function GuestBalanceSettlementForm({
     setReceiptUrl(booking.guest_balance_payment_receipt_url?.trim() ?? '');
   }, [booking.guest_balance_payment_receipt_url, initialDraft]);
 
-  // Persist paid amount on RFCI so sd-refund-cron can auto-advance status once settlement matches total.
+  // Persist the host-entered paid amount on RFCI so sd-refund-cron can auto-advance status once settlement matches total.
   useEffect(() => {
-    if (readOnly || editMode) return;
+    if (readOnly || editMode || !paidEditedByHost) return;
     if (booking.status !== 'READY_FOR_CHECKIN') return;
     const paidParsed = parsePaidInput(paidInput);
     if (paidParsed === null || paidParsed < 0 || totalDue === null) return;
@@ -185,6 +186,7 @@ export function GuestBalanceSettlementForm({
     booking.guest_balance_paid_amount,
     readOnly,
     editMode,
+    paidEditedByHost,
   ]);
 
   useEffect(() => {
@@ -438,7 +440,10 @@ export function GuestBalanceSettlementForm({
           readOnly={readOnly}
           value={paidInput}
           aria-invalid={!!paidError || undefined}
-          onChange={(e) => setPaidInput(e.target.value)}
+          onChange={(e) => {
+            setPaidInput(e.target.value);
+            setPaidEditedByHost(true);
+          }}
           className={cn('h-10 w-full rounded-md border px-3 text-sm', paidFieldClass)}
         />
         {paidError ? <p className="text-[10px] text-red-600">{paidError}</p> : null}
