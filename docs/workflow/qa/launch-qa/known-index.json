@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-20 (refreshed after b4, a6)",
+  "generated": "2026-12-20 (refreshed after a7)",
   "baseline": {
     "main": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
     "develop": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1"
@@ -7,6 +7,35 @@
   "instructions": "Before filing any new finding, check it against ALL FOUR sources below. If it matches, comment/update the existing item instead of filing a new issue, and record the match in findings.json under 'dedupe'.",
   "sources": {
     "github_issues_open": [
+      {
+        "number": 809,
+        "title": "Marketing: dissolve video templates render black, Planner miscalculates in-progress seasons, Today view goes stale after Build plan",
+        "labels": [
+          "module:marketing",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 808,
+        "title": "Saving an org's description silently changes its slug; legacy Finance link redirects to the wrong page",
+        "labels": [
+          "module:multi-tenancy",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 806,
+        "title": "Docs-only pushes fill the single Vercel build slot and the daily deployment limit",
+        "labels": ["agent-found", "dev-review"]
+      },
       {
         "number": 805,
         "title": "Verification decisions notify no one and leave no audit trail; New booking modal uses the guest's voice",

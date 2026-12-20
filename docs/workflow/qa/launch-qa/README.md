@@ -85,6 +85,7 @@ including an approvals filter that silently excludes the thing its label names).
 | A6 | Property dashboard/bookings/finance/pricing/analytics/maintenance | L | codex | **done** | ctx_862e07e2109d | #800 #801, comment on #753 |
 | A7 | Property marketing/inbox/reviews/notifications/templates | L | claude | running | ctx_ff5c6511c729 | - |
 | A11 | Cross-cutting chrome, overlays, PWA, error pages | P+L | codex | **done** | ctx_26f979cf2506 | #808, comment on #753 |
+| A7 | Property marketing/inbox/reviews/notifications/templates | L | claude | **partial** (marketing done, rest blocked) | ctx_ff5c6511c729 | #809, comment on #753 |
 | C12 | Money/data integrity audit | L | claude (retry; codex stopped itself on a safety check) | running | ctx_57176ccbc905 | - |
 | B6 | Team/RBAC matrix | L | codex | **blocked** (wedged edge runtime, 0 findings) | ctx_cbdd98cf26be | needs a retry after the stack recovers |
 | C16 | Browser matrix (WebKit, Firefox) | L | codex | **done** | ctx_bce22e03741c | comment on #796 (no new findings) |

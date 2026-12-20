@@ -71,7 +71,12 @@ Lane P, G0, Playwright Chromium at 1280px and 375px, production (`b9fe0f143`). S
 - [x] Dashboard and Bookings list — **A6** (done: #800 #801, comment #753; see [session](sessions/a6.md))
 - [ ] Booking detail — B1 scope, excluded from A6
 - [x] Finance, Pricing, Analytics and Maintenance — **A6** (done, see session for subcheck limits)
-- [ ] marketing, inbox, reviews, notifications, templates — **A7**
+- [x] marketing (AI Studio UI, Posts/Polotno edit and save, Videos, Calendar, Plan `?plan=1` and setup wizard,
+      Trends, Publish dialog) — **A7** (done: #809, comment #753; media library quota not verified, AI
+      generation not run because local AI is switched off)
+- [B] inbox, reviews, notifications, templates — **A7** (blocked: the shared local edge runtime wedged at
+  about 1,700 to 3,000% CPU, every function including `get-public-platform-status` returned 500 after
+  about 10s; restart needs Mike's `localstop` unlock)
 - [x] public pages (+editor), team, settings (~20 sections), announcements, help — **A8** (done: #791, comment #753)
 
 ## 3.6 Host parking level — workstream A9 — done (#793, comments on #777, #783, #753)
