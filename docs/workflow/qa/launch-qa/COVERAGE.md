@@ -106,7 +106,7 @@ See [A10 session](sessions/a10.md) for route results.
 ## Specialist audits (Wave C) — ticked when a report lands in sessions/
 
 - [x] C1 authZ/IDOR (done: GHSA-fc2r-w3jg-mqvw private, #773, comment #753) · [x] C3 web client security (done: GHSA-j84g-hgx3-gmh3 private, comment #753) · [x] C2 public surface (done: #767, #771, comment #753) · [~] C4 LLM/agent security (running)
-- [x] C5 privacy (done: #762 #763 #764, comment #753) · [ ] C6 load/capacity · [ ] C7 RUM perf · [x] C8 a11y depth (done: #770, comment #753) · [~] C9 mobile/PWA (running)
+- [x] C5 privacy (done: #762 #763 #764, comment #753) · [ ] C6 load/capacity · [ ] C7 RUM perf · [x] C8 a11y depth (done: #770, comment #753) · [x] C9 mobile/PWA (done: comment #753)
 - [ ] C10 UX critique · [ ] C11 notifications content · [ ] C12 money/data integrity · [x] C13 operations (done: #759, comment #753)
 - [x] C14 SEO (done: #755, comment #753) · [x] C15 docs truth (done: #765 #766, comment #758) · [ ] C16 browser matrix
 

@@ -64,7 +64,7 @@ scope. The `now`-band to-do card for Mike already links the advisory, which now 
 picture.
 | B1 | Guest stay journey end-to-end | L | claude | running | ctx_8056e78d05f4 | - |
 | A10 | Super admin sweep | P+L | codex | **done** | ctx_ab7d4f54e9e5 | #774, comments on #753 |
-| C9 | Mobile and PWA | P+L | codex | running | ctx_e95715fc1101 | - |
+| C9 | Mobile and PWA | P+L | codex | **done** | ctx_e95715fc1101 | comment on #753 |
 | C4 | LLM/agent security (static) | L | codex | **done** | ctx_16fc53da1042 | #775 |
 | C4-LIVE | LLM/agent security (live injection probes) | L | claude | running | ctx_63776bd37dec | - |
 

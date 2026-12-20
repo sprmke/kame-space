@@ -3094,5 +3094,151 @@
       "claude (coordinator): re-read both cited files directly, confirmed the user_id-only ownership check"
     ],
     "issue": 775
+  },
+  {
+    "id": "QA-MOB-901",
+    "title": "Listing photo selectors have 24px touch targets",
+    "workstream": "C9",
+    "persona": "G0 (anonymous)",
+    "plan": null,
+    "browser": "Chromium (Playwright 1.65.1, touch emulation)",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "category": "mobile",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "verified_by": ["C9 Chromium viewport and hit-test sweep, 2026-12-20"],
+    "issue": 753,
+    "route": "/search, /",
+    "viewport": "375 \u00d7 812 (search), 768 \u00d7 1024 and 1024 \u00d7 768 (home and search)",
+    "steps": [
+      "Open /search at 375 \u00d7 812 and look at the photo selectors in the designated listing result.",
+      "Measure an Image 1 button and test points 21px away from its center. Compare the homepage selectors at 768px."
+    ],
+    "expected": "Each standalone photo selector has a 44 \u00d7 44px touch area.",
+    "actual": "The search result Image 1 control was 24 \u00d7 24px. Its center hit the button, while the four probes 21px out did not. Homepage card selectors at 768px also measured 24 \u00d7 24px.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c9.md",
+      "ui/src/features/guest/marketing/properties/components/PropertyCard.tsx:223",
+      "ui/src/features/guest/marketing/properties/components/PropertyListItem.tsx:137"
+    ],
+    "dedupe": []
+  },
+  {
+    "id": "QA-MOB-902",
+    "title": "Pricing carousel arrows and comparison actions miss 44px targets",
+    "workstream": "C9",
+    "persona": "G0 (anonymous)",
+    "plan": null,
+    "browser": "Chromium (Playwright 1.65.1, touch emulation)",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "category": "mobile",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "verified_by": ["C9 Chromium viewport and hit-test sweep, 2026-12-20"],
+    "issue": 753,
+    "route": "/for-hosts/pricing",
+    "viewport": "375 \u00d7 812, 768 \u00d7 1024, 1024 \u00d7 768",
+    "steps": [
+      "Open pricing at 375 \u00d7 812 and dismiss cookie preferences with Essential only.",
+      "Measure Next plans and its hit area, then scroll to the comparison and measure Choose plan. Repeat on the wider viewports."
+    ],
+    "expected": "The plan paging arrows and plan comparison actions expose at least a 44px touch area on both axes.",
+    "actual": "The rail arrows are 36 \u00d7 36px and the comparison actions are 32px high. A centered click on Next plans hit the arrow, while four points 21px out missed. The Free card\u2019s main CTA measured 44px high.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c9.md",
+      "ui/src/features/dashboard/plans/components/PlanTierRail.tsx:115"
+    ],
+    "dedupe": []
+  },
+  {
+    "id": "QA-MOB-903",
+    "title": "Property detail secondary buttons are shorter than 44px",
+    "workstream": "C9",
+    "persona": "G0 (anonymous)",
+    "plan": null,
+    "browser": "Chromium (Playwright 1.65.1, touch emulation)",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "category": "mobile",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "verified_by": ["C9 Chromium viewport and hit-test sweep, 2026-12-20"],
+    "issue": 753,
+    "route": "/properties/kame-home",
+    "viewport": "375 \u00d7 812, 768 \u00d7 1024, 1024 \u00d7 768",
+    "steps": [
+      "Open the designated Kame Home listing and scroll the host and amenities sections away from the fixed chrome.",
+      "Measure Contact host and Show all 28 amenities. Probe the amenities button from its center and 21px above and below."
+    ],
+    "expected": "Standalone buttons for contacting the host and expanding amenities provide at least 44px of touch height.",
+    "actual": "Contact host measured 36px at 375px and 40px at 768px. Show all 28 amenities measured 40px across the sweep, and the 21px vertical probes missed it on the phone.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c9.md",
+      "ui/src/features/guest/marketing/shared/components/ListingHostCard.tsx:94",
+      "ui/src/features/guest/marketing/properties/components/property-detail/PropertyAmenities.tsx:299"
+    ],
+    "dedupe": []
+  },
+  {
+    "id": "QA-MOB-904",
+    "title": "Reserve dock intercepts Contact host at the first phone viewport",
+    "workstream": "C9",
+    "persona": "G0 (anonymous)",
+    "plan": null,
+    "browser": "Chromium (Playwright 1.65.1, touch emulation)",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "category": "mobile",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "verified_by": ["C9 Chromium viewport and hit-test sweep, 2026-12-20"],
+    "issue": 753,
+    "route": "/properties/kame-home",
+    "viewport": "375 \u00d7 812",
+    "steps": [
+      "Open the designated listing at 375 \u00d7 812. Repeat with Essential only already selected.",
+      "Hit-test the center of Contact host at its initial position, then scroll the body to clear the dock."
+    ],
+    "expected": "When the host action appears near the lower edge, the fixed Reserve dock leaves its touch target clear.",
+    "actual": "The Reserve dock intercepted Contact host\u2019s center on load, including in the consent-cleared run. The top of Contact host was hittable and the primary Reserve control remained reachable. The host button is in the scrollable body, so a short scroll can move it clear.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c9.md",
+      "ui/src/features/guest/marketing/shared/components/ListingHostCard.tsx:94"
+    ],
+    "dedupe": []
   }
 ]
