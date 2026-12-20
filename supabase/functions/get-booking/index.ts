@@ -56,7 +56,6 @@ async function loadBookingById(bookingId: string): Promise<LoadedBooking | null>
   return data as LoadedBooking;
 }
 
-/** Same candidacy rule as get-parking-broadcast-status: a row for this exact (booking, parking) pair. */
 async function wasBroadcastToParking(bookingId: string, parkingId: string): Promise<boolean> {
   const { data, error } = await createServiceClient()
     .from('parking_booking_broadcasts')
@@ -64,7 +63,10 @@ async function wasBroadcastToParking(bookingId: string, parkingId: string): Prom
     .eq('booking_id', bookingId)
     .eq('parking_id', parkingId)
     .maybeSingle();
-  return !error && data != null;
+  if (error) {
+    throw new Error(`parking broadcast lookup failed: ${error.message}`);
+  }
+  return data != null;
 }
 
 serveAuthenticated('get-booking', async (req) => {

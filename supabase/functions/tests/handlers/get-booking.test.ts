@@ -41,10 +41,6 @@ const BOOKING_ROW = {
   guest_additional_fee: 0,
 };
 
-/*
- * Two synthetic tenants for the parking and org scopes. Org A owns PROPERTY_A and PARKING_A;
- * org B owns PARKING_B only, so org B has no tie to any org A booking.
- */
 const ORG_A = 'org-a';
 const ORG_B = 'org-b';
 const USER_A = 'user-a';
@@ -101,7 +97,6 @@ type Scenario = {
   tokenUserId: string;
   hasPropertyAccess: boolean;
   booking: BookingFixture | null;
-  /** `${booking_id}:${parking_id}` pairs present in parking_booking_broadcasts. */
   broadcasts: string[];
   orgMember: Record<string, unknown> | null;
 };
