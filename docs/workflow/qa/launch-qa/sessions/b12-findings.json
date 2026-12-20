@@ -1,0 +1,118 @@
+[
+  {
+    "workstream": "B12",
+    "route": "calendar-sync-settings / runFeedSync",
+    "persona": "Seed owner",
+    "plan": "Business",
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "446b7ca33886062de9ff6230d77ee88f7faa7590",
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "issue": null,
+    "id": "QA-DATA-B1201",
+    "title": "A first Airbnb sync silently imports two overlapping reservations",
+    "steps": [
+      "On a disposable local property with no bookings, create an Airbnb feed fixture with Create bookings enabled.",
+      "Through runFeedSync's fetchIcs seam, return two all-day Reserved events with distinct UIDs, Jan 13–16 and Jan 15–17, 2027, on the same first pull.",
+      "Inspect run result, guest_submissions and calendar_sync_events. Repeat after removing the fixture feed and booking rows."
+    ],
+    "expected": "Both OTA reservations are visible, and the Jan 15 overlap generates a conflict record and warning for the host.",
+    "actual": "Both clean runs report synced, bookingsCreated: 2 and conflicts: 0. Two PENDING_REVIEW Airbnb rows hold Jan 15. Identical and changed-body retries did not flag the existing overlap. A third event on a later pull overlapping a persisted row produced one conflict, so the alert path can work.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b12/import.log",
+      "kame-ops/state/evidence/launch-qa/b12/import-retest.log",
+      "kame-ops/state/evidence/launch-qa/b12/probe.ts"
+    ],
+    "category": "data",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 2
+    },
+    "dedupe": [],
+    "verified_by": [
+      "Codex, 2026-12-20 UTC, twice on cleared local fixtures. Second-provider verification pending."
+    ]
+  },
+  {
+    "workstream": "B12",
+    "route": "/org/:orgSlug/property/:propertySlug/pricing",
+    "persona": "Seed owner",
+    "plan": "Business",
+    "viewport": "2722 × 1216",
+    "browser": "Orca Electron (Chromium 156)",
+    "lane": "L",
+    "sha": "446b7ca33886062de9ff6230d77ee88f7faa7590",
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "issue": null,
+    "id": "QA-PROP-B1202",
+    "title": "Channel sync calls a failed import Two-way and Synced",
+    "steps": [
+      "On a local Business property, seed a successful Airbnb import with a recent successful timestamp. Fetch the Airbnb-specific export locally to record a recent read.",
+      "Fail the next import through the fixture fetcher.",
+      "Open Channel sync, then Airbnb and Recent activity."
+    ],
+    "expected": "The channel summary communicates that the latest receive attempt failed or is retrying, while preserving the prior last-success time.",
+    "actual": "The list still says Two-way and Synced after the failed attempt. The Airbnb detail says Retrying and Recent activity says Sync failed. The overview changes to Needs attention only after four consecutive failures.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b12/failure.log",
+      "kame-ops/state/evidence/launch-qa/b12/ui-retrying.txt",
+      "kame-ops/state/evidence/launch-qa/b12/ui-error-hub.txt"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "dedupe": [],
+    "verified_by": []
+  },
+  {
+    "workstream": "B12",
+    "route": "/org/:orgSlug/property/:propertySlug/pricing",
+    "persona": "Seed owner",
+    "plan": "Business",
+    "viewport": "2722 × 1216",
+    "browser": "Orca Electron (Chromium 156)",
+    "lane": "L",
+    "sha": "446b7ca33886062de9ff6230d77ee88f7faa7590",
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "issue": null,
+    "id": "QA-PROP-B1203",
+    "title": "Local Channel sync hands hosts a Docker-only export link",
+    "steps": [
+      "Run the standard local Supabase stack and sign in as the seed owner.",
+      "Open Pricing & availability → Channel sync → Airbnb on a disposable active property with sharing enabled.",
+      "Inspect the export link and resolve its hostname from the host machine. Repeat the request through the local Supabase gateway."
+    ],
+    "expected": "The link shown in the local dashboard can be opened from the host machine.",
+    "actual": "The displayed link has origin http://kong:8000. The host curl returned error 6 (Could not resolve host). Using http://127.0.0.1:54321 with the same path and query returned parseable iCal. Hosted origin behavior was not tested.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b12/export-host.log",
+      "kame-ops/state/evidence/launch-qa/b12/export-all.ics",
+      "supabase/functions/_shared/calendarExportUrls.ts:24"
+    ],
+    "category": "functional",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "dedupe": [],
+    "verified_by": []
+  }
+]
