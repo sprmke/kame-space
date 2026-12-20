@@ -105,6 +105,8 @@ the wrong cancellation policy, iCal imports misreading time zones, and default h
 silently expire Jan 1, 2027.
 | B6 | Team/RBAC matrix | L | codex | **blocked** (wedged edge runtime, 0 findings) | ctx_cbdd98cf26be | needs a retry after the stack recovers |
 | C7 | Real-user performance (prod, no local stack needed) | P | codex | running | ctx_ccb0533faed2 | - |
+| A7-REMAINDER | Property inbox, reviews, notifications, templates (retry) | L | claude | running | ctx_9fcdd11d452b | - |
+| B6-RETRY | Team/RBAC matrix (retry, runtime recovered on its own) | L | claude | running | ctx_8a625789ec80 | - |
 | C11 | Notification content review (code-only, no local stack needed) | L | codex | **done** | ctx_85f19e624871 | #810 #811, comment on #753 |
 | C16 | Browser matrix (WebKit, Firefox) | L | codex | **done** | ctx_bce22e03741c | comment on #796 (no new findings) |
 | C6 | Load and capacity | L | codex | **done** | ctx_278318184979 | #776, comment on #753 |
