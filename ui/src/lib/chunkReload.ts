@@ -28,6 +28,8 @@ const RELOAD_WINDOW_MS = 30_000;
 /** Identifies this document, so one failure reported twice does not count twice. */
 const PAGE_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
+let giveUpReportedFor: string | null = null;
+
 const CHUNK_ERROR_PATTERNS = [
   /Failed to fetch dynamically imported module/i, // Chromium
   /dynamically imported module/i, // Chromium / Firefox wording variants
@@ -87,6 +89,8 @@ type ReloadDeps = {
   reload?: () => void;
   /** Injectable for tests; unregisters stale workers, then reloads. */
   reset?: (reload: () => void) => void;
+  /** The browser's import error, attached to the give-up report. */
+  cause?: unknown;
 };
 
 function sessionStorageOrNull(): Pick<Storage, 'getItem' | 'setItem'> | null {
@@ -196,11 +200,18 @@ export function reloadForChunkError(deps: ReloadDeps = {}): boolean {
   const { action, state } = decideChunkRecovery(readState(storage), now, pageId);
   if (action === 'handled') return true;
   if (action === 'give-up') {
-    captureError(new Error('Chunk load still failing after a reload and a worker reset'), {
-      level: 'error',
-      tags: { chunk_load: 'repeat_failure' },
-      fingerprint: ['chunk_load', 'repeat_failure'],
-    });
+    if (giveUpReportedFor !== pageId) {
+      giveUpReportedFor = pageId;
+      const error = Object.assign(
+        new Error('Chunk load still failing after a reload and a worker reset'),
+        { cause: deps.cause }
+      );
+      captureError(error, {
+        level: 'error',
+        tags: { chunk_load: 'repeat_failure' },
+        fingerprint: ['chunk_load', 'repeat_failure'],
+      });
+    }
     return false;
   }
 
@@ -224,14 +235,13 @@ export function resetAppShellAndReload(): void {
 }
 
 /**
- * Vite fires `vite:preloadError` when a dynamic import's preload fails. Without a
- * listener the rejection logs and the failed route surfaces as a render error —
- * i.e. the "Something went wrong" screen instead of recovery.
+ * Vite fires `vite:preloadError` when a dynamic import's preload fails. Preventing it
+ * makes the import resolve to `undefined`, so only do that while a reload is under
+ * way; on give-up the import rejects with the browser's error for the error boundary.
  */
 export function installChunkErrorRecovery(): void {
   if (typeof window === 'undefined') return;
   window.addEventListener('vite:preloadError', (event) => {
-    event.preventDefault();
-    reloadForChunkError();
+    if (reloadForChunkError({ cause: event.payload })) event.preventDefault();
   });
 }

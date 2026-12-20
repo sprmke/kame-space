@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { decideChunkRecovery, isChunkLoadError, reloadForChunkError } from '@/lib/chunkReload';
 
@@ -158,5 +158,69 @@ describe('chunk-load reporting', () => {
     });
 
     vi.doUnmock('@/lib/sentry/capture');
+  });
+});
+
+describe('installChunkErrorRecovery', () => {
+  // Vite 7 `__vitePreload` (vite/dist/node/chunks/config.js, `preload`): a rejected lazy import
+  // dispatches `vite:preloadError`; when a listener calls preventDefault() the import resolves
+  // to undefined instead of rethrowing.
+  function vitePreload<T>(baseModule: () => Promise<T>): Promise<T> {
+    return baseModule().catch((err: unknown) => {
+      const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), {
+        payload: err,
+      });
+      window.dispatchEvent(event);
+      if (!event.defaultPrevented) throw err;
+    }) as Promise<T>;
+  }
+
+  async function setUpGiveUp() {
+    vi.resetModules();
+    const capture = vi.fn();
+    vi.doMock('@/lib/sentry/capture', () => ({ captureError: capture }));
+    const storage = memoryStorage();
+    // An earlier document already reloaded and a later one already reset the worker.
+    storage.setItem(
+      'kh-chunk-reload-at',
+      JSON.stringify({ pageId: 'earlier-document', attempts: 2, at: Date.now() })
+    );
+    vi.stubGlobal(
+      'window',
+      Object.assign(new EventTarget(), { sessionStorage: storage, location: { reload: vi.fn() } })
+    );
+    const { installChunkErrorRecovery } = await import('@/lib/chunkReload');
+    installChunkErrorRecovery();
+    const browserError = new TypeError('Importing a module script failed.');
+    const loadRoute = () =>
+      vitePreload(() => Promise.reject<{ PropertyDetailPage: () => null }>(browserError)).then(
+        (m) => ({ default: m.PropertyDetailPage })
+      );
+    return { capture, browserError, loadRoute };
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.doUnmock('@/lib/sentry/capture');
+  });
+
+  it('lets a lazy route that still fails after recovery reject with the browser error', async () => {
+    const { browserError, loadRoute } = await setUpGiveUp();
+    await expect(loadRoute()).rejects.toBe(browserError);
+  });
+
+  it('reports the browser error as the cause of the give-up event', async () => {
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
+    await loadRoute().catch(() => undefined);
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(capture.mock.calls[0]?.[0]).toMatchObject({ cause: browserError });
+  });
+
+  it('reports the give-up once when the error boundary sees the same failure', async () => {
+    const { capture, loadRoute } = await setUpGiveUp();
+    await loadRoute().catch(() => undefined);
+    const { reloadForChunkError: fromBoundary } = await import('@/lib/chunkReload');
+    expect(fromBoundary()).toBe(false);
+    expect(capture).toHaveBeenCalledTimes(1);
   });
 });
