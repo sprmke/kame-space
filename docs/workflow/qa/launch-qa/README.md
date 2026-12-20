@@ -113,6 +113,8 @@ but still poor numbers (LCP 9.1s and 15.5s). Filed with the corrected numbers, f
 app-speed effort rather than treated as a new investigation (#814).
 | A7-REMAINDER | Property inbox, reviews, notifications, templates (retry) | L | claude | running | ctx_9fcdd11d452b | - |
 | B6-RETRY | Team/RBAC matrix (retry, runtime recovered on its own) | L | claude | **done** | ctx_8a625789ec80 | #816 #817 #818 #819 #820 |
+| B7 | Plans and billing matrix | L | claude | running | ctx_9f07acc80bf4 | - |
+| A3 | Guest account surfaces | L+P | codex | running | ctx_7cd138b14e78 | - |
 
 **B6-RETRY: the thorough RBAC pass this campaign wanted.** 161 role × section cells checked across 7 fresh
 custom-role personas, plus 77 write/escalation probes — every unauthorized write or self-escalation
