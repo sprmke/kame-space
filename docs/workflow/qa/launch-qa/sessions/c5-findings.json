@@ -1,0 +1,266 @@
+[
+  {
+    "id": "QA-DATA-501",
+    "title": "Edge functions write full email addresses to console logs",
+    "workstream": "C5",
+    "route": "import-cancel, import-save-mapping, legacy admin auth, parking broadcast, org team invites",
+    "persona": "none (static analysis)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Scan console.log and console.error arguments in edge TypeScript, including multiline object literals and template strings.",
+      "Follow the logged variables back to the authenticated actor, notification recipient or team invite address."
+    ],
+    "expected": "Operational logs identify actions by IDs and omit contact details.",
+    "actual": "Six direct log/error calls emit unmasked email values. The legacy auth helper also emits a full email through console.warn on one denial path.",
+    "evidence": [
+      "supabase/functions/import-cancel/index.ts:81",
+      "supabase/functions/import-save-mapping/index.ts:138",
+      "supabase/functions/_shared/auth.ts:79,95,102",
+      "supabase/functions/_shared/parkingBroadcast.ts:489-491",
+      "supabase/functions/_shared/orgTeamInviteEmail.ts:117-121"
+    ],
+    "category": "privacy",
+    "severity": "P1",
+    "score": {
+      "security": 2,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 1
+    },
+    "confidence": "seen once",
+    "security_sensitive": true,
+    "dedupe": [],
+    "verified_by": ["Codex C5, 2026-12-20, source trace only"],
+    "issue": null
+  },
+  {
+    "id": "QA-DATA-502",
+    "title": "Data subject export omits guest chat and the underlying personal documents",
+    "workstream": "C5",
+    "route": "data-subject-request export",
+    "persona": "none (static analysis)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Read the query and response allowlist in buildDataSubjectExport.",
+      "Compare it with the web guest conversation lookup, social message schema, identity capture writer and documented storage buckets."
+    ],
+    "expected": "The data-access workflow covers subject-linked conversations and personal documents or identifies an explicit fulfillment path for them.",
+    "actual": "The synchronous JSON includes chat feedback and verification summaries, but excludes subject-linked social_conversations and social_messages, stored identity captures, booking uploads and approved or refund documents. No alternate fulfillment for those stores was found in source.",
+    "evidence": [
+      "supabase/functions/_shared/dataSubjectService.ts:34-118,170-194",
+      "supabase/functions/_shared/webGuestThreadLookup.ts:6",
+      "supabase/migrations/20260910120000_social_inbox.sql:34,78",
+      "docs/architecture/storage.md:16-18,64,72"
+    ],
+    "category": "privacy",
+    "severity": "P1",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 2
+    },
+    "confidence": "seen once",
+    "security_sensitive": true,
+    "dedupe": ["PR-145"],
+    "verified_by": ["Codex C5, 2026-12-20, source trace only"],
+    "issue": null
+  },
+  {
+    "id": "QA-DATA-503",
+    "title": "Deletion processing has no checked-in subject-level erasure procedure for documents and chat",
+    "workstream": "C5",
+    "route": "data-subject-request delete, data-subject-requests-cron",
+    "persona": "none (static analysis)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Trace the delete request from requestAccountDeletion to the cron SQL predicate and due handler.",
+      "Follow the operator procedure references and compare standalone identity deletion and tenant storage purge with a per-subject request."
+    ],
+    "expected": "An operator can follow a data inventory and verify anonymization, per-subject storage and chat cleanup, and request completion.",
+    "actual": "The implemented path records requests and alerts on overdue pending requests. The referenced repo guidance describes the manual outcome without giving a procedure for bookings, capture copies, documents or chat. Separate identity and tenant cleanup paths do not fulfill a DSR. Off-repo procedures and actual manual execution could not be verified.",
+    "evidence": [
+      "supabase/functions/_shared/dataSubjectService.ts:214-256",
+      "supabase/functions/data-subject-requests-cron/index.ts:20-36",
+      "supabase/migrations/20261348000000_data_subject_requests.sql:101-105",
+      "docs/guides/routes/account/profile.md:45,152-155",
+      "docs/workflow/in-progress/production-readiness/evidence/pr-145-data-subject-requests-2026-11-20.md",
+      "supabase/functions/_shared/tenantStoragePurge.ts"
+    ],
+    "category": "privacy",
+    "severity": "P1",
+    "score": {
+      "security": 1,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 2
+    },
+    "confidence": "seen once",
+    "security_sensitive": true,
+    "dedupe": ["PR-145"],
+    "verified_by": ["Codex C5, 2026-12-20, source trace only"],
+    "issue": null
+  },
+  {
+    "id": "QA-DATA-504",
+    "title": "Identity capture purge can stall behind the oldest 100 sessions",
+    "workstream": "C5",
+    "route": "identity-captures-purge-daily",
+    "persona": "none (static analysis)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Read the stale-session query and storage removal loop.",
+      "Reason across two runs with more than 100 eligible terminal sessions and successful deletion of the first 100 folders."
+    ],
+    "expected": "Each successful run moves beyond already-cleaned sessions and eventually processes all eligible folders.",
+    "actual": "The query always selects the oldest 100 terminal sessions and file removal never changes their eligibility. Once those rows fill the batch, subsequent runs can scan the same empty folders and leave newer sensitive captures beyond retention. List/remove failures are also skipped and can coexist with a success heartbeat.",
+    "evidence": [
+      "supabase/migrations/20261323000000_identity_captures_purge_cron.sql:13,43",
+      "supabase/functions/identity-captures-purge-cron/index.ts:27,43-87",
+      "supabase/functions/_shared/serveEdge.ts:275-282"
+    ],
+    "category": "privacy",
+    "severity": "P1",
+    "score": {
+      "security": 2,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "confidence": "seen once",
+    "security_sensitive": true,
+    "dedupe": [],
+    "verified_by": ["Codex C5, 2026-12-20, source trace only"],
+    "issue": null
+  },
+  {
+    "id": "QA-DATA-505",
+    "title": "Edge Sentry can forward personal data embedded in exception text",
+    "workstream": "C5",
+    "route": "_shared/sentry, _shared/telemetryScrub",
+    "persona": "none (static analysis)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Trace edge errors through handleEdgeError to the custom Sentry envelope.",
+      "Compare the free-text patterns and the record key denylist with provider error strings built from response bodies."
+    ],
+    "expected": "Exception text and structured context both remove personal data before transport.",
+    "actual": "The custom envelope excludes request bodies and scrubs structured extras and secret-shaped strings. Email, phone, government ID and payment values quoted inside a provider or DB error can survive free-text scrubbing. Provider echo and hosted delivery were not verified.",
+    "evidence": [
+      "supabase/functions/_shared/sentry.ts:85,261-298,310",
+      "supabase/functions/_shared/telemetryScrub.ts:154-169",
+      "supabase/functions/_shared/httpResponse.ts:367-410",
+      "supabase/functions/_shared/sendResendEmail.ts:100-105"
+    ],
+    "category": "privacy",
+    "severity": "P2",
+    "score": {
+      "security": 2,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 1,
+      "irreversibility": 1
+    },
+    "confidence": "suspected",
+    "security_sensitive": true,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-DATA-506",
+    "title": "Data subject export silently caps collections and misses unlinked booking records",
+    "workstream": "C5",
+    "route": "data-subject-request export",
+    "persona": "none (static analysis)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Inspect query filters and limits in buildDataSubjectExport.",
+      "Compare lookup of bookings by guest_auth_user_id with the separate email lookup used for older tickets."
+    ],
+    "expected": "The export reports incomplete collections and documents how to retrieve omitted subject records.",
+    "actual": "Most collections stop at 500 with no pagination or truncation indicator. Only bookings have an indicator. Bookings without a linked auth user ID are omitted, with no verified lookup or manual handoff in the export.",
+    "evidence": [
+      "supabase/functions/_shared/dataSubjectService.ts:15,44-116,122-132,170-194",
+      "supabase/migrations/20261128120100_parking_payment.sql:39-42"
+    ],
+    "category": "privacy",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 1,
+      "irreversibility": 1
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": ["PR-145"],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-DATA-507",
+    "title": "Guest booking links default to 180 days with no per-link revocation",
+    "workstream": "C5",
+    "route": "get-form, get-sd-form",
+    "persona": "none (static analysis)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Read the booking access token default and verification conditions.",
+      "Trace get-form authorization, document signing and response for a retained booking row."
+    ],
+    "expected": "Product explicitly approves the validity period and cancellation behavior for links that can retrieve booking PII.",
+    "actual": "The booking-bound bearer link defaults to 180 days and verifies without per-link or per-booking revocation. get-form resolves retained booking data and signs document URLs. Its status check sets editability rather than denying the read. This is a product policy decision.",
+    "evidence": [
+      "supabase/functions/_shared/guestBookingAccessToken.ts:7-20,65-74,82-106,154-184",
+      "supabase/functions/get-form/index.ts:23-63"
+    ],
+    "category": "privacy",
+    "severity": "P2",
+    "score": {
+      "security": 2,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 1
+    },
+    "confidence": "seen once",
+    "security_sensitive": true,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  }
+]
