@@ -76,23 +76,16 @@ export const META_WEBHOOK_SUBSCRIBED_FIELDS = [
   'messaging_referrals',
 ].join(',');
 
-/**
- * App-level `object=instagram` subscription fields.
- *
- * Meta's Instagram object does not define `message_reads`, `message_edits`,
- * `message_echoes`, `messaging_handovers` or `messaging_referrals`; its names are
- * `messaging_seen`, `messaging_referral` and `messaging_handover`. Sending the Page list
- * to `object=instagram` fails Graph validation or never matches the audit.
- */
-export const META_INSTAGRAM_WEBHOOK_SUBSCRIBED_FIELDS = [
+/** App-level `instagram` webhook fields. Instagram names differ from Page (`messaging_seen`, singular handover/referral). */
+export const META_INSTAGRAM_APP_WEBHOOK_FIELDS = [
   'messages',
   'messaging_postbacks',
-  'message_reactions',
-  'standby',
   'messaging_seen',
+  'message_reactions',
   'messaging_referral',
+  'standby',
   'messaging_handover',
-].join(',');
+];
 
 export function getMetaAppCredentials(): { appId: string; appSecret: string } {
   const appId = Deno.env.get('META_APP_ID')?.trim();

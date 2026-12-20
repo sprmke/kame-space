@@ -2,7 +2,7 @@
 title: 'Help & Support UI/UX review — org, property and parking mounts'
 status: active
 tags: [ux, ui, help-support, tickets, faqs, guides, review, qa, e2e, property, parking, org]
-updated: 2026-12-15
+updated: 2026-12-21
 ---
 
 # Help & Support UI/UX review — org, property and parking mounts
@@ -177,22 +177,18 @@ expands. A ref now fires it once per mounted article.
 
 These are real, but they are shared-platform or product decisions rather than this module's fix:
 
-1. **Support ticket reads are org-wide at the database layer.** `support_tickets_select` and the
-   message policy allow any active org or property member to read every ticket in the org. The UI
-   only asks for the caller's rows, but PostgREST would not stop a member from selecting others.
-   Proposed: scope the policy to `submitted_by_user_id = auth.uid()` or org admins only.
-2. **Compose sheet clips the upload area at 960px tall.** The 44rem sheet scrolls, but the dashed
+1. **Compose sheet clips the upload area at 960px tall.** The 44rem sheet scrolls, but the dashed
    dropzone is cut mid-control when it first opens. A sticky footer plus a shorter default height
    would remove the "is it broken?" moment.
-3. **Thread scroll after image decode.** The thread scrolls to the newest message before an
+2. **Thread scroll after image decode.** The thread scrolls to the newest message before an
    attachment image finishes decoding, so a tall screenshot can sit just below the fold. Add an
    `onLoad` scroll or reserve the image box (already `aspect-square`) end to end.
-4. **Org vs property FAQ scope.** `Parking`, `Team & Permissions`, `Billing & Finance` and
+3. **Org vs property FAQ scope.** `Parking`, `Team & Permissions`, `Billing & Finance` and
    `Activity & Audit` are path-scoped. An org admin therefore sees org team and billing answers,
    but not the property team answer. Decide whether org should inherit property-scoped categories.
-5. **Property Help has no sidebar entry.** Discovery on desktop relies on the Quick Access
+4. **Property Help has no sidebar entry.** Discovery on desktop relies on the Quick Access
    launcher or the org sidebar. Consider adding it to the property sidebar's Manage group.
-6. **Error retries are slow.** TanStack Query retries three times before the error state, which is
+5. **Error retries are slow.** TanStack Query retries three times before the error state, which is
    why a list failure takes several seconds to say so. One retry is enough for this surface.
 
 ## Test coverage added

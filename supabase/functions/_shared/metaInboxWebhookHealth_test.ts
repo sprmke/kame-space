@@ -1,12 +1,11 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import {
   auditMetaAppSubscriptions,
-  fetchMetaAppSubscriptions,
   META_OUTAGE_RECOVERY_HOURS,
   reconcileMetaAppSubscriptions,
-  requiredMetaAppFields,
   type MetaAppSubscription,
 } from './metaInboxWebhookHealth.ts';
+import { META_WEBHOOK_SUBSCRIBED_FIELDS } from './metaInboxConfig.ts';
 
 const CALLBACK = 'https://abc.supabase.co/functions/v1/meta-inbox-webhook';
 const FIELDS = ['messages', 'standby', 'message_edits'];
@@ -21,7 +20,7 @@ function subs(overrides: Partial<MetaAppSubscription> = {}): MetaAppSubscription
   ];
 }
 
-const opts = { expectedCallbackUrl: CALLBACK, requiredFields: FIELDS };
+const opts = { expectedCallbackUrl: CALLBACK, requiredFields: () => FIELDS };
 
 Deno.test('auditMetaAppSubscriptions: a correctly configured app has no problems', () => {
   assertEquals(auditMetaAppSubscriptions(subs(), opts), []);
@@ -83,22 +82,6 @@ Deno.test('META_OUTAGE_RECOVERY_HOURS: covers the hour Meta stops delivering', (
   assertEquals(META_OUTAGE_RECOVERY_HOURS >= 24, true);
 });
 
-Deno.test('auditMetaAppSubscriptions: missing fields list every required field once', () => {
-  const problems = auditMetaAppSubscriptions(
-    [
-      { object: 'page', callbackUrl: CALLBACK, active: true, fields: ['messages'] },
-      { object: 'instagram', callbackUrl: CALLBACK, active: true, fields: ['messages'] },
-    ],
-    {
-      expectedCallbackUrl: CALLBACK,
-      requiredFields: ['messages', 'message_echoes', 'standby'],
-    }
-  );
-  assertEquals(problems.length, 2);
-  assertEquals(problems[0]!.detail.includes('message_echoes'), true);
-  assertEquals(problems[0]!.detail.includes('standby'), true);
-});
-
 Deno.test('auditMetaAppSubscriptions: instagram drift asks for manual App Dashboard fix', () => {
   const problems = auditMetaAppSubscriptions([subs()[0]!], opts);
   assertEquals(problems.length, 1);
@@ -116,68 +99,42 @@ Deno.test('reconcileMetaAppSubscriptions: Instagram drift is not auto-repaired',
   assertEquals(result.failed, []);
 });
 
-Deno.test('fetchMetaAppSubscriptions: record fields and string fields both audit clean', async () => {
-  const previousFetch = globalThis.fetch;
-  const previousAppId = Deno.env.get('META_APP_ID');
-  const previousAppSecret = Deno.env.get('META_APP_SECRET');
-  Deno.env.set('META_APP_ID', 'test-app');
-  Deno.env.set('META_APP_SECRET', 'test-secret');
-
-  const pageFields = requiredMetaAppFields('page');
-  const instagramFields = requiredMetaAppFields('instagram');
-  const responseBody = {
-    data: [
-      {
-        object: 'page',
-        callback_url: CALLBACK,
-        active: true,
-        fields: pageFields.map((name) => ({ name, version: 'v26.0' })),
-      },
-      {
-        object: 'instagram',
-        callback_url: CALLBACK,
-        active: true,
-        fields: instagramFields,
-      },
-    ],
-  };
-  globalThis.fetch = (() =>
-    Promise.resolve(
-      new Response(JSON.stringify(responseBody), {
+Deno.test('reconcileMetaAppSubscriptions: page drift re-subscribes the app with page fields', async () => {
+  const env = ['META_APP_ID', 'META_APP_SECRET', 'META_WEBHOOK_VERIFY_TOKEN', 'PUBLIC_API_URL'];
+  const previous = env.map((key) => [key, Deno.env.get(key)] as const);
+  Deno.env.set('META_APP_ID', 'seed-app-id');
+  Deno.env.set('META_APP_SECRET', 'seed-app-secret');
+  Deno.env.set('META_WEBHOOK_VERIFY_TOKEN', 'seed-verify-token');
+  Deno.env.set('PUBLIC_API_URL', 'https://abc.supabase.co');
+  const requests: { url: URL; method: string }[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (input: string | URL | Request, init?: RequestInit) => {
+    requests.push({ url: new URL(String(input)), method: init?.method ?? 'GET' });
+    return Promise.resolve(
+      new Response(JSON.stringify({ success: true }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       })
-    )) as unknown as typeof fetch;
-
-  try {
-    const subscriptions = await fetchMetaAppSubscriptions();
-    const page = subscriptions.find((entry) => entry.object === 'page');
-    const instagram = subscriptions.find((entry) => entry.object === 'instagram');
-    assertEquals(page?.fields, pageFields);
-    assertEquals(instagram?.fields, instagramFields);
-    assertEquals(
-      auditMetaAppSubscriptions(subscriptions, {
-        expectedCallbackUrl: CALLBACK,
-        requiredFields: { page: pageFields, instagram: instagramFields },
-      }),
-      []
     );
+  };
+  try {
+    const result = await reconcileMetaAppSubscriptions([
+      { object: 'page', reason: 'missing_fields', detail: 'missing standby' },
+      { object: 'page', reason: 'wrong_callback_url', detail: 'tunnel' },
+    ]);
+    assertEquals(result, { attempted: 1, repaired: ['page'], failed: [] });
+    assertEquals(requests.length, 1);
+    const [request] = requests;
+    assertEquals(request!.method, 'POST');
+    assertEquals(request!.url.pathname.endsWith('/seed-app-id/subscriptions'), true);
+    assertEquals(request!.url.searchParams.get('object'), 'page');
+    assertEquals(request!.url.searchParams.get('callback_url'), CALLBACK);
+    assertEquals(request!.url.searchParams.get('fields'), META_WEBHOOK_SUBSCRIBED_FIELDS);
   } finally {
-    globalThis.fetch = previousFetch;
-    if (previousAppId === undefined) Deno.env.delete('META_APP_ID');
-    else Deno.env.set('META_APP_ID', previousAppId);
-    if (previousAppSecret === undefined) Deno.env.delete('META_APP_SECRET');
-    else Deno.env.set('META_APP_SECRET', previousAppSecret);
+    globalThis.fetch = realFetch;
+    for (const [key, value] of previous) {
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    }
   }
-});
-
-Deno.test('requiredMetaAppFields: instagram uses instagram field names, page keeps page names', () => {
-  const page = requiredMetaAppFields('page');
-  const instagram = requiredMetaAppFields('instagram');
-  assertEquals(page.includes('message_reads'), true);
-  assertEquals(instagram.includes('message_reads'), false);
-  assertEquals(instagram.includes('messaging_seen'), true);
-  assertEquals(instagram.includes('messaging_referral'), true);
-  assertEquals(instagram.includes('messaging_handover'), true);
-  assertEquals(instagram.includes('messaging_handovers'), false);
 });

@@ -40,10 +40,7 @@ async function auditAppSubscription(): Promise<{
     let subscriptions = await fetchMetaAppSubscriptions();
     problems = auditMetaAppSubscriptions(subscriptions, {
       expectedCallbackUrl: expectedMetaWebhookCallbackUrl(),
-      requiredFields: {
-        page: requiredMetaAppFields('page'),
-        instagram: requiredMetaAppFields('instagram'),
-      },
+      requiredFields: requiredMetaAppFields,
     });
 
     if (problems.length > 0) {
@@ -57,10 +54,7 @@ async function auditAppSubscription(): Promise<{
           subscriptions = await fetchMetaAppSubscriptions();
           problems = auditMetaAppSubscriptions(subscriptions, {
             expectedCallbackUrl: expectedMetaWebhookCallbackUrl(),
-            requiredFields: {
-        page: requiredMetaAppFields('page'),
-        instagram: requiredMetaAppFields('instagram'),
-      },
+            requiredFields: requiredMetaAppFields,
           });
         } catch (verifyError) {
           // Verification read failed after some repairs: keep what we repaired and the last
@@ -82,7 +76,10 @@ async function auditAppSubscription(): Promise<{
         tier: 'p2',
         source: 'job',
         title: 'Meta app webhook subscription drift',
-        summary: problems.map((p) => p.detail).join(' ').slice(0, 280),
+        summary: problems
+          .map((p) => p.detail)
+          .join(' ')
+          .slice(0, 280),
         context: {
           problem_count: problems.length,
           reasons: problems.map((p) => p.reason),

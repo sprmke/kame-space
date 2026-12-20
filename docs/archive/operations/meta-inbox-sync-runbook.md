@@ -64,6 +64,9 @@ repair (`subscribeMetaAppWebhook`) only runs for `page`, because Meta's
 reported for manual correction in the Meta App Dashboard. App-level and Page-level
 subscriptions are separate settings, and the app-level one is what actually gates delivery: a
 Page can look perfectly subscribed while the app points at an ngrok tunnel or is switched off.
+`page` must have every field in `META_WEBHOOK_SUBSCRIBED_FIELDS`; `instagram` is checked
+against Instagram's own names in `META_INSTAGRAM_APP_WEBHOOK_FIELDS` (`messaging_seen`,
+`messaging_handover`, `messaging_referral`).
 
 Fix the app-level subscription in the Meta console, then run the same check again. A
 re-subscribe now asks reconciliation for a **72-hour look-back** on that connection, so the
@@ -119,6 +122,8 @@ update public.meta_webhook_events
 set status = 'pending', attempts = 0, next_attempt_at = now(), last_error = null
 where status = 'dead' and last_error = 'Empty or invalid json';
 ```
+
+Any other dead row, one at a time:
 
 ```sql
 update public.meta_webhook_events

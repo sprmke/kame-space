@@ -6,7 +6,7 @@ import { toHostFacingError } from './hostFacingError.ts';
 import {
   getMetaAppCredentials,
   META_GRAPH_BASE,
-  META_INSTAGRAM_WEBHOOK_SUBSCRIBED_FIELDS,
+  META_INSTAGRAM_APP_WEBHOOK_FIELDS,
   META_WEBHOOK_SUBSCRIBED_FIELDS,
   metaInboxPublicBaseUrl,
   metaWebhookVerifyToken,
@@ -29,28 +29,15 @@ const EXPECTED_WEBHOOK_FIELDS = META_WEBHOOK_SUBSCRIBED_FIELDS.split(',')
   .map((field) => field.trim())
   .filter(Boolean);
 
-type MetaSubscribedFieldRecord = { name?: unknown; version?: unknown };
-type MetaSubscribedFieldValue = string | MetaSubscribedFieldRecord;
-
 type MetaSubscribedAppRow = {
   id?: string;
   app_id?: string;
-  subscribed_fields?: MetaSubscribedFieldValue[] | string | null;
+  subscribed_fields?: string[] | string | null;
 };
 
-function normalizeSubscribedFields(
-  value: MetaSubscribedFieldValue[] | string | null | undefined
-): string[] {
+function normalizeSubscribedFields(value: MetaSubscribedAppRow['subscribed_fields']): string[] {
   if (Array.isArray(value)) {
-    return value
-      .map((field) => {
-        if (typeof field === 'string') return field.trim();
-        if (field && typeof field === 'object' && 'name' in field) {
-          return String(field.name ?? '').trim();
-        }
-        return '';
-      })
-      .filter(Boolean);
+    return value.map((field) => String(field).trim()).filter(Boolean);
   }
   if (typeof value === 'string') {
     return value
@@ -59,6 +46,20 @@ function normalizeSubscribedFields(
       .filter(Boolean);
   }
   return [];
+}
+
+/** `/app/subscriptions` returns fields as `{ name, version }`. */
+function normalizeAppSubscriptionFields(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return normalizeSubscribedFields(typeof value === 'string' ? value : null);
+  }
+  return normalizeSubscribedFields(
+    value.map((field: unknown) =>
+      typeof field === 'object' && field !== null && 'name' in field
+        ? String(field.name)
+        : String(field)
+    )
+  );
 }
 
 function sameNullableScope(a?: string | null, b?: string | null): boolean {
@@ -153,12 +154,8 @@ export function expectedMetaWebhookCallbackUrl(): string {
  * what actually gates delivery. A Page can look perfectly subscribed while the app itself is
  * pointing at an ngrok tunnel or is switched off.
  */
-const EXPECTED_INSTAGRAM_WEBHOOK_FIELDS = META_INSTAGRAM_WEBHOOK_SUBSCRIBED_FIELDS.split(',')
-  .map((field) => field.trim())
-  .filter(Boolean);
-
-export function requiredMetaAppFields(object: 'page' | 'instagram' = 'page'): string[] {
-  return object === 'instagram' ? EXPECTED_INSTAGRAM_WEBHOOK_FIELDS : EXPECTED_WEBHOOK_FIELDS;
+export function requiredMetaAppFields(object: 'page' | 'instagram'): string[] {
+  return object === 'instagram' ? META_INSTAGRAM_APP_WEBHOOK_FIELDS : EXPECTED_WEBHOOK_FIELDS;
 }
 
 export type MetaAppSubscriptionProblem = {
@@ -176,7 +173,7 @@ export function auditMetaAppSubscriptions(
   subscriptions: MetaAppSubscription[],
   opts: {
     expectedCallbackUrl: string;
-    requiredFields: string[] | Record<'page' | 'instagram', string[]>;
+    requiredFields: (object: 'page' | 'instagram') => string[];
   }
 ): MetaAppSubscriptionProblem[] {
   const problems: MetaAppSubscriptionProblem[] = [];
@@ -208,10 +205,7 @@ export function auditMetaAppSubscriptions(
         detail: `App subscription for ${object} points at ${row.callbackUrl ?? '(none)'}.${manualNote}`,
       });
     }
-    const required = Array.isArray(opts.requiredFields)
-      ? opts.requiredFields
-      : opts.requiredFields[object];
-    const missing = required.filter((field) => !row.fields.includes(field));
+    const missing = opts.requiredFields(object).filter((field) => !row.fields.includes(field));
     if (missing.length > 0) {
       problems.push({
         object,
@@ -243,9 +237,7 @@ export async function fetchMetaAppSubscriptions(): Promise<MetaAppSubscription[]
     object: String(row.object ?? ''),
     callbackUrl: typeof row.callback_url === 'string' ? row.callback_url : null,
     active: row.active !== false,
-    fields: normalizeSubscribedFields(
-      (row.fields as MetaSubscribedFieldValue[] | string | null) ?? null
-    ),
+    fields: normalizeAppSubscriptionFields(row.fields),
   }));
 }
 
