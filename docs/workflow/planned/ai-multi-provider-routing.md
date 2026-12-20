@@ -64,7 +64,7 @@ data; Mike allowed them on Claude and OpenAI, never OpenCode Go (Decision, Dec 2
 | `inbox_auto_reply`, `inbox_suggest`, `review_draft`, `marketing_caption`, `marketing_trends_classify`, `import_column_map`, `voice_polish`, `marketing_image_prompt_enhance`, `marketing_video_prompt_enhance` | Gemini Flash-Lite, Groq   | Claude Haiku, OpenAI small, Gemini paid, OpenCode Go (non-PII only), Gemini free, Groq                                                                                                  |
 | `marketing_template`, `marketing_plan_brief`, `smart_pricing`, `host_analytics`                                                                                                                                | Gemini Flash              | Claude Sonnet, OpenAI mid, Gemini paid, OpenCode Go, Gemini free, Groq                                                                                                                  |
 | `dashboard_assistant`, `dashboard_assistant_complex` (tool loop)                                                                                                                                               | Gemini Flash              | Claude Sonnet, OpenAI mid, Gemini paid, Gemini free (phase 3; tools adapter)                                                                                                            |
-| `receipt_validation`, `booking_ai_summary_*` (PII)                                                                                                                                                             | Gemini Flash vision, Groq | Claude Sonnet vision, OpenAI vision, Gemini paid, Gemini free. Never OpenCode Go.                                                                                                       |
+| `receipt_validation`, `booking_ai_summary_*` (PII)                                                                                                                                                             | Gemini Flash vision, Groq | Claude Sonnet vision, OpenAI vision, Gemini paid, Gemini free, Groq (as today). Never OpenCode Go.                                                                                      |
 | `identity_extraction` (PII, ID photos)                                                                                                                                                                         | Gemini Flash vision, Groq | Claude Sonnet vision, OpenAI vision, Gemini paid, Gemini free. Never OpenCode Go. Dropping Groq here is a deliberate PII change (ID photos to fewer processors), not parity with today. |
 | `marketing_image_generate` (draft / standard / premium)                                                                                                                                                        | Gemini image              | Gemini paid, OpenAI image, Gemini free                                                                                                                                                  |
 | `marketing_video_generate`                                                                                                                                                                                     | Veo                       | Veo paid, Veo free (OpenAI video only if verified in phase 3)                                                                                                                           |
@@ -86,7 +86,7 @@ type ProviderSpec = {
   id: ProviderId;
   configured: () => boolean; // its env key is set
   capabilities: Set<Capability>; // text | json | vision | pdf | tools | image_gen | video_gen | stt
-  piiAllowed: boolean; // anthropic, openai, gemini_paid, gemini_free: true; opencode_go: false
+  piiAllowed: boolean; // anthropic, openai, gemini_paid, gemini_free, groq: true; opencode_go: false
   monthlyBudgetUsd: number | null; // AI_BUDGET_USD_<PROVIDER>, e.g. 190 for anthropic
 };
 ```
@@ -200,7 +200,7 @@ probe per provider confirms the hosted keys.
 
 ### Latency budget (phase 2 gate)
 
-Measured locally against the real providers with `eval:ai --latency-budget`: p95 per feature on the new primary must not exceed today's p95
+Measured locally against the real providers with a new `eval:ai --latency-budget` flag (added in phase 2): p95 per feature on the new primary must not exceed today's p95
 by more than 10%, and a forced failover (primary breaker open) must add under 50 ms (the breaker check). A forced
 fresh failure (exhausted key, breaker not yet open) adds one failed round trip, measured and recorded in the PR.
 
