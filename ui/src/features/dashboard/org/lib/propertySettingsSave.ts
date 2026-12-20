@@ -1,10 +1,10 @@
 import type { AppSettingsFormValues } from '@/features/dashboard/bookings/hooks/useAppSettings';
+import { cancellationPolicyEqual } from '@/features/dashboard/org/lib/cancellationPolicy';
 import {
   paymentMethodsEqual,
   syncLegacyPaymentFieldsFromMethods,
   type PropertyPaymentMethod,
 } from '@/features/dashboard/org/lib/paymentMethods';
-import { cancellationPolicyEqual } from '@/features/dashboard/org/lib/cancellationPolicy';
 import {
   automationTogglesEqual,
   type PropertyAutomationToggles,
@@ -151,7 +151,9 @@ function detailsFieldsDirty(draft: PropertyProfileDraft, baseline: PropertyProfi
     draft.checkInTime !== baseline.checkInTime ||
     draft.checkOutTime !== baseline.checkOutTime ||
     draft.selfCheckIn !== baseline.selfCheckIn ||
-    draft.cleaningBufferMinutes !== baseline.cleaningBufferMinutes
+    draft.cleaningBufferMinutes !== baseline.cleaningBufferMinutes ||
+    JSON.stringify(draft.beds) !== JSON.stringify(baseline.beds) ||
+    JSON.stringify(draft.listedOn) !== JSON.stringify(baseline.listedOn)
   );
 }
 
@@ -411,6 +413,12 @@ function dirtyFieldIdsInSection(
       }
       if (profileDraft.cleaningBufferMinutes !== profileBaseline.cleaningBufferMinutes) {
         ids.push('property-cleaning-buffer');
+      }
+      if (JSON.stringify(profileDraft.beds) !== JSON.stringify(profileBaseline.beds)) {
+        ids.push('property-beds');
+      }
+      if (JSON.stringify(profileDraft.listedOn) !== JSON.stringify(profileBaseline.listedOn)) {
+        ids.push('property-listed-on');
       }
       break;
     case 'cancellation': {
@@ -815,6 +823,8 @@ export function buildProfilePatchForSections(
     settings.checkOutTime = fullSettings.checkOutTime;
     settings.selfCheckIn = fullSettings.selfCheckIn;
     settings.cleaningBufferMinutes = fullSettings.cleaningBufferMinutes;
+    settings.beds = fullSettings.beds;
+    settings.listedOn = fullSettings.listedOn;
     hasSettings = true;
   }
   if (sectionSet.has('amenities')) {
@@ -983,6 +993,8 @@ export function applySavedProfileSections(
       checkInTime: saved.checkInTime,
       checkOutTime: saved.checkOutTime,
       selfCheckIn: saved.selfCheckIn,
+      beds: saved.beds,
+      listedOn: saved.listedOn,
     };
   }
   if (sectionSet.has('amenities')) {

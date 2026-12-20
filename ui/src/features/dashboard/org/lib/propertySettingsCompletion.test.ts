@@ -43,6 +43,8 @@ function baseProfile(overrides: Partial<PropertyProfileDraft> = {}): PropertyPro
     checkOutTime: '11:00',
     cleaningBufferMinutes: 60,
     selfCheckIn: false,
+    beds: null,
+    listedOn: null,
     media: [],
     enabledAmenities: [],
     customAmenities: [],
