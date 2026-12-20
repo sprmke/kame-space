@@ -186,6 +186,14 @@ export function reloadForChunkError(deps: ReloadDeps = {}): boolean {
   const reload = deps.reload ?? (() => window.location.reload());
   const online = deps.online ?? (typeof navigator === 'undefined' || navigator.onLine !== false);
 
+  // Already gave up and reported for this exact document: the caller (the
+  // `vite:preloadError` listener on the first failure, `AppErrorBoundary.componentDidCatch`
+  // on the render error that follows it) is seeing the same incident a second time.
+  // `true` tells both callers this is handled, so `componentDidCatch`'s own
+  // `isChunkLoadError(error) && reloadForChunkError()` does not fall through to its
+  // own `captureRenderError` and double-report the one give-up.
+  if (giveUpReportedFor === pageId) return true;
+
   // Offline a reload cannot fetch the missing chunk, and the second stage would
   // unregister the worker that is serving the shell. Let the caller show its error UI.
   if (!online) {
@@ -200,18 +208,16 @@ export function reloadForChunkError(deps: ReloadDeps = {}): boolean {
   const { action, state } = decideChunkRecovery(readState(storage), now, pageId);
   if (action === 'handled') return true;
   if (action === 'give-up') {
-    if (giveUpReportedFor !== pageId) {
-      giveUpReportedFor = pageId;
-      const error = Object.assign(
-        new Error('Chunk load still failing after a reload and a worker reset'),
-        { cause: deps.cause }
-      );
-      captureError(error, {
-        level: 'error',
-        tags: { chunk_load: 'repeat_failure' },
-        fingerprint: ['chunk_load', 'repeat_failure'],
-      });
-    }
+    giveUpReportedFor = pageId;
+    const error = Object.assign(
+      new Error('Chunk load still failing after a reload and a worker reset'),
+      { cause: deps.cause }
+    );
+    captureError(error, {
+      level: 'error',
+      tags: { chunk_load: 'repeat_failure' },
+      fingerprint: ['chunk_load', 'repeat_failure'],
+    });
     return false;
   }
 

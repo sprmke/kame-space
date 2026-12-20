@@ -216,11 +216,41 @@ describe('installChunkErrorRecovery', () => {
     expect(capture.mock.calls[0]?.[0]).toMatchObject({ cause: browserError });
   });
 
-  it('reports the give-up once when the error boundary sees the same failure', async () => {
+  it('tells a second caller on the same document it is already handled, not give-up again', async () => {
     const { capture, loadRoute } = await setUpGiveUp();
     await loadRoute().catch(() => undefined);
     const { reloadForChunkError: fromBoundary } = await import('@/lib/chunkReload');
-    expect(fromBoundary()).toBe(false);
+    // `true`, not `false`: AppErrorBoundary.componentDidCatch's own
+    // `isChunkLoadError(error) && reloadForChunkError()` must short-circuit on this
+    // second call, or it falls through to its own captureRenderError and the one
+    // give-up becomes two distinct Sentry events.
+    expect(fromBoundary()).toBe(true);
     expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it('matches AppErrorBoundary.componentDidCatch\'s own pattern end to end: one Sentry report, not two', async () => {
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
+    const { isChunkLoadError, reloadForChunkError } = await import('@/lib/chunkReload');
+    const captureRenderError = vi.fn();
+
+    // The exact shape of AppErrorBoundary.componentDidCatch: on a chunk-load error,
+    // only call captureRenderError when reloadForChunkError() says it was not handled.
+    function componentDidCatch(error: Error) {
+      if (isChunkLoadError(error) && reloadForChunkError()) return;
+      captureRenderError(error);
+    }
+
+    // First failure: the vite:preloadError listener already gave up and reported once.
+    let firstRejection: Error | undefined;
+    await loadRoute().catch((error: unknown) => {
+      firstRejection = error as Error;
+    });
+    expect(firstRejection).toBe(browserError);
+
+    // The rejection above is exactly what reaches the error boundary in the real app.
+    componentDidCatch(firstRejection as Error);
+
+    expect(capture).toHaveBeenCalledTimes(1); // the listener's own give-up report
+    expect(captureRenderError).not.toHaveBeenCalled(); // not a second, duplicate report
   });
 });
