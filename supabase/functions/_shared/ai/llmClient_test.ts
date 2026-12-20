@@ -302,6 +302,33 @@ Deno.test(
   }
 );
 
+Deno.test(
+  'generateText - an out-of-credit key stays the pool error behind a later rate limit and a revoked key',
+  async () => {
+    await withEnv(
+      {
+        OPENAI_API_KEY: 'out-of-credit,limited,revoked',
+        AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'openai',
+      },
+      async () => {
+        stubFetch((call) => {
+          if (call.headers.Authorization === 'Bearer out-of-credit') {
+            return Response.json(
+              { error: { message: 'You exceeded your current quota', code: 'insufficient_quota' } },
+              { status: 429 }
+            );
+          }
+          return call.headers.Authorization === 'Bearer limited'
+            ? Response.json({ error: { message: 'Rate limit' } }, { status: 429 })
+            : Response.json({ error: { message: 'Incorrect API key' } }, { status: 401 });
+        });
+        const err = await assertRejects(() => generateText(baseRequest), AiProviderError);
+        assertEquals(err.code, 'quota_exhausted');
+      }
+    );
+  }
+);
+
 Deno.test('generateText - every key revoked trips the hour-long auth breaker', async () => {
   await withEnv({ GEMINI_API_KEYS: 'revoked1,revoked2' }, async () => {
     stubFetch(() => Response.json({ error: { message: 'API key revoked' } }, { status: 403 }));

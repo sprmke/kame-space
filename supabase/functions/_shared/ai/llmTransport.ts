@@ -253,7 +253,9 @@ async function withRetries(
       } catch (err) {
         const error = err as AiProviderError;
         lastError = error;
-        if (error.code !== 'auth') otherKeyError = error;
+        if (error.code !== 'auth' && otherKeyError?.code !== 'quota_exhausted') {
+          otherKeyError = error;
+        }
         if (error.code === 'aborted' || error.code === 'bad_request') throw error;
         if (error.code === 'auth') break; // key-specific: next key, no retry
         if (!error.retryable) break;
