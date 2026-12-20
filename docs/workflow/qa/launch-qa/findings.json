@@ -8985,5 +8985,71 @@
     "security_sensitive": false,
     "dedupe": [],
     "verified_by": []
+  },
+  {
+    "workstream": "A2",
+    "plan": null,
+    "viewport": "375px",
+    "browser": "Playwright Chromium",
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "issue": 724,
+    "id": "QA-ID-A201",
+    "title": "Local phone ID handoff cannot create a session",
+    "route": "/verify/:sessionToken",
+    "persona": "G0 anonymous guest",
+    "lane": "L",
+    "sha": "446b7ca33886062de9ff6230d77ee88f7faa7590",
+    "steps": [
+      "Start a phone verification handoff with a synthetic guest through the local session-create endpoint.",
+      "Repeat through the existing local UI origin."
+    ],
+    "expected": "Session creation returns a phone link that can open the capture page.",
+    "actual": "Both requests returned HTTP 400. The retry returned IDENTITY_HASH_PEPPER is required. No test session was minted.",
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "dedupe": ["sprmke/kame-space#724"],
+    "verified_by": ["Codex, 2026-12-20, local edge API and Chromium"],
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/a2.md#bug-list"]
+  },
+  {
+    "workstream": "A2",
+    "plan": null,
+    "viewport": "375px",
+    "browser": "Playwright Chromium",
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "issue": 637,
+    "id": "QA-PUB-A202",
+    "title": "Published showcase lists Reviews without an available section",
+    "route": "/properties/:slug/showcase",
+    "persona": "G0 anonymous visitor",
+    "lane": "P",
+    "sha": null,
+    "steps": [
+      "Open the Kame Home showcase at mobile width.",
+      "Look for reviews in the showcase navigation and inspect the Reviews item and section headings."
+    ],
+    "expected": "Show Reviews navigation when there is a Reviews section to open.",
+    "actual": "Reviews is visible in the section row as a span with no link or button, and the showcase has no Reviews section.",
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "dedupe": ["related: sprmke/kame-space#637"],
+    "verified_by": ["Codex, 2026-12-20, production Chromium at 375px"],
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/a2.md#bug-list"]
   }
 ]

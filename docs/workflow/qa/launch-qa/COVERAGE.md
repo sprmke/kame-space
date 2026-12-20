@@ -36,7 +36,7 @@ Lane P, G0, Playwright Chromium at 1280px and 375px, production (`b9fe0f143`). S
 - [x] `*` 404
 - [ ] `*` 404
 
-## 3.1b Listing/token pages — workstream A2
+## 3.1b Listing/token pages — workstream A2 — done (comments on #724, #637)
 
 - [ ] `/properties/:slug/calendar`
 - [ ] `/properties/:slug/messages`
