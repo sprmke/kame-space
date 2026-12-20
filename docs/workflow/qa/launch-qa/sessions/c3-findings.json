@@ -1,0 +1,200 @@
+[
+  {
+    "id": "QA-SEC-301",
+    "title": "Super-admin email allow list is back in the public JS bundle (regression of pre-production audit P1-4)",
+    "workstream": "C3",
+    "route": "every page (main chunk); /admin/health chunk",
+    "persona": "anonymous visitor",
+    "plan": null,
+    "viewport": null,
+    "browser": "any (static asset)",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "As an anonymous visitor, GET https://kamespace.com/ and note the main module script (live build: /assets/index-BZI6uGc7.js).",
+      "GET that chunk and the super-admin health chunk it references (live build: /assets/SuperAdminHealthPage-C5Q9XnZf.js).",
+      "Search both for email-like strings and compare against ui/src on origin/develop 61fe96d17.",
+      "Four personal email addresses are in both chunks and nowhere in ui/src; they are the build-time value of VITE_SUPER_ADMIN_EMAILS."
+    ],
+    "expected": "No super-admin identity reaches the browser. pre-production-launch-audit.md P1-4 (High) is marked Done: the client list was removed and admin navigation gates on a server-returned capability.",
+    "actual": "Commit b0574b53b (2026-11-02, 'flag internal users so analytics measures guests') reads import.meta.env.VITE_SUPER_ADMIN_EMAILS again in ui/src/lib/posthog/internalUsers.ts:32. The module loads on every page through PostHogIdentitySync (ui/src/components/routing/AppShell.tsx:20), so Vite inlines the full list into the main chunk. ui/src/features/dashboard/super-admin/lib/systemHealth/uiEnvRegistry.ts:380 inlines it a second time in the health page chunk. Anyone can read the exact accounts that gate the platform console, which helps phishing and credential stuffing. Not a privilege escalation: the server-side SUPER_ADMIN_EMAILS check and the step-up OTP are unaffected. docs/workflow/done/env-config-health-remediation.md:177 left 'keep, or replace with PostHog-side filtering' as an open decision. The addresses are deliberately not reproduced here.",
+    "evidence": [
+      "ui/src/lib/posthog/internalUsers.ts:10, :32 (VITE_SUPER_ADMIN_EMAILS read at module scope default)",
+      "ui/src/components/routing/AppShell.tsx:20 (PostHogIdentitySync mounted on every route)",
+      "ui/src/features/dashboard/super-admin/lib/systemHealth/uiEnvRegistry.ts:138-143, :380",
+      "docs/workflow/in-progress/production-readiness/audits/pre-production-launch-audit.md:38 (P1-4 Done), :258-268 (original finding)",
+      "git log: d47a4fc4b 2026-09-16 deleted ui/src/lib/auth/superAdminAllowList.ts; b0574b53b 2026-11-02 added ui/src/lib/posthog/internalUsers.ts",
+      "bundle scan (masked): 4 gmail addresses present in index-BZI6uGc7.js and SuperAdminHealthPage-C5Q9XnZf.js, absent from ui/src; a local privacy hook also refused to open index-BZI6uGc7.js because it holds the repo owner's account address",
+      "session notes: docs/workflow/qa/launch-qa/sessions/c3.md section 5"
+    ],
+    "category": "privacy",
+    "severity": "P1",
+    "score": {
+      "security": 2,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 2
+    },
+    "confidence": "reproduced",
+    "security_sensitive": true,
+    "dedupe": [
+      "pre-production-launch-audit P1-4 (marked Done, regressed)",
+      "env-config-health-remediation Phase 4 decision 3"
+    ],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-SEC-302",
+    "title": "CSP hardening: Maps JSONP gadget in script-src, no violation reporting, broad image, media and Supabase sources",
+    "workstream": "C3",
+    "route": "all routes (ui/vercel.json headers)",
+    "persona": "anonymous visitor",
+    "plan": null,
+    "viewport": null,
+    "browser": "any",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "curl -sI https://kamespace.com/ and read Content-Security-Policy.",
+      "Compare with ui/vercel.json on origin/main and origin/develop (identical, SHA-256 prefix 4380adfab45d)."
+    ],
+    "expected": "An enforcing CSP whose allowed script hosts cannot run attacker-chosen code, and a reporting endpoint so violations in production are seen.",
+    "actual": "The CSP is enforced and has no 'unsafe-inline' script, which is good. Gaps: (1) script-src allows https://maps.googleapis.com, a host with a known JSONP callback endpoint, so an HTML injection could load script through it; (2) no report-to or report-uri, so a real attack or a third-party origin missing from the policy (a silently broken map or widget) is invisible in production; (3) style-src 'unsafe-inline'; (4) img-src https: and media-src https: allow any host, and connect-src / frame-src allow any *.supabase.co project, which are exfiltration paths after an XSS. No HTML injection point was found (sessions/c3.md section 2), so none of these is exploitable today.",
+    "evidence": [
+      "live header on /, /for-hosts/login, /for-guests/login, /properties, /for-hosts/pricing (same value)",
+      "ui/vercel.json Content-Security-Policy on origin/main b9fe0f143 and origin/develop 61fe96d17",
+      "docs/architecture/third-party-origins.md (origin inventory)"
+    ],
+    "category": "security",
+    "severity": "P3",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 0,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-SEC-303",
+    "title": "HSTS header says preload but kamespace.com is not on the preload list; no security.txt; no Cross-Origin-Opener-Policy",
+    "workstream": "C3",
+    "route": "/ and /.well-known/security.txt",
+    "persona": "anonymous visitor",
+    "plan": null,
+    "viewport": null,
+    "browser": "any",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "curl -sI https://kamespace.com/: Strict-Transport-Security is max-age=63072000; includeSubDomains; preload; no Cross-Origin-Opener-Policy header.",
+      "GET https://hstspreload.org/api/v2/status?domain=kamespace.com: status unknown (never submitted).",
+      "GET https://kamespace.com/.well-known/security.txt: 200 text/html, the SPA index.html fallback."
+    ],
+    "expected": "Either the domain is submitted to the HSTS preload list (the header already opts in) or the preload token is dropped; a security.txt contact for researchers; COOP same-origin-allow-popups to cut cross-window attacks.",
+    "actual": "First visits over plain http are not protected by preload, a researcher has no published contact, and a page this app opens keeps a window.opener handle unless rel=noopener is set at each call site. Every header the C3 brief lists (CSP, HSTS, XFO / frame-ancestors, Referrer-Policy, Permissions-Policy) is present, so this is P3. Submitting to the preload list commits every subdomain to HTTPS for a long time, so that part is Mike's call.",
+    "evidence": [
+      "live response headers on 5 public routes",
+      "hstspreload.org status API: name kamespace.com, status unknown",
+      "/.well-known/security.txt and /security.txt both return the 11,023-byte SPA index.html"
+    ],
+    "category": "security",
+    "severity": "P3",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 0,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-SEC-304",
+    "title": "Voice receptionist action links accept '/\\host' paths that browsers resolve off-site",
+    "workstream": "C3",
+    "route": "guest chat voice panel (sanitizeVoiceReceptionistActions)",
+    "persona": "guest",
+    "plan": null,
+    "viewport": null,
+    "browser": "any",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Read ui/src/features/guest/chat/lib/voiceActions.ts:20: an action url passes when it starts with '/' and not '//'.",
+      "In Node: new URL('/\\\\evil.example', 'https://kamespace.com').origin is https://evil.example; the same for '/\\t/evil.example'.",
+      "Compare with safeRedirect (ui/src/features/guest/auth/lib/authRedirect.ts:11-17) and safeAppPath (ui/src/pwa/swLogic.ts:9), which reject backslash and control characters."
+    ],
+    "expected": "Every client-side same-origin link filter rejects backslash and control characters, like safeRedirect.",
+    "actual": "sanitizeVoiceReceptionistActions would render an off-site link for '/\\host' or '/<tab>/host'. Not reachable today: the server builds every action URL from encodeURIComponent(slug) (supabase/functions/_shared/voiceReceptionistTool.ts:344-459). Defence-in-depth gap only; reusing safeRedirect here closes it.",
+    "evidence": [
+      "ui/src/features/guest/chat/lib/voiceActions.ts:20",
+      "ui/src/features/guest/chat/components/voice/VoiceSessionPanel.tsx:438-444 (renders action.url as href)",
+      "supabase/functions/_shared/voiceReceptionistTool.ts:344, :373, :406, :421, :449"
+    ],
+    "category": "security",
+    "severity": "P3",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 0,
+      "likelihood": 0,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-SEC-305",
+    "title": "Step-up tokens and last-tenant slugs stay in browser storage after sign-out",
+    "workstream": "C3",
+    "route": "/admin/* step-up, property Templates step-up, dashboard tenant memory",
+    "persona": "super admin, host",
+    "plan": null,
+    "viewport": null,
+    "browser": "any",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Read the sign-out paths: useAdminSession.signOut (ui/src/features/dashboard/bookings/hooks/useAdminSession.ts:104-116) and the SIGNED_OUT handlers in PwaQueryPersistence.tsx:39-45 and PostHogIdentitySync.tsx:71-75.",
+      "None of them calls clearSuperAdminOtpToken (ui/src/features/dashboard/org/lib/edgeClient.ts:108) or clears gfm.templatesOtp.* (ui/src/features/dashboard/org/lib/templatesSudoToken.ts:41) or the last org/property/parking slugs (ui/src/features/dashboard/org/lib/tenantPaths.ts:36-45).",
+      "The comment at edgeClient.ts:78-80 says the step-up token is 'stored per-tab so it never outlives the session'."
+    ],
+    "expected": "Sign-out removes every per-user credential and identifier the app stored, so a shared device keeps nothing from the previous user.",
+    "actual": "The super-admin and Templates step-up tokens stay in that tab's sessionStorage until they expire, and the last tenant slugs stay in localStorage indefinitely. Impact is small: the server binds step-up tokens to the user id (supabase/functions/_shared/superAdminVerification.ts:267), so another account cannot replay them; the same account signing back in within the window skips the step-up prompt, and the slugs reveal which org the previous user managed. Query cache, IndexedDB, Cache Storage, push and PostHog identity are cleared correctly.",
+    "evidence": [
+      "ui/src/features/dashboard/org/lib/edgeClient.ts:78-112",
+      "ui/src/features/dashboard/org/lib/templatesSudoToken.ts:41-55",
+      "ui/src/features/dashboard/org/lib/tenantPaths.ts:36-45",
+      "supabase/functions/_shared/superAdminVerification.ts:105-135, :267"
+    ],
+    "category": "security",
+    "severity": "P3",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 0,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "suspected",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  }
+]
