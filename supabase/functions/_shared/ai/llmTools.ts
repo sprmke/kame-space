@@ -248,6 +248,7 @@ export async function generateWithTools(req: LlmToolRequest): Promise<LlmToolRes
 
   let json: Record<string, unknown>;
   let answeredByModel = config.model;
+  const fallbackModel = config.chain.find((step) => step.toolLoopOnly)?.model;
   try {
     json = await geminiRequest(
       geminiModelPath(config.model, 'generateContent'),
@@ -255,14 +256,14 @@ export async function generateWithTools(req: LlmToolRequest): Promise<LlmToolRes
       { timeoutMs: req.timeoutMs ?? config.timeoutMs, signal: req.signal }
     );
   } catch (err) {
-    if (shouldTryFallbackModel(err, config.model, config.fallbackModel)) {
+    if (fallbackModel && shouldTryFallbackModel(err, config.model, fallbackModel)) {
       try {
         json = await geminiRequest(
-          geminiModelPath(config.fallbackModel as string, 'generateContent'),
+          geminiModelPath(fallbackModel, 'generateContent'),
           buildToolRequestBody(req, config.thinkingBudget, config.defaultMaxOutputTokens),
           { timeoutMs: req.timeoutMs ?? config.timeoutMs, signal: req.signal }
         );
-        answeredByModel = config.fallbackModel as string;
+        answeredByModel = fallbackModel;
         trace.fallbackUsed = true;
       } catch (fallbackErr) {
         trace.latencyMs = Date.now() - started;
