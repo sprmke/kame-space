@@ -110,8 +110,53 @@ export function SlidingTabsList({
   size = 'primary',
   ...props
 }: SlidingTabsListProps) {
-  const { value } = useSlidingTabsContext();
+  const { value, onValueChange } = useSlidingTabsContext();
   const { containerRef, setItemRef, bounds } = useSlidingActivePill(value, remeasureDeps);
+
+  // If the selected tab disappears (e.g. the last pending invitation expires), no trigger
+  // matches `value` and every tab would get tabIndex -1, stranding keyboard users. Keep the
+  // first enabled tab in the tab order so the strip stays reachable.
+  React.useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const tabs = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    if (tabs.length === 0) return;
+    // Normalise every tab first: a fallback tabIndex we set earlier is not reset by React
+    // when the prop stays -1, which would leave two tabs in the tab order.
+    let hasSelected = false;
+    for (const tab of tabs) {
+      const selected = tab.getAttribute('aria-selected') === 'true';
+      tab.tabIndex = selected ? 0 : -1;
+      if (selected) hasSelected = true;
+    }
+    if (hasSelected) return;
+    const firstEnabled = tabs.find((tab) => !tab.disabled);
+    if (firstEnabled) firstEnabled.tabIndex = 0;
+  });
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const tabs = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([disabled])')
+    );
+    if (tabs.length === 0) return;
+    event.preventDefault();
+    const focused = tabs.findIndex((tab) => tab === document.activeElement);
+    const selected = tabs.findIndex((tab) => tab.dataset.tabValue === value);
+    const start = focused >= 0 ? focused : selected >= 0 ? selected : 0;
+    const nextIndex =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? tabs.length - 1
+          : event.key === 'ArrowRight'
+            ? (start + 1) % tabs.length
+            : (start - 1 + tabs.length) % tabs.length;
+    const next = tabs[nextIndex];
+    next.focus();
+    const nextValue = next.dataset.tabValue;
+    if (nextValue) onValueChange(nextValue);
+  };
 
   const listCtx = React.useMemo(() => ({ setItemRef, size }), [setItemRef, size]);
 
@@ -120,6 +165,7 @@ export function SlidingTabsList({
       <div
         ref={containerRef}
         role="tablist"
+        onKeyDown={handleKeyDown}
         className={cn(
           'bg-muted text-muted-foreground relative',
           slidingTabsListClass[size],
@@ -141,10 +187,15 @@ export function SlidingTabsList({
 
 type SlidingTabsTriggerProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   value: string;
+  /** Id of the panel this tab controls, for the complete tab/tabpanel pattern. */
+  panelId?: string;
 };
 
 export const SlidingTabsTrigger = React.forwardRef<HTMLButtonElement, SlidingTabsTriggerProps>(
-  function SlidingTabsTrigger({ value, children, className, disabled, onClick, ...props }, ref) {
+  function SlidingTabsTrigger(
+    { value, panelId, children, className, disabled, onClick, ...props },
+    ref
+  ) {
     const { value: activeValue, onValueChange } = useSlidingTabsContext();
     const { setItemRef, size } = useSlidingTabsListContext();
     const active = activeValue === value;
@@ -164,6 +215,9 @@ export const SlidingTabsTrigger = React.forwardRef<HTMLButtonElement, SlidingTab
         type="button"
         role="tab"
         aria-selected={active}
+        aria-controls={panelId}
+        tabIndex={active ? 0 : -1}
+        data-tab-value={value}
         disabled={disabled}
         onClick={(event) => {
           onClick?.(event);

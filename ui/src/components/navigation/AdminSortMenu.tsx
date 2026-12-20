@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { ArrowUpDown, Check, ChevronDown } from 'lucide-react';
 
@@ -35,6 +35,8 @@ export function AdminSortMenu<T extends string>({
 }: Props<T>) {
   const [open, setOpen] = useAdminToolbarMenuOpen();
   const ref = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const isMobileLayout = useIsBelowLg();
   const label =
     resolveLabel?.(sort, options) ??
@@ -43,10 +45,57 @@ export function AdminSortMenu<T extends string>({
 
   useDismissOnOutsideClick(ref, open && !isMobileLayout, () => setOpen(false));
 
+  const closeAndFocusTrigger = () => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  // Desktop listbox: focus the selected option when the menu opens or switches to the
+  // desktop layout. Options/sort are read from refs so a re-render that recreates the
+  // options array does not pull focus away from wherever the user moved it.
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+  const sortRef = useRef(sort);
+  sortRef.current = sort;
+  useEffect(() => {
+    if (!open || isMobileLayout) return;
+    const start = optionsRef.current.findIndex((option) => option.value === sortRef.current);
+    optionRefs.current[start >= 0 ? start : 0]?.focus();
+  }, [open, isMobileLayout]);
+
+  const onMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = optionRefs.current.filter((el): el is HTMLButtonElement => Boolean(el));
+    if (items.length === 0) return;
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      items[(current + 1) % items.length]?.focus();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      items[(current - 1 + items.length) % items.length]?.focus();
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      items[0]?.focus();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      items[items.length - 1]?.focus();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      closeAndFocusTrigger();
+    }
+  };
+
   const trigger = (
     <button
+      ref={triggerRef}
       type="button"
       onClick={() => setOpen((v) => !v)}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          setOpen(true);
+        }
+      }}
       /* Visible label stays the current sort; the accessible name says what the control is
        * (review P2-5). Without this the control is announced only by its current value. */
       aria-label={`${ariaLabel}: ${label}`}
@@ -105,17 +154,21 @@ export function AdminSortMenu<T extends string>({
         <div
           role="listbox"
           aria-label={ariaLabel}
+          onKeyDown={onMenuKeyDown}
           className={cn(
             'border-border/50 bg-popover shadow-elevated-lg dark:border-border/20 absolute left-0 z-50 mt-1.5 overflow-hidden rounded-xl border',
             menuWidthClass
           )}
         >
           <div className="py-1">
-            {options.map((option) => {
+            {options.map((option, index) => {
               const selected = sort === option.value;
               return (
                 <button
                   key={option.value}
+                  ref={(el) => {
+                    optionRefs.current[index] = el;
+                  }}
                   type="button"
                   role="option"
                   aria-selected={selected}
@@ -127,7 +180,7 @@ export function AdminSortMenu<T extends string>({
                   )}
                   onClick={() => {
                     onChange(option.value);
-                    setOpen(false);
+                    closeAndFocusTrigger();
                   }}
                 >
                   <span className="min-w-0 flex-1">
