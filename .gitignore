@@ -154,5 +154,6 @@ cli-develop
 .vercel
 scripts/marketing/ai-studio-samples/.cache/
 
-# Python bytecode (the incident intake is run by the workflow)
+# Python bytecode
 __pycache__/
+*.pyc
