@@ -1,0 +1,326 @@
+[
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": null,
+    "id": "QA-B11R-01",
+    "title": "Renaming any listing fails: the slug-redirect trigger errors with \"column reference family is ambiguous\"",
+    "route": "/org/:orgSlug/property/:propertySlug/settings (Basic Information, Property Name, Save); update-property PATCH; supabase/migrations/20261330000000_seo_slug_diacritics_and_redirects.sql:77 and :93 (record_listing_slug_change)",
+    "persona": "Org owner (H1); also seen as a Full Access member",
+    "plan": "Business",
+    "steps": [
+      "Sign in as an org owner with a live listing.",
+      "Open the listing Settings, Basic Information.",
+      "Change Property Name to any new value and press Save.",
+      "Or: PATCH /functions/v1/update-property {\"propertyId\": \"<id>\", \"name\": \"<new name>\"}.",
+      "Or, in SQL: begin; update properties set slug = '<new>' where id = '<id>'; rollback;"
+    ],
+    "expected": "The listing is renamed, its slug is reallocated, and the old slug is recorded in listing_slug_redirects so shared links still open it (the field helper says \"Renaming updates this public link. Shared links still open this listing.\").",
+    "actual": "Toast \"Failed to update property\"; PATCH update-property returns 500; nothing is saved. Edge log: \"[update-property] column reference \\\"family\\\" is ambiguous\". record_listing_slug_change() declares `family text := TG_ARGV[0]` and runs `DELETE FROM public.listing_slug_redirects WHERE family = family AND old_slug = next_slug`; with plpgsql.variable_conflict = error this raises, and the AFTER UPDATE OF slug trigger rolls the whole update back. A rename always reallocates the slug (update-property:233), so every rename fails. The same function is the slug trigger on properties, parkings and developments (parking and development renames not exercised). Production not checked (lane L).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/r1-rename-save-error-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/m3-member-write-locked.txt",
+      "docs/workflow/qa/launch-qa/sessions/b11-remainder.md#4-found-on-the-way-renaming-a-listing-fails"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B11-remainder worker), 2026-12-20 22:10 UTC, local stack, reproduced 4 ways (owner API, member API, Settings UI, SQL in a rolled-back transaction) and traced to the trigger source (second-provider check still owed)"
+    ]
+  },
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": null,
+    "id": "QA-B11R-02",
+    "title": "A listing taken offline for an ended contract can be restored to live by the owner or a member during grace",
+    "route": "/org/:orgSlug/property/:propertySlug/settings (Listing status, Restore); property-lifecycle POST {action: restore}; _shared/propertyLifecycle.ts:136-172 (evaluateHostActivation)",
+    "persona": "Org owner (H1) and Full Access property member (H3)",
+    "plan": "Business",
+    "steps": [
+      "Have a sublessee listing whose contract end date is today (Manila) and run contract-expiry-cron: the listing becomes INACTIVE / contract_lapsed.",
+      "As the owner or a member with settings.listingStatus:edit, open the listing Settings, Listing status.",
+      "The card reads \"SUSPENDED. Offline until the contract issue is resolved.\" with Archive and Restore buttons.",
+      "Press Restore (or POST property-lifecycle {\"property_id\": \"<id>\", \"action\": \"restore\"} with the member token).",
+      "Check get-public-property and search-listings for the slug, then run the cron again."
+    ],
+    "expected": "A suspended (contract_lapsed) listing cannot be reactivated by the host until the contract is renewed or a consideration is granted. Plan: canHostActivate is false when the reason is contract_lapsed (docs/workflow/in-progress/property-archive-and-delete-lifecycle.md:189; section 4.1 \"No, resolve the cause first\").",
+    "actual": "GET property-lifecycle returns allowedActions [\"archive\", \"restore\"] and activationBlock null. The member's restore returned 200 and set the listing ACTIVE; it reappeared on the public page, in list-public-properties, search-listings, search-suggestions and the sitemap. The cron does not take it down again because t_plus_0_archived is already recorded; it goes offline only at the T+5 lock. New bookings are still refused at submit (\"This place is only available until 2026-12-21\"), so guests find a live listing they cannot book. evaluateHostActivation blocks only contract_locked (after T+5), pending_verification, consideration_denied and succession, not contract_lapsed.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/c6-owner-t0-status-card-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/c2-t0.txt",
+      "kame-ops/state/evidence/launch-qa/b11r/c3-after-member-restore-public.txt",
+      "docs/workflow/qa/launch-qa/sessions/b11-remainder.md#3-contract-renewal-and-expiry"
+    ],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 1,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B11-remainder worker), 2026-12-20 22:05 UTC, local stack, reproduced via API as member and seen in the owner UI, then re-lapsed and re-checked"
+    ]
+  },
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900 and 375x812",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": null,
+    "id": "QA-B11R-03",
+    "title": "The T+5 contract lock does not lock team members (no member gate, no API check, no banner at 375)",
+    "route": "/org/:orgSlug/property/:propertySlug (any page) after accessLockedAt is set; ListingContractRenewalProvider.tsx (owner-only); _shared/orgAuth.ts verifyPropertyAccess (no accessLockedAt check)",
+    "persona": "Full Access property member (H3); owner for comparison",
+    "plan": "Business",
+    "steps": [
+      "Set a sublessee listing's contract end to 5 or more days ago (Manila) and run contract-expiry-cron: accessLockedAt and t_plus_5_locked are set.",
+      "As the owner, open the listing: a non-dismissible \"Listing access locked\" dialog.",
+      "As a property member, open the same listing at 1280 and at 375.",
+      "As the member, call GET list-bookings?property_id=<id>."
+    ],
+    "expected": "Manual Flow G (docs/guides/testing/contract-expiry-lifecycle-manual.md, row 7 and section 9): \"All members see lock screen ... Member: contact owner.\" Phase B plan: \"locked gate for all listing members\".",
+    "actual": "The member gets the full listing dashboard and every page. At 1280 there is only the \"Suspended\" banner; at 375 there is no banner at all. list-bookings returns 200 for the member. The only lock UI is ListingContractRenewalProvider, which runs for owners only (isOwner), and no edge function checks accessLockedAt for access, so members keep full read and write access to a listing whose contract has lapsed.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/c9-owner-t5-modal-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/c10-member-t5-modal-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/c12-member-t5-modal-375.png",
+      "kame-ops/state/evidence/launch-qa/b11r/c8-t5.txt",
+      "docs/workflow/qa/launch-qa/sessions/b11-remainder.md#3-contract-renewal-and-expiry"
+    ],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 1,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B11-remainder worker), 2026-12-20 22:08 UTC, local stack, owner and member compared at 1280 and 375, plus API probe"
+    ]
+  },
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": null,
+    "id": "QA-B11R-04",
+    "title": "Archiving locks team members out entirely and blames a plan limit, instead of read-only",
+    "route": "/org/:orgSlug/property/:propertySlug/* after archive; propertyLifecycle.archiveProperty, planEntitlements.removePropertyFromOrgSubscription and reconcileTeamSeatsForProperty; _shared/orgAuth.ts:381-393 and :471",
+    "persona": "Full Access property member (H3)",
+    "plan": "Business",
+    "steps": [
+      "Org on Business with free seats; a member with Full Access (includes settings.listingStatus:edit) on a live listing.",
+      "As the owner, archive the listing from Settings, Listing status.",
+      "Check the member row: status inactive, plan_limited true.",
+      "As the member, open the listing dashboard or Settings.",
+      "As the member, call GET property-lifecycle, GET list-bookings and POST property-lifecycle {action: restore}."
+    ],
+    "expected": "Plan decision D4: \"Archived is read-only for team members\". orgAuth.ts keeps settings.listingStatus:edit open on archived listings \"so a member can undo the archive\". If seats are freed, the member is told the listing was archived, not that the plan ran out.",
+    "actual": "Every member call returns 403 \"Access restricted\" (view, bookings, and restore). The app shows \"Access paused. Your seat was paused after a plan limit or downgrade. Ask the owner to upgrade or free a seat.\" The org is on Business with free seats; the real cause is the archive unslotting the listing. The archive sheet does not mention the team. Restore by the owner re-activates the member.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/m1-member-probes.txt",
+      "kame-ops/state/evidence/launch-qa/b11r/m2-_org_qa_b11r_retire_stays_property_qa_b11r_archive_studio-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/a4-archive-impact-sheet-1280.png",
+      "docs/workflow/qa/launch-qa/sessions/b11-remainder.md#1-archive"
+    ],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [
+      "#820 (related: archived banner hidden from members without settings:view)",
+      "#823 (related: members stay paused after a paid reactivation)"
+    ],
+    "verified_by": [
+      "Claude Opus 5.5 (B11-remainder worker), 2026-12-20 21:55 UTC, local stack, API and UI, then reversed by restore"
+    ]
+  },
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": null,
+    "id": "QA-B11R-05",
+    "title": "A deleted listing's old link tells the org owner they have no access",
+    "route": "/org/:orgSlug/property/:propertySlug and /org/:orgSlug/property/:propertySlug/bookings/:bookingId for a deleted listing",
+    "persona": "Org owner (H1)",
+    "plan": "Business",
+    "steps": [
+      "As the owner, delete a listing from Settings (typed-name confirm).",
+      "Open its old dashboard URL, or an old booking URL under it."
+    ],
+    "expected": "A plain \"This listing was deleted\" or not-found screen with a way back to the org properties.",
+    "actual": "\"No property access. You don't have access to this property.\" with Organization properties, Home and Sign out. Handled (no crash, no redirect loop), but it tells the owner of the org the wrong reason.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/d5-_org_qa_b11r_retire_stays_property_qa_b11r_archive_studio-1280.png",
+      "docs/workflow/qa/launch-qa/sessions/b11-remainder.md#2-restore-then-delete"
+    ],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  },
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": null,
+    "id": "QA-B11R-06",
+    "title": "Archived listings still count on the org Dashboard and the Properties total, but not in the list or Analytics",
+    "route": "/org/:orgSlug/dashboard (Total Properties, Properties Performance); /org/:orgSlug/properties (Total properties card); /org/:orgSlug/analytics",
+    "persona": "Org owner (H1)",
+    "plan": "Business",
+    "steps": [
+      "Org with three listings; archive one.",
+      "Open Properties: the default \"All status\" list shows 2, the \"Total properties\" card says 3.",
+      "Open Dashboard: \"Total Properties 3\"; Properties Performance lists the archived listing first with no badge.",
+      "Open Analytics: \"Needs attention 2 of 2 listings\"."
+    ],
+    "expected": "One rule for archived listings across org surfaces: either excluded everywhere by default, or shown with an Archived badge and counted the same way (plan 4.7: archived hidden by default behind a toggle).",
+    "actual": "Properties list and Analytics exclude it; the Properties total card and the Dashboard count it, and the Dashboard lists it as if live. The workspace switcher handles it well (grouped under ARCHIVED).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/h2-_org_qa_b11r_retire_stays_properties-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/h4-_org_qa_b11r_retire_stays_dashboard-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/h4.json",
+      "kame-ops/state/evidence/launch-qa/b11r/h1.json",
+      "kame-ops/state/evidence/launch-qa/b11r/l1-workspace-switcher-1280.png"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  },
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": null,
+    "id": "QA-B11R-07",
+    "title": "Archive and delete confirms skip what happens to the team and what delete removes",
+    "route": "/org/:orgSlug/property/:propertySlug/settings (Listing status: Archive sheet, Delete property dialog)",
+    "persona": "Org owner (H1)",
+    "plan": "Business",
+    "steps": [
+      "On a listing with a team member and an iCal feed, press Archive and read the sheet.",
+      "Archive it, then press Delete and read the dialog."
+    ],
+    "expected": "Plan 4.4 and 4.7: the archive sheet says who is affected (team members); the delete confirmation lists what will be removed (team access, inbox threads, reviews, payment history, marketing records).",
+    "actual": "Archive sheet: new bookings, calendar sync and scheduled posts, current guests, billing; nothing about the team (who then lose all access, see QA-B11R-04). Delete dialog: \"Only for a property with no records. This cannot be undone. Removes the profile, media, and linked records for this property.\" with no list; this listing had a member, an iCal feed and Telegram settings that were all removed.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/a4-archive-impact-sheet-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/d2-delete-dialog-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/d0-before-delete-refs.txt"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  },
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": null,
+    "id": "QA-B11R-08",
+    "title": "/org/:orgSlug with no sub-page renders an empty dashboard shell",
+    "route": "/org/:orgSlug (ui/src/features/dashboard/org/routes/index.tsx: no index route under OrgAdminShell)",
+    "persona": "Org owner (H1)",
+    "plan": "Business",
+    "steps": [
+      "Sign in as an org owner.",
+      "Open /org/<orgSlug> directly (typed, bookmarked or shared without /dashboard)."
+    ],
+    "expected": "Redirect to /org/<orgSlug>/dashboard, the same way the property shell opens its dashboard at /org/<orgSlug>/property/<slug>.",
+    "actual": "The sidebar renders and the main area stays empty (no content after 21 s, no errors, no failed requests).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/h3b-org-dashboard-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/h3-_org_qa_b11r_retire_stays-1280.png"
+    ],
+    "category": "functional",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  }
+]
