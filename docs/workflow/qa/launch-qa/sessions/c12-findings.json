@@ -1,0 +1,221 @@
+[
+  {
+    "id": "QA-DATA-1201",
+    "title": "Date change quote prices every night one day early on the server, so weekend, override and holiday rates land on the wrong nights",
+    "workstream": "C12",
+    "route": "guest-date-change-quote (_shared/dateChangeService.ts:173-177); also guest chat and voice price quotes",
+    "persona": "G1 demo guest",
+    "plan": "Business (pro), seed org kame-homes",
+    "viewport": null,
+    "browser": "curl",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "On kame-home (weekday ₱4,500, weekend ₱5,200 Fri to Sun nights), add date overrides 2028-02-26 = ₱7,000 and 2028-02-29 = ₱6,000.",
+      "Create a Direct booking with a Moderate reschedule-policy snapshot, PENDING_DOCUMENTS, down payment ₱2,000, owned by the demo guest (c1200000-…-0002).",
+      "As the guest, GET /functions/v1/guest-date-change-quote?bookingId=<id>&checkIn=2028-03-03&checkOut=2028-03-05.",
+      "Repeat for 2028-03-06 to 2028-03-08, 2028-02-28 to 2028-03-01 and 2028-02-24 to 2028-03-01.",
+      "Run computeDefaultBookingRateFromDefaults with `new Date('<ymd>T00:00:00+08:00')` inputs under TZ=UTC and TZ=Asia/Manila."
+    ],
+    "expected": "newTotalPhp equals the host's own nightly rates: Fri+Sat ₱10,400; Mon+Tue ₱9,000; Mon 2/28 + Tue 2/29 ₱10,500; Feb 24 to Mar 1 ₱32,400 (what host Review Pricing shows for the same dates).",
+    "actual": "newTotalPhp = ₱9,700, ₱9,700, ₱9,700 and ₱30,900: each night is priced as the day before (Fri night as Thu, Mon night as Sun, the leap-day override is dropped). dateChangeService.ts:174-175 (and guestReceptionistTools.ts:713-714, voiceReceptionistTool.ts:388-389) build `new Date('YYYY-MM-DDT00:00:00+08:00')`, which is 16:00 UTC the previous day; propertyPricing.ts then reads it with local getters (getDay at :646, formatDateKey at :189), and the edge runtime runs in UTC. Under TZ=Asia/Manila the same call returns the correct totals, so tests on a Manila laptop hide it. inboxAiGuestContext.ts:142 builds local-midnight dates and is correct. Impact: the host cannot approve above the quote (dateChangeService.ts:477-493), so an under-quote caps host revenue; an over-quote raises the guest's new balance (₱7,700 instead of ₱7,000 on a Mon to Wed move).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/c12/c12-03-date-change-quotes.txt",
+      "kame-ops/state/evidence/launch-qa/c12/c12-04-edge-checks.txt"
+    ],
+    "category": "data",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-DATA-1202",
+    "title": "Approving an in-time cancellation request after the deadline shows the host ₱0 refund but records the full refund",
+    "workstream": "C12",
+    "route": "/org/:orgSlug/property/:propertySlug/bookings/:bookingId (Approve cancellation sheet); respond-cancellation-request",
+    "persona": "H1 seed owner",
+    "plan": "Business (pro), seed org kame-homes",
+    "viewport": "1280 desktop",
+    "browser": "Chromium (Playwright MCP)",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Create a PENDING_DOCUMENTS booking with a Moderate snapshot (100% up to 3 days before), check-in 2026-12-22 14:00 Manila, down payment ₱2,000 (c1200000-…-0006).",
+      "Open a guest cancellation request with requested_at 2026-12-18 18:00 Manila, before the 2026-12-19 14:00 deadline.",
+      "On 2026-12-20, as the host, open the booking: the Cancellation card says 'No refund at this time'. Click Approve.",
+      "Read the Refund preview, then click Approve and cancel.",
+      "Read booking_refunds for the booking and the card after approval."
+    ],
+    "expected": "The preview shows the amount the server will record. The server judges an approved request at requested_at (cancellationService.ts:543-553), so the preview should read Refund ₱2,000.",
+    "actual": "Preview: Paid ₱2,000, Non-refundable ₱2,000, Refund ₱0.00, 'No refund at this time'. After approval the card and the refund row show ₱2,000 (100%, 'at least 3 days before check-in'). CancelBookingSheet.tsx:101-108 and BookingCancellationCard.tsx:92-98 call computeCancellationOutcome with cancelledAt=now and no evaluatedAt; get-guest-trip's outcome does the same (guestTrip.ts:410-415), though the guest UI shows no amount while a request is open. Risk beyond confusion: for a guest-initiated cancel the host may set an override, there is no floor for that path (assertHostRefundFloor only covers initiator=host), so a host who believes the policy amount is ₱0 can enter a 'goodwill' override below the real policy refund and the server accepts it with only a warning (override path read from source, not executed).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/c12/c12-01-r4-host-approve-preview-0.png",
+      "kame-ops/state/evidence/launch-qa/c12/c12-02-r4-host-after-approve-2000.png",
+      "kame-ops/state/evidence/launch-qa/c12/trip_6.json"
+    ],
+    "category": "data",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 2
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [654],
+    "verified_by": [],
+    "issue": null,
+    "notes": "Related to #654 item 1 (which moment a request is judged at). Whatever #654 decides, the host previews must use the same moment as the server."
+  },
+  {
+    "id": "QA-DATA-1203",
+    "title": "Refund self-heal recreates a host cancellation's refund at the guest-policy amount (₱6,500 became ₱2,000)",
+    "workstream": "C12",
+    "route": "get-guest-trip (_shared/guestTrip.ts:410-419 → cancellationService.ts ensureCancellationRefund)",
+    "persona": "H1 seed owner, G1 demo guest",
+    "plan": "Business (pro), seed org kame-homes",
+    "viewport": null,
+    "browser": "curl + Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Create a READY_FOR_CHECKIN booking with a Firm snapshot, check-in 2026-12-23, down payment ₱2,000 and balance ₱4,500 paid (c1200000-…-0005).",
+      "As the host, Cancel booking: preview and refund row are ₱6,500, initiator host (correct).",
+      "Delete that booking_refunds row to simulate the non-fatal insert failure cancelBooking tolerates (cancellationService.ts:604-611).",
+      "As the guest, GET /functions/v1/get-guest-trip for the booking.",
+      "Read booking_refunds again."
+    ],
+    "expected": "The self-healed row equals what the cancellation owed: ₱6,500 (host cancel refunds all cash paid).",
+    "actual": "A new row is created at ₱2,000, refundPercent 0, 'No refund at this time', initiator 'host'. guestTrip.ts:410-415 always computes the outcome with initiator 'guest', no override and no requested_at, and ensureCancellationRefund (cancellationService.ts:424-445) saves that outcome while only copying cancelled_by into the label. The same path runs for every cancelled booking without a refund row: migration 20261319001000 did not backfill rows for older cancellations, so opening an old cancelled booking's trip page creates a refund obligation from the property's current policy (ensureBookingSnapshot backfills the snapshot at view time), and with cancelled_at empty it is judged at the time of viewing.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/c12/trip_5.json"],
+    "category": "data",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 2
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null,
+    "notes": "P2 because it needs a failed refund write or a pre-ledger cancellation. Raise to P1 if production has many CANCELLED stays with no booking_refunds row (one read-only count answers it). One such seeded row exists locally (5eed1000-…-0015)."
+  },
+  {
+    "id": "QA-DATA-1204",
+    "title": "iCal import reads TZID datetimes as UTC, so an evening Manila start lands on the next calendar date",
+    "workstream": "C12",
+    "route": "calendar-sync-cron (_shared/calendarSyncService.ts:112-135 parseIcsDateToKey)",
+    "persona": null,
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Call parseIcsDateToKey('20270105T200000', 'TZID=Asia/Manila') (a feed event starting 8:00 PM Manila on Jan 5).",
+      "Call it with '20270105T150000' and the same TZID, and with '20270105' VALUE=DATE."
+    ],
+    "expected": "All three map to 2027-01-05.",
+    "actual": "TZID=Asia/Manila 20:00 maps to 2027-01-06; 15:00 maps to 2027-01-05; DATE maps to 2027-01-05. calendarSyncService.ts:131 treats any TZID value as UTC and adds 8 hours, so every TZID start at or after 16:00 local shifts a day later (and any non-Manila TZID is off by its own offset). The blocked night moves by one, which frees a really booked night for direct guests. Airbnb, Agoda and Booking.com export VALUE=DATE, so the main channels are not affected; other PMS or Google Calendar feeds that use TZID are.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/c12/c12-04-edge-checks.txt"],
+    "category": "data",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 2
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-DATA-1205",
+    "title": "Default holiday premiums are fixed to 2026 dates and stop applying on Jan 1, 2027",
+    "workstream": "C12",
+    "route": "_shared/propertyPricing.ts:32 DEFAULT_HOLIDAY_RULES; ui/src/features/dashboard/pricing/lib/phHolidayRules.ts:31 PH_PRICING_HOLIDAYS_2026",
+    "persona": null,
+    "plan": "Business (pro), seed org kame-homes",
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "With no custom holiday rules, price the night of 2026-01-01, 2026-12-24 and 2026-12-31 with computeDefaultBookingRateFromDefaults (weekday ₱4,500, weekend ₱5,200).",
+      "Price the night of 2027-01-01 and 2027-12-24 the same way.",
+      "Look at the stored rules of a property whose host saved holidays (qa-b4-pagong-loft-4417): every rule carries a 2026 date."
+    ],
+    "expected": "New Year's Day 2027 and Christmas Eve 2027 get the same premium as in 2026, or the host is told the rules need a new year.",
+    "actual": "2026 nights: ₱6,750 each (50% premium). 2027-01-01: ₱5,200, 2027-12-24: ₱5,200 (no premium). Both rule lists are literal 2026 dates matched on the full YYYY-MM-DD key, and saved host rules copy those absolute dates, so from 2027 every property quietly loses holiday pricing in host Review Pricing, the pricing calendar, the date change quote and the AI price quotes. New Year 2027 bookings are being priced now.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/c12/c12-05-holiday-check.txt"],
+    "category": "data",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-DATA-1206",
+    "title": "Two different 'paid' webhook events for one parking payment can race and flag a clean payment for manual review",
+    "workstream": "C12",
+    "route": "paymongo-webhook → _shared/parkingPaymentOrchestrator.ts:602-700 fulfillParkingPayment",
+    "persona": null,
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Read handleParkingPaymentWebhookEvent (parkingPaymentOrchestrator.ts:887-930): payment.paid, link.payment.paid and checkout_session.payment.paid all call fulfillParkingPayment.",
+      "Trace two deliveries for the same payment with different event ids arriving together: both pass the event-id dedupe, both read the transaction as pending (:612-621).",
+      "The first wins the guest_submissions compare-and-set (:660-665); the second gets no row and writes status paid with failure_reason 'needs manual review' (:681-697)."
+    ],
+    "expected": "A second event for an already-fulfilled payment is a no-op, as it is when the events arrive one after the other (:621).",
+    "actual": "Source trace only: when both arrive concurrently the transaction can end up paid but flagged for manual review, depending on which update lands last. No double booking or double charge: the booking compare-and-set and the terminal-status guard hold. A signed live replay was not run because it needs PAYMONGO_WEBHOOK_SECRET.",
+    "evidence": [],
+    "category": "data",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "suspected",
+    "security_sensitive": false,
+    "dedupe": [771],
+    "verified_by": [],
+    "issue": null,
+    "notes": "Same check-then-act family as #771 (approval-email webhook), different handler."
+  }
+]
