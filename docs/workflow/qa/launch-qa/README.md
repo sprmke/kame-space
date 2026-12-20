@@ -51,7 +51,7 @@ update it after every workstream reports. Coverage ticks: [`COVERAGE.md`](./COVE
 | C15             | Docs truth                                             | L+P  | codex (retry; cursor failed to start a 3rd time)                             | **done** | ctx_6fa3f200b3c0 | #765 #766, comment on #758                     |
 | C1              | authZ/IDOR                                             | L+P  | claude                                                                       | running  | ctx_5d6357853ecc | -                                              |
 | C2              | Public surface security                                | L+P  | codex                                                                        | **done** | ctx_6be1e9e63262 | #767, comment on #753; P1 pending C2-VERIFY    |
-| C2-VERIFY       | Approval-email webhook idempotency (blind 2nd opinion) | L    | claude                                                                       | running  | ctx_4ea241696369 | -                                              |
+| C2-VERIFY       | Approval-email webhook idempotency (blind 2nd opinion) | L    | claude                                                                       | **done** | ctx_4ea241696369 | #771                                           |
 | C8              | Accessibility depth                                    | L+P  | codex                                                                        | **done** | ctx_b12a521c3fdb | #770, comment on #753                          |
 
 **C3 verified findings:** `QA-SEC-301` (P1, security-sensitive): the super-admin email allow list

@@ -2361,16 +2361,18 @@
     "lane": "L",
     "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
     "category": "security",
-    "verified_by": ["pending: claude blind independent trace dispatched (ctx_4ea241696369)"],
-    "issue": null,
+    "verified_by": [
+      "claude (blind independent trace, ctx_4ea241696369): race window confirmed real, impact confirmed contained (CAS status, no backward regression, message_id PK, duplicate side effects only: PDF upload, activity_log row, push notification)"
+    ],
+    "issue": 771,
     "id": "QA-SEC-221",
     "title": "Webhook idempotency requires private verification",
     "route": "Private campaign handoff",
     "steps": ["Review the private coordinator handoff for the affected write path."],
     "expected": "A provider event is applied at most once.",
-    "actual": "Source review identified a state-changing webhook idempotency concern. Independent verification is pending.",
+    "actual": "Confirmed: real check-then-act race (~10 unlocked network steps between check and ledger write), but well-guarded: compare-and-swap status change, no backward regression possible (manual=false legal graph has no path back), message_id is the ledger PK. Duplicate effects: one PDF re-upload, one activity_log row, one PostHog event, one duplicate push notification. Not a money/access/data issue.",
     "evidence": [],
-    "severity": "P1",
+    "severity": "P2",
     "score": {
       "security": 2,
       "money_data": 2,
@@ -2378,8 +2380,8 @@
       "likelihood": 1,
       "irreversibility": 1
     },
-    "confidence": "suspected",
-    "security_sensitive": true,
+    "confidence": "reproduced",
+    "security_sensitive": false,
     "dedupe": ["PR-019"]
   },
   {
