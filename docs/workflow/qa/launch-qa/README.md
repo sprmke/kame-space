@@ -69,6 +69,9 @@ picture.
 | C4-LIVE | LLM/agent security (live injection probes) | L | claude | **done** | ctx_63776bd37dec | GHSA-38f2-fhpw-55xg (private), #782 |
 | A5 | Host org level sweep | L | codex | **done** | ctx_0b6daede578c | #777, #789, comment on #753 |
 | A8 | Property public pages, team, settings | L | codex | **done** | ctx_575878ed4730 | #791, comment on #753 |
+| C10 | UX critique (impeccable skill) | P+L | codex | running | ctx_ba3b08e95580 | - |
+| B4 | New host onboarding journey | L | claude | running | ctx_aea76d9b3adb | - |
+| A4 | Auth, onboarding entry, invites | P+L | codex | running | ctx_bfb8a1fd5ca6 | - |
 | C6 | Load and capacity | L | codex | **done** | ctx_278318184979 | #776, comment on #753 |
 
 **C4 note:** the static review found one real, low-severity finding (`QA-SEC-401`, #775: dashboard AI assistant conversation history isn't scoped to the active org for multi-org users). It declined the live prompt-injection probes as out of its own permitted scope (0 of 20 AI calls used, same provider-safety pattern as C1-VERIFY's first codex attempt). Dispatched the live portion separately as `C4-LIVE` on Claude with the same reinforced-authorization framing that worked for C1-VERIFY.
