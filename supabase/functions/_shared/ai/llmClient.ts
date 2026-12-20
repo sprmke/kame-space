@@ -305,11 +305,17 @@ export function logCall(
 /** Ops/eval switch: `AI_RESPONSE_CACHE_DISABLED=1` bypasses the response cache entirely. */
 const responseCacheDisabled = () => Deno.env.get('AI_RESPONSE_CACHE_DISABLED') === '1';
 
-function cacheKeyFor(req: LlmRequest, parts: LlmPart[]): Promise<string | null> {
+/** @internal exported for tests. The chain is part of the key, so an override never serves a
+ * cached answer from the previous providers. */
+export function cacheKeyFor(req: LlmRequest, parts: LlmPart[]): Promise<string | null> {
   if (!req.cache || responseCacheDisabled()) return Promise.resolve(null);
+  const config = getModelConfig(req.feature);
   return computePromptFingerprint({
     prompt: `${req.prompt.id}@${req.prompt.version}`,
-    model: req.model ?? getModelConfig(req.feature).model,
+    model: req.model ?? config.model,
+    chain: config.chain
+      .filter((step) => !step.toolLoopOnly)
+      .map((step) => `${step.provider}:${step.model}`),
     system: req.system,
     parts,
     schema: req.jsonSchema ?? null,

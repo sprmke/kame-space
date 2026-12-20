@@ -209,13 +209,26 @@ async function withRetries(
   const attemptsPerKey = Math.max(1, options.attemptsPerKey ?? 2);
   const start = nextKeyStartIndex(provider, keys.length);
   let lastError: AiProviderError | null = null;
+  let otherKeyError: AiProviderError | null = null;
+  // `auth` means every key was rejected (the breaker then parks the pool for an hour); a pool
+  // with some keys rejected and others failing for another reason counts as rate limited.
+  const poolError = (): AiProviderError | null =>
+    lastError?.code === 'auth' && otherKeyError
+      ? new AiProviderError(
+          provider,
+          'rate_limited',
+          otherKeyError.message,
+          otherKeyError.status,
+          otherKeyError.retryAfter
+        )
+      : lastError;
 
   for (let k = 0; k < keys.length; k++) {
     const key = keys[(start + k) % keys.length];
     for (let attempt = 0; attempt < attemptsPerKey; attempt++) {
       const remainingMs = (options.deadlineAt ?? Infinity) - Date.now();
       if (remainingMs <= 0) {
-        throw lastError ?? new AiProviderError(provider, 'timeout', 'AI call deadline reached');
+        throw poolError() ?? new AiProviderError(provider, 'timeout', 'AI call deadline reached');
       }
       try {
         return await attemptJson(provider, buildAttempt(key), {
@@ -225,6 +238,7 @@ async function withRetries(
       } catch (err) {
         const error = err as AiProviderError;
         lastError = error;
+        if (error.code !== 'auth') otherKeyError = error;
         if (error.code === 'aborted' || error.code === 'bad_request') throw error;
         if (error.code === 'auth') break; // key-specific: next key, no retry
         if (!error.retryable) break;
@@ -240,7 +254,9 @@ async function withRetries(
       }
     }
   }
-  throw lastError ?? new AiProviderError(provider, 'provider_error', `${provider} request failed`);
+  throw (
+    poolError() ?? new AiProviderError(provider, 'provider_error', `${provider} request failed`)
+  );
 }
 
 const keyCursor: Record<AiProvider, number> = {

@@ -2,6 +2,8 @@
  * Converts a Gemini `responseSchema` (OpenAPI 3.0 subset: upper-case types, `nullable`,
  * `propertyOrdering`) into standard JSON Schema for Anthropic structured outputs and OpenAI
  * `json_schema` response formats. Feature code keeps writing one Gemini schema per prompt.
+ * A nullable field becomes `type: [t, 'null']`; a nullable enum becomes
+ * `anyOf: [{type: t, enum: [...]}, {type: 'null'}]`, with null listed once.
  */
 
 type Schema = Record<string, unknown>;
@@ -48,8 +50,16 @@ function convertNode(node: unknown, dialect: JsonSchemaDialect): unknown {
   }
 
   if (src.nullable === true && typeof out.type === 'string') {
+    // Anthropic rejects an enum beside `type: [t, 'null']` (the null fails the declared type),
+    // so a nullable enum becomes anyOf; OpenAI accepts the same shape.
+    if (Array.isArray(out.enum)) {
+      const { type, enum: values, ...rest } = out;
+      return {
+        ...rest,
+        anyOf: [{ type, enum: values.filter((v) => v !== null) }, { type: 'null' }],
+      };
+    }
     out.type = [out.type, 'null'];
-    if (Array.isArray(out.enum)) out.enum = [...out.enum, null];
   }
   if (out.type === 'object' || (Array.isArray(out.type) && out.type.includes('object'))) {
     out.properties ??= {};

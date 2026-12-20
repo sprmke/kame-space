@@ -8,7 +8,7 @@
  * | rate_limited (429)                          | yes                  | down `retry-after`, else 60 s    |
  * | timeout                                     | yes, to another model | down 60 s after 3 in 2 minutes  |
  * | network, provider_error (5xx)               | yes                  | down 60 s after 3 in 2 minutes   |
- * | auth (401/403, revoked key)                 | yes                  | down 1 hour, plus an error log   |
+ * | auth (every key in the pool 401/403)        | yes                  | down 1 hour, plus an error log   |
  * | not_configured                              | yes                  | none                             |
  * | empty_response (refusal, blocked output)    | once, another model  | none                             |
  * | bad_request (400)                           | to another adapter   | none                             |
@@ -108,7 +108,8 @@ export type StepContext = {
   /** Epoch ms this step must finish by (the call deadline less the time later providers are
    * owed); pass to the transport as `deadlineAt`. */
   deadlineAt: number;
-  /** Call once output has reached the caller; later failures no longer fail over. */
+  /** Call once output has reached the caller; later failures no longer fail over. No caller
+   * yet: the streaming tool loop in phase 3 (#788) owns it. */
   markStreamed: () => void;
 };
 

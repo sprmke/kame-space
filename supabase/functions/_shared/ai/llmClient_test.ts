@@ -5,19 +5,30 @@
 import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 import { z } from 'zod';
 
+import { AI_FEATURES, getModelConfig } from '../aiModelRouter.ts';
 import {
   AiOutputValidationError,
   AiProviderError,
+  cacheKeyFor,
   generateStructured,
   generateText,
   parseModelJson,
   type LlmRequest,
 } from './llmClient.ts';
-import { resetBreakersForTests } from './chainRunner.ts';
+import { isStepDown, resetBreakersForTests } from './chainRunner.ts';
 import { backoffDelayMs, resetKeyRotationForTests } from './llmTransport.ts';
 
 const realFetch = globalThis.fetch;
-const ENV_KEYS = ['GEMINI_API_KEYS', 'GEMINI_API_KEY', 'GROQ_API_KEY'] as const;
+const ENV_KEYS = [
+  'GEMINI_API_KEYS',
+  'GEMINI_API_KEY',
+  'GROQ_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'OPENAI_API_KEY',
+  'OPENCODE_GO_API_KEY',
+  'AI_RESPONSE_CACHE_DISABLED',
+  ...AI_FEATURES.map((feature) => `AI_CHAIN_OVERRIDE_${feature.toUpperCase()}`),
+];
 
 type Call = { url: string; headers: Record<string, string>; body: Record<string, unknown> };
 
@@ -231,4 +242,49 @@ Deno.test('backoffDelayMs - honors retry-after and caps the wait', () => {
   assertEquals(backoffDelayMs(0, '120'), 4000);
   const jittered = backoffDelayMs(1, null);
   assert(jittered >= 800 && jittered <= 4000);
+});
+
+Deno.test('cacheKeyFor - a chain override changes the response-cache key', async () => {
+  const cached = { ...baseRequest, cache: {} };
+  const parts = [{ text: 'Write a caption.' }];
+  await withEnv({}, async () => {
+    const defaultKey = await cacheKeyFor(cached, parts);
+    assert(defaultKey);
+    assertEquals(await cacheKeyFor(cached, parts), defaultKey);
+    Deno.env.set('AI_CHAIN_OVERRIDE_MARKETING_CAPTION', 'anthropic');
+    const overrideKey = await cacheKeyFor(cached, parts);
+    assert(overrideKey && overrideKey !== defaultKey);
+    Deno.env.set('AI_CHAIN_OVERRIDE_MARKETING_CAPTION', 'openai');
+    assert((await cacheKeyFor(cached, parts)) !== overrideKey);
+  });
+});
+
+Deno.test(
+  'generateText - a pool with one rate-limited and one revoked key is rate limited, not auth',
+  async () => {
+    await withEnv({ GEMINI_API_KEYS: 'limited,revoked' }, async () => {
+      stubFetch((call) =>
+        call.headers['x-goog-api-key'] === 'limited'
+          ? Response.json(
+              { error: { message: 'Resource exhausted' } },
+              { status: 429, headers: { 'retry-after': '0' } }
+            )
+          : Response.json({ error: { message: 'API key revoked' } }, { status: 403 })
+      );
+      const err = await assertRejects(() => generateText(baseRequest), AiProviderError);
+      assertEquals(err.code, 'rate_limited');
+      const step = getModelConfig('marketing_caption').chain[0];
+      assertEquals(isStepDown(step, Date.now() + 2 * 60_000), false);
+    });
+  }
+);
+
+Deno.test('generateText - every key revoked trips the hour-long auth breaker', async () => {
+  await withEnv({ GEMINI_API_KEYS: 'revoked1,revoked2' }, async () => {
+    stubFetch(() => Response.json({ error: { message: 'API key revoked' } }, { status: 403 }));
+    const err = await assertRejects(() => generateText(baseRequest), AiProviderError);
+    assertEquals(err.code, 'auth');
+    const step = getModelConfig('marketing_caption').chain[0];
+    assertEquals(isStepDown(step, Date.now() + 59 * 60_000), true);
+  });
 });

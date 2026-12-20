@@ -12,6 +12,7 @@ import { resetBreakersForTests } from './chainRunner.ts';
 import { AiProviderError, generateStructured, generateText, type LlmRequest } from './llmClient.ts';
 import { chatCompletion, openCodeSessionId, resetKeyRotationForTests } from './llmTransport.ts';
 import { DOCUMENT_VERDICT_JSON_SCHEMA } from './prompts/documentValidation.ts';
+import { IDENTITY_EXTRACTION_JSON_SCHEMA } from './prompts/identityExtraction.ts';
 
 const realFetch = globalThis.fetch;
 const ENV_KEYS = [
@@ -27,6 +28,7 @@ const ENV_KEYS = [
   'AI_CHAIN_OVERRIDE_RECEIPT_VALIDATION',
   'AI_CHAIN_OVERRIDE_SMART_PRICING',
   'AI_CHAIN_OVERRIDE_MARKETING_TRENDS_CLASSIFY',
+  'AI_CHAIN_OVERRIDE_IDENTITY_EXTRACTION',
 ] as const;
 
 type Call = { url: string; headers: Record<string, string>; body: Record<string, unknown> };
@@ -515,3 +517,31 @@ Deno.test('marketing trends - the run ledger cost is the answering provider pric
     }
   );
 });
+
+Deno.test(
+  'anthropic - identity schema: nullable enum sent as anyOf, null answer parsed',
+  async () => {
+    await withEnv(
+      { ANTHROPIC_API_KEY: 'sk-ant-test', AI_CHAIN_OVERRIDE_IDENTITY_EXTRACTION: 'anthropic' },
+      async () => {
+        const answer = { is_document: true, document_type: 'passport', sex: null, confidence: 0.8 };
+        const calls = stubFetch(() => Response.json(ANTHROPIC_OK(JSON.stringify(answer))));
+        const result = await generateStructured({
+          ...caption,
+          feature: 'identity_extraction',
+          user: 'Synthetic test ID: name TEST PERSON, sex not shown.',
+          schema: z.object({ sex: z.enum(['male', 'female']).nullable() }),
+          jsonSchema: IDENTITY_EXTRACTION_JSON_SCHEMA,
+        });
+        const format = (
+          calls[0].body.output_config as { format: { schema: Record<string, unknown> } }
+        ).format;
+        const props = format.schema.properties as Record<string, unknown>;
+        assertEquals(props.sex, {
+          anyOf: [{ type: 'string', enum: ['male', 'female'] }, { type: 'null' }],
+        });
+        assertEquals([result.provider, result.data.sex], ['anthropic', null]);
+      }
+    );
+  }
+);

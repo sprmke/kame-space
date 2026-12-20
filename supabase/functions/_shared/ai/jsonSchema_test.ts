@@ -1,6 +1,7 @@
 import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
 import { DOCUMENT_VERDICT_JSON_SCHEMA } from './prompts/documentValidation.ts';
+import { IDENTITY_EXTRACTION_JSON_SCHEMA } from './prompts/identityExtraction.ts';
 import { geminiSchemaToJsonSchema, isStrictCompatible } from './jsonSchema.ts';
 
 Deno.test(
@@ -50,7 +51,9 @@ Deno.test(
     };
     const row = {
       type: 'object',
-      properties: { tone: { type: ['string', 'null'], enum: ['warm', 'brief', null] } },
+      properties: {
+        tone: { anyOf: [{ type: 'string', enum: ['warm', 'brief'] }, { type: 'null' }] },
+      },
       required: ['tone'],
       additionalProperties: false,
     };
@@ -81,3 +84,21 @@ Deno.test('geminiSchemaToJsonSchema - does not modify the input schema', () => {
   geminiSchemaToJsonSchema(input, 'anthropic');
   assertEquals(input, copy);
 });
+
+Deno.test(
+  'geminiSchemaToJsonSchema - identity schema: a nullable enum is anyOf, null listed once',
+  () => {
+    for (const dialect of ['anthropic', 'openai'] as const) {
+      const out = geminiSchemaToJsonSchema(IDENTITY_EXTRACTION_JSON_SCHEMA, dialect);
+      const props = out.properties as Record<string, Record<string, unknown>>;
+      assertEquals(props.sex, {
+        anyOf: [{ type: 'string', enum: ['male', 'female'] }, { type: 'null' }],
+      });
+      assertEquals(props.full_name, { type: ['string', 'null'] });
+      for (const prop of Object.values(props)) {
+        if (Array.isArray(prop.enum)) assertEquals(new Set(prop.enum).size, prop.enum.length);
+        if (Array.isArray(prop.type) && prop.enum) throw new Error('enum beside a type array');
+      }
+    }
+  }
+);
