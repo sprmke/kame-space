@@ -1,0 +1,202 @@
+[
+  {
+    "id": "QA-ORG-501",
+    "title": "Seeded manager loses all organization access",
+    "workstream": "A5",
+    "route": "/org/:orgSlug/dashboard, /org/:orgSlug/team, other org sections",
+    "persona": "Demo Manager",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Sign in as the seeded Demo Manager in a fresh local browser context.",
+      "Open the organization Dashboard, Bookings and Team directly.",
+      "As the owner, inspect Demo Manager in Team and compare the active seed membership to the ADMIN preset."
+    ],
+    "expected": "The seeded org admin can open the sections granted by its default view permissions.",
+    "actual": "The active ADMIN row has all listings and an empty permissions array. The owner sees Operations / All listings on Team. Every tested org deep link shows No organization access for Demo Manager.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/a5.md#findings"],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-20, local lane L"],
+    "issue": null
+  },
+  {
+    "id": "QA-ORG-502",
+    "title": "Dashboard and Analytics label different totals as revenue",
+    "workstream": "A5",
+    "route": "/org/:orgSlug/dashboard, /org/:orgSlug/analytics",
+    "persona": "Seeded owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open Dashboard and leave December 2026 selected.",
+      "Open Analytics for the same month and compare the revenue and booking totals."
+    ],
+    "expected": "Label net and gross totals clearly enough for a host to reconcile the two views.",
+    "actual": "Dashboard shows Total Revenue of ₱53,460.00 using host net. Analytics shows Revenue of ₱56,600.00 using gross listing revenue. Both show 14 bookings.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/a5.md#findings"],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-20, local lane L"],
+    "issue": null
+  },
+  {
+    "id": "QA-ORG-503",
+    "title": "Creating an organization role leaves no Activity entry",
+    "workstream": "A5",
+    "route": "/org/:orgSlug/team, /org/:orgSlug/settings?open=activity",
+    "persona": "Seeded owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open Team → Permissions → New role.",
+      "Create a named role from the Read Only preset with All listings and verify it after reload.",
+      "Look for the created role in Activity and check the activity log for the new target ID or role name."
+    ],
+    "expected": "The audit log records the creation of the permission template.",
+    "actual": "The role persists, but the local Activity lookup found no matching row. The create service returns after the insert without logging the change.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/a5.md#findings"],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-20, local lane L"],
+    "issue": null
+  },
+  {
+    "id": "QA-A11Y-504",
+    "title": "Booking Status chart slices lack accessible names",
+    "workstream": "A5",
+    "route": "/org/:orgSlug/dashboard",
+    "persona": "Seeded owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open the populated Dashboard on the local seed.",
+      "Run axe and inspect the SVG paths in the Booking Status chart."
+    ],
+    "expected": "Every image exposed in the chart has an accessible name, or redundant chart shapes are hidden from assistive technology.",
+    "actual": "Axe flags five slices with svg-img-alt, including Pending Review. A text legend remains available.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/a5.md#findings"],
+    "category": "a11y",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-20, local lane L"],
+    "issue": null
+  },
+  {
+    "id": "QA-A11Y-505",
+    "title": "Org navigation unread count fails text contrast",
+    "workstream": "A5",
+    "route": "/org/:orgSlug/dashboard",
+    "persona": "Seeded owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open the owner Dashboard with an unread indicator in the org navigation.",
+      "Run axe and inspect the contrast violation on the badge."
+    ],
+    "expected": "Small badge text reaches 4.5:1 contrast.",
+    "actual": "Axe measures white 10px text on red #ef4343 at 3.78:1.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/a5.md#findings"],
+    "category": "a11y",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-20, local lane L"],
+    "issue": null
+  },
+  {
+    "id": "QA-A11Y-506",
+    "title": "Org date controls and review tabs are small on phones",
+    "workstream": "A5",
+    "route": "/org/:orgSlug/dashboard, /org/:orgSlug/reviews",
+    "persona": "Seeded owner",
+    "plan": "Business",
+    "viewport": "375px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open Dashboard at 375px and inspect the previous and next period controls.",
+      "Open Reviews and inspect the From guests, To write and About guests buttons."
+    ],
+    "expected": "Phone controls meet the campaign's 44px target.",
+    "actual": "Dashboard previous and next period controls render 36px high. Review tabs render 32px high.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/a5.md#findings"],
+    "category": "a11y",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-20, local lane L"],
+    "issue": null
+  }
+]
