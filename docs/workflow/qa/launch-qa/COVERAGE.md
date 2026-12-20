@@ -74,9 +74,9 @@ Lane P, G0, Playwright Chromium at 1280px and 375px, production (`b9fe0f143`). S
 - [x] marketing (AI Studio UI, Posts/Polotno edit and save, Videos, Calendar, Plan `?plan=1` and setup wizard,
       Trends, Publish dialog) — **A7** (done: #809, comment #753; media library quota not verified, AI
       generation not run because local AI is switched off)
-- [B] inbox, reviews, notifications, templates — **A7** (blocked: the shared local edge runtime wedged at
-  about 1,700 to 3,000% CPU, every function including `get-public-platform-status` returned 500 after
-  about 10s; restart needs Mike's `localstop` unlock)
+- [x] inbox, reviews, notifications, templates — **A7-REMAINDER** (done: #821, comments #786 #810 #809 #783 #753)
+      about 1,700 to 3,000% CPU, every function including `get-public-platform-status` returned 500 after
+      about 10s; restart needs Mike's `localstop` unlock)
 - [x] public pages (+editor), team, settings (~20 sections), announcements, help — **A8** (done: #791, comment #753)
 
 ## 3.6 Host parking level — workstream A9 — done (#793, comments on #777, #783, #753)

@@ -7893,5 +7893,685 @@
       "Claude Opus 5.5 (B6 retry worker), 2026-12-20 13:10-13:50 UTC, local stack on develop 4d7af37",
       "claude (coordinator): confirmed subscription/upcomingPayment returned unconditionally while billingDetails/transactions correctly gated, same file"
     ]
+  },
+  {
+    "id": "QA-INBOX-712",
+    "title": "An inbox refresh strips the open thread's property and booking data, so the Insert (+) menu and stay dates vanish",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/messages",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px, 375px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Open Messages and the guest.demo web thread. Note the stay chip (Jan 8-11, 2027) and the Insert (+) button in the composer.",
+      "Wait for any delta refresh (send a reply, switch tabs, or wait for the 5-minute safety tick).",
+      "Look at the thread list row, the conversation header and the composer again."
+    ],
+    "expected": "Live refreshes update a thread without dropping fields the full list already loaded. The stay chip and the Insert menu stay put.",
+    "actual": "social-inbox-threads?changed_since returns 21 of the 42 fields per conversation (no property_slug, property_name, inquiry_check_in/out, booking_id, guest_user_id, connection_status and more). patchThreadRows (ui/src/features/dashboard/inbox/lib/inboxCachePatch.ts:90) replaces the cached row with that slim row. The stay chip and the Insert (+) button (gated on conversation.property_slug in InboxConversationView.tsx:1424) disappear until a full reload. On a cold open the + also appears a few seconds late for the same reason.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-prop-712",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/inbox-web-thread.png",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/inbox-header-blank.png",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/inbox-375-thread.png"
+    ],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 821
+  },
+  {
+    "id": "QA-INBOX-713",
+    "title": "Quick reply Placeholders insert the label text instead of the token; Preview and highlighting never work",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/messages (Manage > Quick replies > New reply)",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Open Messages > Quick replies > New reply.",
+      "Tap Placeholders and tap property_name.",
+      "Read the message box, then switch to Preview."
+    ],
+    "expected": "Tapping a token inserts {{property_name}}. The sheet shows a real example per token. Preview shows sample-filled text and tokens are highlighted, as the route guide says.",
+    "actual": "The message box gets the literal text \"property_name: Property name\". Every token shows \"Template token\" and \"e.g. -\". Preview shows raw {{tokens}} unfilled, and tokens are not highlighted. Root cause: InboxQuickReplyFormDialog.tsx:60 passes lines without braces (\"guest_name: Guest display name\"), so parsePlaceholderLine (telegramPlaceholderGroups.ts:542) treats the whole line as the token and no sample key matches. A host who trusts the sheet saves a reply that sends \"property_name: Property name\" to guests.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-prop-713",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/inbox-qr-placeholders.png",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/inbox-qr-after-insert.png",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/inbox-qr-preview.png"
+    ],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 821
+  },
+  {
+    "id": "QA-INBOX-714",
+    "title": "Opening the composer Insert (+) menu mints a guest trip link and logs \"copied a guest trip link\" every time",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/messages",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Open a web thread matched to a booking (guest.demo, booking for Yuri Ibarra).",
+      "Open the Insert (+) menu and close it without choosing anything.",
+      "Read the org activity log."
+    ],
+    "expected": "Viewing the menu changes nothing. A trip link is issued (and logged) only when the host inserts or copies it.",
+    "actual": "Each open POSTs issue-guest-trip-link and writes booking.trip_link_issued \"seed-owner@example.com copied a guest trip link for Yuri Ibarra\" (13:13:45, 13:22:04 and 13:25:13 UTC in this session, none of them a copy). Same class as #786 (viewing a booking mints tokens and fake activity rows), on a second surface.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-prop-714",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/inbox-insert-menu.png"
+    ],
+    "category": "data",
+    "severity": "P2",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [786],
+    "verified_by": [],
+    "issue": 786
+  },
+  {
+    "id": "QA-INBOX-715",
+    "title": "Review emails crash: the first response shows \"Something went wrong\" although it saved, and publish notices never send",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/reviews",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Open Reviews, press Respond on a review with no response, type a response and press Save.",
+      "Press Save again on the same review.",
+      "Submit a host review on a stay where the guest already reviewed (both sides done, review publishes)."
+    ],
+    "expected": "The first response saves, the guest gets one email, and the host sees a success toast.",
+    "actual": "respond-to-guest-review returns 400 with \"path not found: .../_shared/email-templates/review-notice.html\". The host sees \"Something went wrong. Try again.\" and the sheet stays open, but the response is already saved and logged (review.response_posted). A second Save then succeeds as an edit, so the guest email is never sent. On publish, notifyPublishOutcome fails \"non-fatal\" with the same error, so neither side is emailed. supabase/config.toml has no static_files for respond-to-guest-review, submit-host-guest-review, submit-guest-review, moderate-review-report or review-lifecycle-cron, and all of them load review-notice via _shared/reviewEmails.ts. Live repro of #810 item 1 with the host-visible impact; the same config ships to production.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-prop-715",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/reviews-respond.png"
+    ],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [810],
+    "verified_by": [],
+    "issue": 810
+  },
+  {
+    "id": "QA-A11YB-716",
+    "title": "Dialogs opened with controlled state drop keyboard focus to the page body on close (systemic)",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/messages, /org/:orgSlug/property/:propertySlug/reviews, /org/:orgSlug/property/:propertySlug/notifications",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Focus the Meta sync status pill on Messages, press Enter, then Escape.",
+      "Repeat with Reviews > Average rating card, Notifications > Manage > Done, and Messages > Quick replies (close, and Save in New reply)."
+    ],
+    "expected": "Focus returns to the control that opened the dialog.",
+    "actual": "document.activeElement is <body> after every close. Radix modal dialogs restore focus only to a DialogTrigger (node_modules/@radix-ui/react-dialog/dist/index.mjs:154-156 calls context.triggerRef.current?.focus()). These sheets are opened by plain buttons with controlled open state, so triggerRef is empty. About 126 files in ui/src open dialogs this way and only 5 use a Trigger. Same root cause as QA-A11Y-708 (Publish dialog, #809).",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-a11y-716",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/inbox-delayed-popover.png",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/reviews-breakdown.png"
+    ],
+    "category": "a11y",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [809],
+    "verified_by": [],
+    "issue": 809
+  },
+  {
+    "id": "QA-INBOX-717",
+    "title": "Quick replies and inbox automation changes leave no activity-log entry; pinning logs a vague property update",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/messages (Manage > Quick replies, Automation)",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Create, edit and delete a quick reply; edit Tone & rules in Automation.",
+      "Pin a quick reply.",
+      "Read activity_log for the org."
+    ],
+    "expected": "Each mutation writes an activity event (or the route guide marks activity-log N/A with a reason), as .cursor/rules/audit-logging.mdc requires. Turning on \"Send AI replies automatically\" for the whole org is especially worth an entry.",
+    "actual": "No entries for quick reply create, edit or delete (\"removed for every property\") or for the Tone & rules save. social-inbox-templates and social-inbox-settings have no logActivity call, and the inbox route guide has no activity-log line. Pinning writes \"seed-owner@example.com updated the property Monaco 2604 (1 field)\", which does not say what changed.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-prop-717"],
+    "category": "ops",
+    "severity": "P2",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 821
+  },
+  {
+    "id": "QA-INBOX-718",
+    "title": "Unknown {{tokens}} are saved silently in quick replies and auto-review templates and reach guests as literal text",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/messages, /org/:orgSlug/property/:propertySlug/reviews (Auto-review)",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Save a quick reply containing {{not_a_token}}; insert it in a thread.",
+      "In Reviews > Auto-review, add a template containing {{bad_token}} and Save."
+    ],
+    "expected": "Unknown tokens are flagged before saving, the way the Templates editor highlights known ones.",
+    "actual": "Both save with a success toast. The inserted quick reply keeps \"{{not_a_token}}\" in the composer, ready to send.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-prop-718"],
+    "category": "functional",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-INBOX-719",
+    "title": "Quick reply guest name and picker previews disagree with the rest of the thread",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/messages",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Open the guest.demo thread (matched booking: Yuri Ibarra).",
+      "Insert the Follow-up quick reply, then Insert (+) > Messages > Balance reminder.",
+      "Open the quick reply picker (lightning) and read the previews."
+    ],
+    "expected": "One name for the guest in one thread, and previews that read as sentences.",
+    "actual": "The quick reply fills {{guest_name}} with the chat display name: \"Thanks for reaching out, guest.demo!\". The guest message in the same menu says \"Hi Yuri\". The picker previews blank every token: \"You can check our available dates here: . Let me\", \"Thanks for reaching out, !\", \"Hi , late check-out at until 1 PM\".",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-prop-719"],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-INBOX-720",
+    "title": "Opening chat from a booking leaves an empty \"No messages yet\" thread pinned at the top of the inbox",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/messages",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "From a booking, use the chat shortcut and leave without sending (here: Ursula Wenceslao, created 12:07 UTC by another session).",
+      "Open Messages."
+    ],
+    "expected": "An empty host-started thread does not outrank real conversations, or is not created until the first message.",
+    "actual": "hostWebChatFromBooking.ts:174 sets last_message_at to now on creation, so the empty thread sorts as the newest, shows \"No messages yet\" and is auto-opened on a cold load.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-prop-720",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/inbox-1280-cold.png"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-INBOX-721",
+    "title": "Meta page picker dead-ends on an expired or unknown session with raw server text",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/messages?meta_inbox=select_page&meta_picker=<state>",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Open Messages with ?meta_inbox=select_page&meta_picker=<unknown or expired state> (what a host gets if they come back late from Facebook or reload the callback)."
+    ],
+    "expected": "A plain message such as \"This link expired. Connect again\" with a Connect button.",
+    "actual": "\"Choose Facebook Page\" dialog with only the red text \"Picker session not found\" (or \"Picker session expired\" from meta-inbox-oauth-pages) and a close button. No way to restart the connect flow from the dialog.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-prop-721",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/inbox-page-picker-bogus.png"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-COPYB-722",
+    "title": "Support follow-up copy shows a raw API constant in backticks",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/messages",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": ["Open a Facebook thread whose 24-hour reply window has closed (Mika Santos)."],
+    "expected": "Plain host copy, for example \"Non-promotional only. Meta allows this for 7 days.\"",
+    "actual": "\"Non-promotional only. This uses Meta's 7-day `HUMAN_AGENT` tag.\" with the backticks visible (InboxConversationView.tsx:1194).",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-copy-722",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/inbox-fb-thread.png"
+    ],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-A11YB-723",
+    "title": "Inbox axe and keyboard issues: unlabeled focusable file input, aria-label on role-less read receipts, pin state not exposed",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/messages",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Open a web thread and run axe (WCAG 2.1 A/AA).",
+      "Tab through the composer.",
+      "Pin a quick reply in Manage > Quick replies and read the pin button's name."
+    ],
+    "expected": "No axe violations; one tab stop per visible control; a pinned reply's button reads Unpin or exposes aria-pressed.",
+    "actual": "axe: label (critical) on the sr-only input[type=file], which is also a tabIndex 0 invisible \"Choose File\" stop before Attach file; aria-prohibited-attr (serious) x12 on read-receipt spans with aria-label=\"Read\" and no role. The pin button stays \"Pin <title>\" with no aria-pressed after pinning.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-a11y-723"],
+    "category": "a11y",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-INBOX-724",
+    "title": "Template save verification shows the raw email-provider JSON error to the host",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/templates",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Edit a template (Guest messages > Thank you) and press Save.",
+      "In \"Verify template changes\", press Send OTP when the email provider rejects the send."
+    ],
+    "expected": "A short plain message (for example \"We couldn't send the code. Try again in a minute.\").",
+    "actual": "The dialog prints: Failed to send email (422): {\"message\":\"Invalid `to` field. Please use our testing email address instead of domains like `example.com`...\",\"name\":\"validation_error\",\"statusCode\":422}. The local trigger is #783 (local mail hits live Resend), which also makes template save and Send test impossible on the local stack; the raw-JSON display is the product issue and would show for any provider error in production.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-prop-724",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/templates-otp.png"
+    ],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [783],
+    "verified_by": [],
+    "issue": 783
+  },
+  {
+    "id": "QA-INBOX-725",
+    "title": "Template Placeholders insert ignores the cursor position",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/templates",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Open Guest emails > Booking confirmed.",
+      "Click at the end of the last paragraph, open Placeholders and tap {{guest_phone}}, then type."
+    ],
+    "expected": "The token lands at the cursor and typing continues after it.",
+    "actual": "Seen twice with different wrong results: the first insert put the token at the end and my typing then landed inside it (\"{{guest_ ... phone}}\"); the second insert landed at the very start of the email (\"{{guest_phone}}ZZZHi {{guest_first_name}}\"). Nothing was saved.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-prop-725",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/templates-editor-state.png",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/templates-preview.png"
+    ],
+    "category": "functional",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-INBOX-726",
+    "title": "Review notifications don't say a review arrived and open the booking instead of the review",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/notifications?view=activity",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Publish a review (host review on a stay the guest already reviewed).",
+      "Open Notifications > Activity and click the new row."
+    ],
+    "expected": "\"Maria Santos left a review\" (the stored title) with a link to the review.",
+    "actual": "The row shows only \"[QA-B1] Maria Santos\", the stay dates and a star icon. notificationsDisplay.ts:115-130 swaps the title for metadata.guest_name and review_received has no body. Clicking opens the booking page.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-prop-726",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/notif-1280.png"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-INBOX-727",
+    "title": "Rating breakdown shows four categories (guide says six) and truncates Communication",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/reviews",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": ["Open Reviews and click the Average rating card."],
+    "expected": "Six category averages, labels readable at 1280.",
+    "actual": "Cleanliness, Communication, Location and Value only; \"Communicat...\" is cut off in the 448 px sheet. Categories with no data may be hidden by design; the guide should say so.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-prop-727",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/reviews-breakdown.png"
+    ],
+    "category": "docs",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-INBOX-728",
+    "title": "The review window opens for a stay that has not ended when a booking is completed early",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/reviews?tab=to_write",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Move a future booking to COMPLETED (here B1's [QA-B1] Maria Santos, stay Dec 27-29, completed on Dec 20).",
+      "Open Reviews > To write."
+    ],
+    "expected": "Reviews open after check-out, whatever the status.",
+    "actual": "booking_review_windows.opens_at = 2026-12-20 10:50 UTC for a stay ending Dec 29. The guest already posted a 5-star review of a stay that hasn't happened, and the host could review them (I did; it published). The workflow allowing early COMPLETED is B1's area; reviews trusting status alone is the gap here.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-prop-728",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/reviews-towrite.png"
+    ],
+    "category": "data",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-INBOX-729",
+    "title": "Telegram tab empty state gives no way to set up bots",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/notifications?view=telegram",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": ["Open Notifications > Telegram with no bots connected (0/6)."],
+    "expected": "An empty state with a Set up Telegram action, since nothing will ever appear here until a bot is connected.",
+    "actual": "\"Nothing sent yet. Sent alerts from the last 15 days show up here.\" and no action. Setup lives behind Manage > Telegram.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-prop-729",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/notif-telegram.png"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-A11YB-730",
+    "title": "Contrast and touch-target gaps across inbox, reviews, notifications, templates and marketing",
+    "workstream": "A7-REMAINDER",
+    "route": "/org/:orgSlug/property/:propertySlug/{reviews,notifications,templates,marketing}",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "375px, 768px, 1024px, 1280px",
+    "browser": "Playwright MCP Chromium",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "steps": [
+      "Run axe on each page at 1280.",
+      "Measure visible controls at 375, 768 and 1024.",
+      "Tab through the host review sheet (Reviews > To write > pencil)."
+    ],
+    "expected": "Text contrast at least 4.5:1; touch targets at least 44 px on phone; one tab stop per star rating group.",
+    "actual": "Quick access badge white on #ef4343 at 10 px, 3.78:1 (every page). Template token highlight #0f756d, 4.47:1. Marketing theme preview text about 2.8:1 (decorative previews; could be aria-hidden). At 375: KPI info buttons 24x24, tab pills 32 px tall, header action buttons 36x36. Host review sheet: every star is its own tab stop (20 stops for 4 groups) instead of one per radiogroup. No horizontal overflow on any of the five routes at 375, 768 or 1024.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7-remainder.md#qa-a11y-730",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/reviews-375.png",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/notifications-375.png",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/templates-375.png",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/marketing-375.png",
+      "kame-ops/state/evidence/launch-qa/a7-remainder/inbox-375.png"
+    ],
+    "category": "a11y",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [753],
+    "verified_by": [],
+    "issue": 753
   }
 ]

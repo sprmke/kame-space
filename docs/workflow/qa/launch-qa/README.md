@@ -111,7 +111,16 @@ silently expire Jan 1, 2027.
 directly against production with true `--throttling-method=simulate --form-factor=mobile` and got lower
 but still poor numbers (LCP 9.1s and 15.5s). Filed with the corrected numbers, folded into the existing
 app-speed effort rather than treated as a new investigation (#814).
-| A7-REMAINDER | Property inbox, reviews, notifications, templates (retry) | L | claude | running | ctx_9fcdd11d452b | - |
+| A7-REMAINDER | Property inbox, reviews, notifications, templates (retry) | L | claude | **done** | ctx_9fcdd11d452b | #821, comments on #786 #810 #809 #783 #753 |
+
+**A7-REMAINDER completes A7's original scope.** 19 findings, 0 P0/P1. 3 new P2s bundled (#821): an inbox
+delta refresh that strips property/booking context from the open thread, quick-reply placeholders that
+insert literal label text instead of a real token, and no audit trail at all for quick-reply/automation
+changes. 3 more P2s turned out to be the **same root cause** as earlier findings reappearing in a new
+surface — commented on the existing issues instead of filed fresh (#786 token-minting, #810 missing email
+template, #809's focus-drop bug confirmed **systemic across ~126 files**, not isolated to one dialog). 13
+P3s bundled on #753. Also confirmed the earlier AI prompt-injection finding (#GHSA-38f2-fhpw-55xg) needed
+no new action — already filed.
 | B6-RETRY | Team/RBAC matrix (retry, runtime recovered on its own) | L | claude | **done** | ctx_8a625789ec80 | #816 #817 #818 #819 #820 |
 | B7 | Plans and billing matrix | L | claude | running | ctx_9f07acc80bf4 | - |
 | A3 | Guest account surfaces | L+P | codex | running | ctx_7cd138b14e78 | - |
