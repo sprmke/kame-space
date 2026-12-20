@@ -1,0 +1,275 @@
+[
+  {
+    "id": "QA-SEC-201",
+    "title": "Guest stay-guide and booking-document link tokens are committed in the UX audit screenshot manifest",
+    "workstream": "Z2",
+    "route": "docs/workflow/in-progress/full-app-ux-audit/screenshots/public/manifest.json, data/consistency.json",
+    "persona": "none (static analysis)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Check out origin/develop at the listed sha.",
+      "Run: gitleaks detect --source . --log-opts=\"--all\" --redact --report-format json --report-path <scratch>/gitleaks.json",
+      "Read the report: 17 generic-api-key hits, all from commit 3ac5d9496 (docs: full app ux, design and functional audit, #502), present on main and develop.",
+      "Open the flagged lines with the token value masked: each is a `route` or `finalUrl` of the form /properties/<slug>/stay-guide?token=<48 chars> or /properties/<slug>/document?token=<48 chars>."
+    ],
+    "expected": "No guest capability token (stay_guide_token, booking document share token) is committed to the public repo, even from a local run.",
+    "actual": "17 gitleaks generic-api-key hits (16 in manifest.json, 1 in data/consistency.json) carry guest link tokens in URLs. The screenshot README says the capture ran against the local stack and the canonical seed (finalUrl is http://localhost:5173), so the tokens are most likely local-seed rows that do not exist in production. Not verified against production: that needs a read of guest_submissions.stay_guide_token and the document share tokens, which this lane may not do. Severity is P0 because the brief makes every secret-scanner hit P0; the verifier should downgrade to P3 (doc hygiene) once production is confirmed not to hold these tokens.",
+    "evidence": [
+      "do not print the secret value, only file:line and detector name",
+      "gitleaks generic-api-key: docs/workflow/in-progress/full-app-ux-audit/screenshots/public/data/consistency.json:958",
+      "gitleaks generic-api-key: docs/workflow/in-progress/full-app-ux-audit/screenshots/public/manifest.json:15007, 15009, 15056, 15058, 15117, 15119, 15178, 15180, 19176, 19178, 19371, 19373, 19602, 19604, 19833, 19835",
+      "commit 3ac5d9496, entropy 3.86 on every hit; capture context: docs/workflow/in-progress/full-app-ux-audit/screenshots/public/README.md:65-66 (local stack + canonical seed)"
+    ],
+    "category": "security",
+    "severity": "P0",
+    "score": {
+      "security": 3,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 0,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": true,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-SEC-202",
+    "title": "Three authenticated edge functions have no config.toml entry, so a hosted deploy applies verify_jwt=true",
+    "workstream": "Z2",
+    "route": "notification-preferences, telegram-delivery-settings, telegram-message-log",
+    "persona": "none (static analysis)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Parse supabase/config.toml [functions.*] blocks and list supabase/functions/*/index.ts (excluding _shared and tests).",
+      "383 functions, 380 config entries, every entry sets verify_jwt = false.",
+      "The three functions with no entry are notification-preferences (added d8c5c6ed1, 2026-11-03), telegram-delivery-settings and telegram-message-log (both 8d1a39432, 2026-11-07). All three use serveAuthenticated and are called from ui/src/features/dashboard/notifications/.",
+      "docs/architecture/overview.md:419 records that Kong verify_jwt=false is intentional because modern user JWTs fail Kong's HS256 check."
+    ],
+    "expected": "Every serveAuthenticated function has a [functions.<name>] block with verify_jwt = false, like the other 380, so the in-function auth is the boundary and modern user tokens reach it.",
+    "actual": "With no block, the Supabase deploy uses the default verify_jwt = true. If the hosted project signs user JWTs with the modern keys (what the overview doc says), the gateway would reject signed-in hosts with 401 before the function runs, so the notification preferences card, the Telegram delivery switch and the Telegram history tab would fail in production. Not a security hole (the gate is stricter, not looser). Hosted verify_jwt for these three is UNVERIFIED: the Supabase MCP here has no project ref configured. Local runs would not show it because the local stack signs HS256 demo tokens.",
+    "evidence": [
+      "supabase/config.toml (no [functions.notification-preferences], [functions.telegram-delivery-settings], [functions.telegram-message-log] blocks)",
+      "supabase/functions/notification-preferences/index.ts:22, supabase/functions/telegram-delivery-settings/index.ts:46, supabase/functions/telegram-message-log/index.ts:30 (serveAuthenticated)",
+      "docs/architecture/overview.md:419"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "suspected",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-SEC-203",
+    "title": "Seven public endpoints buffer the whole request body before auth or size checks, outside the S-6 2 MB cap",
+    "workstream": "Z2",
+    "route": "paymongo-webhook, meta-inbox-webhook, approval-email-webhook, ops-alert-ingest, guest-trip-payment-receipt, identity-session-upload, submit-guest-review",
+    "persona": "none (static analysis)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "List servePublic functions: grep -l 'servePublic(' supabase/functions/*/index.ts (47).",
+      "In each, grep for req.text(), req.formData(), req.arrayBuffer(), req.blob().",
+      "Seven hits. The four webhooks call req.text() before signature or secret verification (paymongo-webhook/index.ts:32, meta-inbox-webhook/index.ts:62, approval-email-webhook/index.ts:489, ops-alert-ingest/index.ts:47). The three uploads call req.formData() before any size check (guest-trip-payment-receipt/index.ts:42, identity-session-upload/index.ts:52, submit-guest-review/index.ts:79).",
+      "serveEdge.ts has no Content-Length or body-size guard; readJsonBody's 2 MB cap (S-6) only covers JSON reads."
+    ],
+    "expected": "Every unauthenticated body read is bounded before parsing (Content-Length check plus a bounded reader), the same as readJsonBody.",
+    "actual": "An anonymous caller can make these functions buffer an arbitrarily large body (up to the platform's own request limit, UNVERIFIED) before the signature, token or file-size checks run. Rate limits on bad signatures and per-booking upload limits apply only after the read. File-type and size checks do exist after buffering (bookingAssetUpload.ts sniffs MIME and applies the upload limit; identity-session-upload sniffs bytes and calls assertWithinUploadLimit; submit-guest-review validates media). Impact is memory and cost exhaustion, not data exposure. Across all functions, 27 index.ts files use a raw body read.",
+    "evidence": [
+      "supabase/functions/paymongo-webhook/index.ts:32",
+      "supabase/functions/meta-inbox-webhook/index.ts:62",
+      "supabase/functions/approval-email-webhook/index.ts:489",
+      "supabase/functions/ops-alert-ingest/index.ts:47",
+      "supabase/functions/guest-trip-payment-receipt/index.ts:42",
+      "supabase/functions/identity-session-upload/index.ts:52",
+      "supabase/functions/submit-guest-review/index.ts:79"
+    ],
+    "category": "security",
+    "severity": "P2",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["OWASP plan S-6 (scope gap, not a regression)", "LEDGER PR-018"],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-SEC-204",
+    "title": "bun.lock advisories grew from 16 to 24 since S-4, including two criticals in dev tooling",
+    "workstream": "Z2",
+    "route": "bun.lock, marketing/social/bun.lock",
+    "persona": "none (static analysis)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Run: bun audit (bun 1.3.14) and osv-scanner -r . (2.7.0) on origin/develop.",
+      "Compare with the S-4 accepted set (minimatch, brace-expansion, glob, quill, zod)."
+    ],
+    "expected": "bun audit stays at the 16 accepted advisories with 0 critical, as recorded in S-4.",
+    "actual": "bun audit exits 1 with 24 unique advisories (33 range rows), 2 critical. New since S-4: vite 7.3.7 GHSA-p4f5-76q4-ffq7 (critical, dev server RCE when network-exposed; fixed 7.3.8), cross-spawn 7.0.6 GHSA-ghv9-86vm-4v8m critical plus GHSA-m6qr-m48x-3xhh and GHSA-w3gc-668g-rf8f (Windows only), ws GHSA-37g9-w4hg-h9qr (high, DoS), semver GHSA-rfgr-cjwv-66j6 (ReDoS), terser GHSA-6jpm-p5cq-9q44, and three new brace-expansion advisories on the already accepted package. None ships in the production bundle: vite binds localhost by default and the worktree scripts pass --host 127.0.0.1; the rest are build or CLI tooling. marketing/social/bun.lock (local Remotion studio, not deployed) adds cross-spawn, fast-uri, semver, terser, ws and zod. Dependabot only offers vite 8.4.2 (major, PR #507); no open PR has the 7.3.8 patch.",
+    "evidence": [
+      "bun audit: 24 unique advisories, exit 1",
+      "osv-scanner -r .: 96 unique package+advisory pairs across bun.lock, package-lock.json, marketing/social/bun.lock, exit 1"
+    ],
+    "category": "security",
+    "severity": "P2",
+    "score": {
+      "security": 2,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["OWASP plan S-4", "LEDGER PR-141", "Dependabot PR #507 (vite major)"],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-SEC-205",
+    "title": "react-router-dom and DOMPurify in the shipped UI bundle carry new advisories; the fix waits in red Dependabot PR #729",
+    "workstream": "Z2",
+    "route": "ui (react-router-dom 7.18.4, dompurify 3.4.17)",
+    "persona": "none (static analysis)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Run bun audit and osv-scanner -r . on origin/develop.",
+      "Check reachability: grep SAFE_FOR_TEMPLATES in ui/src and supabase/functions; check the router setup in ui/src/main.tsx.",
+      "gh pr view 729 --repo sprmke/kame-space: bumps dompurify to 3.5.1 and react-router-dom to 7.18.7; checks lint-and-types, build-and-budgets, quality, e2e-smoke and e2e-ci shards fail."
+    ],
+    "expected": "Runtime dependencies in the production bundle have no open high advisories, or each is documented as not reachable.",
+    "actual": "react-router 7.18.4 has GHSA-2rq8-3rm6-2w8f (route-manifest DoS) and GHSA-qhgm-jj2j-75wj (turbo-stream prototype pollution), both high; both are framework-mode server paths and the app is a client SPA using createBrowserRouter, so not reachable. dompurify 3.4.17 has GHSA-hrxw-jjj6-2g2j (high) and GHSA-qm7q-q8h9-jg8q (moderate), both SAFE_FOR_TEMPLATES bypasses; ui/src/lib/sanitizeHtml.ts does not set SAFE_FOR_TEMPLATES, so not reachable from app code (openpolotno and jspdf also pull dompurify; their configs were not checked). The patched versions are in Dependabot PR #729, opened 2026-12-16 and red on build, lint and e2e.",
+    "evidence": [
+      "ui/src/lib/sanitizeHtml.ts:1 (DOMPurify import, no SAFE_FOR_TEMPLATES)",
+      "ui/package.json:102 (react-router-dom ^7.18.4)",
+      "https://github.com/sprmke/kame-space/pull/729"
+    ],
+    "category": "security",
+    "severity": "P3",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 0,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["Dependabot PR #729"],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-SEC-206",
+    "title": "package-lock.json is three months stale and still pins the removed Vercel CLI tree (tar and sandbox criticals)",
+    "workstream": "Z2",
+    "route": "package-lock.json",
+    "persona": "none (static analysis)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Run osv-scanner -r . and group results by lockfile.",
+      "git log -1 -- package-lock.json: 19b2c18e7, 2026-09-14. git log -1 -- bun.lock: b4e0222f4, 2026-12-01.",
+      "package-lock.json still contains node_modules/vercel 59.15.1 and node_modules/sandbox 4.1.0, which S-4 removed from the real tree."
+    ],
+    "expected": "One lockfile, or a package-lock.json regenerated from bun.lock, so scanners and GitHub alerts see the shipped tree.",
+    "actual": "osv-scanner reports tar 7.5.7 (GHSA-23hp-3jrh-7fpw critical plus 27 more), sandbox 4.1.0 (GHSA-gc25-3vc5-2jf9 critical, no fix), undici, @fastify/busboy, js-yaml, path-to-regexp, smol-toml, ajv and others only from package-lock.json. Nothing installs from it: ui/vercel.json runs bun install and no workflow runs npm ci. The risk is noise that hides real alerts, and anyone running npm install getting the old tree.",
+    "evidence": [
+      "package-lock.json (last commit 19b2c18e7, 2026-09-14)",
+      "ui/vercel.json:3 (installCommand uses bun install)"
+    ],
+    "category": "security",
+    "severity": "P3",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 0,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["LEDGER PR-142"],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-SEC-207",
+    "title": "Secret scanning has blind spots: the gitleaks allowlist skips whole agent folders and all test files, and no scanner runs in CI",
+    "workstream": "Z2",
+    "route": ".gitleaks.toml, .github/workflows/ci.yml",
+    "persona": "none (static analysis)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Run gitleaks over full history with the repo config: 17 hits.",
+      "Run it again with only the default rules ([extend] useDefault = true): 208 hits.",
+      "Classify the 191 suppressed hits by decoding JWT claims only (iss, role): all are the local supabase-demo anon or service_role keys, local 127.0.0.1:54321 user tokens, one expired local user access token (no iss claim, exp 2026-08-14), or field-name false positives (validIdUrlKey, guestNValidId, role UUIDs, a storage key, a local brainstorm server URL token).",
+      "grep gitleaks, osv-scanner, bun audit and semgrep in .github/workflows and .husky: none; CI runs only scripts/dev/check-tracked-secrets.sh."
+    ],
+    "expected": "The allowlist names specific values or narrow paths, and a full-history or diff gitleaks scan runs in CI.",
+    "actual": "No real secret is hidden today (positive control: the default-rule run finds every demo JWT). But .gitleaks.toml allowlists every file under .claude/, .agents/, .agent/, .superpowers/, supabase/functions/tests/, ui/e2e/ and every *_test.ts, *.test.ts and *.spec.ts, so a real key pasted into an agent settings file or a test would never be reported. History also holds .claude/settings.json and .claude/settings.local.json allow-lists with local bearer tokens and the owner's email address.",
+    "evidence": [
+      "do not print the secret value, only file:line and detector name",
+      "gitleaks curl-auth-header and jwt: .claude/settings.json:42 (commit ffa656b4), expired local user token",
+      "gitleaks curl-auth-header: .claude/settings.local.json:14-16 (commits f888564a, b9f87572, 6fc24c0c), local supabase-demo tokens",
+      ".gitleaks.toml:9-27 (path allowlist)"
+    ],
+    "category": "security",
+    "severity": "P3",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  }
+]
