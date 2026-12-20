@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 import {
   TEMPLATE_PLACEHOLDER_HIGHLIGHT_CLASS,
   highlightPlaceholdersInHtml,
-} from '@/features/dashboard/bookings/lib/templatePlaceholderHighlight';
+} from '@/features/dashboard/bookings/lib/templatePlaceholderTokens';
 
 export const PROPERTY_TEMPLATE_RICH_TEXT_CLASS = 'property-template-rich-text';
 
