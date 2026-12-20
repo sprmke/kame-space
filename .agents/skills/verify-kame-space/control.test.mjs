@@ -1,0 +1,223 @@
+import { describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  COMMANDS,
+  SEED_PASSWORD,
+  UsageError,
+  apiTargetsLocal,
+  claimFile,
+  consoleEntries,
+  evidenceFile,
+  insideDir,
+  isLocalUrl,
+  parseArgs,
+  prEvidenceDir,
+  sameOrigin,
+  uiOwned,
+} from './control.mjs';
+
+const CLI = fileURLToPath(new URL('./control.mjs', import.meta.url));
+
+describe('parseArgs', () => {
+  test('no arguments or --help anywhere means help', () => {
+    expect(parseArgs([]).command).toBe('help');
+    expect(parseArgs(['click', '--help']).command).toBe('help');
+    expect(parseArgs(['-h']).command).toBe('help');
+  });
+
+  test('maps positionals to named args', () => {
+    expect(parseArgs(['click', 'button', 'Sign in'])).toEqual({
+      command: 'click',
+      args: { role: 'button', name: 'Sign in' },
+      flags: {},
+    });
+    expect(parseArgs(['login', 'owner']).args).toEqual({ user: 'owner' });
+  });
+
+  test('reads boolean, number and string flags in both spellings', () => {
+    expect(
+      parseArgs(['screenshot', 'out.png', '--full', '--width', '375', '--name=home']).flags
+    ).toEqual({
+      full: true,
+      width: 375,
+      name: 'home',
+    });
+    expect(parseArgs(['click', 'link', 'Bookings', '--nth=1', '--exact']).flags).toEqual({
+      nth: 1,
+      exact: true,
+    });
+  });
+
+  test('-- ends the flags, so values may look like flags', () => {
+    expect(parseArgs(['fill', '--', 'Notes', '-h']).args).toEqual({ label: 'Notes', text: '-h' });
+    expect(parseArgs(['fill', '--exact', '--', 'Notes', '--help']).args).toEqual({
+      label: 'Notes',
+      text: '--help',
+    });
+  });
+
+  test('a flag value is never read as help', () => {
+    expect(parseArgs(['screenshot', '--name', '-h']).flags).toEqual({ name: '-h' });
+  });
+
+  test('optional positional may be left out', () => {
+    expect(parseArgs(['screenshot', '--pr', '730']).args).toEqual({});
+  });
+
+  test('rejects what it cannot run', () => {
+    expect(() => parseArgs(['deploy'])).toThrow(UsageError);
+    expect(() => parseArgs(['click', 'button'])).toThrow(/needs <role> <name>/);
+    expect(() => parseArgs(['open', '/a', '/b'])).toThrow(/at most 1/);
+    expect(() => parseArgs(['open', '/', '--force'])).toThrow(/no --force flag/);
+    expect(() => parseArgs(['open', '/', '--width', 'wide'])).toThrow(/whole number/);
+    expect(() => parseArgs(['open', '/', '--width'])).toThrow(/needs a value/);
+    expect(() => parseArgs(['up', '--fresh=yes'])).toThrow(/takes no value/);
+  });
+
+  test('every subcommand the skill documents exists', () => {
+    for (const name of [
+      'up',
+      'doctor',
+      'open',
+      'snapshot',
+      'screenshot',
+      'click',
+      'fill',
+      'login',
+      'down',
+    ]) {
+      expect(COMMANDS[name]).toBeDefined();
+    }
+  });
+});
+
+describe('local-only guards', () => {
+  test('isLocalUrl accepts only loopback http', () => {
+    expect(isLocalUrl('http://127.0.0.1:54321/functions/v1')).toBe(true);
+    expect(isLocalUrl('http://localhost:54321')).toBe(true);
+    expect(isLocalUrl('https://abcd.supabase.co/functions/v1')).toBe(false);
+    expect(isLocalUrl('http://127.0.0.1.example.com/')).toBe(false);
+    expect(isLocalUrl('')).toBe(false);
+    expect(isLocalUrl(undefined)).toBe(false);
+  });
+
+  test('apiTargetsLocal needs a local Supabase URL and no hosted API', () => {
+    const local = 'http://127.0.0.1:54321/functions/v1';
+    expect(apiTargetsLocal({ VITE_SUPABASE_URL: local, VITE_API_URL: local })).toBe(true);
+    expect(
+      apiTargetsLocal({ VITE_SUPABASE_URL: local, VITE_API_URL: 'https://x.supabase.co' })
+    ).toBe(false);
+    expect(apiTargetsLocal({ VITE_API_URL: local })).toBe(false);
+    expect(apiTargetsLocal(null)).toBe(false);
+  });
+
+  test('sameOrigin rejects other hosts and ports', () => {
+    const base = 'http://127.0.0.1:5200';
+    expect(sameOrigin('/org/kame-homes/dashboard', base)).toBe(true);
+    expect(sameOrigin('http://127.0.0.1:5200/x', base)).toBe(true);
+    expect(sameOrigin('//evil.example/x', base)).toBe(false);
+    expect(sameOrigin('http://127.0.0.1:52001/', base)).toBe(false);
+    expect(sameOrigin('https://kamespace.com/', base)).toBe(false);
+  });
+
+  test('insideDir does not match a sibling with the same prefix', () => {
+    expect(insideDir('/w/721', '/w/721')).toBe(true);
+    expect(insideDir('/w/721', '/w/721/ui')).toBe(true);
+    expect(insideDir('/w/721', '/w/721-other')).toBe(false);
+  });
+});
+
+describe('instance ownership', () => {
+  const root = '/w/721';
+
+  test('a reused UI with no listener is not ours', () => {
+    expect(uiOwned({ reused: true }, null, root)).toBe(false);
+  });
+
+  test('a reused UI must listen from inside the worktree', () => {
+    expect(uiOwned({ reused: true }, { pid: 9, pgid: 9, cwd: '/w/721/ui' }, root)).toBe(true);
+    expect(uiOwned({ reused: true }, { pid: 9, pgid: 9, cwd: '/w/721-other/ui' }, root)).toBe(
+      false
+    );
+  });
+
+  test('a UI up started must listen from its own process group', () => {
+    expect(uiOwned({ pid: 40 }, { pid: 41, pgid: 40, cwd: '/elsewhere' }, root)).toBe(true);
+    expect(uiOwned({ pid: 40 }, { pid: 77, pgid: 77, cwd: '/w/721/ui' }, root)).toBe(false);
+  });
+
+  test('a second claim on the state file fails', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'verify-claim-')), 'state.json');
+    claimFile(file, '{"claimedBy":1}\n');
+    expect(() => claimFile(file, '{"claimedBy":2}\n')).toThrow(/another up is starting/);
+    expect(readFileSync(file, 'utf8')).toBe('{"claimedBy":1}\n');
+  });
+});
+
+describe('console', () => {
+  test('errors still buffered in the page are reported with the saved log', () => {
+    const saved = `${JSON.stringify({ at: 't0', kind: 'http', text: '500 GET /x' })}\n`;
+    expect(consoleEntries(saved, [{ kind: 'console', text: 'boom' }], 't1')).toEqual([
+      { at: 't0', kind: 'http', text: '500 GET /x' },
+      { at: 't1', kind: 'console', text: 'boom', between: true },
+    ]);
+    expect(consoleEntries('', [], 't1')).toEqual([]);
+  });
+});
+
+describe('screenshot paths', () => {
+  const dir = '/evidence/kame-space-725/abc';
+
+  test('--name stays a file inside the evidence folder', () => {
+    expect(evidenceFile(dir, { name: 'bookings', width: 375 })).toBe(`${dir}/bookings-375.png`);
+    expect(evidenceFile(dir, {})).toBe(`${dir}/verify.png`);
+    expect(evidenceFile(dir, { name: 'home', prefix: 'ts-' })).toBe(`${dir}/ts-home.png`);
+  });
+
+  test('--name cannot leave the evidence folder', () => {
+    for (const name of ['../escape', '/tmp/escape', 'a/b', '..', '.hidden', '']) {
+      expect(() => evidenceFile(dir, { name })).toThrow(/not a plain file name/);
+    }
+  });
+
+  test('--pr needs the kame-ops evidence folder', () => {
+    const home = mkdtempSync(join(tmpdir(), 'verify-home-'));
+    const root = join(home, 'evidence');
+    expect(() => prEvidenceDir(root, 725, 'abcdef0123456789')).toThrow(
+      /no kame-ops evidence folder/
+    );
+    mkdirSync(root);
+    expect(prEvidenceDir(root, 725, 'abcdef0123456789')).toBe(
+      join(root, 'kame-space-725', 'abcdef012345')
+    );
+  });
+});
+
+describe('seed data', () => {
+  test('doctor signs in with the same password the app uses', () => {
+    const source = readFileSync(
+      new URL('../../../ui/src/features/guest/auth/lib/localTestAuth.ts', import.meta.url),
+      'utf8'
+    );
+    expect(source.match(/LOCAL_TEST_PASSWORD = '([^']+)'/)?.[1]).toBe(SEED_PASSWORD);
+  });
+});
+
+describe('control.mjs CLI', () => {
+  test('--help exits 0 and lists every subcommand', () => {
+    const run = spawnSync('node', [CLI, '--help'], { encoding: 'utf8' });
+    expect(run.status).toBe(0);
+    for (const name of Object.keys(COMMANDS)) expect(run.stdout).toContain(`  ${name}`);
+  });
+
+  test('a usage error exits 2 with JSON on stdout', () => {
+    const run = spawnSync('node', [CLI, 'click'], { encoding: 'utf8' });
+    expect(run.status).toBe(2);
+    expect(JSON.parse(run.stdout)).toMatchObject({ ok: false });
+  });
+});
