@@ -1,0 +1,229 @@
+/** One test per row of the failover table in chainRunner.ts. No network: steps are fakes. */
+import { assertEquals, assertRejects } from 'https://deno.land/std@0.208.0/assert/mod.ts';
+
+import type { ChainStep } from '../aiModelRouter.ts';
+import { isStepDown, resetBreakersForTests, runChain } from './chainRunner.ts';
+import { AiProviderError, type AiErrorCode } from './llmTransport.ts';
+
+const step = (provider: ChainStep['provider'], model = `${provider}-model`): ChainStep => ({
+  provider,
+  model,
+  inputUsdPer1M: 1,
+  outputUsdPer1M: 2,
+  timeoutMs: 1_000,
+});
+
+const CLAUDE = step('anthropic');
+const OPENAI = step('openai');
+const GROQ = step('groq');
+
+const notConfigured = () => new AiProviderError('gemini', 'not_configured', 'none');
+const options = { deadlineMs: 30_000, notConfigured };
+
+const fail = (code: AiErrorCode, status: number | null = null, retryAfter: string | null = null) =>
+  new AiProviderError('anthropic', code, code, status, retryAfter);
+
+/** Runs a chain where `failures` maps a provider to the error it throws; others answer. */
+function run(
+  steps: ChainStep[],
+  failures: Partial<Record<ChainStep['provider'], AiProviderError>>
+) {
+  const tried: string[] = [];
+  const result = runChain(
+    steps,
+    (s) => {
+      tried.push(s.provider);
+      const err = failures[s.provider];
+      return err ? Promise.reject(err) : Promise.resolve(`answer from ${s.provider}`);
+    },
+    options
+  );
+  return { result, tried };
+}
+
+function setup() {
+  resetBreakersForTests();
+}
+
+Deno.test('runChain - first healthy step answers, no fallback flagged', async () => {
+  setup();
+  const { result, tried } = run([CLAUDE, OPENAI], {});
+  const out = await result;
+  assertEquals(
+    [out.value, out.step.provider, out.fallbackUsed],
+    ['answer from anthropic', 'anthropic', false]
+  );
+  assertEquals(tried, ['anthropic']);
+});
+
+Deno.test(
+  'runChain - credits exhausted: next step at once, provider down for an hour',
+  async () => {
+    setup();
+    const first = run([CLAUDE, OPENAI], { anthropic: fail('quota_exhausted', 400) });
+    assertEquals((await first.result).step.provider, 'openai');
+    assertEquals((await first.result).fallbackUsed, true);
+    assertEquals(isStepDown(CLAUDE), true);
+    assertEquals(isStepDown(CLAUDE, Date.now() + 59 * 60_000), true);
+    assertEquals(isStepDown(CLAUDE, Date.now() + 61 * 60_000), false);
+    const second = run([CLAUDE, OPENAI], {});
+    assertEquals((await second.result).step.provider, 'openai');
+    assertEquals(second.tried, ['openai']);
+  }
+);
+
+Deno.test('runChain - 429: next step, down for retry-after (or 60 s without it)', async () => {
+  setup();
+  await run([CLAUDE, OPENAI], { anthropic: fail('rate_limited', 429, '5') }).result;
+  assertEquals(isStepDown(CLAUDE, Date.now() + 4_000), true);
+  assertEquals(isStepDown(CLAUDE, Date.now() + 6_000), false);
+
+  await run([OPENAI, GROQ], { openai: fail('rate_limited', 429) }).result;
+  assertEquals(isStepDown(OPENAI, Date.now() + 59_000), true);
+  assertEquals(isStepDown(OPENAI, Date.now() + 61_000), false);
+});
+
+Deno.test(
+  'runChain - 5xx, timeout, network: next step; down 60 s after 3 failures in 2 minutes',
+  async () => {
+    setup();
+    for (const code of ['provider_error', 'timeout'] as const) {
+      const { result } = run([CLAUDE, OPENAI], { anthropic: fail(code, 503) });
+      assertEquals((await result).step.provider, 'openai');
+      assertEquals(isStepDown(CLAUDE), false);
+    }
+    await run([CLAUDE, OPENAI], { anthropic: fail('network') }).result;
+    assertEquals(isStepDown(CLAUDE), true);
+    assertEquals(isStepDown(CLAUDE, Date.now() + 61_000), false);
+  }
+);
+
+Deno.test('runChain - a success clears earlier transient failures', async () => {
+  setup();
+  await run([CLAUDE, OPENAI], { anthropic: fail('timeout') }).result;
+  await run([CLAUDE, OPENAI], { anthropic: fail('timeout') }).result;
+  await run([CLAUDE, OPENAI], {}).result;
+  await run([CLAUDE, OPENAI], { anthropic: fail('timeout') }).result;
+  assertEquals(isStepDown(CLAUDE), false);
+});
+
+Deno.test('runChain - auth error: next step, provider down for an hour', async () => {
+  setup();
+  const { result } = run([CLAUDE, OPENAI], { anthropic: fail('auth', 401) });
+  assertEquals((await result).step.provider, 'openai');
+  assertEquals(isStepDown(CLAUDE, Date.now() + 59 * 60_000), true);
+});
+
+Deno.test('runChain - 400 stops the chain (it fails the same everywhere)', async () => {
+  setup();
+  const { result, tried } = run([CLAUDE, OPENAI], { anthropic: fail('bad_request', 400) });
+  const err = await assertRejects(() => result, AiProviderError);
+  assertEquals(err.code, 'bad_request');
+  assertEquals(tried, ['anthropic']);
+  assertEquals(isStepDown(CLAUDE), false);
+});
+
+Deno.test('runChain - caller abort stops the chain', async () => {
+  setup();
+  const { result, tried } = run([CLAUDE, OPENAI], { anthropic: fail('aborted') });
+  assertEquals((await assertRejects(() => result, AiProviderError)).code, 'aborted');
+  assertEquals(tried, ['anthropic']);
+});
+
+Deno.test('runChain - an empty answer tries the next step once, then stops', async () => {
+  setup();
+  const empty = fail('empty_response');
+  const { result, tried } = run([CLAUDE, OPENAI, GROQ], { anthropic: empty, openai: empty });
+  assertEquals((await assertRejects(() => result, AiProviderError)).code, 'empty_response');
+  assertEquals(tried, ['anthropic', 'openai']);
+});
+
+Deno.test('runChain - not_configured moves on without tripping the breaker', async () => {
+  setup();
+  const { result } = run([CLAUDE, OPENAI], { anthropic: fail('not_configured') });
+  assertEquals((await result).step.provider, 'openai');
+  assertEquals(isStepDown(CLAUDE), false);
+});
+
+Deno.test(
+  'runChain - every step down: runs the chain anyway (breaker never disables a feature)',
+  async () => {
+    setup();
+    await run([CLAUDE], { anthropic: fail('quota_exhausted') }).result.catch(() => undefined);
+    assertEquals(isStepDown(CLAUDE), true);
+    const { result, tried } = run([CLAUDE], {});
+    assertEquals((await result).value, 'answer from anthropic');
+    assertEquals(tried, ['anthropic']);
+  }
+);
+
+Deno.test('runChain - no step to run throws the not-configured error', async () => {
+  setup();
+  const err = await assertRejects(
+    () => runChain([], () => Promise.resolve('x'), options),
+    AiProviderError
+  );
+  assertEquals(err.code, 'not_configured');
+});
+
+Deno.test('runChain - last error is thrown when every step fails over', async () => {
+  setup();
+  const { result, tried } = run([CLAUDE, OPENAI], {
+    anthropic: fail('rate_limited', 429),
+    openai: new AiProviderError('openai', 'provider_error', 'down', 500),
+  });
+  const err = await assertRejects(() => result, AiProviderError);
+  assertEquals([err.provider, err.code], ['openai', 'provider_error']);
+  assertEquals(tried, ['anthropic', 'openai']);
+});
+
+Deno.test(
+  'runChain - no fallback starts with less than a second of the deadline left',
+  async () => {
+    setup();
+    const tried: string[] = [];
+    const err = await assertRejects(
+      () =>
+        runChain(
+          [CLAUDE, OPENAI],
+          async (s, ctx) => {
+            tried.push(s.provider);
+            await new Promise((r) => setTimeout(r, Math.max(0, ctx.deadlineAt - Date.now() - 500)));
+            throw fail('timeout');
+          },
+          { deadlineMs: 1_200, notConfigured }
+        ),
+      AiProviderError
+    );
+    assertEquals(err.code, 'timeout');
+    assertEquals(tried, ['anthropic']);
+  }
+);
+
+Deno.test('runChain - no failover once output has streamed to the caller', async () => {
+  setup();
+  const tried: string[] = [];
+  const err = await assertRejects(
+    () =>
+      runChain(
+        [CLAUDE, OPENAI],
+        (s, ctx) => {
+          tried.push(s.provider);
+          ctx.markStreamed();
+          return Promise.reject(fail('network'));
+        },
+        options
+      ),
+    AiProviderError
+  );
+  assertEquals(err.code, 'network');
+  assertEquals(tried, ['anthropic']);
+});
+
+Deno.test('runChain - the breaker is per provider and model', async () => {
+  setup();
+  const lite = step('gemini_free', 'gemini-3.1-flash-lite');
+  const flash = step('gemini_free', 'gemini-2.5-flash');
+  await run([lite, GROQ], { gemini_free: fail('rate_limited', 429) }).result;
+  assertEquals([isStepDown(lite), isStepDown(flash)], [true, false]);
+});

@@ -3,10 +3,11 @@
  *
  *   caller (feature service) → llmClient → llmTransport → provider
  *
- * One call here does, in order: quota gate → response cache → Gemini (router model, per-feature
- * timeout, retries, key rotation) → optional Groq fallback → schema validation (+ one repair
- * retry) → usage + credits metering with trace fields (prompt id/version, latency, fallback,
- * status) → one structured log line without prompt or response bodies.
+ * One call here does, in order: quota gate → response cache → the feature's provider chain
+ * (chainRunner.ts: router models, per-step timeout, retries, key rotation, failover, deadline)
+ * → schema validation (+ one repair retry) → usage + credits metering at the answering
+ * provider's price, with trace fields (prompt id/version, latency, fallback, status) → one
+ * structured log line without prompt or response bodies.
  *
  * Feature services own their prompts (versioned PromptRef), grounding and business rules; they
  * never build provider requests themselves. See docs/architecture/ai-platform.md.
@@ -14,12 +15,11 @@
 
 import { z } from 'zod';
 
-import { extractGeminiText, extractGeminiUsage } from '../aiGeminiKeys.ts';
 import {
   estimateTokenCostUsd,
   getModelConfig,
-  GROQ_FALLBACK_MODEL,
   type AiFeature,
+  type ChainStep,
 } from '../aiModelRouter.ts';
 import {
   computePromptFingerprint,
@@ -35,20 +35,38 @@ import {
   type AiCallTrace,
 } from '../aiUsageService.ts';
 import { logEvent } from '../requestLog.ts';
+import { runChain } from './chainRunner.ts';
 import {
   AiProviderError,
+  anthropicMessages,
+  chatCompletion,
   geminiModelPath,
   geminiRequest,
-  groqChatCompletion,
-  isGeminiConfigured,
-  isGroqConfigured,
   type AiProvider,
+  type TransportOptions,
 } from './llmTransport.ts';
+import {
+  buildAnthropicBody,
+  buildChatBody,
+  buildGeminiBody,
+  parseAnthropicResponse,
+  parseChatResponse,
+  parseGeminiResponse,
+  type Completion,
+  type LlmPart,
+  type NeutralRequest,
+} from './providerAdapters.ts';
 import type { PromptRef } from './prompt.ts';
+import {
+  acceptsMimeType,
+  isProviderConfigured,
+  providerKeys,
+  providerVendor,
+  type ProviderId,
+} from './providers.ts';
 
 export { AiProviderError } from './llmTransport.ts';
-
-export type LlmPart = { text: string } | { inlineData: { mimeType: string; data: string } };
+export type { LlmPart } from './providerAdapters.ts';
 
 export type LlmBilling = {
   /** Null = no org context (usage is not recorded, quota is not checked). */
@@ -74,17 +92,15 @@ export type LlmRequest = {
   billing: LlmBilling;
   temperature?: number;
   maxOutputTokens?: number;
-  /** Explicit model (e.g. tier-specific); defaults to the router's model for `feature`. */
+  /** Explicit Gemini model (e.g. tier-specific); defaults to the router's model for `feature`. */
   model?: string;
   timeoutMs?: number;
   /** Attempts per key for transient failures (default 2). Use 1 on latency-critical, fail-open paths. */
   attemptsPerKey?: number;
   signal?: AbortSignal;
-  /** Overrides the router's per-feature Groq fallback flag. */
-  groqFallback?: boolean;
   /** Short-term response cache (aiQuotaCache). `shouldStore` lets callers cache only accepted output. */
   cache?: { extras?: Record<string, unknown>; shouldStore?: (text: string) => boolean };
-  /** Gemini responseSchema (OpenAPI subset). Switches both providers to JSON mode. */
+  /** Gemini responseSchema (OpenAPI subset). Switches every provider to JSON mode. */
   jsonSchema?: Record<string, unknown>;
   requestId?: string;
 };
@@ -116,136 +132,100 @@ export class AiOutputValidationError extends Error {
   }
 }
 
-const GROQ_VISION_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
-
 function toParts(user: string | LlmPart[]): LlmPart[] {
   return typeof user === 'string' ? [{ text: user }] : user;
 }
 
-function buildGeminiBody(req: LlmRequest, model: string, parts: LlmPart[]) {
-  const config = getModelConfig(req.feature);
-  const generationConfig: Record<string, unknown> = {
-    temperature: req.temperature ?? 0.2,
-    maxOutputTokens: req.maxOutputTokens ?? config.defaultMaxOutputTokens,
-    thinkingConfig: { thinkingBudget: config.thinkingBudget },
-  };
-  if (req.jsonSchema) {
-    generationConfig.responseMimeType = 'application/json';
-    generationConfig.responseSchema = req.jsonSchema;
-  }
-  return {
-    ...(req.system.trim() ? { systemInstruction: { parts: [{ text: req.system }] } } : {}),
-    contents: [{ role: 'user', parts }],
-    generationConfig,
-  };
-}
-
-function buildGroqBody(req: LlmRequest, parts: LlmPart[]) {
-  const config = getModelConfig(req.feature);
-  const content = parts.map((part) =>
-    'text' in part
-      ? { type: 'text', text: part.text }
-      : {
-          type: 'image_url',
-          image_url: { url: `data:${part.inlineData.mimeType};base64,${part.inlineData.data}` },
-        }
-  );
-  const hasImages = parts.some((p) => 'inlineData' in p);
-  return {
-    model: GROQ_FALLBACK_MODEL.model,
-    messages: [
-      ...(req.system.trim() ? [{ role: 'system', content: req.system }] : []),
-      {
-        role: 'user',
-        content: hasImages ? content : parts.map((p) => ('text' in p ? p.text : '')).join('\n'),
-      },
-    ],
-    temperature: req.temperature ?? 0.2,
-    max_tokens: req.maxOutputTokens ?? config.defaultMaxOutputTokens,
-    ...(req.jsonSchema ? { response_format: { type: 'json_object' } } : {}),
-  };
-}
-
-function canUseGroq(req: LlmRequest, parts: LlmPart[]): boolean {
-  const enabled = req.groqFallback ?? getModelConfig(req.feature).groqFallback;
-  if (!enabled || !isGroqConfigured()) return false;
-  return parts.every((p) => 'text' in p || GROQ_VISION_MIME_TYPES.has(p.inlineData.mimeType));
-}
-
-type RawCompletion = {
-  text: string;
+type RawCompletion = Completion & {
   provider: AiProvider;
   model: string;
-  inputTokens: number;
-  outputTokens: number;
   fallbackUsed: boolean;
 };
 
-async function callProviders(req: LlmRequest, parts: LlmPart[]): Promise<RawCompletion> {
-  const config = getModelConfig(req.feature);
-  const model = req.model ?? config.model;
-  const transport = {
-    timeoutMs: req.timeoutMs ?? config.timeoutMs,
-    signal: req.signal,
-    attemptsPerKey: req.attemptsPerKey,
-  };
-  let geminiError: AiProviderError | null = null;
-
-  if (isGeminiConfigured()) {
-    try {
-      const json = await geminiRequest(
-        geminiModelPath(model, 'generateContent'),
-        buildGeminiBody(req, model, parts),
-        transport
+function callStep(
+  step: ChainStep,
+  model: string,
+  neutral: NeutralRequest,
+  transport: TransportOptions & { sessionId?: string }
+): Promise<Completion> {
+  const { provider } = step;
+  const keys = providerKeys(provider);
+  switch (provider) {
+    case 'gemini_free':
+    case 'gemini_paid':
+      return geminiRequest(geminiModelPath(model, 'generateContent'), buildGeminiBody(neutral), {
+        ...transport,
+        keys,
+      }).then(parseGeminiResponse);
+    case 'anthropic':
+      return anthropicMessages(keys, buildAnthropicBody(model, neutral), transport).then(
+        parseAnthropicResponse
       );
-      const text = extractGeminiText(json);
-      if (!text) throw new AiProviderError('gemini', 'empty_response', 'Gemini returned no text');
-      const usage = extractGeminiUsage(json);
-      return { text, provider: 'gemini', model, ...usage, fallbackUsed: false };
-    } catch (err) {
-      if (!(err instanceof AiProviderError) || err.code === 'aborted') throw err;
-      geminiError = err;
-    }
+    default:
+      return chatCompletion(
+        provider,
+        keys,
+        buildChatBody(provider, model, neutral),
+        transport
+      ).then((json) => parseChatResponse(provider, json));
   }
-
-  if (canUseGroq(req, parts)) {
-    const json = await groqChatCompletion(buildGroqBody(req, parts), transport);
-    const choices = json.choices as Array<{ message?: { content?: string } }> | undefined;
-    const text = choices?.[0]?.message?.content?.trim();
-    if (!text) throw new AiProviderError('groq', 'empty_response', 'Groq returned no text');
-    const usage = json.usage as { prompt_tokens?: number; completion_tokens?: number } | undefined;
-    return {
-      text,
-      provider: 'groq',
-      model: GROQ_FALLBACK_MODEL.model,
-      inputTokens: Number(usage?.prompt_tokens ?? 0),
-      outputTokens: Number(usage?.completion_tokens ?? 0),
-      fallbackUsed: geminiError !== null,
-    };
-  }
-
-  throw (
-    geminiError ??
-    new AiProviderError('gemini', 'not_configured', 'No AI provider is configured (GEMINI_API_KEY)')
-  );
 }
 
-function costUsd(
-  raw: Pick<RawCompletion, 'provider' | 'inputTokens' | 'outputTokens'>,
-  feature: AiFeature
-): number {
-  if (raw.provider === 'groq') {
-    const input = (raw.inputTokens / 1_000_000) * GROQ_FALLBACK_MODEL.inputUsdPer1M;
-    const output = (raw.outputTokens / 1_000_000) * GROQ_FALLBACK_MODEL.outputUsdPer1M;
-    return Math.round((input + output) * 1_000_000) / 1_000_000;
-  }
-  return estimateTokenCostUsd(getModelConfig(feature), raw.inputTokens, raw.outputTokens);
+async function callProviders(
+  req: LlmRequest,
+  parts: LlmPart[],
+  requestId: string
+): Promise<{ raw: RawCompletion; step: ChainStep }> {
+  const config = getModelConfig(req.feature);
+  const neutral: NeutralRequest = {
+    system: req.system,
+    parts,
+    temperature: req.temperature ?? 0.2,
+    maxOutputTokens: req.maxOutputTokens ?? config.defaultMaxOutputTokens,
+    thinkingBudget: config.thinkingBudget,
+    jsonSchema: req.jsonSchema,
+  };
+  const steps = config.chain.filter(
+    (step) =>
+      !step.toolLoopOnly &&
+      isProviderConfigured(step.provider) &&
+      parts.every((p) => 'text' in p || acceptsMimeType(step.provider, p.inlineData.mimeType))
+  );
+  const { value, step, fallbackUsed } = await runChain(
+    steps,
+    (step, ctx) => {
+      const model =
+        req.model && step.provider.startsWith('gemini_') && step.model === config.model
+          ? req.model
+          : step.model;
+      return callStep(step, model, neutral, {
+        timeoutMs: req.timeoutMs ?? step.timeoutMs,
+        signal: req.signal,
+        attemptsPerKey: req.attemptsPerKey,
+        deadlineAt: ctx.deadlineAt,
+        sessionId: requestId,
+      }).then((completion) => ({ ...completion, model }));
+    },
+    {
+      deadlineMs: config.deadlineMs,
+      notConfigured: () =>
+        new AiProviderError(
+          'gemini',
+          'not_configured',
+          'No AI provider is configured (GEMINI_API_KEY)'
+        ),
+    }
+  );
+  return { raw: { ...value, provider: providerVendor(step.provider), fallbackUsed }, step };
 }
 
 /** @internal gateway helper (also used by llmTools.ts). */
 export async function meter(
   req: AiCallContext,
-  raw: Pick<RawCompletion, 'provider' | 'model' | 'inputTokens' | 'outputTokens'>,
+  raw: Pick<RawCompletion, 'provider' | 'model' | 'inputTokens' | 'outputTokens'> & {
+    /** The answering chain step, priced at its own rates; omitted by llmTools (feature price). */
+    step?: ChainStep;
+  },
   trace: AiCallTrace,
   cacheHit: boolean,
   cachedCostUsd?: number
@@ -260,7 +240,13 @@ export async function meter(
     model: raw.model,
     inputTokens: raw.inputTokens,
     outputTokens: raw.outputTokens,
-    estimatedCostUsd: cacheHit ? (cachedCostUsd ?? 0) : costUsd(raw, req.feature),
+    estimatedCostUsd: cacheHit
+      ? (cachedCostUsd ?? 0)
+      : estimateTokenCostUsd(
+          raw.step ?? getModelConfig(req.feature),
+          raw.inputTokens,
+          raw.outputTokens
+        ),
     cacheHit,
     actorUserId: req.billing.actorUserId ?? null,
     actorType: req.billing.actorType,
@@ -281,6 +267,8 @@ export function logCall(
   outcome: {
     status: 'success' | 'error';
     provider?: AiProvider;
+    /** Chain provider that answered (e.g. gemini_free vs gemini_paid). */
+    providerId?: ProviderId;
     model?: string;
     errorCode?: string;
     cacheHit?: boolean;
@@ -297,6 +285,7 @@ export function logCall(
       promptId: trace.promptId,
       promptVersion: trace.promptVersion,
       provider: outcome.provider,
+      providerId: outcome.providerId,
       model: outcome.model,
       fallbackUsed: trace.fallbackUsed ?? false,
       cacheHit: outcome.cacheHit ?? false,
@@ -352,10 +341,11 @@ export async function recordCallFailure(
 export async function generateText(req: LlmRequest): Promise<LlmTextResult> {
   const parts = toParts(req.user);
   const started = Date.now();
+  const requestId = req.requestId ?? crypto.randomUUID();
   const trace: AiCallTrace = {
     promptId: req.prompt.id,
     promptVersion: req.prompt.version,
-    requestId: req.requestId ?? crypto.randomUUID(),
+    requestId,
   };
   const { organizationId, mode = 'credits' } = req.billing;
 
@@ -389,8 +379,9 @@ export async function generateText(req: LlmRequest): Promise<LlmTextResult> {
   }
 
   let raw: RawCompletion;
+  let step: ChainStep;
   try {
-    raw = await callProviders(req, parts);
+    ({ raw, step } = await callProviders(req, parts, requestId));
   } catch (err) {
     trace.latencyMs = Date.now() - started;
     await recordCallFailure(req, trace, err);
@@ -399,7 +390,7 @@ export async function generateText(req: LlmRequest): Promise<LlmTextResult> {
 
   trace.latencyMs = Date.now() - started;
   trace.fallbackUsed = raw.fallbackUsed;
-  const creditsConsumed = await meter(req, raw, trace, false);
+  const creditsConsumed = await meter(req, { ...raw, step }, trace, false);
 
   if (cacheKey && (req.cache?.shouldStore?.(raw.text) ?? true)) {
     await setCachedAiResponse(req.feature, cacheKey, {
@@ -412,7 +403,12 @@ export async function generateText(req: LlmRequest): Promise<LlmTextResult> {
     }).catch((err) => console.warn('[ai-gateway] cache write failed (non-fatal):', err?.message));
   }
 
-  logCall(req, trace, { status: 'success', provider: raw.provider, model: raw.model });
+  logCall(req, trace, {
+    status: 'success',
+    provider: raw.provider,
+    providerId: step.provider,
+    model: raw.model,
+  });
   return { ...raw, creditsConsumed, latencyMs: trace.latencyMs, cacheHit: false };
 }
 

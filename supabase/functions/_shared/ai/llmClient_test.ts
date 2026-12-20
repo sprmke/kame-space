@@ -13,6 +13,7 @@ import {
   parseModelJson,
   type LlmRequest,
 } from './llmClient.ts';
+import { resetBreakersForTests } from './chainRunner.ts';
 import { backoffDelayMs, resetKeyRotationForTests } from './llmTransport.ts';
 
 const realFetch = globalThis.fetch;
@@ -25,6 +26,7 @@ async function withEnv(env: Record<string, string>, fn: () => Promise<void>) {
   for (const k of ENV_KEYS) Deno.env.delete(k);
   for (const [k, v] of Object.entries(env)) Deno.env.set(k, v);
   resetKeyRotationForTests();
+  resetBreakersForTests();
   try {
     await fn();
   } finally {
@@ -129,7 +131,7 @@ Deno.test('generateText - per-attempt timeout surfaces as AiProviderError(timeou
         init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
       })) as typeof fetch;
     const err = await assertRejects(
-      () => generateText({ ...baseRequest, timeoutMs: 20, groqFallback: false }),
+      () => generateText({ ...baseRequest, timeoutMs: 20 }),
       AiProviderError
     );
     assertEquals(err.code, 'timeout');

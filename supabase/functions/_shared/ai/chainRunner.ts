@@ -1,0 +1,140 @@
+/**
+ * Runs a feature's provider chain (aiModelRouter `chain`): the first healthy, configured step
+ * answers; a failure moves to the next step only when another provider could succeed.
+ *
+ * | Error                                       | Next step?           | Breaker (per provider + model)   |
+ * | ------------------------------------------- | -------------------- | -------------------------------- |
+ * | quota_exhausted (credits or plan used up)   | yes                  | down 1 hour                      |
+ * | rate_limited (429)                          | yes                  | down `retry-after`, else 60 s    |
+ * | timeout, network, provider_error (5xx)      | yes                  | down 60 s after 3 in 2 minutes   |
+ * | auth (401/403, revoked key)                 | yes                  | down 1 hour, plus an error log   |
+ * | not_configured                              | yes                  | none                             |
+ * | empty_response (refusal, blocked output)    | once per call        | none                             |
+ * | bad_request (400), aborted                  | no                   | none                             |
+ *
+ * The breaker lives in this isolate only (issue #742): an exhausted provider costs at most one
+ * failed call per isolate per window. When every step is down the chain runs anyway, so the
+ * breaker never turns a feature off by itself. A step after the first starts only when at
+ * least MIN_STEP_MS of the feature's deadline is left, and once a step has streamed output to
+ * the caller its failure ends the call (no failover after the first token).
+ */
+
+import type { ChainStep } from '../aiModelRouter.ts';
+import { logEvent } from '../requestLog.ts';
+import { AiProviderError } from './llmTransport.ts';
+
+const MIN_STEP_MS = 1_000;
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const FAILURE_WINDOW_MS = 2 * MINUTE_MS;
+const FAILURES_TO_TRIP = 3;
+
+type BreakerState = { downUntil: number; failures: number[] };
+
+const breakers = new Map<string, BreakerState>();
+
+const breakerKey = (step: ChainStep) => `${step.provider}:${step.model}`;
+
+export function resetBreakersForTests(): void {
+  breakers.clear();
+}
+
+export function isStepDown(step: ChainStep, now = Date.now()): boolean {
+  return (breakers.get(breakerKey(step))?.downUntil ?? 0) > now;
+}
+
+function retryAfterMs(header: string | null): number {
+  const seconds = header ? Number(header) : NaN;
+  return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1000, HOUR_MS) : MINUTE_MS;
+}
+
+function recordFailure(step: ChainStep, err: AiProviderError, now: number): void {
+  const key = breakerKey(step);
+  const state = breakers.get(key) ?? { downUntil: 0, failures: [] };
+  switch (err.code) {
+    case 'quota_exhausted':
+      state.downUntil = now + HOUR_MS;
+      break;
+    case 'rate_limited':
+      state.downUntil = now + retryAfterMs(err.retryAfter);
+      break;
+    case 'auth':
+      state.downUntil = now + HOUR_MS;
+      logEvent('error', {
+        fn: 'ai-gateway',
+        requestId: 'none',
+        event: 'ai.provider.auth_failed',
+        meta: { provider: step.provider, model: step.model, status: err.status },
+      });
+      break;
+    case 'timeout':
+    case 'network':
+    case 'provider_error':
+      state.failures = [...state.failures.filter((t) => now - t < FAILURE_WINDOW_MS), now];
+      if (state.failures.length >= FAILURES_TO_TRIP) {
+        state.downUntil = now + MINUTE_MS;
+        state.failures = [];
+      }
+      break;
+    default:
+      return;
+  }
+  breakers.set(key, state);
+}
+
+function failsOver(err: AiProviderError): boolean {
+  return err.code !== 'bad_request' && err.code !== 'aborted' && err.code !== 'invalid_output';
+}
+
+export type StepContext = {
+  /** Epoch ms the whole call must finish by; pass to the transport as `deadlineAt`. */
+  deadlineAt: number;
+  /** Call once output has reached the caller; later failures no longer fail over. */
+  markStreamed: () => void;
+};
+
+export type ChainResult<T> = {
+  value: T;
+  step: ChainStep;
+  /** True when a step before the answering one was skipped or failed. */
+  fallbackUsed: boolean;
+};
+
+/**
+ * Runs `attempt` over `steps` (already filtered to configured providers that accept the input)
+ * until one succeeds. Throws the last provider error when none does.
+ */
+export async function runChain<T>(
+  steps: ChainStep[],
+  attempt: (step: ChainStep, ctx: StepContext) => Promise<T>,
+  options: { deadlineMs: number; notConfigured: () => AiProviderError }
+): Promise<ChainResult<T>> {
+  const started = Date.now();
+  const deadlineAt = started + options.deadlineMs;
+  const open = steps.filter((step) => !isStepDown(step, started));
+  const order = open.length > 0 ? open : steps;
+  if (order.length === 0) throw options.notConfigured();
+
+  let lastError: AiProviderError | null = null;
+  let emptyRetried = false;
+
+  for (const [i, step] of order.entries()) {
+    if (i > 0 && deadlineAt - Date.now() < MIN_STEP_MS) break;
+    let streamed = false;
+    try {
+      const value = await attempt(step, { deadlineAt, markStreamed: () => (streamed = true) });
+      breakers.get(breakerKey(step))?.failures.splice(0);
+      return { value, step, fallbackUsed: steps.indexOf(step) > 0 };
+    } catch (err) {
+      if (!(err instanceof AiProviderError)) throw err;
+      recordFailure(step, err, Date.now());
+      lastError = err;
+      if (streamed || !failsOver(err)) throw err;
+      if (err.code === 'empty_response') {
+        if (emptyRetried) throw err;
+        emptyRetried = true;
+      }
+    }
+  }
+  throw lastError;
+}
