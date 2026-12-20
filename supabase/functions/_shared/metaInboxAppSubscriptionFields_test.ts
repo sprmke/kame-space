@@ -31,7 +31,18 @@ const INSTAGRAM_FIELDS = [
   'messaging_referral',
 ];
 
+function restoreEnv(key: string, value: string | undefined) {
+  if (value === undefined) Deno.env.delete(key);
+  else Deno.env.set(key, value);
+}
+
+function graphFields(names: string[]) {
+  return names.map((name) => ({ name, version: 'v21.0' }));
+}
+
 async function auditGraphResponse(data: unknown[]) {
+  const previousAppId = Deno.env.get('META_APP_ID');
+  const previousAppSecret = Deno.env.get('META_APP_SECRET');
   Deno.env.set('META_APP_ID', 'seed-app-id');
   Deno.env.set('META_APP_SECRET', 'seed-app-secret');
   const realFetch = globalThis.fetch;
@@ -50,8 +61,8 @@ async function auditGraphResponse(data: unknown[]) {
     });
   } finally {
     globalThis.fetch = realFetch;
-    Deno.env.delete('META_APP_ID');
-    Deno.env.delete('META_APP_SECRET');
+    restoreEnv('META_APP_ID', previousAppId);
+    restoreEnv('META_APP_SECRET', previousAppSecret);
   }
 }
 
@@ -65,17 +76,16 @@ Deno.test(
         object: 'page',
         callback_url: CALLBACK,
         active: true,
-        fields: PAGE_FIELDS.map((name) => ({ name, version: 'v21.0' })),
+        fields: graphFields(PAGE_FIELDS),
       },
       {
         object: 'instagram',
         callback_url: CALLBACK,
         active: true,
-        fields: INSTAGRAM_FIELDS.map((name) => ({ name, version: 'v21.0' })),
+        fields: graphFields(INSTAGRAM_FIELDS),
       },
     ]);
-    const pageProblems = problems.filter((problem) => problem.object === 'page');
-    assertEquals(pageProblems, []);
+    assertEquals(problems, []);
   }
 );
 
@@ -88,5 +98,37 @@ Deno.test(
     ]);
     const instagramProblems = problems.filter((problem) => problem.object === 'instagram');
     assertEquals(instagramProblems, []);
+  }
+);
+
+Deno.test(
+  'incident 688: a Graph-shaped subscription still reports a field that is really missing',
+  async () => {
+    const problems = await auditGraphResponse([
+      {
+        object: 'page',
+        callback_url: CALLBACK,
+        active: true,
+        fields: graphFields(PAGE_FIELDS.filter((name) => name !== 'standby')),
+      },
+      {
+        object: 'instagram',
+        callback_url: CALLBACK,
+        active: true,
+        fields: graphFields(INSTAGRAM_FIELDS.filter((name) => name !== 'messaging_seen')),
+      },
+    ]);
+    assertEquals(problems, [
+      {
+        object: 'page',
+        reason: 'missing_fields',
+        detail: 'App subscription for page is missing standby.',
+      },
+      {
+        object: 'instagram',
+        reason: 'missing_fields',
+        detail: 'App subscription for instagram is missing messaging_seen.',
+      },
+    ]);
   }
 );
