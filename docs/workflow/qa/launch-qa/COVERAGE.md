@@ -108,7 +108,7 @@ See [A10 session](sessions/a10.md) for route results.
 
 - [x] B1 guest stay end-to-end (done: 25 findings, issues 778-786, comments on 628,724,753) · [ ] B2 guest edge cases · [ ] B3 parking end-to-end
 - [x] B4 new host onboarding (done: 23 findings, issues 797-805, comment on 753)
-- [ ] B5 host busy week · [ ] B6 team/RBAC matrix · [ ] B7 plans/billing matrix · [ ] B8 super admin day
+- [ ] B5 host busy week · [B] B6 team/RBAC matrix (blocked: wedged edge runtime before persona setup, 0 findings) · [ ] B7 plans/billing matrix · [ ] B8 super admin day
 - [ ] B9 marketing creator · [ ] B10 AI quality · [ ] B11 multi-property/org · [ ] B12 channel sync
 
 ## Specialist audits (Wave C) — ticked when a report lands in sessions/
