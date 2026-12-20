@@ -77,7 +77,7 @@ export function mapApiPropertyToResolved(dto: PublicPropertyDetailDto): Resolved
     selfCheckIn: dto.selfCheckIn,
     bedrooms: dto.bedrooms,
     bathrooms: dto.bathrooms,
-    bedSummary: bedSummaryLabel(dto.beds ?? null),
+    bedSummary: bedSummaryLabel(normalizeBeds(dto.beds)),
     guests: dto.maxGuests,
     maxAdults: dto.maxAdults,
     maxChildren: dto.maxChildren,
