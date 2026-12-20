@@ -14,11 +14,8 @@ import {
   findPropertyNameConflict,
 } from '../_shared/propertyNameConflict.ts';
 import { getReservedDisplayNameViolation } from '../_shared/reservedDisplayNames.ts';
-import { defaultPropertySettingsForResidence } from '../_shared/propertyResidenceDefaults.ts';
-import {
-  azureNorthLocationSeed,
-  isAzureNorthResidence,
-} from '../_shared/propertyLocationDefaults.ts';
+import { buildNewPropertySeed, loadResidenceUnitTypes } from '../_shared/propertyCreateSeed.ts';
+import { normalizeListedOn, validateListedOn } from '../_shared/propertyListingDetails.ts';
 import {
   DUPLICATE_TOWER_UNIT_MESSAGE,
   parsePropertyTowerUnitFromBody,
@@ -62,6 +59,11 @@ serveAuthenticated('create-property', async (req, user) => {
   const maxGuests =
     typeof body.maxGuests === 'number' && body.maxGuests > 0 ? Math.round(body.maxGuests) : null;
 
+  if (body.listedOn !== undefined) {
+    const listedOnErr = validateListedOn(body.listedOn);
+    if (listedOnErr) return jsonError(req, listedOnErr);
+  }
+
   const hasTowerUnitFields =
     typeof body.tower === 'string' ||
     typeof body.unitNumber === 'string' ||
@@ -94,9 +96,14 @@ serveAuthenticated('create-property', async (req, user) => {
   }
 
   const slug = await allocatePropertySlug(supabase, name);
-  const effectiveResidence = residenceName ?? 'Azure North Residences';
-  const defaultSettings = defaultPropertySettingsForResidence(effectiveResidence);
-  const azureLocation = isAzureNorthResidence(effectiveResidence) ? azureNorthLocationSeed() : null;
+  const seed = buildNewPropertySeed({
+    residenceName,
+    unitTypes: await loadResidenceUnitTypes(supabase, residenceName),
+    unitTypeId: body.unitTypeId,
+    listedOn: normalizeListedOn(body.listedOn),
+    maxGuests,
+    address,
+  });
 
   const { data, error } = await supabase
     .from('properties')
@@ -110,9 +117,9 @@ serveAuthenticated('create-property', async (req, user) => {
       unit_number: unitNumber,
       tower_and_unit: towerAndUnit,
       residence_name: residenceName,
-      address: address ?? azureLocation?.address ?? null,
-      max_guests: maxGuests ?? (defaultSettings.maxGuests as number),
-      settings: azureLocation ? { ...defaultSettings, ...azureLocation.settings } : defaultSettings,
+      address: seed.address,
+      max_guests: seed.maxGuests,
+      settings: seed.settings,
     })
     .select('*')
     .single();
