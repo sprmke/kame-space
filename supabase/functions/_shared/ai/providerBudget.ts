@@ -64,7 +64,8 @@ const readSpendFromDb: SpendReader = async (provider, sinceDate) => {
     .from('ai_provider_usage_daily')
     .select('cost_usd')
     .eq('provider', provider)
-    .gte('usage_date', sinceDate);
+    .gte('usage_date', sinceDate)
+    .limit(40);
   if (error) throw new Error(error.message);
   return (data ?? []).reduce((sum, row) => sum + Number(row.cost_usd), 0);
 };
