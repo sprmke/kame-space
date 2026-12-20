@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-20 (refreshed after c3/c5/c15)",
+  "generated": "2026-12-20 (refreshed after z1/c8)",
   "baseline": {
     "main": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
     "develop": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1"
@@ -7,6 +7,54 @@
   "instructions": "Before filing any new finding, check it against ALL FOUR sources below. If it matches, comment/update the existing item instead of filing a new issue, and record the match in findings.json under 'dedupe'.",
   "sources": {
     "github_issues_open": [
+      {
+        "number": 770,
+        "title": "4 keyboard focus-management bugs on search, home, support FAQ and pricing",
+        "labels": [
+          "module:ui",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 769,
+        "title": "Hardcoded port breaks the documented PLAYWRIGHT_PORT override; 3 @ci specs never run in CI",
+        "labels": [
+          "module:tooling",
+          "priority:p2",
+          "type:tech-debt",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 768,
+        "title": "9 flaky-quarantine entries expire 2026-12-31 citing 3 deleted issues; CI goes red 2027-01-01",
+        "labels": [
+          "module:tooling",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 767,
+        "title": "Durable rate limiter fails open when its own counter errors",
+        "labels": [
+          "module:security",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
       {
         "number": 766,
         "title": "7 route guides have drifted from live behavior (landing, trips, plans, sign-in, pricing, admin settings)",
@@ -257,7 +305,7 @@
           "priority:p1",
           "incident",
           "source:supabase",
-          "incident:reproduced",
+          "incident:root-caused",
           "agent-found",
           "agent-ready"
         ]

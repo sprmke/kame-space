@@ -39,7 +39,7 @@ update it after every workstream reports. Coverage ticks: [`COVERAGE.md`](./COVE
 
 | ID              | Title                                                  | Lane | Provider                                                                     | Status   | Dispatch         | Findings filed                                 |
 | --------------- | ------------------------------------------------------ | ---- | ---------------------------------------------------------------------------- | -------- | ---------------- | ---------------------------------------------- |
-| Z1              | Local suite health                                     | L    | claude (retry 2; opencode capped, cursor failed to start)                    | running  | ctx_f6730806a0ac | -                                              |
+| Z1              | Local suite health                                     | L    | claude (retry 2; opencode capped, cursor failed to start)                    | **done** | ctx_f6730806a0ac | #768 #769, comment on #753                     |
 | Z2              | Security scanners (static)                             | L    | claude (retry; cursor failed to start)                                       | **done** | ctx_f50c24e50b75 | #747 #749 #750 #751 #753                       |
 | Z3              | Supabase advisors                                      | P    | (direct, blocked)                                                            | blocked  | n/a              | SUPABASE_ACCESS_TOKEN not exported             |
 | Z-SCAN (Z4/5/6) | Lighthouse, axe, ZAP                                   | P+L  | codex (retry; opencode2 capped); prod Lighthouse run by coordinator directly | **done** | ctx_7c0aafea9ae5 | #748 #752 #753                                 |
@@ -52,7 +52,7 @@ update it after every workstream reports. Coverage ticks: [`COVERAGE.md`](./COVE
 | C1              | authZ/IDOR                                             | L+P  | claude                                                                       | running  | ctx_5d6357853ecc | -                                              |
 | C2              | Public surface security                                | L+P  | codex                                                                        | **done** | ctx_6be1e9e63262 | #767, comment on #753; P1 pending C2-VERIFY    |
 | C2-VERIFY       | Approval-email webhook idempotency (blind 2nd opinion) | L    | claude                                                                       | running  | ctx_4ea241696369 | -                                              |
-| C8              | Accessibility depth                                    | L+P  | codex                                                                        | running  | ctx_b12a521c3fdb | -                                              |
+| C8              | Accessibility depth                                    | L+P  | codex                                                                        | **done** | ctx_b12a521c3fdb | #770, comment on #753                          |
 
 **C3 verified findings:** `QA-SEC-301` (P1, security-sensitive): the super-admin email allow list
 (`VITE_SUPER_ADMIN_EMAILS`) is inlined in the public JS bundle — confirmed by the coordinator (Vite always
