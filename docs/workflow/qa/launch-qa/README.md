@@ -125,7 +125,15 @@ no new action — already filed.
 | B7 | Plans and billing matrix | L | claude | **done** | ctx_9f07acc80bf4 | #823 #824 #825, comment on #753 |
 | A2 | Listing and token pages | L+P | codex | **done** | ctx_c26f654c7fe7 | comments on #724 #637 |
 | B11 | Multi-property/org journey | L | claude | running | ctx_306a9c2fe476 | - |
-| B12 | Channel sync | L | codex | running | ctx_36790c606bbc | - |
+| B12 | Channel sync | L | codex | **done** | ctx_36790c606bbc | #826, #827 |
+
+**B12 found a new, previously-uncatalogued conflict-sync root cause**, confirmed directly: when two
+genuinely overlapping reservations arrive from the same OTA feed in one pull, `runConflictPass`'s
+"skip blocks from my own feed" rule (meant to stop a reservation from conflicting with its own earlier sync
+record) also suppresses detection between two _different_ overlapping reservations — reproduced twice,
+both silently landing as separate `PENDING_REVIEW` bookings with zero conflict warning (#826). The
+sequential case (a later pull overlapping an already-persisted row from a different run) correctly alerts,
+so this is a narrow, specific gap, not a general conflict-detection failure.
 
 **B7 good news first:** across 13 lifecycle stops (Free→Starter→Pro→Business, scheduled downgrade, past
 due, suspended, reactivation, early-paid downgrade) and 10 gated API probes at each, **no feature was ever
