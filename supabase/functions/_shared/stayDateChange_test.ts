@@ -9,6 +9,8 @@ import {
   pendingDocumentsClearPatchForGuestEditRevert,
 } from './statusMachine.ts';
 import {
+  approvalCreditColumns,
+  approvalPaymentGuard,
   canChangeStayDates,
   dateChangeRequestPdfClearPatch,
   netApprovedStayTotal,
@@ -30,27 +32,28 @@ Deno.test('a date change keeps every money record the guest paid', () => {
   assertEquals(patch.parking_owner, null);
 });
 
-Deno.test('the generic revert still clears money (unchanged behaviour)', () => {
+Deno.test('the generic revert keeps received balance payments but still clears parking money', () => {
   const patch = pendingDocumentsClearPatchForGuestEditRevert();
-  assertEquals(patch.guest_balance_paid_amount, null);
+  assert(!('guest_balance_paid_amount' in patch));
+  assert(!('guest_balance_payment_receipt_url' in patch));
   assertEquals(patch.parking_rate_paid, null);
 });
 
-Deno.test('the two patches differ only in money and parking receipt keys', () => {
+Deno.test('the two patches differ only in parking money keys', () => {
   const generic = pendingDocumentsClearPatchForGuestEditRevert();
   const dateChange = dateChangeStatusClearPatch();
-  const moneyKeys = new Set([
-    'guest_balance_paid_amount',
-    'guest_balance_payment_receipt_url',
-    'parking_rate_paid',
+  const parkingKeys = new Set(['parking_rate_paid', 'parking_payment_receipt_url']);
+  assertEquals(Object.keys(generic).filter((key) => parkingKeys.has(key)).sort(), [
     'parking_payment_receipt_url',
+    'parking_rate_paid',
   ]);
+  assertEquals(
+    Object.keys(dateChange).filter((key) => parkingKeys.has(key)),
+    []
+  );
   for (const key of Object.keys(generic)) {
-    if (moneyKeys.has(key)) {
-      assert(!(key in dateChange), `${key} must not be cleared on a date change`);
-    } else {
-      assertEquals(dateChange[key], generic[key], `${key} should reset the same way`);
-    }
+    if (parkingKeys.has(key)) continue;
+    assertEquals(dateChange[key], generic[key], `${key} should reset the same way`);
   }
 });
 
@@ -96,4 +99,50 @@ Deno.test('occupied nights are [check-in, check-out) and same-day is one night',
   ]);
   assertEquals(occupiedNightKeys('2027-02-04', '2027-02-04'), ['2027-02-04']);
   assertEquals(occupiedNightKeys('2027-02-07', '2027-02-04'), []);
+});
+
+
+Deno.test('approval stores credit caps without rewriting received payment fields', () => {
+  const columns = approvalCreditColumns({ appliedCreditPhp: 7000, retainedExcessPhp: 3000.4 });
+  assertEquals(columns, {
+    date_change_applied_credit_php: 7000,
+    date_change_retained_excess_php: 3000,
+  });
+  assert(!('down_payment' in columns));
+  assert(!('guest_balance_paid_amount' in columns));
+});
+
+Deno.test('guest approval swaps on the payment fields that shaped its quote', () => {
+  const guard = approvalPaymentGuard({
+    down_payment: 2000,
+    guest_balance_paid_amount: 500,
+    security_deposit: null,
+    has_pets: true,
+    pet_fee: 300,
+    guest_additional_fee: 200,
+    need_parking: false,
+    parking_fee_included_in_downpayment: null,
+    parking_rate_guest: null,
+  });
+  const byColumn = Object.fromEntries(guard.map((entry) => [entry.column, entry.value]));
+  assertEquals(byColumn.guest_balance_paid_amount, 500);
+  assertEquals(byColumn.down_payment, 2000);
+  assertEquals(byColumn.security_deposit, null);
+  assertEquals(byColumn.has_pets, true);
+  assertEquals(byColumn.pet_fee, 300);
+  assertEquals(byColumn.need_parking, false);
+  assertEquals(
+    guard.map((entry) => entry.column),
+    [
+      'down_payment',
+      'guest_balance_paid_amount',
+      'security_deposit',
+      'has_pets',
+      'pet_fee',
+      'guest_additional_fee',
+      'need_parking',
+      'parking_fee_included_in_downpayment',
+      'parking_rate_guest',
+    ]
+  );
 });

@@ -129,11 +129,11 @@ export function canGuestPublicUpdateForm(status: string | null | undefined): boo
  * Columns cleared when guest-sensitive edits force `status` → `PENDING_REVIEW`
  * (admin `guest_submissions` patch, public `submit-form` update, or guest-doc
  * `upload-booking-asset`). Resets nested Pending Documents substeps, stale
- * approved PDF pointers, **admin parking settlement**, and **guest
- * balance settlement** — **not** pricing snapshot fields (`booking_rate`,
- * `down_payment`, `balance`, `security_deposit`, `pet_fee`,
- * `parking_rate_guest`, `guest_additional_fee`) so the Pending Review pricing
- * card stays as last submitted.
+ * approved PDF pointers, and **admin parking settlement** — **not** pricing
+ * snapshot fields (`booking_rate`, `down_payment`, `balance`,
+ * `security_deposit`, `pet_fee`, `parking_rate_guest`,
+ * `guest_additional_fee`) nor received guest balance payments/receipts, so the
+ * Pending Review pricing card and retained-credit balance stay valid.
  *
  * Also merged at the **start** of `WorkflowOrchestrator` `PENDING_REVIEW →
  * PENDING_DOCUMENTS | PENDING_GAF` so leftover `*_completed_at` / PDF rows
@@ -162,17 +162,15 @@ export function pendingDocumentsClearPatchForGuestEditRevert(): Record<string, n
     parking_payment_receipt_url: null,
     parking_receipt_ai_verdict: null,
     parking_receipt_ai_summary: null,
-    guest_balance_paid_amount: null,
-    guest_balance_payment_receipt_url: null,
     surprise_decor_staff_acknowledged: false,
   };
 }
 
 /**
  * Same workflow reset as `pendingDocumentsClearPatchForGuestEditRevert`, minus
- * every money record. A date change moves dates, not payments: erasing
- * `guest_balance_paid_amount`, its receipt, or a paid parking rate makes the
- * refund calculator under-report what the guest actually paid.
+ * the remaining parking money records. A date change moves dates, not payments:
+ * erasing `guest_balance_paid_amount`, its receipt, or a paid parking rate makes
+ * the refund calculator under-report what the guest actually paid.
  *
  * Mirror: `ui/src/features/dashboard/bookings/lib/bookingStatus.ts#dateChangeStatusClearPatch`.
  */

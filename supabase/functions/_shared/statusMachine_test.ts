@@ -82,13 +82,14 @@ Deno.test('nextStep - advances along filtered pipeline', () => {
   assertEquals(nextStep({ security_deposit: 0 }, 'READY_FOR_CHECKOUT'), 'COMPLETED');
 });
 
-Deno.test('pendingDocumentsClearPatchForGuestEditRevert clears nested completion fields', () => {
+Deno.test('pendingDocumentsClearPatchForGuestEditRevert clears workflow but preserves received balance payment', () => {
   const patch = pendingDocumentsClearPatchForGuestEditRevert();
   assertEquals(patch.gaf_completed_at, null);
   assertEquals(patch.parking_completed_at, null);
   assertEquals(patch.approved_gaf_pdf_url, null);
-  assertEquals(patch.guest_balance_paid_amount, null);
   assertEquals(patch.surprise_decor_staff_acknowledged, false);
+  assertFalse('guest_balance_paid_amount' in patch);
+  assertFalse('guest_balance_payment_receipt_url' in patch);
 });
 
 Deno.test('requestPdfClearPatchForChangedFormFields - GAF vs pet invalidation', () => {

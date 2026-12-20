@@ -456,8 +456,8 @@ const BUILTIN_CONTENT: BuiltinTemplateContent[] = [
   },
   {
     key: 'email-date-change-request-guest',
-    label: 'Date change request',
-    description: 'Guest email when a date change is received, approved, declined or expires.',
+    label: 'Reschedule request',
+    description: 'Guest email when a reschedule request is received, approved, declined or expires.',
     category: 'email',
     defaultContent: `<p>Hi <strong>{{guest_facebook_name}}</strong>,</p>
 <p><strong>{{date_change_request_title}}</strong></p>
@@ -468,8 +468,8 @@ const BUILTIN_CONTENT: BuiltinTemplateContent[] = [
   },
   {
     key: 'email-date-change-request-host',
-    label: 'Date change request',
-    description: 'Host email when a guest asks to change dates.',
+    label: 'Reschedule request',
+    description: 'Host email when a guest asks to reschedule.',
     category: 'email',
     defaultContent: `<p>Hello,</p>
 <p>{{date_change_request_title}}</p>
@@ -816,7 +816,7 @@ const BUILTIN_META: Record<PropertyTemplateKey, BuiltinMeta> = {
   'email-date-change-request-host': emailMeta({
     group: 'team-alerts',
     recipient: 'team',
-    trigger: 'Guest asks to change dates',
+    trigger: 'Guest asks to reschedule',
     iconId: 'undo',
   }),
   'email-refund-sent-guest': emailMeta({

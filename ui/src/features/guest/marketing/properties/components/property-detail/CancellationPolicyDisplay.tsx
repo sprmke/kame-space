@@ -40,8 +40,14 @@ export function CancellationPolicyDisplay({
                   />
                   {policy.remedy === 'reschedule'
                     ? row.refundPercent >= 100
-                      ? `Free date change up to ${row.label}`
-                      : `${row.refundPercent}% of paid carries over up to ${row.label}`
+                      ? (policy.rescheduleFeePhp ?? 0) > 0
+                        ? `₱${policy.rescheduleFeePhp?.toLocaleString('en-PH')} reschedule fee until ${row.label}`
+                        : `Free to reschedule until ${row.label}`
+                      : `${100 - row.refundPercent}% reschedule fee${
+                          (policy.rescheduleFeePhp ?? 0) > 0
+                            ? ` + ₱${policy.rescheduleFeePhp?.toLocaleString('en-PH')}`
+                            : ''
+                        } until ${row.label}`
                     : `${row.refundPercent}% of paid at least ${row.label}`}
                 </li>
               ))}
