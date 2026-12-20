@@ -1,7 +1,25 @@
+import { Suspense } from 'react';
+
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ReceptionistAvatar } from './ReceptionistAvatar';
+
+const pending = new Promise<never>(() => {});
+
+function SuspendWhen({ suspend }: { suspend: boolean }) {
+  if (suspend) throw pending;
+  return null;
+}
+
+function Booth({ suspend }: { suspend: boolean }) {
+  return (
+    <Suspense fallback={<p>Loading</p>}>
+      <ReceptionistAvatar state="speaking" />
+      <SuspendWhen suspend={suspend} />
+    </Suspense>
+  );
+}
 
 describe('ReceptionistAvatar animation loop', () => {
   let frames: FrameRequestCallback[];
@@ -31,15 +49,18 @@ describe('ReceptionistAvatar animation loop', () => {
     act(() => callback!(now));
   }
 
-  it('keeps scheduling frames while mounted, including frames it skips', () => {
-    const { container } = render(<ReceptionistAvatar state="speaking" />);
-    const host = container.firstElementChild as HTMLElement;
-    host.style.setProperty('--voice-out', '0.8');
+  it('keeps animating while a Suspense boundary hides it and after it shows again', () => {
+    const { rerender } = render(<Booth suspend={false} />);
+    runFrame(100);
 
-    for (const now of [100, 110, 200, 300, 400]) {
-      runFrame(now);
-      expect(frames).toHaveLength(1);
-    }
+    rerender(<Booth suspend />);
+    runFrame(200);
+    runFrame(300);
+    expect(frames).toHaveLength(1);
+
+    rerender(<Booth suspend={false} />);
+    runFrame(400);
+    expect(frames).toHaveLength(1);
   });
 
   it('cancels the pending frame on unmount', () => {
