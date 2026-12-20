@@ -14,6 +14,7 @@ import {
 import { GuestChatThread } from '@/features/guest/chat/components/GuestChatThread';
 import { PropertyChatEmbedPreview } from '@/features/guest/chat/components/PropertyChatEmbedPreview';
 import { VoiceSessionPanel } from '@/features/guest/chat/components/voice/VoiceSessionPanel';
+import { useFocusOnClose } from '@/features/guest/chat/hooks/useFocusOnClose';
 import { useGuestChatMessages, useGuestChatStart } from '@/features/guest/chat/hooks/useGuestChat';
 import { isGuestEmbedPreview } from '@/features/guest/lib/guestEmbedPreview';
 import {
@@ -144,10 +145,8 @@ function PropertyChatContent({
     setFullscreenCall(isBelowLg);
     setVoiceSessionOpen(true);
   };
-  const closeVoice = () => {
-    setVoiceSessionOpen(false);
-    window.requestAnimationFrame(() => voiceButtonRef.current?.focus());
-  };
+  const closeVoice = () => setVoiceSessionOpen(false);
+  useFocusOnClose(voiceSessionOpen, voiceButtonRef);
   const voicePanel = (
     <VoiceSessionPanel
       propertySlug={propertySlug}
