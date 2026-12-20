@@ -1,0 +1,229 @@
+[
+  {
+    "id": "QA-A11Y-801",
+    "title": "Search drops keyboard focus when panels open or close",
+    "workstream": "C8",
+    "route": "/, /services",
+    "persona": "G0 (anonymous)",
+    "plan": null,
+    "viewport": "1280 × 900 at 100%; 640 × 450 CSS px at 200% browser zoom",
+    "browser": "Chromium (Playwright 1.65.1)",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "On home at 100% zoom, dismiss cookie preferences. Tab to When and press Enter, then press Tab.",
+      "Repeat on Who. Open Where and press Escape from the destination field. On Services, open What and press Escape from a suggestion.",
+      "On home at 200% browser zoom, activate Start your search, wait for the compact dialog, then press Escape from a control in the sheet."
+    ],
+    "expected": "Opening a panel moves focus to a visible control inside it. Closing returns focus to the control that opened it.",
+    "actual": "When and Who put focus on the body, then Tab reached catalog tabs behind the open panel. Where and What initially focused their inputs, but Escape dropped focus to the body. The compact home dialog received focus on open and also dropped it on Escape.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c8.md",
+      "ui/src/features/guest/marketing/shared/components/hero-search/HeroSearch.tsx:582",
+      "ui/src/features/guest/marketing/shared/components/hero-search/HeroSearch.tsx:589",
+      "ui/src/features/guest/marketing/shared/components/hero-search/MobileSearchOverlay.tsx:78"
+    ],
+    "category": "a11y",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C8 Chromium keyboard run, 2026-12-20"],
+    "issue": null
+  },
+  {
+    "id": "QA-A11Y-802",
+    "title": "The cookie banner covers focused home catalog tabs",
+    "workstream": "C8",
+    "route": "/",
+    "persona": "G0 (anonymous)",
+    "plan": null,
+    "viewport": "1280 × 900 at 100%",
+    "browser": "Chromium (Playwright 1.65.1)",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Open home in a fresh profile. Leave cookie preferences unanswered.",
+      "Tab past Cookie Policy, Essential only, Allow analytics, header navigation and the search controls to the Stays and Residences tabs."
+    ],
+    "expected": "Sequential focus remains visually apparent even while cookie preferences are present.",
+    "actual": "The focused tabs were entirely or partly behind the fixed cookie bar. At y=854px the hit test reached the cookie bar instead of the focused Stays tab, despite the tab having a computed focus ring.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c8.md",
+      "ui/src/components/legal/CookieConsentBanner.tsx:30",
+      "ui/src/components/pwa/FixedBottomNoticeBar.tsx:52",
+      "ui/src/index.css:3436"
+    ],
+    "category": "a11y",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C8 Chromium keyboard run, 2026-12-20"],
+    "issue": null
+  },
+  {
+    "id": "QA-A11Y-803",
+    "title": "Expanding the FAQ leaves focus on a control far below the viewport",
+    "workstream": "C8",
+    "route": "/support",
+    "persona": "G0 (anonymous)",
+    "plan": null,
+    "viewport": "1280 × 900 at 100%; 640 × 450 CSS px at 200% browser zoom",
+    "browser": "Chromium (Playwright 1.65.1)",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Tab to the guest section Show all 38 control and press Enter. Keep the page at its resulting scroll position.",
+      "Inspect focus and expanded state, then repeat at 200% browser zoom."
+    ],
+    "expected": "The control exposes its expanded state and focus stays visible at the disclosure boundary or enters the newly shown FAQ content.",
+    "actual": "The button remains focused as Show less and moves to roughly y=3980px at 100% or y=3468px at 200%, below the viewport. The accessibility tree exposes its new label without an expanded state.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c8.md",
+      "ui/src/features/guest/marketing/pages/SupportPage.tsx:101",
+      "ui/src/features/guest/marketing/pages/SupportPage.tsx:116"
+    ],
+    "category": "a11y",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C8 Chromium keyboard run, 2026-12-20"],
+    "issue": null
+  },
+  {
+    "id": "QA-A11Y-804",
+    "title": "The pricing carousel sends Tab focus to clipped plan buttons",
+    "workstream": "C8",
+    "route": "/for-hosts/pricing",
+    "persona": "G0 (anonymous)",
+    "plan": null,
+    "viewport": "1280 × 900 at 100%; 640 × 450 CSS px at 200% browser zoom",
+    "browser": "Chromium (Playwright 1.65.1)",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Tab to Next plans and press Enter until the last group is displayed.",
+      "Tab to Subscription plans, press ArrowRight if more plans remain, then Tab into the cards.",
+      "Repeat at 200% browser zoom."
+    ],
+    "expected": "Tab reaches only visible cards, or reveals a card before focusing its action. Focus stays visible when a paging control becomes unavailable.",
+    "actual": "Choose plan to Free was focused with its full box left of the clipped rail. At 100% the CTA was x=-722 to -386px and the rail x=53 to 1227px. At 200% it was still fully outside. Next plans also lost focus to the body when it became disabled.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c8.md",
+      "ui/src/features/dashboard/plans/components/PlanTierRail.tsx:224",
+      "ui/src/features/dashboard/plans/components/PlanTierRail.tsx:233",
+      "ui/src/features/dashboard/plans/components/PlanTierRail.tsx:254"
+    ],
+    "category": "a11y",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C8 Chromium keyboard run, 2026-12-20"],
+    "issue": null
+  },
+  {
+    "id": "QA-A11Y-805",
+    "title": "Reserve date selection requires tabbing through individual days",
+    "workstream": "C8",
+    "route": "/properties/:slug",
+    "persona": "G0 (anonymous, local fixture)",
+    "plan": null,
+    "viewport": "1280 × 900 at 100%; 640 × 450 CSS px at 200% browser zoom",
+    "browser": "Chromium (Playwright 1.65.1)",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open the local synthetic property with the repo guest-journey mocks. Tab to Reserve and press Enter.",
+      "Tab to an available date and press ArrowRight. Tab again, then use Enter to select the date."
+    ],
+    "expected": "Date focus can move by day or week with arrows so picking a range requires only a small number of Tab stops.",
+    "actual": "ArrowRight left focus on the same date. Every selectable day is its own Tab stop. Tab and Enter still selected dates and continued to the sign-in wall.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c8.md",
+      "ui/e2e/features/guest-form/shared/guestJourneyHarness.ts:235",
+      "ui/src/features/guest/property/components/PublicPropertyCalendar.tsx:333"
+    ],
+    "category": "a11y",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C8 Chromium keyboard run, 2026-12-20"],
+    "issue": null
+  },
+  {
+    "id": "QA-A11Y-806",
+    "title": "Booking form step changes animate scrolling with reduced motion enabled",
+    "workstream": "C8",
+    "route": "/properties/:slug/form",
+    "persona": "G1 (local mocked guest)",
+    "plan": null,
+    "viewport": "1280 × 900 at 100%; 640 × 450 CSS px at 200% browser zoom",
+    "browser": "Chromium (Playwright 1.65.1)",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open the local booking form with the repo guest session and synthetic fixture. Enable prefers-reduced-motion: reduce and set browser zoom to 200%.",
+      "Use Tab to reach Continue at the end of Guest, then press Enter. Observe the scroll to Stay."
+    ],
+    "expected": "Focus moves to the new step, with the scroll jump immediate when reduced motion is requested.",
+    "actual": "Focus moved to the panel named Stay. A smooth scroll from about 1,308 CSS px still ran, with intermediate positions near 1,297, 967 and 215px before reaching 0.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c8.md",
+      "ui/e2e/features/guest-form/shared/guestFormHarness.ts:41",
+      "ui/src/features/guest/form/components/GuestForm.tsx:1569"
+    ],
+    "category": "a11y",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C8 Chromium keyboard run, 2026-12-20"],
+    "issue": null
+  }
+]
