@@ -3240,5 +3240,112 @@
       "ui/src/features/guest/marketing/shared/components/ListingHostCard.tsx:94"
     ],
     "dedupe": []
+  },
+  {
+    "workstream": "C6",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "security_sensitive": false,
+    "issue": 776,
+    "id": "QA-PERF-603",
+    "title": "Local public API run exceeded the p95 latency budget",
+    "route": "list-public-properties, search-listings, get-public-property",
+    "persona": "anonymous guest",
+    "steps": [
+      "Point public-api.js at the local Vite server and Supabase gateway with the local anon key.",
+      "Ramp to 10 VUs over 60 seconds, hold for 30 seconds, then ramp down over 30 seconds."
+    ],
+    "expected": "The harness expects aggregate p95 below 1,500 ms and an error rate below 1%.",
+    "actual": "Aggregate p95 was 2,212 ms with 0 errors and 0 HTTP 429s across 352 requests. The slowest endpoint p95s were list-public-properties (4,193 ms), search-listings (2,370 ms), and get-public-property (1,977 ms). This was a shared local stack with variable background CPU load.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c6.md",
+      "kame-ops/state/evidence/launch-qa/C6/public-api.ndjson",
+      "kame-ops/state/evidence/launch-qa/C6/public-api.log"
+    ],
+    "category": "perf",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "dedupe": ["#183"],
+    "verified_by": ["C6, 2026-12-20, local k6 2.4.0"]
+  },
+  {
+    "workstream": "C6",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "security_sensitive": false,
+    "issue": 776,
+    "id": "QA-PERF-601",
+    "title": "Hosted public capacity evidence predates the current release",
+    "route": "Public browse, search and listing detail",
+    "persona": "anonymous guest",
+    "steps": [
+      "Review the October Phase 8 k6 run and the November compute and caching follow-ups.",
+      "Compare the documented baselines with the audited develop history and the planned load matrix."
+    ],
+    "expected": "A current production-like hosted-dev load test establishes throughput, latency and the first limiting component.",
+    "actual": "The last documented hosted concurrency run measured 11.0 s p95 at 50 VUs on Nano in October. A compute upgrade and caching change followed. The November production checks verified repeated public reads, and the 25-client throughput comparison ran locally. No post-change hosted capacity matrix was found.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/c6.md",
+      "docs/workflow/in-progress/production-readiness/evidence/phase8-load-test-2026-10-19.md",
+      "docs/workflow/in-progress/production-readiness/evidence/pr-131-public-read-caching-2026-11-20.md"
+    ],
+    "category": "perf",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "dedupe": ["#183", "PR-059"],
+    "verified_by": ["C6, 2026-12-20, repository evidence review"]
+  },
+  {
+    "workstream": "C6",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "security_sensitive": false,
+    "issue": 753,
+    "id": "QA-OPS-602",
+    "title": "Homebrew permissions and Docker loopback access blocked k6 setup",
+    "route": "scripts/performance/load-test",
+    "persona": "none (local operator)",
+    "steps": [
+      "Run brew install k6.",
+      "Run the grafana/k6 image and probe the Mac loopback endpoints with Docker host networking."
+    ],
+    "expected": "A local operator can install k6 and reach the shared local stack from the test runner.",
+    "actual": "Homebrew reported that /opt/homebrew was not writable. Docker ran k6 v2.4.0 but could not reach the host loopback listeners. The checksum-verified native macOS release provided a working local runner.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/c6.md"],
+    "category": "ops",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "dedupe": [],
+    "verified_by": ["C6, 2026-12-20, local tooling"]
   }
 ]
