@@ -122,6 +122,7 @@ export function clearOnboardingDraft(storage: DraftStorage, userId: string): voi
   try {
     storage.removeItem(onboardingDraftKey(userId));
   } catch {
+    // Blocked storage has nothing to clear.
   }
 }
 
