@@ -1,0 +1,152 @@
+[
+  {
+    "workstream": "C1",
+    "plan": null,
+    "viewport": null,
+    "browser": "n/a (edge function)",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "category": "security",
+    "verified_by": [],
+    "issue": null,
+    "dedupe": [],
+    "id": "QA-SEC-101",
+    "title": "Cross-tenant booking read through one host booking endpoint (details withheld, private advisory pending)",
+    "route": "withheld until fixed (see private note)",
+    "persona": "any signed-in user who owns or is a team member of at least one listing (self-serve sign-up is enough)",
+    "lane": "L",
+    "steps": [
+      "Withheld from this public repo. Exact file and line, the request, the reason the check passes and a mocked repro are in the private note listed under evidence."
+    ],
+    "expected": "A host can read only bookings that belong to a listing they are authorized for. A booking id from another tenant returns 404.",
+    "actual": "A host-facing booking read returns another tenant's full booking row (guest contact details, stay details, amounts and document links) to a caller who is authorized only for their own listing. The caller needs a self-serve account and the target booking id; a normal product flow already shows some hosts a booking id that belongs to another tenant. In main since 2026-11-20, so production very likely runs it (deployed version not checked directly).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/c1/PRIVATE-QA-SEC-101-102.md (local, gitignored, never committed)",
+      "kame-ops/state/evidence/launch-qa/c1/get_booking_parking_bola_test.ts (local, gitignored): real handler, mocked Supabase responses, 2026-12-20: repro case 200 with the other tenant's row, positive control (booking claimed by another listing) 404",
+      "docs/workflow/qa/launch-qa/sessions/c1.md section 4: unauthenticated and garbage-token production probes return 401 (auth layer only, authorization not testable without a host session)"
+    ],
+    "severity": "P0",
+    "score": {
+      "security": 3,
+      "money_data": 0,
+      "blast_radius": 3,
+      "likelihood": 2,
+      "irreversibility": 2
+    },
+    "confidence": "reproduced",
+    "security_sensitive": true,
+    "notes": "Reproduced in an in-process handler test with mocked database responses only. Live two-tenant repro on the local lane is still needed (P0 needs verified_by from a second provider). File as a private security advisory, not a public issue."
+  },
+  {
+    "workstream": "C1",
+    "plan": null,
+    "viewport": null,
+    "browser": "n/a (edge function)",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "category": "security",
+    "verified_by": [],
+    "issue": null,
+    "dedupe": [],
+    "id": "QA-SEC-102",
+    "title": "Same host booking endpoint skips listing assignment and field redaction for org admins and parking members (intra-org, details withheld)",
+    "route": "withheld until QA-SEC-101 is fixed (same endpoint)",
+    "persona": "org admin with a scoped listing assignment, or a parking team member",
+    "lane": "L",
+    "steps": ["Withheld with QA-SEC-101; see the private note."],
+    "expected": "A scoped org admin reads only bookings of assigned listings, matching the list endpoint, and every caller gets the field-level redaction their permission leaves require.",
+    "actual": "The same endpoint does not narrow scoped org admins to their assigned listings (the list endpoint does) and returns unredacted rows to some callers. Same organization only, no cross-tenant access.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/c1/PRIVATE-QA-SEC-101-102.md (local, gitignored, never committed)"
+    ],
+    "severity": "P2",
+    "score": {
+      "security": 2,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 1
+    },
+    "confidence": "suspected",
+    "security_sensitive": true,
+    "notes": "Code trace only, not run. Fix together with QA-SEC-101."
+  },
+  {
+    "workstream": "C1",
+    "plan": null,
+    "viewport": null,
+    "browser": "n/a (edge function)",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "category": "security",
+    "verified_by": [],
+    "issue": null,
+    "dedupe": [],
+    "id": "QA-SEC-103",
+    "title": "publish-to-meta accepts any Meta connection in the org, including another listing's property-level override page",
+    "route": "publish-to-meta (POST)",
+    "persona": "property team member with marketing.publish:add on listing A, in an org where listing B has its own Meta page override",
+    "lane": "L",
+    "steps": [
+      "Read supabase/functions/publish-to-meta/index.ts:100-120: the caller is scoped to the property in ?property_id= with marketing.publish:add.",
+      "Read index.ts:166 and :211-216: connectionId comes from the body and the connection is loaded with .eq('id', connectionId).eq('organization_id', organizationId) only.",
+      "supabase/migrations/20260930120000_inbox_scope_overrides.sql:6-31 adds property_id and parking_id to social_channel_connections: a row with property_id set is a property-level override that belongs to that listing.",
+      "The publish dialog (ui/src/features/dashboard/marketing/components/publishing/PublishDialog.tsx:135-141) lists connections for the current property only, so the UI hides other listings' pages, but the server does not enforce it."
+    ],
+    "expected": "A member of listing A can publish only through the org default connection or listing A's own override.",
+    "actual": "Any connection id in the same org is accepted, so a member scoped to listing A can post to the Facebook or Instagram page that is set up as listing B's (or a parking slot's) override, if they learn its id.",
+    "evidence": [
+      "supabase/functions/publish-to-meta/index.ts:166, :211-216",
+      "supabase/migrations/20260930120000_inbox_scope_overrides.sql:6-31",
+      "ui/src/features/dashboard/marketing/components/publishing/PublishDialog.tsx:135-141"
+    ],
+    "severity": "P2",
+    "score": {
+      "security": 2,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 1
+    },
+    "confidence": "suspected",
+    "security_sensitive": false,
+    "notes": "Intra-org only, no cross-tenant path: the org filter holds. Code trace, not run. Fix shape: also require connRow.property_id is null or equals propertyId, and connRow.parking_id is null."
+  },
+  {
+    "workstream": "C1",
+    "plan": null,
+    "viewport": null,
+    "browser": "n/a (edge function)",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "category": "security",
+    "verified_by": [],
+    "issue": null,
+    "dedupe": [],
+    "id": "QA-SEC-104",
+    "title": "Booking scope check returns different 400 messages for an unknown booking and another tenant's booking",
+    "route": "every host function that calls verifyBookingBelongsToProperty or verifyBookingBelongsToParking (for example transition-booking, record-booking-refund, issue-booking-document-share-token)",
+    "persona": "any signed-in host with access to one listing",
+    "lane": "L",
+    "steps": [
+      "Read supabase/functions/_shared/propertyScope.ts:310-326: verifyBookingBelongsToProperty throws new Error('Booking not found') or new Error('Booking does not belong to this property').",
+      "Read supabase/functions/_shared/httpResponse.ts errorMessageFromThrown: a plain Error becomes a 400 with its message.",
+      "So a host who sends a booking id with their own property_id learns whether that id is a real booking in some other tenant."
+    ],
+    "expected": "A booking outside the caller's scope is indistinguishable from a missing one (404, same message), as assertAssetRowInScope already does for finance and maintenance rows.",
+    "actual": "Two different 400 messages reveal that the booking exists elsewhere. No booking data is returned, and booking ids are random UUIDs, so this is an existence oracle only.",
+    "evidence": [
+      "supabase/functions/_shared/propertyScope.ts:310-326",
+      "supabase/functions/_shared/parkingScope.ts verifyBookingBelongsToParking",
+      "supabase/functions/_shared/httpResponse.ts errorMessageFromThrown",
+      "supabase/functions/_shared/assetRowScope.ts:15-16 (the 404-only pattern to copy)"
+    ],
+    "severity": "P3",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "suspected",
+    "security_sensitive": false,
+    "notes": "Code trace, not run. Polish backlog candidate."
+  }
+]
