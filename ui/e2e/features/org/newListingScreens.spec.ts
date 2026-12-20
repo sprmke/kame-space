@@ -63,9 +63,9 @@ async function openProperties(page: Page, opts?: Parameters<typeof installNewLis
 async function fillPropertyForm(page: Page, unit = '1204') {
   await page.getByLabel('Tower').click();
   await page.getByRole('option', { name: 'Monaco', exact: true }).click();
-  await page.getByLabel('Unit').fill(unit);
-  await page.getByLabel('Unit').blur();
-  await expect(page.getByLabel('Unit')).toHaveValue(unit);
+  await page.getByLabel('Unit', { exact: true }).fill(unit);
+  await page.getByLabel('Unit', { exact: true }).blur();
+  await expect(page.getByLabel('Unit', { exact: true })).toHaveValue(unit);
 }
 
 test.describe('new listing screens @demo', () => {
