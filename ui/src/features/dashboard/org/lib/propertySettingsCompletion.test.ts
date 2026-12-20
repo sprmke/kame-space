@@ -124,6 +124,63 @@ describe('email automations validation', () => {
   });
 });
 
+describe('location validation', () => {
+  function locationCompletion(overrides: Partial<PropertyProfileDraft>) {
+    return computePropertySettingsCompletion({
+      profile: baseProfile(overrides),
+      operational: baseOperational(),
+      appSettings: null,
+      orgSocialLinks: null,
+    });
+  }
+
+  it('does not require a map pin when the address is set', () => {
+    const result = locationCompletion({ latitude: null, longitude: null, mapsUrl: '' });
+    expect(result.fieldErrors).not.toHaveProperty('property-location-map');
+    expect(result.issueSectionIds).not.toContain('location');
+  });
+
+  it('still requires a street address', () => {
+    const result = locationCompletion({ address: '' });
+    expect(result.fieldErrors['property-address']).toBe('Enter the street address');
+    expect(result.issueSectionIds).toContain('location');
+  });
+});
+
+describe('unit type catalog validation', () => {
+  const azureCatalog = [
+    { id: 'studio', label: 'Studio', bedrooms: 1, bathrooms: 1, maxAdults: 4, maxChildren: 1 },
+    { id: '1br', label: '1 bedroom', bedrooms: 1, bathrooms: 1, maxAdults: 6, maxChildren: 2 },
+  ];
+
+  function unitTypeCompletion(overrides: Partial<PropertyProfileDraft>) {
+    return computePropertySettingsCompletion({
+      profile: baseProfile(overrides),
+      operational: baseOperational(),
+      appSettings: null,
+      orgSocialLinks: null,
+      unitTypes: azureCatalog,
+    });
+  }
+
+  it('accepts a unit type from the residence catalog', () => {
+    const result = unitTypeCompletion({ unitTypeId: 'studio' });
+    expect(result.fieldErrors).not.toHaveProperty('property-unit-type');
+    expect(result.issueSectionIds).not.toContain('details');
+  });
+
+  it('rejects a stale non-empty unit type outside the residence catalog', () => {
+    const result = unitTypeCompletion({ unitTypeId: 'standard' });
+    expect(result.fieldErrors['property-unit-type']).toBe('Select a unit type for this residence');
+    expect(result.issueSectionIds).toContain('details');
+  });
+
+  it('still requires a non-empty unit type', () => {
+    const result = unitTypeCompletion({ unitTypeId: '' });
+    expect(result.fieldErrors['property-unit-type']).toBe('Select a unit type');
+  });
+});
+
 describe('MIN_PROPERTY_PHOTOS', () => {
   it('is defined', () => {
     expect(MIN_PROPERTY_PHOTOS).toBeDefined();

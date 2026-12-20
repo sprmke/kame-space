@@ -17,6 +17,7 @@ import {
 } from '../_shared/propertyNameConflict.ts';
 import { validatePropertyMediaArray } from '../_shared/propertyMedia.ts';
 import { validatePropertySettingsPatch } from '../_shared/propertySettingsValidation.ts';
+import { mergeUnitTypes } from '../_shared/unitTypes.ts';
 import {
   DUPLICATE_TOWER_UNIT_MESSAGE,
   findPropertyTowerUnitConflict,
@@ -163,6 +164,59 @@ serveAuthenticated('update-property', async (req) => {
   }
 
   const supabase = createServiceClient();
+
+  // ── Residence / unit type consistency ─────────────────────────────────────
+  // A residence change must not leave a stored unit type the new catalog does not offer.
+  const patchSettings =
+    patch.settings && typeof patch.settings === 'object'
+      ? (patch.settings as Record<string, unknown>)
+      : null;
+  const residenceChanged =
+    typeof patch.residence_name === 'string' &&
+    (patch.residence_name ?? '') !== (property.residence_name ?? '');
+  const unitTypeProvided = Boolean(
+    patchSettings && Object.prototype.hasOwnProperty.call(patchSettings, 'unitTypeId')
+  );
+  if (residenceChanged || unitTypeProvided) {
+    const existingSettings =
+      property.settings &&
+      typeof property.settings === 'object' &&
+      !Array.isArray(property.settings)
+        ? (property.settings as Record<string, unknown>)
+        : {};
+    const resultingResidence =
+      typeof patch.residence_name === 'string'
+        ? patch.residence_name
+        : (property.residence_name ?? '');
+    if (resultingResidence && resultingResidence.trim()) {
+      const resultingUnitTypeId = unitTypeProvided
+        ? typeof patchSettings?.unitTypeId === 'string'
+          ? patchSettings.unitTypeId.trim()
+          : ''
+        : typeof existingSettings.unitTypeId === 'string'
+          ? existingSettings.unitTypeId.trim()
+          : '';
+      const { data: development, error: developmentError } = await supabase
+        .from('developments')
+        .select('settings')
+        .eq('name', resultingResidence)
+        .maybeSingle();
+      if (developmentError) {
+        console.error('[update-property] unit type catalog lookup:', developmentError.message);
+        return jsonError(req, 'Could not validate the unit type. Try again.', 500);
+      }
+      const developmentSettings =
+        development?.settings &&
+        typeof development.settings === 'object' &&
+        !Array.isArray(development.settings)
+          ? (development.settings as Record<string, unknown>)
+          : {};
+      const unitTypes = mergeUnitTypes(developmentSettings.unitTypes, resultingResidence);
+      if (!resultingUnitTypeId || !unitTypes.some((entry) => entry.id === resultingUnitTypeId)) {
+        return jsonError(req, 'Select a unit type for this residence');
+      }
+    }
+  }
 
   // ── Cancellation policy versioning ────────────────────────────────────────
   // Append-only history + current version id. "Applies to new bookings only":
