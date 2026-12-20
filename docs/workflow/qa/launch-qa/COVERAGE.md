@@ -54,11 +54,12 @@ Lane P, G0, Playwright Chromium at 1280px and 375px, production (`b9fe0f143`). S
 
 - [ ] profile, trips, messages, vouchers, reviews, favorites, tickets, help + redirects
 
-## 3.3 Auth / onboarding / invites — workstream A4
+## 3.3 Auth / onboarding / invites — workstream A4 — done (comment on #753)
 
-- [ ] `/for-hosts/login`, `/for-guests/login`, legacy redirects
-- [ ] `/onboarding`, `/org` hub, `/verification-rejected`
-- [ ] `/accept-invite`
+- [x] `/for-hosts/login`, `/for-guests/login`, legacy redirects (production, anonymous)
+- [x] `/verification-rejected` (local fixture)
+- [x] `/accept-invite` (local: wrong account 403, matching account joins and lands on dashboard; role label missing from preview)
+- [ ] `/onboarding`, `/org` hub (full org-creation flow — see workstream B4)
 
 ## 3.4 Host org level — workstream A5
 
