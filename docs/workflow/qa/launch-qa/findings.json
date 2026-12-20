@@ -9817,5 +9817,645 @@
     "verified_by": [
       "Claude (Opus 5.5), 2026-12-21 Manila, local stack. Second-provider verification pending."
     ]
+  },
+  {
+    "workstream": "B2",
+    "plan": "pro (Business)",
+    "browser": "chromium (headless Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "verified_by": [],
+    "issue": 847,
+    "id": "QA-GST-B201",
+    "title": "A guest can never save an edit to a submitted booking request: the form re-uploads files under names that contain a signed-URL token",
+    "route": "/properties/:propertySlug/form?bookingId= (Edit request) -> submit-form",
+    "persona": "G1 demo guest",
+    "viewport": "1280",
+    "steps": [
+      "Submit a booking request through the guest form (kame-home, Jun 7 to 9 2027).",
+      "On the trip page choose Edit request. The form loads the saved booking (get-form returns signed storage URLs).",
+      "Change anything (phone, parking, pets) and choose Submit guest form."
+    ],
+    "expected": "The edit saves and the request stays in Pending review with the new details.",
+    "actual": "Always fails with 'Failed to process form data: Failed to upload downpayment receipt'. ui/src/utils/text/helpers.ts takes the file name from imageUrl.split('/').pop(), which still holds the signed URL's ?token=<JWT>, and cuts the 'extension' at the last dot inside the JWT. The storage key becomes 461 characters with a 424-character last segment ending in JWT signature characters; local file storage rejects it (ENAMETOOLONG, 500). The same path re-uploads valid IDs and pet files. Hosted storage (S3, 1024-byte keys) probably accepts the first edit under a junk key and orphans the old object, and a later edit would pass 1024 characters as the token nests again (inferred, not run on production).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b2/b2-07-edit-loaded.png",
+      "kame-ops/state/evidence/launch-qa/b2/b2-09-edit-after.png",
+      "sidecar log: storage error ENAMETOOLONG on payment-receipts upload, key length 461 (token value not recorded)"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": []
+  },
+  {
+    "workstream": "B2",
+    "plan": "pro (Business)",
+    "browser": "chromium (headless Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "verified_by": [],
+    "issue": "GHSA-wm7w-gcwc-pm4f",
+    "id": "QA-SEC-B202",
+    "title": "Guest booking edit authorization gap on submit-form (details withheld, private note pending advisory)",
+    "route": "submit-form (edit of an existing booking)",
+    "persona": "G0 anonymous, G2 second account",
+    "viewport": null,
+    "steps": [
+      "Details withheld from the public repo. Private note: kame-ops/vaults/kame-homes/00 Inbox/2026-12-21 Booking id alone lets anyone rewrite and take over a pending booking (P1, local repro).md"
+    ],
+    "expected": "Only the booking's guest (signed-in owner or a valid access link) can edit a pending booking.",
+    "actual": "Reproduced locally on a QA booking: a caller who is not the guest could change the booking and the real guest lost access to their trip. Production enforcement settings not checked.",
+    "evidence": ["private note in kame-ops/vaults/kame-homes/00 Inbox (see steps)"],
+    "category": "security",
+    "severity": "P1",
+    "score": {
+      "security": 2,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 1,
+      "irreversibility": 2
+    },
+    "confidence": "reproduced",
+    "security_sensitive": true,
+    "dedupe": ["related: QA-DATA-507 (C5, token window)"]
+  },
+  {
+    "workstream": "B2",
+    "plan": "pro (Business)",
+    "browser": "chromium (headless Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "verified_by": [],
+    "issue": 848,
+    "id": "QA-DATA-B203",
+    "title": "Date change accepts a same-day check-in and check-out, quotes it as one night, and approval writes a zero-night stay",
+    "route": "guest-date-change-quote, guest-date-change-request, respond-date-change-request",
+    "persona": "G1 demo guest, H1 seed owner",
+    "viewport": null,
+    "steps": [
+      "Booking on a Date change (reschedule) policy, Ready for check-in, \u20b19,000 stay, \u20b12,000 paid (QA row 8e6caa79, Sep 6 to 8 2027).",
+      "GET guest-date-change-quote with checkIn=2027-10-11&checkOut=2027-10-11.",
+      "POST guest-date-change-request action=create with the same dates.",
+      "As the host, POST respond-date-change-request action=approve."
+    ],
+    "expected": "A date change needs check-out after check-in (at least one night), like the guest form.",
+    "actual": "Quote: allowed=true, nightsAfter 1, newTotal \u20b14,500, newBalance \u20b12,500. The request was created and the host approval saved check_in_date = check_out_date = 10-11-2027 with number_of_nights 1 and booking_rate 4,500, while balance stayed \u20b17,000. dateChangeQuote.ts only blocks check-out before check-in (newCheckOut < newCheckIn), not equal.",
+    "evidence": [
+      "quote and request responses in the session notes",
+      "DB row after approval: 10-11-2027 to 10-11-2027, nights 1, rate 4500, balance 7000"
+    ],
+    "category": "data",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["related: #812 (same quote code, different bug)"]
+  },
+  {
+    "workstream": "B2",
+    "plan": "pro (Business)",
+    "browser": "chromium (headless Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "verified_by": [],
+    "issue": null,
+    "id": "QA-DATA-B204",
+    "title": "Cancelling a request in Pending review records a \u20b10 'not due' refund although the form made the guest send a \u20b12,000 downpayment",
+    "route": "guest-cancel-booking (trip page Cancel request)",
+    "persona": "G1 demo guest",
+    "viewport": null,
+    "steps": [
+      "Submit a booking through the form: the Payment step says 'Downpayment \u20b12,000, Pay this now to hold your dates' and requires a receipt.",
+      "Before the host reviews, cancel from the trip page (Moderate policy, 5+ months before check-in)."
+    ],
+    "expected": "The policy says 100% of what you paid; the \u20b12,000 downpayment with its receipt is recorded as refund due.",
+    "actual": "booking_refunds row: kind cancellation, amount_due \u20b10, status not_due. The trip page also says 'Nothing has been charged yet'. Pricing fields are empty until the host reviews, so the paid downpayment is invisible to the refund math.",
+    "evidence": [
+      "refund row for booking 7842db32 (QA)",
+      "kame-ops/state/evidence/launch-qa/b2/b2-06-trip-pending.png"
+    ],
+    "category": "data",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["#781"]
+  },
+  {
+    "workstream": "B2",
+    "plan": "pro (Business)",
+    "browser": "chromium (headless Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "verified_by": [],
+    "issue": null,
+    "id": "QA-GST-B205",
+    "title": "Adding a pet never changes the guest's payment breakdown, and the pet type field invites a cat on a dog-only policy",
+    "route": "/properties/:propertySlug/form (Pets and Payment steps)",
+    "persona": "G1 demo guest",
+    "viewport": "1280",
+    "steps": [
+      "Open the guest form for kame-home, choose 'Yes, I'm bringing a pet' (policy shown: one toy or small dog, pet fee \u20b1500).",
+      "Go to the Payment step."
+    ],
+    "expected": "The breakdown shows the \u20b1500 pet fee (or says it is added later), and pet type is limited to what the building allows.",
+    "actual": "The breakdown shows only Estimated stay, Security deposit and Downpayment, with or without a pet. Pet type is free text with the placeholder 'Ex. Dog, Cat'; the dev sample saved a 'Cat' with no warning.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b2/b2-08-edit-step4.png",
+      "kame-ops/state/evidence/launch-qa/b2/b2-08-edit-step5.png"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["related: #781 (guest estimate)"]
+  },
+  {
+    "workstream": "B2",
+    "plan": "pro (Business)",
+    "browser": "chromium (headless Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "verified_by": [],
+    "issue": null,
+    "id": "QA-OPS-B206",
+    "title": "Shared local stack lost GUEST_BOOKING_ACCESS_SECRET after its Dec 21 restart: every guest trip page and stay guide fails locally",
+    "route": "get-guest-trip, get-guest-stay-guide (local stack)",
+    "persona": "G1 demo guest",
+    "viewport": null,
+    "steps": [
+      "Shared stack as of Dec 21 about 5:40 AM Manila (edge runtime mounts parrotfish/supabase/functions).",
+      "Signed in as the demo guest, GET get-guest-trip for a seeded booking (5eed\u2026045) or a new one.",
+      "GET get-guest-stay-guide with a valid token for a completed booking."
+    ],
+    "expected": "The trip page and stay guide load, as they did for B1 on Dec 20.",
+    "actual": "HTTP 400 'GUEST_BOOKING_ACCESS_SECRET is required' for every booking; the trip page shows 'We couldn't load your trip'. Submit is still blocked by #724 (IDENTITY_HASH_PEPPER). B2 worked around both with a QA-only sidecar instead of changing the shared stack.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b2/b2-05-after-submit.png"],
+    "category": "ops",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["#724"]
+  },
+  {
+    "workstream": "B2",
+    "plan": "pro (Business)",
+    "browser": "chromium (headless Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "verified_by": [],
+    "issue": null,
+    "id": "QA-GST-B207",
+    "title": "Browser Back mid-form tries to leave the whole form instead of going to the previous step",
+    "route": "/properties/:propertySlug/form",
+    "persona": "G1 demo guest",
+    "viewport": "1280",
+    "steps": [
+      "Open the form, fill the Guest step, continue to Parking (step 3).",
+      "Press the browser Back button."
+    ],
+    "expected": "Back returns to the Stay step, as on most multi-step mobile forms.",
+    "actual": "Steps are in memory only (URL and history length unchanged across all 5 steps), so Back raises the browser's 'Leave site?' prompt. Confirming leaves to the listing. Coming back offers 'Continue where you left off? Restore', so nothing is lost and no duplicate state appeared.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b2/b2-13-after-back.png",
+      "kame-ops/state/evidence/launch-qa/b2/b2-14-after-leave-and-forward.png"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": []
+  },
+  {
+    "workstream": "B2",
+    "plan": "pro (Business)",
+    "browser": "chromium (headless Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "verified_by": [],
+    "issue": null,
+    "id": "QA-GST-B208",
+    "title": "Trip page accepts a new balance receipt on a cancelled booking and replaces the stored one",
+    "route": "guest-trip-payment-receipt",
+    "persona": "G1 demo guest",
+    "viewport": null,
+    "steps": [
+      "Cancel a booking from the trip page.",
+      "POST a file to guest-trip-payment-receipt for the same booking as its signed-in guest."
+    ],
+    "expected": "Uploads are refused once the booking is cancelled or completed.",
+    "actual": "HTTP 200; guest_balance_payment_receipt_url is overwritten. The handler never checks booking status.",
+    "evidence": ["response 200 for booking 7842db32 (QA) after CANCELLED"],
+    "category": "functional",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": []
+  },
+  {
+    "workstream": "B2",
+    "plan": "pro (Business)",
+    "browser": "chromium (headless Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d",
+    "verified_by": [],
+    "issue": null,
+    "id": "QA-GST-B209",
+    "title": "A retried submit can report 'Failed to save guest submission' for a booking that was saved",
+    "route": "submit-form",
+    "persona": "G1 demo guest",
+    "viewport": null,
+    "steps": [
+      "Capture one real guest form submit (new booking id).",
+      "Send it twice at the same moment (a client or network retry)."
+    ],
+    "expected": "One booking, and both responses say it was received.",
+    "actual": "One booking (good), but the losing request returns 400 'Failed to process form data: Failed to save guest submission' (primary key clash). A guest who sees that response is told their booking failed. A later identical replay returns 'No changes detected'.",
+    "evidence": ["two parallel responses: 200 and 400; one guest_submissions row 856efdfe (QA)"],
+    "category": "functional",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": []
+  },
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": 849,
+    "id": "QA-B11R-01",
+    "title": "Renaming any listing fails: the slug-redirect trigger errors with \"column reference family is ambiguous\"",
+    "route": "/org/:orgSlug/property/:propertySlug/settings (Basic Information, Property Name, Save); update-property PATCH; supabase/migrations/20261330000000_seo_slug_diacritics_and_redirects.sql:77 and :93 (record_listing_slug_change)",
+    "persona": "Org owner (H1); also seen as a Full Access member",
+    "plan": "Business",
+    "steps": [
+      "Sign in as an org owner with a live listing.",
+      "Open the listing Settings, Basic Information.",
+      "Change Property Name to any new value and press Save.",
+      "Or: PATCH /functions/v1/update-property {\"propertyId\": \"<id>\", \"name\": \"<new name>\"}.",
+      "Or, in SQL: begin; update properties set slug = '<new>' where id = '<id>'; rollback;"
+    ],
+    "expected": "The listing is renamed, its slug is reallocated, and the old slug is recorded in listing_slug_redirects so shared links still open it (the field helper says \"Renaming updates this public link. Shared links still open this listing.\").",
+    "actual": "Toast \"Failed to update property\"; PATCH update-property returns 500; nothing is saved. Edge log: \"[update-property] column reference \\\"family\\\" is ambiguous\". record_listing_slug_change() declares `family text := TG_ARGV[0]` and runs `DELETE FROM public.listing_slug_redirects WHERE family = family AND old_slug = next_slug`; with plpgsql.variable_conflict = error this raises, and the AFTER UPDATE OF slug trigger rolls the whole update back. A rename always reallocates the slug (update-property:233), so every rename fails. The same function is the slug trigger on properties, parkings and developments (parking and development renames not exercised). Production not checked (lane L).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/r1-rename-save-error-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/m3-member-write-locked.txt",
+      "docs/workflow/qa/launch-qa/sessions/b11-remainder.md#4-found-on-the-way-renaming-a-listing-fails"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B11-remainder worker), 2026-12-20 22:10 UTC, local stack, reproduced 4 ways (owner API, member API, Settings UI, SQL in a rolled-back transaction) and traced to the trigger source (second-provider check still owed)"
+    ]
+  },
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": 850,
+    "id": "QA-B11R-02",
+    "title": "A listing taken offline for an ended contract can be restored to live by the owner or a member during grace",
+    "route": "/org/:orgSlug/property/:propertySlug/settings (Listing status, Restore); property-lifecycle POST {action: restore}; _shared/propertyLifecycle.ts:136-172 (evaluateHostActivation)",
+    "persona": "Org owner (H1) and Full Access property member (H3)",
+    "plan": "Business",
+    "steps": [
+      "Have a sublessee listing whose contract end date is today (Manila) and run contract-expiry-cron: the listing becomes INACTIVE / contract_lapsed.",
+      "As the owner or a member with settings.listingStatus:edit, open the listing Settings, Listing status.",
+      "The card reads \"SUSPENDED. Offline until the contract issue is resolved.\" with Archive and Restore buttons.",
+      "Press Restore (or POST property-lifecycle {\"property_id\": \"<id>\", \"action\": \"restore\"} with the member token).",
+      "Check get-public-property and search-listings for the slug, then run the cron again."
+    ],
+    "expected": "A suspended (contract_lapsed) listing cannot be reactivated by the host until the contract is renewed or a consideration is granted. Plan: canHostActivate is false when the reason is contract_lapsed (docs/workflow/in-progress/property-archive-and-delete-lifecycle.md:189; section 4.1 \"No, resolve the cause first\").",
+    "actual": "GET property-lifecycle returns allowedActions [\"archive\", \"restore\"] and activationBlock null. The member's restore returned 200 and set the listing ACTIVE; it reappeared on the public page, in list-public-properties, search-listings, search-suggestions and the sitemap. The cron does not take it down again because t_plus_0_archived is already recorded; it goes offline only at the T+5 lock. New bookings are still refused at submit (\"This place is only available until 2026-12-21\"), so guests find a live listing they cannot book. evaluateHostActivation blocks only contract_locked (after T+5), pending_verification, consideration_denied and succession, not contract_lapsed.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/c6-owner-t0-status-card-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/c2-t0.txt",
+      "kame-ops/state/evidence/launch-qa/b11r/c3-after-member-restore-public.txt",
+      "docs/workflow/qa/launch-qa/sessions/b11-remainder.md#3-contract-renewal-and-expiry"
+    ],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 1,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B11-remainder worker), 2026-12-20 22:05 UTC, local stack, reproduced via API as member and seen in the owner UI, then re-lapsed and re-checked"
+    ]
+  },
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900 and 375x812",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": 851,
+    "id": "QA-B11R-03",
+    "title": "The T+5 contract lock does not lock team members (no member gate, no API check, no banner at 375)",
+    "route": "/org/:orgSlug/property/:propertySlug (any page) after accessLockedAt is set; ListingContractRenewalProvider.tsx (owner-only); _shared/orgAuth.ts verifyPropertyAccess (no accessLockedAt check)",
+    "persona": "Full Access property member (H3); owner for comparison",
+    "plan": "Business",
+    "steps": [
+      "Set a sublessee listing's contract end to 5 or more days ago (Manila) and run contract-expiry-cron: accessLockedAt and t_plus_5_locked are set.",
+      "As the owner, open the listing: a non-dismissible \"Listing access locked\" dialog.",
+      "As a property member, open the same listing at 1280 and at 375.",
+      "As the member, call GET list-bookings?property_id=<id>."
+    ],
+    "expected": "Manual Flow G (docs/guides/testing/contract-expiry-lifecycle-manual.md, row 7 and section 9): \"All members see lock screen ... Member: contact owner.\" Phase B plan: \"locked gate for all listing members\".",
+    "actual": "The member gets the full listing dashboard and every page. At 1280 there is only the \"Suspended\" banner; at 375 there is no banner at all. list-bookings returns 200 for the member. The only lock UI is ListingContractRenewalProvider, which runs for owners only (isOwner), and no edge function checks accessLockedAt for access, so members keep full read and write access to a listing whose contract has lapsed.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/c9-owner-t5-modal-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/c10-member-t5-modal-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/c12-member-t5-modal-375.png",
+      "kame-ops/state/evidence/launch-qa/b11r/c8-t5.txt",
+      "docs/workflow/qa/launch-qa/sessions/b11-remainder.md#3-contract-renewal-and-expiry"
+    ],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 1,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B11-remainder worker), 2026-12-20 22:08 UTC, local stack, owner and member compared at 1280 and 375, plus API probe"
+    ]
+  },
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": 852,
+    "id": "QA-B11R-04",
+    "title": "Archiving locks team members out entirely and blames a plan limit, instead of read-only",
+    "route": "/org/:orgSlug/property/:propertySlug/* after archive; propertyLifecycle.archiveProperty, planEntitlements.removePropertyFromOrgSubscription and reconcileTeamSeatsForProperty; _shared/orgAuth.ts:381-393 and :471",
+    "persona": "Full Access property member (H3)",
+    "plan": "Business",
+    "steps": [
+      "Org on Business with free seats; a member with Full Access (includes settings.listingStatus:edit) on a live listing.",
+      "As the owner, archive the listing from Settings, Listing status.",
+      "Check the member row: status inactive, plan_limited true.",
+      "As the member, open the listing dashboard or Settings.",
+      "As the member, call GET property-lifecycle, GET list-bookings and POST property-lifecycle {action: restore}."
+    ],
+    "expected": "Plan decision D4: \"Archived is read-only for team members\". orgAuth.ts keeps settings.listingStatus:edit open on archived listings \"so a member can undo the archive\". If seats are freed, the member is told the listing was archived, not that the plan ran out.",
+    "actual": "Every member call returns 403 \"Access restricted\" (view, bookings, and restore). The app shows \"Access paused. Your seat was paused after a plan limit or downgrade. Ask the owner to upgrade or free a seat.\" The org is on Business with free seats; the real cause is the archive unslotting the listing. The archive sheet does not mention the team. Restore by the owner re-activates the member.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/m1-member-probes.txt",
+      "kame-ops/state/evidence/launch-qa/b11r/m2-_org_qa_b11r_retire_stays_property_qa_b11r_archive_studio-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/a4-archive-impact-sheet-1280.png",
+      "docs/workflow/qa/launch-qa/sessions/b11-remainder.md#1-archive"
+    ],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [
+      "#820 (related: archived banner hidden from members without settings:view)",
+      "#823 (related: members stay paused after a paid reactivation)"
+    ],
+    "verified_by": [
+      "Claude Opus 5.5 (B11-remainder worker), 2026-12-20 21:55 UTC, local stack, API and UI, then reversed by restore"
+    ]
+  },
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": null,
+    "id": "QA-B11R-05",
+    "title": "A deleted listing's old link tells the org owner they have no access",
+    "route": "/org/:orgSlug/property/:propertySlug and /org/:orgSlug/property/:propertySlug/bookings/:bookingId for a deleted listing",
+    "persona": "Org owner (H1)",
+    "plan": "Business",
+    "steps": [
+      "As the owner, delete a listing from Settings (typed-name confirm).",
+      "Open its old dashboard URL, or an old booking URL under it."
+    ],
+    "expected": "A plain \"This listing was deleted\" or not-found screen with a way back to the org properties.",
+    "actual": "\"No property access. You don't have access to this property.\" with Organization properties, Home and Sign out. Handled (no crash, no redirect loop), but it tells the owner of the org the wrong reason.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/d5-_org_qa_b11r_retire_stays_property_qa_b11r_archive_studio-1280.png",
+      "docs/workflow/qa/launch-qa/sessions/b11-remainder.md#2-restore-then-delete"
+    ],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  },
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": null,
+    "id": "QA-B11R-06",
+    "title": "Archived listings still count on the org Dashboard and the Properties total, but not in the list or Analytics",
+    "route": "/org/:orgSlug/dashboard (Total Properties, Properties Performance); /org/:orgSlug/properties (Total properties card); /org/:orgSlug/analytics",
+    "persona": "Org owner (H1)",
+    "plan": "Business",
+    "steps": [
+      "Org with three listings; archive one.",
+      "Open Properties: the default \"All status\" list shows 2, the \"Total properties\" card says 3.",
+      "Open Dashboard: \"Total Properties 3\"; Properties Performance lists the archived listing first with no badge.",
+      "Open Analytics: \"Needs attention 2 of 2 listings\"."
+    ],
+    "expected": "One rule for archived listings across org surfaces: either excluded everywhere by default, or shown with an Archived badge and counted the same way (plan 4.7: archived hidden by default behind a toggle).",
+    "actual": "Properties list and Analytics exclude it; the Properties total card and the Dashboard count it, and the Dashboard lists it as if live. The workspace switcher handles it well (grouped under ARCHIVED).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/h2-_org_qa_b11r_retire_stays_properties-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/h4-_org_qa_b11r_retire_stays_dashboard-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/h4.json",
+      "kame-ops/state/evidence/launch-qa/b11r/h1.json",
+      "kame-ops/state/evidence/launch-qa/b11r/l1-workspace-switcher-1280.png"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  },
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": null,
+    "id": "QA-B11R-07",
+    "title": "Archive and delete confirms skip what happens to the team and what delete removes",
+    "route": "/org/:orgSlug/property/:propertySlug/settings (Listing status: Archive sheet, Delete property dialog)",
+    "persona": "Org owner (H1)",
+    "plan": "Business",
+    "steps": [
+      "On a listing with a team member and an iCal feed, press Archive and read the sheet.",
+      "Archive it, then press Delete and read the dialog."
+    ],
+    "expected": "Plan 4.4 and 4.7: the archive sheet says who is affected (team members); the delete confirmation lists what will be removed (team access, inbox threads, reviews, payment history, marketing records).",
+    "actual": "Archive sheet: new bookings, calendar sync and scheduled posts, current guests, billing; nothing about the team (who then lose all access, see QA-B11R-04). Delete dialog: \"Only for a property with no records. This cannot be undone. Removes the profile, media, and linked records for this property.\" with no list; this listing had a member, an iCal feed and Telegram settings that were all removed.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/a4-archive-impact-sheet-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/d2-delete-dialog-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/d0-before-delete-refs.txt"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  },
+  {
+    "workstream": "B11-REMAINDER",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "02a50cfd769398de178109ca32995f1adec93f2d (served from campaign worktree 665665f88; exercised paths identical)",
+    "issue": null,
+    "id": "QA-B11R-08",
+    "title": "/org/:orgSlug with no sub-page renders an empty dashboard shell",
+    "route": "/org/:orgSlug (ui/src/features/dashboard/org/routes/index.tsx: no index route under OrgAdminShell)",
+    "persona": "Org owner (H1)",
+    "plan": "Business",
+    "steps": [
+      "Sign in as an org owner.",
+      "Open /org/<orgSlug> directly (typed, bookmarked or shared without /dashboard)."
+    ],
+    "expected": "Redirect to /org/<orgSlug>/dashboard, the same way the property shell opens its dashboard at /org/<orgSlug>/property/<slug>.",
+    "actual": "The sidebar renders and the main area stays empty (no content after 21 s, no errors, no failed requests).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11r/h3b-org-dashboard-1280.png",
+      "kame-ops/state/evidence/launch-qa/b11r/h3-_org_qa_b11r_retire_stays-1280.png"
+    ],
+    "category": "functional",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
   }
 ]

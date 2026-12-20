@@ -111,10 +111,10 @@ See [A10 session](sessions/a10.md) for route results.
 
 ## Journeys (Wave B) — pass/fail recorded in findings.json, ticked here when run once clean
 
-- [x] B1 guest stay end-to-end (done: 25 findings, issues 778-786, comments on 628,724,753) · [ ] B2 guest edge cases · [ ] B3 parking end-to-end
+- [x] B1 guest stay end-to-end (done: 25 findings, issues 778-786, comments on 628,724,753) · [x] B2 guest edge cases (done: 9 findings, 0 P0 / 2 P1 / 4 P2 / 3 P3; #847 #848, GHSA-wm7w-gcwc-pm4f private, comments on 724,781,753) · [ ] B3 parking end-to-end
 - [x] B4 new host onboarding (done: 23 findings, issues 797-805, comment on 753)
 - [x] B5 host busy week (done: 11 findings, 4 P1 / 3 P2 / 4 P3, branch qa/b5-findings) · [x] B6 team/RBAC matrix (done on retry: #816-#820, 161 cells checked, 0 cross-listing leaks) · [x] B7 plans/billing matrix (done: #823 #824 #825, comment #753) · [B] B8 super admin day (blocked: the shared local edge-runtime container's `SUPER_ADMIN_EMAILS` allowlist went empty mid-campaign; a `docker restart` doesn't reload it, only a full CLI-level `supabase stop`/`start` does, and that needs Mike's `localstop` word on this repo's safety hook — approvals/tickets/FAQ/feature-switch/rate-limit/AI-limits/announcements/ops-report all verified by source read only, OTP expiry logic verified in source, zero live findings; see `qa/b8-findings` branch)
-- [ ] B9 marketing creator (covered by A7) · [ ] B10 AI quality (covered by C4/C4-LIVE) · [x] B11 multi-property/org (done: #828 #829; remainder run live on branch `qa/b11-remainder-findings`: archive/delete and contract expiry, QA-B11R-01 to 08, 1 P1 / 3 P2 / 4 P3, issues not yet filed) · [x] B12 channel sync (done: #826 #827)
+- [ ] B9 marketing creator (covered by A7) · [ ] B10 AI quality (covered by C4/C4-LIVE) · [x] B11 multi-property/org (done: #828 #829; archive/delete and contract expiry: #849-#852, comment on 753, 1 P1 / 3 P2 / 4 P3) · [x] B12 channel sync (done: #826 #827)
 
 ## Specialist audits (Wave C) — ticked when a report lands in sessions/
 
