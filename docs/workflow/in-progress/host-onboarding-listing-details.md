@@ -1,7 +1,7 @@
 ---
 title: 'Host onboarding refine: only the listing details we need now'
-stage: planned
-status: planned
+stage: in-progress
+status: in-progress
 tags: [workflow, planned, onboarding, setup-guide, property-settings, listing, ux, research]
 updated: 2026-12-21
 ---
