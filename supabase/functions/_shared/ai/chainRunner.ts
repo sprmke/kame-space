@@ -34,6 +34,7 @@
 import type { ChainStep } from '../aiModelRouter.ts';
 import { logEvent } from '../requestLog.ts';
 import { AiProviderError } from './llmTransport.ts';
+import { allowsPii } from './providers.ts';
 
 const MIN_STEP_MS = 1_000;
 /** Time a step needs after its cutoff to settle (timeout and retry cleanup). */
@@ -125,17 +126,19 @@ export type ChainResult<T> = {
 
 /**
  * Runs `attempt` over `steps` (already filtered to configured providers that accept the input)
- * until one succeeds. Throws the last provider error when none does.
+ * until one succeeds. Throws the last provider error when none does. For a `pii` feature, steps
+ * whose provider may not see personal data are dropped here, whatever chain or override built them.
  */
 export async function runChain<T>(
   steps: ChainStep[],
   attempt: (step: ChainStep, ctx: StepContext) => Promise<T>,
-  options: { deadlineMs: number; notConfigured: () => AiProviderError }
+  options: { deadlineMs: number; notConfigured: () => AiProviderError; pii: boolean }
 ): Promise<ChainResult<T>> {
   const started = Date.now();
   const deadlineAt = started + options.deadlineMs;
-  const open = steps.filter((step) => !isStepDown(step, started));
-  const order = open.length > 0 ? open : steps;
+  const usable = options.pii ? steps.filter((step) => allowsPii(step.provider)) : steps;
+  const open = usable.filter((step) => !isStepDown(step, started));
+  const order = open.length > 0 ? open : usable;
   if (order.length === 0) throw options.notConfigured();
 
   let lastError: AiProviderError | null = null;

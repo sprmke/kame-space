@@ -209,6 +209,7 @@ async function callProviders(
       }).then((completion) => ({ ...completion, model: step.model })),
     {
       deadlineMs: config.deadlineMs,
+      pii: config.pii,
       notConfigured: () =>
         new AiProviderError(
           'gemini',
