@@ -50,6 +50,8 @@ On a physical iPhone and an Android phone:
 - Firefox desktop: the call starts and captions appear (device-rate microphone).
 - Panel opens and closes with a short fade; with Reduce Motion on, the turtle stays still and
   nothing animates.
+- Keyboard only: open the panel, press Not now (or Escape), and focus lands on the header
+  Talk to Kame button, on the messages page and in the Contact host popup.
 
 ## Safety and tenant boundaries
 

@@ -18,7 +18,7 @@ function subs(overrides: Partial<MetaAppSubscription> = {}): MetaAppSubscription
   ];
 }
 
-const opts = { expectedCallbackUrl: CALLBACK, requiredFields: FIELDS };
+const opts = { expectedCallbackUrl: CALLBACK, requiredFields: () => FIELDS };
 
 Deno.test('auditMetaAppSubscriptions: a correctly configured app has no problems', () => {
   assertEquals(auditMetaAppSubscriptions(subs(), opts), []);
