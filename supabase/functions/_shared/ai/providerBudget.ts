@@ -66,7 +66,7 @@ const readSpendFromDb: SpendReader = async (provider, sinceDate) => {
     .eq('provider', provider)
     .gte('usage_date', sinceDate);
   if (error) throw new Error(error.message);
-  return (data ?? []).reduce((sum, row) => sum + Number(row.cost_usd ?? 0), 0);
+  return (data ?? []).reduce((sum, row) => sum + Number(row.cost_usd), 0);
 };
 
 let readSpend: SpendReader = readSpendFromDb;
@@ -131,20 +131,18 @@ export async function stepsWithinBudget<T extends { provider: ProviderId }>(
 export async function recordProviderSpend(provider: AiProvider, costUsd: number): Promise<void> {
   const sb = db();
   if (!sb) return;
-  try {
-    const { error } = await sb.rpc('increment_ai_provider_usage_daily', {
-      p_provider: provider,
-      p_usage_date: new Date().toISOString().slice(0, 10),
-      p_call_count: 1,
-      p_cost_usd: Math.max(0, costUsd),
-    });
-    if (error) throw new Error(error.message);
-  } catch (err) {
+  const { error } = await sb.rpc('increment_ai_provider_usage_daily', {
+    p_provider: provider,
+    p_usage_date: new Date().toISOString().slice(0, 10),
+    p_call_count: 1,
+    p_cost_usd: Math.max(0, costUsd),
+  });
+  if (error) {
     logEvent('warn', {
       fn: 'ai-gateway',
       requestId: 'none',
       event: 'ai.provider.spend_record_failed',
-      meta: { provider, error: (err as Error).message },
+      meta: { provider, error: error.message },
     });
   }
 }

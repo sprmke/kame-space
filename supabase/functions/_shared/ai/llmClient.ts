@@ -247,7 +247,6 @@ export async function meter(
         raw.inputTokens,
         raw.outputTokens
       );
-  // Provider spend is real money whoever is billed, so unbilled and platform-only calls count.
   if (!cacheHit) await recordProviderSpend(raw.provider, estimatedCostUsd);
   if (!organizationId || mode === 'none') return 0;
   const usage = {

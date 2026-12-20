@@ -7,7 +7,7 @@
  */
 
 /** Providers with an `AI_BUDGET_USD_<P>` cap (providerBudget.ts). */
-export const AI_BUDGET_PROVIDERS = ['ANTHROPIC', 'OPENAI', 'OPENCODE_GO'];
+const AI_BUDGET_PROVIDERS = ['ANTHROPIC', 'OPENAI', 'OPENCODE_GO'];
 
 /** `AI_FEATURES` in supabase/functions/_shared/aiModelRouter.ts; aiModelRouter_test.ts checks it. */
 export const AI_CHAIN_OVERRIDE_FEATURES = [
