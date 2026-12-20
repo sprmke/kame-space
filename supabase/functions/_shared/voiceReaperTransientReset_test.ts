@@ -4,18 +4,12 @@ import {
   assertStringIncludes,
 } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-// Seed values only: no network, no real project, no real key.
 Deno.env.set('SUPABASE_URL', 'http://seed.invalid');
 Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'seed-not-a-real-key');
 
 const { reapStaleVoiceReceptionistSessions } = await import('./voiceReceptionistService.ts');
 
-// `createServiceClient` (orgAuth.ts) memoizes one Supabase client for the whole process and
-// binds whatever `fetch` is ambient at its first call forever after — it does not re-read
-// `globalThis.fetch` on later calls. So this file installs exactly one mock, before the first
-// call to the function under test, and drives its behaviour afterward through this mutable ref
-// rather than by swapping `globalThis.fetch` per scenario (a second swap would be silently
-// ignored and the scenario would hit the first mock instead).
+// createServiceClient caches its client and its fetch, so fetch is mocked once for the whole file.
 type FetchBehavior = 'reset-then-ok' | 'reset-always' | 'db-error';
 const behavior: { mode: FetchBehavior } = { mode: 'reset-then-ok' };
 let calls = 0;
@@ -45,13 +39,12 @@ const dbError = () =>
     )
   );
 
-globalThis.fetch = (() => {
+globalThis.fetch = () => {
   calls += 1;
   if (behavior.mode === 'db-error') return dbError();
   if (behavior.mode === 'reset-always') return connectionResetError();
-  // 'reset-then-ok': only the very first call in this mode resets.
   return calls === 1 ? connectionResetError() : emptyOk();
-}) as typeof fetch;
+};
 
 Deno.test('voice reaper stale-session load and incident #690 connection reset', async (t) => {
   await t.step(
@@ -60,7 +53,6 @@ Deno.test('voice reaper stale-session load and incident #690 connection reset', 
       behavior.mode = 'reset-then-ok';
       calls = 0;
       const result = await reapStaleVoiceReceptionistSessions();
-      console.log(`fetch calls: ${calls}; reaped: ${result.reaped}`);
       assertEquals(result.reaped, 0);
     }
   );
