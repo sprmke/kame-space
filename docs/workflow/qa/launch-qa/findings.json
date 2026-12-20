@@ -987,5 +987,501 @@
     },
     "confidence": "reproduced",
     "dedupe": []
+  },
+  {
+    "id": "QA-PUB-001",
+    "title": "Development cards advertise a \u20b10 nightly rate",
+    "workstream": "A1",
+    "route": "/search, /developments",
+    "persona": "G0 anonymous visitor",
+    "plan": null,
+    "viewport": "1280px, 375px",
+    "browser": "Playwright Chromium",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Open /search with no filters.",
+      "Read the Azure North Residences development card, then compare it to the only home shown in that development.",
+      "Open /developments and compare the compact development card."
+    ],
+    "expected": "Show the lowest available child listing rate or omit the price until it is known.",
+    "actual": "The search card says \u201cFrom \u20b10 / night\u201d and the browse card says \u201c\u20b10 / night \u00b7 1 home\u201d. The only home shown is \u20b12,799 per night.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a1.md#findings (A1 live DOM, browser network or keyboard observation)"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["MK-11"],
+    "verified_by": [
+      "Codex, 2026-12-20 09:53 UTC, Playwright Chromium on production",
+      "claude (coordinator): live Playwright on kamespace.com, confirmed \"From \u20b10 / night\" card text"
+    ],
+    "issue": 757
+  },
+  {
+    "id": "QA-PUB-002",
+    "title": "Contact opens a sign-in dialog with no visible way back",
+    "workstream": "A1",
+    "route": "/contact",
+    "persona": "G0 anonymous visitor",
+    "plan": null,
+    "viewport": "1280px, 375px",
+    "browser": "Playwright Chromium",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Open /contact as a signed-out visitor.",
+      "Click Question without entering an email.",
+      "Look for a dismiss control and press Escape."
+    ],
+    "expected": "Allow the visitor to return to the page and reach the Support and email alternatives. Explain why sign-in is needed for a ticket.",
+    "actual": "The dialog tells the visitor to sign in to book and keep trip details and offers Continue and Continue with Google. No visible close control is offered, and Escape leaves the dialog open. A reload restores the contact page.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a1.md#findings (A1 live DOM, browser network or keyboard observation)"
+    ],
+    "category": "ux",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 2
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["GL-01", "MK-35", "P4-15"],
+    "verified_by": [
+      "Codex, 2026-12-20 09:53 UTC, Playwright Chromium on production",
+      "claude (coordinator): live Playwright on kamespace.com, confirmed no close control and Escape leaves dialog open"
+    ],
+    "issue": 756
+  },
+  {
+    "id": "QA-PUB-003",
+    "title": "Parking says filters hide results on an unfiltered visit",
+    "workstream": "A1",
+    "route": "/parkings",
+    "persona": "G0 anonymous visitor",
+    "plan": null,
+    "viewport": "1280px, 375px",
+    "browser": "Playwright Chromium",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Open /parkings directly in a fresh anonymous context with no query string.",
+      "Read the zero-results message and inspect the filter controls."
+    ],
+    "expected": "Explain when there are no public slots and offer a relevant way to browse or return.",
+    "actual": "The page shows 0 slots with no filters applied, then says \u201cClear filters or adjust them to see more\u201d and offers Clear filters and Edit filters.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a1.md#findings (A1 live DOM, browser network or keyboard observation)"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 758
+  },
+  {
+    "id": "QA-PUB-004",
+    "title": "Search presents an unrated stay as 0.00 stars",
+    "workstream": "A1",
+    "route": "/search",
+    "persona": "G0 anonymous visitor",
+    "plan": null,
+    "viewport": "1280px, 375px",
+    "browser": "Playwright Chromium",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": ["Open /search without a query.", "Inspect the Kame Home result card."],
+    "expected": "Explain that a property has no reviews or omit the score.",
+    "actual": "The card shows 0.00 and (0), which reads as a poor rating before any guest has rated it.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a1.md#findings (A1 live DOM, browser network or keyboard observation)"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 758
+  },
+  {
+    "id": "QA-PUB-005",
+    "title": "Support makes visitors scan long FAQ lists",
+    "workstream": "A1",
+    "route": "/support",
+    "persona": "G0 anonymous visitor",
+    "plan": null,
+    "viewport": "1280px, 375px",
+    "browser": "Playwright Chromium",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Open /support directly.",
+      "Look for a guest answer about a stay, then scan the Guests and Hosts sections."
+    ],
+    "expected": "Give visitors a quick way to find a relevant answer in each audience section.",
+    "actual": "The default guest answers repeat sign-in and password basics. The controls offer Show all 38 and Show all 203 and there is no FAQ search.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a1.md#findings (A1 live DOM, browser network or keyboard observation)"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["MK-33", "P4-16"],
+    "verified_by": [],
+    "issue": 758
+  },
+  {
+    "id": "QA-PUB-006",
+    "title": "The missing-page screen is delivered as HTTP 200",
+    "workstream": "A1",
+    "route": "*",
+    "persona": "G0 anonymous visitor",
+    "plan": null,
+    "viewport": "1280px, 375px",
+    "browser": "Playwright Chromium",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Open /qa-a1-deliberately-missing directly.",
+      "Inspect the navigation response and rendered robots metadata."
+    ],
+    "expected": "Return HTTP 404 with the branded recovery screen for an unknown URL.",
+    "actual": "The document returns HTTP 200 on both viewports. The app displays Error 404, Take me home and a client-rendered noindex directive.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a1.md#findings (A1 live DOM, browser network or keyboard observation)"
+    ],
+    "category": "seo",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["MK-43"],
+    "verified_by": [],
+    "issue": 755
+  },
+  {
+    "id": "QA-PUB-007",
+    "title": "Property Share loses its accessible name on phone",
+    "workstream": "A1",
+    "route": "/properties/:slug",
+    "persona": "G0 anonymous visitor",
+    "plan": null,
+    "viewport": "375px",
+    "browser": "Playwright Chromium",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Open /properties/kame-home at 375px and wait for the gallery.",
+      "Run axe and inspect the icon-only button in the gallery toolbar."
+    ],
+    "expected": "Give the Share control an accessible name at every viewport.",
+    "actual": "axe reports a button-name violation for the gallery Share control. Its Share text is hidden at this width and the button has no ARIA label.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a1.md#findings (A1 live DOM, browser network or keyboard observation)"
+    ],
+    "category": "a11y",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 758
+  },
+  {
+    "id": "QA-PUB-008",
+    "title": "Property dialogs drop keyboard focus when dismissed",
+    "workstream": "A1",
+    "route": "/properties/:slug",
+    "persona": "G0 anonymous visitor",
+    "plan": null,
+    "viewport": "1280px, 375px",
+    "browser": "Playwright Chromium",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Open /properties/kame-home and wait for the listing to load.",
+      "Focus Show all 28 amenities and press Enter, then Escape.",
+      "Repeat for Reserve with no dates selected and inspect the focused element."
+    ],
+    "expected": "Return focus to the button that opened the dialog.",
+    "actual": "Both dialogs closed, but focus moved to the document body instead of the originating control. The next key navigation starts away from the original task.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a1.md#findings (A1 live DOM, browser network or keyboard observation)"
+    ],
+    "category": "a11y",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 758
+  },
+  {
+    "id": "QA-PUB-009",
+    "title": "Listing details have low-contrast breadcrumbs and labels",
+    "workstream": "A1",
+    "route": "/properties/:slug, /developments/:slug",
+    "persona": "G0 anonymous visitor",
+    "plan": null,
+    "viewport": "1280px, 375px",
+    "browser": "Playwright Chromium",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Open /properties/kame-home and /developments/azure-north-residences at 375px.",
+      "Run axe on the light-theme details after the listing data loads."
+    ],
+    "expected": "Breadcrumb links and small labels meet WCAG AA text contrast.",
+    "actual": "axe found five low-contrast nodes on the phone property detail, including breadcrumb links. It found three on desktop development detail, including breadcrumbs, and one on phone development detail.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a1.md#findings (A1 live DOM, browser network or keyboard observation)"
+    ],
+    "category": "a11y",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 758
+  },
+  {
+    "id": "QA-PUB-010",
+    "title": "Services and 404 small labels fail text contrast",
+    "workstream": "A1",
+    "route": "/services, *",
+    "persona": "G0 anonymous visitor",
+    "plan": null,
+    "viewport": "1280px, 375px",
+    "browser": "Playwright Chromium",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Open /services and /qa-a1-deliberately-missing in the light theme.",
+      "Run axe at desktop and phone widths."
+    ],
+    "expected": "Small labels in the shared empty state meet WCAG AA text contrast.",
+    "actual": "axe reported the uppercase label as a low-contrast node on both routes at both widths.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a1.md#findings (A1 live DOM, browser network or keyboard observation)"
+    ],
+    "category": "a11y",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [753, "QA-A11Y-006", "QA-A11Y-011"],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-PUB-011",
+    "title": "Services offers search before there are any services",
+    "workstream": "A1",
+    "route": "/services",
+    "persona": "G0 anonymous visitor",
+    "plan": null,
+    "viewport": "1280px, 375px",
+    "browser": "Playwright Chromium",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Open Services in the desktop navigation or visit /services directly.",
+      "Compare the What and When search controls with the Coming Soon content."
+    ],
+    "expected": "Provide a service-related next step or make it clear this is a preview without a searchable catalog.",
+    "actual": "The desktop nav opens a Coming Soon page with service chips and a What/When search. The guide confirms the chips are decorative and search is general-purpose.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a1.md#findings (A1 live DOM, browser network or keyboard observation)"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["MK-39"],
+    "verified_by": [],
+    "issue": 758
+  },
+  {
+    "id": "QA-PUB-012",
+    "title": "Host profile repeats its recommendation and adds a second identity",
+    "workstream": "A1",
+    "route": "/hosts/:orgSlug",
+    "persona": "G0 anonymous visitor",
+    "plan": null,
+    "viewport": "1280px, 375px",
+    "browser": "Playwright Chromium",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Open Kame Home from /properties, then follow the Kame Homes host link.",
+      "Read the host profile hero."
+    ],
+    "expected": "Show the organization name once with its Recommended badge, as specified in properties.md.",
+    "actual": "The hero shows Kame Homes with Recommended, repeats Recommended host, and adds Hosted by Kame Home - Azure North Staycation.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a1.md#findings (A1 live DOM, browser network or keyboard observation)"
+    ],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-PUB-013",
+    "title": "One available home is labeled as plural",
+    "workstream": "A1",
+    "route": "/search",
+    "persona": "G0 anonymous visitor",
+    "plan": null,
+    "viewport": "1280px, 375px",
+    "browser": "Playwright Chromium",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Open /search without a query.",
+      "Read the count badge on the Azure North Residences result."
+    ],
+    "expected": "Use \u201c1 home available\u201d when the count is one.",
+    "actual": "The search card says \u201c1 homes available\u201d.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a1.md#findings (A1 live DOM, browser network or keyboard observation)"
+    ],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["MK-12"],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-PUB-014",
+    "title": "About describes the platform in internal terms",
+    "workstream": "A1",
+    "route": "/about",
+    "persona": "G0 anonymous visitor",
+    "plan": null,
+    "viewport": "1280px, 375px",
+    "browser": "Playwright Chromium",
+    "lane": "P",
+    "sha": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
+    "steps": [
+      "Open /about as a first-time guest.",
+      "Read the hero and the descriptions below What the platform covers."
+    ],
+    "expected": "Explain who runs the platform and what it does in terms a new guest can follow.",
+    "actual": "The page leads with \u201cone operating system\u201d and uses \u201cstatus workflow\u201d and \u201cpermission-scoped dashboards\u201d in the public explanation.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a1.md#findings (A1 live DOM, browser network or keyboard observation)"
+    ],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["MK-38"],
+    "verified_by": [],
+    "issue": 753
   }
 ]

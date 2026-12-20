@@ -37,16 +37,16 @@ update it after every workstream reports. Coverage ticks: [`COVERAGE.md`](./COVE
 
 ## Workstream status
 
-| ID              | Title                      | Lane | Provider                                                                     | Status   | Dispatch         | Findings filed                     |
-| --------------- | -------------------------- | ---- | ---------------------------------------------------------------------------- | -------- | ---------------- | ---------------------------------- |
-| Z1              | Local suite health         | L    | claude (retry 2; opencode capped, cursor failed to start)                    | running  | ctx_f6730806a0ac | -                                  |
-| Z2              | Security scanners (static) | L    | claude (retry; cursor failed to start)                                       | **done** | ctx_f50c24e50b75 | #747 #749 #750 #751 #753           |
-| Z3              | Supabase advisors          | P    | (direct, blocked)                                                            | blocked  | n/a              | SUPABASE_ACCESS_TOKEN not exported |
-| Z-SCAN (Z4/5/6) | Lighthouse, axe, ZAP       | P+L  | codex (retry; opencode2 capped); prod Lighthouse run by coordinator directly | **done** | ctx_7c0aafea9ae5 | #748 #752 #753                     |
-| A1              | Public discovery sweep     | P    | codex                                                                        | running  | ctx_d4dd9add078d | -                                  |
-| C3              | Web client security        | L+P  | claude                                                                       | running  | ctx_b0df2488cee4 | -                                  |
-| C14             | SEO and sharing            | P    | codex                                                                        | **done** | ctx_ccec3d1b2d15 | #755, comment on #753              |
-| C13             | Operations health          | L+P  | codex                                                                        | running  | ctx_a4ffc641c182 | -                                  |
+| ID              | Title                      | Lane | Provider                                                                     | Status   | Dispatch         | Findings filed                        |
+| --------------- | -------------------------- | ---- | ---------------------------------------------------------------------------- | -------- | ---------------- | ------------------------------------- |
+| Z1              | Local suite health         | L    | claude (retry 2; opencode capped, cursor failed to start)                    | running  | ctx_f6730806a0ac | -                                     |
+| Z2              | Security scanners (static) | L    | claude (retry; cursor failed to start)                                       | **done** | ctx_f50c24e50b75 | #747 #749 #750 #751 #753              |
+| Z3              | Supabase advisors          | P    | (direct, blocked)                                                            | blocked  | n/a              | SUPABASE_ACCESS_TOKEN not exported    |
+| Z-SCAN (Z4/5/6) | Lighthouse, axe, ZAP       | P+L  | codex (retry; opencode2 capped); prod Lighthouse run by coordinator directly | **done** | ctx_7c0aafea9ae5 | #748 #752 #753                        |
+| A1              | Public discovery sweep     | P    | codex                                                                        | **done** | ctx_d4dd9add078d | #756 #757 #758, comments on #753 #755 |
+| C3              | Web client security        | L+P  | claude                                                                       | running  | ctx_b0df2488cee4 | -                                     |
+| C14             | SEO and sharing            | P    | codex                                                                        | **done** | ctx_ccec3d1b2d15 | #755, comment on #753                 |
+| C13             | Operations health          | L+P  | codex                                                                        | running  | ctx_a4ffc641c182 | -                                     |
 
 **C14 verified findings:** 0 P0/P1. `QA-PUB-1401` (P2, soft 404 on invalid listing slugs and unknown routes)
 matched the UX register's `MK-43` (filed 2026-11-19, `verified: false`, never tracked on GitHub) — reconfirmed

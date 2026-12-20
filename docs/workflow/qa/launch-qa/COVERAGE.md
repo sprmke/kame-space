@@ -11,17 +11,29 @@ kind: reference
 Legend: `[ ]` not started · `[~]` in progress · `[x]` done · `[B]` blocked (reason in parens). One row per route
 group from the plan's section 3; a workstream updates its rows when it reports.
 
-## 3.1 Public / anonymous guest — workstream A1
+## 3.1 Public / anonymous guest — workstream A1 — done
 
-- [ ] `/` home, `/explore-preview`, `/v2`
-- [ ] `/search`
-- [ ] `/for-hosts`, `/for-hosts/pricing` (+ preview/v2-v5 redirects)
-- [ ] `/services`
-- [ ] `/hosts/:orgSlug`
-- [ ] `/properties`, `/properties/in/:location`, `/properties/:slug`
-- [ ] `/parkings`, `/parkings/in/:location`, `/parkings/:slug`, `/parkings/:slug/form`, `/parkings/requests/:id`
-- [ ] `/developments` (+ in/:location, :slug, :slug/properties, :slug/parking)
-- [ ] `/about`, `/contact`, `/support`, `/terms`, `/privacy`, `/cookies`
+Lane P, G0, Playwright Chromium at 1280px and 375px, production (`b9fe0f143`). See
+[A1 session](sessions/a1.md). Findings filed: #756 #757 #758, comments on #753 and #755.
+
+- [x] `/` home
+- [ ] `/explore-preview`, `/v2` (outside this dispatch)
+- [x] `/search` (populated, blank and no-match queries)
+- [x] `/for-hosts`, `/for-hosts/pricing`
+- [ ] `/for-hosts/preview`, `/for-hosts/v2`–`/v5` redirects (outside this dispatch)
+- [x] `/services`
+- [x] `/hosts/:orgSlug` (`kame-homes`)
+- [x] `/properties`, `/properties/in/:location`, `/properties/:slug` (`san-fernando`, `kame-home`)
+- [x] `/parkings` (empty public catalog)
+- [B] `/parkings/in/:location` (`san-fernando` redirects to the empty index — likely just no published
+  production parking in that location, re-check with a real slug in A9)
+- [B] `/parkings/:slug` (no published parking link discovered; the local-seed slug doesn't exist on
+  production, re-check with a real slug in A9)
+- [ ] `/parkings/:slug/form`, `/parkings/requests/:id` (outside this dispatch)
+- [x] `/developments`, `/developments/:slug` (`azure-north-residences`)
+- [ ] `/developments/in/:location`, `/developments/:slug/properties`, `/developments/:slug/parking` (outside this dispatch)
+- [x] `/about`, `/contact`, `/support`, `/terms`, `/privacy`, `/cookies`
+- [x] `*` 404
 - [ ] `*` 404
 
 ## 3.1b Listing/token pages — workstream A2

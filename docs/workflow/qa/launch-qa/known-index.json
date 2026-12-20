@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-20 (refreshed after wave 1)",
+  "generated": "2026-12-20 (refreshed after a1)",
   "baseline": {
     "main": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
     "develop": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1"
@@ -7,6 +7,59 @@
   "instructions": "Before filing any new finding, check it against ALL FOUR sources below. If it matches, comment/update the existing item instead of filing a new issue, and record the match in findings.json under 'dedupe'.",
   "sources": {
     "github_issues_open": [
+      {
+        "number": 758,
+        "title": "7 public-surface UX and accessibility issues (search, parkings, support, property detail)",
+        "labels": [
+          "module:ui",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 757,
+        "title": "Development cards still advertise a \u20b10 nightly rate (MK-11, still open)",
+        "labels": [
+          "module:marketing-site",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 756,
+        "title": "Sign-in dialog traps every anonymous visitor on contact and booking forms (GL-01, still open)",
+        "labels": [
+          "module:ui",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 755,
+        "title": "Soft 404: unknown routes and invalid listings return HTTP 200 to browsers (MK-43, still open)",
+        "labels": [
+          "module:marketing-site",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 754,
+        "title": "AI gateway: per-provider monthly budget cap (AI_BUDGET_USD_<PROVIDER>)",
+        "labels": ["agent-found", "agent-ready"]
+      },
       {
         "number": 753,
         "title": "Launch QA polish backlog: minor a11y, CI scanner coverage, secret-scan blind spots",
