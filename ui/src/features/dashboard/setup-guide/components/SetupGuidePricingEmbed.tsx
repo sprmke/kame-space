@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { CalendarX2 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { useOptionalOrgContext } from '@/features/dashboard/org/components/RequireOrgContext';
+import { doubleBookingReminder } from '@/features/dashboard/org/lib/listedOnCopy';
+import { normalizeListedOn } from '@/features/dashboard/org/lib/propertyListingDetails';
 import { ParkingPricingRatesFormCard } from '@/features/dashboard/parking/components/ParkingPricingRatesFormCard';
 import {
   useParkingPricing,
@@ -12,15 +17,15 @@ import {
   parkingPricingDefaultsFromDto,
 } from '@/features/dashboard/parking/lib/parkingPricingDefaults';
 import {
-  isValidParkingRate,
-  PARKING_MIN_RATE_MESSAGE,
-} from '@/features/dashboard/parking/lib/parkingRateRules';
-import {
   buildParkingPricingSavePatch,
   parkingPricingBaselineFromDto,
   parkingPricingFormHasBaseRateChanges,
   type ParkingPricingFormBaseline,
 } from '@/features/dashboard/parking/lib/parkingPricingSave';
+import {
+  isValidParkingRate,
+  PARKING_MIN_RATE_MESSAGE,
+} from '@/features/dashboard/parking/lib/parkingRateRules';
 import { PricingRatesFormCard } from '@/features/dashboard/pricing/components/PricingRatesFormCard';
 import {
   usePropertyPricing,
@@ -63,6 +68,10 @@ function markPricingReviewed(
 
 export function SetupGuidePropertyPricingEmbed({ propertyId }: { propertyId: string }) {
   const { org, persisted } = useSetupGuide();
+  const orgContext = useOptionalOrgContext();
+  const channelReminder = doubleBookingReminder(
+    normalizeListedOn(orgContext?.property.settings?.listedOn)
+  );
   const write = useSetupGuideStateWrite(org?.id);
   const stepId = `property.${propertyId}.pricing`;
   const { data: access } = usePropertyPermissions();
@@ -193,7 +202,7 @@ export function SetupGuidePropertyPricingEmbed({ propertyId }: { propertyId: str
     );
   }
 
-  return (
+  const ratesCard = (
     <PricingRatesFormCard
       weekdayRate={weekdayRate}
       weekendRate={weekendRate}
@@ -213,6 +222,17 @@ export function SetupGuidePropertyPricingEmbed({ propertyId }: { propertyId: str
       onAmountChange={updateFeeAmount}
       onSaveClick={() => void save()}
     />
+  );
+
+  if (!channelReminder) return ratesCard;
+  return (
+    <div className="space-y-4">
+      <p className="bg-muted/40 text-foreground flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm">
+        <CalendarX2 className="text-muted-foreground mt-0.5 size-4 shrink-0" aria-hidden />
+        {channelReminder}
+      </p>
+      {ratesCard}
+    </div>
   );
 }
 
