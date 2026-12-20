@@ -103,8 +103,7 @@ function eventErrorText(event: Sentry.ErrorEvent): string {
  */
 export function shouldIgnoreSwScriptLoadNoise(event: Sentry.ErrorEvent): boolean {
   if (!SW_SCRIPT_LOAD_FAILURE.test(eventErrorText(event))) return false;
-  const tags = (event.tags ?? {}) as Record<string, unknown>;
-  return tags.runtime !== 'service_worker';
+  return event.tags?.runtime !== 'service_worker';
 }
 
 export function initSentry(): void {
@@ -157,9 +156,7 @@ export function initSentry(): void {
         'ResizeObserver loop limit exceeded',
         'ResizeObserver loop completed with undelivered notifications',
         'Non-Error promise rejection captured with value: undefined',
-        // Browser / extension CSP noise (not app faults).
         /Refused to evaluate a string as JavaScript because 'unsafe-eval'/i,
-        // Safari / WKWebView cleared site storage (user or OS); not an app fault.
         /Database deleted by request of the user/i,
       ],
       beforeSend(event) {

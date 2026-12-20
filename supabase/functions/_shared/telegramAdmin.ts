@@ -14,6 +14,7 @@ import { verifyCronSecret } from './cronSecretGate.ts';
 import { DatabaseService } from './databaseService.ts';
 import { manilaTodayYmd, normalizeBookingDateToYmd } from './calendarAvailabilityManila.ts';
 import { normalizeTelegramChatId } from './telegramMarketing.ts';
+import { formatTelegramNetworkError } from './telegramApi.ts';
 import {
   getPropertyTelegramCredentialsStatus,
   resolvePropertyTelegramCredentials,
@@ -625,9 +626,6 @@ async function sendAdminTelegramMessage(
     await logSend(true);
     return { ok: true };
   } catch (error) {
-    // Deno fetch throws on connection reset / TLS / DNS. That is a delivery outcome, not
-    // a cron fault: return ok:false so the hourly runner records the miss without Sentry.
-    const { formatTelegramNetworkError } = await import('./telegramApi.ts');
     const message = formatTelegramNetworkError(error);
     console.error('[telegram-admin] sendMessage network:', message);
     await logSend(false, message);

@@ -27,7 +27,7 @@ describe('reportQueryError', () => {
     expect(captureMock).not.toHaveBeenCalled();
   });
 
-  it('does not report a 4xx - the handler answering correctly', () => {
+  it('does not report a 4xx - the handler answered correctly', () => {
     for (const status of [400, 404, 409, 429]) {
       reportQueryError(edgeError(status), 'query', ['bookings']);
     }

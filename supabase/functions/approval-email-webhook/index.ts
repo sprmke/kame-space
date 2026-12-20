@@ -40,6 +40,7 @@ import { formatPublicUrl } from '../_shared/utils.ts';
 import { WorkflowOrchestrator } from '../_shared/workflowOrchestrator.ts';
 import { buildActorContext } from '../_shared/activityLog.ts';
 import { capturePostHogEvent } from '../_shared/posthog.ts';
+import { raiseOpsAlertAfterResponse } from '../_shared/ops/opsAlert.ts';
 
 type ResendReceivedEvent = {
   type?: string;
@@ -505,8 +506,6 @@ servePublic('approval-email-webhook', async (req) => {
       windowSec: 60,
     });
     if (limited) return limited;
-    // Deliberate 4xx: rotated secret or a probe. Page ops (deduped), not Sentry.
-    const { raiseOpsAlertAfterResponse } = await import('../_shared/ops/opsAlert.ts');
     await raiseOpsAlertAfterResponse({
       key: 'webhook:resend_inbound_signature',
       tier: 'p2',

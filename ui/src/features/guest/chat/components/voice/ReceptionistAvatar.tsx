@@ -155,11 +155,9 @@ export function ReceptionistAvatar({ state, size = 160, className }: Props) {
     let lastFrame = 0;
 
     const animate = (now: number) => {
-      if (now - lastFrame >= 1000 / 30) {
+      const host = hostRef.current;
+      if (host && now - lastFrame >= 1000 / 30) {
         lastFrame = now;
-        const host = hostRef.current;
-        // Unmount / first paint can leave the host unset; getComputedStyle requires an Element.
-        if (!host) return;
         const readLevel = (name: string) => {
           const value = Number.parseFloat(getComputedStyle(host).getPropertyValue(name));
           return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;

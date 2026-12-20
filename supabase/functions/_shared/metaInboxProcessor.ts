@@ -416,7 +416,6 @@ async function applyMetaMessageEvent(
       source: opts.source ?? 'webhook',
       sender_app: isFromPage ? (isEcho ? 'kame' : 'other') : null,
       routing: event.channel,
-      // Must not split a surrogate pair: PostgREST rejects the body as PGRST102.
       subject_preview: truncateUtf16Safe(preview, 500),
       messaging_window_expires_at: isFromPage ? null : metaMessagingWindowExpiry(event.eventTime),
       unread_delta: opts.unreadDelta ?? 1,

@@ -34,10 +34,6 @@ const NON_FAULT_PATTERNS = [
   /networkerror/i,
 ];
 
-export function isBrowserStorageFailure(message: string): boolean {
-  return STORAGE_FAILURE_PATTERNS.some((pattern) => pattern.test(message));
-}
-
 export function isServiceWorkerNonFault(message: string): boolean {
   return NON_FAULT_PATTERNS.some((pattern) => pattern.test(message));
 }

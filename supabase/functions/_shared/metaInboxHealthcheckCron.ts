@@ -50,22 +50,11 @@ async function auditAppSubscription(): Promise<{
         console.error('[meta-inbox-webhook-healthcheck] app subscribe failed:', result.failed);
       }
       if (result.repaired.length > 0) {
-        try {
-          subscriptions = await fetchMetaAppSubscriptions();
-          problems = auditMetaAppSubscriptions(subscriptions, {
-            expectedCallbackUrl: expectedMetaWebhookCallbackUrl(),
-            requiredFields: requiredMetaAppFields,
-          });
-        } catch (verifyError) {
-          // Verification read failed after some repairs: keep what we repaired and the last
-          // known problems, mark the verification failed, and do not raise or resolve drift.
-          const message =
-            verifyError instanceof Error
-              ? verifyError.message
-              : 'App subscription verification read failed';
-          console.warn('[meta-inbox-webhook-healthcheck] app subscription verification:', message);
-          return { problems, error: message, repaired };
-        }
+        subscriptions = await fetchMetaAppSubscriptions();
+        problems = auditMetaAppSubscriptions(subscriptions, {
+          expectedCallbackUrl: expectedMetaWebhookCallbackUrl(),
+          requiredFields: requiredMetaAppFields,
+        });
       }
     }
 
@@ -76,10 +65,7 @@ async function auditAppSubscription(): Promise<{
         tier: 'p2',
         source: 'job',
         title: 'Meta app webhook subscription drift',
-        summary: problems
-          .map((p) => p.detail)
-          .join(' ')
-          .slice(0, 280),
+        summary: problems.map((p) => p.detail).join(' '),
         context: {
           problem_count: problems.length,
           reasons: problems.map((p) => p.reason),
@@ -88,8 +74,6 @@ async function auditAppSubscription(): Promise<{
         },
       });
     } else {
-      // A clean audit resolves a previously raised drift alert so a later recurrence is not
-      // suppressed by the alert dedupe window.
       await resolveOpsAlert('meta:app_subscription_drift', 'Meta app webhook subscriptions clean');
     }
     return { problems, error: null, repaired };

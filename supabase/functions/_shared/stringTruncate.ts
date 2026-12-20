@@ -8,9 +8,10 @@
 export function truncateUtf16Safe(value: string, maxUnits: number): string {
   if (maxUnits <= 0) return '';
   if (value.length <= maxUnits) return value;
-  let end = maxUnits;
-  const last = value.charCodeAt(end - 1);
-  // High surrogate (U+D800–U+DBFF) with its low pair cut off.
-  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+  const end = isHighSurrogate(value.charCodeAt(maxUnits - 1)) ? maxUnits - 1 : maxUnits;
   return value.slice(0, end);
+}
+
+function isHighSurrogate(code: number): boolean {
+  return code >= 0xd800 && code <= 0xdbff;
 }

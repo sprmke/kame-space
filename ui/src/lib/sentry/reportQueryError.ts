@@ -93,12 +93,7 @@ function isAuthMissing(error: unknown): boolean {
  * call sites. They are not faults: a missing property slug, RBAC deny, or client-side
  * validation already has UI handling.
  */
-const EXPECTED_OUTCOME_MESSAGES = [
-  'property not found',
-  'parking not found',
-  'access restricted',
-  'unsupported file type for approved gaf: use application/pdf',
-];
+const EXPECTED_OUTCOME_MESSAGES = ['property not found', 'parking not found', 'access restricted'];
 
 function isExpectedOutcome(error: unknown): boolean {
   const like = asErrorLike(error);
@@ -128,7 +123,7 @@ function requestIdOf(error: unknown): string | null {
 
 /** Edge wrappers (`adminEdgeFetch` / `callEdgeFunction`) already called `reportEdgeFailure`. */
 function isAlreadyReportedByEdgeWrapper(error: unknown): boolean {
-  if (error instanceof AdminEdgeFetchError) return error.sentryReported !== false;
+  if (error instanceof AdminEdgeFetchError) return true;
   const like = asErrorLike(error);
   return like?.sentryReported === true;
 }

@@ -180,8 +180,7 @@ export function auditMetaAppSubscriptions(
   const normalize = (url: string | null) => (url ?? '').trim().replace(/\/+$/, '');
 
   for (const object of ['page', 'instagram'] as const) {
-    const manualNote =
-      object === 'instagram' ? ' Fix manually in the Meta App Dashboard.' : '';
+    const manualNote = object === 'instagram' ? ' Fix manually in the Meta App Dashboard.' : '';
     const row = subscriptions.find((entry) => entry.object === object);
     if (!row) {
       problems.push({
@@ -273,38 +272,25 @@ export async function subscribeMetaAppWebhook(object: 'page'): Promise<void> {
  * Repair app-level `page` subscription drift found by {@link auditMetaAppSubscriptions}.
  *
  * Instagram app-level drift is left untouched for manual App Dashboard correction.
- * Returns how many objects were re-subscribed. Callers should re-audit after this.
+ * Returns the objects re-subscribed and those that failed. Callers should re-audit after this.
  */
 export async function reconcileMetaAppSubscriptions(
   problems: MetaAppSubscriptionProblem[]
-): Promise<{ attempted: number; repaired: string[]; failed: Array<{ object: string; error: string }> }> {
-  const objects = new Set<'page'>();
-  for (const problem of problems) {
-    if (problem.object !== 'page') continue;
-    if (
-      problem.reason === 'missing' ||
-      problem.reason === 'missing_fields' ||
-      problem.reason === 'inactive' ||
-      problem.reason === 'wrong_callback_url'
-    ) {
-      objects.add('page');
-    }
+): Promise<{ repaired: string[]; failed: Array<{ object: string; error: string }> }> {
+  if (!problems.some((problem) => problem.object === 'page')) {
+    return { repaired: [], failed: [] };
   }
-
-  const repaired: string[] = [];
-  const failed: Array<{ object: string; error: string }> = [];
-  for (const object of objects) {
-    try {
-      await subscribeMetaAppWebhook(object);
-      repaired.push(object);
-    } catch (error) {
-      failed.push({
-        object,
-        error: error instanceof Error ? error.message : 'subscribe failed',
-      });
-    }
+  try {
+    await subscribeMetaAppWebhook('page');
+    return { repaired: ['page'], failed: [] };
+  } catch (error) {
+    return {
+      repaired: [],
+      failed: [
+        { object: 'page', error: error instanceof Error ? error.message : 'subscribe failed' },
+      ],
+    };
   }
-  return { attempted: objects.size, repaired, failed };
 }
 
 type MetaTokenDebugResult = {

@@ -347,7 +347,6 @@ export async function raiseOpsAlert(input: OpsAlertInput): Promise<OpsAlertOutco
     }
     const { data: claimed } = await claim.select(OPS_ALERT_COLUMNS).maybeSingle();
     if (!claimed) {
-      // Another request owns notification for this alert.
       return { notified: false };
     }
 

@@ -108,8 +108,7 @@ export function useGuestPaymentInfo() {
         const err = new Error(json.error ?? 'Failed to load payment info') as Error & {
           status: number;
         };
-        // Carry the HTTP status so QueryCache treats 4xx as an expected outcome, not a fault.
-        err.status = res.status || 404;
+        err.status = res.status;
         throw err;
       }
       return json.data;

@@ -195,7 +195,6 @@ async function callEdgeFunctionInner<T>(
     throw (() => {
       const error = new Error((json.error as string) ?? 'Request failed') as EdgeCallError;
       error.status = res.status;
-      // reportEdgeFailure already ran; QueryCache must not open a second issue.
       error.sentryReported = true;
       if (typeof json.code === 'string') error.code = json.code;
       if (json.details !== undefined) error.details = json.details;
