@@ -2,7 +2,7 @@
 title: 'Onboarding — operator guide'
 status: active
 tags: [guides, routes, onboarding]
-updated: 2026-09-14
+updated: 2026-12-21
 ---
 
 # Onboarding — operator guide
@@ -13,12 +13,12 @@ Route: `/onboarding`
 
 ## Progress overview
 
-| Section      | E2E save | Validation | Docs       | Notes                                                                                                    |
-| ------------ | -------- | ---------- | ---------- | -------------------------------------------------------------------------------------------------------- |
-| Organization | ✅       | ✅         | Documented | Name + contact phone (no rights on this step)                                                            |
-| Hosting      | ✅       | ✅         | Documented | Property and/or Parking + **Property Rights** (Parking Rights if parking-only; contract end when needed) |
-| Verify       | ✅       | ✅         | Documented | Host: Valid ID + Facebook Page only. Listing proof uploads are listing Tier 1.                           |
-| Get Verified | ✅       | ✅         | Documented | Host CTA on org routes; listing verification CTA on property/parking only                                |
+| Section      | E2E save | Validation | Docs       | Notes                                                                                                                                               |
+| ------------ | -------- | ---------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Organization | ✅       | ✅         | Documented | Name + contact phone (no rights on this step)                                                                                                       |
+| Hosting      | ✅       | ✅         | Documented | Property and/or Parking + **Property Rights** (Parking Rights if parking-only; contract end when needed); unit type and Also listed on per property |
+| Verify       | ✅       | ✅         | Documented | Host: Valid ID + Facebook Page only, plus the Terms checkbox. Listing proof uploads are listing Tier 1.                                             |
+| Get Verified | ✅       | ✅         | Documented | Host CTA on org routes; listing verification CTA on property/parking only                                                                           |
 
 ---
 
@@ -56,6 +56,14 @@ First-time hosts complete this wizard right after signing in with Google: organi
   A: Tap **Submit renewal contract** in the reminder, or open **Verification** from the property or parking sidebar.
 - Q: What Facebook screenshot do I need on setup?
   A: A screenshot of your Facebook Page while you are logged in as admin or editor.
+- Q: I closed the tab halfway through setup. Do I have to start again?
+  A: No. Your answers for the first two steps stay on that device for 7 days. Open setup again and you continue where you stopped. Tap **Start over** in the message if you want a clean form. Uploads on the last step are not kept.
+- Q: Why does setup ask for the unit type?
+  A: It sets bedrooms, bathrooms and how many guests the unit takes, so you don't enter them later. You can change it in Property Settings, under Property details.
+- Q: What is "Also listed on" for?
+  A: It tells us where else you sell the unit, like Airbnb or Agoda. If you pick one, the Setup Guide reminds you to block those dates in Kame so guests can't double book. It does not connect your accounts.
+- Q: Why do I have to tick the Terms box?
+  A: You confirm that you accept the Terms and that you have the right to rent out the listing. We record it once for your organization.
 - Q: Where do I upload listing ownership documents?
   A: After setup, open **Get Verified** and upload in the **Listings** section, or open **Verification** on the property or parking sidebar. Upload proof of ownership or authorization on listing **Verified**. Additional proof and the Azure Property Management email confirmation go on listing **Recommended**.
 
@@ -64,8 +72,15 @@ First-time hosts complete this wizard right after signing in with Google: organi
 ## Steps
 
 1. **Organization** — organization name, contact **Name**, **Contact number**. Organization name availability is checked after typing pauses (reserved-name rules below).
-2. **Hosting** — choose **Property** and/or **Parking** (multi-select toggles); fill tower/unit and/or parking slot in the same step. **Property name** is required when Property is selected (tower + unit alone do not enable Continue). Property names follow the same reserved-name rules as org names. At least one host type must be selected. Residence is currently Azure-only (field **?** help). **Property Rights** (or **Parking Rights** when parking-only) lives in that listing card — same `ORG_VERIFICATION_RIGHTS` options. **Contract end date** appears when the rights option is Authorized Representative or Sublessee.
-3. **Verify** — trust notice + **Let's get verified**. **Valid ID** and **Facebook Page screenshot** only. Listing files are **not** collected here. Proof of ownership belongs on listing **Verified**; additional proof and Azure PMO belong on listing **Recommended**.
+2. **Hosting** — choose **Property** and/or **Parking** (multi-select toggles); fill tower/unit and/or parking slot in the same step. **Property name** is required when Property is selected (tower + unit alone do not enable Continue). Property names follow the same reserved-name rules as org names. At least one host type must be selected. Residence is currently Azure-only (field **?** help). The property card also has:
+   - **Unit type** chips from the residence catalog (`get-residence-unit-types`), first type preselected. The line under it ("Up to 5 guests · 1 bedroom · 1 bathroom") is the capacity the server will store; there is no separate guest counter.
+   - **Also listed on** (optional): Airbnb, Agoda, Booking.com, Facebook, Nowhere yet. "Nowhere yet" clears the others; no pick stores nothing.
+
+   **Property Rights** (or **Parking Rights** when parking-only) lives in that listing card — same `ORG_VERIFICATION_RIGHTS` options. **Contract end date** appears when the rights option is Authorized Representative or Sublessee.
+
+3. **Verify** — trust notice + **Let's get verified**. **Valid ID** and **Facebook Page screenshot** only, then the checkbox "I agree to the Terms and I have the right to rent out this listing." (the Terms link opens the legal sheet, so the form keeps its state). **Finish setup** stays disabled until the box is ticked. Listing files are **not** collected here. Proof of ownership belongs on listing **Verified**; additional proof and Azure PMO belong on listing **Recommended**.
+
+**Progress on this device.** Steps 1 and 2 answers are saved to `localStorage` (`kame.onboardingDraft.v1.<userId>`, 7-day expiry) shortly after each change. Coming back restores them, reopens the step reached (at most step 2) and shows "Progress restored" with **Start over**. Never saved: uploads, live capture, the Terms checkbox. Cleared on Finish setup, Start over, sign-out, expiry or a version change. Restored names and units re-run the availability checks.
 
 Contact name pre-fills from the Google account display name when available.
 
@@ -110,7 +125,14 @@ One rights select on the hosting step — **Property Rights** inside the Propert
 
 ## Save path
 
-1. **Finish setup** → `POST create-organization` (contact + hostModes + property/parking; **`contactRole`** from Step 2 Property Rights / Parking Rights). Skipped on retry if this session already created the org. **409** (already own) → refetch `list-organizations` and redirect to the existing workspace.
+1. **Finish setup** → `POST create-organization` (contact + hostModes + property/parking; **`contactRole`** from Step 2 Property Rights / Parking Rights; `unitTypeId`, `listedOn`, `termsAccepted: true`, `termsVersion` = `LEGAL_LAST_UPDATED`). Without `termsAccepted` the server returns 400 "Accept the Terms to finish. If you do not see the checkbox, refresh the page." The server:
+   - resolves the unit type from the residence catalog and stores capacity, bedrooms and bathrooms from it (clients never send capacity numbers here);
+   - seeds the first property like **Add property** (`buildNewPropertySeed`: residence defaults, Azure location, address, `max_guests`) and seeds settings rows with the residence;
+   - merges `organizations.settings` and adds `termsAcceptance: { version, acceptedAt, acceptedBy }`;
+   - upserts the owner's `organization_members` contact row (display name and phone from step 1), which is the guest-facing host contact. Owner rows never count as seats.
+
+   Skipped on retry if this session already created the org. **409** (already own) → refetch `list-organizations` and redirect to the existing workspace.
+
 2. `POST upload-org-verification-asset` — Host Tier 1: `valid_id` then `social_proof` (Facebook Page screenshot) → bucket **`org-verification-assets`**
 3. `POST submit-org-verification` `{ tier: 'base' }` — **`canSubmitBaseVerification` = Valid ID + Facebook Page** (`validIdPath` + `socialProofPath`). Sets `organizations.settings.verification.baseStatus = pending` (not plan-gated).
 4. Per created listing: `POST submit-listing-authorization` (relationship + contract end, **no proof file**) → `settings.listingAuthorization.baseStatus = pending`. A listing already **pending** returns success (idempotent retry).
@@ -227,11 +249,11 @@ After onboarding finishes, hosts land on the listing dashboard. The **Setup Guid
 
 ## Testing
 
-| Layer  | Path / spec                                                                                                         | Manual                   |
-| ------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| Unit   | setup guide / org creation validators when pure                                                                     | —                        |
-| E2E    | `ui/e2e/features/onboarding/onboardingSmoke.spec.ts` (`@ci`) — org step + property listing selection → verify intro | —                        |
-| Manual | Full verification upload + review                                                                                   | Manual host verification |
+| Layer  | Path / spec                                                                                                                                                                                                                | Manual                   |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| Unit   | `onboardingDraft.test.ts`, `unitTypeCapacity.test.ts`, `propertyListingDetails*.test.ts`; Deno `propertyCreateSeed_test.ts`, `onboardingTerms_test.ts`                                                                     | —                        |
+| E2E    | `ui/e2e/features/onboarding/onboardingSmoke.spec.ts` (`@ci`) — org step, unit type and Also listed on, verify intro, reload restores steps 1 and 2; `hostOnboardingLiveVerification.spec.ts` — Terms checkbox gates Finish | —                        |
+| Manual | Full verification upload + review                                                                                                                                                                                          | Manual host verification |
 
 ---
 

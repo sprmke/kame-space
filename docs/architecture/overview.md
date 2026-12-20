@@ -2,7 +2,7 @@
 title: 'Architecture overview'
 status: active
 tags: [architecture]
-updated: 2026-11-15
+updated: 2026-12-21
 ---
 
 # Architecture overview
@@ -256,6 +256,8 @@ Payment settings PATCH needs org-owner email OTP. Rule: `.cursor/rules/admin-aut
 ## 7. Data and files
 
 **Listing lifecycle:** `properties.status` is the public-live flag and `properties.inactive_reason` records why a listing is closed (`pending_verification`, `paused`, `contract_lapsed`, `consideration_denied`, `succession`, `archived`); the two always agree by DB constraint. Host actions (`pause` / `resume` / `archive` / `restore`) and the impact payload live in `_shared/propertyLifecycle.ts` + `property-lifecycle`; `update-property` rejects `status`. Archived listings keep every record, stop automations, and leave the bill from the next cycle; delete is owner-only, typed-name, and blocked by named records. Plan: [`workflow/in-progress/property-archive-and-delete-lifecycle`](../workflow/in-progress/property-archive-and-delete-lifecycle.md).
+
+**New properties:** `create-property` and the first property from `create-organization` share one seed (`_shared/propertyCreateSeed.ts`): residence defaults, Azure location, address, `max_guests`, and capacity, bedrooms and bathrooms from the residence unit type the host picked (`unitTypeId`, resolved server-side). Listing details asked at onboarding and in Property details live on `properties.settings`: `beds` (`{ type, count }[]`) and `listedOn` (other channels, intent only), normalized and validated by `_shared/propertyListingDetails.ts` with a client mirror. Onboarding records `organizations.settings.termsAcceptance` once and writes the signup name and phone to the owner's `organization_members` contact row (the guest-facing host contact). Plan: [`workflow/in-progress/host-onboarding-listing-details`](../workflow/in-progress/host-onboarding-listing-details.md).
 
 **Tenancy:** one owner per org. Properties and parkings are **peer** assets (`organizations.host_modes`). Bookings live in `guest_submissions` with exactly one of `property_id` or `parking_id` (or a parking broadcast with `parking_request_organization_id` until claimed).
 

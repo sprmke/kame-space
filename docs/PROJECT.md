@@ -402,6 +402,10 @@ Hosts edit **Stay Guide**, **Property landing**, and **Property Showcase** from 
 
 _Last updated from repository analysis (internal documentation)._
 
+### Onboarding listing details
+
+`/onboarding` step 2 asks **unit type** (capacity follows it) and optional **Also listed on** per property; step 3 requires a Terms and right-to-rent checkbox (`create-organization` body `termsAccepted` + `termsVersion`, stored once as `organizations.settings.termsAcceptance`). Steps 1 and 2 are kept in `localStorage` (`kame.onboardingDraft.v1.<userId>`, 7 days). Property details adds `settings.beds` and `settings.listedOn` (`_shared/propertyListingDetails.ts` + UI mirror; `update-property` validates both under `settings.propertyDetails:edit`). The public property DTO exposes `beds`; the listing page and receptionist answers show the bed summary. No migration. Guide: [`docs/guides/routes/onboarding.md`](guides/routes/onboarding.md).
+
 ### Host Setup Guide + Recommended reward
 
 Post-onboarding **Setup Guide** overlay (`ui/src/features/dashboard/setup-guide/`) embeds live org/property/parking settings controllers. The rail is one row per listing; listing sub-steps use the shared `ParkingFlowStepper`. Verification and Recommended stay inline (no nested task dialog). Meta-only persistence via `setup-guide-state` + `set_org_setup_guide_state` RPC (`organizations.settings.setupGuide`). Optional Recommended verification reward: `platform_settings.host_reward_*`, grant/expire/revoke in `_shared/hostVerificationReward.ts`, offer via `get-host-reward-offer`, super-admin card on Platform settings. Free hosts may submit Recommended when reward-eligible (skips `recommendedBadgeEligible`). See [`docs/guides/routes/org/setup-guide.md`](guides/routes/org/setup-guide.md).
