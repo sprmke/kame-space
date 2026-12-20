@@ -76,6 +76,17 @@ export const META_WEBHOOK_SUBSCRIBED_FIELDS = [
   'messaging_referrals',
 ].join(',');
 
+/** App-level `instagram` webhook fields. Instagram names differ from Page (`messaging_seen`, singular handover/referral). */
+export const META_INSTAGRAM_APP_WEBHOOK_FIELDS = [
+  'messages',
+  'messaging_postbacks',
+  'messaging_seen',
+  'message_reactions',
+  'messaging_referral',
+  'standby',
+  'messaging_handover',
+];
+
 export function getMetaAppCredentials(): { appId: string; appSecret: string } {
   const appId = Deno.env.get('META_APP_ID')?.trim();
   const appSecret = Deno.env.get('META_APP_SECRET')?.trim();

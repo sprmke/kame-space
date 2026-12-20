@@ -6,6 +6,7 @@ import { toHostFacingError } from './hostFacingError.ts';
 import {
   getMetaAppCredentials,
   META_GRAPH_BASE,
+  META_INSTAGRAM_APP_WEBHOOK_FIELDS,
   META_WEBHOOK_SUBSCRIBED_FIELDS,
   metaInboxPublicBaseUrl,
 } from './metaInboxConfig.ts';
@@ -44,6 +45,12 @@ function normalizeSubscribedFields(value: MetaSubscribedAppRow['subscribed_field
       .filter(Boolean);
   }
   return [];
+}
+
+/** `/app/subscriptions` returns fields as `{ name, version }`; Page `subscribed_apps` returns strings. */
+function normalizeAppSubscriptionFields(value: unknown): string[] {
+  const names = Array.isArray(value) ? value.map((field) => field?.name ?? field) : value;
+  return normalizeSubscribedFields(names as MetaSubscribedAppRow['subscribed_fields']);
 }
 
 function sameNullableScope(a?: string | null, b?: string | null): boolean {
@@ -138,8 +145,8 @@ export function expectedMetaWebhookCallbackUrl(): string {
  * what actually gates delivery. A Page can look perfectly subscribed while the app itself is
  * pointing at an ngrok tunnel or is switched off.
  */
-export function requiredMetaAppFields(): string[] {
-  return EXPECTED_WEBHOOK_FIELDS;
+export function requiredMetaAppFields(object: 'page' | 'instagram'): string[] {
+  return object === 'instagram' ? META_INSTAGRAM_APP_WEBHOOK_FIELDS : EXPECTED_WEBHOOK_FIELDS;
 }
 
 export type MetaAppSubscriptionProblem = {
@@ -155,7 +162,10 @@ export type MetaAppSubscriptionProblem = {
  */
 export function auditMetaAppSubscriptions(
   subscriptions: MetaAppSubscription[],
-  opts: { expectedCallbackUrl: string; requiredFields: string[] }
+  opts: {
+    expectedCallbackUrl: string;
+    requiredFields: (object: 'page' | 'instagram') => string[];
+  }
 ): MetaAppSubscriptionProblem[] {
   const problems: MetaAppSubscriptionProblem[] = [];
   const normalize = (url: string | null) => (url ?? '').trim().replace(/\/+$/, '');
@@ -176,7 +186,7 @@ export function auditMetaAppSubscriptions(
         detail: `App subscription for ${object} points at ${row.callbackUrl ?? '(none)'}.`,
       });
     }
-    const missing = opts.requiredFields.filter((field) => !row.fields.includes(field));
+    const missing = opts.requiredFields(object).filter((field) => !row.fields.includes(field));
     if (missing.length > 0) {
       problems.push({
         object,
@@ -208,7 +218,7 @@ export async function fetchMetaAppSubscriptions(): Promise<MetaAppSubscription[]
     object: String(row.object ?? ''),
     callbackUrl: typeof row.callback_url === 'string' ? row.callback_url : null,
     active: row.active !== false,
-    fields: normalizeSubscribedFields((row.fields as string[] | string | null) ?? null),
+    fields: normalizeAppSubscriptionFields(row.fields),
   }));
 }
 
