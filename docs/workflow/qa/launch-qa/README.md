@@ -37,22 +37,44 @@ update it after every workstream reports. Coverage ticks: [`COVERAGE.md`](./COVE
 
 ## Workstream status
 
-| ID              | Title                                                  | Lane | Provider                                                                     | Status   | Dispatch         | Findings filed                                 |
-| --------------- | ------------------------------------------------------ | ---- | ---------------------------------------------------------------------------- | -------- | ---------------- | ---------------------------------------------- |
-| Z1              | Local suite health                                     | L    | claude (retry 2; opencode capped, cursor failed to start)                    | **done** | ctx_f6730806a0ac | #768 #769, comment on #753                     |
-| Z2              | Security scanners (static)                             | L    | claude (retry; cursor failed to start)                                       | **done** | ctx_f50c24e50b75 | #747 #749 #750 #751 #753                       |
-| Z3              | Supabase advisors                                      | P    | (direct, blocked)                                                            | blocked  | n/a              | SUPABASE_ACCESS_TOKEN not exported             |
-| Z-SCAN (Z4/5/6) | Lighthouse, axe, ZAP                                   | P+L  | codex (retry; opencode2 capped); prod Lighthouse run by coordinator directly | **done** | ctx_7c0aafea9ae5 | #748 #752 #753                                 |
-| A1              | Public discovery sweep                                 | P    | codex                                                                        | **done** | ctx_d4dd9add078d | #756 #757 #758, comments on #753 #755          |
-| C3              | Web client security                                    | L+P  | claude                                                                       | **done** | ctx_b0df2488cee4 | GHSA-j84g-hgx3-gmh3 (private), comment on #753 |
-| C14             | SEO and sharing                                        | P    | codex                                                                        | **done** | ctx_ccec3d1b2d15 | #755, comment on #753                          |
-| C13             | Operations health                                      | L+P  | codex                                                                        | **done** | ctx_a4ffc641c182 | #759, comment on #753                          |
-| C5              | Privacy                                                | L+P  | codex                                                                        | **done** | ctx_ebad1911c8b3 | #762 #763 #764, comment on #753                |
-| C15             | Docs truth                                             | L+P  | codex (retry; cursor failed to start a 3rd time)                             | **done** | ctx_6fa3f200b3c0 | #765 #766, comment on #758                     |
-| C1              | authZ/IDOR                                             | L+P  | claude                                                                       | running  | ctx_5d6357853ecc | -                                              |
-| C2              | Public surface security                                | L+P  | codex                                                                        | **done** | ctx_6be1e9e63262 | #767, comment on #753; P1 pending C2-VERIFY    |
-| C2-VERIFY       | Approval-email webhook idempotency (blind 2nd opinion) | L    | claude                                                                       | **done** | ctx_4ea241696369 | #771                                           |
-| C8              | Accessibility depth                                    | L+P  | codex                                                                        | **done** | ctx_b12a521c3fdb | #770, comment on #753                          |
+| ID              | Title                                            | Lane | Provider                                                                     | Status   | Dispatch         | Findings filed                                       |
+| --------------- | ------------------------------------------------ | ---- | ---------------------------------------------------------------------------- | -------- | ---------------- | ---------------------------------------------------- |
+| Z1              | Local suite health                               | L    | claude (retry 2; opencode capped, cursor failed to start)                    | **done** | ctx_f6730806a0ac | #768 #769, comment on #753                           |
+| Z2              | Security scanners (static)                       | L    | claude (retry; cursor failed to start)                                       | **done** | ctx_f50c24e50b75 | #747 #749 #750 #751 #753                             |
+| Z3              | Supabase advisors                                | P    | (direct, blocked)                                                            | blocked  | n/a              | SUPABASE_ACCESS_TOKEN not exported                   |
+| Z-SCAN (Z4/5/6) | Lighthouse, axe, ZAP                             | P+L  | codex (retry; opencode2 capped); prod Lighthouse run by coordinator directly | **done** | ctx_7c0aafea9ae5 | #748 #752 #753                                       |
+| A1              | Public discovery sweep                           | P    | codex                                                                        | **done** | ctx_d4dd9add078d | #756 #757 #758, comments on #753 #755                |
+| C3              | Web client security                              | L+P  | claude                                                                       | **done** | ctx_b0df2488cee4 | GHSA-j84g-hgx3-gmh3 (private), comment on #753       |
+| C14             | SEO and sharing                                  | P    | codex                                                                        | **done** | ctx_ccec3d1b2d15 | #755, comment on #753                                |
+| C13             | Operations health                                | L+P  | codex                                                                        | **done** | ctx_a4ffc641c182 | #759, comment on #753                                |
+| C5              | Privacy                                          | L+P  | codex                                                                        | **done** | ctx_ebad1911c8b3 | #762 #763 #764, comment on #753                      |
+| C15             | Docs truth                                       | L+P  | codex (retry; cursor failed to start a 3rd time)                             | **done** | ctx_6fa3f200b3c0 | #765 #766, comment on #758                           |
+| C1              | authZ/IDOR                                       | L+P  | claude                                                                       | **done** | ctx_5d6357853ecc | GHSA-fc2r-w3jg-mqvw (private), #773, comment on #753 |
+| C1-VERIFY       | Cross-tenant get-booking leak (blind live repro) | L    | claude (retry; codex stopped itself on a safety check)                       | running  | ctx_a644399e31ad | -                                                    |
+
+**C1 verified findings — the most severe finding of this campaign.** `QA-SEC-101` (P0, security-sensitive):
+`get-booking`'s parking-scope branch accepts any booking with `parking_id = null` (every property booking in
+every org, by a DB CHECK constraint) with no check it was ever broadcast to the caller's parking, and skips
+field redaction — any signed-in user who creates a free parking listing can read another org's full booking
+(guest PII, documents, payment receipts) if they learn its UUID, which the product's own normal
+parking-brokering flow hands them through the same endpoint. Shipped in PR #546 (2026-11-20), on `develop`
+(deploys production), **very likely live now, not confirmed live** (no production repro attempted or will be
+attempted). Coordinator re-verified the mechanism directly from source. Filed as a **private draft security
+advisory** [`GHSA-fc2r-w3jg-mqvw`](https://github.com/sprmke/kame-space/security/advisories/GHSA-fc2r-w3jg-mqvw)
+(also covers the lower-severity intra-org sibling gap, `QA-SEC-102`), a private vault note, and an urgent
+**`now`-band** to-do card recommending an emergency hotfix ahead of the normal campaign queue. A blind,
+independent local two-tenant live repro is in progress (first attempt on Codex stopped itself on a provider
+safety check given the request's nature; retried on Claude with explicit authorization framing). 2 lower
+findings filed normally: `QA-SEC-103` (#773, intra-org Meta connection scoping) and `QA-SEC-104` (comment on
+#753, booking-existence oracle).
+
+**Operational note:** the `launch-qa-b1` worktree now hosts the shared local edge runtime mount (it fixed
+#628's root cause: a bind-mounted template path gets clobbered to an empty directory when its origin
+worktree is removed and Docker restarts). **Do not let this worktree be cleaned up** while any other
+local-lane worker is still running this session.
+| C2 | Public surface security | L+P | codex | **done** | ctx_6be1e9e63262 | #767, comment on #753; P1 pending C2-VERIFY |
+| C2-VERIFY | Approval-email webhook idempotency (blind 2nd opinion) | L | claude | **done** | ctx_4ea241696369 | #771 |
+| C8 | Accessibility depth | L+P | codex | **done** | ctx_b12a521c3fdb | #770, comment on #753 |
 
 **C3 verified findings:** `QA-SEC-301` (P1, security-sensitive): the super-admin email allow list
 (`VITE_SUPER_ADMIN_EMAILS`) is inlined in the public JS bundle — confirmed by the coordinator (Vite always
