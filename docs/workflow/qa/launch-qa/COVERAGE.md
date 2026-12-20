@@ -90,7 +90,7 @@ group from the plan's section 3; a workstream updates its rows when it reports.
 - [ ] C1 authZ/IDOR · [~] C3 web client security (running) · [ ] C2 public surface · [ ] C4 LLM/agent security
 - [ ] C5 privacy · [ ] C6 load/capacity · [ ] C7 RUM perf · [ ] C8 a11y depth · [ ] C9 mobile/PWA
 - [ ] C10 UX critique · [ ] C11 notifications content · [ ] C12 money/data integrity · [ ] C13 operations
-- [~] C14 SEO (running) · [ ] C15 docs truth · [ ] C16 browser matrix
+- [x] C14 SEO (done: #755, comment #753) · [ ] C15 docs truth · [ ] C16 browser matrix
 
 ## Wave 0 (automated baseline)
 

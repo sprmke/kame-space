@@ -45,7 +45,13 @@ update it after every workstream reports. Coverage ticks: [`COVERAGE.md`](./COVE
 | Z-SCAN (Z4/5/6) | Lighthouse, axe, ZAP       | P+L  | codex (retry; opencode2 capped); prod Lighthouse run by coordinator directly | **done** | ctx_7c0aafea9ae5 | #748 #752 #753                     |
 | A1              | Public discovery sweep     | P    | codex                                                                        | running  | ctx_d4dd9add078d | -                                  |
 | C3              | Web client security        | L+P  | claude                                                                       | running  | ctx_b0df2488cee4 | -                                  |
-| C14             | SEO and sharing            | P    | codex                                                                        | running  | ctx_ccec3d1b2d15 | -                                  |
+| C14             | SEO and sharing            | P    | codex                                                                        | **done** | ctx_ccec3d1b2d15 | #755, comment on #753              |
+
+**C14 verified findings:** 0 P0/P1. `QA-PUB-1401` (P2, soft 404 on invalid listing slugs and unknown routes)
+matched the UX register's `MK-43` (filed 2026-11-19, `verified: false`, never tracked on GitHub) — reconfirmed
+live today, promoted to a real tracked issue [#755](https://github.com/sprmke/kame-space/issues/755) instead
+of a duplicate. `QA-PUB-1402` (P3, generic search-link preview) added as a comment on the polish backlog
+[#753](https://github.com/sprmke/kame-space/issues/753#issuecomment-7884557937) instead of a new issue.
 
 **Z2/Z-SCAN verified findings, filed:** [#747](https://github.com/sprmke/kame-space/issues/747) P1 telegram
 functions 401 in prod (verified live by coordinator) · [#748](https://github.com/sprmke/kame-space/issues/748)
