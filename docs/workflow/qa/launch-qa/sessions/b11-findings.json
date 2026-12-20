@@ -1,0 +1,226 @@
+[
+  {
+    "workstream": "B11",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "446b7ca33886062de9ff6230d77ee88f7faa7590",
+    "issue": null,
+    "id": "QA-ORG-B1101",
+    "title": "Org Bookings silently shows only this month, with no date control to see or clear it",
+    "route": "/org/:orgSlug/bookings; ui/src/features/dashboard/bookings/pages/BookingsListPage.tsx:267-278 (month seed), :444 and :503 (date filter rendered only when scope !== 'org')",
+    "persona": "Org owner (H1) and org admin (H2)",
+    "plan": "Business",
+    "steps": [
+      "Have an org with two listings and bookings outside the current month (here: 3 bookings in January and February 2027, one Pending review).",
+      "Open /org/<orgSlug>/bookings in table view without touching any filter.",
+      "The URL becomes ?from=<first of this month>&to=<last of this month>&limit=25.",
+      "Look at the stage cards, the list and the toolbar (Status, Filters, Search, Sort, Rows, View)."
+    ],
+    "expected": "The org page lists every booking across the org (route guide docs/guides/routes/org/bookings.md: 'Date range and Import stay on each property page (not here)'), and the stage cards count them. If a date filter is applied, it is visible and clearable.",
+    "actual": "'No bookings found. Adjust your filters or clear the search.' with Action Required, Pending Docs, Confirmed Stays and History all at 0, on both test orgs. No date chip or picker is shown, so the host cannot see or clear the filter. The first unfiltered list-bookings request returns all 3 bookings; the page then seeds this month into the URL for every scope and refetches, but BookingDateRangeFilter is only rendered for the property scope. Only Calendar view (month paging) reveals the bookings. The property Bookings page has the same default but shows a visible 'December 2026' picker. Seed added in #498 (2026-11-18).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11/t8-qa-b11-north-stays-bookings.png",
+      "kame-ops/state/evidence/launch-qa/b11/t8-org-bookings.json",
+      "kame-ops/state/evidence/launch-qa/b11/t10-filters-open.png",
+      "kame-ops/state/evidence/launch-qa/b11/t11-property-bookings.png",
+      "docs/workflow/qa/launch-qa/sessions/b11.md#3-org-wide-bookings"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B11 worker), 2026-12-20 14:52 UTC, local stack on develop 446b7ca3, reproduced twice and traced to source (second-provider check still owed)"
+    ]
+  },
+  {
+    "workstream": "B11",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "446b7ca33886062de9ff6230d77ee88f7faa7590",
+    "issue": null,
+    "id": "QA-ORG-B1102",
+    "title": "Org Bookings has no listing filter, though the API supports one",
+    "route": "/org/:orgSlug/bookings (More filters); list-bookings?org_slug=&property_id=",
+    "persona": "Org owner (H1)",
+    "plan": "Business",
+    "steps": [
+      "On an org with two or more listings, open /org/<orgSlug>/bookings.",
+      "Open More filters.",
+      "Look for a way to show only one listing's bookings."
+    ],
+    "expected": "A host running several listings can narrow the org-wide list to one listing (the API already accepts property_id on the org scope and rejects a listing from another org with 403).",
+    "actual": "More filters offers Booking type, Has pets and Needs parking only. The search box covers guests, email, phone, plate and pet. The only way to see one listing is to leave for that listing's own Bookings page.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11/t10-filters-open.png",
+      "docs/workflow/qa/launch-qa/sessions/b11.md#3-org-wide-bookings"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  },
+  {
+    "workstream": "B11",
+    "viewport": "1280x900",
+    "browser": "Chromium (Playwright)",
+    "lane": "L",
+    "sha": "446b7ca33886062de9ff6230d77ee88f7faa7590",
+    "issue": null,
+    "id": "QA-ORG-B1103",
+    "title": "Copy settings confirm step calls overwritten groups 'unchanged'",
+    "route": "/org/:orgSlug/properties → Copy settings (step 4 Confirm); ui/src/features/dashboard/org/components/org-properties/CopyPropertySettingsDialog.tsx:111-116",
+    "persona": "Org owner (H1)",
+    "plan": "Business",
+    "steps": [
+      "Customize a target listing (here: pets off, 30-minute cleaning buffer, its own house rule).",
+      "Properties → Copy settings, pick a different source, keep the default groups and the default 'Override existing settings' tick, pick the target.",
+      "Read the Confirm card: '19 will copy · 7 unchanged'.",
+      "Copy, then read the target's settings."
+    ],
+    "expected": "The confirm step says plainly which of the target's settings will be replaced, so the host does not overwrite customizations by accident.",
+    "actual": "'7 unchanged' is result.alreadyCustomized, the groups the target had already changed. With Override on they are also in 'applied' and all 7 were overwritten (pets, buffer, house rules, cancellation, rates and more). 19 + 7 is more than the 22 groups offered, and the card has no per-group list. 'Rates & fees' always counts as customized (hasNonDefault returns true), so it is always listed as 'unchanged' while it is always replaced. There is no undo.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11/t6-5-preview.png",
+      "kame-ops/state/evidence/launch-qa/b11/t7-dryrun.json (dry run: alreadyCustomized is a subset of applied)",
+      "docs/workflow/qa/launch-qa/sessions/b11.md#2-copy-property-settings"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 2
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  },
+  {
+    "workstream": "B11",
+    "viewport": "N/A (API and DB read)",
+    "browser": "Chromium (Playwright) for the copy itself",
+    "lane": "L",
+    "sha": "446b7ca33886062de9ff6230d77ee88f7faa7590",
+    "issue": null,
+    "id": "QA-ORG-B1104",
+    "title": "Copy settings leaves target sub-settings the source never saved (house rules only half copied)",
+    "route": "copy-property-settings; supabase/functions/_shared/propertySettingsCloneGroups.ts settingsKeysGroup (read pickKeys, write patchPropertySettings)",
+    "persona": "Org owner (H1)",
+    "plan": "Business",
+    "steps": [
+      "Source listing: enabled house rules set, no custom house rules ever saved (key absent).",
+      "Target listing: has its own custom house rule.",
+      "Copy settings with House rules ticked.",
+      "Read the target's house rules."
+    ],
+    "expected": "After copying House rules, the target's house rules match the source.",
+    "actual": "Enabled rules were copied, but the target kept 'QA B11 Garden-only rule', and the copy log reports houseRules as applied. The group reads only the keys present on the source and merges them, so any sub-key the source never saved (customHouseRules, customAmenities, property detail fields) survives on the target. Guests of the target still see a rule the source does not have.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b11/t7-logs.json",
+      "docs/workflow/qa/launch-qa/sessions/b11.md#2-copy-property-settings"
+    ],
+    "category": "data",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  },
+  {
+    "workstream": "B11",
+    "viewport": "N/A (API)",
+    "browser": "N/A",
+    "lane": "L",
+    "sha": "446b7ca33886062de9ff6230d77ee88f7faa7590",
+    "issue": null,
+    "id": "QA-ORG-B1105",
+    "title": "create-organization rate limit counts rejected attempts, so validation errors can lock a new host out for a day",
+    "route": "create-organization (rateLimitGate scope create-organization, 3 per user per 24 h, checked before body validation)",
+    "persona": "New host (B4 persona)",
+    "plan": "Free",
+    "steps": [
+      "As a signed-in user with no org, POST create-organization three times with a body the server rejects (here: contact role, phone format, tower).",
+      "POST a valid body."
+    ],
+    "expected": "Requests the server rejects as invalid do not use up the daily creation allowance, or the allowance is large enough to survive a few corrections.",
+    "actual": "The fourth, valid request gets 429 'Too many requests' with retryAfterSec 34456 (about 9.5 hours). The limiter runs before validation, so every 400/409 (including a taken or reserved org name) counts. The onboarding UI pre-checks the name and most fields, which lowers the odds, but any server-only rejection still burns an attempt.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/b11.md#fixture"],
+    "category": "functional",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  },
+  {
+    "workstream": "B11",
+    "viewport": "N/A (cron, code read)",
+    "browser": "N/A",
+    "lane": "L",
+    "sha": "446b7ca33886062de9ff6230d77ee88f7faa7590",
+    "issue": null,
+    "id": "QA-ORG-B1106",
+    "title": "Contract-expiry warning emails are sent only on the exact day and never retried",
+    "route": "contract-expiry-cron; supabase/functions/_shared/contractLifecycle.ts#shouldSendPreExpiryNotice, _shared/contractExpiryCron.ts#processListing",
+    "persona": "Org owner whose listing contract is ending (sublessee or authorized representative)",
+    "plan": "any",
+    "steps": [
+      "Listing with a contract end date 15 days away; the T-15 run of contract-expiry-cron fails to send the email (Resend error) or the cron does not run that day.",
+      "Next day the cron runs again (14 days left).",
+      "Repeat at T-7 and T-1; on T+0 let the send fail again."
+    ],
+    "expected": "Each warning is sent once, and a failed or missed send is retried, so the owner hears about the expiry by email before the listing goes offline.",
+    "actual": "shouldSendPreExpiryNotice returns true only when the days left equal 15, 7 or 1 exactly. A failed send is not marked, but the next day no longer matches, so that warning is lost for good; a missed cron day has the same effect. At T+0 the 't_plus_0_archived' notice is marked sent even when the email failed, so the 'your listing went offline' email is never retried. Emails go to the org owner only, not to org admins who run the listing. The in-app pre-expiry modal (15 days before) still warns hosts who sign in, which is why this is P3.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/b11.md#5-contract-renewal-and-expiry"],
+    "category": "functional",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "suspected",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  }
+]
