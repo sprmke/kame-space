@@ -167,6 +167,7 @@ const GUEST_DATA_FEATURES: ReadonlySet<AiFeature> = new Set([
   'booking_ai_summary_guests',
   'booking_ai_summary_pets',
   'booking_ai_summary_pricing',
+  'import_column_map',
   'inbox_suggest',
   'inbox_auto_reply',
   'review_draft',

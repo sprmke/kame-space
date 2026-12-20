@@ -227,3 +227,26 @@ Deno.test('runChain - the breaker is per provider and model', async () => {
   await run([lite, GROQ], { gemini_free: fail('rate_limited', 429) }).result;
   assertEquals([isStepDown(lite), isStepDown(flash)], [true, false]);
 });
+
+Deno.test('runChain - the thrown error names the model of the step that failed', async () => {
+  setup();
+  const { result } = run([CLAUDE], { anthropic: fail('provider_error', 500) });
+  const err = await assertRejects(() => result, AiProviderError);
+  assertEquals(err.model, 'anthropic-model');
+});
+
+Deno.test(
+  'runChain - a timeout caused by the call deadline does not count against the provider',
+  async () => {
+    setup();
+    for (let i = 0; i < 3; i++) {
+      await assertRejects(() =>
+        runChain([CLAUDE], () => Promise.reject(fail('timeout')), {
+          deadlineMs: 500,
+          notConfigured,
+        })
+      );
+    }
+    assertEquals(isStepDown(CLAUDE), false);
+  }
+);

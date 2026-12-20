@@ -42,6 +42,7 @@ const OVERRIDE_ENV = [
   'GEMINI_MODEL_OVERRIDE_MARKETING_CAPTION',
   'AI_CHAIN_OVERRIDE_MARKETING_CAPTION',
   'AI_CHAIN_OVERRIDE_RECEIPT_VALIDATION',
+  'AI_CHAIN_OVERRIDE_IMPORT_COLUMN_MAP',
   'AI_CHAIN_OVERRIDE_SMART_PRICING',
   'OPENCODE_GO_MODEL',
 ];
@@ -132,6 +133,7 @@ Deno.test('getModelConfig - OpenCode Go needs OPENCODE_GO_MODEL and never gets g
     {
       AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'opencode_go',
       AI_CHAIN_OVERRIDE_RECEIPT_VALIDATION: 'opencode_go,gemini_free',
+      AI_CHAIN_OVERRIDE_IMPORT_COLUMN_MAP: 'opencode_go,gemini_paid',
       OPENCODE_GO_MODEL: 'glm-test',
     },
     () => {
@@ -142,6 +144,10 @@ Deno.test('getModelConfig - OpenCode Go needs OPENCODE_GO_MODEL and never gets g
       assertEquals(
         getModelConfig('receipt_validation').chain.map((s) => s.provider),
         ['gemini_free']
+      );
+      assertEquals(
+        getModelConfig('import_column_map').chain.map((s) => s.provider),
+        ['gemini_paid']
       );
     }
   );

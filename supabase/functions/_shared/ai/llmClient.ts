@@ -327,7 +327,10 @@ export async function recordCallFailure(
       propertyId: req.billing.propertyId ?? null,
       feature: req.feature,
       provider,
-      model: req.model ?? getModelConfig(req.feature).model,
+      model:
+        (err instanceof AiProviderError ? err.model : null) ??
+        req.model ??
+        getModelConfig(req.feature).model,
       errorCode,
       actorUserId: req.billing.actorUserId ?? null,
       actorType: req.billing.actorType,

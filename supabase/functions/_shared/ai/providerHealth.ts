@@ -4,10 +4,12 @@
  * trigger a model call each time. Errors are host-facing text, never provider dumps.
  */
 
+import { getModelConfig } from '../aiModelRouter.ts';
 import { toHostFacingError } from '../hostFacingError.ts';
 import { generateText } from './llmClient.ts';
 import { isGeminiConfigured, isGroqConfigured } from './llmTransport.ts';
 import { definePrompt } from './prompt.ts';
+import { isProviderConfigured } from './providers.ts';
 
 export type AiProviderHealth = {
   available: boolean;
@@ -31,7 +33,10 @@ export async function probeAiProviders(
   const groqConfigured = isGroqConfigured();
   let value: AiProviderHealth;
 
-  if (!geminiConfigured && !groqConfigured) {
+  const probeChainConfigured = getModelConfig('ai_integration_verify').chain.some((step) =>
+    isProviderConfigured(step.provider)
+  );
+  if (!probeChainConfigured && !geminiConfigured && !groqConfigured) {
     value = {
       available: false,
       geminiConfigured,

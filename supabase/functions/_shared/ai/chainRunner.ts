@@ -15,7 +15,8 @@
  * The breaker lives in this isolate only (issue #742): an exhausted provider costs at most one
  * failed call per isolate per window. When every step is down the chain runs anyway, so the
  * breaker never turns a feature off by itself. A step after the first starts only when at
- * least MIN_STEP_MS of the feature's deadline is left, and once a step has streamed output to
+ * least MIN_STEP_MS of the feature's deadline is left (a timeout caused by the shrinking deadline
+ * does not count against the provider), and once a step has streamed output to
  * the caller its failure ends the call (no failover after the first token).
  */
 
@@ -127,7 +128,9 @@ export async function runChain<T>(
       return { value, step, fallbackUsed: steps.indexOf(step) > 0 };
     } catch (err) {
       if (!(err instanceof AiProviderError)) throw err;
-      recordFailure(step, err, Date.now());
+      err.model = step.model;
+      const cutByDeadline = err.code === 'timeout' && deadlineAt - Date.now() < MIN_STEP_MS;
+      if (!cutByDeadline) recordFailure(step, err, Date.now());
       lastError = err;
       if (streamed || !failsOver(err)) throw err;
       if (err.code === 'empty_response') {

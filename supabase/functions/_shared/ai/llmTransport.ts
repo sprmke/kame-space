@@ -43,6 +43,8 @@ export class AiProviderError extends Error {
   readonly status: number | null;
   /** Provider `retry-after` header on 429/503, when sent. */
   readonly retryAfter: string | null;
+  /** Model of the chain step that failed (set by chainRunner), for failure metering. */
+  model: string | null = null;
 
   constructor(
     provider: AiProvider,
