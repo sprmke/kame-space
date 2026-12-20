@@ -46,6 +46,7 @@ update it after every workstream reports. Coverage ticks: [`COVERAGE.md`](./COVE
 | A1              | Public discovery sweep     | P    | codex                                                                        | running  | ctx_d4dd9add078d | -                                  |
 | C3              | Web client security        | L+P  | claude                                                                       | running  | ctx_b0df2488cee4 | -                                  |
 | C14             | SEO and sharing            | P    | codex                                                                        | **done** | ctx_ccec3d1b2d15 | #755, comment on #753              |
+| C13             | Operations health          | L+P  | codex                                                                        | running  | ctx_a4ffc641c182 | -                                  |
 
 **C14 verified findings:** 0 P0/P1. `QA-PUB-1401` (P2, soft 404 on invalid listing slugs and unknown routes)
 matched the UX register's `MK-43` (filed 2026-11-19, `verified: false`, never tracked on GitHub) — reconfirmed
