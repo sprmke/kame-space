@@ -287,3 +287,63 @@ export function parseNotificationPreferencesPayload(
     },
   };
 }
+
+export type NotificationPreferencesPatch = Partial<NotificationPreferencesPayload>;
+
+/**
+ * Validate a PATCH body containing only the fields the caller changed. The
+ * database write updates just those columns so two devices editing different
+ * sections (for example muted groups and quiet hours) do not undo each other.
+ */
+export function parseNotificationPreferencesPatch(
+  body: Record<string, unknown>
+): { ok: true; value: NotificationPreferencesPatch } | { ok: false; error: string } {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { ok: false, error: 'Invalid payload' };
+  }
+  const patch: NotificationPreferencesPatch = {};
+  let count = 0;
+
+  if (body.mutedGroups !== undefined) {
+    if (!Array.isArray(body.mutedGroups))
+      return { ok: false, error: 'mutedGroups must be an array' };
+    const mutedGroups: NotificationPreferenceGroup[] = [];
+    for (const entry of body.mutedGroups) {
+      if (typeof entry !== 'string' || !GROUP_SET.has(entry)) {
+        return { ok: false, error: `Unknown notification group: ${String(entry)}` };
+      }
+      if (!mutedGroups.includes(entry as NotificationPreferenceGroup)) {
+        mutedGroups.push(entry as NotificationPreferenceGroup);
+      }
+    }
+    patch.mutedGroups = mutedGroups;
+    count += 1;
+  }
+
+  if (body.quietHoursEnabled !== undefined) {
+    if (typeof body.quietHoursEnabled !== 'boolean') {
+      return { ok: false, error: 'quietHoursEnabled must be a boolean' };
+    }
+    patch.quietHoursEnabled = body.quietHoursEnabled;
+    count += 1;
+  }
+
+  for (const field of ['quietHoursStart', 'quietHoursEnd'] as const) {
+    const raw = body[field];
+    if (raw === undefined) continue;
+    if (!isValidTimeValue(raw)) return { ok: false, error: `${field} must be HH:MM` };
+    patch[field] = raw;
+    count += 1;
+  }
+
+  if (body.quietHoursTimezone !== undefined) {
+    if (!isValidTimeZone(body.quietHoursTimezone)) {
+      return { ok: false, error: 'quietHoursTimezone must be a valid IANA zone' };
+    }
+    patch.quietHoursTimezone = body.quietHoursTimezone.trim();
+    count += 1;
+  }
+
+  if (count === 0) return { ok: false, error: 'No preference fields to update' };
+  return { ok: true, value: patch };
+}

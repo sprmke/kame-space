@@ -181,6 +181,7 @@ export function TelegramMarketingSettingsCard({
   useUnsavedChangesGuard({
     isDirty,
     onSave: persistSettings,
+    onDiscard: discardDraft,
     enabled: !templatesOpen && !scheduleOpen,
   });
   const { onOpenChange: onScheduleOpenChange, dialogProps: scheduleUnsavedProps } = useGuardedClose(

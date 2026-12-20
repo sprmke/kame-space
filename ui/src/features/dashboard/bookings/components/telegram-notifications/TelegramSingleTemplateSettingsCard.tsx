@@ -81,10 +81,13 @@ export function TelegramSingleTemplateSettingsCard<TDto extends TelegramSingleTe
 }: Props<TDto>) {
   const {
     draft,
+    baseline,
     setDraft,
     isDirty,
     discardDraft,
     markDraftSaved,
+    cronSyncPending,
+    recordCronSyncResult,
     botToken,
     setBotToken,
     chatId,
@@ -124,15 +127,28 @@ export function TelegramSingleTemplateSettingsCard<TDto extends TelegramSingleTe
   const persistSettings = React.useCallback(async (): Promise<boolean> => {
     if (!draft) return false;
     try {
-      const result = await update.mutateAsync({
-        enabled: draft.enabled,
-        defaultReminderTemplate: draft.defaultReminderTemplate,
-        dailyCheckTimeManila: draft.dailyCheckTimeManila,
-      });
+      const patch: Parameters<typeof update.mutateAsync>[0] = {};
+      if (!baseline || draft.enabled !== baseline.enabled) patch.enabled = draft.enabled;
+      if (!baseline || draft.defaultReminderTemplate !== baseline.defaultReminderTemplate) {
+        patch.defaultReminderTemplate = draft.defaultReminderTemplate;
+      }
+      if (
+        !baseline ||
+        JSON.stringify(draft.dailyCheckTimeManila) !== JSON.stringify(baseline.dailyCheckTimeManila)
+      ) {
+        patch.dailyCheckTimeManila = draft.dailyCheckTimeManila;
+      }
+      if (cronSyncPending) {
+        // Retry an unacknowledged scheduler sync without requiring another config change.
+        if (moduleId === 'finance') patch.dailyCheckTimeManila = draft.dailyCheckTimeManila;
+        else patch.defaultReminderTemplate = draft.defaultReminderTemplate;
+      }
+      if (Object.keys(patch).length === 0) return true;
+      const result = await update.mutateAsync(patch);
       markDraftSaved(draft);
-      const { cronSync } = (result ?? {}) as { cronSync?: { ok?: boolean } };
+      const syncFailed = recordCronSyncResult(result);
       toast.success('Settings saved');
-      if (cronSync && cronSync.ok !== true) {
+      if (syncFailed) {
         toast.error(telegramScheduleSyncError());
       }
       return true;
@@ -140,9 +156,14 @@ export function TelegramSingleTemplateSettingsCard<TDto extends TelegramSingleTe
       toast.error(friendlyToastError(e, 'Could not save settings'));
       return false;
     }
-  }, [draft, markDraftSaved, update]);
+  }, [baseline, cronSyncPending, draft, markDraftSaved, moduleId, recordCronSyncResult, update]);
 
-  useUnsavedChangesGuard({ isDirty, onSave: persistSettings, enabled: !templatesOpen });
+  useUnsavedChangesGuard({
+    isDirty,
+    onSave: persistSettings,
+    onDiscard: discardDraft,
+    enabled: !templatesOpen,
+  });
 
   return (
     <TelegramSettingsModuleGate

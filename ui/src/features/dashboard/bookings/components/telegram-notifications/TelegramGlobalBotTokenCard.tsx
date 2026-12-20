@@ -104,7 +104,7 @@ export function TelegramGlobalBotTokenCard() {
               id="global-bot-token"
               label="Bot token"
               value={botToken}
-              disabled={busy}
+              disabled={busy || !settingsEditable}
               helpTab="bot-token"
               defaultVisible
               maskedLabel={label}
@@ -132,6 +132,7 @@ export function TelegramGlobalBotTokenCard() {
               <FeatureAvailabilityButton featureKey="notifications.telegram.settings">
                 <Button
                   type="button"
+                  disabled
                   className="@lg:w-auto @lg:min-w-[7.5rem] @lg:justify-self-end min-h-[44px] w-full gap-2"
                 >
                   {actionLabel}
@@ -139,7 +140,7 @@ export function TelegramGlobalBotTokenCard() {
               </FeatureAvailabilityButton>
             )}
 
-            {showModuleSuggestion && connectedModule ? (
+            {showModuleSuggestion && settingsEditable && connectedModule ? (
               <button
                 type="button"
                 className="text-muted-foreground hover:text-foreground @lg:col-span-2 -mt-1 w-fit py-2 text-left text-sm underline underline-offset-4"

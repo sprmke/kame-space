@@ -35,9 +35,7 @@ describe('resolveNotificationPath', () => {
         },
         scope
       )
-    ).toBe(
-      '/org/acme/property/solea/messages?conversationId=c-1&platform=facebook&messageId=m-9'
-    );
+    ).toBe('/org/acme/property/solea/messages?conversationId=c-1&platform=facebook&messageId=m-9');
   });
 
   it('prefers Messages over booking detail when both conversation_id and booking_id are set', () => {
@@ -118,6 +116,117 @@ describe('resolveNotificationPath', () => {
         scope
       )
     ).toBe('/org/acme/property/solea/pricing?channelSync=1');
+  });
+
+  it('routes review notifications to the property reviews page', () => {
+    expect(
+      resolveNotificationPath(
+        {
+          type: 'review_received',
+          booking_id: null,
+          conversation_id: null,
+          property_id: 'prop-1',
+          parking_id: null,
+        },
+        scope
+      )
+    ).toBe('/org/acme/property/solea/reviews');
+  });
+
+  it('routes maintenance rows to maintenance and guest requests to their inbox thread', () => {
+    expect(
+      resolveNotificationPath(
+        {
+          type: 'maintenance_guest_reported',
+          booking_id: null,
+          conversation_id: null,
+          property_id: 'prop-1',
+          parking_id: null,
+        },
+        scope
+      )
+    ).toBe('/org/acme/property/solea/maintenance');
+
+    // The request approval card lives in the conversation, not Maintenance.
+    expect(
+      resolveNotificationPath(
+        {
+          type: 'guest_request_submitted',
+          booking_id: null,
+          conversation_id: 'c-7',
+          property_id: 'prop-1',
+          parking_id: null,
+        },
+        scope
+      )
+    ).toBe('/org/acme/property/solea/messages?conversationId=c-7');
+  });
+
+  it('routes pricing, analytics, billing and settings rows to their page', () => {
+    const destinations: Array<[string, string]> = [
+      ['smart_pricing_updated', '/org/acme/property/solea/pricing'],
+      ['analytics_review_updated', '/org/acme/property/solea/analytics'],
+      ['property_settings_copied', '/org/acme/property/solea/settings'],
+      ['booking_receipt_uploaded', '/org/acme/property/solea/finance'],
+    ];
+
+    for (const [type, expected] of destinations) {
+      expect(
+        resolveNotificationPath(
+          {
+            type,
+            booking_id: null,
+            conversation_id: null,
+            property_id: 'prop-1',
+            parking_id: null,
+          },
+          scope
+        )
+      ).toBe(expected);
+    }
+  });
+
+  it('routes billing notices to the org plans page without a property id', () => {
+    expect(
+      resolveNotificationPath(
+        {
+          type: 'billing_notice',
+          booking_id: null,
+          conversation_id: null,
+          property_id: null,
+          parking_id: null,
+        },
+        scope
+      )
+    ).toBe('/org/acme/plans?tab=billing');
+  });
+
+  it('returns null only when the row has no resolvable destination', () => {
+    // Legacy guest requests carry no conversation id, so they have no inbox target.
+    expect(
+      resolveNotificationPath(
+        {
+          type: 'guest_request_submitted',
+          booking_id: null,
+          conversation_id: null,
+          property_id: 'prop-1',
+          parking_id: null,
+        },
+        scope
+      )
+    ).toBeNull();
+    expect(
+      resolveNotificationPath(
+        {
+          type: 'review_received',
+          booking_id: null,
+          conversation_id: null,
+          property_id: 'unknown-prop',
+          parking_id: null,
+        },
+        scope
+      )
+    ).toBeNull();
   });
 
   it('routes calendar sync failing notifications to pricing channel sync', () => {

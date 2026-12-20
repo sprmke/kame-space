@@ -15,6 +15,8 @@ import {
  * Instant-save preferences. Toggles have no Save button: each change writes once
  * and the previous value comes back if the request fails.
  */
+let sharedWriteQueue: Promise<unknown> = Promise.resolve();
+
 export function useNotificationPreferences() {
   const qc = useQueryClient();
 
@@ -24,13 +26,17 @@ export function useNotificationPreferences() {
     staleTime: 5 * 60_000,
   });
 
+  const hasData = query.data !== undefined;
+
   const save = useMutation({
-    mutationFn: ({ next }: { next: NotificationPreferences; successMessage?: string }) =>
-      saveNotificationPreferences(next),
-    onMutate: async ({ next }) => {
+    mutationFn: ({ patch }: { patch: Partial<NotificationPreferences>; successMessage?: string }) =>
+      saveNotificationPreferences(patch),
+    onMutate: async ({ patch }) => {
       await qc.cancelQueries({ queryKey: NOTIFICATION_PREFERENCES_QUERY_KEY });
       const previous = qc.getQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_QUERY_KEY);
-      qc.setQueryData(NOTIFICATION_PREFERENCES_QUERY_KEY, next);
+      if (previous) {
+        qc.setQueryData(NOTIFICATION_PREFERENCES_QUERY_KEY, { ...previous, ...patch });
+      }
       return { previous };
     },
     onError: (err, _vars, ctx) => {
@@ -47,10 +53,22 @@ export function useNotificationPreferences() {
 
   const update = useCallback(
     (patch: Partial<NotificationPreferences>, successMessage?: string) => {
-      const current =
-        qc.getQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_QUERY_KEY) ??
-        DEFAULT_NOTIFICATION_PREFERENCES;
-      save.mutate({ next: { ...current, ...patch }, successMessage });
+      // Reject only before the first successful load. Retained cache from an
+      // earlier load is safe to merge into even if a background refetch failed.
+      if (
+        qc.getQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_QUERY_KEY) === undefined
+      ) {
+        toast.error('Preferences have not loaded yet. Try again.');
+        return;
+      }
+      /*
+       * Serialize writes and send only the changed fields. The server merges
+       * field-level patches, so another device editing a different section (or
+       * the other card on this page) cannot be overwritten by this save.
+       */
+      sharedWriteQueue = sharedWriteQueue
+        .then(() => save.mutateAsync({ patch, successMessage }))
+        .catch(() => undefined);
     },
     [qc, save]
   );
@@ -59,6 +77,9 @@ export function useNotificationPreferences() {
     preferences: query.data ?? DEFAULT_NOTIFICATION_PREFERENCES,
     loading: query.isPending,
     saving: save.isPending,
+    canEdit: hasData,
+    error: query.isError,
+    refetch: query.refetch,
     update,
   };
 }

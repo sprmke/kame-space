@@ -83,10 +83,13 @@ function scenarioBadge(type: StaffScenarioMeta['type']) {
 export function TelegramStaffSettingsCard({ embedded: _embedded = true }: { embedded?: boolean }) {
   const {
     draft,
+    baseline,
     setDraft,
     isDirty,
     discardDraft,
     markDraftSaved,
+    cronSyncPending,
+    recordCronSyncResult,
     botToken,
     setBotToken,
     chatId,
@@ -128,20 +131,32 @@ export function TelegramStaffSettingsCard({ embedded: _embedded = true }: { embe
   const persistSettings = async (): Promise<boolean> => {
     if (!draft) return false;
     try {
-      const result = await update.mutateAsync({
-        enabled: draft.enabled,
-        notifyOnSameDayCheckin: draft.notifyOnSameDayCheckin,
-        notifyOnDailySummary: draft.notifyOnDailySummary,
-        notifyOnDailySummaryNoBookings: draft.notifyOnDailySummaryNoBookings,
-        dailySummaryTemplate: draft.dailySummaryTemplate,
-        dailySummaryNoBookingsTemplate: draft.dailySummaryNoBookingsTemplate,
-        sameDayCheckinTemplate: draft.sameDayCheckinTemplate,
-        dailySummaryTimeManila: draft.dailySummaryTimeManila,
-      });
+      const patch: Parameters<typeof update.mutateAsync>[0] = {};
+      const keys = [
+        'enabled',
+        'notifyOnSameDayCheckin',
+        'notifyOnDailySummary',
+        'notifyOnDailySummaryNoBookings',
+        'dailySummaryTemplate',
+        'dailySummaryNoBookingsTemplate',
+        'sameDayCheckinTemplate',
+        'dailySummaryTimeManila',
+      ] as const;
+      for (const key of keys) {
+        if (!baseline || JSON.stringify(draft[key]) !== JSON.stringify(baseline[key])) {
+          (patch as Record<string, unknown>)[key] = draft[key];
+        }
+      }
+      if (cronSyncPending) {
+        // Retry an unacknowledged scheduler sync without requiring another config change.
+        patch.dailySummaryTimeManila = draft.dailySummaryTimeManila;
+      }
+      if (Object.keys(patch).length === 0) return true;
+      const result = await update.mutateAsync(patch);
       markDraftSaved(draft);
-      const { cronSync } = (result ?? {}) as { cronSync?: { ok?: boolean } };
+      const syncFailed = recordCronSyncResult(result);
       toast.success('Staff settings saved');
-      if (cronSync && cronSync.ok !== true) {
+      if (syncFailed) {
         toast.error(telegramScheduleSyncError());
       }
       return true;
@@ -154,6 +169,7 @@ export function TelegramStaffSettingsCard({ embedded: _embedded = true }: { embe
   useUnsavedChangesGuard({
     isDirty,
     onSave: persistSettings,
+    onDiscard: discardDraft,
     enabled: !templatesOpen && !scheduleOpen,
   });
   const { onOpenChange: onScheduleOpenChange, dialogProps: scheduleUnsavedProps } = useGuardedClose(
