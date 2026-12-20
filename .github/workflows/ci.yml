@@ -17,6 +17,9 @@ jobs:
   static-guards:
     name: static-guards
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -31,6 +34,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           GITHUB_EVENT_NAME: pull_request
+          GH_TOKEN: ${{ github.token }}
         run: bash scripts/dev/check-ui-pr-screenshots.sh
 
       - name: Brand guard (retired product name)
