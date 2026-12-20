@@ -1,0 +1,200 @@
+[
+  {
+    "id": "QA-PERF-701",
+    "title": "Mobile replay of / missed the LCP budget",
+    "workstream": "C7",
+    "route": "/",
+    "persona": "anonymous guest",
+    "plan": null,
+    "viewport": "360×800 (360 × 800 CSS pixels)",
+    "browser": "Chrome 159.0.8154.110 / Lighthouse 13.4.1",
+    "lane": "P",
+    "sha": null,
+    "steps": [
+      "Capture the public production GET resources used by https://kamespace.com/, pacing starts at least 1.1 seconds apart.",
+      "Replay the captured responses in a fresh Chrome context and audit with Lighthouse 13.4.1, mobile simulation, performance category only."
+    ],
+    "expected": "Score ≥ 50, LCP ≤ 4,000 ms, CLS ≤ 0.15, TBT ≤ 600 ms, and INP ≤ 300 ms if available.",
+    "actual": "The paced production capture and local mobile replay scored 55/100, with LCP 25,590 ms, CLS 0.000, TBT 34 ms, and TTI 25,815 ms. Budget misses: LCP. Replay timings are estimates. Confirm on a live mobile navigation in an approved window. Uncaptured replay requests: missing images.unsplash.com image (2), missing kamespace.com image (5).",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/c7.md"],
+    "category": "perf",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "suspected",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C7, 2026-12-20, Lighthouse mobile replay"],
+    "issue": null
+  },
+  {
+    "id": "QA-PERF-702",
+    "title": "Mobile replay of /search missed the LCP budget",
+    "workstream": "C7",
+    "route": "/search",
+    "persona": "anonymous guest",
+    "plan": null,
+    "viewport": "360×800 (360 × 800 CSS pixels)",
+    "browser": "Chrome 159.0.8154.110 / Lighthouse 13.4.1",
+    "lane": "P",
+    "sha": null,
+    "steps": [
+      "Capture the public production GET resources used by https://kamespace.com/search, pacing starts at least 1.1 seconds apart.",
+      "Replay the captured responses in a fresh Chrome context and audit with Lighthouse 13.4.1, mobile simulation, performance category only."
+    ],
+    "expected": "Score ≥ 50, LCP ≤ 4,000 ms, CLS ≤ 0.15, TBT ≤ 600 ms, and INP ≤ 300 ms if available.",
+    "actual": "The paced production capture and local mobile replay scored 54/100, with LCP 20,265 ms, CLS 0.062, TBT 58 ms, and TTI 20,272 ms. Budget misses: LCP. Replay timings are estimates. Confirm on a live mobile navigation in an approved window. Uncaptured replay requests: missing images.unsplash.com image (2).",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/c7.md"],
+    "category": "perf",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "suspected",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C7, 2026-12-20, Lighthouse mobile replay"],
+    "issue": null
+  },
+  {
+    "id": "QA-PERF-703",
+    "title": "Mobile replay of /properties/kame-home missed the LCP budget",
+    "workstream": "C7",
+    "route": "/properties/kame-home",
+    "persona": "anonymous guest",
+    "plan": null,
+    "viewport": "360×800 (360 × 800 CSS pixels)",
+    "browser": "Chrome 159.0.8154.110 / Lighthouse 13.4.1",
+    "lane": "P",
+    "sha": null,
+    "steps": [
+      "Capture the public production GET resources used by https://kamespace.com/properties/kame-home, pacing starts at least 1.1 seconds apart.",
+      "Replay the captured responses in a fresh Chrome context and audit with Lighthouse 13.4.1, mobile simulation, performance category only."
+    ],
+    "expected": "Score ≥ 50, LCP ≤ 4,000 ms, CLS ≤ 0.15, TBT ≤ 600 ms, and INP ≤ 300 ms if available.",
+    "actual": "The paced production capture and local mobile replay scored 54/100, with LCP 27,906 ms, CLS 0.000, TBT 124 ms, and TTI 27,914 ms. Budget misses: LCP. Replay timings are estimates. Confirm on a live mobile navigation in an approved window. Uncaptured replay requests: missing fworvijbrwpyngycotbz.supabase.co image (1).",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/c7.md"],
+    "category": "perf",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "suspected",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C7, 2026-12-20, Lighthouse mobile replay"],
+    "issue": null
+  },
+  {
+    "id": "QA-PERF-704",
+    "title": "Mobile replay of /for-hosts/pricing missed the LCP budget",
+    "workstream": "C7",
+    "route": "/for-hosts/pricing",
+    "persona": "anonymous guest",
+    "plan": null,
+    "viewport": "360×800 (360 × 800 CSS pixels)",
+    "browser": "Chrome 159.0.8154.110 / Lighthouse 13.4.1",
+    "lane": "P",
+    "sha": null,
+    "steps": [
+      "Capture the public production GET resources used by https://kamespace.com/for-hosts/pricing, pacing starts at least 1.1 seconds apart.",
+      "Replay the captured responses in a fresh Chrome context and audit with Lighthouse 13.4.1, mobile simulation, performance category only."
+    ],
+    "expected": "Score ≥ 50, LCP ≤ 4,000 ms, CLS ≤ 0.15, TBT ≤ 600 ms, and INP ≤ 300 ms if available.",
+    "actual": "The paced production capture and local mobile replay scored 55/100, with LCP 19,931 ms, CLS 0.000, TBT 30 ms, and TTI 19,938 ms. Budget misses: LCP. Replay timings are estimates. Confirm on a live mobile navigation in an approved window.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/c7.md"],
+    "category": "perf",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "suspected",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C7, 2026-12-20, Lighthouse mobile replay"],
+    "issue": null
+  },
+  {
+    "id": "QA-PERF-705",
+    "title": "Mobile replay of /about missed the LCP budget",
+    "workstream": "C7",
+    "route": "/about",
+    "persona": "anonymous guest",
+    "plan": null,
+    "viewport": "360×800 (360 × 800 CSS pixels)",
+    "browser": "Chrome 159.0.8154.110 / Lighthouse 13.4.1",
+    "lane": "P",
+    "sha": null,
+    "steps": [
+      "Capture the public production GET resources used by https://kamespace.com/about, pacing starts at least 1.1 seconds apart.",
+      "Replay the captured responses in a fresh Chrome context and audit with Lighthouse 13.4.1, mobile simulation, performance category only."
+    ],
+    "expected": "Score ≥ 50, LCP ≤ 4,000 ms, CLS ≤ 0.15, TBT ≤ 600 ms, and INP ≤ 300 ms if available.",
+    "actual": "The paced production capture and local mobile replay scored 55/100, with LCP 18,279 ms, CLS 0.000, TBT 26 ms, and TTI 18,286 ms. Budget misses: LCP. Replay timings are estimates. Confirm on a live mobile navigation in an approved window.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/c7.md"],
+    "category": "perf",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "suspected",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C7, 2026-12-20, Lighthouse mobile replay"],
+    "issue": null
+  },
+  {
+    "id": "QA-PERF-706",
+    "title": "Mobile replay of /support missed the LCP budget",
+    "workstream": "C7",
+    "route": "/support",
+    "persona": "anonymous guest",
+    "plan": null,
+    "viewport": "360×800 (360 × 800 CSS pixels)",
+    "browser": "Chrome 159.0.8154.110 / Lighthouse 13.4.1",
+    "lane": "P",
+    "sha": null,
+    "steps": [
+      "Capture the public production GET resources used by https://kamespace.com/support, pacing starts at least 1.1 seconds apart.",
+      "Replay the captured responses in a fresh Chrome context and audit with Lighthouse 13.4.1, mobile simulation, performance category only."
+    ],
+    "expected": "Score ≥ 50, LCP ≤ 4,000 ms, CLS ≤ 0.15, TBT ≤ 600 ms, and INP ≤ 300 ms if available.",
+    "actual": "The paced production capture and local mobile replay scored 55/100, with LCP 18,987 ms, CLS 0.000, TBT 26 ms, and TTI 18,994 ms. Budget misses: LCP. Replay timings are estimates. Confirm on a live mobile navigation in an approved window.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/c7.md"],
+    "category": "perf",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "suspected",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["C7, 2026-12-20, Lighthouse mobile replay"],
+    "issue": null
+  }
+]
