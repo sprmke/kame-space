@@ -1,0 +1,223 @@
+[
+  {
+    "id": "QA-PROP-601",
+    "title": "Analytics Export PDF fails for the populated December property",
+    "workstream": "A6",
+    "route": "/org/:orgSlug/property/:propertySlug/analytics",
+    "persona": "Seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium (Google Chrome)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open the seeded Monaco 2604 Analytics page as the Business owner.",
+      "Select December 2026 and wait for the KPIs.",
+      "Click Export PDF and watch the toast and browser downloads."
+    ],
+    "expected": "A PDF for the selected property and period downloads.",
+    "actual": "The toast says Cannot read properties of undefined (reading 'length') and no file downloads. The debugger pauses inside appendAiReviewSection.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a6.md",
+      "/Users/michaelmanlulu/orca/workspaces/kame-homes/.local-evidence/docs/workflow/qa/launch-qa/sessions/a6/QA-PROP-601.txt"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-21 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": null
+  },
+  {
+    "id": "QA-DATA-602",
+    "title": "Analytics labels the relative occupancy change as percentage points",
+    "workstream": "A6",
+    "route": "/org/:orgSlug/property/:propertySlug/analytics",
+    "persona": "Seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium (Google Chrome)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open the seeded property Dashboard in December 2026 and read Occupancy Rate and its period change.",
+      "Open Analytics for the same property and month.",
+      "Compare the two vs-last-period badges."
+    ],
+    "expected": "Both point-change labels represent the difference between the current and previous occupancy percentages.",
+    "actual": "Dashboard shows 45% and +6 pts. Analytics shows 45.16% and +17 pts. The relative change from the 38.71% comparison window is about 16.7%; the point change is about 6.45.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a6.md",
+      "/Users/michaelmanlulu/orca/workspaces/kame-homes/.local-evidence/docs/workflow/qa/launch-qa/sessions/a6/QA-DATA-602.txt"
+    ],
+    "category": "data",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-21 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": null
+  },
+  {
+    "id": "QA-DATA-603",
+    "title": "Cash flow includes expected stay revenue without labeling it",
+    "workstream": "A6",
+    "route": "/org/:orgSlug/property/:propertySlug/finance",
+    "persona": "Seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium (Google Chrome)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open property Finance for December 2026 and read Total Income, Net Profit and pipeline.",
+      "Compare the ten unfiltered ledger amounts by status with Cash flow and Breakdown.",
+      "Open Dashboard for the same period and compare Breakdown."
+    ],
+    "expected": "Cash flow and Breakdown identify which amounts are collected and which are estimates.",
+    "actual": "Dashboard and Finance Breakdown include ₱42,500 pending stay estimates inside Stay net. That yields ₱52,200 of stay net in the chart basis while Finance Total Income is ₱13,200 in the collected basis. Cash flow and Breakdown omit that basis distinction.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a6.md",
+      "/Users/michaelmanlulu/orca/workspaces/kame-homes/.local-evidence/docs/workflow/qa/launch-qa/sessions/a6/QA-DATA-603.txt"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [789, 793],
+    "verified_by": ["Codex, 2026-12-21 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": null
+  },
+  {
+    "id": "QA-PROP-604",
+    "title": "Dashboard maintenance card lists overdue work without an overdue count or status",
+    "workstream": "A6",
+    "route": "/org/:orgSlug/property/:propertySlug",
+    "persona": "Seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium (Google Chrome)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open Monaco 2604 Dashboard for December 2026 and locate Maintenance.",
+      "Read its pending and done chips and the unfinished list.",
+      "Open Maintenance for the same period and compare the status counts."
+    ],
+    "expected": "An overdue reminder is distinguishable on the Dashboard and its count follows the Maintenance page.",
+    "actual": "Dashboard shows 2 pending and 6 done over a list of 14 open items. Maintenance identifies 12 of the open items as overdue; the Dashboard omits that status and count.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a6.md",
+      "/Users/michaelmanlulu/orca/workspaces/kame-homes/.local-evidence/docs/workflow/qa/launch-qa/sessions/a6/QA-PROP-604.txt"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-21 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": null
+  },
+  {
+    "id": "QA-A11Y-605",
+    "title": "Dashboard calendar booking controls break ARIA row structure",
+    "workstream": "A6",
+    "route": "/org/:orgSlug/property/:propertySlug",
+    "persona": "Seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium (Google Chrome)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open Monaco 2604 Dashboard for December 2026 with seeded bookings visible on desktop.",
+      "Run axe and inspect aria-required-children on the calendar rows."
+    ],
+    "expected": "Booking controls have a valid ARIA structure within calendar rows.",
+    "actual": "Axe flags five calendar rows because a button[aria-label] is a disallowed direct child of a row.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a6.md",
+      "/Users/michaelmanlulu/orca/workspaces/kame-homes/.local-evidence/docs/workflow/qa/launch-qa/sessions/a6/QA-A11Y-605.txt"
+    ],
+    "category": "a11y",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-21 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": null
+  },
+  {
+    "id": "QA-PROP-606",
+    "title": "Booking CSV preview accepts impossible checkout as a far-future date",
+    "workstream": "A6",
+    "route": "/org/:orgSlug/property/:propertySlug/bookings",
+    "persona": "Seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium (Google Chrome)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open Bookings → Import as the seeded Business owner.",
+      "Upload one CSV row with all required columns, check_in_date 2026-12-01 and check_out_date 2026-99-50.",
+      "Continue from mapping to Check the rows. Stop before import."
+    ],
+    "expected": "The impossible checkout is flagged and the row cannot be imported until fixed.",
+    "actual": "Preview converts the checkout to 04-19-2034 and shows Ready 1, Need fixing 0 and Warnings 0. In a second fixture the same checkout was accepted while a text check-in was flagged.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a6.md",
+      "/Users/michaelmanlulu/orca/workspaces/kame-homes/.local-evidence/docs/workflow/qa/launch-qa/sessions/a6/QA-PROP-606.txt"
+    ],
+    "category": "data",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-21 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": null
+  }
+]
