@@ -4,6 +4,8 @@
  * or in DatabaseService overlap/buffer checks.
  */
 
+import { normalizeDateToYYYYMMDD } from './utils.ts';
+
 export type GuestFormFormatValidationResult =
   | { ok: true }
   | { ok: false; message: string };
@@ -19,7 +21,12 @@ export function validateGuestFormCheckOutNotBeforeCheckIn(
   if (!checkInDate || !checkOutDate) {
     return { ok: false, message: 'Check-in and check-out dates are required' };
   }
-  if (checkOutDate < checkInDate) {
+  const checkIn = normalizeDateToYYYYMMDD(checkInDate);
+  const checkOut = normalizeDateToYYYYMMDD(checkOutDate);
+  if (!checkIn || !checkOut) {
+    return { ok: false, message: 'Check-in and check-out dates must be valid dates' };
+  }
+  if (checkOut < checkIn) {
     return { ok: false, message: 'Check-out date cannot be before check-in date' };
   }
   return { ok: true };
