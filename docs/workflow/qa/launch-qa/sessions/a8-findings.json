@@ -1,0 +1,154 @@
+[
+  {
+    "id": "QA-PROP-081",
+    "title": "Valid Search preview changes fail Settings save",
+    "workstream": "A8",
+    "route": "/org/:orgSlug/property/:propertySlug/settings",
+    "persona": "H1 seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Sign in as the local seeded owner and open kame-home Settings.",
+      "Leave Property Details at its existing values and enter a short title under Search preview.",
+      "Click Save Changes, inspect the update-property response, and reload."
+    ],
+    "expected": "The title is saved and still appears after reload.",
+    "actual": "The form submits settings.maxAdults=8 from the untouched draft. update-property returns HTTP 400 and the host sees “Max adults must be between 1 and 6”. The title is absent after reload.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a8.md#qa-prop-081--p1--valid-search-preview-changes-fail-settings-save"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Codex, 2026-12-20 Manila time, Playwright Chromium on local seeded Business property"
+    ],
+    "issue": null
+  },
+  {
+    "id": "QA-PROP-082",
+    "title": "Public page editor changes are dropped when history cloning throws",
+    "workstream": "A8",
+    "route": "/org/:orgSlug/property/:propertySlug/public-pages/:pageId/edit",
+    "persona": "H1 seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open the Showcase editor on Business and replace the Hero heading. Unfocus the field and open the same editor in a fresh page.",
+      "Repeat with the Stay Guide Hero heading.",
+      "In Property, click Show Reviews once and reload. Check the switch and console."
+    ],
+    "expected": "Each change updates the editor and persists by autosave.",
+    "actual": "Each history update throws DataCloneError from structuredClone. Fresh editors show the old headings and Reviews stays enabled. A Showcase PATCH returned HTTP 200 without carrying the requested heading through to a fresh editor.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a8.md#qa-prop-082--p1--public-page-editor-changes-are-dropped-when-history-cloning-throws"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Codex, 2026-12-20 Manila time, Playwright Chromium on local seeded Business property"
+    ],
+    "issue": null
+  },
+  {
+    "id": "QA-PROP-083",
+    "title": "Guest experience appears twice in property Settings",
+    "workstream": "A8",
+    "route": "/org/:orgSlug/property/:propertySlug/settings",
+    "persona": "H1 seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open kame-home Settings.",
+      "Scroll from Guest Form through Integrations and compare the two Guest experience cards.",
+      "Inspect their section IDs and the rail entry."
+    ],
+    "expected": "One Guest experience card has a unique destination in the section rail.",
+    "actual": "Both cards show the same summary and Manage action. Both use section-guest-experience as their DOM ID, and the rail shows one entry.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a8.md#qa-prop-083--p2--guest-experience-appears-twice-in-property-settings"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Codex, 2026-12-20 Manila time, Playwright Chromium on local seeded Business property"
+    ],
+    "issue": null
+  },
+  {
+    "id": "QA-PROP-084",
+    "title": "An existing GoTyme payment method silently disables the modal Save",
+    "workstream": "A8",
+    "route": "/org/:orgSlug/property/:propertySlug/settings",
+    "persona": "H1 seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "steps": [
+      "Open Payment → Manage on the local seeded listing with its existing GoTyme payment method.",
+      "Promote that method to primary or edit a valid account field. Observe Save and the provider label.",
+      "Select GoTyme Bank from the provider picker with valid draft account fields, click modal Save, and click Save Changes. Stop at the OTP prompt and discard."
+    ],
+    "expected": "Existing providers stay valid, or a field-level message tells the host what to correct.",
+    "actual": "The old GoTyme label appears with no visible provider error and leaves modal Save disabled. With GoTyme Bank selected, the draft can reach the OTP dialog.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a8.md#qa-prop-084--p2--an-existing-gotyme-payment-method-silently-disables-the-modal-save"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Codex, 2026-12-20 Manila time, Playwright Chromium on local seeded Business property"
+    ],
+    "issue": null
+  }
+]
