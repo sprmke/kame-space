@@ -124,7 +124,17 @@ no new action — already filed.
 | B6-RETRY | Team/RBAC matrix (retry, runtime recovered on its own) | L | claude | **done** | ctx_8a625789ec80 | #816 #817 #818 #819 #820 |
 | B7 | Plans and billing matrix | L | claude | **done** | ctx_9f07acc80bf4 | #823 #824 #825, comment on #753 |
 | A2 | Listing and token pages | L+P | codex | **done** | ctx_c26f654c7fe7 | comments on #724 #637 |
-| B11 | Multi-property/org journey | L | claude | running | ctx_306a9c2fe476 | - |
+| B11 | Multi-property/org journey | L | claude | **partial** (archive/delete and contract-expiry not run, local stack died mid-run) | ctx_306a9c2fe476 | #828, #829, comment on #753 |
+
+**B11 good news first:** across 12 org pages and 16 property pages, checked both as an org owner and an
+invited admin of a second org, **zero cross-org data bleed found**, and API scoping held everywhere
+checked. **The P1, confirmed directly:** org-wide Bookings silently filters to the current calendar month
+with no visible control to see or clear it — `BookingsListPage.tsx` seeds a month filter into the URL on
+load, but the date-range control that would reveal or change it is gated to property/parking scope only,
+never org scope (#828). Archive/delete and contract-expiry checks couldn't run live: the shared local
+Docker stack died (every container exit 137, consistent with Docker Desktop's 8GB allocation under this
+session's concurrent load) mid-workstream, and the one approved restart attempt hung 15 minutes with zero
+Docker activity before the worker correctly stopped retrying.
 | B12 | Channel sync | L | codex | **done** | ctx_36790c606bbc | #826, #827 |
 
 **B12 found a new, previously-uncatalogued conflict-sync root cause**, confirmed directly: when two
