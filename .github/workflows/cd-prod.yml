@@ -7,7 +7,7 @@ name: CD Deploy (Supabase)
 # `cd-preprod.yml` and the old gated `cd-prod.yml` all pointed at the same ref and each
 # duplicated a quality gate; they are gone.
 #
-# Trigger: push to `develop`, or run manually.
+# Trigger: push to `develop`, or run manually from `develop` (other refs skip the deploy job).
 # UI deploys separately — Vercel Preview for `develop`, Vercel Production at release.
 
 on:
@@ -75,6 +75,7 @@ jobs:
   deploy:
     needs: quality
     runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/develop'
     environment: production
     permissions:
       contents: read
