@@ -14,8 +14,8 @@
 ## Screenshots
 
 Required when this PR changes UI/UX. Pair Before and After for every changed surface
-at 375 and 1440 (plus 768 if tablet layout changed). Upload review images to the
-`agent-evidence` release. Do not commit the binaries.
+at 375 and 1440 (plus 768 if tablet layout changed). Publish review images on the
+`evidence` branch and link them with `raw.githubusercontent.com` URLs. Do not commit the binaries to the PR branch.
 
 ### <Surface> · 375
 
@@ -34,3 +34,19 @@ at 375 and 1440 (plus 768 if tablet layout changed). Upload review images to the
 - [ ] UI/UX PRs include before and after screenshots (`ui-pr-screenshots.mdc`), or N/A because no user-visible surface changed.
 
 <!-- Paste relevant command output, screenshots, or a short description of manual verification. -->
+
+## UI evidence (`.cursor/rules/pr-ui-evidence.mdc`)
+
+<!-- Required for any visible change in ui/src/**. Write "ui-evidence: N/A — <why>" when nothing visual changed. -->
+
+ui-evidence:
+
+- [ ] Cropped before/after composites for every changed screen (`--pair-out`), same route, role, data, viewport, crop and theme.
+- [ ] Red box on every changed region, on both frames where the region exists (a new screen's before frame may be a 404 or previous entry point), numbered when there are several.
+- [ ] Every box number explained below or in the table.
+- [ ] `375` and `1280` captured when responsive behavior changed.
+- [ ] Images published on the `evidence` branch and linked with `raw.githubusercontent.com` URLs, so they render in this PR. Release assets do not render inline.
+
+| #   | Region | Before | After |
+| --- | ------ | ------ | ----- |
+|     |        |        |       |

@@ -253,7 +253,8 @@
     "test:dom": "cd ui && bun run test:dom",
     "check:guide-spec-refs": "node scripts/dev/check-guide-spec-refs.mjs",
     "check:migration-collisions": "bash scripts/dev/check-migration-version-collisions.sh",
-    "test:edge:help": "bash -c 'export TZ=Asia/Manila; command -v deno >/dev/null || export PATH=\"$HOME/.deno/bin:$PATH\"; deno test --allow-env --allow-net --allow-read --allow-import supabase/functions/tests/bookingHelp.integration_test.ts supabase/functions/_shared/bookingHelp_test.ts'"
+    "test:edge:help": "bash -c 'export TZ=Asia/Manila; command -v deno >/dev/null || export PATH=\"$HOME/.deno/bin:$PATH\"; deno test --allow-env --allow-net --allow-read --allow-import supabase/functions/tests/bookingHelp.integration_test.ts supabase/functions/_shared/bookingHelp_test.ts'",
+    "evidence:annotate": "node scripts/dev/annotate-evidence.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "^19.8.0",

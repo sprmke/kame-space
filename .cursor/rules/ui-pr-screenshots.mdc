@@ -26,6 +26,16 @@ A change is a UI/UX change when the PR touches any of:
 Skip only when **no** user-visible surface changed: backend, SQL, docs-only, tests-only,
 internal rename with no rendered difference.
 
+When the diff touches `ui/**` but nothing rendered changed, add one line to the PR body with
+a reason instead of screenshots:
+
+```markdown
+ui-evidence: N/A — no user-visible surface changed; covered by unit tests.
+```
+
+Bare `ui-evidence: N/A` without a reason fails the gate. Never use this to skip a real UI
+change.
+
 ## Required shots
 
 | Shot       | Source                                                                    |

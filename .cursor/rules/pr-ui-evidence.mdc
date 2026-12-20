@@ -1,0 +1,176 @@
+---
+description: Every PR that changes visible UI ships before/after screenshots with a red box on each changed region.
+alwaysApply: true
+---
+
+# PR UI evidence — before/after with red change boxes
+
+**Non-negotiable:** a PR that changes anything a person can see in `ui/src/**` (layout, spacing,
+color, type, copy inside a component, a control, an empty or loading state, a sheet, dialog or
+badge) ships **before and after screenshots of the same screen with a red box on every changed
+region**. A reviewer must be able to see what changed without running the app.
+
+If the change is not visible to a person (docs, types, helpers, edge functions, SQL, tests),
+write `ui-evidence: N/A — <why>` in the PR body instead. "I forgot" is not an exemption.
+
+**New and removed screens** have no counterpart on one side. Show the screen that exists next to the
+same route on the base branch: for a new route, the before frame is that route's 404 or the previous
+entry point; for a removed route, the after frame is where guests now land instead. Say in the PR
+body which side is absent and why.
+
+## The pair must be comparable
+
+Before and after are only evidence if a reviewer can trust the comparison:
+
+- Same route, same role and account, same seeded data.
+- Same viewport width and height, same crop, same scroll position, same theme.
+- Same zoom and device scale factor. Do not mix a 1x capture with a 2x one.
+- Capture the **after** from the branch build and the **before** from `develop` (or the PR base),
+  never from memory or an older screenshot with different chrome.
+
+`bun run evidence:annotate` refuses a pair whose widths differ, and also refuses a height mismatch
+unless you pass `--crop-common` (compare the shared top area) or `--allow-size-mismatch`. The refusal
+is correct: re-capture the pair instead of overriding it. `--crop-common` can hide content that was
+added or removed below the shorter frame, so use it only for full-page shots of the same layout.
+
+## The red box
+
+- 4px solid `#ff1f1f`, drawn on **both** the before and after frame wherever the region exists.
+- Number the boxes (`1`, `2`, `3`) when there is more than one, and list what each number is in the
+  PR body. An unnumbered box makes the reviewer guess.
+- Box the changed element, not the whole page. If the whole panel genuinely changed, one box around
+  the panel is right; do not draw a box around the entire screenshot to be safe.
+- Do not cover the changed content with the box or its label.
+
+## Coverage
+
+- One pair per changed screen or region. Prefer 3-6 sharp pairs over 30 unlabelled shots.
+- **Only screens this PR actually changed.** Map each pair to a component or route in the diff. A
+  capture set usually contains far more screens than the change touches; including them makes the
+  reviewer hunt for the difference and is worse than shipping fewer pairs.
+- **Ship the cropped composite** (`bun run evidence:annotate --pair-out`): BEFORE and AFTER side by
+  side, cropped to the changed region. A change that occupies a few percent of a full page is
+  invisible in a full-page pair, so the composite is required, not optional.
+- Reject a pair whose change covers most of the frame. The annotator prints
+  `focus: N boxes, X% of the frame`; above roughly 55% it is usually a different layout or a
+  different screen, not a targeted change. A genuine full-panel redesign is the exception: keep that
+  pair, say in the PR body that the whole panel changed, and box the panel once.
+- If a changed component has no captured screen, say so explicitly. An honest gap beats a
+  screenshot of something else.
+- Responsive changes need both phone and desktop: at minimum `375` and `1280` wide.
+- Multi-step journeys add a short slow-motion recording next to the pairs
+  (`PLAYWRIGHT_RECORD_VIDEO=1 PLAYWRIGHT_SLOW_MO=500`).
+- A UI PR with no pairs and no `ui-evidence: N/A` line is not ready to review, even when CI is green.
+
+## How to produce it
+
+Annotate an existing pair (pixel diff finds the changed regions and draws the boxes):
+
+```bash
+bun run evidence:annotate --before before-1280.png --after after-1280.png --out after-annotated.png
+```
+
+Produce the side-by-side composite that goes in the PR (BEFORE left, AFTER right, cropped to the
+change, boxes numbered):
+
+```bash
+bun run evidence:annotate --before before-1280.png --after after-1280.png \
+  --out after-annotated.png --pair-out pair-1280.png
+```
+
+Manual boxes, when the diff is noisy or the regions are known. Manual mode marks one image; add
+`--after-shot` plus `--pair-out` to produce the same annotated pair and composite:
+
+```bash
+# single frame
+bun run evidence:annotate --image after-1280.png --out after-annotated.png \
+  --box 12,40,320,180 --box 380,40,600,90
+
+# full manual pair: the same boxes on both frames plus the composite
+bun run evidence:annotate --image before-1280.png --out before-annotated.png \
+  --box 12,40,320,180 --after-shot after-1280.png --out-after after-annotated.png \
+  --pair-out pair-1280.png
+```
+
+Coordinates are `x,y,w,h` in pixels; percentages are allowed (`--box 5%,10%,40%,20%`).
+
+For fresh captures, mark regions at capture time so the box matches the real element rather than a
+guessed rectangle:
+
+```ts
+import { captureEvidence } from '../../shared/evidenceHighlight';
+
+await captureEvidence(page, out, [
+  { locator: page.getByRole('region', { name: 'Guests' }) },
+  { locator: saveButton, label: 'Save' },
+]);
+```
+
+`captureEvidence` marks, screenshots, and always clears the marks (even on failure) so later captures
+in the same test are clean. If you screenshot manually instead, call `clearMarks(page)` afterwards.
+
+## Where the files go
+
+Media never enters `develop`. Write pairs to the local evidence root per
+`.cursor/rules/local-evidence.mdc`, then publish them for inline display:
+
+- **Inline in the PR body:** commit them to the `evidence` branch and reference
+  `https://raw.githubusercontent.com/<owner>/<repo>/evidence/pr<NNN>/<slug>-before.png`.
+  Raw URLs serve `image/png`, so GitHub renders them as pictures.
+- **GitHub release assets do not work inline.** `agent-evidence` asset URLs resolve to
+  `application/octet-stream` with `Content-Disposition: attachment`, so the `<img>` renders
+  broken or empty. Use them only as download links, never as the visible evidence.
+
+```bash
+# the evidence branch already exists; check it out in a scratch worktree (do not
+# create a second orphan branch)
+git fetch origin evidence
+git worktree add /tmp/evidence-wt evidence
+
+# copy the pairs in, under pr<NNN>/<slug>-{before,after}.png
+cp out/pair-1280.png /tmp/evidence-wt/pr812/
+cd /tmp/evidence-wt
+git add -A && git commit -m "chore(*): add annotated ui evidence for #812"
+git push origin evidence
+```
+
+## PR body block
+
+```md
+## UI evidence
+
+ui-evidence: 3 pairs (this is required text when anything visible changed)
+
+| #   | Region            | Before            | After            |
+| --- | ----------------- | ----------------- | ---------------- |
+| 1   | Guest card header | before-guest-1280 | after-guest-1280 |
+| 2   | Empty state copy  | before-empty-375  | after-empty-375  |
+| 3   | Save bar on phone | before-save-375   | after-save-375   |
+```
+
+Reference the images with raw URLs from the `evidence` branch (see "Where the files go"). A
+release-asset URL renders as a broken image.
+
+## Checklist before requesting review
+
+- [ ] Every visible change has a pair (or `ui-evidence: N/A — <why>`).
+- [ ] Frames match: same route, role, data, viewport, crop, theme and scale.
+- [ ] Red boxes on before and after, numbered, each number explained.
+- [ ] `375` and `1280` captured when responsive behavior changed.
+- [ ] Media is published on the `evidence` branch (and/or the local evidence root); it is not on the
+      PR's own branch or `develop`.
+
+## Never
+
+- Ship unannotated screenshots as the only evidence for a UI change.
+- Compare different viewport widths, crops, themes, or data seeds.
+- Draw one box around the entire screenshot so the reviewer has to hunt.
+- `git add` the PNGs or recordings to the PR branch or `develop`. The only sanctioned place for media
+  in git is the dedicated `evidence` branch (see `.cursor/rules/local-evidence.mdc`).
+
+## Related
+
+- `.cursor/rules/local-evidence.mdc` — where media lives, never in git
+- `.github/PULL_REQUEST_TEMPLATE.md` — the block reviewers check
+- `scripts/dev/annotate-evidence.mjs` — the annotator behind `bun run evidence:annotate`
+- `ui/e2e/shared/evidenceHighlight.ts` — capture-time element marking
