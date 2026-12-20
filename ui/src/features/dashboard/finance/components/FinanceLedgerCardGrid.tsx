@@ -16,7 +16,9 @@ import { recurrenceIntervalLabel } from '@/features/dashboard/finance/lib/recurr
 import type { FinanceBookingLedgerRow } from '@/features/dashboard/finance/lib/types';
 
 import { AdminListCardOverflowMenu } from '@/components/mobile/AdminListCardOverflowMenu';
+import { SwipeableRow } from '@/components/mobile/native/SwipeableRow';
 import { FinanceStaysCardGridSkeleton } from '@/components/skeletons/AdminSkeletons';
+import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { toneIconWrapClasses } from '@/lib/statusToneColors';
 import { cn } from '@/lib/utils';
 import { formatMoney } from '@/utils/format/currency';
@@ -39,6 +41,7 @@ export function FinanceLedgerCardGrid({
   onOpenSeries,
 }: Props) {
   const [drawerStay, setDrawerStay] = useState<FinanceBookingLedgerRow | null>(null);
+  const isBelowLg = useIsBelowLg();
 
   if (isLoading) return <FinanceStaysCardGridSkeleton />;
   if (rows.length === 0) return null;
@@ -110,13 +113,12 @@ export function FinanceLedgerCardGrid({
 
           const isInteractive = entry.source === 'stay' || entry.source === 'transaction';
 
-          return (
+          const card = (
             <div
-              key={entry.id}
               role={isInteractive ? 'button' : undefined}
               tabIndex={isInteractive ? 0 : undefined}
               className={cn(
-                'surface-card-interactive flex flex-col px-3 py-2.5 sm:min-h-[11.5rem] sm:p-0',
+                'surface-card-interactive flex h-full flex-col px-3 py-2.5 sm:min-h-[11.5rem] sm:p-0',
                 isInteractive ? 'cursor-pointer' : 'cursor-default'
               )}
               onClick={isInteractive ? handleOpen : undefined}
@@ -302,6 +304,46 @@ export function FinanceLedgerCardGrid({
                   )}
                 </div>
               </div>
+            </div>
+          );
+
+          if (
+            isBelowLg &&
+            entry.source === 'transaction' &&
+            (onEditTransaction || onDeleteTransaction)
+          ) {
+            return (
+              <SwipeableRow
+                key={entry.id}
+                className="h-full min-w-0 [&>div:last-child]:h-full"
+                leading={
+                  onEditTransaction
+                    ? {
+                        key: 'edit',
+                        label: 'Edit',
+                        onClick: () => onEditTransaction(entry),
+                      }
+                    : undefined
+                }
+                trailing={
+                  onDeleteTransaction
+                    ? {
+                        key: 'delete',
+                        label: 'Delete',
+                        tone: 'destructive',
+                        onClick: () => onDeleteTransaction(entry),
+                      }
+                    : undefined
+                }
+              >
+                {card}
+              </SwipeableRow>
+            );
+          }
+
+          return (
+            <div key={entry.id} className="h-full min-w-0">
+              {card}
             </div>
           );
         })}

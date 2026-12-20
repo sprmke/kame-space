@@ -38,6 +38,7 @@ import { isAiAssistantFabVisible } from '@/features/dashboard/ai-assistant/lib/a
 import { assistantSpring } from '@/features/dashboard/ai-assistant/lib/assistantMotion';
 import {
   getAssistantOpenRequestId,
+  openAiAssistant,
   subscribeAssistantOpenRequest,
 } from '@/features/dashboard/ai-assistant/lib/assistantOpenStore';
 import { isCanvasOpen } from '@/features/dashboard/ai-assistant/lib/assistantScope';
@@ -52,12 +53,11 @@ import {
   AdminBrandTheme,
   useAdminBrandThemeStyle,
 } from '@/features/dashboard/bookings/components/AdminBrandTheme';
-import { AdminMoreSheet } from '@/features/dashboard/bookings/components/AdminMoreSheet';
-import { AdminQuickAccessHub } from '@/features/dashboard/bookings/components/AdminQuickAccessHub';
 import { useAdminSession } from '@/features/dashboard/bookings/hooks/useAdminSession';
 import {
-  resolveBottomTabActiveKey,
-  splitAdminBottomNav,
+  buildAdminV3Tabs,
+  flattenNavigableNavItems,
+  resolveAdminV3TabActiveKey,
 } from '@/features/dashboard/bookings/lib/adminBottomNav';
 import {
   AdminLayoutFabSuppressedActiveContext,
@@ -67,10 +67,6 @@ import {
 } from '@/features/dashboard/bookings/lib/adminLayoutFillMain';
 import { resolveAdminNavPrefetch } from '@/features/dashboard/bookings/lib/adminNavPrefetch';
 import { adminPageTransitionKey } from '@/features/dashboard/bookings/lib/adminPageTransitionKey';
-import {
-  resolveQuickAccessPaths,
-  resolveQuickAccessScope,
-} from '@/features/dashboard/bookings/lib/adminQuickAccess';
 import {
   buildOrgNavSections,
   buildParkingNavSections,
@@ -86,8 +82,24 @@ import {
   LEGACY_NAV_SECTIONS,
   type SidebarNavSection,
 } from '@/features/dashboard/bookings/lib/adminSidebarNav';
+import {
+  adminTabForRoute,
+  adminTabScope,
+  type AdminTabKey,
+} from '@/features/dashboard/bookings/lib/adminTabForRoute';
+import {
+  clearAdminTabPath,
+  recallAdminTabPath,
+  rememberAdminTabPath,
+} from '@/features/dashboard/bookings/lib/adminTabMemory';
 import { resolveActiveNavHref } from '@/features/dashboard/bookings/lib/navActive';
 import { DashboardChromeProvider } from '@/features/dashboard/lib/dashboardChromeContext';
+import { AdminQuickAccessHub } from '@/features/dashboard/bookings/components/AdminQuickAccessHub';
+import {
+  resolveQuickAccessPaths,
+  resolveQuickAccessScope,
+} from '@/features/dashboard/bookings/lib/adminQuickAccess';
+import { recordWorkRecent } from '@/features/dashboard/native-hubs/lib/workRecent';
 import { NotificationBell } from '@/features/dashboard/notifications/components/NotificationBell';
 import { NotificationsProvider } from '@/features/dashboard/notifications/components/NotificationsProvider';
 import { useNotificationsList } from '@/features/dashboard/notifications/hooks/useNotifications';
@@ -120,6 +132,11 @@ import {
   hasPropertySettingsIssues,
   subscribePropertySettingsIssues,
 } from '@/features/dashboard/org/lib/propertySettingsIssuesStore';
+import {
+  orgDashboardPath,
+  parkingDashboardPath,
+  propertyDashboardPath,
+} from '@/features/dashboard/org/lib/tenantPaths';
 import type { Organization, Parking, Property } from '@/features/dashboard/org/types';
 import {
   hasParkingSettingsIssues,
@@ -143,8 +160,13 @@ import { LegalFooterLinks } from '@/components/legal/LegalFooterLinks';
 import { BottomBarSlotProvider } from '@/components/mobile/BottomBarSlot';
 import { BottomTabBar } from '@/components/mobile/BottomTabBar';
 import { MobileAppShell } from '@/components/mobile/ContextualActionBar';
+import { FirstEntryWelcome } from '@/features/dashboard/native-hubs/components/FirstEntryWelcome';
+import { AdminNativeChromeProvider } from '@/components/mobile/native/AdminNativeChromeContext';
+import { useNavDirection } from '@/components/mobile/native/useNavDirection';
 import { PageTransition } from '@/components/mobile/PageTransition';
+import { scrollAdminViewToTop } from '@/components/navigation/ScrollToTop';
 import { AiAssistantPanelSkeleton } from '@/components/skeletons/AiAssistantSkeleton';
+import { useTheme } from '@/components/theme/ThemeProvider';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SlidingActivePill } from '@/components/ui/SlidingActivePill';
 import { useAfterFirstPaint } from '@/hooks/useAfterFirstPaint';
@@ -336,11 +358,12 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
   const location = useLocation();
   /**
    * Booking detail owns its own action surfaces (Edit + ⋯ + the Progress rail) and the
-   * floating Quick access pill sits exactly over the rail's primary CTA on phone and tablet
-   * (review P2-10). The same actions stay one tap away in the bottom bar's More sheet.
+   * floating Quick access pill sits over the rail's primary CTA (review P2-10).
    */
   const hideQuickAccessFab = /\/property\/[^/]+\/bookings\/[^/]+$/.test(location.pathname);
   const navigate = useNavigate();
+  useNavDirection();
+  const { resolvedTheme } = useTheme();
   const {
     orgSlug: routeOrgSlug,
     propertySlug: routePropertySlug,
@@ -353,6 +376,19 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
   // Declared before its first consumer: the tenant lists, the notification preview and the
   // announcement dot all gate on it, and a `const` read before its declaration would throw.
   const afterFirstPaint = useAfterFirstPaint();
+  const tabRetapRef = useRef<{ key: string; scrolled: boolean } | null>(null);
+
+  // Phone status bar matches the brand app bar (D13 theme-color per surface).
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) return;
+    const previous = meta.getAttribute('content');
+    meta.setAttribute('content', resolvedTheme === 'dark' ? '#1a2422' : '#115e4e');
+    return () => {
+      if (previous) meta.setAttribute('content', previous);
+      else meta.setAttribute('content', resolvedTheme === 'dark' ? '#121212' : '#f5f6f8');
+    };
+  }, [resolvedTheme]);
   const tenant = useOptionalOrgContext();
   const parkingTenant = useOptionalParkingContext();
   const { data: orgsData } = useOrganizations();
@@ -464,7 +500,6 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
     () => 0
   );
   const lastHandledAssistantOpenRequestIdRef = useRef(assistantOpenRequestId);
-  const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [assistantUnavailableReason, setAssistantUnavailableReason] =
     useState<AssistantUnavailableReason | null>(null);
@@ -508,7 +543,6 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
   );
 
   useEffect(() => {
-    setMoreSheetOpen(false);
     setNotificationsOpen(false);
     setToolsOpen(false);
   }, [location.pathname]);
@@ -532,6 +566,26 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
     routeParkingSlug,
   ]);
 
+  const openNotificationsFromHub = useCallback(() => {
+    setToolsOpen(false);
+    setAssistantOpen(false);
+    setNotificationsOpen(true);
+  }, []);
+
+  const openAssistantFromHub = useCallback(() => {
+    setToolsOpen(false);
+    setNotificationsOpen(false);
+    setAssistantOpen(true);
+  }, []);
+
+  useEffect(() => {
+    if (!activeNavHref) return;
+    const label = navSections
+      .flatMap((section) => section.items)
+      .find((item) => item.href === activeNavHref)?.label;
+    if (label) recordWorkRecent(activeNavHref, label);
+  }, [activeNavHref, navSections]);
+
   useEffect(() => {
     if (assistantOpenRequestId === 0) return;
     if (assistantOpenRequestId === lastHandledAssistantOpenRequestIdRef.current) return;
@@ -552,7 +606,6 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
     if (outcome.kind === 'wait') return;
 
     lastHandledAssistantOpenRequestIdRef.current = assistantOpenRequestId;
-    setMoreSheetOpen(false);
     setNotificationsOpen(false);
     setToolsOpen(false);
 
@@ -636,36 +689,52 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
     setProfileModalOpen(true);
   }, []);
 
-  const openMoreSheet = useCallback(() => {
-    setAssistantOpen(false);
-    setNotificationsOpen(false);
-    setToolsOpen(false);
-    setMoreSheetOpen(true);
-  }, []);
+  const tabScope = adminTabScope(location.pathname);
+  const tabBasePath = useMemo(() => {
+    const orgSlug = tenant?.orgSlug ?? parkingTenant?.orgSlug ?? routeOrgSlug;
+    const propertySlug = tenant?.propertySlug ?? routePropertySlug;
+    const parkingSlug = parkingTenant?.parkingSlug ?? routeParkingSlug;
+    if (superAdmin) return '/admin';
+    if (!orgSlug) return '';
+    if (tabScope === 'property' && propertySlug)
+      return propertyDashboardPath(orgSlug, propertySlug);
+    if (tabScope === 'parking' && parkingSlug) return parkingDashboardPath(orgSlug, parkingSlug);
+    if (tabScope === 'org') return orgDashboardPath(orgSlug).replace(/\/dashboard$/, '');
+    return '';
+  }, [
+    superAdmin,
+    tabScope,
+    tenant?.orgSlug,
+    tenant?.propertySlug,
+    parkingTenant?.orgSlug,
+    parkingTenant?.parkingSlug,
+    routeOrgSlug,
+    routePropertySlug,
+    routeParkingSlug,
+  ]);
 
-  const openNotificationsFromHub = useCallback(() => {
-    setMoreSheetOpen(false);
-    setToolsOpen(false);
-    setAssistantOpen(false);
-    setNotificationsOpen(true);
-  }, []);
+  const tabItems = useMemo(() => {
+    if (!tabScope || !tabBasePath) return [];
+    const navigable = flattenNavigableNavItems(navSections);
+    return buildAdminV3Tabs({
+      scope: tabScope,
+      basePath: tabBasePath,
+      navigable,
+      inboxBadge: unreadNotificationCount > 0 ? unreadNotificationCount : undefined,
+      alertsBadge: unreadNotificationCount > 0 ? unreadNotificationCount : undefined,
+    });
+  }, [tabScope, tabBasePath, navSections, unreadNotificationCount]);
 
-  const openAssistantFromHub = useCallback(() => {
-    setMoreSheetOpen(false);
-    setToolsOpen(false);
-    setNotificationsOpen(false);
-    setAssistantOpen(true);
-  }, []);
+  useEffect(() => {
+    const tab = adminTabForRoute(location.pathname);
+    if (!tab || !tabScope || !tabBasePath) return;
+    const rootForTab = tabItems.find((item) => item.key === tab)?.href;
+    if (rootForTab && location.pathname !== rootForTab) {
+      rememberAdminTabPath(tabScope, tabBasePath, tab, location.pathname);
+    }
+  }, [location.pathname, tabScope, tabBasePath, tabItems]);
 
-  const { tabItems, moreSections, moreItems, primaryHrefs } = useMemo(
-    () =>
-      splitAdminBottomNav(navSections, {
-        onMoreClick: openMoreSheet,
-      }),
-    [navSections, openMoreSheet]
-  );
-
-  const tabActiveKey = resolveBottomTabActiveKey(activeNavHref, primaryHrefs, moreSheetOpen, null);
+  const tabActiveKey = resolveAdminV3TabActiveKey(location.pathname);
 
   const settingsIssueOnTabs =
     (propertySettingsHasIssues && isPropertyAdminPath(location.pathname)) ||
@@ -673,19 +742,23 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
     (orgSettingsHasIssues && isOrgAdminPath(location.pathname));
 
   const tabItemsWithBadges = useMemo(() => {
-    const announcementsInMore = moreItems.some((item) => item.label === 'Announcements');
-    const moreNeedsDot =
-      (announcementsInMore && hostAnnouncementsHaveUnread) ||
-      (settingsIssueOnTabs && moreItems.some((m) => m.label === 'Settings'));
-
     return tabItems.map((item) => {
-      if (item.key === 'more') {
-        return moreNeedsDot ? { ...item, badge: true } : item;
-      }
-      if (item.label === 'Settings' && settingsIssueOnTabs) return { ...item, badge: true };
+      if (item.key === 'work' && settingsIssueOnTabs) return { ...item, badge: true };
+      if (item.key === 'work' && hostAnnouncementsHaveUnread) return { ...item, badge: true };
       return item;
     });
-  }, [tabItems, moreItems, settingsIssueOnTabs, hostAnnouncementsHaveUnread]);
+  }, [tabItems, settingsIssueOnTabs, hostAnnouncementsHaveUnread]);
+
+  const activeTabKey = adminTabForRoute(location.pathname);
+  const askKameLabelled = activeTabKey === 'today' || activeTabKey === 'overview';
+  const nativeChromeValue = useMemo(
+    () => ({
+      onAskKame: showAssistantFab ? () => openAiAssistant() : undefined,
+      hideKame: !showAssistantFab || superAdmin,
+      askKameLabelled,
+    }),
+    [showAssistantFab, superAdmin, askKameLabelled]
+  );
 
   const toggleSidebarCollapsed = () => {
     setSidebarCollapsed((prev) => {
@@ -695,20 +768,45 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
     });
   };
 
-  // Phone tabs are the PWA's primary navigation, so they warm their target chunk on
-  // pointer-down rather than only on sidebar hover (which a thumb never triggers).
-  // Chunk-only: the page's own queries still run on mount, because pretending to
-  // prefetch data we do not own the cache keys for is how stale views happen.
+  // Phone tabs: warm chunks on pointer-down; D15 memory + re-tap (scroll then root).
   const tabItemsWithPrefetch = useMemo(
     () =>
       tabItemsWithBadges.map((item) => {
-        if (!item.href) return item;
-        const loader = resolveAdminNavPrefetch(item.href);
-        if (!loader) return item;
-        const href = item.href;
-        return { ...item, onIntent: () => prefetchChunkOnce(href, loader) };
+        const rootHref = item.href;
+        if (!rootHref || !tabScope || !tabBasePath) return item;
+        const loader = resolveAdminNavPrefetch(rootHref);
+        const tabKey = item.key as AdminTabKey;
+        return {
+          ...item,
+          href: undefined,
+          onIntent: loader ? () => prefetchChunkOnce(rootHref, loader) : item.onIntent,
+          onClick: () => {
+            const isActive = item.key === tabActiveKey;
+            if (isActive) {
+              const atRoot = location.pathname === rootHref || location.pathname === `${rootHref}/`;
+              if (atRoot) {
+                scrollAdminViewToTop('auto');
+                tabRetapRef.current = null;
+                return;
+              }
+              if (tabRetapRef.current?.key === item.key && tabRetapRef.current.scrolled) {
+                clearAdminTabPath(tabScope, tabBasePath, tabKey);
+                tabRetapRef.current = null;
+                navigate(rootHref);
+                return;
+              }
+              scrollAdminViewToTop('smooth');
+              tabRetapRef.current = { key: item.key, scrolled: true };
+              return;
+            }
+            tabRetapRef.current = null;
+            const remembered = recallAdminTabPath(tabScope, tabBasePath, tabKey);
+            const target = remembered && remembered.startsWith(rootHref) ? remembered : rootHref;
+            navigate(target);
+          },
+        };
       }),
-    [tabItemsWithBadges]
+    [tabItemsWithBadges, tabScope, tabBasePath, tabActiveKey, location.pathname, navigate]
   );
 
   // AI mode: the composer dock is the only bottom layer on phone.
@@ -731,8 +829,6 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
     prevAiModeRef.current = aiMode;
     if (aiMode) {
       setAssistantOpen(false);
-      // Switched from the phone More sheet: the AI chrome replaces the sheet's nav.
-      setMoreSheetOpen(false);
     }
   }, [aiMode]);
 
@@ -764,240 +860,223 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
       {!superAdmin ? <HostVerificationChangesGate /> : null}
       {!superAdmin ? <NotificationsProvider /> : null}
       <DashboardChromeProvider aiMode={aiMode} canvasOpen={canvasOpen}>
-        <BottomBarSlotProvider tabBar={mobileTabBar}>
-          <div
-            className="bg-background flex h-screen overflow-hidden"
-            style={brandStyle}
-            data-dashboard-mode={aiMode ? 'ai' : 'advanced'}
-            data-transitioning={transitioning ? 'true' : undefined}
-          >
-            <div className="relative flex min-w-0 flex-1">
-              {/* Desktop sidebar: one shell in both modes. Only the middle section swaps
-               * (page nav ↔ chats); the scope header and account footer stay mounted. */}
-              <aside
-                className="border-sidebar-border bg-sidebar hidden h-screen shrink-0 flex-col border-r transition-[width] duration-300 ease-out lg:flex"
-                style={{ width: sidebarWidth, viewTransitionName: 'dashboard-rail' }}
-                aria-label={aiMode ? 'Assistant' : 'Admin navigation'}
-                aria-expanded={!railCollapsed}
-              >
-                <AdminSidebarContent
-                  navSections={navSections}
-                  activeNavHref={activeNavHref}
-                  navHrefsKey={navHrefsKey}
-                  pathname={location.pathname}
-                  propertySettingsHasIssues={propertySettingsHasIssues}
-                  parkingSettingsHasIssues={parkingSettingsHasIssues}
-                  orgSettingsHasIssues={orgSettingsHasIssues}
-                  hostAnnouncementsHaveUnread={hostAnnouncementsHaveUnread}
-                  displayName={displayName}
-                  avatarUrl={avatarUrl}
-                  initials={initials}
-                  email={email}
-                  signOut={signOut}
-                  onOpenProfile={openProfileModal}
-                  collapsed={railCollapsed}
-                  superAdmin={superAdmin}
-                  body={
-                    aiMode ? (
-                      <Suspense fallback={<AiRailBodyFallback />}>
-                        <AiModeRailBody
-                          navSections={navSections}
-                          activeNavHref={canvasOpen ? activeNavHref : null}
-                          collapsed={railCollapsed}
-                        />
-                      </Suspense>
-                    ) : undefined
-                  }
-                />
-              </aside>
-
-              {showCollapseToggle ? (
-                <button
-                  type="button"
-                  onClick={toggleSidebarCollapsed}
-                  style={{
-                    left: sidebarWidth,
-                    top: railCollapsed ? SIDEBAR_TOGGLE_TOP_COLLAPSED : SIDEBAR_TOGGLE_TOP_EXPANDED,
-                  }}
-                  className={cn(
-                    'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground shadow-elevated',
-                    'absolute z-30 hidden min-h-[28px] min-w-[28px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border transition-all duration-300 ease-out lg:flex',
-                    'focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2'
-                  )}
-                  aria-label={railCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                  title={railCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        <AdminNativeChromeProvider value={nativeChromeValue}>
+          <BottomBarSlotProvider tabBar={mobileTabBar}>
+            <div
+              className="bg-background flex h-screen overflow-hidden"
+              style={brandStyle}
+              data-dashboard-mode={aiMode ? 'ai' : 'advanced'}
+              data-transitioning={transitioning ? 'true' : undefined}
+            >
+              <div className="relative flex min-w-0 flex-1">
+                {/* Desktop sidebar: one shell in both modes. Only the middle section swaps
+                 * (page nav ↔ chats); the scope header and account footer stay mounted. */}
+                <aside
+                  className="border-sidebar-border bg-sidebar hidden h-screen shrink-0 flex-col border-r transition-[width] duration-300 ease-out lg:flex"
+                  style={{ width: sidebarWidth, viewTransitionName: 'dashboard-rail' }}
+                  aria-label={aiMode ? 'Assistant' : 'Admin navigation'}
+                  aria-expanded={!railCollapsed}
                 >
-                  {railCollapsed ? (
-                    <ChevronRight className="h-3 w-3" aria-hidden />
-                  ) : (
-                    <ChevronLeft className="h-3 w-3" aria-hidden />
-                  )}
-                </button>
-              ) : null}
+                  <AdminSidebarContent
+                    navSections={navSections}
+                    activeNavHref={activeNavHref}
+                    navHrefsKey={navHrefsKey}
+                    pathname={location.pathname}
+                    propertySettingsHasIssues={propertySettingsHasIssues}
+                    parkingSettingsHasIssues={parkingSettingsHasIssues}
+                    orgSettingsHasIssues={orgSettingsHasIssues}
+                    hostAnnouncementsHaveUnread={hostAnnouncementsHaveUnread}
+                    displayName={displayName}
+                    avatarUrl={avatarUrl}
+                    initials={initials}
+                    email={email}
+                    signOut={signOut}
+                    onOpenProfile={openProfileModal}
+                    collapsed={railCollapsed}
+                    superAdmin={superAdmin}
+                    body={
+                      aiMode ? (
+                        <Suspense fallback={<AiRailBodyFallback />}>
+                          <AiModeRailBody
+                            navSections={navSections}
+                            activeNavHref={canvasOpen ? activeNavHref : null}
+                            collapsed={railCollapsed}
+                          />
+                        </Suspense>
+                      ) : undefined
+                    }
+                  />
+                </aside>
 
-              <div className="admin-mobile-shell-column relative flex min-w-0 flex-1 flex-col overflow-hidden">
-                {aiMode ? (
-                  <Suspense fallback={null}>
-                    <AiModeMobileTopBar />
-                  </Suspense>
-                ) : (
-                  <AdminMobileTopBar superAdmin={superAdmin} />
-                )}
-                {aiMode ? (
-                  <Suspense fallback={null}>
-                    <AiModeDesktopSplitToolbar canvasOpen={canvasOpen} />
-                  </Suspense>
+                {showCollapseToggle ? (
+                  <button
+                    type="button"
+                    onClick={toggleSidebarCollapsed}
+                    style={{
+                      left: sidebarWidth,
+                      top: railCollapsed
+                        ? SIDEBAR_TOGGLE_TOP_COLLAPSED
+                        : SIDEBAR_TOGGLE_TOP_EXPANDED,
+                    }}
+                    className={cn(
+                      'border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground shadow-elevated',
+                      'absolute z-30 hidden min-h-[28px] min-w-[28px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border transition-all duration-300 ease-out lg:flex',
+                      'focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2'
+                    )}
+                    aria-label={railCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                    title={railCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+                  >
+                    {railCollapsed ? (
+                      <ChevronRight className="h-3 w-3" aria-hidden />
+                    ) : (
+                      <ChevronLeft className="h-3 w-3" aria-hidden />
+                    )}
+                  </button>
                 ) : null}
 
-                <div className="flex min-h-0 min-w-0 flex-1">
+                <div className="admin-mobile-shell-column relative flex min-w-0 flex-1 flex-col overflow-hidden">
                   {aiMode ? (
-                    <Suspense fallback={<AiChatFallback />}>
-                      <AiModeSurface>
-                        <AiChatColumn />
-                      </AiModeSurface>
+                    <Suspense fallback={null}>
+                      <AiModeMobileTopBar />
+                    </Suspense>
+                  ) : (
+                    <AdminMobileTopBar superAdmin={superAdmin} />
+                  )}
+                  {aiMode ? (
+                    <Suspense fallback={null}>
+                      <AiModeDesktopSplitToolbar canvasOpen={canvasOpen} />
                     </Suspense>
                   ) : null}
-                  {aiMode && canvasOpen ? (
-                    <div
-                      {...canvasResize.gutterProps}
-                      className="focus-visible:ring-ring group hidden w-2 shrink-0 cursor-col-resize items-center justify-center focus-visible:outline-none focus-visible:ring-2 lg:flex"
-                    >
-                      <span className="bg-border group-hover:bg-primary/50 group-data-[dragging=true]:bg-primary h-10 w-1 rounded-full transition-colors" />
-                    </div>
-                  ) : null}
 
-                  {/* Stable tree position in both modes: the page stays mounted across a switch. */}
-                  <motion.div
-                    ref={mainRef}
-                    tabIndex={-1}
-                    layout={transitioning ? 'position' : false}
-                    transition={assistantSpring.mode}
-                    onLayoutAnimationComplete={onTransitionEnd}
-                    style={{
-                      viewTransitionName: 'dashboard-main',
-                      width: aiMode && canvasOpen ? canvasResize.width : undefined,
-                    }}
-                    data-assistant-canvas={aiMode ? (canvasOpen ? 'open' : 'closed') : undefined}
-                    data-canvas-size={
-                      aiMode && canvasOpen ? canvasSizeBucket(canvasResize.width) : undefined
-                    }
-                    className={cn(
-                      'flex min-h-0 min-w-0 flex-col outline-none',
-                      !aiMode && 'flex-1',
-                      aiMode &&
-                        (canvasOpen
-                          ? 'bg-background lg:bg-card lg:border-border/60 max-lg:absolute max-lg:inset-0 max-lg:z-30 max-lg:!w-auto lg:my-2 lg:mr-2 lg:shrink-0 lg:overflow-hidden lg:rounded-xl lg:border lg:shadow-sm'
-                          : 'hidden'),
-                      canvasResize.dragging && 'select-none'
-                    )}
-                  >
+                  <div className="flex min-h-0 min-w-0 flex-1">
                     {aiMode ? (
-                      <Suspense fallback={null}>
-                        <AiCanvasHeader />
+                      <Suspense fallback={<AiChatFallback />}>
+                        <AiModeSurface>
+                          <AiChatColumn />
+                        </AiModeSurface>
                       </Suspense>
                     ) : null}
-                    <AdminMainColumn
-                      fillMain={fillMain}
-                      pathname={location.pathname}
-                      tabBarOffset={!aiMode}
-                      canvas={aiMode}
+                    {aiMode && canvasOpen ? (
+                      <div
+                        {...canvasResize.gutterProps}
+                        className="focus-visible:ring-ring group hidden w-2 shrink-0 cursor-col-resize items-center justify-center focus-visible:outline-none focus-visible:ring-2 lg:flex"
+                      >
+                        <span className="bg-border group-hover:bg-primary/50 group-data-[dragging=true]:bg-primary h-10 w-1 rounded-full transition-colors" />
+                      </div>
+                    ) : null}
+
+                    {/* Stable tree position in both modes: the page stays mounted across a switch. */}
+                    <motion.div
+                      ref={mainRef}
+                      tabIndex={-1}
+                      layout={transitioning ? 'position' : false}
+                      transition={assistantSpring.mode}
+                      onLayoutAnimationComplete={onTransitionEnd}
+                      style={{
+                        viewTransitionName: 'dashboard-main',
+                        width: aiMode && canvasOpen ? canvasResize.width : undefined,
+                      }}
+                      data-assistant-canvas={aiMode ? (canvasOpen ? 'open' : 'closed') : undefined}
+                      data-canvas-size={
+                        aiMode && canvasOpen ? canvasSizeBucket(canvasResize.width) : undefined
+                      }
+                      className={cn(
+                        'flex min-h-0 min-w-0 flex-col outline-none',
+                        !aiMode && 'flex-1',
+                        aiMode &&
+                          (canvasOpen
+                            ? 'bg-background lg:bg-card lg:border-border/60 max-lg:absolute max-lg:inset-0 max-lg:z-30 max-lg:!w-auto lg:my-2 lg:mr-2 lg:shrink-0 lg:overflow-hidden lg:rounded-xl lg:border lg:shadow-sm'
+                            : 'hidden'),
+                        canvasResize.dragging && 'select-none'
+                      )}
                     >
-                      {children}
-                    </AdminMainColumn>
-                  </motion.div>
+                      {aiMode ? (
+                        <Suspense fallback={null}>
+                          <AiCanvasHeader />
+                        </Suspense>
+                      ) : null}
+                      <AdminMainColumn
+                        fillMain={fillMain}
+                        pathname={location.pathname}
+                        tabBarOffset={!aiMode}
+                        canvas={aiMode}
+                      >
+                        {children}
+                      </AdminMainColumn>
+                    </motion.div>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <AdminMoreSheet
-            open={moreSheetOpen}
-            onOpenChange={(open) => {
-              setMoreSheetOpen(open);
-              if (open) {
-                setAssistantOpen(false);
-                setNotificationsOpen(false);
-                setToolsOpen(false);
-              }
-            }}
-            moreSections={moreSections}
-            activeNavHref={activeNavHref}
-            pathname={location.pathname}
-            propertySettingsHasIssues={propertySettingsHasIssues}
-            parkingSettingsHasIssues={parkingSettingsHasIssues}
-            orgSettingsHasIssues={orgSettingsHasIssues}
-            hostAnnouncementsHaveUnread={hostAnnouncementsHaveUnread}
-            displayName={displayName}
-            avatarUrl={avatarUrl}
-            initials={initials}
-            email={email}
-            signOut={signOut}
-            onOpenProfile={() => {
-              setMoreSheetOpen(false);
-              openProfileModal();
-            }}
-            onSignOutNavigate={() => navigate(hostLoginPath(), { replace: true })}
-            superAdmin={superAdmin}
-          />
+            <GuestProfileModal open={profileModalOpen} onOpenChange={setProfileModalOpen} />
 
-          <GuestProfileModal open={profileModalOpen} onOpenChange={setProfileModalOpen} />
-
-          {!superAdmin ? (
-            <>
-              <AdminQuickAccessHub
-                open={toolsOpen}
+            {!superAdmin ? (
+              <>
+                <AdminQuickAccessHub
+                  className="max-lg:hidden"
+                  open={toolsOpen}
+                  onOpenChange={(open) => {
+                    if (open) {
+                      setAssistantOpen(false);
+                      setNotificationsOpen(false);
+                    }
+                    setToolsOpen(open);
+                  }}
+                  showFab={!aiMode && !fabSuppressed && !hideQuickAccessFab}
+                  unreadCount={unreadNotificationCount}
+                  showAssistant={!aiMode && showAssistantFab}
+                  messagesHref={quickAccessPaths.messagesHref}
+                  helpHref={quickAccessPaths.helpHref}
+                  onOpenNotifications={openNotificationsFromHub}
+                  onOpenAssistant={openAssistantFromHub}
+                />
+                <NotificationBell
+                  variant="panel"
+                  open={notificationsOpen}
+                  onOpenChange={(open) => {
+                    if (open) {
+                      setToolsOpen(false);
+                      setAssistantOpen(false);
+                    }
+                    setNotificationsOpen(open);
+                  }}
+                />
+              </>
+            ) : null}
+            {!superAdmin && !aiMode ? (
+              <AiAssistantLauncherButton
+                open={assistantOpen}
+                showFab={false}
                 onOpenChange={(open) => {
                   if (open) {
-                    setMoreSheetOpen(false);
-                    setAssistantOpen(false);
+                    setToolsOpen(false);
                     setNotificationsOpen(false);
                   }
-                  setToolsOpen(open);
-                }}
-                showFab={!aiMode && !fabSuppressed && !hideQuickAccessFab}
-                unreadCount={unreadNotificationCount}
-                showAssistant={!aiMode && showAssistantFab}
-                messagesHref={quickAccessPaths.messagesHref}
-                helpHref={quickAccessPaths.helpHref}
-                onOpenNotifications={openNotificationsFromHub}
-                onOpenAssistant={openAssistantFromHub}
-              />
-              <NotificationBell
-                variant="panel"
-                open={notificationsOpen}
-                onOpenChange={(open) => {
-                  if (open) {
-                    setMoreSheetOpen(false);
-                    setToolsOpen(false);
-                    setAssistantOpen(false);
-                  }
-                  setNotificationsOpen(open);
+                  setAssistantOpen(open);
                 }}
               />
-            </>
-          ) : null}
-          {!superAdmin && !aiMode ? (
-            <AiAssistantLauncherButton
-              open={assistantOpen}
-              showFab={false}
+            ) : null}
+            <AiAssistantUnavailableDialog
+              reason={assistantUnavailableReason}
               onOpenChange={(open) => {
-                if (open) {
-                  setMoreSheetOpen(false);
-                  setToolsOpen(false);
-                  setNotificationsOpen(false);
-                }
-                setAssistantOpen(open);
+                if (!open) setAssistantUnavailableReason(null);
               }}
             />
-          ) : null}
-          <AiAssistantUnavailableDialog
-            reason={assistantUnavailableReason}
-            onOpenChange={(open) => {
-              if (!open) setAssistantUnavailableReason(null);
-            }}
-          />
-        </BottomBarSlotProvider>
+          </BottomBarSlotProvider>
+        </AdminNativeChromeProvider>
       </DashboardChromeProvider>
+      {!superAdmin && !aiMode && tabBasePath ? (
+        <FirstEntryWelcome
+          todayHref={
+            tabItems.find((item) => item.key === 'today' || item.key === 'overview')?.href ??
+            tabBasePath
+          }
+          workspaceLabel={
+            tenant?.property?.name ?? parkingTenant?.parking?.name ?? tenant?.org?.name ?? undefined
+          }
+        />
+      ) : null}
     </>
   );
 }

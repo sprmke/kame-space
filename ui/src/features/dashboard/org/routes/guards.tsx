@@ -59,3 +59,36 @@ export function orgRoute(section: OrgSection, element: ReactNode, skeleton: Reac
     </RouteSkeletonProvider>
   );
 }
+
+/* Membership-level route helpers for Work / You hubs: session and plan checks stay
+ * in the shells/guards, while destination modules keep their own permission guards. */
+
+export function propertyMemberRoute(element: ReactNode, skeleton: ReactNode) {
+  return (
+    <RouteSkeletonProvider skeleton={skeleton}>
+      <RequirePropertyPermission section="dashboard" membershipOnly>
+        <Suspense fallback={skeleton}>{element}</Suspense>
+      </RequirePropertyPermission>
+    </RouteSkeletonProvider>
+  );
+}
+
+export function parkingMemberRoute(element: ReactNode, skeleton: ReactNode) {
+  return (
+    <RouteSkeletonProvider skeleton={skeleton}>
+      <RequireParkingPermission section="dashboard" membershipOnly>
+        <Suspense fallback={skeleton}>{element}</Suspense>
+      </RequireParkingPermission>
+    </RouteSkeletonProvider>
+  );
+}
+
+export function orgMemberRoute(element: ReactNode, skeleton: ReactNode) {
+  return (
+    <RouteSkeletonProvider skeleton={skeleton}>
+      <RequireOrgPermission section="dashboard" membershipOnly>
+        <Suspense fallback={skeleton}>{element}</Suspense>
+      </RequireOrgPermission>
+    </RouteSkeletonProvider>
+  );
+}
