@@ -1483,5 +1483,103 @@
     "dedupe": ["MK-38"],
     "verified_by": [],
     "issue": 753
+  },
+  {
+    "workstream": "C13",
+    "persona": null,
+    "plan": null,
+    "viewport": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "evidence": [],
+    "category": "ops",
+    "security_sensitive": false,
+    "verified_by": [],
+    "issue": 759,
+    "browser": null,
+    "confidence": "reproduced",
+    "dedupe": [],
+    "id": "QA-OPS-1301",
+    "title": "Five migration-scheduled edge jobs are omitted from System health",
+    "route": "/admin/health/jobs",
+    "steps": [
+      "Compare Edge Function targets in the cron scheduling migrations with SCHEDULED_JOBS in supabase/functions/_shared/systemHealth/jobsRegistry.ts.",
+      "Trace evaluateJobs for an unmatched Edge Function schedule."
+    ],
+    "expected": "The Jobs page lists each scheduled Edge Function and evaluates schedule and heartbeat status.",
+    "actual": "cancellation-refund-cron, identity-captures-purge-cron, marketing-media-sweeper, marketing-planner-cron and marketing-publish-scheduler-cron are absent from the registry. Their commands are also excluded from SQL-only jobs. Live execution status was not checked.",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    }
+  },
+  {
+    "workstream": "C13",
+    "persona": null,
+    "plan": null,
+    "viewport": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "evidence": [],
+    "category": "ops",
+    "security_sensitive": false,
+    "verified_by": [],
+    "issue": 759,
+    "browser": null,
+    "confidence": "reproduced",
+    "dedupe": [],
+    "id": "QA-OPS-1302",
+    "title": "Failed ops alert delivery still records a notification",
+    "route": "/functions/v1/ops-alert-ingest",
+    "steps": [
+      "Read deliver and raiseOpsAlert in supabase/functions/_shared/ops/opsAlert.ts.",
+      "Trace both transports returning false through to the notification timestamp and ingest response."
+    ],
+    "expected": "When both configured transports fail, alert state reflects failed delivery and preserves a retry path.",
+    "actual": "The dispatcher advances last_notified_at and returns notified: true after attempted delivery even if neither transport succeeds. The throttle then uses that timestamp. Verified by source review only.",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 3,
+      "likelihood": 2,
+      "irreversibility": 0
+    }
+  },
+  {
+    "workstream": "C13",
+    "persona": null,
+    "plan": null,
+    "viewport": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "evidence": [],
+    "category": "ops",
+    "security_sensitive": false,
+    "verified_by": [],
+    "issue": 753,
+    "browser": null,
+    "confidence": "reproduced",
+    "dedupe": [],
+    "id": "QA-OPS-1303",
+    "title": "System health guide still describes the route as a shell",
+    "route": "/admin/health",
+    "steps": [
+      "Compare the introduction and progress table of docs/guides/routes/admin/health.md with its behavior notes and the super-admin-system-health function."
+    ],
+    "expected": "The guide reflects the implemented snapshot and job checks.",
+    "actual": "The introduction and table say check data and heartbeats are unwired, while the handler and behavior notes describe implemented checks.",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    }
   }
 ]
