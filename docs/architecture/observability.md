@@ -66,7 +66,7 @@ message outside its expected-outcome list, or the failure is not reported.
 ### Ownership between the edge wrapper and QueryCache
 
 Admin edge calls are already reported by `reportEdgeFailure`. Anything marked as reported
-(`AdminEdgeFetchError` with `sentryReported !== false`, or a plain `{ sentryReported: true }`)
+(every `AdminEdgeFetchError`, or a plain `{ sentryReported: true }` from `callEdgeFunction`)
 is skipped by `reportQueryError`, so one failed request produces one issue, not two.
 
 ### Global and service-worker filters
