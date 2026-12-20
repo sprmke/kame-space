@@ -46,6 +46,7 @@ import {
 import { WorkflowOrchestrator } from '../_shared/workflowOrchestrator.ts';
 import { buildActorContext } from '../_shared/activityLog.ts';
 import { checkGuestBalanceSettlement } from '../_shared/totalGuestBalance.ts';
+import { receiptVerdictBlocksAdminTransition } from '../_shared/receiptValidationService.ts';
 import { DatabaseService } from '../_shared/databaseService.ts';
 import { sendSdRefundFormRequest } from '../_shared/emailService.ts';
 import { propertyAutomationEnabled } from '../_shared/propertyAutomationToggles.ts';
@@ -91,7 +92,7 @@ function defaultCheckoutTime(): string {
   return '11:00 AM';
 }
 
-/** Same rules as WorkflowOrchestrator for RFCI → READY_FOR_CHECKOUT (paid = total; receipt if total > 0). */
+/** Same rules as WorkflowOrchestrator for RFCI → READY_FOR_CHECKOUT (paid = total; receipt if total > 0; an invalid receipt AI verdict needs a host). */
 function canAutoTransitionWithSettlement(row: Record<string, unknown>):
   | {
       ok: true;
@@ -99,6 +100,12 @@ function canAutoTransitionWithSettlement(row: Record<string, unknown>):
   | { ok: false; reason: string } {
   const result = checkGuestBalanceSettlement(row);
   if (!result.ok) return result;
+  if (
+    result.receiptUrl &&
+    receiptVerdictBlocksAdminTransition(row.balance_receipt_ai_verdict as string | null)
+  ) {
+    return { ok: false, reason: 'ai_verdict_blocked' };
+  }
   return { ok: true };
 }
 
@@ -112,7 +119,7 @@ function supabaseAdmin() {
 }
 
 const SELECT_COLUMNS =
-  'id, property_id, check_in_date, check_out_date, check_out_time, guest_facebook_name, guest_email, booking_rate, down_payment, security_deposit, pet_fee, parking_rate_guest, guest_additional_fee, guest_balance_paid_amount, guest_balance_payment_receipt_url, sd_refund_form_emailed_at';
+  'id, property_id, check_in_date, check_out_date, check_out_time, guest_facebook_name, guest_email, booking_rate, down_payment, security_deposit, pet_fee, parking_rate_guest, guest_additional_fee, guest_balance_paid_amount, guest_balance_payment_receipt_url, balance_receipt_ai_verdict, sd_refund_form_emailed_at';
 
 type CronResultRow = {
   bookingId: string;

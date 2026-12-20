@@ -178,6 +178,7 @@ When the plan blocks one of these emails, `WorkflowOrchestrator.transition()`'s 
 Rules:
 
 - **Never CC the guest** on the GAF-request and pet-request emails to Azure.
+- **Receipt AI and the cron:** `sd-refund-cron` skips a `READY_FOR_CHECKIN` booking whose balance receipt AI verdict is `invalid` (result `skipped`, reason `ai_verdict_blocked`). Only a host can move it on, with **Proceed anyway** or a valid receipt.
 - **The guest acknowledgement email** (to guest) is separate and only goes out on `PENDING_REVIEW → PENDING_GAF`, **`PENDING_REVIEW → PENDING_DOCUMENTS`**, or **`PENDING_REVIEW → READY_FOR_CHECKIN`** (D2 empty-requirements skip) — same bundle as GAF request / pet.
 - **Property parking (Phase 7):** legacy BCC parking-owner broadcast emails are **fully retired** — no automatic send on proceed, no Automation Triggers manual send, no `parking-broadcast-email`. Hosts use **Find parking** / **Use your parking** (marketplace `linkStay`); payment auto-completes `PENDING_PARKING_REQUEST`. Marketplace host fan-out (`PENDING_HOST_ACCEPTANCE`) is a separate system — see `.cursor/rules/parking-workflow.mdc`. Legacy pay-parking URLs redirect to marketplace — do not add new vehicle-form entry points.
 - **Parking owner replies** are **manual** in v1 — no Gmail listener for parking threads.
