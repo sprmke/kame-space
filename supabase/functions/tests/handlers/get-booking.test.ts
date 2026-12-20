@@ -98,6 +98,7 @@ type Scenario = {
   hasPropertyAccess: boolean;
   booking: BookingFixture | null;
   broadcasts: string[];
+  broadcastLookupFails: boolean;
   orgMember: Record<string, unknown> | null;
 };
 
@@ -107,6 +108,7 @@ const DEFAULT_SCENARIO: Scenario = {
   hasPropertyAccess: true,
   booking: BOOKING_ROW,
   broadcasts: [],
+  broadcastLookupFails: false,
   orgMember: null,
 };
 
@@ -201,6 +203,9 @@ globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
   }
 
   if (url.includes('/rest/v1/parking_booking_broadcasts')) {
+    if (scenario.broadcastLookupFails) {
+      return json({ message: 'synthetic database failure' }, 500);
+    }
     const pair = `${eqParam(url, 'booking_id')}:${eqParam(url, 'parking_id')}`;
     return json(scenario.broadcasts.includes(pair) ? { id: 'broadcast-1' } : null);
   }
@@ -291,18 +296,21 @@ Deno.test('get-booking parking scope hides a property booking from another org',
   assert(!text.includes('Test Guest A'));
 });
 
-Deno.test('get-booking parking scope hides a request that was not broadcast to this parking', async () => {
-  resetScenario({
-    ...ORG_B_OWNER,
-    booking: UNCLAIMED_PARKING_REQUEST,
-    broadcasts: [`${UNCLAIMED_PARKING_REQUEST.id}:${PARKING_A}`],
-  });
-  const response = await getBooking(
-    `booking_id=${UNCLAIMED_PARKING_REQUEST.id}&parking_id=${PARKING_B}&format=row`
-  );
-  assertEquals(response.status, 404);
-  await response.body?.cancel();
-});
+Deno.test(
+  'get-booking parking scope hides a request that was not broadcast to this parking',
+  async () => {
+    resetScenario({
+      ...ORG_B_OWNER,
+      booking: UNCLAIMED_PARKING_REQUEST,
+      broadcasts: [`${UNCLAIMED_PARKING_REQUEST.id}:${PARKING_A}`],
+    });
+    const response = await getBooking(
+      `booking_id=${UNCLAIMED_PARKING_REQUEST.id}&parking_id=${PARKING_B}&format=row`
+    );
+    assertEquals(response.status, 404);
+    await response.body?.cancel();
+  }
+);
 
 Deno.test('get-booking parking scope returns a broadcast request with role redaction', async () => {
   resetScenario({
@@ -318,6 +326,21 @@ Deno.test('get-booking parking scope returns a broadcast request with role redac
   assertEquals(body.data.id, UNCLAIMED_PARKING_REQUEST.id);
   assertEquals(body.data.primary_guest_name, 'Test Parking Guest');
   assertEquals(body.data.guest_form_token, null);
+});
+
+Deno.test('get-booking parking scope answers 500 when the broadcast lookup fails', async () => {
+  resetScenario({
+    ...ORG_B_OWNER,
+    booking: UNCLAIMED_PARKING_REQUEST,
+    broadcastLookupFails: true,
+  });
+  const response = await getBooking(
+    `booking_id=${UNCLAIMED_PARKING_REQUEST.id}&parking_id=${PARKING_B}&format=row`
+  );
+  const text = await response.text();
+  assertEquals(response.status, 500);
+  assert(!text.includes('synthetic database failure'));
+  assert(!text.includes('Test Parking Guest'));
 });
 
 Deno.test('get-booking parking scope returns the parking host their claimed booking', async () => {

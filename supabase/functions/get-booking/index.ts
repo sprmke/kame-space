@@ -16,7 +16,7 @@
 
 import { redactBookingForPermissions } from '../_shared/bookingPayload.ts';
 import { computeTotalGuestBalanceFromBooking } from '../_shared/totalGuestBalance.ts';
-import { jsonError, jsonSuccess } from '../_shared/httpResponse.ts';
+import { internalError, jsonError, jsonSuccess } from '../_shared/httpResponse.ts';
 import { createServiceClient, verifyParkingTeamAccess } from '../_shared/orgAuth.ts';
 import {
   listPropertyIdsForOrganization,
@@ -64,7 +64,8 @@ async function wasBroadcastToParking(bookingId: string, parkingId: string): Prom
     .eq('parking_id', parkingId)
     .maybeSingle();
   if (error) {
-    throw new Error(`parking broadcast lookup failed: ${error.message}`);
+    console.error('[get-booking] parking broadcast lookup failed:', error.message);
+    throw internalError('Could not verify parking access');
   }
   return data != null;
 }
@@ -155,7 +156,7 @@ serveAuthenticated('get-booking', async (req) => {
   }
 
   if (wantFullRow) {
-    // Owner / platform admin carry the full catalog, so this is a no-op for them.
+    // Property owners and platform admins carry the full catalog, so this is a no-op for them.
     return jsonSuccess(
       req,
       callerPermissions ? redactBookingForPermissions(booking, callerPermissions) : booking
