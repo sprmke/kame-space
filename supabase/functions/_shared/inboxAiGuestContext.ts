@@ -3,6 +3,7 @@
  * Mirrors publicPropertyService projections — never exposes finance, maintenance, or guest PII.
  */
 
+import { bedSummaryLabel } from './propertyListingDetails.ts';
 import { serializeGuestPaymentInfo } from './appSettings.ts';
 import { addDaysYmd, listAvailableCheckIns, manilaTodayYmd } from './calendarAvailabilityManila.ts';
 import {
@@ -36,6 +37,8 @@ export type PropertyGuestContextDto = {
   floors: number;
   bedrooms: number;
   bathrooms: number;
+  /** "1 queen bed · 1 sofa bed", or '' when the host has not set beds. */
+  bedSummary: string;
   maxGuests: number;
   checkInTime: string;
   checkOutTime: string;
@@ -427,6 +430,7 @@ export async function loadGuestSafePropertyContext(
     floors: detail.floors,
     bedrooms: detail.bedrooms,
     bathrooms: detail.bathrooms,
+    bedSummary: bedSummaryLabel(detail.beds),
     maxGuests: detail.maxGuests,
     checkInTime: detail.checkInTime,
     checkOutTime: detail.checkOutTime,
@@ -580,7 +584,8 @@ function renderPropertyFacts(property: PropertyGuestContextDto): string {
   }
 
   lines.push(
-    `Capacity: ${property.maxGuests} guests, ${property.bedrooms} bed, ${property.bathrooms} bath`,
+    `Capacity: ${property.maxGuests} guests, ${property.bedrooms} bedroom, ${property.bathrooms} bath`,
+    ...(property.bedSummary ? [`Beds: ${property.bedSummary}`] : []),
     `Check-in: ${property.checkInTime}; Check-out: ${property.checkOutTime}`,
     `Self check-in: ${property.selfCheckIn ? 'Yes' : 'No'}`,
     property.paymentMethodsSummary,

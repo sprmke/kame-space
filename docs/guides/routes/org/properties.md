@@ -2,7 +2,7 @@
 title: 'Organization Properties — operator guide'
 status: active
 tags: [guides, routes, org, properties]
-updated: 2026-11-23
+updated: 2026-12-21
 ---
 
 # Organization Properties — operator guide
@@ -65,6 +65,8 @@ This page is the catalog of every rental you operate under the organization. Sum
   A: No. Archive keeps every booking and all history, stops automations, and takes the property off your bill from the next cycle. Delete permanently removes a property that has no records, so use Archive for a unit with past stays.
 - Q: What do the status badges mean?
   A: **Live** is taking bookings. **Paused** keeps its public page but takes no new bookings. **Pending verification** is waiting for approval. **Suspended** means the contract ended, an extension was declined, or the unit was handed to another listing. **Archived** is retired.
+- Q: Why does Add property ask for the unit type?
+  A: It sets bedrooms, bathrooms and how many guests the unit takes. You can change it later in Property Settings, under Property details.
 - Q: Why can't I see my archived properties in the list?
   A: **All status** hides archived listings. Pick **Archived** in the Status filter to see them; the property switcher groups them under an Archived heading too.
 
@@ -141,7 +143,7 @@ Toolbar layout matches Bookings / Finance: phone uses search + refine icon + seg
 
 ## Add property
 
-**Add property** (header button, empty state, mobile **+**) → `AddPropertyDialog` → **`POST create-property`** (`org:properties:create`) → navigates to new property **Settings**. Hidden for org **Admin** and property-only members. The dialog is titled **Add property**; Tower and Unit drive the generated display name, Unit expects four digits, and a quote failure shows **Could not load the plan price.** with **Retry**.
+**Add property** (header button, empty state, mobile **+**) → `AddPropertyDialog` → **`POST create-property`** (`org:properties:create`) → navigates to new property **Settings**. Hidden for org **Admin** and property-only members. The dialog is titled **Add property**; Tower and Unit drive the generated display name, Unit expects four digits, and a quote failure shows **Could not load the plan price.** with **Retry**. The dialog also asks **Unit type** (chips from the residence catalog, first type preselected, with the capacity line) and optional **Also listed on**; both go to `create-property` as `unitTypeId` and `listedOn`, and the server sets capacity, bedrooms and bathrooms from the unit type (`buildNewPropertySeed`, the same seed as the first property from onboarding).
 
 ---
 

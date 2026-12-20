@@ -19,7 +19,9 @@ import {
   applyUnitTypeDefaultsToProfile,
   findUnitTypeById,
 } from '@/features/dashboard/bookings/lib/unitTypes';
+import { ListedOnChips } from '@/features/dashboard/org/components/listing-details/ListedOnChips';
 import { PropertyAmenitiesManageDialog } from '@/features/dashboard/org/components/property-settings/PropertyAmenitiesManageDialog';
+import { PropertyBedsField } from '@/features/dashboard/org/components/property-settings/PropertyBedsField';
 import { PropertyCancellationPolicySection } from '@/features/dashboard/org/components/property-settings/PropertyCancellationPolicySection';
 import { PropertyGuestFormSettingsSection } from '@/features/dashboard/org/components/property-settings/PropertyGuestFormSettingsSection';
 import { PropertyHouseRulesManageDialog } from '@/features/dashboard/org/components/property-settings/PropertyHouseRulesManageDialog';
@@ -41,6 +43,7 @@ import {
   resolveHouseRulesForDisplay,
   type CustomHouseRule,
 } from '@/features/dashboard/org/lib/propertyHouseRulesConstants';
+import { suggestedBedsForUnit } from '@/features/dashboard/org/lib/propertyListingDetails';
 import type { PropertyLocationFields } from '@/features/dashboard/org/lib/propertyLocation';
 import {
   clampToRange,
@@ -507,7 +510,7 @@ export function PropertyProfileMainSections({
           id="details"
           title="Property Details"
           icon={Home}
-          description="Bedrooms, bathrooms, floor, and max guests."
+          description="Bedrooms, beds, floor, and max guests."
         >
           <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
             <SettingsField
@@ -752,6 +755,32 @@ export function PropertyProfileMainSections({
               </span>
             </span>
           </label>
+
+          <SettingsField id="property-beds" label="Beds" error={fieldError('property-beds')}>
+            <PropertyBedsField
+              value={draft.beds}
+              suggested={suggestedBedsForUnit({
+                unitTypeId: draft.unitTypeId,
+                bedrooms: draft.bedrooms,
+              })}
+              maxGuests={draft.maxGuests}
+              disabled={lock('details')}
+              embedded={embedded}
+              onChange={(next) => setField('beds', next, 'property-beds')}
+            />
+          </SettingsField>
+
+          <div className="space-y-2">
+            <div id="property-listed-on-label" className="text-sm font-medium leading-none">
+              Also listed on
+            </div>
+            <ListedOnChips
+              value={draft.listedOn}
+              onChange={(next) => setField('listedOn', next, 'property-listed-on')}
+              labelledBy="property-listed-on-label"
+              disabled={lock('details')}
+            />
+          </div>
         </AdminSection>
       ) : null}
 

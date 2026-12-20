@@ -86,6 +86,8 @@ test.describe('@ci host onboarding with live identity capture', () => {
     await page.locator('#onboarding-facebook-page').setInputFiles(E2E_IMAGE_FILE);
 
     const finish = page.getByRole('button', { name: 'Finish setup' });
+    await expect(finish).toBeDisabled();
+    await page.getByLabel(/I agree to the Terms/).check();
     await expect(finish).toBeEnabled({ timeout: 20_000 });
 
     const submitResponse = page.waitForResponse(
@@ -98,6 +100,7 @@ test.describe('@ci host onboarding with live identity capture', () => {
     await submitResponse;
 
     expect(state.calls.createOrg).toBe(1);
+    expect(state.lastCreateOrgBody).toMatchObject({ termsAccepted: true });
     expect(state.calls.submitOrg).toBe(1);
     expect(state.lastSubmitOrgBody).toMatchObject({
       tier: 'base',

@@ -2,7 +2,7 @@
 title: 'Curated support FAQs'
 status: active
 tags: [guides, support, faqs, help-center]
-updated: 2026-11-24
+updated: 2026-12-21
 ---
 
 # Curated support FAQs
@@ -39,6 +39,22 @@ Yes. On **For Hosts**, select **Watch demo** to open the product tour. Choose a 
 - order: 10
 
 No. Each account can own one organization. You can still be invited as an admin to other people's organizations.
+
+### Will I lose my answers if I close the tab during setup?
+
+- category: Getting Started
+- audience: host
+- source: docs/guides/routes/onboarding.md
+
+No. The first two setup steps are kept on that device for 7 days. Open setup again to continue, or tap **Start over** for a clean form. Uploads on the verification step are not kept, so add them again.
+
+### Does "Also listed on" connect my Airbnb or Agoda account?
+
+- category: Getting Started
+- audience: host
+- source: docs/guides/routes/org/property/settings.md
+
+No. It only tells Kame where else you sell the unit, so we can remind you to block those dates and avoid double bookings. To bring those bookings in automatically, use **Calendar sync** on a plan that includes it.
 
 ### What's the difference between Owner and Admin?
 

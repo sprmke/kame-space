@@ -24,7 +24,7 @@ const AZURE_NORTH_DEFAULTS: ResidencePropertyDefaults = {
   bedrooms: { min: 1, max: 2, default: 1 },
   bathrooms: { min: 1, max: 1, default: 1 },
   floors: { min: 1, max: 29, default: 1 },
-  maxAdults: { min: 1, max: 6, default: 4 },
+  maxAdults: { min: 1, max: 8, default: 4 },
   maxChildren: { min: 0, max: 4, default: 0 },
   checkInTime: '14:00',
   checkOutTime: '12:00',

@@ -9,6 +9,7 @@ import {
   validatePhilippineMobilePhone,
 } from './fieldValidation.ts';
 import { validateCancellationPolicy } from './cancellationPolicy.ts';
+import { validateBeds, validateListedOn } from './propertyListingDetails.ts';
 import { validatePropertyDetailsForResidence } from './propertyResidenceDefaults.ts';
 
 export function validatePropertySettingsPatch(
@@ -73,6 +74,16 @@ export function validatePropertySettingsPatch(
     !isValidCleaningBufferMinutes(incoming.cleaningBufferMinutes as number)
   ) {
     return 'Minimum cleaning time is required - between 1 and 6 hours, in 30-minute steps';
+  }
+
+  if (incoming.beds !== undefined) {
+    const bedsErr = validateBeds(incoming.beds);
+    if (bedsErr) return bedsErr;
+  }
+
+  if (incoming.listedOn !== undefined) {
+    const listedOnErr = validateListedOn(incoming.listedOn);
+    if (listedOnErr) return listedOnErr;
   }
 
   if (incoming.cancellationPolicy !== undefined) {

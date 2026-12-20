@@ -14,6 +14,12 @@ import {
   type CustomHouseRule,
 } from '@/features/dashboard/org/lib/propertyHouseRulesConstants';
 import {
+  normalizeBeds,
+  normalizeListedOn,
+  type ListingChannelId,
+  type PropertyBed,
+} from '@/features/dashboard/org/lib/propertyListingDetails';
+import {
   readNullableLatitude,
   readNullableLongitude,
   canonicalPropertyResidenceName,
@@ -70,6 +76,10 @@ export type PropertyProfileDraft = {
   /** Required minutes between a checkout and the next check-in on a same-day turnover (min 1 hour). */
   cleaningBufferMinutes: number;
   selfCheckIn: boolean;
+  /** `null` = not set; the listing shows no bed line. */
+  beds: PropertyBed[] | null;
+  /** Other channels this unit is listed on. `null` = not answered, `[]` = nowhere else. */
+  listedOn: ListingChannelId[] | null;
   media: PropertyMediaItem[];
   enabledAmenities: string[];
   customAmenities: CustomAmenity[];
@@ -266,6 +276,8 @@ export function propertyProfileDraftFromProperty(property: Property): PropertyPr
       typeof settings.cleaningBufferMinutes === 'number' ? settings.cleaningBufferMinutes : null
     ),
     selfCheckIn: readSettingsBoolean(settings, 'selfCheckIn', false),
+    beds: normalizeBeds(settings.beds),
+    listedOn: normalizeListedOn(settings.listedOn),
     media: readMedia(settings),
     enabledAmenities: readSettingsStringArray(settings, 'enabledAmenities', []),
     customAmenities: readCustomAmenities(settings),
@@ -330,6 +342,8 @@ export function propertyProfileExtendedDirty(
     draft.checkOutTime !== baseline.checkOutTime ||
     draft.cleaningBufferMinutes !== baseline.cleaningBufferMinutes ||
     draft.selfCheckIn !== baseline.selfCheckIn ||
+    JSON.stringify(draft.beds) !== JSON.stringify(baseline.beds) ||
+    JSON.stringify(draft.listedOn) !== JSON.stringify(baseline.listedOn) ||
     JSON.stringify(draft.media) !== JSON.stringify(baseline.media) ||
     JSON.stringify(draft.enabledAmenities) !== JSON.stringify(baseline.enabledAmenities) ||
     JSON.stringify(draft.customAmenities) !== JSON.stringify(baseline.customAmenities) ||
@@ -394,6 +408,8 @@ export function propertyProfileSettingsPatch(draft: PropertyProfileDraft): Recor
     checkOutTime: draft.checkOutTime,
     cleaningBufferMinutes: draft.cleaningBufferMinutes,
     selfCheckIn: draft.selfCheckIn,
+    beds: normalizeBeds(draft.beds),
+    listedOn: normalizeListedOn(draft.listedOn),
     media: draft.media,
     enabledAmenities: draft.enabledAmenities,
     customAmenities: draft.customAmenities,

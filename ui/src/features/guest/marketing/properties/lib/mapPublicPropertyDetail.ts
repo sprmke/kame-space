@@ -14,6 +14,10 @@ import {
   INITIAL_ENABLED_HOUSE_RULES,
   resolveHouseRulesForDisplay,
 } from '@/features/dashboard/org/lib/propertyHouseRulesConstants';
+import {
+  bedSummaryLabel,
+  normalizeBeds,
+} from '@/features/dashboard/org/lib/propertyListingDetails';
 
 /** Same default as guest forms / org settings preview */
 export const DEFAULT_ORG_LOGO_URL = '/images/logo.png';
@@ -73,6 +77,7 @@ export function mapApiPropertyToResolved(dto: PublicPropertyDetailDto): Resolved
     selfCheckIn: dto.selfCheckIn,
     bedrooms: dto.bedrooms,
     bathrooms: dto.bathrooms,
+    bedSummary: bedSummaryLabel(normalizeBeds(dto.beds)),
     guests: dto.maxGuests,
     maxAdults: dto.maxAdults,
     maxChildren: dto.maxChildren,
@@ -146,6 +151,7 @@ export function mapMockPropertyToResolved(detail: PropertyDetail): ResolvedPrope
     selfCheckIn: false,
     bedrooms: detail.bedrooms,
     bathrooms: detail.bathrooms,
+    bedSummary: '',
     guests: detail.guests,
     ...mockListingGuestCapacity(detail.guests),
     amenities: detail.amenities,
@@ -220,6 +226,7 @@ export function mapBasicMockToResolved(basic: Property): ResolvedPropertyDetail 
     selfCheckIn: false,
     bedrooms: basic.bedrooms,
     bathrooms: basic.bathrooms,
+    bedSummary: '',
     guests: basic.guests,
     ...mockListingGuestCapacity(basic.guests),
     amenities: basic.amenities,

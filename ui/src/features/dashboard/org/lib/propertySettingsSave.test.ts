@@ -47,6 +47,8 @@ function baseProfile(overrides: Partial<PropertyProfileDraft> = {}): PropertyPro
     checkOutTime: '11:00',
     cleaningBufferMinutes: 60,
     selfCheckIn: false,
+    beds: null,
+    listedOn: null,
     media: [],
     enabledAmenities: [],
     customAmenities: [],
@@ -232,6 +234,48 @@ describe('cleaning buffer section move', () => {
     const draft = baseProfile({ cleaningBufferMinutes: 120 });
     const patch = buildProfilePatchForSections(draft, 'prop-1', ['details']);
     expect(patch?.settings?.cleaningBufferMinutes).toBe(120);
+  });
+});
+
+describe('beds and other channels', () => {
+  it('marks details dirty when beds or other channels change', () => {
+    const baseline = baseProfile();
+    const operational = baseOperational();
+    const withBeds = baseProfile({ beds: [{ type: 'queen', count: 1 }] });
+    const withChannels = baseProfile({ listedOn: ['airbnb'] });
+
+    expect(
+      propertySettingsSectionDirty('details', withBeds, baseline, operational, operational, '')
+    ).toBe(true);
+    expect(
+      propertySettingsSectionDirty('details', withChannels, baseline, operational, operational, '')
+    ).toBe(true);
+    expect(
+      propertySettingsSectionDirty('basic', withBeds, baseline, operational, operational, '')
+    ).toBe(false);
+  });
+
+  it('saves normalized beds and channels with the details section', () => {
+    const draft = baseProfile({
+      beds: [
+        { type: 'sofa_bed', count: 1 },
+        { type: 'queen', count: 1 },
+      ],
+      listedOn: ['booking', 'airbnb'],
+    });
+    const patch = buildProfilePatchForSections(draft, 'prop-1', ['details']);
+    expect(patch?.settings?.beds).toEqual([
+      { type: 'queen', count: 1 },
+      { type: 'sofa_bed', count: 1 },
+    ]);
+    expect(patch?.settings?.listedOn).toEqual(['airbnb', 'booking']);
+  });
+
+  it('keeps beds and channels after a details save', () => {
+    const saved = baseProfile({ beds: [{ type: 'king', count: 1 }], listedOn: [] });
+    const next = applySavedProfileSections(baseProfile(), saved, ['details']);
+    expect(next.beds).toEqual([{ type: 'king', count: 1 }]);
+    expect(next.listedOn).toEqual([]);
   });
 });
 

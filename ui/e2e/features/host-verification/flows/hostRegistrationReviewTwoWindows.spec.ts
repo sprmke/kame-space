@@ -105,6 +105,7 @@ test.describe('@demo host registration and super-admin review side by side', () 
       await phonePage.close();
 
       await hostPage.locator('#onboarding-facebook-page').setInputFiles(E2E_IMAGE_FILE);
+      await hostPage.getByLabel(/I agree to the Terms/).check();
       await expect(hostPage.getByRole('button', { name: 'Finish setup' })).toBeEnabled({
         timeout: 20_000,
       });

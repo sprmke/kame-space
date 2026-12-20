@@ -437,6 +437,7 @@ export function PropertyDetailPage() {
             }}
             stats={{
               bedrooms: propertyData.bedrooms,
+              bedSummary: propertyData.bedSummary,
               bathrooms: propertyData.bathrooms,
               maxGuests: propertyData.guests,
               floors: propertyData.floors,

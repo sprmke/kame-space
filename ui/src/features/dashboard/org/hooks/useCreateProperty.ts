@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { ORGANIZATIONS_QUERY_KEY } from '@/features/dashboard/org/hooks/useOrganizations';
 import { callEdgeFunction } from '@/features/dashboard/org/lib/edgeClient';
+import type { ListingChannelId } from '@/features/dashboard/org/lib/propertyListingDetails';
 import type { Property } from '@/features/dashboard/org/types';
 import { orgPlanQueryKey } from '@/features/dashboard/plans/hooks/useOrgPlan';
 
@@ -18,6 +19,8 @@ export type CreatePropertyInput = {
   tower: string;
   unitNumber: string;
   residenceName?: string;
+  unitTypeId?: string;
+  listedOn?: ListingChannelId[];
 };
 
 export function useCreateProperty() {
@@ -37,6 +40,8 @@ export function useCreateProperty() {
           tower: input.tower,
           unitNumber: input.unitNumber,
           residenceName: input.residenceName,
+          unitTypeId: input.unitTypeId,
+          listedOn: input.listedOn,
         }),
       }),
     onSuccess: (data, input) => {
