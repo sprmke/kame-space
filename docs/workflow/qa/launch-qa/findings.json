@@ -2351,5 +2351,108 @@
     "dedupe": [],
     "verified_by": [],
     "issue": 766
+  },
+  {
+    "workstream": "C2",
+    "persona": "none (source review and local unit tests)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "category": "security",
+    "verified_by": ["pending: claude blind independent trace dispatched (ctx_4ea241696369)"],
+    "issue": null,
+    "id": "QA-SEC-221",
+    "title": "Webhook idempotency requires private verification",
+    "route": "Private campaign handoff",
+    "steps": ["Review the private coordinator handoff for the affected write path."],
+    "expected": "A provider event is applied at most once.",
+    "actual": "Source review identified a state-changing webhook idempotency concern. Independent verification is pending.",
+    "evidence": [],
+    "severity": "P1",
+    "score": {
+      "security": 2,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 1,
+      "irreversibility": 1
+    },
+    "confidence": "suspected",
+    "security_sensitive": true,
+    "dedupe": ["PR-019"]
+  },
+  {
+    "workstream": "C2",
+    "persona": "none (source review and local unit tests)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "category": "security",
+    "verified_by": [],
+    "issue": 767,
+    "id": "QA-SEC-222",
+    "title": "The durable rate limiter lets requests proceed when its counter fails",
+    "route": "_shared/rateLimit.ts",
+    "steps": [
+      "Read checkRateLimit and rateLimitGate.",
+      "Run the existing mocked counter-outage tests in rateLimit_test.ts."
+    ],
+    "expected": "Public endpoints retain a request ceiling when the durable counter is unavailable.",
+    "actual": "Both RPC errors and thrown errors return an allowed decision. The gate returns null and processing continues subject to any independent checks.",
+    "evidence": [
+      "supabase/functions/_shared/rateLimit.ts:214\u2013264,298\u2013304",
+      "supabase/functions/_shared/rateLimit_test.ts:43\u201376"
+    ],
+    "severity": "P2",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": []
+  },
+  {
+    "workstream": "C2",
+    "persona": "none (source review and local unit tests)",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "category": "security",
+    "verified_by": [],
+    "issue": 753,
+    "id": "QA-SEC-223",
+    "title": "Rejected review photo batches can leave earlier files in storage",
+    "route": "submit-guest-review",
+    "steps": [
+      "Trace the media validation and upload calls from the review handler.",
+      "Compare batch size and declared type validation with per-file MIME verification and storage writes."
+    ],
+    "expected": "All photos pass MIME and size checks before a batch writes to storage.",
+    "actual": "Size and declared type are validated for the batch up front. Byte validation and storage writes are interleaved by file, so the handler can reject the batch after a prior file has already been stored.",
+    "evidence": [
+      "supabase/functions/submit-guest-review/index.ts:115\u2013155",
+      "supabase/functions/_shared/guestReviewService.ts:19\u201359",
+      "supabase/functions/_shared/uploadService.ts:119\u2013148"
+    ],
+    "severity": "P3",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": []
   }
 ]

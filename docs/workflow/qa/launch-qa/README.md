@@ -37,21 +37,22 @@ update it after every workstream reports. Coverage ticks: [`COVERAGE.md`](./COVE
 
 ## Workstream status
 
-| ID              | Title                      | Lane | Provider                                                                     | Status   | Dispatch         | Findings filed                                 |
-| --------------- | -------------------------- | ---- | ---------------------------------------------------------------------------- | -------- | ---------------- | ---------------------------------------------- |
-| Z1              | Local suite health         | L    | claude (retry 2; opencode capped, cursor failed to start)                    | running  | ctx_f6730806a0ac | -                                              |
-| Z2              | Security scanners (static) | L    | claude (retry; cursor failed to start)                                       | **done** | ctx_f50c24e50b75 | #747 #749 #750 #751 #753                       |
-| Z3              | Supabase advisors          | P    | (direct, blocked)                                                            | blocked  | n/a              | SUPABASE_ACCESS_TOKEN not exported             |
-| Z-SCAN (Z4/5/6) | Lighthouse, axe, ZAP       | P+L  | codex (retry; opencode2 capped); prod Lighthouse run by coordinator directly | **done** | ctx_7c0aafea9ae5 | #748 #752 #753                                 |
-| A1              | Public discovery sweep     | P    | codex                                                                        | **done** | ctx_d4dd9add078d | #756 #757 #758, comments on #753 #755          |
-| C3              | Web client security        | L+P  | claude                                                                       | **done** | ctx_b0df2488cee4 | GHSA-j84g-hgx3-gmh3 (private), comment on #753 |
-| C14             | SEO and sharing            | P    | codex                                                                        | **done** | ctx_ccec3d1b2d15 | #755, comment on #753                          |
-| C13             | Operations health          | L+P  | codex                                                                        | **done** | ctx_a4ffc641c182 | #759, comment on #753                          |
-| C5              | Privacy                    | L+P  | codex                                                                        | **done** | ctx_ebad1911c8b3 | #762 #763 #764, comment on #753                |
-| C15             | Docs truth                 | L+P  | codex (retry; cursor failed to start a 3rd time)                             | **done** | ctx_6fa3f200b3c0 | #765 #766, comment on #758                     |
-| C1              | authZ/IDOR                 | L+P  | claude                                                                       | running  | ctx_5d6357853ecc | -                                              |
-| C2              | Public surface security    | L+P  | codex                                                                        | running  | ctx_6be1e9e63262 | -                                              |
-| C8              | Accessibility depth        | L+P  | codex                                                                        | running  | ctx_b12a521c3fdb | -                                              |
+| ID              | Title                                                  | Lane | Provider                                                                     | Status   | Dispatch         | Findings filed                                 |
+| --------------- | ------------------------------------------------------ | ---- | ---------------------------------------------------------------------------- | -------- | ---------------- | ---------------------------------------------- |
+| Z1              | Local suite health                                     | L    | claude (retry 2; opencode capped, cursor failed to start)                    | running  | ctx_f6730806a0ac | -                                              |
+| Z2              | Security scanners (static)                             | L    | claude (retry; cursor failed to start)                                       | **done** | ctx_f50c24e50b75 | #747 #749 #750 #751 #753                       |
+| Z3              | Supabase advisors                                      | P    | (direct, blocked)                                                            | blocked  | n/a              | SUPABASE_ACCESS_TOKEN not exported             |
+| Z-SCAN (Z4/5/6) | Lighthouse, axe, ZAP                                   | P+L  | codex (retry; opencode2 capped); prod Lighthouse run by coordinator directly | **done** | ctx_7c0aafea9ae5 | #748 #752 #753                                 |
+| A1              | Public discovery sweep                                 | P    | codex                                                                        | **done** | ctx_d4dd9add078d | #756 #757 #758, comments on #753 #755          |
+| C3              | Web client security                                    | L+P  | claude                                                                       | **done** | ctx_b0df2488cee4 | GHSA-j84g-hgx3-gmh3 (private), comment on #753 |
+| C14             | SEO and sharing                                        | P    | codex                                                                        | **done** | ctx_ccec3d1b2d15 | #755, comment on #753                          |
+| C13             | Operations health                                      | L+P  | codex                                                                        | **done** | ctx_a4ffc641c182 | #759, comment on #753                          |
+| C5              | Privacy                                                | L+P  | codex                                                                        | **done** | ctx_ebad1911c8b3 | #762 #763 #764, comment on #753                |
+| C15             | Docs truth                                             | L+P  | codex (retry; cursor failed to start a 3rd time)                             | **done** | ctx_6fa3f200b3c0 | #765 #766, comment on #758                     |
+| C1              | authZ/IDOR                                             | L+P  | claude                                                                       | running  | ctx_5d6357853ecc | -                                              |
+| C2              | Public surface security                                | L+P  | codex                                                                        | **done** | ctx_6be1e9e63262 | #767, comment on #753; P1 pending C2-VERIFY    |
+| C2-VERIFY       | Approval-email webhook idempotency (blind 2nd opinion) | L    | claude                                                                       | running  | ctx_4ea241696369 | -                                              |
+| C8              | Accessibility depth                                    | L+P  | codex                                                                        | running  | ctx_b12a521c3fdb | -                                              |
 
 **C3 verified findings:** `QA-SEC-301` (P1, security-sensitive): the super-admin email allow list
 (`VITE_SUPER_ADMIN_EMAILS`) is inlined in the public JS bundle — confirmed by the coordinator (Vite always
