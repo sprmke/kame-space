@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-20 (refreshed after c7)",
+  "generated": "2026-12-20 (refreshed after b6-retry)",
   "baseline": {
     "main": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
     "develop": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1"
@@ -7,6 +7,66 @@
   "instructions": "Before filing any new finding, check it against ALL FOUR sources below. If it matches, comment/update the existing item instead of filing a new issue, and record the match in findings.json under 'dedupe'.",
   "sources": {
     "github_issues_open": [
+      {
+        "number": 820,
+        "title": "Four places where a visible UI affordance disagrees with the permission gate behind it",
+        "labels": [
+          "module:team",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 819,
+        "title": "org-plan leaks subscription price and upcoming payment to members without plans permission",
+        "labels": [
+          "module:pricing",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 818,
+        "title": "Accepting a team invite can silently deactivate an existing org admin (seat math pools org and property budgets)",
+        "labels": [
+          "module:team",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 817,
+        "title": "Org Settings sub-sections use inconsistent permission keys (some open to any member, one blocks its own grantees)",
+        "labels": [
+          "module:team",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 816,
+        "title": "Org Settings is owner-only at the API; a 'Full Access' member sees 'Organization not found' and can never save",
+        "labels": [
+          "module:team",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
       {
         "number": 814,
         "title": "Real mobile/4G LCP is 9-15+ seconds on core routes, confirmed live (folds into app-speed effort)",

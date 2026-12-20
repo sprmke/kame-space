@@ -112,7 +112,18 @@ directly against production with true `--throttling-method=simulate --form-facto
 but still poor numbers (LCP 9.1s and 15.5s). Filed with the corrected numbers, folded into the existing
 app-speed effort rather than treated as a new investigation (#814).
 | A7-REMAINDER | Property inbox, reviews, notifications, templates (retry) | L | claude | running | ctx_9fcdd11d452b | - |
-| B6-RETRY | Team/RBAC matrix (retry, runtime recovered on its own) | L | claude | running | ctx_8a625789ec80 | - |
+| B6-RETRY | Team/RBAC matrix (retry, runtime recovered on its own) | L | claude | **done** | ctx_8a625789ec80 | #816 #817 #818 #819 #820 |
+
+**B6-RETRY: the thorough RBAC pass this campaign wanted.** 161 role × section cells checked across 7 fresh
+custom-role personas, plus 77 write/escalation probes — every unauthorized write or self-escalation
+attempt correctly returned 403, no cross-listing leak. 3 P1s, all confirmed directly: org Settings is
+**owner-only at the API** regardless of what a role is granted (`serveAdmin`/`verifyAdminJwt` runs before
+the granular check at all, #816); org Settings sub-sections use inconsistent permission keys in both
+directions — some open to any member, one blocks the very role that was granted it (#817); and accepting a
+team invite can **silently deactivate an existing, active org admin** because seat reconciliation pools
+org and property budgets that the invite-cap check itself keeps separate (#818, traced not fully live-
+reproduced). Also confirmed: `org-plan` leaks the subscription price and upcoming payment to any member
+regardless of billing permission (#819). 4 more UI-vs-permission-gate mismatches bundled (#820).
 | C11 | Notification content review (code-only, no local stack needed) | L | codex | **done** | ctx_85f19e624871 | #810 #811, comment on #753 |
 | C16 | Browser matrix (WebKit, Firefox) | L | codex | **done** | ctx_bce22e03741c | comment on #796 (no new findings) |
 | C6 | Load and capacity | L | codex | **done** | ctx_278318184979 | #776, comment on #753 |
