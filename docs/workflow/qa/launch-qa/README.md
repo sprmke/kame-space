@@ -122,7 +122,20 @@ template, #809's focus-drop bug confirmed **systemic across ~126 files**, not is
 P3s bundled on #753. Also confirmed the earlier AI prompt-injection finding (#GHSA-38f2-fhpw-55xg) needed
 no new action — already filed.
 | B6-RETRY | Team/RBAC matrix (retry, runtime recovered on its own) | L | claude | **done** | ctx_8a625789ec80 | #816 #817 #818 #819 #820 |
-| B7 | Plans and billing matrix | L | claude | running | ctx_9f07acc80bf4 | - |
+| B7 | Plans and billing matrix | L | claude | **done** | ctx_9f07acc80bf4 | #823 #824 #825, comment on #753 |
+
+**B7 good news first:** across 13 lifecycle stops (Free→Starter→Pro→Business, scheduled downgrade, past
+due, suspended, reactivation, early-paid downgrade) and 10 gated API probes at each, **no feature was ever
+available below its tier, and no downgrade ever took effect early.** Seat caps at 3/5/10 held.
+
+**2 confirmed P1s on the reactivation path**, both re-verified directly: paying to reactivate a suspended
+org leaves every previously-paused team member paused, because `changeOrgSubscription`'s seat reconcile
+runs _before_ the subscription status flips from `suspended` to `active`, so it resolves the seat pool as
+if still suspended (#823). Separately, org-level paid features (custom roles, voice receptionist, org-scope
+auto-send, Meta connect, Tier 2 eligibility) get refused to a fully paying org whenever its listings happen
+to be paused or pending verification, because the shared entitlement check only looks at `ACTIVE`
+properties even for org-scoped features (#824). 3 P2s on reactivation billing/downgrade math bundled
+(#825).
 | A3 | Guest account surfaces | L+P | codex | **done** | ctx_7cd138b14e78 | #822, comment on #753 |
 
 **B6-RETRY: the thorough RBAC pass this campaign wanted.** 161 role × section cells checked across 7 fresh

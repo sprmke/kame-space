@@ -8718,5 +8718,272 @@
     "dedupe": [],
     "verified_by": ["Codex, 2026-12-20, lane P"],
     "issue": 753
+  },
+  {
+    "workstream": "B7",
+    "viewport": "N/A (API and in-process billing modules)",
+    "browser": "N/A",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "issue": 823,
+    "id": "QA-ORG-B701",
+    "title": "Paying to reactivate a suspended plan leaves every plan-paused team member paused",
+    "route": "/org/:orgSlug/plans (Pay now while suspended); _shared/orgPaymentFulfillment.ts#fulfillOrgSubscriptionPayment, _shared/planEntitlements.ts#reconcileTeamSeatsForProperty",
+    "persona": "Org owner",
+    "plan": "Business (pro), suspended, then reactivated",
+    "steps": [
+      "On a Business org with 4 active property members (owner plus 4 is within the 10-seat cap), let the period end unpaid and the 5-day grace pass (bun run billing:time-travel, then the billing cycle).",
+      "Suspension pauses all 4 members (status inactive, plan_limited true), as documented.",
+      "Pay what is due from Plans & Billing (purpose reactivation). The payment is fulfilled and the subscription returns to active on Business.",
+      "Check property_members: all 4 are still inactive with plan_limited true.",
+      "Call reconcileTeamSeatsForProperty for the listing by hand: it reports budget 9 and reactivates all 4."
+    ],
+    "expected": "Paying after suspension brings seats back with the plan (plans-feature-matrix Phase 13 table: 'Paid after suspension: Both restored with the plan'; the reconcile restores plan_limited members oldest first when the budget allows).",
+    "actual": "Team members stay paused after the reactivation payment. Their access only comes back if the owner reactivates each one by hand or a later plan change happens to reconcile again. Cause: in fulfillOrgSubscriptionPayment, changeOrgSubscription (which runs reconcileTeamSeatsForProperty) is called while the subscription row still says suspended, so the reconcile resolves the pool to Free (1 seat) and restores nobody; the status patch to active (and suspended_at null) is written afterwards and nothing reconciles again. AI credits are restored correctly (25,000) because syncAiCreditsFromPlan uses the plan code, not the status.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b7/suspended.json",
+      "kame-ops/state/evidence/launch-qa/b7/reconcile.ts",
+      "docs/workflow/qa/launch-qa/sessions/b7.md#seats"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B7 worker), 2026-12-20 14:08 UTC, local stack on develop 4d7af37 (second-provider check still owed)",
+      "claude (coordinator): traced exact call order in orgPaymentFulfillment.ts (changeOrgSubscription at 259/269/272, status:active at 300) and planEntitlements.ts (reconcileTeamSeatsForProperty inside changeOrgSubscription), confirmed reconcile runs before status flip"
+    ]
+  },
+  {
+    "workstream": "B7",
+    "viewport": "N/A (API)",
+    "browser": "N/A",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "issue": 824,
+    "id": "QA-ORG-B702",
+    "title": "Org-level paid features are refused to paying orgs whose listings are paused or still pending verification",
+    "route": "org-team-custom-roles, voice-receptionist-settings, social-inbox-settings (org scope), meta-inbox-oauth-start (org scope), dashboard-assistant-chat (org scope), submit-org-verification; _shared/planEntitlements.ts#orgHasPropertyWithFeature",
+    "persona": "Org owner",
+    "plan": "Starter, Pro and Business",
+    "steps": [
+      "Create a new org through create-organization. Its first listing starts INACTIVE with inactive_reason pending_verification.",
+      "Buy Starter (or any paid plan). property-entitlements for the listing now reports the paid plan.",
+      "POST org-team-custom-roles?org_slug=<org> with {} as the owner: 429 upgradeHook 'This feature requires a paid plan (customRoles)'.",
+      "On Business, PATCH voice-receptionist-settings?org_slug=<org> with {\"enabled\": true}: 429 upgradeHook for aiReceptionist.",
+      "Set the listing to ACTIVE and repeat: both pass the gate (400 validation, 200). Set it to INACTIVE / paused and repeat: refused again."
+    ],
+    "expected": "A paid org gets its plan's org-level features. Paused listings stay billed (plans-feature-matrix: 'Paused and suspended listings stay billed'), and a host who pays before verification finishes has paid for the plan.",
+    "actual": "requireOrgPropertyFeature and orgHasPropertyWithFeature only look at properties with status ACTIVE, so an org whose listings are all paused or pending verification is told 'This feature requires a paid plan' on org custom roles, turning on the voice receptionist, org-scope inbox auto-send and Meta connect, the org-scope dashboard assistant, and the Tier 2 verification check (recommendedBadgeEligible). The client upgrade modal then asks the host to buy the plan they already pay for. Property-scoped gates (requirePropertyFeature) are not affected. Reproduced on Starter, Pro and Business.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b7/starter-inactive.json",
+      "kame-ops/state/evidence/launch-qa/b7/starter-active.json",
+      "kame-ops/state/evidence/launch-qa/b7/starter-paused.json",
+      "kame-ops/state/evidence/launch-qa/b7/business-unverified.json",
+      "kame-ops/state/evidence/launch-qa/b7/business-active.json",
+      "docs/workflow/qa/launch-qa/sessions/b7.md#matrix-tier-x-feature-x-api"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B7 worker), 2026-12-20 13:59-14:07 UTC, local stack on develop 4d7af37 (second-provider check still owed)"
+    ]
+  },
+  {
+    "workstream": "B7",
+    "viewport": "N/A (API and in-process billing modules)",
+    "browser": "N/A",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "issue": 825,
+    "id": "QA-ORG-B703",
+    "title": "Paying while suspended charges the old higher plan and silently drops a scheduled downgrade",
+    "route": "/org/:orgSlug/plans (suspended strip, Pay now); preview-org-plan-change, create-org-subscription-checkout",
+    "persona": "Org owner",
+    "plan": "Business with a scheduled downgrade to Starter",
+    "steps": [
+      "On Business, schedule a downgrade to Starter (org-subscription-change schedule_downgrade).",
+      "Let the period end unpaid: the org goes past due and the pending retry payment is for Starter, \u20b1399.",
+      "Let grace pass: suspended.",
+      "Preview and pay what is due (no planId, as the suspended strip's Pay now does)."
+    ],
+    "expected": "The reactivation quote follows the plan the host chose (Starter, \u20b1399, the same amount that was due a day earlier), or the review clearly says the scheduled downgrade is being dropped.",
+    "actual": "The quote and charge are for Business, \u20b11,439 (purpose reactivation), and after payment scheduled_plan_id is null, so the downgrade the host asked for is gone. The amount due jumps from \u20b1399 (past due) to \u20b11,439 (suspended) for the same org. The review dialog does show the amount before payment, so this is not a hidden charge, but nothing tells the host their downgrade was dropped.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b7/suspended.json",
+      "docs/workflow/qa/launch-qa/sessions/b7.md#lifecycle"
+    ],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  },
+  {
+    "workstream": "B7",
+    "viewport": "N/A (API)",
+    "browser": "N/A",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "issue": 825,
+    "id": "QA-ORG-B704",
+    "title": "Downgrade review understates how many team members get paused (leaves out the owner's seat)",
+    "route": "/org/:orgSlug/plans (PlanReviewDialog, What this affects); preview-org-plan-change kind schedule, _shared/planChangeImpact.ts",
+    "persona": "Org owner",
+    "plan": "Business to Starter",
+    "steps": [
+      "On Business with 4 active property members, preview a scheduled downgrade to Starter (preview-org-plan-change kind schedule).",
+      "Read the team_seats impact line.",
+      "Pay the Starter renewal early, then cross the old period end so apply_scheduled_plan runs."
+    ],
+    "expected": "The preview names the number of members who will be paused. Starter has 3 seats and the owner holds one (the invite gate blocks at owner plus 2, and the reconcile budget is cap minus owner), so 2 of the 4 members are paused.",
+    "actual": "The preview says 'Starter allows 3 seats and you use 4. The newest 1 member is paused when the plan changes.' When the plan changed, 2 members (the two newest) were paused.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b7/downgrade-scheduled.json",
+      "kame-ops/state/evidence/launch-qa/b7/downgraded-starter.json",
+      "docs/workflow/qa/launch-qa/sessions/b7.md#seats"
+    ],
+    "category": "copy",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  },
+  {
+    "workstream": "B7",
+    "viewport": "N/A (API)",
+    "browser": "N/A",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "issue": 825,
+    "id": "QA-ORG-B705",
+    "title": "Analytics AI review hides an AI credit run-out and spends the once-a-day retry",
+    "route": "/org/:orgSlug/property/:propertySlug/analytics (Refresh AI review); analytics-ai-review POST, _shared/analyticsAiReview.ts#maybeRunAnalyticsAiReview",
+    "persona": "Org owner",
+    "plan": "Business",
+    "steps": [
+      "Use up the org's monthly AI credit allowance with an empty wallet (assertOrgAndPropertyAiQuota now throws 'Monthly AI credit allowance used for this organization. Top up credits to continue.').",
+      "POST analytics-ai-review?property_id=<id>&from=2026-12-01&to=2026-12-31.",
+      "Top up credits and POST again."
+    ],
+    "expected": "The host is told credits ran out and offered the top-up or upgrade path (the upgradeHook envelope), and can retry once credits are back.",
+    "actual": "maybeRunAnalyticsAiReview wraps the quota check in a bare catch and returns null, so the endpoint answers 200 { review: null, available: false } and the UI shows 'AI review is unavailable right now. Showing your last one.' with no mention of credits. The once-per-day regenerate limit is taken before the quota check, so the second call returns 429 'Too many requests' with retryAfterSec about 35,000 (about 10 hours). Live, the same 200 then 429 pair was seen with the local AI switch off; the quota error goes through the same catch.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b7/review.mjs",
+      "kame-ops/state/evidence/launch-qa/b7/aicredit.ts",
+      "docs/workflow/qa/launch-qa/sessions/b7.md#ai-credits"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  },
+  {
+    "workstream": "B7",
+    "viewport": "N/A (API)",
+    "browser": "N/A",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "issue": 753,
+    "id": "QA-ORG-B706",
+    "title": "Voice receptionist turns a platform AI pause into an upgrade prompt",
+    "route": "voice-receptionist-voice-preview, voice-receptionist-start",
+    "persona": "Org owner (preview); signed-in guest (start)",
+    "plan": "Business",
+    "steps": [
+      "With the platform AI switch off (ai_platform_global_settings.enabled false), as a Business owner POST voice-receptionist-voice-preview?org_slug=<org> with {}."
+    ],
+    "expected": "A plain 'temporarily unavailable' error. The documented client contract says only plan features and AI credits become upgrade prompts.",
+    "actual": "429 with upgradeHook true and feature aiReceptionist ('AI features are temporarily unavailable'). Both voice endpoints map isAiPlatformDisabledError to jsonUpgradeHook, so a host already on Business is asked to upgrade during a platform pause.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/b7.md#ai-credits"],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
+  },
+  {
+    "workstream": "B7",
+    "viewport": "N/A (API)",
+    "browser": "N/A",
+    "lane": "L",
+    "sha": "4d7af37943d71f711b4b1a90fef67793c19a685a",
+    "issue": 753,
+    "id": "QA-ORG-B707",
+    "title": "Failed org-creation validation uses up the 3-a-day org creation limit",
+    "route": "/onboarding (create organization); create-organization",
+    "persona": "New host (signed in, no org yet)",
+    "plan": "None",
+    "steps": [
+      "As a new user, POST create-organization three times with a body that fails server validation (for example a contact phone not in the 11-digit local format).",
+      "POST a valid body."
+    ],
+    "expected": "Only real creation attempts count against the daily limit, or a rejected attempt does not lock the host out.",
+    "actual": "The rate limit (3 per user per day) runs before validation, so three rejected attempts return 429 with retryAfterSec about 36,000 and the host cannot create an org until the next UTC day (8 AM Manila). The onboarding form validates the same fields client-side, which makes this less likely in the UI.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/b7.md#fixture"],
+    "category": "functional",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": []
   }
 ]

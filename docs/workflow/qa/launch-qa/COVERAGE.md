@@ -113,7 +113,7 @@ See [A10 session](sessions/a10.md) for route results.
 
 - [x] B1 guest stay end-to-end (done: 25 findings, issues 778-786, comments on 628,724,753) · [ ] B2 guest edge cases · [ ] B3 parking end-to-end
 - [x] B4 new host onboarding (done: 23 findings, issues 797-805, comment on 753)
-- [ ] B5 host busy week · [x] B6 team/RBAC matrix (done on retry: #816-#820, 161 cells checked, 0 cross-listing leaks) · [ ] B7 plans/billing matrix · [ ] B8 super admin day
+- [ ] B5 host busy week · [x] B6 team/RBAC matrix (done on retry: #816-#820, 161 cells checked, 0 cross-listing leaks) · [x] B7 plans/billing matrix (done: #823 #824 #825, comment #753) · [ ] B8 super admin day
 - [ ] B9 marketing creator · [ ] B10 AI quality · [ ] B11 multi-property/org · [ ] B12 channel sync
 
 ## Specialist audits (Wave C) — ticked when a report lands in sessions/
