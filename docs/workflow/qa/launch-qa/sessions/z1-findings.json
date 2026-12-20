@@ -1,0 +1,72 @@
+[
+  {
+    "id": "QA-OPS-Z1-001",
+    "title": "All 9 Playwright quarantine entries expire on 2026-12-31 and their owning issues are deleted, so PR CI and the production deploy gate go red on 2027-01-01",
+    "workstream": "Z1",
+    "route_or_file": "ui/e2e/flaky-quarantine.json (guard: scripts/dev/check-flaky-quarantine.mjs, run by .github/workflows/ci.yml:102 and scripts/dev/ci-deploy-gate.sh:57 via cd-prod.yml:73)",
+    "severity": "P1",
+    "category": "ops",
+    "evidence": "The real guard run with the clock set to 2026-12-20 and 2026-12-31T15:59Z exits 0. Set to 2027-01-01T00:00Z it exits 1 with 9 lines 'quarantine expired on 2026-12-31'. `gh api repos/sprmke/kame-space/issues/330` (also 331 and 334) returns HTTP 410 'This issue was deleted'. All 9 entries link to one of these three issues. Simulation helper: /tmp/z1-qa/fake-date.mjs (Date override only, no repo change). One local run of the quarantined tests (`playwright test --project=chromium --grep @flaky --retries=0`, port 4173) gave 15 passed, 6 failed, 4 fixme. Still failing: moduleGates.spec.ts:62, propertySettingsEmailAutomations.spec.ts:37, marketingLibrary.spec.ts:177 and voucherRevealClaim.spec.ts:15 (reel, wheel, flip). Passing once: notificationsHub.spec.ts:245, parkingGuestHostOutcomes.spec.ts:50, marketingAiExamples, marketingAiGenerate and marketingAiPost. The AI Studio quarantine reason is CI-only, so one local pass does not clear them.",
+    "steps": "1. On origin/develop 61fe96d17 run `FAKE_NOW=2027-01-01T00:00:00Z node --import <date-override.mjs> scripts/dev/check-flaky-quarantine.mjs`. 2. Observe exit 1 and 9 expired entries. 3. Run `gh api repos/sprmke/kame-space/issues/330`, then 331 and 334. 4. Observe HTTP 410 for each.",
+    "expected": "Each quarantined test has a live issue that owns its fix. Expiry dates are spread out or reviewed before they block merges, so they do not all hit right after launch.",
+    "actual": "All 9 entries expire on the same day. From 2027-01-01 8:00 AM Manila the 'flaky quarantine discipline' step fails every PR CI run and every production deploy gate until someone fixes the tests or extends the dates. The three issues the entries cite (#330, #331, #334) were deleted, so nobody owns the 9 quarantined tests (marketing AI Studio x3, marketingLibrary, moduleGates, propertySettingsEmailAutomations, notificationsHub, parkingGuestHostOutcomes decline, voucherRevealClaim).",
+    "dedupe": [],
+    "dedupe_checked": true
+  },
+  {
+    "id": "QA-OPS-Z1-002",
+    "title": "The README's per-checkout PLAYWRIGHT_PORT override makes 18 @ci tests fail: cookie banner covers controls and checkout return URL is hardcoded to :4173",
+    "workstream": "Z1",
+    "route_or_file": "ui/e2e/shared/consentStorageState.json; ui/e2e/features/plans/shared/orgPlanCheckoutHarness.ts:206; docs/guides/testing/README.md:261-275",
+    "severity": "P2",
+    "category": "ops",
+    "evidence": "`ci:quality` @ci step with PLAYWRIGHT_PORT=4211 PLAYWRIGHT_PWA_PORT=4212: 596 passed, 18 failed, 37 skipped, 5 did not run. The same 18 rerun on the default 4173: 18 passed in 48.8s. Rerun on 4211: 17 failed, 1 passed. Failure screenshots show the cookie consent bar over the bottom of the page. The consent storage state seeds only ports 4173, 4174, 4183 and 4184. orgPlanCheckout tests land on chrome-error://chromewebdata/ because the PayMongo stub redirects to http://127.0.0.1:4173. Evidence: kame-ops/state/evidence/launch-qa/z1/ (pw-ci-port4211.json, pw-rerun18-port4173.json, pw-rerun18-port4211.json, screenshots/).",
+    "steps": "1. On origin/develop 61fe96d17, with 4211 and 4212 free, run `PLAYWRIGHT_PORT=4211 PLAYWRIGHT_PWA_PORT=4212 bun run test:e2e:ci`, as docs/guides/testing/README.md:268-271 advises. 2. Observe 18 failures in cancelBookingSheet:27, dashboardModulesSmoke:181, financeModule:156, planner:210 and :226, videoEditorV2:48, parkingHostDetailPayment:12, orgPlanBillingFlows:57, :93 and :105, orgPlanCheckout:18, :33, :59, :72, :160, :173 and :211, and propertyTeamUxFixes:50. 3. Run the same files with no port override and see them pass.",
+    "expected": "A run on any free port, as the README advises for parallel checkouts, gives the same result as a run on 4173.",
+    "actual": "18 false failures: 11 time out (some at 45s, some at 75s or 120s) because the consent banner covers buttons near the bottom of the page, and 7 orgPlanCheckout tests hit a dead :4173 return URL. Other harnesses also hardcode :4173 (videoEditorHarness.ts:24, propertyTeamRbacHarness.ts:695, voucherRevealHarness.ts:149, propertyBookingParkingHarness.ts:141, hostVerificationHarness.ts:280). Agents in parallel worktrees, who are the ones told to override the port, see a red suite that CI does not.",
+    "dedupe": [],
+    "dedupe_checked": true
+  },
+  {
+    "id": "QA-OPS-Z1-003",
+    "title": "Three @ci specs (36 tests) never execute in any CI lane: parking extra scenarios, CSP enforcement and mobile chrome capture",
+    "workstream": "Z1",
+    "route_or_file": "ui/e2e/features/parking/flows/parkingGuestHostExtraScenarios.spec.ts:43; ui/e2e/features/security/cspEnforced.spec.ts:83; ui/e2e/features/responsive/mobileChromeScreens.spec.ts:162",
+    "severity": "P2",
+    "category": "ops",
+    "evidence": "Local @ci run: parkingGuestHostExtraScenarios has 7 tests, all skipped ('Run this scenario with the chromium-side-by-side project'). cspEnforced has 3, all skipped ('Runs in the csp project only (PLAYWRIGHT_CSP=1)'). mobileChromeScreens has 26, all skipped ('Set PLAYWRIGHT_CAPTURE_SCREENS=1'). develop CI run 50602247254 on 61fe96d17 shows the same: shard 3/4 skips the 7 parking tests and shard 4/4 skips the 26 capture and 3 CSP tests. No workflow in .github/workflows runs `test:e2e:csp` or the chromium-side-by-side project, and ci-quality-gate.sh does not either.",
+    "steps": "1. Run `bun run test:e2e:ci` on origin/develop. 2. Group skipped tests by file: 7 + 3 + 26. 3. `grep -rn 'e2e:csp\\|side-by-side\\|CAPTURE_SCREENS' .github/workflows/` returns nothing.",
+    "expected": "Every spec tagged @ci runs in some CI lane (full-app-test-architecture Phase 0 exit: 'every spec runs in some CI lane'). Specs that need a special project carry @demo or @live, or CI runs their project.",
+    "actual": "Parking auto-accept, payment expiry and other guest and host money scenarios, plus the CSP allow and block contract (PR-012), have no CI coverage. They still count toward the 119 @ci specs, so the lane looks broader than it is. The sister spec parkingGuestHostSideBySide.spec.ts is already @demo.",
+    "dedupe": [],
+    "dedupe_checked": true
+  },
+  {
+    "id": "QA-OPS-Z1-004",
+    "title": "Testing README lane counts are stale: 23/68/1/2/2 documented vs 28/119/3/3/29 actual",
+    "workstream": "Z1",
+    "route_or_file": "docs/guides/testing/README.md:239-245; docs/workflow/in-progress/full-app-test-architecture.md:60",
+    "severity": "P3",
+    "category": "ops",
+    "evidence": "Counting specs with the same `source.includes(tag)` logic as scripts/dev/check-e2e-lane-tags.mjs over ui/e2e/**/*.spec.ts on 61fe96d17 gives 182 specs: @smoke 28, @ci 119 (9 carry @flaky), @pwa 3, @live 3, @demo 29, @critical 21. The README says @smoke 23, @ci 68 (62 executable, 6 quarantined), @pwa 1, @live 2, @demo 2. It also says ci:quality takes about 40 min; the measured sum of steps was 17.6 min.",
+    "steps": "1. Walk ui/e2e for *.spec.ts. 2. Count files containing each tag. 3. Compare with the Lanes table in docs/guides/testing/README.md.",
+    "expected": "The Lanes table matches the suite, which Phase 0 exit requires ('docs match CI').",
+    "actual": "Every row is out of date. @ci is 119, not 68, and @demo is 29, not 2. The same stale line appears in full-app-test-architecture.md ('Final lane state: 96 specs').",
+    "dedupe": [],
+    "dedupe_checked": true
+  },
+  {
+    "id": "QA-OPS-Z1-005",
+    "title": "Shared local Supabase gateway is down after a Docker restart, and start:supabase reports success without restarting Kong or edge runtime",
+    "workstream": "Z1",
+    "route_or_file": "local stack guest-form-management (supabase_kong_guest-form-management, supabase_edge_runtime_guest-form-management); package.json start:supabase",
+    "severity": "P2",
+    "category": "ops",
+    "evidence": "2026-12-20 about 5:25 PM Manila: `docker ps -a` shows Kong 'Exited (127)' and edge runtime 'Exited (255)'. Every other service has been up about 9 minutes, so Docker had restarted. `curl http://127.0.0.1:54321/rest/v1/` and `/functions/v1/get-health` return 000. `bun run start:supabase` exits 0 and prints 'Stopped services: [supabase_kong_guest-form-management supabase_edge_runtime_guest-form-management]', and 54321 still returns 000 afterwards. Per the brief I did not recover it further.",
+    "steps": "1. After a Docker restart, run `docker ps -a | grep guest-form-management`. 2. Run `bun run start:supabase`. 3. Run `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:54321/functions/v1/get-health`.",
+    "expected": "Starting the stack brings back the gateway, or prints the recovery step.",
+    "actual": "Port 54321 is dead for every worktree. Any local-lane workstream that needs the API, auth, functions or @live specs is blocked. The mocked Playwright, Vitest and Deno handler suites do not need the stack, so Z1 ran. This matches open issue #628. The new detail is that start:supabase exits 0 without restarting the two stopped containers, so 'just start it' does not recover the stack.",
+    "dedupe": [628],
+    "dedupe_checked": true
+  }
+]
