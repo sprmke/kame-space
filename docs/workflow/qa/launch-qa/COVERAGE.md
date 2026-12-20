@@ -99,7 +99,7 @@ See [A10 session](sessions/a10.md) for route results.
 
 ## Journeys (Wave B) — pass/fail recorded in findings.json, ticked here when run once clean
 
-- [ ] B1 guest stay end-to-end · [ ] B2 guest edge cases · [ ] B3 parking end-to-end · [ ] B4 new host onboarding
+- [x] B1 guest stay end-to-end (done: 25 findings, issues 778-786, comments on 628,724,753) · [ ] B2 guest edge cases · [ ] B3 parking end-to-end · [ ] B4 new host onboarding
 - [ ] B5 host busy week · [ ] B6 team/RBAC matrix · [ ] B7 plans/billing matrix · [ ] B8 super admin day
 - [ ] B9 marketing creator · [ ] B10 AI quality · [ ] B11 multi-property/org · [ ] B12 channel sync
 

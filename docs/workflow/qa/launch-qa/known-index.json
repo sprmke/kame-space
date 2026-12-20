@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-20 (refreshed after a10)",
+  "generated": "2026-12-20 (refreshed after b1, a5, c4-live)",
   "baseline": {
     "main": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
     "develop": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1"
@@ -7,6 +7,172 @@
   "instructions": "Before filing any new finding, check it against ALL FOUR sources below. If it matches, comment/update the existing item instead of filing a new issue, and record the match in findings.json under 'dedupe'.",
   "sources": {
     "github_issues_open": [
+      {
+        "number": 789,
+        "title": "Dashboard and Analytics disagree on 'revenue' for the same bookings; role creation has no audit entry",
+        "labels": [
+          "module:dashboard",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 788,
+        "title": "AI routing phase 3: Claude and OpenAI for the assistant tool loop, OpenAI image and captions fallback",
+        "labels": ["agent-found"]
+      },
+      {
+        "number": 787,
+        "title": "AI routing phase 2: put Claude and OpenAI first for text and vision features, gated by live evals",
+        "labels": ["agent-found"]
+      },
+      {
+        "number": 786,
+        "title": "Booking page: viewing mints tokens and fake activity rows; checkout before checkin allowed; expense labels invert the refund",
+        "labels": [
+          "module:bookings",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 785,
+        "title": "config.toml still declares 5 guest-PII buckets public (migrations already fixed it; config.toml is a landmine)",
+        "labels": [
+          "module:security",
+          "priority:p2",
+          "type:tech-debt",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 784,
+        "title": "Name fields force-lowercase after the first letter, breaking ID and bank-name matches",
+        "labels": [
+          "module:guest-form",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 783,
+        "title": "Local dev: workflow email hits live Resend, and no GAF/pet PDF templates are seeded",
+        "labels": [
+          "module:tooling",
+          "priority:p2",
+          "type:tech-debt",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 782,
+        "title": "Guest chat AI: 5+ stays in one message gets no reply; reply-email template missing from config",
+        "labels": [
+          "module:guest-chat",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 781,
+        "title": "Guest price quote undercounts rate overrides; cancellation copy ignores an already-paid downpayment",
+        "labels": [
+          "module:bookings",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 780,
+        "title": "A failed Proceed-to-documents step still commits the booking's new status",
+        "labels": [
+          "module:bookings",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 779,
+        "title": "Viewing a Ready-for-check-in booking silently marks the guest as fully paid, corrupting refund math",
+        "labels": [
+          "module:bookings",
+          "priority:p0",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 778,
+        "title": "Guests cannot book any stay that crosses New Year (date compared as strings, not dates)",
+        "labels": [
+          "module:guest-form",
+          "priority:p0",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 777,
+        "title": "Seeded org manager loses all access: seed script bug plus a fragile empty-permissions fallback",
+        "labels": [
+          "module:team",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 776,
+        "title": "Load/capacity evidence is stale and local p95 ran hot on a shared, contended stack",
+        "labels": [
+          "module:tooling",
+          "priority:p2",
+          "type:tech-debt",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 775,
+        "title": "Dashboard AI assistant conversation history is not scoped to the active organization",
+        "labels": [
+          "module:ai",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
       {
         "number": 774,
         "title": "Org verification approve/reject skip the super-admin step-up OTP",

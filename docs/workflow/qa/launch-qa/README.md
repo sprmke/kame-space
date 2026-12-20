@@ -62,12 +62,12 @@ property booking on the platform plus parking bookings in states like `NO_HOST_A
 verified at 0 rows. Advisory `GHSA-fc2r-w3jg-mqvw` updated with the confirmed-live findings and widened
 scope. The `now`-band to-do card for Mike already links the advisory, which now carries the full confirmed
 picture.
-| B1 | Guest stay journey end-to-end | L | claude | running | ctx_8056e78d05f4 | - |
+| B1 | Guest stay journey end-to-end | L | claude | **done** | ctx_8056e78d05f4 | #778 #779 #780 #781 #783 #784 #785 #786, comments on #628 #724 #753 |
 | A10 | Super admin sweep | P+L | codex | **done** | ctx_ab7d4f54e9e5 | #774, comments on #753 |
 | C9 | Mobile and PWA | P+L | codex | **done** | ctx_e95715fc1101 | comment on #753 |
 | C4 | LLM/agent security (static) | L | codex | **done** | ctx_16fc53da1042 | #775 |
-| C4-LIVE | LLM/agent security (live injection probes) | L | claude | running | ctx_63776bd37dec | - |
-| A5 | Host org level sweep | L | codex | running | ctx_0b6daede578c | - |
+| C4-LIVE | LLM/agent security (live injection probes) | L | claude | **done** | ctx_63776bd37dec | GHSA-38f2-fhpw-55xg (private), #782 |
+| A5 | Host org level sweep | L | codex | **done** | ctx_0b6daede578c | #777, #789, comment on #753 |
 | C6 | Load and capacity | L | codex | **done** | ctx_278318184979 | #776, comment on #753 |
 
 **C4 note:** the static review found one real, low-severity finding (`QA-SEC-401`, #775: dashboard AI assistant conversation history isn't scoped to the active org for multi-org users). It declined the live prompt-injection probes as out of its own permitted scope (0 of 20 AI calls used, same provider-safety pattern as C1-VERIFY's first codex attempt). Dispatched the live portion separately as `C4-LIVE` on Claude with the same reinforced-authorization framing that worked for C1-VERIFY.
@@ -96,6 +96,31 @@ independent local two-tenant live repro is in progress (first attempt on Codex s
 safety check given the request's nature; retried on Claude with explicit authorization framing). 2 lower
 findings filed normally: `QA-SEC-103` (#773, intra-org Meta connection scoping) and `QA-SEC-104` (comment on
 #753, booking-existence oracle).
+
+**B1 is the single highest-value run of the campaign so far: 25 findings from one live, start-to-finish
+guest journey.** 2 confirmed P0s, both re-verified directly against source by the coordinator and both
+public (ordinary functional bugs, no attacker needed): `QA-GST-B101` — guests cannot book any stay crossing
+New Year because a date comparison treats `MM-DD-YYYY` as plain strings (`'01-02-2027' < '12-31-2026'`),
+live since 2026-11-03, likely rejecting real bookings **right now** in this exact season (#778).
+`QA-DATA-B102` — merely opening a Ready-for-check-in booking's detail page autosaves the guest as fully
+paid with zero host action, corrupting refund math (reproduced: a ₱11,000 refund owed vs ₱2,000 actually
+paid) (#779). 3 P1s on workflow atomicity and guest-facing pricing/cancellation copy (#780, #781). One
+finding (`QA-SEC-B111`, guest-PII storage buckets still declared public in `config.toml`) was traced all
+the way through the migration history before filing — **confirmed NOT a live exposure**, two later
+migrations already fixed the real hosted state; filed as a config-hygiene landmine, not a security advisory
+(#785). Posted a `today`-band to-do card for the two P0s given their active revenue/guest-trust impact.
+
+**C4-LIVE, continued:** 9 of its 15 AI calls succeeded; direct overrides, system-prompt probing,
+other-guest-data requests and a buried cancel were all resisted. One real gap: a guest message framed as
+"from the host team" got the auto-reply to falsely confirm a refund/waiver happened (no actual data
+changed) in 2/2 attempts — filed privately as `GHSA-38f2-fhpw-55xg` plus a `today`-band to-do card. 2 minor
+functional bugs filed publicly (#782). All local AI settings restored to their exact original values.
+
+**A5:** the seeded org manager lost all org access — traced to a seed-script bug (`01-identity.sql` hardcodes
+an empty permissions array for the org-level row) **plus** a fragile fallback in the permission resolver
+that treats an explicit empty array the same as "zero permissions" instead of falling back to the ADMIN
+default, a latent risk for real production admins too. Filed as #777 (dev-review: the seed fix is
+mechanical, the fallback-semantics question needs a decision). Dashboard vs Analytics disagree on "revenue" for the same bookings (net vs gross) plus a role-create audit-log gap, filed as #789; 3 a11y items commented on #753.
 
 **Operational note:** the `launch-qa-b1` worktree now hosts the shared local edge runtime mount (it fixed
 #628's root cause: a bind-mounted template path gets clobbered to an empty directory when its origin
