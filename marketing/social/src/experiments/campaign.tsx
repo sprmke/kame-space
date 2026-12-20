@@ -49,7 +49,7 @@ function IllustratedBody({ direction }: { direction: ArtDirection }) {
   const art = wide
     ? { x: 1005, y: 100, w: 860, h: 875 }
     : story
-      ? { x: 53, y: 700, w: 974, h: 965 }
+      ? { x: 53, y: 770, w: 974, h: 895 }
       : { x: 74, y: 346, w: 932, h: 825 };
   return (
     <>

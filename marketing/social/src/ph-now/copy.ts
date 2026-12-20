@@ -11,7 +11,7 @@ export const philippineNowPosts = {
       'Sunday plans? BGC Passionfest is at Bonifacio High Street through Nov. 29, with Filipino food, music, and things to explore. Send this to your kasama.\n\n#KameSpace #BGCPassionfest',
     alt: 'Kame carries binoculars below the words Tara, BGC! BGC Passionfest · Nov. 29.',
     postingNote:
-      'Nov. 29 only. Organic Facebook or Instagram. Use the BGC event page for the program and switch to another creative after the event.',
+      'EXPIRED after Nov. 29, do not post. Was Nov. 29 only. Organic Facebook or Instagram. Use the BGC event page for the program and switch to another creative after the event.',
   },
   '38-long-weekend': {
     title: 'Monday can wait.',
@@ -20,7 +20,7 @@ export const philippineNowPosts = {
     caption: `Got Monday off for Bonifacio Day? There’s time for one more slow breakfast. If you’re planning a quick getaway, check what’s open for your dates.\n\n${browse}\n#KameSpace #LongWeekendPH`,
     alt: 'Kame looks at a travel calendar below the headline Monday can wait. Nov. 30 · Bonifacio Day.',
     postingNote:
-      'Use Nov. 29–30. Add the browse link sticker to Instagram Stories or use the Facebook feed version. Remove the dated post from any ongoing ad set after Nov. 30.',
+      'EXPIRED after Nov. 30, do not post. Was Nov. 29–30. Add the browse link sticker to Instagram Stories or use the Facebook feed version. Remove the dated post from any ongoing ad set after Nov. 30.',
   },
   '39-parol-trip': {
     title: 'Parol season, Pampanga style.',
@@ -40,7 +40,7 @@ export const philippineNowPosts = {
     caption: `May pang-Monito Monita na ba? World Bazaar Festival runs Dec. 11–20 at the World Trade Center Metro Manila in Pasay. If you’re coming from out of town, plan a stay around your shopping trip.\n\n${browse}\n#KameSpace #WorldBazaarFestival`,
     alt: 'Kame carries a tower of wrapped gifts. Gifts for everyone. A break for you. Dec. 11–20 · World Trade Center Metro Manila.',
     postingNote:
-      'Use as a pre-event or in-event post through Dec. 20. For FB or IG use the PNG with the caption. Event tickets are separate.',
+      'Last day is Dec. 20, then it expires. Use as an in-event post through Dec. 20. For FB or IG use the PNG with the caption. Event tickets are separate.',
   },
   '41-game-night': {
     title: 'Game on. Stay in.',

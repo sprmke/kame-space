@@ -72,6 +72,7 @@ function EventBody({ ad, frame }: { ad: EventAd; frame?: number }) {
   const wide = kind === 'landscape';
   const story = kind === 'vertical';
   const isBazaar = ad.art === market;
+  const isParol = ad.lines.includes('Pampanga style.');
   const artX = wide ? 1002 : story ? 55 : 106;
   const artW = wide ? 870 : story ? 970 : 868;
   const artY = wide ? 77 : story ? 720 : 430;
@@ -94,7 +95,10 @@ function EventBody({ ad, frame }: { ad: EventAd; frame?: number }) {
     <>
       <CampaignMark />
       <Box x={M} y={wide ? 333 : story ? 342 : 149} w={wide ? 840 : W - 2 * M}>
-        <CampaignHeadline lines={ad.lines} size={isBazaar ? (wide ? 98 : 94) : wide ? 117 : 110} />
+        <CampaignHeadline
+          lines={ad.lines}
+          size={isBazaar ? (wide ? 98 : 94) : isParol && wide ? 105 : wide ? 117 : 110}
+        />
         <div
           style={{
             display: 'flex',

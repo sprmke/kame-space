@@ -41,7 +41,8 @@ const editions = {
   },
 };
 const edition = editions[mode as keyof typeof editions] as
-  { title: string; lede: string; posts: Record<string, ExperimentPost> } | undefined;
+  | { title: string; lede: string; posts: Record<string, ExperimentPost> }
+  | undefined;
 const specialPosts: Record<string, ExperimentPost> = {
   ...experimentPosts,
   ...philippineNowPosts,
@@ -190,7 +191,7 @@ const html = `<!doctype html>
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,sans-serif}
 header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 16px}
 header h1{margin:0 0 8px;font-size:20px;letter-spacing:-.02em}
-nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}nav a{flex:none;font-size:13px;padding:5px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--fg);text-decoration:none}
+nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}nav a{flex:none;display:inline-flex;align-items:center;min-height:44px;font-size:13px;padding:5px 14px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--fg);text-decoration:none}
 nav span{flex:none;width:1px;background:var(--line);margin:0 4px}
 main{max-width:1400px;margin:0 auto;padding:8px 16px 80px}
 h2{font-size:28px;letter-spacing:-.03em;margin:40px 0 4px}.lede{color:var(--sub);margin:0 0 12px}
@@ -198,10 +199,11 @@ section{border-top:1px solid var(--line);padding:22px 0}h3{font-size:19px;margin
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;align-items:start}
 figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 figure img,figure video{display:block;width:100%;height:auto;background:#000}
-figcaption{display:flex;justify-content:space-between;gap:8px;padding:6px 10px;font-size:12px;color:var(--sub)}figcaption a{color:var(--brand)}
+figcaption{display:flex;justify-content:space-between;gap:8px;padding:6px 10px;font-size:12px;color:var(--sub)}figcaption a{color:var(--brand);display:inline-flex;align-items:center;min-height:44px;min-width:44px}
+a:focus-visible,button:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 .cap{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px}
 .cap pre{flex:1;margin:0;white-space:pre-wrap;font:13px/1.45 system-ui,sans-serif;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-.cap button{flex:none;font:600 13px system-ui;padding:8px 12px;border-radius:99px;border:0;background:var(--brand);color:#fff;cursor:pointer}
+.cap button{flex:none;min-height:44px;min-width:44px;font:600 13px system-ui;padding:8px 14px;border-radius:99px;border:0;background:var(--brand);color:#fff;cursor:pointer}
 @media (max-width:640px){.cap{flex-direction:column}.grid{grid-template-columns:repeat(2,1fr)}}
 </style></head><body>
 <header><h1>${edition?.title ?? caps.title}</h1><nav>${nav}</nav></header>
