@@ -123,6 +123,9 @@ P3s bundled on #753. Also confirmed the earlier AI prompt-injection finding (#GH
 no new action — already filed.
 | B6-RETRY | Team/RBAC matrix (retry, runtime recovered on its own) | L | claude | **done** | ctx_8a625789ec80 | #816 #817 #818 #819 #820 |
 | B7 | Plans and billing matrix | L | claude | **done** | ctx_9f07acc80bf4 | #823 #824 #825, comment on #753 |
+| A2 | Listing and token pages | L+P | codex | running | ctx_c26f654c7fe7 | - |
+| B11 | Multi-property/org journey | L | claude | running | ctx_306a9c2fe476 | - |
+| B12 | Channel sync | L | codex | running | ctx_36790c606bbc | - |
 
 **B7 good news first:** across 13 lifecycle stops (Free→Starter→Pro→Business, scheduled downgrade, past
 due, suspended, reactivation, early-paid downgrade) and 10 gated API probes at each, **no feature was ever
