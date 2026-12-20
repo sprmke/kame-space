@@ -79,10 +79,10 @@ uploads have **no keyboard trigger at all** — a hidden file input inside a non
 directly by the coordinator — a keyboard-only user cannot complete a booking (#796). 6 P2s split into a
 guest payment-ordering/mobile-scroll bundle (#794) and a super-admin filter/scope-confusion bundle (#795,
 including an approvals filter that silently excludes the thing its label names). 4 P3s on #753.
-| B4 | New host onboarding journey | L | claude | running | ctx_aea76d9b3adb | - |
+| B4 | New host onboarding journey | L | claude | **done** | ctx_aea76d9b3adb | #797 #798 #799 #802 #803 #804 #805, comment on #753 |
 | A4 | Auth, onboarding entry, invites | P+L | codex | **done** | ctx_bfb8a1fd5ca6 | comment on #753 |
 | A9 | Parking host sweep | L | codex | **done** | ctx_7465c8c8f270 | #793, comments on #777 #783 #753 |
-| A6 | Property dashboard/bookings/finance/pricing/analytics/maintenance | L | codex | running | ctx_862e07e2109d | - |
+| A6 | Property dashboard/bookings/finance/pricing/analytics/maintenance | L | codex | **done** | ctx_862e07e2109d | #800 #801, comment on #753 |
 | C6 | Load and capacity | L | codex | **done** | ctx_278318184979 | #776, comment on #753 |
 
 **C4 note:** the static review found one real, low-severity finding (`QA-SEC-401`, #775: dashboard AI assistant conversation history isn't scoped to the active org for multi-org users). It declined the live prompt-injection probes as out of its own permitted scope (0 of 20 AI calls used, same provider-safety pattern as C1-VERIFY's first codex attempt). Dispatched the live portion separately as `C4-LIVE` on Claude with the same reinforced-authorization framing that worked for C1-VERIFY.
@@ -136,6 +136,24 @@ an empty permissions array for the org-level row) **plus** a fragile fallback in
 that treats an explicit empty array the same as "zero permissions" instead of falling back to the ADMIN
 default, a latent risk for real production admins too. Filed as #777 (dev-review: the seed fix is
 mechanical, the fallback-semantics question needs a decision). Dashboard vs Analytics disagree on "revenue" for the same bookings (net vs gross) plus a role-create audit-log gap, filed as #789; 3 a11y items commented on #753.
+
+**B4, the second-biggest find of the campaign (23 findings): a brand-new host's listing can get stuck
+forever, invisibly.** Escalated `QA-ORG-B402` from the worker's own P1 to **P0**: onboarding never writes a
+listing's own authorization record, and `submit-listing-authorization/index.ts:64`'s early-return on a
+"pending" status (inherited from the org, not the listing) means the actual listing-level record is never
+saved. When the org is later approved, the listing inherits "approved" through the same fallback, but
+nothing ever flips its real status to `ACTIVE` or flags it to any operator — reproduced on two separate
+fresh hosts (#797). Also found and confirmed directly: two more shipped crashes (`nextSettings` out of
+scope on every cancellation-policy save; a bad `context.user.id` path on listing submit/approve) that CI's
+edge type-check allowlist let through — folded in with that CI gap (#798). 7 issues total (#797-#805), one
+P3 comment bundle on #753. Everything B4 created locally ([QA-B4] hosts, orgs, properties) is listed in its
+session file for cleanup.
+
+**A6: two more confirmed crashes plus a mislabeled metric.** Analytics' Export PDF throws on a populated
+property (`appendAiReviewSection` reads `.length` off `undefined`); the occupancy "change" figure is
+computed as a _relative_ percentage but labeled "pts" (percentage points) — confirmed against Dashboard's
+own correct figure for the same period (#800). A booking-CSV import gap: an impossible, decades-future
+checkout date is silently accepted (#801).
 
 **Operational note:** the `launch-qa-b1` worktree now hosts the shared local edge runtime mount (it fixed
 #628's root cause: a bind-mounted template path gets clobbered to an empty directory when its origin

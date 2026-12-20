@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-20 (refreshed after c10)",
+  "generated": "2026-12-20 (refreshed after b4, a6)",
   "baseline": {
     "main": "b9fe0f143449cfbfa8ca8ace0319937e4a7c7c28",
     "develop": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1"
@@ -7,6 +7,114 @@
   "instructions": "Before filing any new finding, check it against ALL FOUR sources below. If it matches, comment/update the existing item instead of filing a new issue, and record the match in findings.json under 'dedupe'.",
   "sources": {
     "github_issues_open": [
+      {
+        "number": 805,
+        "title": "Verification decisions notify no one and leave no audit trail; New booking modal uses the guest's voice",
+        "labels": [
+          "module:super-admin",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 804,
+        "title": "Onboarding: silent upload rejections, a tedious date picker, and a property-name-uniqueness scope mismatch",
+        "labels": [
+          "module:onboarding",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 803,
+        "title": "Setup Guide: a render loop, silent save failures, a contradictory 'Optional' label, and broken progress numbers",
+        "labels": [
+          "module:onboarding",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 802,
+        "title": "A listing can go live with no real address; ~34 amenities never appear on the public page",
+        "labels": [
+          "module:onboarding",
+          "priority:p2",
+          "type:bug",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 801,
+        "title": "Booking CSV import accepts an impossible far-future checkout date with no warning",
+        "labels": [
+          "module:bookings",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 800,
+        "title": "Analytics Export PDF crashes; occupancy change is mislabeled as percentage points",
+        "labels": [
+          "module:dashboard",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 799,
+        "title": "Onboarding leaves the Verify step before uploads finish; a failed verification submit is invisible",
+        "labels": [
+          "module:onboarding",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 798,
+        "title": "Two shipped edge-function crashes (cancellation policy save, listing submit/approve) that CI's type-check allowlist missed",
+        "labels": [
+          "module:tooling",
+          "priority:p1",
+          "type:bug",
+          "agent-found",
+          "agent-ready",
+          "qa-launch-2026-12"
+        ]
+      },
+      {
+        "number": 797,
+        "title": "A new listing can be permanently and invisibly stranded as approved-but-inactive",
+        "labels": [
+          "module:onboarding",
+          "priority:p0",
+          "type:bug",
+          "agent-found",
+          "dev-review",
+          "qa-launch-2026-12"
+        ]
+      },
       {
         "number": 796,
         "title": "Required ID and receipt uploads on the booking form have no keyboard trigger",

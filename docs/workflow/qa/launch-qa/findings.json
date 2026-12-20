@@ -5246,5 +5246,1038 @@
       "C10 Assessment A reproduced the no-match state in local Chromium on desktop and mobile, 2026-12-20 Asia/Manila"
     ],
     "issue": 753
+  },
+  {
+    "id": "QA-ORG-B401",
+    "title": "Onboarding leaves for the dashboard before the verification uploads finish, so a failed upload is silent and host verification is never submitted",
+    "workstream": "B4",
+    "route": "/onboarding (OnboardingPage.tsx Finish setup), upload-org-verification-asset, submit-org-verification",
+    "persona": "New host (qa-b4-host@example.com, email code sign-up)",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Sign up as a new host with a fresh email and complete the Organization and Hosting steps.",
+      "On Verify, pick a Valid ID file the server will reject (here: a text file named .png) and a normal Facebook Page screenshot.",
+      "Press Finish setup and watch the network panel and the page."
+    ],
+    "expected": "The page stays on Verify, shows the upload error, and Finish setup retries against the same org (the onboarding guide says retry resumes the org).",
+    "actual": "create-organization returns 200, upload-org-verification-asset returns 400, and the page has already jumped to /org/:slug/dashboard with no message. Cause: after create-organization the handler invalidates the org list (OnboardingPage.tsx:511); the render guard (around :642) sees an owned org and renders <Navigate>, unmounting the wizard while the uploads are still running, so setError never shows. The happy path has the same race: on a second fresh account the redirect fired at 10.2 s while the first upload finished at 11.6 s, and the rest of the calls finished in the background. In the failure case org settings.verification stays empty (baseStatus none). The org sidebar then shows no Get Verified entry, because shouldShowGetVerifiedCta() hides it when baseStatus is none. The only remaining path is the Setup Guide Verification step, which is labelled Optional and locked until every listing step (including Payments) is done. Nothing tells the host that verification was never sent, and the listing cannot go live without it.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b4/b4-12-fake-png-accepted.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-13-after-finish-failed-upload.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-17-org-dashboard.png",
+      "docs/workflow/qa/launch-qa/sessions/b4.md#3-verify-step-and-finish-setup"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 1,
+      "money_data": 1,
+      "blast_radius": 3,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B4 worker), 2026-12-20 11:24 UTC (failure path) and 11:53 UTC (race timing on a second account), local stack on develop 0a4c158"
+    ],
+    "issue": 799
+  },
+  {
+    "id": "QA-ORG-B402",
+    "title": "Onboarding never saves the listing's rights, and approving the org first strands the new listing as 'approved' but offline",
+    "workstream": "B4",
+    "route": "/onboarding, submit-listing-authorization, /admin/approvals, listing verification modal",
+    "persona": "New host (qa-b4-host2@example.com) and super admin (seed-owner@example.com)",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Sign up a new host, choose Property with Property Rights = Property Owner, upload valid placeholder files and press Finish setup.",
+      "Check the new property's settings.listingAuthorization in the DB, and open the listing row on /admin/approvals as super admin.",
+      "As super admin, approve the org verification row first (the top row), then reload the queue.",
+      "As the host, open the property's Verification modal and Settings > Listing status."
+    ],
+    "expected": "The listing keeps the rights the host chose (and the contract end date for sublessees), sits in the queue as its own review, and goes live only when the listing is approved.",
+    "actual": "settings.listingAuthorization is never written. Onboarding calls submit-org-verification first (org baseStatus becomes pending); then submit-listing-authorization resolves the listing through the legacy org fallback (resolveListingAuthorization in _shared/listingAuthorization.ts), sees 'pending', and returns success without saving (submit-listing-authorization/index.ts, the pending early return). The reviewer sees 'Rights: Rights not set' and 'No documents were uploaded for this request. Approval is still allowed'. After the org is approved, the listing inherits 'approved' and disappears from the queue while the property stays INACTIVE and not public (/properties/qa-b4-bali-control-0902 redirects to /properties). The host's Verification modal says 'Listing verified: Approved' and offers no submit, while Settings > Listing status says 'PENDING VERIFICATION ... Submit the listing verification to go live'. Nobody can move it forward from the UI. A sublessee's contract end date would be lost the same way, so the contract renewal lifecycle never starts. Approving the listing row before the org avoids the trap, but the queue lists the org first.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b4/b4-28-admin-listing-inherited.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-30-host2-listing-approved-but-inactive.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-31-host2-listing-status.png",
+      "docs/workflow/qa/launch-qa/sessions/b4.md#7-control-run-a-second-host-with-valid-files"
+    ],
+    "category": "functional",
+    "severity": "P0",
+    "score": {
+      "security": 1,
+      "money_data": 2,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B4 worker), 2026-12-20 11:58 UTC, local stack on develop 0a4c158; needs a second-provider repro, possible P0 (new hosts cannot go live in the natural review order)",
+      "claude (coordinator): confirmed the pending-early-return in submit-listing-authorization/index.ts:64 directly; escalated P1->P0 given silent, invisible stranding of a new listing"
+    ],
+    "issue": 797
+  },
+  {
+    "id": "QA-PROP-B403",
+    "title": "Changing a cancellation policy shows 'Could not save settings' (HTTP 500) even though the change was saved",
+    "workstream": "B4",
+    "route": "update-property (property Settings > Cancellation, Setup Guide Photos step)",
+    "persona": "H1 org owner of a new org (qa-b4-host@example.com)",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open property Settings > Cancellation > Manage, pick a different preset (Moderate to Flexible), press Save in the dialog.",
+      "Press Save Changes.",
+      "Check properties.settings.cancellationPolicy, property_cancellation_policy_versions and activity_log."
+    ],
+    "expected": "A success toast and one 'property.cancellation_policy_updated' activity entry.",
+    "actual": "update-property answers 500 and the host sees 'Could not save settings'. The edge log shows 'ReferenceError: nextSettings is not defined'. nextSettings is declared with const inside the policy-versioning if block (update-property/index.ts:173) and read again after the update for the activity log (:286-287). The new policy and a new version row are already saved, so the error is wrong, and the cancellation_policy_updated audit event is never written. In the Setup Guide the same 500 shows no message at all; a second click passes because the policy no longer differs. Introduced in 5a3f247a3 (2026-12-06), on origin/main and origin/develop, so production hosts likely hit it on every policy change. deno check reports TS2304 for both lines.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b4/b4-39-settings-cancellation-500.png",
+      "kame-ops/state/evidence/launch-qa/b4/update-property-500-request.json",
+      "kame-ops/state/evidence/launch-qa/b4/deno-check-crashing-functions.log"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B4 worker), 2026-12-20 11:29 UTC (Setup Guide) and 12:04 UTC (Settings), local stack on develop 0a4c158",
+      "claude (coordinator): confirmed nextSettings scope exactly in update-property/index.ts:173 vs 286-287"
+    ],
+    "issue": 798
+  },
+  {
+    "id": "QA-SA-B404",
+    "title": "Listing verification submit and approve return 500 after saving, so the host sees 'Submit failed' and the super admin sees 'Something went wrong'",
+    "workstream": "B4",
+    "route": "submit-listing-authorization, approve-listing-authorization, reject-listing-authorization",
+    "persona": "H1 new org owner and SA super admin (seed-owner@example.com)",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "As the host, open the property Verification modal, choose rights, upload a proof file and press Submit for review.",
+      "As super admin, open that listing on /admin/approvals and press Approve, then press Approve again as the toast suggests."
+    ],
+    "expected": "Host: 'Submitted'. Admin: the row moves to Approved.",
+    "actual": "Both calls save first, then throw 'TypeError: Cannot read properties of undefined (reading id)' on distinctId: context.user.id (submit :121, approve :86, reject :92). ListingContext has no user field. Host toast: 'Submit failed' (the listing is actually pending). Admin toast: 'Something went wrong. Try again.' while the property is already ACTIVE; retrying gives 'This listing is not pending review', and the dialog still shows 'In review'. The listing_authorization PostHog events never fire. Introduced in 787fbbd4f (2026-11-03), on main and develop. deno check reports TS2339 for these lines. Reject was not clicked; it is inferred from the same code and type error.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b4/b4-20-listing-submit-disabled.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-26-admin-listing-review.png",
+      "kame-ops/state/evidence/launch-qa/b4/deno-check-crashing-functions.log"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 1,
+      "money_data": 1,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [
+      "Claude Opus 5.5 (B4 worker), 2026-12-20 11:37 UTC (submit) and 11:48 UTC (approve), local stack on develop 0a4c158"
+    ],
+    "issue": 798
+  },
+  {
+    "id": "QA-OPS-B405",
+    "title": "CI type-checks only an allowlist of edge functions, so three shipped runtime crashes passed CI",
+    "workstream": "B4",
+    "route": "scripts/dev/check-edge-types.sh (bun run check:edge-types in ci.yml)",
+    "persona": "n/a",
+    "plan": "n/a",
+    "viewport": "n/a",
+    "browser": "n/a",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Run: deno check --config supabase/functions/deno.json supabase/functions/submit-listing-authorization/index.ts supabase/functions/approve-listing-authorization/index.ts supabase/functions/update-property/index.ts",
+      "Compare with the target list in scripts/dev/check-edge-types.sh."
+    ],
+    "expected": "Every deployed edge handler is type-checked in CI, or at least every handler on the host onboarding and settings paths.",
+    "actual": "deno check fails with 4 errors (TS2339 'user' does not exist on ListingContext x2, TS2304 cannot find nextSettings x2). These are exactly the crashes in QA-PROP-B403 and QA-SA-B404. None of the three files is in the check-edge-types.sh allowlist, whose header notes a 'pre-existing typing backlog' for a full-tree check.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b4/deno-check-crashing-functions.log"],
+    "category": "ops",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 798
+  },
+  {
+    "id": "QA-PROP-B406",
+    "title": "A listing went live with no address: the Location step saves nothing when untouched, while Settings shows the residence default as if set",
+    "workstream": "B4",
+    "route": "Setup Guide Location step, /org/:orgSlug/property/:propertySlug/settings (Location), /properties/:slug",
+    "persona": "H1 new org owner, G0 anonymous visitor",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Create a new Azure North property through onboarding; in the Setup Guide Location step leave the prefilled address and press Save & continue.",
+      "Get the listing approved, then open /properties/<slug> signed out, and check properties.address, city and settings latitude in the DB."
+    ],
+    "expected": "Either the residence address and pin are saved, or the required Location step blocks until a pin is set; approval should not publish a listing with no location.",
+    "actual": "Save & continue sent no update (only setup-guide-state), and the step counted as done. address, city, latitude and longitude are all empty. The public page shows 'Philippines, Philippines' and the map embed queries 'Philippines, Philippines'. The Settings page and guide still display '2MWV+QVR, San Fernando, Pampanga, Philippines' with a map link, so the host believes it is set. Super admin approval did not check location. Locally the Google Maps widget failed to load (referrer restriction on 127.0.0.1:5201), so the pin could not be set by hand. With working Maps on production, the untouched-default path is unverified.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b4/b4-14-guide-location-maps-error.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-27-public-listing.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-38-settings-cancellation.png"
+    ],
+    "category": "data",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 802
+  },
+  {
+    "id": "QA-PROP-B407",
+    "title": "About 34 amenities a host can tick never appear on the public listing",
+    "workstream": "B4",
+    "route": "/properties/:slug (What this place offers), _shared/publicPropertyAmenities.ts",
+    "persona": "H1 new org owner, G0 anonymous visitor",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "In property Amenities tick WiFi, Air Conditioning, Water Heater, TV, Bed Linens and Towels and save.",
+      "Open the public listing signed out and read 'What this place offers'."
+    ],
+    "expected": "All 6 amenities are listed.",
+    "actual": "Only WiFi, Air Conditioning and TV show, with no 'show all'. resolveAmenityLabels() only knows the ids in its label map. Diffing the host catalog (propertySettingsConstants.ts, 94 ids including category ids) against the label map (53 ids) leaves about 34 real amenity ids with no public label, including water_heater, bed_linens, towels, hangers, extra_pillows_blankets, rice_cooker, electric_kettle, dedicated_workspace, smart_lock, keycard_access and carbon_monoxide_alarm. Hosts think they advertised them; guests never see them.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b4/b4-27-public-listing.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-38-settings-cancellation.png"
+    ],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 802
+  },
+  {
+    "id": "QA-PERF-B408",
+    "title": "Setup Guide property steps loop renders ('Maximum update depth exceeded' about twice a second)",
+    "workstream": "B4",
+    "route": "Setup Guide overlay on /org/:orgSlug/... (SetupGuideSaveContext.tsx useRegisterStepSave)",
+    "persona": "H1 new org owner",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Finish onboarding so the Setup Guide auto-opens on a property step (Basics).",
+      "Watch the console for 10 seconds, then close the guide and watch again."
+    ],
+    "expected": "No render loop.",
+    "actual": "React logs 'Maximum update depth exceeded' roughly every 300 to 600 ms while a property or org step is open (190+ errors in a few minutes), and stops when the guide closes. Stack: registerSave (SetupGuideSaveContext.tsx:72) from the useRegisterStepSave effect (:59). The effect depends on the step's save callback, which changes identity every render (usePropertySettingsController handleSave), and its cleanup sets the guard to null, so every render queues a new guard object and another render. The first Basics save took over 3.5 s with no request in flight.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b4/console-errors-1.log",
+      "docs/workflow/qa/launch-qa/sessions/b4.md#4-setup-guide"
+    ],
+    "category": "perf",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 3,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 803
+  },
+  {
+    "id": "QA-ORG-B409",
+    "title": "Setup Guide swallows save errors: a 500 on Save & continue shows nothing",
+    "workstream": "B4",
+    "route": "Setup Guide listing steps",
+    "persona": "H1 new org owner",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "In the Setup Guide Photos step, change the cancellation policy and press Save & continue (any failing update-property call works)."
+    ],
+    "expected": "An error message, and the host stays on the step knowing it failed.",
+    "actual": "update-property returned 500 and the guide showed no toast and no inline error. The step just did not advance, and the host has to guess and press again. The regular Settings page does show 'Could not save settings' for the same call.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b4/update-property-500-request.json"],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 803
+  },
+  {
+    "id": "QA-ORG-B410",
+    "title": "Setup Guide labels host Verification as 'Optional' and locks it behind every listing step",
+    "workstream": "B4",
+    "route": "Setup Guide rail (Verification & go-live)",
+    "persona": "H1 new org owner",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": ["Open the Setup Guide on a new org whose host verification is not submitted."],
+    "expected": "Verification is shown as required to go live and is reachable directly.",
+    "actual": "The rail shows 'Verification & go-live, Optional' and the step stays disabled until Basics, Location, Photos, Pricing, Payments, Guest form and Email are all done or skipped. A listing cannot go live without it. Combined with QA-ORG-B401, this is the only place a host whose onboarding upload failed can submit verification. Footer Skip on this step is easy to press by mistake (it marked the step 'Skipped').",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b4/b4-21-guide-verification-step.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-22-guide-host-verification.png"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 3,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 803
+  },
+  {
+    "id": "QA-ORG-B411",
+    "title": "Onboarding ID and Facebook upload fields silently ignore wrong file types and files over 5 MB",
+    "workstream": "B4",
+    "route": "/onboarding Verify step (OnboardingProofUpload.tsx)",
+    "persona": "New host",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "On Verify, choose a .txt, a .gif, and a 6.7 MB PNG (a normal phone photo size) for Valid ID.",
+      "Then choose a text file renamed to .png."
+    ],
+    "expected": "A clear message such as 'Use JPEG, PNG, WebP, or PDF' or 'File is over 5 MB'.",
+    "actual": "Nothing happens for the first three: no message, the field stays empty. validateVerificationFile() returns the message but OnboardingProofUpload.tsx:37-41 discards it (onFileChange(null, null); return). The fake PNG is accepted with a broken image preview, and the server rejects it only after the org is created (which then triggers QA-ORG-B401).",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b4/b4-11-verify-uploads.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-12-fake-png-accepted.png"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 3,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 804
+  },
+  {
+    "id": "QA-ORG-B412",
+    "title": "Sublessee contract end date defaults to today in onboarding, and picking a real date takes a click per month",
+    "workstream": "B4",
+    "route": "/onboarding Hosting step (OnboardingVerificationRightsFields), listing Verification modal",
+    "persona": "New host (sublessee)",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "On Hosting choose Property Rights = Sublessee.",
+      "Look at Contract end date and the Continue button; then set a date one year out in the listing Verification modal."
+    ],
+    "expected": "The date starts empty and required (as it does in the listing modal), and the picker lets you jump by month or year.",
+    "actual": "Onboarding pre-fills today (12/20/2026) and enables Continue straight away, so a host who does not notice declares a contract that ends today. That puts the listing into renewal grace on day one (here it was masked because the listing submit never ran, see QA-ORG-B402). The listing modal starts empty instead (inconsistent). The calendar has only previous and next month arrows, so a 12-month sublease takes 12 clicks and a 2-year lease 24.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b4/b4-09-sublessee-default-today.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-19-listing-verification-modal.png"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 804
+  },
+  {
+    "id": "QA-DOC-B413",
+    "title": "Property names are unique across all hosts in code, but the onboarding guide says per organization; both name checks scan every row",
+    "workstream": "B4",
+    "route": "check-property-name, create-organization, create-property (_shared/propertyNameConflict.ts, orgNameConflict.ts)",
+    "persona": "New host",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "As a brand-new host with no properties, type Property name 'Monaco 2604' (the name another host uses for that unit).",
+      "Read docs/guides/routes/onboarding.md 'Property name uniqueness is per organization'."
+    ],
+    "expected": "Behaviour and guide agree. A host taking over a unit (the documented succession case) can use the natural 'Tower Unit' name.",
+    "actual": "'A property with this name already exists' for a new org, because findPropertyNameConflict() is global (the DB index properties_organization_name_lower_unique is per org). The succession warning tells the new manager to continue, but the default-looking name is blocked. Both findPropertyNameConflict and findOrganizationNameConflict select every row with no filter, so once there are more than 1000 rows (PostgREST max_rows = 1000) the check silently misses names. For properties nothing else enforces global uniqueness. The org check also only trims and lowercases, so 'Kame  Space' (double space, which renders the same in HTML) passes next to 'Kame Space'.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b4/b4-08-succession-warning.png"],
+    "category": "docs",
+    "severity": "P2",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 804
+  },
+  {
+    "id": "QA-SA-B414",
+    "title": "Hosts get no email or in-app notice when verification needs changes or is approved",
+    "workstream": "B4",
+    "route": "reject-org-verification (kind=changes), approve-org-verification, approve-listing-authorization",
+    "persona": "SA super admin, H1 new org owner",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "As super admin, Request changes on a new host's Tier 1, then later Approve it and approve the listing.",
+      "Check Mailpit for the host address and the host's notification surfaces."
+    ],
+    "expected": "The host is told their documents need changes, and told when they are approved and the listing is live.",
+    "actual": "No email for either. reject-org-verification only emails when kind === 'rejected' (hard reject), approve-org-verification sends none, and nothing appeared in-app. The host only learns about 'Changes requested' from the blocking modal on their next dashboard visit. A host who submitted and left has no reason to come back, and the 'few hours up to 3 days' promise has no follow-up.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b4/b4-25-host-changes-requested.png"],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 805
+  },
+  {
+    "id": "QA-SA-B415",
+    "title": "Approving or rejecting a listing writes no audit entry, though approval can archive another host's live listing",
+    "workstream": "B4",
+    "route": "approve-listing-authorization, reject-listing-authorization",
+    "persona": "SA super admin",
+    "plan": "n/a",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Approve a listing on /admin/approvals.",
+      "Query super_admin_audit_events and activity_log for that property and org."
+    ],
+    "expected": "A super admin audit row and an org activity row for the listing decision, like org verification decisions get.",
+    "actual": "No row in either table for the listing approval (org verification approve and request-changes did log). Neither handler calls logSuperAdminAction or logActivity. The approval activates the property and, through the tower+unit handoff, archives a peer org's ACTIVE listing, all unaudited.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/b4.md#6-super-admin-approvals"],
+    "category": "security",
+    "severity": "P2",
+    "score": {
+      "security": 2,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 1,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 805
+  },
+  {
+    "id": "QA-ORG-B416",
+    "title": "Host 'New booking' modal is the guest form in the guest's voice",
+    "workstream": "B4",
+    "route": "/org/:orgSlug/property/:propertySlug/bookings (New booking)",
+    "persona": "H1 new org owner",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "As a host, open Bookings > New booking to record a phone booking and step to Payment.",
+      "Submit while submit-form fails (locally it always does, #724)."
+    ],
+    "expected": "Host wording ('Guest email', 'Downpayment received'), an optional receipt, and host-appropriate errors.",
+    "actual": "Copy speaks to the guest: 'Use an email you can access. Your GAF will be sent there', 'Pay this now to hold your dates', 'Your host confirms the final stay total', 'I agree to the cancellation policy', a required 'Downpayment receipt'. The failure toast tells the host to 'Copy your form below and share with your host so we can help. Sorry!' and shows the raw server message.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b4/b4-32-new-booking-modal.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-33-new-booking-submit.png"
+    ],
+    "category": "copy",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 805
+  },
+  {
+    "id": "QA-ORG-B417",
+    "title": "Setup Guide progress numbers move the wrong way and 'Your brand' never completes",
+    "workstream": "B4",
+    "route": "Setup Guide overlay, sidebar Finish setup entry",
+    "persona": "H1 new org owner",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": ["Work through the Setup Guide after onboarding, closing and reopening it once."],
+    "expected": "Counts only go toward done, and each step says what is missing.",
+    "actual": "Listing progress read 2/7, then 4/7, then 1/7 after reopening, then 5/7. The sidebar 'Finish setup' badge went 4 to 7 to 8 while I completed steps. 'Your brand' stayed 0/1 after uploading a logo and pressing Save & continue (no update request, no hint of what is missing). Earlier rail steps were disabled, so Back was the only way back. The guide reopened by itself after I dismissed it with Escape. 'Listings 1 to do' showed next to a listing already 'In review'.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b4/b4-21-guide-verification-step.png",
+      "docs/workflow/qa/launch-qa/sessions/b4.md#4-setup-guide"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 803
+  },
+  {
+    "id": "QA-OPS-B418",
+    "title": "Payment changes need an emailed code that local stacks cannot send, and the dialog shows the provider's raw JSON error",
+    "workstream": "B4",
+    "route": "settings-verification (Setup Guide Payments, property Settings > Payment)",
+    "persona": "H1 new org owner",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "In the Setup Guide Payments step enter a GCash name and number, press Save & continue, then Send OTP."
+    ],
+    "expected": "Locally the code lands in Mailpit. On any send failure the host sees a plain message.",
+    "actual": "The dialog shows: Failed to send email (422): {\"message\":\"Invalid `to` field. Please use our testing email address instead of domains like `example.com`...\",\"name\":\"validation_error\",\"statusCode\":422}. Locally every new host is stuck at Payments (same root cause as #783). On production the raw JSON would show on any Resend failure.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b4/b4-16-payment-otp-raw-error.png"],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [783],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-SA-B419",
+    "title": "Org verification review lacks the host's details and feedback",
+    "workstream": "B4",
+    "route": "/admin/approvals (org verification dialog)",
+    "persona": "SA super admin",
+    "plan": "n/a",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open a new host's org verification on /admin/approvals, then Request changes or Approve."
+    ],
+    "expected": "The reviewer sees the contact name and phone the host entered (the ID must match the host name), and gets a confirmation after deciding.",
+    "actual": "The dialog shows only Hosting and Submitted plus the two files, so the ID name cannot be compared with anything. The queue labels an org verification row's type as 'Property'. Approve is a single click with no confirm, and neither Request changes nor Approve shows a success toast; the dialog just closes after a few seconds of 'Sending\u2026'. The step-up gap itself is known (#774) and was seen again.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b4/b4-23-admin-approvals.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-24-admin-org-review.png"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 1,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [774],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-ORG-B420",
+    "title": "Onboarding polish: duplicate email line, strict phone format, small a11y gaps",
+    "workstream": "B4",
+    "route": "/onboarding",
+    "persona": "New host",
+    "plan": "Free",
+    "viewport": "375px and 1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Sign up with email code and walk the three onboarding steps at 1280 and 375; run axe on each step."
+    ],
+    "expected": "Clean header, common PH phone formats accepted, no axe violations.",
+    "actual": "Profile header prints the email twice for email sign-ups (name and email lines). Contact number rejects '+63 917 123 4567', '+639171234567' and '0917-123-4567'; the error example '09876543210' differs from the placeholder '0917 123 4567'. axe at 375 on Hosting: color-contrast (serious) on the selected Property and Parking toggles, 2.68:1 and 2.84:1. The 'Property' toggle label truncates to 'Prope\u2026' at 375. The page has two <main> landmarks (the tour film renders its own). The Verify intro has no Back button. Amenity toggle buttons in the Setup Guide expose no pressed state. The org avatar initials use punctuation ('[S' for '[QA-B4] Pagong Stays').",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b4/b4-04-onboarding-step1.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-35-m375-step2-both.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-17-org-dashboard.png"
+    ],
+    "category": "a11y",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-PROP-B421",
+    "title": "New-listing dashboards show search-style empty states and a zero 'Low occupancy' alert",
+    "workstream": "B4",
+    "route": "/org/:orgSlug/property/:propertySlug/bookings, property and org dashboards",
+    "persona": "H1 new org owner",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": ["Open Bookings and the dashboards for a listing with no bookings and no filters."],
+    "expected": "A first-run empty state ('No bookings yet' plus New booking).",
+    "actual": "Bookings says 'No bookings found. Adjust your filters or clear the search.' with nothing to adjust. Needs attention and Pending actions show 'Low occupancy next 30 days 0' with a warning dot on a listing that has never had a booking.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/b4/b4-17-org-dashboard.png",
+      "kame-ops/state/evidence/launch-qa/b4/b4-18-property-dashboard.png"
+    ],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-GST-B422",
+    "title": "Listing floor contradicts itself (subtitle 'Floor 44', facts 'Floors 29') and the floor input clamps silently",
+    "workstream": "B4",
+    "route": "/properties/:slug, Setup Guide Basics (Floor)",
+    "persona": "H1 new org owner, G0 anonymous visitor",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Create unit 4417 in Monaco, type Floor 44 in Basics and save; open the public listing."
+    ],
+    "expected": "One floor value everywhere, and a visible error if the floor is out of range.",
+    "actual": "Stored settings.floors = 29 (the tower's floor count) with no message. The public subtitle says 'Floor 44' (from the unit number) while the facts grid says 'Floors 29'. Adds root-cause detail to QA-GST-B115 (Floor 1 vs Floor 26 on the seed listing).",
+    "evidence": ["kame-ops/state/evidence/launch-qa/b4/b4-27-public-listing.png"],
+    "category": "data",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": ["QA-GST-B115", 753],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-DATA-B423",
+    "title": "A failed booking submit leaves the downpayment receipt in storage",
+    "workstream": "B4",
+    "route": "submit-form via host New booking (payment-receipts bucket)",
+    "persona": "H1 new org owner",
+    "plan": "Free",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Submit a New booking that submit-form rejects (locally #724 rejects every submit).",
+      "List storage.objects in payment-receipts for the property."
+    ],
+    "expected": "Nothing stored for a booking that was never created, or a cleanup.",
+    "actual": "One receipt object remains (payment-receipts/<propertyId>/paymentReceipt_2027-01-05_2027-01-10_qa-b4_guest_one_...jpg) with no booking row. The file name carries the guest's name, so failed submits accumulate guest data with no owner record to purge it by.",
+    "evidence": ["docs/workflow/qa/launch-qa/sessions/b4.md#8-first-booking"],
+    "category": "privacy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-PROP-601",
+    "title": "Analytics Export PDF fails for the populated December property",
+    "workstream": "A6",
+    "route": "/org/:orgSlug/property/:propertySlug/analytics",
+    "persona": "Seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium (Google Chrome)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open the seeded Monaco 2604 Analytics page as the Business owner.",
+      "Select December 2026 and wait for the KPIs.",
+      "Click Export PDF and watch the toast and browser downloads."
+    ],
+    "expected": "A PDF for the selected property and period downloads.",
+    "actual": "The toast says Cannot read properties of undefined (reading 'length') and no file downloads. The debugger pauses inside appendAiReviewSection.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a6.md",
+      "/Users/michaelmanlulu/orca/workspaces/kame-homes/.local-evidence/docs/workflow/qa/launch-qa/sessions/a6/QA-PROP-601.txt"
+    ],
+    "category": "functional",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-21 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": 800
+  },
+  {
+    "id": "QA-DATA-602",
+    "title": "Analytics labels the relative occupancy change as percentage points",
+    "workstream": "A6",
+    "route": "/org/:orgSlug/property/:propertySlug/analytics",
+    "persona": "Seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium (Google Chrome)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open the seeded property Dashboard in December 2026 and read Occupancy Rate and its period change.",
+      "Open Analytics for the same property and month.",
+      "Compare the two vs-last-period badges."
+    ],
+    "expected": "Both point-change labels represent the difference between the current and previous occupancy percentages.",
+    "actual": "Dashboard shows 45% and +6 pts. Analytics shows 45.16% and +17 pts. The relative change from the 38.71% comparison window is about 16.7%; the point change is about 6.45.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a6.md",
+      "/Users/michaelmanlulu/orca/workspaces/kame-homes/.local-evidence/docs/workflow/qa/launch-qa/sessions/a6/QA-DATA-602.txt"
+    ],
+    "category": "data",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-21 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": 800
+  },
+  {
+    "id": "QA-DATA-603",
+    "title": "Cash flow includes expected stay revenue without labeling it",
+    "workstream": "A6",
+    "route": "/org/:orgSlug/property/:propertySlug/finance",
+    "persona": "Seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium (Google Chrome)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open property Finance for December 2026 and read Total Income, Net Profit and pipeline.",
+      "Compare the ten unfiltered ledger amounts by status with Cash flow and Breakdown.",
+      "Open Dashboard for the same period and compare Breakdown."
+    ],
+    "expected": "Cash flow and Breakdown identify which amounts are collected and which are estimates.",
+    "actual": "Dashboard and Finance Breakdown include \u20b142,500 pending stay estimates inside Stay net. That yields \u20b152,200 of stay net in the chart basis while Finance Total Income is \u20b113,200 in the collected basis. Cash flow and Breakdown omit that basis distinction.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a6.md",
+      "/Users/michaelmanlulu/orca/workspaces/kame-homes/.local-evidence/docs/workflow/qa/launch-qa/sessions/a6/QA-DATA-603.txt"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [789, 793],
+    "verified_by": ["Codex, 2026-12-21 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": 753
+  },
+  {
+    "id": "QA-PROP-604",
+    "title": "Dashboard maintenance card lists overdue work without an overdue count or status",
+    "workstream": "A6",
+    "route": "/org/:orgSlug/property/:propertySlug",
+    "persona": "Seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium (Google Chrome)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open Monaco 2604 Dashboard for December 2026 and locate Maintenance.",
+      "Read its pending and done chips and the unfinished list.",
+      "Open Maintenance for the same period and compare the status counts."
+    ],
+    "expected": "An overdue reminder is distinguishable on the Dashboard and its count follows the Maintenance page.",
+    "actual": "Dashboard shows 2 pending and 6 done over a list of 14 open items. Maintenance identifies 12 of the open items as overdue; the Dashboard omits that status and count.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a6.md",
+      "/Users/michaelmanlulu/orca/workspaces/kame-homes/.local-evidence/docs/workflow/qa/launch-qa/sessions/a6/QA-PROP-604.txt"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-21 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": 753
+  },
+  {
+    "id": "QA-A11Y-605",
+    "title": "Dashboard calendar booking controls break ARIA row structure",
+    "workstream": "A6",
+    "route": "/org/:orgSlug/property/:propertySlug",
+    "persona": "Seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium (Google Chrome)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open Monaco 2604 Dashboard for December 2026 with seeded bookings visible on desktop.",
+      "Run axe and inspect aria-required-children on the calendar rows."
+    ],
+    "expected": "Booking controls have a valid ARIA structure within calendar rows.",
+    "actual": "Axe flags five calendar rows because a button[aria-label] is a disallowed direct child of a row.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a6.md",
+      "/Users/michaelmanlulu/orca/workspaces/kame-homes/.local-evidence/docs/workflow/qa/launch-qa/sessions/a6/QA-A11Y-605.txt"
+    ],
+    "category": "a11y",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-21 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": 753
+  },
+  {
+    "id": "QA-PROP-606",
+    "title": "Booking CSV preview accepts impossible checkout as a far-future date",
+    "workstream": "A6",
+    "route": "/org/:orgSlug/property/:propertySlug/bookings",
+    "persona": "Seeded property owner",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium (Google Chrome)",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open Bookings \u2192 Import as the seeded Business owner.",
+      "Upload one CSV row with all required columns, check_in_date 2026-12-01 and check_out_date 2026-99-50.",
+      "Continue from mapping to Check the rows. Stop before import."
+    ],
+    "expected": "The impossible checkout is flagged and the row cannot be imported until fixed.",
+    "actual": "Preview converts the checkout to 04-19-2034 and shows Ready 1, Need fixing 0 and Warnings 0. In a second fixture the same checkout was accepted while a text check-in was flagged.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a6.md",
+      "/Users/michaelmanlulu/orca/workspaces/kame-homes/.local-evidence/docs/workflow/qa/launch-qa/sessions/a6/QA-PROP-606.txt"
+    ],
+    "category": "data",
+    "severity": "P1",
+    "score": {
+      "security": 0,
+      "money_data": 2,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": ["Codex, 2026-12-21 Asia/Manila, Playwright Chromium against local seed"],
+    "issue": 801
   }
 ]

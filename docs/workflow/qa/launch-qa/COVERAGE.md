@@ -68,8 +68,9 @@ Lane P, G0, Playwright Chromium at 1280px and 375px, production (`b9fe0f143`). S
 
 ## 3.5 Host property level
 
-- [ ] dashboard, bookings, booking detail — **A6**
-- [ ] finance, pricing, analytics, maintenance — **A6**
+- [x] Dashboard and Bookings list — **A6** (done: #800 #801, comment #753; see [session](sessions/a6.md))
+- [ ] Booking detail — B1 scope, excluded from A6
+- [x] Finance, Pricing, Analytics and Maintenance — **A6** (done, see session for subcheck limits)
 - [ ] marketing, inbox, reviews, notifications, templates — **A7**
 - [x] public pages (+editor), team, settings (~20 sections), announcements, help — **A8** (done: #791, comment #753)
 
@@ -105,7 +106,8 @@ See [A10 session](sessions/a10.md) for route results.
 
 ## Journeys (Wave B) — pass/fail recorded in findings.json, ticked here when run once clean
 
-- [x] B1 guest stay end-to-end (done: 25 findings, issues 778-786, comments on 628,724,753) · [ ] B2 guest edge cases · [ ] B3 parking end-to-end · [ ] B4 new host onboarding
+- [x] B1 guest stay end-to-end (done: 25 findings, issues 778-786, comments on 628,724,753) · [ ] B2 guest edge cases · [ ] B3 parking end-to-end
+- [x] B4 new host onboarding (done: 23 findings, issues 797-805, comment on 753)
 - [ ] B5 host busy week · [ ] B6 team/RBAC matrix · [ ] B7 plans/billing matrix · [ ] B8 super admin day
 - [ ] B9 marketing creator · [ ] B10 AI quality · [ ] B11 multi-property/org · [ ] B12 channel sync
 
