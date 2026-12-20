@@ -315,3 +315,33 @@ Deno.test('runChain - a step that answers while down is healthy again', async ()
   await run([CLAUDE], {}).result;
   assertEquals(isStepDown(CLAUDE), false);
 });
+
+Deno.test(
+  'runChain - a slow first provider leaves each later provider at least a second',
+  async () => {
+    setup();
+    const realNow = Date.now;
+    let now = 1_000_000;
+    Date.now = () => now;
+    try {
+      const free = step('gemini_free', 'gemini-2.5-flash');
+      const paid = step('gemini_paid', 'gemini-2.5-flash');
+      const budgets: Record<string, number> = {};
+      const out = await runChain(
+        [free, paid, GROQ],
+        (s, ctx) => {
+          budgets[s.provider] = ctx.deadlineAt - now;
+          if (s.provider === 'groq') return Promise.resolve('from groq');
+          now = ctx.deadlineAt;
+          return Promise.reject(fail('timeout'));
+        },
+        { deadlineMs: 60_000, notConfigured }
+      );
+      assertEquals(out.value, 'from groq');
+      assertEquals(budgets, { gemini_free: 58_000, groq: 2_000 });
+      assertEquals(isStepDown(free), false);
+    } finally {
+      Date.now = realNow;
+    }
+  }
+);

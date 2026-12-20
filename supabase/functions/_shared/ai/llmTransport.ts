@@ -13,6 +13,7 @@
  */
 
 import { getGeminiApiKeys, getGroqApiKey, providerError } from '../aiGeminiKeys.ts';
+import { logEvent } from '../requestLog.ts';
 import type { AiProvider } from './providers.ts';
 
 export type { AiProvider } from './providers.ts';
@@ -228,11 +229,13 @@ async function withRetries(
         if (error.code === 'auth') break; // key-specific: next key, no retry
         if (!error.retryable) break;
         if (attempt < attemptsPerKey - 1) {
-          await sleep(backoffDelayMs(attempt, error.retryAfter), options.signal).catch(
-            () => {
-              throw new AiProviderError(provider, 'aborted', 'AI request cancelled');
-            }
+          const waitMs = Math.min(
+            backoffDelayMs(attempt, error.retryAfter),
+            (options.deadlineAt ?? Infinity) - Date.now()
           );
+          await sleep(Math.max(0, waitMs), options.signal).catch(() => {
+            throw new AiProviderError(provider, 'aborted', 'AI request cancelled');
+          });
         }
       }
     }
@@ -316,8 +319,26 @@ export type ChatCompletionProvider = 'groq' | 'openai' | 'opencode_go';
 function chatCompletionUrl(provider: ChatCompletionProvider): string {
   if (provider === 'groq') return GROQ_CHAT_URL;
   if (provider === 'openai') return OPENAI_CHAT_URL;
-  const base = Deno.env.get('OPENCODE_GO_BASE_URL')?.trim() || OPENCODE_GO_DEFAULT_BASE_URL;
-  return `${base.replace(/\/+$/, '')}/chat/completions`;
+  return `${openCodeBaseUrl().replace(/\/+$/, '')}/chat/completions`;
+}
+
+let warnedInsecureOpenCodeUrl = false;
+
+/** OPENCODE_GO_BASE_URL when it is HTTPS; anything else would send the key in clear text. */
+function openCodeBaseUrl(): string {
+  const base = Deno.env.get('OPENCODE_GO_BASE_URL')?.trim();
+  if (!base) return OPENCODE_GO_DEFAULT_BASE_URL;
+  if (URL.canParse(base) && new URL(base).protocol === 'https:') return base;
+  if (!warnedInsecureOpenCodeUrl) {
+    warnedInsecureOpenCodeUrl = true;
+    logEvent('warn', {
+      fn: 'ai-gateway',
+      requestId: 'none',
+      event: 'ai.opencode_go.insecure_base_url',
+      meta: { fallback: OPENCODE_GO_DEFAULT_BASE_URL },
+    });
+  }
+  return OPENCODE_GO_DEFAULT_BASE_URL;
 }
 
 export function openCodeSessionId(id: string = crypto.randomUUID()): string {

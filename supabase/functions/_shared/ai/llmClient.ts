@@ -118,6 +118,8 @@ export type LlmTextResult = {
   latencyMs: number;
   cacheHit: boolean;
   fallbackUsed: boolean;
+  /** Provider cost at the answering step's price (0 on a cache hit). */
+  estimatedCostUsd: number;
 };
 
 export type LlmStructuredResult<T> = LlmTextResult & { data: T };
@@ -184,18 +186,17 @@ async function callProviders(
     thinkingBudget: config.thinkingBudget,
     jsonSchema: req.jsonSchema,
   };
-  const steps = config.chain
-    .filter(
-      (step) =>
-        !step.toolLoopOnly &&
-        isProviderConfigured(step.provider) &&
-        parts.every((p) => 'text' in p || acceptsMimeType(step.provider, p.inlineData.mimeType))
-    )
+  const configured = config.chain
+    .filter((step) => !step.toolLoopOnly && isProviderConfigured(step.provider))
     .map((step) =>
       req.model && step.provider.startsWith('gemini_') && step.model === config.model
         ? { ...step, model: req.model }
         : step
     );
+  // A step skipped for this input (e.g. a PDF on OpenAI) still makes a later answer a fallback.
+  const steps = configured.filter((step) =>
+    parts.every((p) => 'text' in p || acceptsMimeType(step.provider, p.inlineData.mimeType))
+  );
   const { value, step, fallbackUsed } = await runChain(
     steps,
     (step, ctx) =>
@@ -216,7 +217,14 @@ async function callProviders(
         ),
     }
   );
-  return { raw: { ...value, provider: providerVendor(step.provider), fallbackUsed }, step };
+  return {
+    raw: {
+      ...value,
+      provider: providerVendor(step.provider),
+      fallbackUsed: fallbackUsed || configured.indexOf(step) > 0,
+    },
+    step,
+  };
 }
 
 /** @internal gateway helper (also used by llmTools.ts). */
@@ -377,7 +385,13 @@ export async function generateText(req: LlmRequest): Promise<LlmTextResult> {
         model: raw.model,
         cacheHit: true,
       });
-      return { ...raw, creditsConsumed, latencyMs: trace.latencyMs, cacheHit: true };
+      return {
+        ...raw,
+        creditsConsumed,
+        latencyMs: trace.latencyMs,
+        cacheHit: true,
+        estimatedCostUsd: 0,
+      };
     }
   }
 
@@ -412,7 +426,13 @@ export async function generateText(req: LlmRequest): Promise<LlmTextResult> {
     providerId: step.provider,
     model: raw.model,
   });
-  return { ...raw, creditsConsumed, latencyMs: trace.latencyMs, cacheHit: false };
+  return {
+    ...raw,
+    creditsConsumed,
+    latencyMs: trace.latencyMs,
+    cacheHit: false,
+    estimatedCostUsd: estimateTokenCostUsd(step, raw.inputTokens, raw.outputTokens),
+  };
 }
 
 /**
@@ -499,6 +519,7 @@ export async function generateStructured<T>(
     ...second,
     creditsConsumed: first.creditsConsumed + second.creditsConsumed,
     latencyMs: first.latencyMs + second.latencyMs,
+    estimatedCostUsd: first.estimatedCostUsd + second.estimatedCostUsd,
   };
   if (secondCheck.ok) return { ...combined, data: secondCheck.data };
 

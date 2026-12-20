@@ -6,9 +6,11 @@
 import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 import { z } from 'zod';
 
+import { estimateTokenCostUsd, getModelConfig } from '../aiModelRouter.ts';
+import { runTrendClassify } from '../marketingTrends/marketingTrendsClassify.ts';
 import { resetBreakersForTests } from './chainRunner.ts';
 import { AiProviderError, generateStructured, generateText, type LlmRequest } from './llmClient.ts';
-import { openCodeSessionId, resetKeyRotationForTests } from './llmTransport.ts';
+import { chatCompletion, openCodeSessionId, resetKeyRotationForTests } from './llmTransport.ts';
 import { DOCUMENT_VERDICT_JSON_SCHEMA } from './prompts/documentValidation.ts';
 
 const realFetch = globalThis.fetch;
@@ -24,6 +26,7 @@ const ENV_KEYS = [
   'AI_CHAIN_OVERRIDE_MARKETING_CAPTION',
   'AI_CHAIN_OVERRIDE_RECEIPT_VALIDATION',
   'AI_CHAIN_OVERRIDE_SMART_PRICING',
+  'AI_CHAIN_OVERRIDE_MARKETING_TRENDS_CLASSIFY',
 ] as const;
 
 type Call = { url: string; headers: Record<string, string>; body: Record<string, unknown> };
@@ -322,7 +325,7 @@ Deno.test('openai - PDFs skip OpenAI (no PDF chat input)', async () => {
         schema: verdictSchema,
         jsonSchema: DOCUMENT_VERDICT_JSON_SCHEMA,
       });
-      assertEquals(result.provider, 'gemini');
+      assertEquals([result.provider, result.fallbackUsed], ['gemini', true]);
       assert(calls.every((c) => !c.url.includes('openai.com')));
     }
   );
@@ -435,4 +438,80 @@ Deno.test('openCodeSessionId - ses_ prefix, generated when no id is given', () =
   assertEquals(openCodeSessionId('ses_abc'), 'ses_abc');
   assertEquals(openCodeSessionId('9f1c-22'), 'ses_9f1c22');
   assert(/^ses_[A-Za-z0-9]{32}$/.test(openCodeSessionId()));
+});
+
+Deno.test('opencode_go - a non-HTTPS base URL falls back to the default', async () => {
+  await withEnv(
+    {
+      OPENCODE_GO_API_KEY: 'oc_sk_test',
+      OPENCODE_GO_BASE_URL: 'http://proxy.example/go/openai/v1',
+      OPENCODE_GO_MODEL: 'glm-test',
+      AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'opencode_go',
+    },
+    async () => {
+      const calls = stubFetch(() => Response.json(OPENAI_OK('hi', 'glm-test')));
+      await generateText(caption);
+      await generateText(caption);
+      assertEquals(
+        calls.map((c) => c.url),
+        Array(2).fill('https://opencode.ai/inference/go/openai/v1/chat/completions')
+      );
+    }
+  );
+});
+
+Deno.test('transport - a retry wait never runs past the call deadline', async () => {
+  await withEnv({}, async () => {
+    const calls = stubFetch(() =>
+      Response.json(
+        { error: { message: 'slow down' } },
+        { status: 429, headers: { 'retry-after': '4' } }
+      )
+    );
+    const started = Date.now();
+    const err = await assertRejects(
+      () =>
+        chatCompletion(
+          'groq',
+          ['gq'],
+          {},
+          {
+            timeoutMs: 5_000,
+            deadlineAt: started + 300,
+          }
+        ),
+      AiProviderError
+    );
+    assertEquals([err.code, calls.length], ['rate_limited', 1]);
+    assert(Date.now() - started < 1_000);
+  });
+});
+
+Deno.test('metering - the result cost uses the answering step price', async () => {
+  await withEnv({ GEMINI_API_KEY: 'g1', GROQ_API_KEY: 'gq' }, async () => {
+    stubFetch((call) =>
+      call.url.includes('groq.com')
+        ? Response.json(OPENAI_OK('from groq'))
+        : Response.json({ error: { message: 'down' } }, { status: 503 })
+    );
+    const result = await generateText(caption);
+    const groq = getModelConfig('marketing_caption').chain.find((s) => s.provider === 'groq')!;
+    assertEquals(result.provider, 'groq');
+    assertEquals(result.estimatedCostUsd, estimateTokenCostUsd(groq, 40, 8));
+  });
+});
+
+Deno.test('marketing trends - the run ledger cost is the answering provider price', async () => {
+  await withEnv(
+    { OPENAI_API_KEY: 'sk-oa-test', AI_CHAIN_OVERRIDE_MARKETING_TRENDS_CLASSIFY: 'openai' },
+    async () => {
+      stubFetch(() => Response.json(OPENAI_OK('{"topics":[{"key":"unknown"}]}')));
+      const result = await runTrendClassify([], {});
+      const config = getModelConfig('marketing_trends_classify');
+      const openai = config.chain.find((s) => s.provider === 'openai')!;
+      assertEquals(result.provider, 'openai');
+      assertEquals(result.estimatedCostUsd, estimateTokenCostUsd(openai, 40, 8));
+      assert(result.estimatedCostUsd !== estimateTokenCostUsd(config, 40, 8));
+    }
+  );
 });

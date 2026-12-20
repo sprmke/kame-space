@@ -24,9 +24,10 @@
  * The breaker lives in this isolate only (issue #742): an exhausted provider costs at most one
  * failed call per isolate per window. When every step is down the chain runs anyway, so the
  * breaker never turns a feature off by itself. A step after the first starts only when at
- * least MIN_STEP_MS of the feature's deadline is left (a timeout caused by the shrinking deadline
- * does not count against the provider), and once a step has streamed output to
- * the caller its failure ends the call (no failover after the first token).
+ * least MIN_STEP_MS of the feature's deadline is left, and no step may use the MIN_STEP_MS that
+ * each later distinct provider is owed, so a slow Gemini pool cannot starve Groq. A timeout
+ * caused by the shrinking deadline does not count against the provider, and once a step has
+ * streamed output to the caller its failure ends the call (no failover after the first token).
  */
 
 import type { ChainStep } from '../aiModelRouter.ts';
@@ -104,7 +105,8 @@ function adapterOf(step: ChainStep): Adapter {
 }
 
 export type StepContext = {
-  /** Epoch ms the whole call must finish by; pass to the transport as `deadlineAt`. */
+  /** Epoch ms this step must finish by (the call deadline less the time later providers are
+   * owed); pass to the transport as `deadlineAt`. */
   deadlineAt: number;
   /** Call once output has reached the caller; later failures no longer fail over. */
   markStreamed: () => void;
@@ -140,15 +142,29 @@ export async function runChain<T>(
   for (const [i, step] of order.entries()) {
     if (skipModels.has(step.model) || skipAdapters.has(adapterOf(step))) continue;
     if (i > 0 && deadlineAt - Date.now() < MIN_STEP_MS) break;
+    const laterProviders = new Set(
+      order
+        .slice(i + 1)
+        .filter((s) => !skipModels.has(s.model) && !skipAdapters.has(adapterOf(s)))
+        .map((s) => s.provider)
+    );
+    laterProviders.delete(step.provider);
+    const stepDeadlineAt = Math.min(
+      deadlineAt,
+      Math.max(deadlineAt - laterProviders.size * MIN_STEP_MS, Date.now() + MIN_STEP_MS)
+    );
     let streamed = false;
     try {
-      const value = await attempt(step, { deadlineAt, markStreamed: () => (streamed = true) });
+      const value = await attempt(step, {
+        deadlineAt: stepDeadlineAt,
+        markStreamed: () => (streamed = true),
+      });
       breakers.delete(breakerKey(step));
       return { value, step, fallbackUsed: steps.indexOf(step) > 0 };
     } catch (err) {
       if (!(err instanceof AiProviderError)) throw err;
       err.model = step.model;
-      const cutByDeadline = err.code === 'timeout' && deadlineAt - Date.now() < MIN_STEP_MS;
+      const cutByDeadline = err.code === 'timeout' && stepDeadlineAt - Date.now() < MIN_STEP_MS;
       if (!cutByDeadline) recordFailure(step, err, Date.now());
       lastError = err;
       if (streamed || !failsOver(err)) throw err;
