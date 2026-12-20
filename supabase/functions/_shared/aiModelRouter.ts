@@ -143,30 +143,15 @@ function withToolLoopRetry(retry: ModelPrice, recipe: ChainRecipe): ChainRecipe 
 
 /**
  * Claude, then OpenAI, at the feature's tier, before Gemini: their monthly API credits expire
- * unused. Gemini's paid key, OpenCode Go (non-PII only), then the free Gemini pool, then Groq
- * where the feature already allowed it. A provider without its key drops out at call time.
+ * unused. Then the paid Gemini key, the free pool and Groq. A provider without its key drops out
+ * at call time.
  */
-function creditsFirst({ groq }: { groq: boolean }): ChainRecipe {
-  return (primary) => {
-    const gemini = (provider: 'gemini_paid' | 'gemini_free'): ChainStep => ({
-      provider,
-      model: primary.model,
-      inputUsdPer1M: primary.inputUsdPer1M,
-      outputUsdPer1M: primary.outputUsdPer1M,
-      timeoutMs: primary.timeoutMs,
-    });
-    return [
-      ...tierStep('anthropic', primary),
-      ...tierStep('openai', primary),
-      gemini('gemini_paid'),
-      ...tierStep('opencode_go', primary),
-      gemini('gemini_free'),
-      ...(groq ? tierStep('groq', primary) : []),
-    ];
-  };
-}
-
-const CREDITS_FIRST = creditsFirst({ groq: true });
+const CREDITS_FIRST: ChainRecipe = (primary) => [
+  ...tierStep('anthropic', primary),
+  ...tierStep('openai', primary),
+  ...geminiSteps(primary, primary.timeoutMs).reverse(),
+  ...tierStep('groq', primary),
+];
 
 /** Room for a retried primary attempt plus one fallback attempt. */
 const DEADLINE_ATTEMPTS = 3;
