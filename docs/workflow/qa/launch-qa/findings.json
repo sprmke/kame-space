@@ -2913,5 +2913,113 @@
     "confidence": "suspected",
     "security_sensitive": false,
     "notes": "Code trace, not run. Polish backlog candidate."
+  },
+  {
+    "id": "QA-SA-1001",
+    "title": "An administrative verification decision flow skips step-up",
+    "route": "/admin",
+    "steps": [
+      "Reproduction and decision-response evidence are held in local campaign evidence for private review."
+    ],
+    "expected": "Require step-up before committing a sensitive verification decision.",
+    "actual": "A fresh seed-owner session committed two sensitive decisions without step-up. The changes were verified locally. Independent verification is pending.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/a10/approvals.jsonl",
+      "kame-ops/state/evidence/launch-qa/a10/approval-step-up.md"
+    ],
+    "category": "security",
+    "severity": "P2",
+    "score": {
+      "security": 3,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 1,
+      "irreversibility": 2
+    },
+    "security_sensitive": false,
+    "verified_by": [
+      "claude (coordinator): confirmed neither function calls requireSuperAdminStepUp; downgraded P0->P2 because exploiting it needs an already-valid super-admin JWT, not an open door; confirmed hostVerificationReward can grant a free plan trial + AI credits"
+    ],
+    "workstream": "A10",
+    "persona": "Seeded platform super admin",
+    "plan": "Business",
+    "viewport": "1440x900",
+    "browser": "Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "confidence": "reproduced",
+    "dedupe": [],
+    "issue": 774
+  },
+  {
+    "id": "QA-SA-1002",
+    "title": "AI wallet lookup rejects an exact organization name",
+    "route": "/admin/ai?tab=wallets",
+    "steps": [
+      "Sign in as the seeded super admin and open AI \u2192 Wallets.",
+      "Enter Kame Space in Organization name or slug and select Load.",
+      "Repeat using the organization slug kame-homes."
+    ],
+    "expected": "The exact display name and the slug both open the seeded wallet.",
+    "actual": "Loading Kame Space returned 404 in two fresh page visits. Loading kame-homes returned 200 and the wallet for Kame Space.",
+    "evidence": ["kame-ops/state/evidence/launch-qa/a10/details.jsonl"],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "security_sensitive": false,
+    "verified_by": [],
+    "workstream": "A10",
+    "persona": "Seeded platform super admin",
+    "plan": "Business",
+    "viewport": "1440x900",
+    "browser": "Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "confidence": "reproduced",
+    "dedupe": [],
+    "issue": 753
+  },
+  {
+    "id": "QA-SA-1003",
+    "title": "The local mail catcher cannot receive super-admin step-up email",
+    "route": "/admin/platform-settings, /admin/rate-limits",
+    "steps": [
+      "Use the canonical local seed and start a platform settings save or a rate-limit block.",
+      "Observe the verification dialog and trace its Send action to the local Edge Function's email transport."
+    ],
+    "expected": "A local step-up code reaches the local mail catcher so operators can verify and retry the write.",
+    "actual": "Both writes were stopped and prompted for verification. The sender uses the external Resend HTTP API and provides no SMTP/Inbucket path. The verification and retry leg was blocked in this test environment.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/a10/actions.jsonl",
+      "supabase/functions/_shared/superAdminStepUpEmail.ts",
+      "supabase/functions/_shared/sendResendEmail.ts"
+    ],
+    "category": "ops",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "security_sensitive": false,
+    "verified_by": [],
+    "workstream": "A10",
+    "persona": "Seeded platform super admin",
+    "plan": "Business",
+    "viewport": "1440x900",
+    "browser": "Chromium",
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "confidence": "reproduced",
+    "dedupe": [],
+    "issue": 753
   }
 ]

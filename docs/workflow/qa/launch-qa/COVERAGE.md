@@ -77,12 +77,18 @@ Lane P, G0, Playwright Chromium at 1280px and 375px, production (`b9fe0f143`). S
 - [ ] dashboard, bookings(+detail), finance, pricing, messages, notifications, team, settings, activity,
       announcements, help
 
-## 3.7 Super admin — workstream A10
+## 3.7 Super admin — workstream A10 — done (#774, comments on #753)
 
-- [ ] overview, developments(+detail), approvals, support(+faqs), playbook, announcements, hosts(+detail),
-      orgs(+hub), properties, ai console, rate-limits, health(+section), marketing-trends, ops-reports(+detail),
-      audit, platform-settings, feature-availability, pricing/plans, pricing/subscriptions,
-      pricing/payment-settings, parking/payouts, 404
+- [x] Production signed-out gate across the section routes, details, 404 and legacy redirects.
+- [x] Seeded super-admin views and signed-in viewer denial across overview, developments (+detail),
+      approvals, support (+FAQs), playbook, announcements, hosts (+detail), orgs (+hub), properties, AI
+      console, rate limits, health (+sections), marketing trends, ops reports (+detail), audit, platform
+      settings, feature availability, pricing plans, subscriptions, payment settings, parking payouts, 404.
+- [x] Local org verification decisions, payout ledger row and pre-OTP checks for settings and rate-limit
+      writes.
+- [B] Local OTP delivery, verification and retry (super-admin OTP goes through Resend, not Inbucket).
+
+See [A10 session](sessions/a10.md) for route results.
 
 ## 3.8 Cross-cutting — workstream A11
 

@@ -51,6 +51,17 @@ update it after every workstream reports. Coverage ticks: [`COVERAGE.md`](./COVE
 | C15             | Docs truth                                       | L+P  | codex (retry; cursor failed to start a 3rd time)                             | **done** | ctx_6fa3f200b3c0 | #765 #766, comment on #758                           |
 | C1              | authZ/IDOR                                       | L+P  | claude                                                                       | **done** | ctx_5d6357853ecc | GHSA-fc2r-w3jg-mqvw (private), #773, comment on #753 |
 | C1-VERIFY       | Cross-tenant get-booking leak (blind live repro) | L    | claude (retry; codex stopped itself on a safety check)                       | running  | ctx_a644399e31ad | -                                                    |
+| B1              | Guest stay journey end-to-end                    | L    | claude                                                                       | running  | ctx_8056e78d05f4 | -                                                    |
+| A10             | Super admin sweep                                | P+L  | codex                                                                        | **done** | ctx_ab7d4f54e9e5 | #774, comments on #753                               |
+
+**A10 verified findings:** `QA-SA-1001` — `approve-org-verification`/`reject-org-verification` never call
+`requireSuperAdminStepUp`, unlike 17 other money/entitlement-adjacent super-admin actions, and approving
+"enhanced" verification can grant a free trialing-Pro plan plus AI credits (`hostVerificationReward.ts`) —
+a real effect, not cosmetic. Downgraded from the worker's initial P0 to **P2**: exploiting it needs an
+already-valid super-admin JWT, so it's a defense-in-depth gap, not an open door. Filed publicly as #774. 2
+smaller items (admin search UX, a local-only OTP test-infra limitation) commented on #753. Non-super-admin
+signed-in users correctly denied on every section 3.7 route; production signed-out gate confirmed on all of
+them too.
 
 **C1 verified findings — the most severe finding of this campaign.** `QA-SEC-101` (P0, security-sensitive):
 `get-booking`'s parking-scope branch accepts any booking with `parking_id = null` (every property booking in
