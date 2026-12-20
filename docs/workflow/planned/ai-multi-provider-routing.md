@@ -33,7 +33,7 @@ Groq fallback) and the gateway in [`../../architecture/ai-platform.md`](../../ar
 | ------------------ | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Claude Ultra**   | Yes                | Claim the monthly API credits in claude.ai Settings > Billing by linking a Claude Console org, then create Console API keys. The Console shows $0 today, so they are not claimed yet.                     | $200 per billing cycle, unused credit expires, API requests stop at $0 unless other credit exists. ([Anthropic](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans))                                     |
 | **ChatGPT Pro**    | Yes                | Claim the API credits benefit in ChatGPT Settings > Billing, link one OpenAI Platform org, create project keys there. Granted again at each renewal.                                                      | Grant per Pro tier ($100 / $200 / $500), no rollover, does not cover Codex. Amount for Mike's tier: UNVERIFIED until claimed. ([OpenAI](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions))          |
-| **OpenCode Go**    | Yes, capped        | The Go key (`oc_sk_...`) on the OpenAI-compatible endpoint (`https://opencode.ai/inference/go/v1`; docs also show `/zen/go/v1`, confirm at build time). Model list at `/v1/models`, usage at `/v1/usage`. | About $12 per 5 hours, $30 per week, $60 per month. Models (GLM, DeepSeek, Qwen, Grok, GPT variants) change often and have per-model retention terms. The dashboard says the plan ends Thursday. ([OpenCode Go](https://opencode.ai/docs/console/go/)) |
+| **OpenCode Go**    | Yes, capped        | The Go key (`oc_sk_...`) on the OpenAI-compatible endpoint (`https://opencode.ai/inference/go/openai/v1/chat/completions`, with an `x-opencode-session` header on every request). Model list at `/inference/go/v1/models`, usage at `/inference/go/v1/usage`. | About $12 per 5 hours, $30 per week, $60 per month. Models (GLM, DeepSeek, Qwen, Grok, GPT variants) change often and have per-model retention terms. The dashboard says the plan ends Thursday. ([OpenCode Go](https://opencode.ai/docs/console/go/)) |
 | **Cursor Pro+**    | No                 | `crsr_` keys drive the Cloud Agents API and SDK, not chat completions. Grok API access is a separate prepaid xAI console account. ([Cursor API](https://cursor.com/docs/api))                             | n/a                                                                                                                                                                                                                                                    |
 | **Gemini (today)** | Yes                | `GEMINI_API_KEY(S)` from AI Studio. Free tier: low limits, and Google may use free-tier prompts to improve its products.                                                                                  | Free tier quotas.                                                                                                                                                                                                                                      |
 
@@ -212,19 +212,18 @@ fresh failure (exhausted key, breaker not yet open) adds one failed round trip, 
 
 ## Needs from Mike
 
-1. **Claim the Claude Ultra API credits.** claude.ai > Settings > Billing > monthly API credits > link the Claude
-   Console org. Then in the Console: create a workspace per app (`kame-space`, `kame-lends`, `kame-finance`,
-   `kame-desk`), set each workspace's monthly spend limit, keep auto-reload off, and create one key per workspace
-   per environment (`hosted`, `local`). Revoke the unused legacy key `public-key` (no usage recorded).
-2. **Claim the ChatGPT Pro API credits.** ChatGPT > Settings > Billing > API credits benefit > link an OpenAI
-   Platform org. Create a project per app with a monthly budget, and one key per project per environment.
-3. **OpenCode Go:** keep it past Thursday or let it end. Default: let it end; the code supports it behind
-   `OPENCODE_GO_API_KEY` and it switches on again whenever a key is set.
-4. **Put the keys in** by running the key script (phase 0) in your own terminal. Never paste a key in a chat.
-5. **PII features:** allow receipts, booking summaries and ID checks to use Claude and OpenAI (never OpenCode Go)?
-   Default recommendation: yes for Claude and OpenAI, since it moves guest data off the free Gemini tier.
-6. **Cursor:** nothing to use for app AI. Optional clean-up: revoke the `cursor-agent-worker-ext-...` keys with no
-   recorded use, once the Cursor reviewer still works with the active one.
+Status on Dec 20, 2026 (Mike delegated every item below to the coordinator):
+
+1. **Claude Ultra API credits:** claimed into the Console org "Michael Manlulu", auto-reload off. One key per app
+   per environment (`kame-local`, `kame-<app>-hosted`), never expiring, kept in the macOS Keychain only.
+2. **ChatGPT Pro API credits:** linked to the OpenAI org "Michael Manlulu", auto-reload off, same key set.
+3. **OpenCode Go:** let it end (Decision). The code supports it behind `OPENCODE_GO_API_KEY`.
+4. **Keys:** in every local env file; Kame Space hosted secrets set on the Supabase project. Other hosted apps get
+   theirs when their code that reads them ships.
+5. **PII features:** Decision: receipts, booking summaries and ID checks may use Claude and OpenAI, never OpenCode Go.
+6. **Cursor:** nothing to use for app AI. Revoking unused legacy keys is optional clean-up.
+
+Still Mike's: the yes on each merge.
 
 ## Out of scope
 
