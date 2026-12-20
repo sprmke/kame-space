@@ -156,7 +156,7 @@ export function GuestBalanceSettlementForm({
     setReceiptUrl(booking.guest_balance_payment_receipt_url?.trim() ?? '');
   }, [booking.guest_balance_payment_receipt_url, initialDraft]);
 
-  // Persist the host-entered paid amount on RFCI so sd-refund-cron can auto-advance status once settlement matches total.
+  // Persist paid amount on RFCI so sd-refund-cron can auto-advance status once settlement matches total.
   useEffect(() => {
     if (readOnly || editMode || !paidEditedByHost) return;
     if (booking.status !== 'READY_FOR_CHECKIN') return;
