@@ -11,10 +11,15 @@
  * | auth (401/403, revoked key)                 | yes                  | down 1 hour, plus an error log   |
  * | not_configured                              | yes                  | none                             |
  * | empty_response (refusal, blocked output)    | once, another model  | none                             |
- * | bad_request (400), aborted                  | no                   | none                             |
+ * | bad_request (400)                           | to another adapter   | none                             |
+ * | aborted                                     | no                   | none                             |
  *
  * "Another model" skips the later steps that call the same model on another key pool (Gemini
  * free then paid): a slow or empty answer repeats there, and the deadline is better spent on Groq.
+ *
+ * "Another adapter" skips the later steps that use the same wire format (Gemini, Anthropic,
+ * OpenAI-compatible chat): a 400 repeats there, but a different format may accept the request.
+ * The call stops when no step with another adapter is left.
  *
  * The breaker lives in this isolate only (issue #742): an exhausted provider costs at most one
  * failed call per isolate per window. When every step is down the chain runs anyway, so the
@@ -88,7 +93,14 @@ function recordFailure(step: ChainStep, err: AiProviderError, now: number): void
 }
 
 function failsOver(err: AiProviderError): boolean {
-  return err.code !== 'bad_request' && err.code !== 'aborted' && err.code !== 'invalid_output';
+  return err.code !== 'aborted' && err.code !== 'invalid_output';
+}
+
+type Adapter = 'gemini' | 'anthropic' | 'chat';
+
+function adapterOf(step: ChainStep): Adapter {
+  if (step.provider === 'gemini_free' || step.provider === 'gemini_paid') return 'gemini';
+  return step.provider === 'anthropic' ? 'anthropic' : 'chat';
 }
 
 export type StepContext = {
@@ -123,9 +135,10 @@ export async function runChain<T>(
   let lastError: AiProviderError | null = null;
   let emptyRetried = false;
   const skipModels = new Set<string>();
+  const skipAdapters = new Set<Adapter>();
 
   for (const [i, step] of order.entries()) {
-    if (skipModels.has(step.model)) continue;
+    if (skipModels.has(step.model) || skipAdapters.has(adapterOf(step))) continue;
     if (i > 0 && deadlineAt - Date.now() < MIN_STEP_MS) break;
     let streamed = false;
     try {
@@ -144,6 +157,7 @@ export async function runChain<T>(
         emptyRetried = true;
       }
       if (err.code === 'empty_response' || err.code === 'timeout') skipModels.add(step.model);
+      if (err.code === 'bad_request') skipAdapters.add(adapterOf(step));
     }
   }
   throw lastError;

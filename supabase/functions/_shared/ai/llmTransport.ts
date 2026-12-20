@@ -22,7 +22,7 @@ export const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 const ANTHROPIC_MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2023-06-01';
-const OPENCODE_GO_DEFAULT_BASE_URL = 'https://opencode.ai/inference/go/v1';
+const OPENCODE_GO_DEFAULT_BASE_URL = 'https://opencode.ai/inference/go/openai/v1';
 
 export type AiErrorCode =
   | 'not_configured'
@@ -320,6 +320,10 @@ function chatCompletionUrl(provider: ChatCompletionProvider): string {
   return `${base.replace(/\/+$/, '')}/chat/completions`;
 }
 
+export function openCodeSessionId(id: string = crypto.randomUUID()): string {
+  return id.startsWith('ses_') ? id : `ses_${id.replace(/[^A-Za-z0-9]/g, '')}`;
+}
+
 /** OpenAI-compatible chat completion (OpenAI, OpenCode Go, Groq). */
 export function chatCompletion(
   provider: ChatCompletionProvider,
@@ -334,9 +338,9 @@ export function chatCompletion(
       url: chatCompletionUrl(provider),
       headers: {
         Authorization: `Bearer ${key}`,
-        // OpenCode Go serves its models only to requests that carry a session id.
-        ...(provider === 'opencode_go' && options.sessionId
-          ? { 'x-opencode-session': options.sessionId }
+        // OpenCode Go serves its models only to requests that carry a `ses_<id>` session id.
+        ...(provider === 'opencode_go'
+          ? { 'x-opencode-session': openCodeSessionId(options.sessionId) }
           : {}),
       },
       body: JSON.stringify(body),

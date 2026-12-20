@@ -159,6 +159,21 @@ Deno.test('getModelConfig - OpenCode Go needs OPENCODE_GO_MODEL and never gets g
   );
 });
 
+Deno.test(
+  'getModelConfig - an override emptied by the guest-data rule keeps the default chain',
+  () => {
+    withEnv(
+      { AI_CHAIN_OVERRIDE_RECEIPT_VALIDATION: 'opencode_go', OPENCODE_GO_MODEL: 'glm-test' },
+      () => {
+        assertEquals(
+          getModelConfig('receipt_validation').chain.map((s) => s.provider),
+          ['gemini_free', 'gemini_paid', 'groq']
+        );
+      }
+    );
+  }
+);
+
 Deno.test('env schema keeps an AI_CHAIN_OVERRIDE key for every AI feature', () => {
   assertEquals([...AI_CHAIN_OVERRIDE_FEATURES].sort(), [...AI_FEATURES].sort());
 });

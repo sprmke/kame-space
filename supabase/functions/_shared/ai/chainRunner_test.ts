@@ -114,13 +114,30 @@ Deno.test('runChain - auth error: next step, provider down for an hour', async (
   assertEquals(isStepDown(CLAUDE, Date.now() + 59 * 60_000), true);
 });
 
-Deno.test('runChain - 400 stops the chain (it fails the same everywhere)', async () => {
+Deno.test('runChain - 400 stops when only the same adapter is left', async () => {
   setup();
-  const { result, tried } = run([CLAUDE, OPENAI], { anthropic: fail('bad_request', 400) });
+  const { result, tried } = run([OPENAI, GROQ], { openai: fail('bad_request', 400) });
   const err = await assertRejects(() => result, AiProviderError);
   assertEquals(err.code, 'bad_request');
-  assertEquals(tried, ['anthropic']);
+  assertEquals(tried, ['openai']);
+  assertEquals(isStepDown(OPENAI), false);
+});
+
+Deno.test('runChain - 400 fails over to a step with another adapter', async () => {
+  setup();
+  const { result, tried } = run([CLAUDE, OPENAI], { anthropic: fail('bad_request', 400) });
+  assertEquals((await result).step.provider, 'openai');
+  assertEquals(tried, ['anthropic', 'openai']);
   assertEquals(isStepDown(CLAUDE), false);
+});
+
+Deno.test('runChain - 400 on Gemini skips the other Gemini pool and reaches Groq', async () => {
+  setup();
+  const free = step('gemini_free', 'gemini-2.5-flash');
+  const paid = step('gemini_paid', 'gemini-2.5-flash');
+  const { result, tried } = run([free, paid, GROQ], { gemini_free: fail('bad_request', 400) });
+  assertEquals((await result).step.provider, 'groq');
+  assertEquals(tried, ['gemini_free', 'groq']);
 });
 
 Deno.test('runChain - caller abort stops the chain', async () => {

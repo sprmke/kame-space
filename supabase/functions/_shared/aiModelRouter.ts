@@ -478,13 +478,14 @@ export function getModelConfig(feature: AiFeature): AiModelConfig {
   const featureKey = `GEMINI_MODEL_OVERRIDE_${feature.toUpperCase()}`;
   const override = env(featureKey) || env('GEMINI_MODEL_OVERRIDE');
   const model = override ?? base.model;
-  const chain = recipe({ ...base, model });
+  const allowed = (steps: ChainStep[]) =>
+    steps.filter((step) => NO_GUEST_DATA_FEATURES.has(feature) || allowsGuestData(step.provider));
+  const chain = allowed(recipe({ ...base, model }));
+  const overridden = allowed(applyChainOverride(feature, { ...base, model }, chain));
   return {
     ...base,
     model,
-    chain: applyChainOverride(feature, { ...base, model }, chain).filter(
-      (step) => NO_GUEST_DATA_FEATURES.has(feature) || allowsGuestData(step.provider)
-    ),
+    chain: overridden.some((step) => !step.toolLoopOnly) ? overridden : chain,
     deadlineMs: base.timeoutMs * DEADLINE_ATTEMPTS,
   };
 }

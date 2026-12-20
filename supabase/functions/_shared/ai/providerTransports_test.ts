@@ -8,7 +8,7 @@ import { z } from 'zod';
 
 import { resetBreakersForTests } from './chainRunner.ts';
 import { AiProviderError, generateStructured, generateText, type LlmRequest } from './llmClient.ts';
-import { resetKeyRotationForTests } from './llmTransport.ts';
+import { openCodeSessionId, resetKeyRotationForTests } from './llmTransport.ts';
 import { DOCUMENT_VERDICT_JSON_SCHEMA } from './prompts/documentValidation.ts';
 
 const realFetch = globalThis.fetch;
@@ -270,6 +270,7 @@ Deno.test(
           messages: Array<{ role: string; content: unknown }>;
         };
         assertEquals(body.max_completion_tokens, 512);
+        assertEquals(body.reasoning_effort, 'none');
         assert(!('temperature' in body) && !('max_tokens' in body));
         assertEquals(body.response_format.type, 'json_schema');
         assertEquals(body.response_format.json_schema.strict, false);
@@ -327,31 +328,33 @@ Deno.test('openai - PDFs skip OpenAI (no PDF chat input)', async () => {
   );
 });
 
-Deno.test('opencode_go - base URL from env, session header, JSON mode', async () => {
-  await withEnv(
-    {
-      OPENCODE_GO_API_KEY: 'oc_sk_test',
-      OPENCODE_GO_BASE_URL: 'https://opencode.ai/inference/go/v1/',
-      OPENCODE_GO_MODEL: 'glm-test',
-      AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'opencode_go',
-    },
-    async () => {
-      const calls = stubFetch(() => Response.json(OPENAI_OK('{"caption":"hi"}', 'glm-test')));
-      const result = await generateText({
-        ...caption,
-        requestId: 'req-123',
-        jsonSchema: { type: 'OBJECT', properties: { caption: { type: 'STRING' } } },
-      });
-      assertEquals([result.provider, result.model], ['opencode_go', 'glm-test']);
-      assertEquals(calls[0].url, 'https://opencode.ai/inference/go/v1/chat/completions');
-      assertEquals(calls[0].headers.Authorization, 'Bearer oc_sk_test');
-      assertEquals(calls[0].headers['x-opencode-session'], 'req-123');
-      assertEquals(calls[0].body.response_format, { type: 'json_object' });
-      assertEquals(calls[0].body.max_tokens, 256);
-      assertEquals(calls[0].body.temperature, 0.2);
-    }
-  );
-});
+Deno.test(
+  'opencode_go - default OpenAI-compatible URL, ses_ session header, JSON mode',
+  async () => {
+    await withEnv(
+      {
+        OPENCODE_GO_API_KEY: 'oc_sk_test',
+        OPENCODE_GO_MODEL: 'glm-test',
+        AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'opencode_go',
+      },
+      async () => {
+        const calls = stubFetch(() => Response.json(OPENAI_OK('{"caption":"hi"}', 'glm-test')));
+        const result = await generateText({
+          ...caption,
+          requestId: 'req-123',
+          jsonSchema: { type: 'OBJECT', properties: { caption: { type: 'STRING' } } },
+        });
+        assertEquals([result.provider, result.model], ['opencode_go', 'glm-test']);
+        assertEquals(calls[0].url, 'https://opencode.ai/inference/go/openai/v1/chat/completions');
+        assertEquals(calls[0].headers.Authorization, 'Bearer oc_sk_test');
+        assertEquals(calls[0].headers['x-opencode-session'], 'ses_req123');
+        assertEquals(calls[0].body.response_format, { type: 'json_object' });
+        assertEquals(calls[0].body.max_tokens, 256);
+        assertEquals(calls[0].body.temperature, 0.2);
+      }
+    );
+  }
+);
 
 Deno.test('opencode_go - text only: a call with an image has no step to run', async () => {
   await withEnv(
@@ -388,13 +391,48 @@ Deno.test('gemini - free pool first, paid key after the free pool fails', async 
   });
 });
 
-Deno.test('gemini - a 400 stops the chain instead of falling back to Groq', async () => {
+Deno.test('gemini - a 400 falls over to Groq (another adapter)', async () => {
   await withEnv({ GEMINI_API_KEY: 'g1', GROQ_API_KEY: 'gq' }, async () => {
+    stubFetch((call) =>
+      call.url.includes('groq.com')
+        ? Response.json(OPENAI_OK('from groq'))
+        : Response.json({ error: { message: 'Invalid JSON payload' } }, { status: 400 })
+    );
+    const result = await generateText(caption);
+    assertEquals([result.provider, result.fallbackUsed], ['groq', true]);
+  });
+});
+
+Deno.test('groq - a 400 with no other adapter left stops the chain', async () => {
+  await withEnv({ GROQ_API_KEY: 'gq', AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'groq' }, async () => {
     const calls = stubFetch(() =>
-      Response.json({ error: { message: 'Invalid JSON payload' } }, { status: 400 })
+      Response.json({ error: { message: 'Invalid request' } }, { status: 400 })
     );
     const err = await assertRejects(() => generateText(caption), AiProviderError);
     assertEquals(err.code, 'bad_request');
-    assert(calls.every((c) => !c.url.includes('groq.com')));
+    assertEquals(calls.length, 1);
   });
+});
+
+Deno.test('opencode_go - base URL env override, trailing slash trimmed', async () => {
+  await withEnv(
+    {
+      OPENCODE_GO_API_KEY: 'oc_sk_test',
+      OPENCODE_GO_BASE_URL: 'https://proxy.example/go/openai/v1/',
+      OPENCODE_GO_MODEL: 'glm-test',
+      AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'opencode_go',
+    },
+    async () => {
+      const calls = stubFetch(() => Response.json(OPENAI_OK('hi', 'glm-test')));
+      await generateText(caption);
+      assertEquals(calls[0].url, 'https://proxy.example/go/openai/v1/chat/completions');
+      assert(calls[0].headers['x-opencode-session'].startsWith('ses_'));
+    }
+  );
+});
+
+Deno.test('openCodeSessionId - ses_ prefix, generated when no id is given', () => {
+  assertEquals(openCodeSessionId('ses_abc'), 'ses_abc');
+  assertEquals(openCodeSessionId('9f1c-22'), 'ses_9f1c22');
+  assert(/^ses_[A-Za-z0-9]{32}$/.test(openCodeSessionId()));
 });

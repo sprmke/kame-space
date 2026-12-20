@@ -62,7 +62,8 @@ function chatUserContent(parts: LlmPart[]) {
 /**
  * OpenAI-compatible chat body. Groq and OpenCode Go use JSON mode (`json_object`); OpenAI gets
  * the converted schema, strict when every field is required. OpenAI's GPT-5 models take
- * `max_completion_tokens` and only their default temperature.
+ * `max_completion_tokens` and only their default temperature; `reasoning_effort: 'none'` keeps
+ * reasoning tokens from using up a small cap (gpt-5.4 rejects 'minimal').
  */
 export function buildChatBody(
   provider: ChatCompletionProvider,
@@ -79,6 +80,7 @@ export function buildChatBody(
       model,
       messages,
       max_completion_tokens: req.maxOutputTokens,
+      ...(model.startsWith('gpt-5') ? { reasoning_effort: 'none' } : {}),
       ...(schema
         ? {
             response_format: {
