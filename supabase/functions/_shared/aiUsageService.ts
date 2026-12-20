@@ -8,6 +8,7 @@
  * 4. Deterministic responses can be cached and reused.
  */
 
+import type { AiProvider } from './ai/providers.ts';
 import { createClient } from './supabaseJs.ts';
 import { capturePostHogEvent } from './posthog.ts';
 
@@ -198,7 +199,7 @@ export type RecordAiUsageInput = {
   organizationId: string;
   propertyId?: string | null;
   feature: AiFeature;
-  provider: 'gemini' | 'groq';
+  provider: AiProvider;
   model: string;
   inputTokens?: number;
   outputTokens?: number;
@@ -1326,7 +1327,7 @@ export async function recordAiFailure(input: {
   organizationId: string;
   propertyId?: string | null;
   feature: AiFeature;
-  provider: 'gemini' | 'groq';
+  provider: AiProvider;
   model: string;
   errorCode: string;
   actorUserId?: string | null;

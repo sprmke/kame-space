@@ -17,6 +17,7 @@ import {
   VALID_ID_VALIDATION_PROMPT,
 } from './ai/prompts/documentValidation.ts';
 import { probeAiProviders } from './ai/providerHealth.ts';
+import type { AiProvider } from './ai/providers.ts';
 import type { PromptRef } from './ai/prompt.ts';
 import { getModelConfig } from './aiModelRouter.ts';
 import { isAiQuotaError, type AiActorType } from './aiUsageService.ts';
@@ -46,7 +47,7 @@ export type ReceiptValidationResult = {
   /** Gemini/network failure — do not persist verdict; surface to admin for retry. */
   aiModelError?: string;
   /** Which provider produced the result (for logging/debugging). */
-  provider?: 'gemini' | 'groq';
+  provider?: AiProvider;
 };
 
 const RECEIPT_FEATURE = 'receipt_validation' as const;
@@ -146,7 +147,7 @@ const DocumentVerdictResponse = z.object({
 function toValidationResult(
   data: z.infer<typeof DocumentVerdictResponse>,
   defaultSummary: string,
-  provider: 'gemini' | 'groq'
+  provider: AiProvider
 ): ReceiptValidationResult {
   const confidence =
     typeof data.confidence === 'number' && Number.isFinite(data.confidence)

@@ -33,6 +33,7 @@ const PROVIDER_HOSTS = [
   'api.openai.com',
   'api.anthropic.com',
   'openrouter.ai',
+  'opencode.ai',
 ];
 
 function walk(dir, out = []) {

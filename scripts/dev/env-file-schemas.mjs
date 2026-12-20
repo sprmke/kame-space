@@ -6,6 +6,35 @@
  * by both, so add a row in the same change that introduces a new env key.
  */
 
+/** `AI_FEATURES` in supabase/functions/_shared/aiModelRouter.ts; aiModelRouter_test.ts checks it. */
+export const AI_CHAIN_OVERRIDE_FEATURES = [
+  'receipt_validation',
+  'inbox_suggest',
+  'inbox_auto_reply',
+  'marketing_caption',
+  'marketing_template',
+  'marketing_image_prompt_enhance',
+  'marketing_video_prompt_enhance',
+  'import_column_map',
+  'voice_polish',
+  'ai_integration_verify',
+  'booking_ai_summary_guests',
+  'booking_ai_summary_pets',
+  'booking_ai_summary_pricing',
+  'voice_receptionist',
+  'dashboard_assistant',
+  'dashboard_assistant_complex',
+  'smart_pricing',
+  'marketing_plan_brief',
+  'host_analytics',
+  'review_draft',
+  'marketing_image_generate',
+  'marketing_video_generate',
+  'marketing_trends_classify',
+  'marketing_video_captions',
+  'identity_extraction',
+];
+
 export const UI_SECTIONS = [
   { title: 'App', keys: ['VITE_NODE_ENV'] },
   {
@@ -99,6 +128,12 @@ export const EDGE_SECTIONS = [
       'GEMINI_API_KEYS',
       'GEMINI_API_KEY',
       'GROQ_API_KEY',
+      'ANTHROPIC_API_KEY',
+      'OPENAI_API_KEY',
+      'OPENCODE_GO_API_KEY',
+      'OPENCODE_GO_BASE_URL',
+      'OPENCODE_GO_MODEL',
+      ...AI_CHAIN_OVERRIDE_FEATURES.map((f) => `AI_CHAIN_OVERRIDE_${f.toUpperCase()}`),
       'GEMINI_MODEL_OVERRIDE',
       'GEMINI_MODEL_OVERRIDE_DASHBOARD_ASSISTANT',
       'AI_PLATFORM_DAILY_COST_USD_CAP',
