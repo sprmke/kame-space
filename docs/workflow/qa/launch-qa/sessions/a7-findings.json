@@ -1,0 +1,402 @@
+[
+  {
+    "id": "QA-MKT-701",
+    "title": "Video templates with a dissolve transition render black in Chromium 159",
+    "workstream": "A7",
+    "route": "/org/:orgSlug/property/:propertySlug/marketing?tab=video",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium 159",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Sign in as the seed owner and open Marketing for kame-home, then pick the Property colors theme.",
+      "Open the Videos tab and look at the Soft stay templates.",
+      "Open Quiet morning and scrub the preview to 0:00 and 0:01.5. Read the console."
+    ],
+    "expected": "Every template thumbnail and the editor preview show the photo clips and text on the timeline.",
+    "actual": "Quiet morning, Golden hour and Poolside calm thumbnails are solid black, and the Quiet morning editor preview stays black. Each render logs InvalidStateError: captureElementImage requires the canvas to have the content=drawable attribute, from @remotion/transitions dissolve (Remotion 4.0.520). Amenity tour renders. Stable Chrome and the exported MP4 are UNVERIFIED.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7.md#qa-mkt-701--p2--video-templates-with-a-dissolve-transition-render-black-in-chromium-159",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-videos2.png",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-videos-hover.png",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-video-editor.png",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-video-seek.png"
+    ],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 2,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-MKT-702",
+    "title": "Plan invents a start date for seasons already under way (\"Ber months starts Dec 20\")",
+    "workstream": "A7",
+    "route": "/org/:orgSlug/property/:propertySlug/marketing?plan=1&range=3d",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium 159",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open Marketing, pick a theme and open Plan (?plan=1).",
+      "Press Build plan, then switch the range to 3 days.",
+      "Read the Ber months season card."
+    ],
+    "expected": "An in-progress season is described as ongoing (for example \"It's Ber months and you still have open nights\"), never with a made-up start date.",
+    "actual": "The card says \"Ber months starts Dec 20 and you still have open nights.\" marketingSignals.ts:319 clamps an earlier start to today, and line 358 prints it as the start date. The modal promises \"Nothing invented\", and the line can be copied into a caption.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7.md#qa-mkt-702--p2--plan-invents-a-start-date-for-seasons-already-under-way",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-plan-3d.png"
+    ],
+    "category": "functional",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 1,
+      "blast_radius": 2,
+      "likelihood": 3,
+      "irreversibility": 1
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-MKT-703",
+    "title": "Right after Build plan, the default Today view still says \"No posts planned yet, build a plan\"",
+    "workstream": "A7",
+    "route": "/org/:orgSlug/property/:propertySlug/marketing?plan=1",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium 159",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open Plan (?plan=1). Today is the default range.",
+      "Press Build plan on a day when no item is due today."
+    ],
+    "expected": "After a successful build the Today view points to the next items (or switches range) and the action reads Rebuild plan.",
+    "actual": "The toast says \"26 items planned\" and the summary counts them. The empty state still reads \"No posts planned yet. Build a plan to see what to post…\" with Build plan buttons, and the button does not change to Rebuild. Items are listed under Later as plain text with no action. The 3-day range shows the real agenda with Rebuild plan and 0 of 6 done.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7.md#qa-mkt-703--p2--right-after-build-plan-the-default-today-view-still-says-to-build-a-plan",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-plan-built.png",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-plan-later.png"
+    ],
+    "category": "ux",
+    "severity": "P2",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 3,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-MKT-704",
+    "title": "Plan copy prints raw ISO dates and has a grammar slip",
+    "workstream": "A7",
+    "route": "/org/:orgSlug/property/:propertySlug/marketing?plan=1&range=3d",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium 159",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Build a plan and open the 3-day range.",
+      "Read the summary line and the claim line on each card."
+    ],
+    "expected": "Dates read like the rest of the app (\"Dec 21\"), and sentences are grammatical.",
+    "actual": "\"Planned through 2027-01-19.\" \"Open: 2026-12-21, 2026-12-22, 2026-12-23, 2026-12-30, 2026-12-31.\" \"Two nights opens up on Dec 21, Dec 22.\"",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7.md#qa-mkt-704--p3--plan-copy-prints-raw-iso-dates-and-has-a-grammar-slip",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-plan-3d.png"
+    ],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-MKT-705",
+    "title": "AI Studio says \"AI styling is busy\" when AI is switched off",
+    "workstream": "A7",
+    "route": "/org/:orgSlug/property/:propertySlug/marketing?tab=generate&item=new&output=post",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium 159",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "With AI disabled for the platform, org or property, open AI Studio, then New post.",
+      "Type a description and press Generate 4 posts."
+    ],
+    "expected": "The host is told AI is turned off (and by whom), and is not invited to retry.",
+    "actual": "generate-marketing-template returns 503 AI_PLATFORM_DISABLED. The client falls back to rule-based posters that ignore the description (useGeneratePosters.ts:100), saves the conversation, and shows \"AI styling is busy. Showing quick layouts instead.\" (AiStudioConversation.tsx:443). The fallback and the 503 were observed. The toast wording comes from code and was not caught on screen.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7.md#qa-mkt-705--p3--ai-studio-says-ai-styling-is-busy-when-ai-is-switched-off",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-aistudio-after-generate.png"
+    ],
+    "category": "copy",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-MKT-706",
+    "title": "Trends sheet has no inner padding",
+    "workstream": "A7",
+    "route": "/org/:orgSlug/property/:propertySlug/marketing?tab=generate&item=new&output=post&trends=today",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium 159",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open the Trends sheet at 1280 px (deep link with item=new&output=post, or See all on the rail)."
+    ],
+    "expected": "The sheet has the same inner padding as other dialogs.",
+    "actual": "The dialog's computed padding is 0px. The heading starts 1 px from the dialog edge, and the skeleton cards and footer line touch both sides.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7.md#qa-mkt-706--p3--trends-sheet-has-no-inner-padding",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-trends-sheet2.png",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-trends-sheet3.png"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-MKT-707",
+    "title": "Documented Trends deep link does nothing on the AI Studio home",
+    "workstream": "A7",
+    "route": "/org/:orgSlug/property/:propertySlug/marketing?tab=generate&trends=today",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium 159",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open /org/kame-homes/property/kame-home/marketing?theme=property-colors&tab=generate&trends=today."
+    ],
+    "expected": "As the route guide says, the Trends sheet opens on the Today window.",
+    "actual": "The AI Studio home loads with no sheet. The sheet state lives in AiStudioConversation (:278), which only mounts for an open or new creation. Adding &item=new&output=post opens it. No in-app link builds this URL today.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7.md#qa-mkt-707--p3--documented-trends-deep-link-does-nothing-on-the-ai-studio-home",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-trends2.png"
+    ],
+    "category": "docs",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-A11Y-708",
+    "title": "Closing the Publish dialog drops keyboard focus to the page body",
+    "workstream": "A7",
+    "route": "/org/:orgSlug/property/:propertySlug/marketing?tab=design&item=:id",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium 159",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open a saved post in the Posts editor.",
+      "Focus Publish with the keyboard and press Enter.",
+      "Press Escape."
+    ],
+    "expected": "Focus returns to the Publish button.",
+    "actual": "document.activeElement is <body>. The Publish trigger is disabled while the dialog is open, which is the likely reason focus cannot return.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7.md#qa-a11y-708--p3--closing-the-publish-dialog-drops-keyboard-focus-to-the-page-body",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-publish.png"
+    ],
+    "category": "a11y",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-MKT-709",
+    "title": "Seeded marketing themes use a retired token shape, so all preview in the default orange (local seed)",
+    "workstream": "A7",
+    "route": "/org/:orgSlug/property/:propertySlug/marketing",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium 159",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": ["Run the local seed and open Marketing for kame-home."],
+    "expected": "Quiet Coast, Lagoon Blue and Warm Sand preview in their own colors.",
+    "actual": "All three preview in the default orange. scripts/dev/seed/10-marketing.sql stores {accent, background, foreground, muted, font}. parseMarketingThemeTokens expects {version, palette, fonts, background, corners} and returns null. This affects local QA and screenshots only.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7.md#qa-mkt-709--p3--seeded-marketing-themes-use-a-retired-token-shape-local-seed",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-landing-1280.png"
+    ],
+    "category": "data",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-MKT-710",
+    "title": "Marketing list skeletons do not match the loaded layout, and the theme swatch flashes the default palette",
+    "workstream": "A7",
+    "route": "/org/:orgSlug/property/:propertySlug/marketing?tab=design|video|calendar|generate",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium 159",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": ["Cold-load Posts, Videos, Calendar and AI Studio for a theme."],
+    "expected": "The skeleton matches the final layout (the skeleton-loaders rule), and the swatch shows the theme's colors or a neutral placeholder.",
+    "actual": "Skeletons show Search by name, Filters, a history icon and a 5-column grid. The loaded empty library shows Search templates, a size select and \"Make your first …\" with a Blank card. The AI Studio skeleton shows \"What do you want to make?\" with three cards, but the loaded home shows New post / photo / clip and examples. The theme swatch is teal until the property theme loads.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7.md#qa-mkt-710--p3--marketing-list-skeletons-do-not-match-the-loaded-layout",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-posts.png",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-posts2.png",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-calendar.png",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-calendar2.png",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-trends.png",
+      "kame-ops/state/evidence/launch-qa/a7/mkt-trends2.png"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 2,
+      "irreversibility": 0
+    },
+    "confidence": "reproduced",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  },
+  {
+    "id": "QA-PROP-711",
+    "title": "Inbox \"Taking longer than usual / Retry\" renders below the fold",
+    "workstream": "A7",
+    "route": "/org/:orgSlug/property/:propertySlug/messages",
+    "persona": "H1 seeded org owner (seed-owner@example.com)",
+    "plan": "Business",
+    "viewport": "1280px",
+    "browser": "Playwright Chromium 159",
+    "lane": "L",
+    "sha": "0a4c158af675aa1f0b5df7a994b2ea23ebd454e4",
+    "steps": [
+      "Open Messages while social-inbox-threads is slow (for example, throttle or block the edge call) in a 1280x800 window."
+    ],
+    "expected": "The slow-load notice and Retry are visible without scrolling.",
+    "actual": "The status renders at y=853 inside the scroll list, under ten skeleton rows, below the 800 px viewport. The host sees only skeletons. Seen while the shared runtime was degraded.",
+    "evidence": [
+      "docs/workflow/qa/launch-qa/sessions/a7.md#qa-prop-711--p3--inbox-taking-longer-than-usual--retry-renders-below-the-fold",
+      "kame-ops/state/evidence/launch-qa/a7/inbox4.png"
+    ],
+    "category": "ux",
+    "severity": "P3",
+    "score": {
+      "security": 0,
+      "money_data": 0,
+      "blast_radius": 1,
+      "likelihood": 1,
+      "irreversibility": 0
+    },
+    "confidence": "seen once",
+    "security_sensitive": false,
+    "dedupe": [],
+    "verified_by": [],
+    "issue": null
+  }
+]
