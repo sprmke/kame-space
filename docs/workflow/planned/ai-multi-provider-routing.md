@@ -59,17 +59,17 @@ Those are for the person's own interactive use; only the API-credit keys above a
 Every chain ends at Gemini free, then Groq where the feature already allows it. "PII" features carry guest personal
 data and wait for Mike's yes before they leave Gemini (see Needs from Mike). Until then they keep today's order.
 
-| Feature(s)                                                                                                                                                                 | Today                     | New chain (first to last)                                                                            |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `inbox_auto_reply`, `inbox_suggest`, `review_draft`, `marketing_caption`, `marketing_trends_classify`, `import_column_map`, `voice_polish`, image and video prompt enhance | Gemini Flash-Lite, Groq   | Claude Haiku, OpenAI small, Gemini paid, OpenCode Go (non-PII only), Gemini free, Groq               |
-| `marketing_template`, `marketing_plan_brief`, `smart_pricing`, `host_analytics`                                                                                            | Gemini Flash              | Claude Sonnet, OpenAI mid, Gemini paid, OpenCode Go, Gemini free, Groq                               |
-| `dashboard_assistant`, `dashboard_assistant_complex` (tool loop)                                                                                                           | Gemini Flash              | Claude Sonnet, OpenAI mid, Gemini paid, Gemini free (phase 3; tools adapter)                         |
-| `receipt_validation`, `booking_ai_summary_*` (PII)                                                                                                                         | Gemini Flash vision, Groq | After yes: Claude Sonnet vision, OpenAI vision, Gemini paid, Gemini free. Never OpenCode Go.         |
-| `identity_extraction` (PII, ID photos)                                                                                                                                     | Gemini Flash vision       | After yes: Claude Sonnet vision, OpenAI vision, Gemini paid, Gemini free. Never OpenCode Go or Groq. |
-| `marketing_image_generate` (draft / standard / premium)                                                                                                                    | Gemini image              | Gemini paid, OpenAI image, Gemini free                                                               |
-| `marketing_video_generate`                                                                                                                                                 | Veo                       | Veo paid, Veo free (OpenAI video only if verified in phase 3)                                        |
-| `marketing_video_captions`                                                                                                                                                 | Groq Whisper              | Groq Whisper, OpenAI transcription                                                                   |
-| `voice_receptionist`                                                                                                                                                       | Gemini Live               | Unchanged. If Live is down, the existing text chat takes over.                                       |
+| Feature(s)                                                                                                                                                                 | Today                     | New chain (first to last)                                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inbox_auto_reply`, `inbox_suggest`, `review_draft`, `marketing_caption`, `marketing_trends_classify`, `import_column_map`, `voice_polish`, image and video prompt enhance | Gemini Flash-Lite, Groq   | Claude Haiku, OpenAI small, Gemini paid, OpenCode Go (non-PII only), Gemini free, Groq                                                                                                             |
+| `marketing_template`, `marketing_plan_brief`, `smart_pricing`, `host_analytics`                                                                                            | Gemini Flash              | Claude Sonnet, OpenAI mid, Gemini paid, OpenCode Go, Gemini free, Groq                                                                                                                             |
+| `dashboard_assistant`, `dashboard_assistant_complex` (tool loop)                                                                                                           | Gemini Flash              | Claude Sonnet, OpenAI mid, Gemini paid, Gemini free (phase 3; tools adapter)                                                                                                                       |
+| `receipt_validation`, `booking_ai_summary_*` (PII)                                                                                                                         | Gemini Flash vision, Groq | After yes: Claude Sonnet vision, OpenAI vision, Gemini paid, Gemini free. Never OpenCode Go.                                                                                                       |
+| `identity_extraction` (PII, ID photos)                                                                                                                                     | Gemini Flash vision, Groq | After yes: Claude Sonnet vision, OpenAI vision, Gemini paid, Gemini free. Never OpenCode Go. Dropping Groq here is a deliberate PII change (ID photos to fewer processors), not parity with today. |
+| `marketing_image_generate` (draft / standard / premium)                                                                                                                    | Gemini image              | Gemini paid, OpenAI image, Gemini free                                                                                                                                                             |
+| `marketing_video_generate`                                                                                                                                                 | Veo                       | Veo paid, Veo free (OpenAI video only if verified in phase 3)                                                                                                                                      |
+| `marketing_video_captions`                                                                                                                                                 | Groq Whisper              | Groq Whisper, OpenAI transcription                                                                                                                                                                 |
+| `voice_receptionist`                                                                                                                                                       | Gemini Live               | Unchanged. If Live is down, the existing text chat takes over.                                                                                                                                     |
 
 Model IDs live only in `aiModelRouter.ts`. Claude: `claude-haiku-5-5` for Flash-Lite work, `claude-sonnet-5-5` for
 Flash work and vision. OpenAI and OpenCode IDs are picked at build time from each `/v1/models` list and recorded
@@ -147,7 +147,7 @@ mid-stream failure ends the turn with the existing error path.
 
 ### 6. Health and settings
 
-`providerHealth.ts` reports every configured provider with its breaker state instead of only Gemini and Groq. The
+`supabase/functions/_shared/ai/providerHealth.ts` reports every configured provider with its breaker state instead of only Gemini and Groq. The
 super-admin health page shows them; hosts still see one "AI is available" status.
 
 ### 7. Privacy
@@ -160,24 +160,22 @@ super-admin health page shows them; hosts still see one "AI is available" status
 
 ## Environments and secrets
 
-| Env        | Where keys live                                                                                      | Keys                                                       |
-| ---------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Local      | `supabase/.env.local` (git-ignored; `bun run dev:api` merges it into the `functions serve` env file) | Dev keys of each provider, plus the free `GEMINI_API_KEYS` |
-| Dev        | Supabase edge secrets of the dev project, pushed by `bun run env:sync:dev`                           | Dev keys                                                   |
-| Production | Supabase edge secrets of the production project                                                      | Production keys                                            |
+| Env                         | Where keys live                                                                                                                                                                                                                                              | Keys                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| Local                       | `supabase/.env.local` (git-ignored; `bun run dev:api` merges it into the `functions serve` env file)                                                                                                                                                         | Local keys of each provider, plus the free `GEMINI_API_KEYS` |
+| Hosted (dev and production) | Edge secrets of `fwor…`, the one hosted project that serves production too ([`deployment.md`](../../architecture/deployment.md)). A secret push there is a production write: `bun run env:sync:dev -- --push-hosted` (or `supabase secrets set`), Mike only. | Production keys                                              |
 
 New secret names: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENCODE_GO_API_KEY`, `OPENCODE_GO_BASE_URL`,
 `AI_BUDGET_USD_ANTHROPIC`, `AI_BUDGET_USD_OPENAI`, `AI_BUDGET_USD_OPENCODE_GO`, `AI_CREDIT_CYCLE_DAY_ANTHROPIC`,
 `AI_CREDIT_CYCLE_DAY_OPENAI`. Existing: `GEMINI_API_KEY`, `GEMINI_API_KEYS`, `GROQ_API_KEY`.
 
-One key per app per environment (production apart from dev and local), so a leaked or noisy key can be revoked
+One key per app per environment (hosted apart from local), so a leaked or noisy key can be revoked
 alone and usage shows per app. In the Claude Console, a workspace per app with its own spend limit; in the OpenAI
 Platform, a project per app with its own budget. Auto-reload stays off on both, so credits never turn into card
 charges.
 
 Keys are set by `scripts/dev/set-ai-provider-keys.sh` (phase 0): it asks for each key with hidden input, writes
-`supabase/.env.local`, then runs `bun run env:sync:dev` for dev, or `supabase secrets set` on the production
-project when asked. No key is ever echoed, logged, pasted into a
+`supabase/.env.local` for local, and only when Mike chooses hosted, pushes to `fwor…` (a production write). No key is ever echoed, logged, pasted into a
 chat or committed.
 
 ## Phases
@@ -191,12 +189,13 @@ chat or committed.
 | 4. Other Kame apps         | Same pattern per repo (below), each its own issue and PR.                                                                                                                                                                                                                                                                                                              | per repo                   | per repo       |
 
 Done means, per phase: unit tests and `bun run ci:quality` green, live evals at or above today's gates on every
-provider the phase turns on, local run with only free Gemini keys still working (regression), and a dev-project
-smoke test that forces each provider in turn with `AI_CHAIN_OVERRIDE_*`.
+provider the phase turns on, local run with only free Gemini keys still working (regression), and a local smoke test with real keys that forces each provider in turn with `AI_CHAIN_OVERRIDE_*`. The hosted
+project is production, so nothing is tried there before the merge; after the deploy, a super-admin forced health
+probe per provider confirms the hosted keys.
 
 ### Latency budget (phase 2 gate)
 
-Measured on dev with `eval:ai --latency-budget`: p95 per feature on the new primary must not exceed today's p95
+Measured locally against the real providers with `eval:ai --latency-budget`: p95 per feature on the new primary must not exceed today's p95
 by more than 10%, and a forced failover (primary breaker open) must add under 50 ms (the breaker check). A forced
 fresh failure (exhausted key, breaker not yet open) adds one failed round trip, measured and recorded in the PR.
 
@@ -216,7 +215,7 @@ fresh failure (exhausted key, breaker not yet open) adds one failed round trip, 
 1. **Claim the Claude Ultra API credits.** claude.ai > Settings > Billing > monthly API credits > link the Claude
    Console org. Then in the Console: create a workspace per app (`kame-space`, `kame-lends`, `kame-finance`,
    `kame-desk`), set each workspace's monthly spend limit, keep auto-reload off, and create one key per workspace
-   per environment (`prod`, `dev`). Revoke the unused legacy key `public-key` (no usage recorded).
+   per environment (`hosted`, `local`). Revoke the unused legacy key `public-key` (no usage recorded).
 2. **Claim the ChatGPT Pro API credits.** ChatGPT > Settings > Billing > API credits benefit > link an OpenAI
    Platform org. Create a project per app with a monthly budget, and one key per project per environment.
 3. **OpenCode Go:** keep it past Thursday or let it end. Default: let it end; the code supports it behind
