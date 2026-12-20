@@ -50,9 +50,22 @@ update it after every workstream reports. Coverage ticks: [`COVERAGE.md`](./COVE
 | C5              | Privacy                                          | L+P  | codex                                                                        | **done** | ctx_ebad1911c8b3 | #762 #763 #764, comment on #753                      |
 | C15             | Docs truth                                       | L+P  | codex (retry; cursor failed to start a 3rd time)                             | **done** | ctx_6fa3f200b3c0 | #765 #766, comment on #758                           |
 | C1              | authZ/IDOR                                       | L+P  | claude                                                                       | **done** | ctx_5d6357853ecc | GHSA-fc2r-w3jg-mqvw (private), #773, comment on #753 |
-| C1-VERIFY       | Cross-tenant get-booking leak (blind live repro) | L    | claude (retry; codex stopped itself on a safety check)                       | running  | ctx_a644399e31ad | -                                                    |
-| B1              | Guest stay journey end-to-end                    | L    | claude                                                                       | running  | ctx_8056e78d05f4 | -                                                    |
-| A10             | Super admin sweep                                | P+L  | codex                                                                        | **done** | ctx_ab7d4f54e9e5 | #774, comments on #753                               |
+| C1-VERIFY       | Cross-tenant get-booking leak (blind live repro) | L    | claude (retry; codex stopped itself on a safety check)                       | **done** | ctx_a644399e31ad | GHSA-fc2r-w3jg-mqvw (confirmed)                      |
+
+**CONFIRMED by second independent method.** The blind live repro reproduced `QA-SEC-101` exactly on two fresh
+synthetic local tenants: HTTP 200 with the full 181-field booking row (guest name, email, phone, address,
+Facebook name, valid-ID and payment-receipt references, nationality, unit owner, owner contact all present),
+while six controls on every legitimate scope correctly returned 401/403/404. **Scope is wider than first
+reported**: not limited to parking pre-claim broadcasts — the `parking_id == null` check admits every
+property booking on the platform plus parking bookings in states like `NO_HOST_AVAILABLE`/`CANCELLED`/
+`PENDING_HOST_ACCEPTANCE`, for any parking the caller controls. All synthetic test data created and deleted,
+verified at 0 rows. Advisory `GHSA-fc2r-w3jg-mqvw` updated with the confirmed-live findings and widened
+scope. The `now`-band to-do card for Mike already links the advisory, which now carries the full confirmed
+picture.
+| B1 | Guest stay journey end-to-end | L | claude | running | ctx_8056e78d05f4 | - |
+| A10 | Super admin sweep | P+L | codex | **done** | ctx_ab7d4f54e9e5 | #774, comments on #753 |
+| C9 | Mobile and PWA | P+L | codex | running | ctx_e95715fc1101 | - |
+| C4 | LLM/agent security | L | codex | running | ctx_16fc53da1042 | - |
 
 **A10 verified findings:** `QA-SA-1001` — `approve-org-verification`/`reject-org-verification` never call
 `requireSuperAdminStepUp`, unlike 17 other money/entitlement-adjacent super-admin actions, and approving

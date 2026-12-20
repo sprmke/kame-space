@@ -3021,5 +3021,40 @@
     "confidence": "reproduced",
     "dedupe": [],
     "issue": 753
+  },
+  {
+    "workstream": "C1-VERIFY",
+    "persona": "owner of a fresh synthetic org with one listing and no tie to the victim org",
+    "plan": null,
+    "viewport": null,
+    "browser": null,
+    "lane": "L",
+    "sha": "61fe96d170ac772fbebc5cb0a5a488d2dc385cf1",
+    "category": "security",
+    "verified_by": ["Claude Opus 5.5, live two-tenant repro, 2026-12-20 10:30 UTC"],
+    "issue": "GHSA-fc2r-w3jg-mqvw",
+    "id": "QA-SEC-101",
+    "title": "A host of one org can read another org's full booking record",
+    "route": "Private campaign handoff",
+    "steps": [
+      "Follow the private evidence note kame-ops/state/evidence/launch-qa/c1-verify/PRIVATE-c1-verify-QA-SEC-101.md."
+    ],
+    "expected": "A host gets 404 or 403 for any booking outside the listings they manage.",
+    "actual": "HTTP 200 with the full 181-field booking record of another org's property booking. Fields present: guest name yes, email yes, phone yes, address yes, Facebook name yes, valid ID document ref yes, payment receipt ref yes, nationality yes, unit owner yes, owner contact yes, car plate no (empty on the test rows). Six controls on legitimate scopes returned 401, 403 or 404 as expected.",
+    "evidence": [
+      "kame-ops/state/evidence/launch-qa/c1-verify/PRIVATE-c1-verify-QA-SEC-101.md",
+      "kame-ops/state/evidence/launch-qa/c1-verify/probe-results.jsonl"
+    ],
+    "severity": "P0",
+    "score": {
+      "security": 3,
+      "money_data": 2,
+      "blast_radius": 3,
+      "likelihood": 1,
+      "irreversibility": 3
+    },
+    "confidence": "reproduced",
+    "security_sensitive": true,
+    "dedupe": ["QA-SEC-101"]
   }
 ]
