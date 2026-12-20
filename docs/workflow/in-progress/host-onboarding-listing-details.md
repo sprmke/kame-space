@@ -212,43 +212,70 @@ disabled until it is ticked. The Terms link opens in the legal sheet, so the for
 
 ### Phase 0: Fixes
 
-- [ ] `create-organization` seeds the first property like `create-property`.
-- [ ] Owner contact row from signup name and phone; settings merge instead of overwrite.
-- [ ] Azure max adults range covers its unit types.
-- [ ] Issue for the 5-guest cap (D12).
+- [x] `create-organization` seeds the first property like `create-property`.
+- [x] Owner contact row from signup name and phone; settings merge instead of overwrite.
+- [x] Azure max adults range covers its unit types.
+- [x] Issue for the 5-guest cap (D12): [#837](https://github.com/sprmke/kame-space/issues/837).
 
 **Acceptance:** `bun run test:edge` (new `_shared` tests), `bun run type-check`.
 
 ### Phase 1: Shared model
 
-- [ ] `_shared/propertyListingDetails.ts` + client mirror: channel and bed ids, normalizers,
+- [x] `_shared/propertyListingDetails.ts` + client mirror: channel and bed ids, normalizers,
       validators, labels, unit-type bed prefill, summary line.
-- [ ] `update-property` validates `beds` and `listedOn`; permission map entries.
+- [x] `update-property` validates `beds` and `listedOn`; permission map entries.
 
 **Acceptance:** Deno and Vitest unit tests, parity test.
 
 ### Phase 2: Onboarding
 
-- [ ] Unit type chips + capacity line; Also listed on; written through `create-organization`.
-- [ ] Terms checkbox + server-side `termsAcceptance`.
-- [ ] Progress on this device.
-- [ ] Add property: unit type + Also listed on through `create-property`.
+- [x] Unit type chips + capacity line; Also listed on; written through `create-organization`.
+- [x] Terms checkbox + server-side `termsAcceptance`.
+- [x] Progress on this device.
+- [x] Add property: unit type + Also listed on through `create-property`.
 
 **Acceptance:** Vitest (draft helper), Playwright mocked onboarding spec, type-check, lint.
 
 ### Phase 3: Settings, Setup Guide, listing
 
-- [ ] Property details: Beds + Also listed on.
-- [ ] Setup Guide pricing note.
-- [ ] Public property DTO `beds`; listing page line; AI capacity answers.
+- [x] Property details: Beds + Also listed on.
+- [x] Setup Guide pricing note.
+- [x] Public property DTO `beds`; listing page line; AI capacity answers.
 
 **Acceptance:** Vitest, `bun run ci:quality`, screenshots at 375 and 1280.
 
 ### Phase 4: Docs
 
-- [ ] Route guides (`onboarding.md`, `org/property/settings.md`, `org/setup-guide.md`), FAQ +
+- [x] Route guides (`onboarding.md`, `org/property/settings.md`, `org/setup-guide.md`), FAQ +
       Host-facing knowledge, `PROJECT.md`, `overview.md`; `check:support-content`,
       `check:ai-knowledge-coverage`.
+
+## Verification results (2026-12-21, branch `feat/host-onboarding-listing-details`)
+
+| Gate                                                                                 | Result                                                          |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| `bun run type-check`                                                                 | pass                                                            |
+| `bun run lint`                                                                       | pass (0 errors; warnings in touched files predate this branch)  |
+| `bun run check:filenames`                                                            | pass                                                            |
+| Vitest node (`vitest run`)                                                           | pass, 972 files, 6934 tests                                     |
+| Vitest DOM (`vitest.dom.config.ts`)                                                  | pass, 25 files, 169 tests                                       |
+| `bun run test:edge`                                                                  | pass, 2327 tests                                                |
+| `bun run test:edge:handlers`                                                         | pass, 1523 tests                                                |
+| `deno check` create-organization, create-property, get-public-property               | pass                                                            |
+| `deno check` update-property                                                         | fail, pre-existing on develop (`nextSettings`), tracked in #798 |
+| Playwright `@ci`: onboarding smoke, live verification, new listing, beds settings    | pass (16 tests)                                                 |
+| `bun run build` (PWA precache budget)                                                | pass                                                            |
+| `check:support-content`, `check:ai-knowledge-coverage`, `test:support-content`       | pass                                                            |
+| Manual 375 / 768 / 1280: onboarding steps 2 and 3, Add property, details, beds sheet | pass (bottom sheets on phone, 44 px targets, chips wrap)        |
+
+Execution decisions:
+
+| Decision                      | Choice                                                                                       | Why                                                                    |
+| ----------------------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Empty unit type list          | `useResidenceUnitTypes` falls back to the built-in catalog when the endpoint returns no list | An empty response rendered an empty Unit type group                    |
+| `getByLabel('Unit')` in specs | Made exact in `newListing*.spec.ts`                                                          | "Unit type" also matched                                               |
+| Inbox AI capacity line        | "N bed" became "N bedroom", plus a "Beds:" line                                              | The old word was the bedroom count; next to real beds it read wrong    |
+| Owner contact on failure      | Logged, does not roll back the org                                                           | It only pre-fills the guest-facing contact; Team page can set it later |
 
 ## Later (not in this plan)
 
