@@ -9,6 +9,9 @@ kind: reference
 
 # Launch QA campaign — live dashboard
 
+**Read [`REPORT.md`](./REPORT.md) first** — the scorecard, the 4 P0s, what's confirmed healthy, what wasn't
+tested and why, and the open decisions for Mike. This file is the blow-by-blow workstream log underneath it.
+
 Plan: [`../../planned/launch-qa-campaign.md`](../../planned/launch-qa-campaign.md). This file is the status board;
 update it after every workstream reports. Coverage ticks: [`COVERAGE.md`](./COVERAGE.md). Findings:
 [`findings.json`](./findings.json). Dedupe source: [`known-index.json`](./known-index.json). Session notes:
