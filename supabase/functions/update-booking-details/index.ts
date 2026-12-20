@@ -20,6 +20,7 @@ import {
 import { createServiceClient } from '../_shared/orgAuth.ts';
 import { BOOKING_ASSET_LABELS, isBookingAssetType } from '../_shared/bookingAssetTypes.ts';
 import {
+  internalError,
   jsonError,
   jsonSuccess,
   readJsonBody,
@@ -127,7 +128,7 @@ serveAuthenticated('update-booking-details', async (req) => {
     }
     if (message.startsWith('Failed to update booking:')) {
       console.error('[update-booking-details]', message);
-      return jsonError(req, 'Failed to update booking', 500);
+      throw internalError('Failed to update booking', 'booking_update_failed');
     }
     return jsonError(req, message, 400);
   }

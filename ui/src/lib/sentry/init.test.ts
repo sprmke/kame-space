@@ -8,6 +8,7 @@ import {
   resolveTracesSampleRate,
   scrubBreadcrumb,
   scrubEvent,
+  shouldIgnoreSwScriptLoadNoise,
 } from '@/lib/sentry/init';
 
 describe('resolveTracesSampleRate', () => {
@@ -91,6 +92,52 @@ describe('scrubEvent', () => {
 
     expect(() => scrubEvent(event)).not.toThrow();
     expect(scrubEvent(event)).toBe(event);
+  });
+});
+
+describe('shouldIgnoreSwScriptLoadNoise', () => {
+  const webkitText = 'Script https://kamespace.com/sw.js load failed';
+
+  it('drops WebKit sw.js script-load failures raised outside the registration handler', () => {
+    expect(
+      shouldIgnoreSwScriptLoadNoise({
+        exception: { values: [{ type: 'TypeError', value: webkitText }] },
+      } as unknown as ErrorEvent)
+    ).toBe(true);
+  });
+
+  it('drops the same WebKit text on a preview host', () => {
+    expect(
+      shouldIgnoreSwScriptLoadNoise({
+        message: 'Script https://kame-space-git-pr.vercel.app/sw.js load failed',
+      } as unknown as ErrorEvent)
+    ).toBe(true);
+  });
+
+  it('keeps the tagged service-worker registration report', () => {
+    expect(
+      shouldIgnoreSwScriptLoadNoise({
+        exception: { values: [{ type: 'TypeError', value: webkitText }] },
+        tags: { runtime: 'service_worker' },
+        fingerprint: ['service_worker', 'registration'],
+      } as unknown as ErrorEvent)
+    ).toBe(false);
+  });
+
+  it('leaves MIME and scope rejection errors alone', () => {
+    expect(
+      shouldIgnoreSwScriptLoadNoise({
+        exception: {
+          values: [
+            {
+              type: 'TypeError',
+              value:
+                "Failed to register a ServiceWorker for scope ('https://kamespace.com/'): The script has an unsupported MIME type ('text/html').",
+            },
+          ],
+        },
+      } as unknown as ErrorEvent)
+    ).toBe(false);
   });
 });
 

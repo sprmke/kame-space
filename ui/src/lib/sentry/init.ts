@@ -89,6 +89,23 @@ export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   return event;
 }
 
+const SW_SCRIPT_LOAD_FAILURE = /Script \S+\/sw\.js load failed/i;
+
+function eventErrorText(event: Sentry.ErrorEvent): string {
+  const values = event.exception?.values?.map((value) => value.value ?? '').join(' ') ?? '';
+  return `${event.message ?? ''} ${values}`;
+}
+
+/**
+ * WebKit reports a failed service-worker script fetch as this message. Ignore it when the
+ * browser raises it outside our registration handler, but keep PwaProvider's explicit
+ * registration report (`runtime: service_worker`) so a dead worker stays visible.
+ */
+export function shouldIgnoreSwScriptLoadNoise(event: Sentry.ErrorEvent): boolean {
+  if (!SW_SCRIPT_LOAD_FAILURE.test(eventErrorText(event))) return false;
+  return event.tags?.runtime !== 'service_worker';
+}
+
 export function initSentry(): void {
   if (!dsn || initialised) return;
 
@@ -139,8 +156,13 @@ export function initSentry(): void {
         'ResizeObserver loop limit exceeded',
         'ResizeObserver loop completed with undelivered notifications',
         'Non-Error promise rejection captured with value: undefined',
+        /Refused to evaluate a string as JavaScript because 'unsafe-eval'/i,
+        /Database deleted by request of the user/i,
       ],
-      beforeSend: scrubEvent,
+      beforeSend(event) {
+        if (shouldIgnoreSwScriptLoadNoise(event)) return null;
+        return scrubEvent(event);
+      },
       beforeBreadcrumb: scrubBreadcrumb,
     });
     initialised = true;

@@ -2,6 +2,7 @@
  * Property pricing — load/save defaults (app_settings) + date overrides + booked nights.
  */
 
+import { internalError } from './httpResponse.ts';
 import { manilaTodayYmd } from './calendarAvailabilityManila.ts';
 import { airbnbReservationUrlFromDescription } from './calendarSyncService.ts';
 import { createServiceClient } from './orgAuth.ts';
@@ -306,7 +307,8 @@ async function loadDateOverrides(propertyId: string): Promise<Record<string, num
     .eq('property_id', propertyId);
 
   if (error) {
-    throw new Error(`Failed to load pricing overrides: ${error.message}`);
+    console.error('[propertyPricing] pricing overrides load failed:', error.message);
+    throw internalError('Failed to load pricing overrides');
   }
 
   const map: Record<string, number> = {};
@@ -491,7 +493,8 @@ export async function loadPropertyPricing(
   ]);
 
   if (error) {
-    throw new Error(`Failed to load property pricing: ${error.message}`);
+    console.error('[propertyPricing] property pricing load failed:', error.message);
+    throw internalError('Failed to load property pricing');
   }
 
   return {

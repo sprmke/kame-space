@@ -47,3 +47,5 @@ whose body has no before/after screenshot evidence.
 Rule: `.cursor/rules/ui-pr-screenshots.mdc`. Skill: `ui-pr-screenshots`.
 Shell hooks deny `gh pr create` on a UI branch without that evidence. CI job
 `ui-pr-screenshots` fails the same PR if the body is opened or edited without it.
+If the diff touches `ui/**` but changes no rendered surface, put
+`ui-evidence: N/A — <why>` in the PR body.

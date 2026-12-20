@@ -150,6 +150,8 @@ export function ReceptionistAvatar({ state, size = 160, className }: Props) {
   const render3d = useRef(supportsWebGl()).current;
 
   useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let request = 0;
     let lastFrame = 0;
@@ -157,15 +159,12 @@ export function ReceptionistAvatar({ state, size = 160, className }: Props) {
     const animate = (now: number) => {
       if (now - lastFrame >= 1000 / 30) {
         lastFrame = now;
-        const host = hostRef.current;
         const readLevel = (name: string) => {
-          const value = Number.parseFloat(
-            host ? getComputedStyle(host).getPropertyValue(name) : '0'
-          );
+          const value = Number.parseFloat(getComputedStyle(host).getPropertyValue(name));
           return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
         };
         const requestedFrame = Number.parseFloat(
-          getComputedStyle(host!).getPropertyValue('--voice-frame')
+          getComputedStyle(host).getPropertyValue('--voice-frame')
         );
         const frame = reducedMotion
           ? 0
