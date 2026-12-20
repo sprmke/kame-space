@@ -85,7 +85,24 @@ including an approvals filter that silently excludes the thing its label names).
 | A6 | Property dashboard/bookings/finance/pricing/analytics/maintenance | L | codex | **done** | ctx_862e07e2109d | #800 #801, comment on #753 |
 | A11 | Cross-cutting chrome, overlays, PWA, error pages | P+L | codex | **done** | ctx_26f979cf2506 | #808, comment on #753 |
 | A7 | Property marketing/inbox/reviews/notifications/templates | L | claude | **partial** (marketing done, rest blocked) | ctx_ff5c6511c729 | #809, comment on #753 |
-| C12 | Money/data integrity audit | L | claude (retry; codex stopped itself on a safety check) | running | ctx_57176ccbc905 | - |
+| C12 | Money/data integrity audit | L | claude (retry; codex stopped itself on a safety check) | **done** | ctx_57176ccbc905 | #812, #813, comments on #654 #771 |
+
+**C12 verified good news first:** multi-night pricing with overrides and a pet fee matched by hand, host
+Review Pricing, and the saved booking exactly (₱32,400). All 3 refund scenarios (flexible self-cancel, firm
+guest request, host cancel) matched to the peso across guest view, host view and the stored record. **8
+parallel overlapping booking inserts produced exactly 1 success and 7 `BOOKING_DATE_CONFLICT` rejections**
+— the database guard genuinely prevents double-booking under real concurrency. PayMongo webhook replay
+can't double-record a payment (`event_id` is unique, fulfilment checks status first).
+
+**What's actually broken, confirmed directly by the coordinator:** server-side date-change quotes (and the
+AI/voice assistant's own price tools) price every night **one calendar day early**, because
+`new Date('...T00:00:00+08:00')` is built then read with local getters on a UTC-runtime edge function —
+and the host cannot approve above the resulting wrong (lower) quote, so this is real, uncorrectable revenue
+loss on every date-change request (#812). A related display bug: approving an in-time cancellation can show
+the host a ₱0 refund preview while actually recording the full amount — folded into the existing #654
+cluster rather than filed fresh. 3 more P2 data bugs bundled (#813): a missing-refund self-heal that uses
+the wrong cancellation policy, iCal imports misreading time zones, and default holiday premiums that
+silently expire Jan 1, 2027.
 | B6 | Team/RBAC matrix | L | codex | **blocked** (wedged edge runtime, 0 findings) | ctx_cbdd98cf26be | needs a retry after the stack recovers |
 | C7 | Real-user performance (prod, no local stack needed) | P | codex | running | ctx_ccb0533faed2 | - |
 | C11 | Notification content review (code-only, no local stack needed) | L | codex | **done** | ctx_85f19e624871 | #810 #811, comment on #753 |
