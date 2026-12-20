@@ -18,10 +18,22 @@ export type ImportColumnMappingEntry = {
   userOverride?: boolean;
 };
 
+/** The answering vendor of the column-mapping AI call, or `none` when it degraded. */
+export const IMPORT_AI_PROVIDERS = [
+  'gemini',
+  'groq',
+  'anthropic',
+  'openai',
+  'opencode_go',
+  'none',
+] as const;
+
+export type ImportAiProvider = (typeof IMPORT_AI_PROVIDERS)[number];
+
 export type ImportColumnMapping = {
   version: number;
   generatedAt: string;
-  provider: 'gemini' | 'groq' | 'none';
+  provider: ImportAiProvider;
   degraded: boolean;
   mappings: ImportColumnMappingEntry[];
   lastSavedAt?: string;
@@ -37,7 +49,7 @@ export type AiMapColumnsResult = {
     total: number;
   };
   degraded: boolean;
-  provider: 'gemini' | 'groq' | 'none';
+  provider: ImportAiProvider;
 };
 
 // ── Batch record ──────────────────────────────────────────────────────────────

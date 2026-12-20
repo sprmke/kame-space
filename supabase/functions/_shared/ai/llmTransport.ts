@@ -231,7 +231,7 @@ async function withRetries(
     lastError?.code === 'auth' && otherKeyError
       ? new AiProviderError(
           provider,
-          'rate_limited',
+          otherKeyError.code === 'quota_exhausted' ? 'quota_exhausted' : 'rate_limited',
           otherKeyError.message,
           otherKeyError.status,
           otherKeyError.retryAfter
