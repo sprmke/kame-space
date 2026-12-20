@@ -156,3 +156,7 @@ scripts/marketing/ai-studio-samples/.cache/
 
 # Mobile redesign study: lossless PNG originals stay local (WebP set is committed)
 docs/screenshots/mobile-redesign-study/_original-png/
+
+# Python bytecode
+__pycache__/
+*.pyc
