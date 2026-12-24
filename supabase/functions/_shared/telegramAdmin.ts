@@ -14,6 +14,7 @@ import { verifyCronSecret } from './cronSecretGate.ts';
 import { DatabaseService } from './databaseService.ts';
 import { manilaTodayYmd, normalizeBookingDateToYmd } from './calendarAvailabilityManila.ts';
 import { normalizeTelegramChatId } from './telegramMarketing.ts';
+import { formatTelegramNetworkError } from './telegramApi.ts';
 import {
   getPropertyTelegramCredentialsStatus,
   resolvePropertyTelegramCredentials,
@@ -551,6 +552,68 @@ async function resolveAdminTelegramCredentials(
   return { ok: true, token: creds.token, chatId: creds.chatId };
 }
 
+export async function sendTelegramAdminChatMessage(opts: {
+  token: string;
+  chatId: string;
+  text: string;
+  logSend: (ok: boolean, error?: string) => Promise<void>;
+}): Promise<{ ok: boolean; error?: string }> {
+  const url = `https://api.telegram.org/bot${opts.token}/sendMessage`;
+  const sendPayload = async (chatId: string) =>
+    await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: opts.text.slice(0, 4096),
+        disable_web_page_preview: false,
+      }),
+    });
+
+  const parseResponse = async (res: Response): Promise<Record<string, unknown>> =>
+    (await res.json().catch(() => ({}))) as Record<string, unknown>;
+
+  try {
+    let res = await sendPayload(opts.chatId);
+    let json = await parseResponse(res);
+    if (!res.ok || !json?.ok) {
+      const description = String(json?.description ?? res.statusText ?? 'sendMessage failed');
+      const migrateTo =
+        json?.parameters &&
+        typeof json.parameters === 'object' &&
+        typeof (json.parameters as { migrate_to_chat_id?: unknown }).migrate_to_chat_id === 'number'
+          ? String((json.parameters as { migrate_to_chat_id: number }).migrate_to_chat_id)
+          : null;
+
+      // Group -> supergroup migrations return migrate_to_chat_id. Retry immediately to avoid dropped alerts.
+      if (description.includes('group chat was upgraded to a supergroup chat') && migrateTo) {
+        console.warn(
+          `[telegram-admin] chat migrated; retrying with chat_id=${migrateTo}. ` +
+            'Update TELEGRAM_ADMIN_CHAT_ID secret to this value.'
+        );
+        res = await sendPayload(migrateTo);
+        json = await parseResponse(res);
+        if (res.ok && json?.ok) {
+          await opts.logSend(true);
+          return { ok: true };
+        }
+      }
+
+      const desc = String(json?.description ?? res.statusText ?? description);
+      console.error('[telegram-admin] sendMessage failed:', desc);
+      await opts.logSend(false, desc);
+      return { ok: false, error: desc };
+    }
+    await opts.logSend(true);
+    return { ok: true };
+  } catch (error) {
+    const message = formatTelegramNetworkError(error);
+    console.error('[telegram-admin] sendMessage network:', message);
+    await opts.logSend(false, message);
+    return { ok: false, error: message };
+  }
+}
+
 async function sendAdminTelegramMessage(
   text: string,
   scope?: TelegramAssetScopeRef | string | null
@@ -576,53 +639,12 @@ async function sendAdminTelegramMessage(
     await logTelegramMessage({ scope, module: 'operations', text: logPayload, ok, error });
   };
 
-  const url = `https://api.telegram.org/bot${creds.token}/sendMessage`;
-  const sendPayload = async (chatId: string) =>
-    await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text: text.slice(0, 4096),
-        disable_web_page_preview: false,
-      }),
-    });
-
-  const parseResponse = async (res: Response): Promise<Record<string, unknown>> =>
-    (await res.json().catch(() => ({}))) as Record<string, unknown>;
-
-  let res = await sendPayload(creds.chatId);
-  let json = await parseResponse(res);
-  if (!res.ok || !json?.ok) {
-    const description = String(json?.description ?? res.statusText ?? 'sendMessage failed');
-    const migrateTo =
-      json?.parameters &&
-      typeof json.parameters === 'object' &&
-      typeof (json.parameters as { migrate_to_chat_id?: unknown }).migrate_to_chat_id === 'number'
-        ? String((json.parameters as { migrate_to_chat_id: number }).migrate_to_chat_id)
-        : null;
-
-    // Group -> supergroup migrations return migrate_to_chat_id. Retry immediately to avoid dropped alerts.
-    if (description.includes('group chat was upgraded to a supergroup chat') && migrateTo) {
-      console.warn(
-        `[telegram-admin] chat migrated; retrying with chat_id=${migrateTo}. ` +
-          'Update TELEGRAM_ADMIN_CHAT_ID secret to this value.'
-      );
-      res = await sendPayload(migrateTo);
-      json = await parseResponse(res);
-      if (res.ok && json?.ok) {
-        await logSend(true);
-        return { ok: true };
-      }
-    }
-
-    const desc = String(json?.description ?? res.statusText ?? description);
-    console.error('[telegram-admin] sendMessage failed:', desc);
-    await logSend(false, desc);
-    return { ok: false, error: desc };
-  }
-  await logSend(true);
-  return { ok: true };
+  return sendTelegramAdminChatMessage({
+    token: creds.token,
+    chatId: creds.chatId,
+    text,
+    logSend,
+  });
 }
 
 async function loadAdminSettings(propertyId?: string): Promise<TelegramAdminSettings | null> {
