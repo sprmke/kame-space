@@ -59,17 +59,24 @@ Deno.test('superhost-assessment-cron rejects a caller with no secret and no sess
   assertEquals(calls, [], 'no scoring or database work before the guard passes');
 });
 
-Deno.test('superhost-assessment-cron refuses a non-POST verb', async () => {
+Deno.test('superhost-assessment-cron refuses a non-POST verb with 405 and no Sentry event', async () => {
   calls = [];
-  const response = await handler!(
-    new Request(`${FUNCTIONS_URL}/superhost-assessment-cron`, { method: 'GET' })
-  );
+  const originalDsn = Deno.env.get('SENTRY_DSN');
+  const { resetSentryDsnCacheForTests } = await import('../../_shared/sentry.ts');
+  Deno.env.set('SENTRY_DSN', 'http://public@127.0.0.1:54321/1');
+  resetSentryDsnCacheForTests();
+  try {
+    const response = await handler!(
+      new Request(`${FUNCTIONS_URL}/superhost-assessment-cron`, { method: 'GET' })
+    );
 
-  // 405 would be the precise code; this handler's catch maps the thrown method guard to 400,
-  // the same status-flattening recorded for the upload endpoints. The invariant pinned here is
-  // the rejection without I/O, not the exact code.
-  assert([400, 401, 405].includes(response.status), `got ${response.status}`);
-  assertEquals(calls, []);
+    assertEquals(response.status, 405);
+    assertEquals(calls, [], 'method guard must not run scoring or report to Sentry');
+  } finally {
+    if (originalDsn === undefined) Deno.env.delete('SENTRY_DSN');
+    else Deno.env.set('SENTRY_DSN', originalDsn);
+    resetSentryDsnCacheForTests();
+  }
 });
 
 Deno.test('restores the environment for later test files', () => {

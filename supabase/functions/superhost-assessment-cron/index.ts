@@ -16,6 +16,7 @@ import {
 import { verifySuperAdminJwt } from '../_shared/superAdminAuth.ts';
 import { captureSentryException } from '../_shared/sentry.ts';
 import {
+  EdgeError,
   handleOptions,
   jsonError,
   jsonResponse,
@@ -68,6 +69,10 @@ serveHandler('superhost-assessment-cron', async (req) => {
     }
     return jsonResponse(req, { success: true, ...result });
   } catch (error) {
+    if (error instanceof EdgeError && error.status < 500) {
+      console.warn('superhost-assessment-cron:', error.message);
+      return jsonError(req, error.message, error.status);
+    }
     if (cronRun) {
       await recordJobHeartbeat('superhost-assessment-cron', {
         ok: false,
