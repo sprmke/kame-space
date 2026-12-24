@@ -26,7 +26,7 @@ import type { SdBank } from '@/features/guest/sd-form/lib/sdFormSchema';
 
 import { usePropertyIdParam } from '@/features/dashboard/org/lib/adminApiScope';
 
-import { BOOKING_QUERY_KEY } from './useBooking';
+import { bookingDetailQueryKey, useBookingDetailScope } from './useBooking';
 import { invalidateBookingAiReviewQueries } from './useBookingAiReview';
 import { invalidateBookingsListForProperty } from './useBookings';
 import { callUpdateBookingDetails } from '../lib/updateBookingDetailsApi';
@@ -141,6 +141,7 @@ type MutationArgs = {
 export function useUpdateBooking() {
   const qc = useQueryClient();
   const propertyId = usePropertyIdParam();
+  const detailScope = useBookingDetailScope();
 
   return useMutation({
     mutationFn: async ({
@@ -164,7 +165,7 @@ export function useUpdateBooking() {
     },
 
     onSuccess: async (updated, { bookingId }) => {
-      qc.setQueryData(BOOKING_QUERY_KEY(bookingId), updated);
+      qc.setQueryData(bookingDetailQueryKey(bookingId, detailScope), updated);
       await invalidateBookingsListForProperty(qc, propertyId);
       await invalidateBookingAiReviewQueries(qc, bookingId);
     },
