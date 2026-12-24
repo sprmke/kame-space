@@ -2,6 +2,7 @@ import type { Breadcrumb, ErrorEvent } from '@sentry/react';
 import { describe, expect, it } from 'vitest';
 
 import {
+  SENTRY_IGNORE_ERRORS,
   isSentryInitialised,
   isSentrySdkEnabled,
   resolveTracePropagationTargets,
@@ -91,6 +92,32 @@ describe('scrubEvent', () => {
 
     expect(() => scrubEvent(event)).not.toThrow();
     expect(scrubEvent(event)).toBe(event);
+  });
+});
+
+function matchesIgnorePattern(message: string): boolean {
+  return SENTRY_IGNORE_ERRORS.some((pattern) =>
+    typeof pattern === 'string' ? message.includes(pattern) : pattern.test(message)
+  );
+}
+
+describe('SENTRY_IGNORE_ERRORS', () => {
+  it('drops browser storage deletion and extension Object Not Found rejections', () => {
+    expect(
+      matchesIgnorePattern('UnknownError: Database deleted by request of the user')
+    ).toBe(true);
+    expect(
+      matchesIgnorePattern(
+        'Non-Error promise rejection captured with value: Object Not Found Matching Id:3, MethodName:update, ParamCount:4'
+      )
+    ).toBe(true);
+  });
+
+  it('keeps app faults and other promise rejections reportable', () => {
+    expect(matchesIgnorePattern('TypeError: Cannot read properties of undefined')).toBe(false);
+    expect(
+      matchesIgnorePattern('Non-Error promise rejection captured with value: Something else')
+    ).toBe(false);
   });
 });
 

@@ -230,3 +230,4 @@ so a zero result there is not evidence of a broken client.
 - Feed the host Analytics module (occupancy / ADR / RevPAR) from PostHog.
 - Use PostHog feature flags for plan or RBAC gates. Entitlements stay in `planFeatures`.
 - Capture an expected user outcome as an exception.
+- Widen `SENTRY_IGNORE_ERRORS` in `ui/src/lib/sentry/init.ts` beyond observed browser-generated messages with no app frames; keep it to real noise from Sentry.
