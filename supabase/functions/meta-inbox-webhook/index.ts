@@ -21,6 +21,7 @@ import {
   flattenMetaWebhookPayload,
   platformFromMetaObject,
 } from '../_shared/metaInboxEvents.ts';
+import { normalizeUpstreamHtmlError } from '../_shared/upstreamHtmlError.ts';
 
 // Public by contract: Meta calls this, and the signature check below is the boundary.
 servePublic('meta-inbox-webhook', async (req) => {
@@ -113,8 +114,9 @@ servePublic('meta-inbox-webhook', async (req) => {
   } catch (error) {
     // The enqueue is the one write that cannot be deferred: if it fails, Meta must retry or
     // the whole batch is lost. Safe to repeat, because the insert is unique on event_key.
-    console.error('[meta-inbox-webhook] enqueue failed:', error);
-    await captureSentryException(error, {
+    const concise = normalizeUpstreamHtmlError(error);
+    console.error('[meta-inbox-webhook] enqueue failed:', concise.message);
+    await captureSentryException(concise, {
       logPrefix: 'meta-inbox-webhook',
       url: req.url,
       method: req.method,
