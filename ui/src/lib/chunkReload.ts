@@ -87,6 +87,8 @@ type ReloadDeps = {
   reload?: () => void;
   /** Injectable for tests; unregisters stale workers, then reloads. */
   reset?: (reload: () => void) => void;
+  /** The original browser error from Vite's preloadError event, kept as the report cause. */
+  cause?: unknown;
 };
 
 function sessionStorageOrNull(): Pick<Storage, 'getItem' | 'setItem'> | null {
@@ -196,7 +198,14 @@ export function reloadForChunkError(deps: ReloadDeps = {}): boolean {
   const { action, state } = decideChunkRecovery(readState(storage), now, pageId);
   if (action === 'handled') return true;
   if (action === 'give-up') {
-    captureError(new Error('Chunk load still failing after a reload and a worker reset'), {
+    // Mark this document as handled so the error boundary's follow-up call does not
+    // file a second give-up report for the same failure.
+    writeState(storage, { pageId, attempts: state.attempts, at: now });
+    const giveUp = new Error('Chunk load still failing after a reload and a worker reset') as Error & {
+      cause?: unknown;
+    };
+    if (deps.cause !== undefined) giveUp.cause = deps.cause;
+    captureError(giveUp, {
       level: 'error',
       tags: { chunk_load: 'repeat_failure' },
       fingerprint: ['chunk_load', 'repeat_failure'],
@@ -231,7 +240,10 @@ export function resetAppShellAndReload(): void {
 export function installChunkErrorRecovery(): void {
   if (typeof window === 'undefined') return;
   window.addEventListener('vite:preloadError', (event) => {
-    event.preventDefault();
-    reloadForChunkError();
+    const payload = (event as Event & { payload?: unknown }).payload;
+    // Vite resolves a failed lazy import to `undefined` when preventDefault() is called.
+    // Only cancel the event while a reload/reset is under way; on give-up let the real
+    // browser error reach the route error boundary.
+    if (reloadForChunkError({ cause: payload })) event.preventDefault();
   });
 }
