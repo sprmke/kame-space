@@ -13,6 +13,22 @@ import { callEdgeFunction, type EdgeCallError } from '@/features/dashboard/org/l
 
 export const BOOKING_QUERY_KEY = (id: string) => ['booking', id] as const;
 
+/**
+ * Scope used by `useBooking`'s detail query key on the current route. Data writes
+ * (`setQueryData`, `getQueryData`, `refetchQueries`) must use `bookingDetailQueryKey`
+ * with the same scope; the 2-segment prefix is only for invalidation.
+ */
+export function useBookingDetailScope(): { propertyId: string | null; parkingId: string | null } {
+  const propertyId = usePropertyIdParam();
+  const parkingContext = useOptionalParkingContext();
+  return { propertyId, parkingId: parkingContext?.parking.id ?? null };
+}
+
+export function useBookingDetailQueryKey(bookingId: string | undefined) {
+  const scope = useBookingDetailScope();
+  return bookingDetailQueryKey(bookingId ?? '', scope);
+}
+
 export function bookingDetailQueryKey(
   bookingId: string,
   scopeOrPropertyId?: string | null | { propertyId?: string | null; parkingId?: string | null }
