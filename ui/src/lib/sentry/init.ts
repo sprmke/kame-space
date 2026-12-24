@@ -89,6 +89,15 @@ export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   return event;
 }
 
+/** Browser-generated rejections with no app frames; grow this list from real Sentry data only. */
+export const SENTRY_IGNORE_ERRORS: Array<string | RegExp> = [
+  'ResizeObserver loop limit exceeded',
+  'ResizeObserver loop completed with undelivered notifications',
+  'Non-Error promise rejection captured with value: undefined',
+  /Database deleted by request of the user/i,
+  /Object Not Found Matching Id:\d+, MethodName:update, ParamCount:4/,
+];
+
 export function initSentry(): void {
   if (!dsn || initialised) return;
 
@@ -135,11 +144,7 @@ export function initSentry(): void {
         /^safari-web-extension:/,
       ],
       // Deliberately small. Grow it from real data, not from guesses.
-      ignoreErrors: [
-        'ResizeObserver loop limit exceeded',
-        'ResizeObserver loop completed with undelivered notifications',
-        'Non-Error promise rejection captured with value: undefined',
-      ],
+      ignoreErrors: SENTRY_IGNORE_ERRORS,
       beforeSend: scrubEvent,
       beforeBreadcrumb: scrubBreadcrumb,
     });
