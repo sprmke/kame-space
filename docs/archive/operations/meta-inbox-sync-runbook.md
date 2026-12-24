@@ -133,6 +133,13 @@ per minute per connection).
 interval doubles. At 90% only `check_now` runs, so a host opening the inbox still gets a fresh
 check while background work pauses.
 
+## Upstream gateway errors
+
+When Supabase's REST gateway is unavailable (a 522 HTML timeout page), `meta-inbox-webhook`
+condenses the page to `Upstream gateway error: ...` before logging and Sentry capture and
+returns 500 so Meta retries the idempotent enqueue. A burst of these is an upstream outage,
+not a webhook bug.
+
 ## Sentry alerts to configure
 
 | Alert                 | Trigger                                                               |
