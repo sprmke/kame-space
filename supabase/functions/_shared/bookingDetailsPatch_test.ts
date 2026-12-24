@@ -3,6 +3,7 @@ import { assertEquals, assertThrows } from 'https://deno.land/std@0.224.0/assert
 import {
   BOOKING_PATCH_ALLOWED_COLUMNS,
   BOOKING_PATCH_COLUMN_PERMISSIONS,
+  assertBookingBalanceNonNegative,
   assertBookingPropertyScope,
   bookingAssetClearPatch,
   assertStayDateOrder,
@@ -79,6 +80,18 @@ Deno.test('sanitizeBookingPatchPayload validates numeric fields', () => {
   });
   assertEquals(patch.booking_rate, 5000);
   assertEquals(patch.down_payment, 1000);
+});
+
+Deno.test('assertBookingBalanceNonNegative rejects a negative computed balance before the DB write', () => {
+  assertThrows(
+    () => assertBookingBalanceNonNegative({ booking_rate: 5000, down_payment: 6000, balance: -1000 }),
+    Error,
+    'Down payment cannot exceed booking rate'
+  );
+  assertEquals(
+    assertBookingBalanceNonNegative({ booking_rate: 5000, down_payment: 1000, balance: 4000 }),
+    undefined
+  );
 });
 
 Deno.test('sanitizeBookingPatchPayload requires real booleans', () => {
