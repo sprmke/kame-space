@@ -92,23 +92,29 @@ function guestPaymentInfoUrl(propertySlug: string | null): string {
   return `${base}?property=${encodeURIComponent(propertySlug)}`;
 }
 
+export async function fetchGuestPaymentInfo(
+  propertySlug: string | null
+): Promise<GuestPaymentInfo> {
+  const res = await fetch(guestPaymentInfoUrl(propertySlug));
+  const json = (await res.json()) as {
+    success?: boolean;
+    error?: string;
+    data?: GuestPaymentInfo;
+  };
+  if (!res.ok || !json.success || !json.data) {
+    throw Object.assign(new Error(json.error ?? 'Failed to load payment info'), {
+      status: res.status,
+    });
+  }
+  return json.data;
+}
+
 export function useGuestPaymentInfo() {
   const propertySlug = useGuestPropertySlug() || null;
 
   return useQuery({
     queryKey: ['guest-payment-info', propertySlug],
-    queryFn: async (): Promise<GuestPaymentInfo> => {
-      const res = await fetch(guestPaymentInfoUrl(propertySlug));
-      const json = (await res.json()) as {
-        success?: boolean;
-        error?: string;
-        data?: GuestPaymentInfo;
-      };
-      if (!json.success || !json.data) {
-        throw new Error(json.error ?? 'Failed to load payment info');
-      }
-      return json.data;
-    },
+    queryFn: () => fetchGuestPaymentInfo(propertySlug),
     staleTime: 5 * 60 * 1000,
     placeholderData: DEFAULT_GUEST_PAYMENT_INFO,
   });

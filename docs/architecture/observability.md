@@ -50,7 +50,10 @@ The browser half of the rule is applied at two seams, `reportQueryError` and
 | Local host                                                                     | A production build served on `localhost` / `127.0.0.1` never initialises Sentry, and `environment` resolves to `local`.                                                                            |
 
 Server faults (5xx), thrown logic errors, and a chunk load that survives recovery still
-report. Filtering belongs in those two modules, not in per-feature catches.
+report. Filtering belongs in those two modules, not in per-feature catches. Feature fetch
+helpers that turn an HTTP response into an `Error` must keep the HTTP `status` on the error
+(`Error & { status }`) so `reportQueryError` can tell an expected 4xx outcome from a thrown
+fault.
 
 ## Shared ids
 
