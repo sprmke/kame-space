@@ -16,8 +16,13 @@ type EdgeJson = {
   data?: Record<string, unknown>;
 };
 
-function unwrapEdgePayload(json: EdgeJson): Record<string, unknown> {
-  if (!json.success) throw new Error(json.error ?? 'Request failed');
+function unwrapEdgePayload(json: EdgeJson, status?: number): Record<string, unknown> {
+  if (!json.success) {
+    throw Object.assign(
+      new Error(json.error ?? 'Request failed'),
+      status !== undefined ? { status } : {}
+    );
+  }
   const payload = json.data;
   if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
     return payload;
@@ -49,7 +54,7 @@ async function guestEdgePost(path: string, body: Record<string, unknown>) {
     body: JSON.stringify(body),
   });
   const json = (await res.json()) as EdgeJson;
-  return unwrapEdgePayload(json);
+  return unwrapEdgePayload(json, res.status);
 }
 
 async function guestEdgeGet(path: string, search: URLSearchParams) {
@@ -62,7 +67,7 @@ async function guestEdgeGet(path: string, search: URLSearchParams) {
     },
   });
   const json = (await res.json()) as EdgeJson;
-  return unwrapEdgePayload(json);
+  return unwrapEdgePayload(json, res.status);
 }
 
 export type GuestChatStartResult = {
@@ -134,7 +139,7 @@ async function guestEdgePatch(path: string, body: Record<string, unknown>) {
     body: JSON.stringify(body),
   });
   const json = (await res.json()) as EdgeJson;
-  return unwrapEdgePayload(json);
+  return unwrapEdgePayload(json, res.status);
 }
 
 export type GuestChatAttachment = {
@@ -226,7 +231,7 @@ async function guestEdgePostForm(path: string, formData: FormData) {
     body: formData,
   });
   const json = (await res.json()) as EdgeJson;
-  return unwrapEdgePayload(json);
+  return unwrapEdgePayload(json, res.status);
 }
 
 export async function uploadGuestChatAttachment(

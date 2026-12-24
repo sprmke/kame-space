@@ -69,7 +69,9 @@ export async function fetchGuestReview(bookingId: string): Promise<GuestReviewBo
       json.message ??
       json.error ??
       'This review link is not available. Please contact your host if you think this is a mistake.';
-    throw new Error(typeof msg === 'string' ? msg : 'Review unavailable');
+    throw Object.assign(new Error(typeof msg === 'string' ? msg : 'Review unavailable'), {
+      status: res.status,
+    });
   }
   return json.data as GuestReviewBootstrap;
 }
@@ -147,7 +149,9 @@ export async function fetchSdForm(bookingId: string): Promise<SdFormBootstrap> {
       json.message ??
       json.error ??
       'This form is not available. Please use the link from your email or contact us on Facebook.';
-    throw new Error(typeof msg === 'string' ? msg : 'Form unavailable');
+    throw Object.assign(new Error(typeof msg === 'string' ? msg : 'Form unavailable'), {
+      status: res.status,
+    });
   }
   return json.data as SdFormBootstrap;
 }

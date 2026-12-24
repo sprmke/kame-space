@@ -57,7 +57,7 @@ export type PublicParkingDetail = {
   recommendedBadge?: boolean;
 };
 
-async function fetchPublicParking(slug: string): Promise<PublicParkingDetail> {
+export async function fetchPublicParking(slug: string): Promise<PublicParkingDetail> {
   const res = await fetch(
     `${FUNCTIONS_URL}/get-public-parking?parking=${encodeURIComponent(slug)}`,
     {
@@ -73,7 +73,7 @@ async function fetchPublicParking(slug: string): Promise<PublicParkingDetail> {
     error?: string;
   };
   if (!res.ok || !json.success || !json.data) {
-    throw new Error(json.error ?? 'Parking not found');
+    throw Object.assign(new Error(json.error ?? 'Parking not found'), { status: res.status });
   }
   return json.data;
 }
