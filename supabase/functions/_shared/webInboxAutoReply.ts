@@ -20,6 +20,7 @@ import {
 } from './socialInboxService.ts';
 import { maybeNotifyGuestOfHostWebReply } from './guestChatEmail.ts';
 import { buildWebMessageExternalId } from './webGuestChatIds.ts';
+import { truncateUtf16Safe } from './stringTruncate.ts';
 
 async function loadWebPropertyContext(propertyId: string | null): Promise<{
   propertyName: string | null;
@@ -111,7 +112,7 @@ export async function maybeAutoReplyToWebInbound(
   });
   await updateConversationAfterMessage(conversationId, {
     direction: 'outbound',
-    subject_preview: draft.slice(0, 500),
+    subject_preview: truncateUtf16Safe(draft, 500),
     last_message_at: now,
     guest_unread_delta: 1,
     ...(reply.handoffRequested
