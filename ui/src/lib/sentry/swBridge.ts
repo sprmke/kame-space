@@ -13,19 +13,24 @@ import { captureError } from './capture';
 const SW_ERROR_MESSAGE_TYPE = 'gfm:sw-error';
 
 /**
- * Browser storage failures are not code faults. Safari reports "unable to open database
- * file on disk" when its storage is evicted or exhausted (low disk, private mode); the
- * worker can only degrade, and there is no fix for the platform. Reporting one per device
- * buries the faults we can act on.
+ * Browser storage and connectivity outcomes are not code faults. Safari reports "unable to open
+ * database file on disk" when its storage is evicted or exhausted; a worker fetch failure
+ * ("A network error occurred.", "Failed to fetch", bare "Load failed") is an offline/transport
+ * outcome. Reporting one per device buries the faults we can act on.
  */
-const STORAGE_FAILURE_PATTERNS = [
+const NON_FAULT_PATTERNS = [
   /unable to open database file/i,
   /quotaexceeded/i,
   /database (?:connection is closing|is closed)/i,
+  /database deleted by request of the user/i,
+  /network error occurred/i,
+  /failed to fetch/i,
+  /^load failed$/i,
+  /networkerror/i,
 ];
 
-export function isBrowserStorageFailure(message: string): boolean {
-  return STORAGE_FAILURE_PATTERNS.some((pattern) => pattern.test(message));
+export function isServiceWorkerNonFault(message: string): boolean {
+  return NON_FAULT_PATTERNS.some((pattern) => pattern.test(message));
 }
 
 type SwErrorPayload = {
@@ -54,7 +59,7 @@ export function installServiceWorkerErrorBridge(): void {
     const error = new Error(`Service worker (${handler}): ${message}`);
     if (typeof data.stack === 'string' && data.stack) error.stack = data.stack;
 
-    if (isBrowserStorageFailure(message)) return;
+    if (isServiceWorkerNonFault(message)) return;
 
     captureError(error, {
       tags: { runtime: 'service_worker', sw_handler: handler },
