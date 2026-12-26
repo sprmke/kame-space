@@ -4,6 +4,10 @@ Operational guide for host → platform recurring plan payments via PayMongo **H
 
 Plan: [`docs/workflow/done/paymongo-subscription-billing.md`](../../workflow/done/paymongo-subscription-billing.md) (original per-property build, historical — checkout/webhook code has since been rewritten org-level, see [`docs/workflow/done/org-level-billing-migration.md`](../../workflow/done/org-level-billing-migration.md)).
 
+## Online payments switch
+
+PayMongo only runs when **`platform_payment_settings.paymongo_enabled`** is on (super admin, **`/admin/pricing/payment-settings`**). It is **off by default** (migration `20261352000000_manual_payments.sql`, issue #857): new plan and parking payments are then bank transfer or e-wallet payments to the Kame Space accounts on that page, and the super admin approves each uploaded receipt in `manual-payment-reviews`. The switch can only be turned on when `PAYMONGO_SECRET_KEY` is set. Turning it on or off never drops money: PayMongo webhooks and reconcile keep honoring links created earlier, and receipts already uploaded are still reviewed.
+
 ## Sandbox (development)
 
 1. Create a PayMongo account and enable **Test mode** in the dashboard.

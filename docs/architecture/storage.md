@@ -71,6 +71,8 @@ Deliberately **not** applied to `_shared/storageSignedUrl.ts` (`createSignedStor
 
 **New-flow buckets (Phase 0):** `parking-endorsements`, `approved-gafs`, `approved-pet-forms`, `sd-refund-receipts`. Guest doc buckets + parking endorsements are private (cost-abuse Phase 2); admin PDF buckets were always private. Defined in `20260501000006`–`20260501000008` + `20261310120000` / `20261310120100`. See [[NEW_FLOW_PLAN|New Booking Flow — Implementation Plan]] §2 and **[[migration-runbook|Migration Runbook — New Booking Flow]] §1.1**.
 
+**Manual payments (PayMongo off, issue #857):** **`manual-payments`**: private bucket, 10 MB, JPEG / PNG / WebP / HEIC / HEIF / PDF, created in **`20261352000000_manual_payments.sql`** with a service-role-only policy. `receipts/{kind}/{transactionId}/{receiptId}.{ext}` is written by `submit-manual-payment` after a magic-byte check; `qr/{accountId}-{suffix}.{ext}` (payee QR codes) by `platform-payment-settings`. Reads are signed URLs only: 10 minutes for a receipt in `manual-payment-reviews`, 1 hour for a QR shown to payers. Nothing is pruned.
+
 **Import uploads (Smart AI Data Importer):** **`import-uploads`** — private bucket, **`text/csv`** only, 15 MB file limit. Created in **`20261007120000_import_batches.sql`**. Objects at `{orgId}/{batchId}/{filename}`; written by **`import-parse-file`**, deleted by **`import-cancel`**. Service-role policy only — no guest or anon access.
 
 **Marketing AI generation (Generate tab):** no new bucket — two prefixes inside the existing public **`property-media`** bucket (50 MB, `image/*` + `video/*` + `audio/*`), so no bucket migration and no `config.toml` change.

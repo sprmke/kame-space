@@ -31,6 +31,18 @@ import { extractWebhookInner, readMetadataString } from './paymongoWebhookMetada
 import { WorkflowOrchestrator } from './workflowOrchestrator.ts';
 import { buildActorContext } from './activityLog.ts';
 import { logParkingStatusChange } from './parkingActivity.ts';
+import {
+  hasOpenManualReceipt,
+  latestManualReceipt,
+  loadManualPaymentDetails,
+  type ManualPaymentDetails,
+  type ManualReceiptSummary,
+  paymentModeFromSettings,
+} from './manualPaymentDetails.ts';
+import {
+  getPlatformPaymentSettings,
+  type PlatformPaymentSettings,
+} from './platformPaymentSettings.ts';
 
 export class ParkingPaymentError extends Error {
   status: number;
@@ -144,16 +156,39 @@ export async function computeParkingPaymentAmounts(
   };
 }
 
+export type ParkingCheckoutResult =
+  | { mode: 'online'; checkoutUrl: string }
+  | {
+      mode: 'manual';
+      checkoutUrl: null;
+      transactionId: string;
+      amountPhp: number;
+      payment: ManualPaymentDetails;
+      receipt: ManualReceiptSummary | null;
+    };
+
+async function manualParkingCheckoutResult(
+  transactionId: string,
+  amountPhp: number,
+  settings: PlatformPaymentSettings
+): Promise<ParkingCheckoutResult> {
+  const [payment, receipt] = await Promise.all([
+    loadManualPaymentDetails(settings),
+    latestManualReceipt('parking_booking', transactionId),
+  ]);
+  return { mode: 'manual', checkoutUrl: null, transactionId, amountPhp, payment, receipt };
+}
+
 /**
  * Guest-initiated "Pay now" — reuses an existing pending transaction/link if one already
  * exists for this booking (idempotent across repeated clicks), else computes amounts and
- * creates a fresh PayMongo Payment Link.
+ * creates a fresh PayMongo Payment Link, or a manual (bank transfer) row while PayMongo is off.
  */
 export async function createParkingPaymentTransaction(
   bookingId: string,
   userId: string,
   userEmail?: string | null
-): Promise<{ checkoutUrl: string }> {
+): Promise<ParkingCheckoutResult> {
   const supabase = createServiceClient();
 
   const { data: booking } = await supabase
@@ -179,21 +214,37 @@ export async function createParkingPaymentTransaction(
   const parkingId = String(booking.parking_id ?? '');
   if (!parkingId) throw new ParkingPaymentError('No claimed parking slot', 409);
 
+  const settings = await getPlatformPaymentSettings();
+  const mode = paymentModeFromSettings(settings);
+
   // Reuse only a link that belongs to the slot currently claimed on this booking. A pending
   // row from a previous host/price is stale money: expire it before creating a fresh one.
   const { data: existing } = await supabase
     .from('parking_payment_transactions')
-    .select('id, checkout_url, parking_id')
+    .select('id, checkout_url, parking_id, provider, guest_charge_total')
     .eq('booking_id', bookingId)
     .eq('status', 'pending')
     .maybeSingle();
   if (existing) {
-    if (String(existing.parking_id) === parkingId && existing.checkout_url) {
-      return { checkoutUrl: String(existing.checkout_url) };
+    const sameSlot = String(existing.parking_id) === parkingId;
+    if (existing.provider === 'manual') {
+      // A receipt under review is never replaced, whatever the switch says now.
+      const underReview = await hasOpenManualReceipt('parking_booking', String(existing.id));
+      if (sameSlot && (mode === 'manual' || underReview)) {
+        return await manualParkingCheckoutResult(
+          String(existing.id),
+          Number(existing.guest_charge_total),
+          settings
+        );
+      }
+    } else if (sameSlot && existing.checkout_url && mode === 'online') {
+      return { mode: 'online', checkoutUrl: String(existing.checkout_url) };
     }
     await expirePendingParkingTransactions(
       bookingId,
-      'Superseded by a new claim or a different parking slot'
+      sameSlot
+        ? 'Replaced after the payment method changed'
+        : 'Superseded by a new claim or a different parking slot'
     );
   }
 
@@ -226,10 +277,15 @@ export async function createParkingPaymentTransaction(
       host_gross_total: amounts.hostGrossTotal,
       commission_pct: amounts.commissionPct,
       host_net_total: amounts.hostNetTotal,
-      payment_fee_amount: amounts.paymentFeeAmount,
-      platform_net_total: amounts.platformNetTotal,
+      // A transfer to the platform account has no processor cut, so the estimate goes to net.
+      payment_fee_amount: mode === 'manual' ? 0 : amounts.paymentFeeAmount,
+      platform_net_total:
+        mode === 'manual'
+          ? amounts.platformNetTotal + amounts.paymentFeeAmount
+          : amounts.platformNetTotal,
       nights: amounts.nights,
       booking_channel: bookingChannel,
+      provider: mode === 'manual' ? 'manual' : 'paymongo',
       status: 'pending',
     })
     .select('id')
@@ -240,15 +296,36 @@ export async function createParkingPaymentTransaction(
     if ((insertError as { code?: string } | null)?.code === '23505') {
       const { data: winner } = await supabase
         .from('parking_payment_transactions')
-        .select('checkout_url')
+        .select('id, checkout_url, provider, guest_charge_total')
         .eq('booking_id', bookingId)
         .eq('status', 'pending')
         .maybeSingle();
+      if (winner?.provider === 'manual') {
+        return await manualParkingCheckoutResult(
+          String(winner.id),
+          Number(winner.guest_charge_total),
+          settings
+        );
+      }
       if (winner?.checkout_url) {
-        return { checkoutUrl: String(winner.checkout_url) };
+        return { mode: 'online', checkoutUrl: String(winner.checkout_url) };
       }
     }
     throw new ParkingPaymentError('Failed to start payment', 500);
+  }
+
+  if (mode === 'manual') {
+    await captureParkingEvent('parking_checkout_started', {
+      logPrefix: 'parking-payment',
+      distinctId: userId,
+      groups: { organization: String(parking.organization_id), parking: parkingId },
+      properties: { amount_bucket: amountBucketPhp(amounts.guestChargeTotal), mode: 'manual' },
+    });
+    return await manualParkingCheckoutResult(
+      String(inserted.id),
+      amounts.guestChargeTotal,
+      settings
+    );
   }
 
   try {
@@ -272,9 +349,9 @@ export async function createParkingPaymentTransaction(
       logPrefix: 'parking-payment',
       distinctId: userId,
       groups: { organization: String(parking.organization_id), parking: parkingId },
-      properties: { amount_bucket: amountBucketPhp(amounts.guestChargeTotal) },
+      properties: { amount_bucket: amountBucketPhp(amounts.guestChargeTotal), mode: 'online' },
     });
-    return { checkoutUrl: link.checkoutUrl };
+    return { mode: 'online', checkoutUrl: link.checkoutUrl };
   } catch (err) {
     await supabase
       .from('parking_payment_transactions')

@@ -1,9 +1,9 @@
 ---
 stage: in-progress
 title: 'Manual payments while PayMongo is off (receipt upload + review, super-admin switch)'
-status: planned
+status: in-progress
 tags: [planning, billing, paymongo, parking, plans, payments, super-admin]
-updated: 2026-12-21
+updated: 2026-12-27
 ---
 
 # Manual payments while PayMongo is off
@@ -15,6 +15,12 @@ updated: 2026-12-21
 > the Plans page when there is no checkout link (no template change); org rejections reuse the
 > `billing_notice` in-app type plus a new `manual_payment_rejected` billing message kind; added
 > acceptance lines, edge cases and rollback. Issue: https://github.com/sprmke/kame-space/issues/857
+
+> **Progress 2026-12-27:** Phase 1 (backend) built and tested on the local stack. Changes from the
+> plan: one private bucket `manual-payments` holds both receipts and payee QR images (QRs are
+> shown through 1-hour signed URLs, so no public bucket), and the read-side helpers live in
+> `_shared/manualPaymentDetails.ts` (no `paymentMode.ts`). Phase 1 must not ship before Phase 3:
+> with the switch off, checkout answers have no link, and only the Phase 3 UI handles that.
 
 ## Goal
 

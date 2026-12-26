@@ -273,6 +273,7 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'social-inbox-ai-suggest': tool('draft_inbox_reply'),
   'social-inbox-send': tool('propose_send_inbox_reply'),
   'social-inbox-threads': tool('list_inbox_threads', 'propose_mark_inbox_thread_read'),
+  'submit-manual-payment': handoff('org.plans', 'Receipt upload'),
   'submit-listing-authorization': tool('propose_submit_listing_authorization'),
   'submit-org-verification': tool('propose_submit_org_verification'),
   'submit-support-ticket': tool('propose_create_support_ticket'),

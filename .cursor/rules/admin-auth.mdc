@@ -119,7 +119,7 @@ its first line. GET/HEAD/OPTIONS always pass; a missing/expired sudo token retur
   `platform-parking-settings`, `parking-payouts`, `ai-platform-credit-wallet`,
   `ai-platform-global-settings`, `dashboard-assistant-global-settings`, `pricing-plans`,
   `platform-settings`, `update-platform-host-settings`, `decide-contract-consideration`,
-  `ai-platform-generation-overrides`.
+  `ai-platform-generation-overrides`, `manual-payment-reviews` (approve / reject).
   Add a row to `GATED_SUPER_ADMIN_ACTIONS` + the guard call to gate a new one.
 - Not gated: support tickets, Help Center FAQ CRUD (low risk), and
   `super-admin-system-health` `run_probes` (read-only credential checks that write only the

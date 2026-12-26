@@ -4,6 +4,7 @@
  */
 
 import { createClient } from './supabaseJs.ts';
+import { type ManualPaymentAccount, readManualPaymentAccounts } from './manualPaymentReceipt.ts';
 
 export type PlatformPaymentSettings = {
   enabledPaymentMethods: string[];
@@ -14,6 +15,10 @@ export type PlatformPaymentSettings = {
   suspensionCancelDays: number;
   /** Hours an unpaid checkout stays payable before it is closed. */
   pendingCheckoutTtlHours: number;
+  /** Off: new parking and plan payments are manual (receipt upload, super-admin review). */
+  paymongoEnabled: boolean;
+  manualPaymentAccounts: ManualPaymentAccount[];
+  manualPaymentInstructions: string | null;
 };
 
 function db() {
@@ -46,5 +51,12 @@ export async function getPlatformPaymentSettings(): Promise<PlatformPaymentSetti
     gracePeriodDays: Number(data?.grace_period_days ?? 5),
     suspensionCancelDays: Number(data?.suspension_cancel_days ?? 30),
     pendingCheckoutTtlHours: Number(data?.pending_checkout_ttl_hours ?? 24),
+    paymongoEnabled: data?.paymongo_enabled === true,
+    manualPaymentAccounts: readManualPaymentAccounts(data?.manual_payment_accounts),
+    manualPaymentInstructions:
+      typeof data?.manual_payment_instructions === 'string' &&
+      data.manual_payment_instructions.trim()
+        ? data.manual_payment_instructions.trim()
+        : null,
   };
 }

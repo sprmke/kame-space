@@ -1,0 +1,170 @@
+/**
+ * Read side of manual payments (issue #857): payment mode, payee details and receipt state.
+ * Kept apart from `manualPayments.ts` so checkout code can import it without a cycle through
+ * the fulfillment modules.
+ */
+
+import { createServiceClient } from './orgAuth.ts';
+import {
+  MANUAL_PAYMENTS_BUCKET,
+  type ManualPaymentAccount,
+  type ManualPaymentKind,
+} from './manualPaymentReceipt.ts';
+import {
+  getPlatformPaymentSettings,
+  type PlatformPaymentSettings,
+} from './platformPaymentSettings.ts';
+
+export type PaymentMode = 'online' | 'manual';
+
+export type ManualReceiptStatus = 'submitted' | 'approved' | 'rejected';
+export function paymentModeFromSettings(
+  settings: Pick<PlatformPaymentSettings, 'paymongoEnabled'>
+): PaymentMode {
+  return settings.paymongoEnabled ? 'online' : 'manual';
+}
+
+// ─── Payee details shown to payers ─────────────────────────────────────────────
+
+export type PublicManualPaymentAccount = {
+  id: string;
+  type: 'gcash' | 'maya' | 'bank';
+  label: string;
+  accountName: string;
+  accountNumber: string;
+  qrUrl: string | null;
+};
+
+export type ManualPaymentDetails = {
+  accounts: PublicManualPaymentAccount[];
+  instructions: string | null;
+};
+
+export const QR_URL_TTL_SEC = 60 * 60;
+
+/** Payee accounts with a 1-hour signed link to each QR image. */
+export async function signManualPaymentAccounts(
+  accounts: ManualPaymentAccount[]
+): Promise<(ManualPaymentAccount & { qrUrl: string | null })[]> {
+  const sb = createServiceClient();
+  return await Promise.all(
+    accounts.map(async (account) => {
+      if (!account.qrPath) return { ...account, qrUrl: null };
+      const { data } = await sb.storage
+        .from(MANUAL_PAYMENTS_BUCKET)
+        .createSignedUrl(account.qrPath, QR_URL_TTL_SEC);
+      return { ...account, qrUrl: data?.signedUrl ?? null };
+    })
+  );
+}
+
+export async function loadManualPaymentDetails(
+  settings?: PlatformPaymentSettings
+): Promise<ManualPaymentDetails> {
+  const resolved = settings ?? (await getPlatformPaymentSettings());
+  const signed = await signManualPaymentAccounts(resolved.manualPaymentAccounts);
+  const accounts = signed.map(({ qrPath: _qrPath, ...account }) => account);
+  return { accounts, instructions: resolved.manualPaymentInstructions };
+}
+
+// ─── Receipt reads ─────────────────────────────────────────────────────────────
+
+export type ManualReceiptSummary = {
+  id: string;
+  status: ManualReceiptStatus;
+  referenceNumber: string;
+  amountClaimed: number;
+  paidOn: string;
+  submittedAt: string;
+  reviewedAt: string | null;
+  /** Only for rejected receipts: why, so the payer can fix it. */
+  rejectionReason: string | null;
+};
+
+export const RECEIPT_SUMMARY_SELECT =
+  'id, status, reference_number, amount_claimed, paid_on, created_at, reviewed_at, review_note';
+
+export function toManualReceiptSummary(row: Record<string, unknown>): ManualReceiptSummary {
+  const status = row.status as ManualReceiptStatus;
+  return {
+    id: row.id as string,
+    status,
+    referenceNumber: row.reference_number as string,
+    amountClaimed: Number(row.amount_claimed),
+    paidOn: row.paid_on as string,
+    submittedAt: row.created_at as string,
+    reviewedAt: (row.reviewed_at as string | null) ?? null,
+    rejectionReason: status === 'rejected' ? ((row.review_note as string | null) ?? null) : null,
+  };
+}
+
+export async function latestManualReceipt(
+  kind: ManualPaymentKind,
+  transactionId: string
+): Promise<ManualReceiptSummary | null> {
+  const { data } = await createServiceClient()
+    .from('manual_payment_receipts')
+    .select(RECEIPT_SUMMARY_SELECT)
+    .eq('kind', kind)
+    .eq('transaction_id', transactionId)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data ? toManualReceiptSummary(data as Record<string, unknown>) : null;
+}
+
+export async function hasOpenManualReceipt(
+  kind: ManualPaymentKind,
+  transactionId: string
+): Promise<boolean> {
+  const { data } = await createServiceClient()
+    .from('manual_payment_receipts')
+    .select('id')
+    .eq('kind', kind)
+    .eq('transaction_id', transactionId)
+    .eq('status', 'submitted')
+    .limit(1)
+    .maybeSingle();
+  return Boolean(data);
+}
+
+/** Booking ids (of the given ones) with a parking receipt under review. */
+export async function bookingsWithManualReceiptUnderReview(
+  bookingIds: string[]
+): Promise<Set<string>> {
+  if (bookingIds.length === 0) return new Set();
+  const { data, error } = await createServiceClient()
+    .from('manual_payment_receipts')
+    .select('booking_id')
+    .eq('kind', 'parking_booking')
+    .eq('status', 'submitted')
+    .in('booking_id', bookingIds);
+  if (error) throw new Error(error.message);
+  return new Set((data ?? []).map((row) => String(row.booking_id)));
+}
+
+export async function orgHasManualReceiptUnderReview(organizationId: string): Promise<boolean> {
+  const { data, error } = await createServiceClient()
+    .from('manual_payment_receipts')
+    .select('id')
+    .eq('kind', 'org_subscription')
+    .eq('organization_id', organizationId)
+    .eq('status', 'submitted')
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return Boolean(data);
+}
+
+/** Org payment rows with a receipt under review (the sweep must not expire them). */
+export async function orgTransactionsUnderReview(transactionIds: string[]): Promise<Set<string>> {
+  if (transactionIds.length === 0) return new Set();
+  const { data, error } = await createServiceClient()
+    .from('manual_payment_receipts')
+    .select('transaction_id')
+    .eq('kind', 'org_subscription')
+    .eq('status', 'submitted')
+    .in('transaction_id', transactionIds);
+  if (error) throw new Error(error.message);
+  return new Set((data ?? []).map((row) => String(row.transaction_id)));
+}

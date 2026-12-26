@@ -1,0 +1,122 @@
+import { assertEquals, assertThrows } from 'https://deno.land/std@0.208.0/assert/mod.ts';
+
+import {
+  amountCoversExpected,
+  ManualPaymentInputError,
+  normalizeReference,
+  parseManualPaymentAccountsStrict,
+  readManualPaymentAccounts,
+  sha256Hex,
+  sniffReceiptMime,
+  validateAmountClaimed,
+  validatePaidOn,
+  validateReceiptBytes,
+  validateReference,
+} from './manualPaymentReceipt.ts';
+
+function bytesOf(head: number[] | string, total = 32): Uint8Array {
+  const out = new Uint8Array(total);
+  const src = typeof head === 'string' ? Array.from(head).map((c) => c.charCodeAt(0)) : head;
+  out.set(src);
+  return out;
+}
+
+const gcash = {
+  id: 'acct-gcash',
+  type: 'gcash',
+  label: 'GCash',
+  accountName: 'Kame Space',
+  accountNumber: '0917 123 4567',
+};
+
+Deno.test('sniffReceiptMime detects the real file type from its bytes', () => {
+  assertEquals(sniffReceiptMime(bytesOf([0xff, 0xd8, 0xff, 0xe0])), 'image/jpeg');
+  assertEquals(
+    sniffReceiptMime(bytesOf([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+    'image/png'
+  );
+  assertEquals(sniffReceiptMime(bytesOf('RIFF\0\0\0\0WEBPVP8 ')), 'image/webp');
+  assertEquals(sniffReceiptMime(bytesOf('%PDF-1.7\n')), 'application/pdf');
+  assertEquals(sniffReceiptMime(bytesOf('\0\0\0\x18ftypheic')), 'image/heic');
+  // An HTML page renamed to receipt.png is still HTML.
+  assertEquals(sniffReceiptMime(bytesOf('<html><script>alert(1)')), null);
+  assertEquals(sniffReceiptMime(new Uint8Array(4)), null);
+});
+
+Deno.test('validateReceiptBytes rejects empty, oversized and unknown files', () => {
+  assertThrows(() => validateReceiptBytes(new Uint8Array(0)), ManualPaymentInputError);
+  assertThrows(
+    () => validateReceiptBytes(bytesOf([0xff, 0xd8, 0xff]), 16),
+    ManualPaymentInputError,
+    'too large'
+  );
+  assertThrows(() => validateReceiptBytes(bytesOf('GIF89a')), ManualPaymentInputError);
+  assertEquals(validateReceiptBytes(bytesOf('%PDF-1.4')), 'application/pdf');
+});
+
+Deno.test('normalizeReference treats spacing and dashes as the same transfer', () => {
+  assertEquals(normalizeReference('1234 5678-90'), '1234567890');
+  assertEquals(normalizeReference('ab.cd_ef/12'), 'ABCDEF12');
+  assertEquals(validateReference(' 9012 3456 ').normalized, '90123456');
+  assertThrows(() => validateReference('12'), ManualPaymentInputError);
+  assertThrows(() => validateReference('ref#1234'), ManualPaymentInputError);
+  assertThrows(() => validateReference(undefined), ManualPaymentInputError);
+});
+
+Deno.test('validatePaidOn accepts recent Manila dates only', () => {
+  const now = new Date('2026-12-21T10:00:00+08:00');
+  assertEquals(validatePaidOn('2026-12-21', now), '2026-12-21');
+  assertEquals(validatePaidOn('2026-12-01', now), '2026-12-01');
+  assertThrows(() => validatePaidOn('2026-12-22', now), ManualPaymentInputError, 'future');
+  assertThrows(() => validatePaidOn('2026-02-31', now), ManualPaymentInputError);
+  assertThrows(() => validatePaidOn('2026-01-01', now), ManualPaymentInputError, 'too old');
+  assertThrows(() => validatePaidOn('12-21-2026', now), ManualPaymentInputError);
+});
+
+Deno.test('validateAmountClaimed rounds to centavos and rejects non-positive', () => {
+  assertEquals(validateAmountClaimed('1500.456'), 1500.46);
+  assertEquals(validateAmountClaimed(250), 250);
+  assertThrows(() => validateAmountClaimed(0), ManualPaymentInputError);
+  assertThrows(() => validateAmountClaimed('abc'), ManualPaymentInputError);
+});
+
+Deno.test('amountCoversExpected compares in centavos', () => {
+  assertEquals(amountCoversExpected(1000, 1000), true);
+  assertEquals(amountCoversExpected(999.99, 1000), false);
+  assertEquals(amountCoversExpected(1000.004, 1000.001), true);
+});
+
+Deno.test('parseManualPaymentAccountsStrict validates every account', () => {
+  const [account] = parseManualPaymentAccountsStrict([{ ...gcash, qrPath: 'qr/acct-gcash.png' }]);
+  assertEquals(account.accountNumber, '0917 123 4567');
+  assertEquals(account.qrPath, 'qr/acct-gcash.png');
+  assertThrows(
+    () => parseManualPaymentAccountsStrict([{ ...gcash, type: 'paypal' }]),
+    ManualPaymentInputError
+  );
+  assertThrows(
+    () => parseManualPaymentAccountsStrict([{ ...gcash, qrPath: '../receipts/x.png' }]),
+    ManualPaymentInputError
+  );
+  assertThrows(() => parseManualPaymentAccountsStrict([gcash, gcash]), ManualPaymentInputError);
+  assertThrows(
+    () =>
+      parseManualPaymentAccountsStrict(
+        Array.from({ length: 7 }, (_, i) => ({ ...gcash, id: `acct-${i}` }))
+      ),
+    ManualPaymentInputError
+  );
+});
+
+Deno.test('readManualPaymentAccounts skips bad rows instead of failing', () => {
+  const accounts = readManualPaymentAccounts([gcash, { type: 'bank' }, 'junk']);
+  assertEquals(accounts.length, 1);
+  assertEquals(readManualPaymentAccounts(null), []);
+});
+
+Deno.test('sha256Hex is stable', async () => {
+  assertEquals(
+    await sha256Hex(new TextEncoder().encode('abc')),
+    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+  );
+});

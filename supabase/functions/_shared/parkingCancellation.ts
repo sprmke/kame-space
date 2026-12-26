@@ -13,6 +13,7 @@ import {
 } from './parkingGuestOwnership.ts';
 import { expirePendingParkingTransactions } from './parkingPaymentOrchestrator.ts';
 import { createNotification } from './notificationService.ts';
+import { bookingsWithManualReceiptUnderReview } from './manualPaymentDetails.ts';
 import { sendParkingTelegramNotice } from './telegramParking.ts';
 
 export class ParkingCancellationError extends Error {
@@ -99,6 +100,14 @@ export async function cancelParkingBooking(
   }
 
   if (booking.status === 'PENDING_PAYMENT') {
+    // Money may already be on its way: paid parking is non-refundable, so the guest waits for
+    // the receipt review instead of cancelling mid-check (#857).
+    if (await bookingsWithManualReceiptUnderReview([bookingId]).then((ids) => ids.has(bookingId))) {
+      throw new ParkingCancellationError(
+        'Your payment receipt is being checked. You can cancel after it is reviewed.',
+        409
+      );
+    }
     // One guarded write, not release-then-cancel: a half state between the two writes let the
     // expire cron re-broadcast a request the guest was already cancelling (M-4).
     const { data: cancelled, error } = await supabase

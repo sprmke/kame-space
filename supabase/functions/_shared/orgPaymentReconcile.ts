@@ -5,6 +5,7 @@
  * it still fits and kept as account credit if it does not.
  */
 
+import { orgTransactionsUnderReview } from './manualPaymentDetails.ts';
 import { createServiceClient } from './orgAuth.ts';
 import {
   expirePaymongoCheckoutSession,
@@ -145,14 +146,20 @@ export async function sweepOrgPayments(options: {
 
   const { data: pending, error } = await db()
     .from('org_payment_transactions')
-    .select('id, created_at, expires_at, provider_reference')
+    .select('id, created_at, expires_at, provider, provider_reference')
     .eq('status', 'pending')
     .lte('created_at', tenMinAgo)
     .order('created_at', { ascending: true })
     .limit(50);
   if (error) throw new Error(error.message);
 
+  // Manual payments with a receipt under review wait for the reviewer, not the TTL.
+  const underReview = await orgTransactionsUnderReview(
+    (pending ?? []).filter((t) => t.provider === 'manual').map((t) => t.id as string)
+  );
+
   for (const txn of pending ?? []) {
+    if (underReview.has(txn.id as string)) continue;
     try {
       const result = await reconcilePendingOrgPaymentTransaction(txn.id as string, { force: true });
       if (result === 'fulfilled') {
