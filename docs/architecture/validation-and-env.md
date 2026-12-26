@@ -321,6 +321,7 @@ When set, matching cron endpoints require the corresponding header. See **`docs/
 | `PROPERTY_PAGE_VIEWS_PRUNE_CRON_SECRET`      | `X-Property-Page-Views-Prune-Cron-Secret`                                 |
 | `ACTIVITY_LOG_RETENTION_CRON_SECRET`         | `X-Activity-Log-Retention-Cron-Secret`                                    |
 | `QUERY_CACHE_SWEEP_CRON_SECRET`              | `X-Query-Cache-Sweep-Cron-Secret` (Vault `query_cache_sweep_cron_secret`) |
+| `AGENT_WORKER_CRON_SECRET`                   | `X-Agent-Worker-Cron-Secret` (Vault `agent_worker_cron_secret`)           |
 
 **Debug logging:** `EDGE_LOG_DEBUG=true` turns on verbose `_shared/requestLog.ts` request logs. Leave unset in production.
 
