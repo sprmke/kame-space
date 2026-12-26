@@ -79,6 +79,8 @@ export const APP_ANALYTICS_EVENTS = [
   'inbox_auto_reply_sent',
   'inbox_ai_suggest_used',
   'review_draft_ai_used',
+  'agent_suggestion_created',
+  'agent_suggestion_decided',
   'trip_hub_opened',
   'trip_hub_section_opened',
   'guest_trip_viewed',

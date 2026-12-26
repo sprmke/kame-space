@@ -18,6 +18,8 @@ function row(overrides: Partial<MaintenanceItemRow> = {}): MaintenanceItemRow {
     telegram_reminder_interval: 'daily_noon',
     telegram_message_template: null,
     completed_at: null,
+    priority: null,
+    source_suggestion_id: null,
     created_by: null,
     created_at: '2026-11-01T00:00:00.000Z',
     updated_at: '2026-11-01T00:00:00.000Z',

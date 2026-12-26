@@ -1,0 +1,216 @@
+/**
+ * Host decisions on AI-prepared actions: approve (optionally with edits), decline, revise ("tell
+ * the AI"), undo. The caller has already verified the host may act on this suggestion's property
+ * with the action's own permission leaf; this module re-checks plan and preconditions, writes the
+ * audit trail and closes the loop with the guest.
+ */
+
+import { buildActorContext, logActivity } from '../activityLog.ts';
+import { manilaTodayYmd } from '../calendarAvailabilityManila.ts';
+import type { InboxAccessContext } from '../inboxAccess.ts';
+import { sendInboxReply } from '../inboxSendReplyAction.ts';
+import type { PropertyAccessContext } from '../orgAuth.ts';
+import { capturePostHogEvent } from '../posthog.ts';
+import { hasPropertyPermission } from '../propertyTeamPermissions.ts';
+import { getConversationById } from '../socialInboxService.ts';
+import { canonicalJson, type DeclineReason } from './agentPolicy.ts';
+import { reviseSuggestionPayload } from './agentRevise.ts';
+import {
+  type AgentSuggestionRow,
+  declineSuggestion,
+  editSuggestionPayload,
+  executeSuggestion,
+  patchSuggestionResult,
+  SuggestionConflictError,
+  undoSuggestion,
+} from './agentSuggestions.ts';
+
+export type GuestNoteOutcome =
+  'sent' | 'not_requested' | 'no_conversation' | 'no_permission' | 'failed';
+
+function approverFor(access: PropertyAccessContext, req: Request) {
+  return {
+    userId: access.user.id,
+    email: access.user.email ?? null,
+    actor: buildActorContext('dashboard', { propertyAccess: access }, req),
+  };
+}
+
+function hoursSince(iso: string): number {
+  return Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 3600_000));
+}
+
+/** Sends the fixed, code-built note to the guest as the approving host. Never throws. */
+export async function sendGuestNote(
+  row: AgentSuggestionRow,
+  access: PropertyAccessContext
+): Promise<GuestNoteOutcome> {
+  const payload = row.payload as Record<string, unknown>;
+  const note = typeof payload.guest_note === 'string' ? payload.guest_note.trim() : '';
+  const conversationId =
+    typeof payload.conversation_id === 'string' ? payload.conversation_id : null;
+  if (payload.notify_guest !== true || !note) return 'not_requested';
+  if (!conversationId) return 'no_conversation';
+  if (!hasPropertyPermission(access.permissions, 'inbox.messages:edit')) return 'no_permission';
+  try {
+    const conv = await getConversationById(row.organization_id, conversationId);
+    if (!conv || (conv as { property_id?: string | null }).property_id !== row.property_id) {
+      return 'no_conversation';
+    }
+    const ctx: InboxAccessContext = {
+      kind: 'property',
+      org: access.org,
+      orgId: access.org.id,
+      propertyId: access.property.id,
+      parkingId: null,
+      scope: { propertyId: access.property.id, parkingId: null },
+    };
+    await sendInboxReply(ctx, conv, access.user.id, note);
+    return 'sent';
+  } catch (err) {
+    console.warn('[agentDecisions] guest note failed:', (err as Error).message);
+    return 'failed';
+  }
+}
+
+async function track(
+  row: AgentSuggestionRow,
+  access: PropertyAccessContext,
+  req: Request,
+  decision: 'approved' | 'declined' | 'revised' | 'undone',
+  extra: Record<string, unknown> = {}
+) {
+  await capturePostHogEvent('agent_suggestion_decided', {
+    logPrefix: 'agent-suggestions',
+    request: req,
+    distinctId: access.user.id,
+    groups: { organization: row.organization_id, property: row.property_id },
+    properties: {
+      action_type: row.action_type,
+      skill_id: row.skill_id,
+      decision,
+      certainty: row.certainty,
+      priority: row.priority,
+      hours_to_decision: hoursSince(row.created_at),
+      ...extra,
+    },
+  });
+}
+
+export async function approveSuggestion(input: {
+  row: AgentSuggestionRow;
+  access: PropertyAccessContext;
+  req: Request;
+  expectedVersion: number;
+  editedPayload?: Record<string, unknown> | null;
+}): Promise<{ row: AgentSuggestionRow; guestNote: GuestNoteOutcome }> {
+  let row = input.row;
+  let version = input.expectedVersion;
+  if (input.editedPayload && canonicalJson(input.editedPayload) !== canonicalJson(row.payload)) {
+    if (row.payload_version !== version) {
+      throw new SuggestionConflictError('stale', 'This decision changed. Refresh and try again.');
+    }
+    row = await editSuggestionPayload(row, input.editedPayload);
+    version = row.payload_version;
+  }
+  const approver = approverFor(input.access, input.req);
+  const { row: done } = await executeSuggestion(
+    row,
+    { approver },
+    { expectedVersion: version, mode: 'approved' }
+  );
+  const guestNote = await sendGuestNote(done, input.access);
+  await patchSuggestionResult(done.id, { guest_note: guestNote });
+  await logActivity({
+    action: 'agent.suggestion_approved',
+    organizationId: done.organization_id,
+    propertyId: done.property_id,
+    actor: approver.actor,
+    targetId: done.id,
+    targetLabel: done.title,
+    metadata: {
+      action_type: done.action_type,
+      skill_id: done.skill_id,
+      edited: done.edited,
+      guest_note: guestNote,
+    },
+  });
+  await track(done, input.access, input.req, 'approved', {
+    edited: done.edited,
+    guest_note: guestNote,
+  });
+  return { row: { ...done, result: { ...(done.result ?? {}), guest_note: guestNote } }, guestNote };
+}
+
+export async function declineSuggestionAsHost(input: {
+  row: AgentSuggestionRow;
+  access: PropertyAccessContext;
+  req: Request;
+  reason: DeclineReason;
+  note?: string | null;
+}): Promise<AgentSuggestionRow> {
+  const declined = await declineSuggestion(input.row, {
+    userId: input.access.user.id,
+    reason: input.reason,
+    note: input.note,
+  });
+  await logActivity({
+    action: 'agent.suggestion_declined',
+    organizationId: declined.organization_id,
+    propertyId: declined.property_id,
+    actor: buildActorContext('dashboard', { propertyAccess: input.access }, input.req),
+    targetId: declined.id,
+    targetLabel: declined.title,
+    metadata: { action_type: declined.action_type, reason: input.reason },
+  });
+  await track(declined, input.access, input.req, 'declined', { reason: input.reason });
+  return declined;
+}
+
+export async function reviseSuggestionAsHost(input: {
+  row: AgentSuggestionRow;
+  access: PropertyAccessContext;
+  req: Request;
+  instruction: string;
+}): Promise<AgentSuggestionRow> {
+  const revisedPayload = await reviseSuggestionPayload({
+    row: input.row,
+    instruction: input.instruction,
+    todayYmd: manilaTodayYmd(),
+    actorUserId: input.access.user.id,
+  });
+  const revised = await editSuggestionPayload(input.row, revisedPayload, { revised: true });
+  await logActivity({
+    action: 'agent.suggestion_revised',
+    organizationId: revised.organization_id,
+    propertyId: revised.property_id,
+    actor: buildActorContext('dashboard', { propertyAccess: input.access }, input.req),
+    targetId: revised.id,
+    targetLabel: revised.title,
+    metadata: { action_type: revised.action_type, revision_count: revised.revision_count },
+  });
+  await track(revised, input.access, input.req, 'revised');
+  return revised;
+}
+
+export async function undoSuggestionAsHost(input: {
+  row: AgentSuggestionRow;
+  access: PropertyAccessContext;
+  req: Request;
+}): Promise<AgentSuggestionRow> {
+  const approver = approverFor(input.access, input.req);
+  const undone = await undoSuggestion(input.row, { approver });
+  await logActivity({
+    action: 'agent.suggestion_undone',
+    organizationId: undone.organization_id,
+    propertyId: undone.property_id,
+    actor: approver.actor,
+    targetId: undone.id,
+    targetLabel: undone.title,
+    metadata: { action_type: undone.action_type, was_auto: input.row.status === 'auto_executed' },
+  });
+  await track(undone, input.access, input.req, 'undone', {
+    was_auto: input.row.status === 'auto_executed',
+  });
+  return undone;
+}

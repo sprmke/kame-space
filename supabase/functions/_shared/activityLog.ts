@@ -1469,6 +1469,56 @@ export const ACTIVITY_ACTION_CATALOG = {
         'a listing'
       )}`,
   },
+  'agent.suggestion_approved': {
+    category: 'system',
+    severity: 'notice',
+    targetType: 'agent_suggestion',
+    summary: (c) =>
+      `${c.actorName} approved ${label(c, 'an AI-prepared action')}` +
+      (c.metadata?.edited === true ? ' with changes' : ''),
+  },
+  'agent.suggestion_declined': {
+    category: 'system',
+    severity: 'info',
+    targetType: 'agent_suggestion',
+    summary: (c) =>
+      `${c.actorName} declined ${label(c, 'an AI-prepared action')}` +
+      (str(c.metadata, 'reason') ? ` (${str(c.metadata, 'reason')?.replace(/_/g, ' ')})` : ''),
+  },
+  'agent.suggestion_revised': {
+    category: 'system',
+    severity: 'info',
+    targetType: 'agent_suggestion',
+    summary: (c) => `${c.actorName} asked the AI to revise ${label(c, 'an AI-prepared action')}`,
+  },
+  'agent.action_auto_executed': {
+    category: 'system',
+    severity: 'notice',
+    targetType: 'agent_suggestion',
+    summary: (c) => `The AI agent completed ${label(c, 'an action')} on its own`,
+  },
+  'agent.suggestion_undone': {
+    category: 'system',
+    severity: 'notice',
+    targetType: 'agent_suggestion',
+    summary: (c) => `${c.actorName} undid ${label(c, 'an AI action')}`,
+  },
+  'agent.settings_changed': {
+    category: 'settings',
+    severity: 'notice',
+    targetType: 'settings',
+    summary: (c) =>
+      `${c.actorName} changed AI agent settings` +
+      (str(c.metadata, 'state') ? ` (${str(c.metadata, 'state')})` : ''),
+  },
+  'agent.memory_changed': {
+    category: 'settings',
+    severity: 'info',
+    targetType: 'agent_memory',
+    summary: (c) =>
+      `${c.actorName} ${str(c.metadata, 'change') ?? 'updated'} an AI note` +
+      (c.targetLabel ? `: ${c.targetLabel}` : ''),
+  },
   'ai.assistant_action_executed': {
     category: 'system',
     severity: 'notice',

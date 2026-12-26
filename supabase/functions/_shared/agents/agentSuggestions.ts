@@ -1,0 +1,542 @@
+/**
+ * Decisions inbox storage: create (with dedupe merge), list, claim, execute, decline, undo and
+ * expire AI-prepared actions. Callers authorize first; this module trusts its inputs' scope.
+ */
+
+import { createNotification } from '../notificationService.ts';
+import { createServiceClient } from '../orgAuth.ts';
+import { capturePostHogEvent } from '../posthog.ts';
+import {
+  type AgentActionType,
+  type AgentCertainty,
+  type AgentPriority,
+  clipText,
+  type DeclineReason,
+  isAgentActionType,
+  payloadHash,
+  SUGGESTION_TTL_DAYS,
+  UNDO_WINDOW_HOURS,
+} from './agentPolicy.ts';
+import {
+  type AgentExecutionContext,
+  getAgentAction,
+  validateAgentPayload,
+} from './agentActions.ts';
+
+export type SuggestionStatus =
+  | 'pending'
+  | 'executing'
+  | 'executed'
+  | 'auto_executed'
+  | 'declined'
+  | 'expired'
+  | 'failed'
+  | 'superseded'
+  | 'undone';
+
+export type SuggestionEvidence = {
+  kind: 'message' | 'maintenance_item' | 'guest_report';
+  /** Host-visible only. Guest text, clipped. */
+  excerpt?: string | null;
+  conversationId?: string | null;
+  messageId?: string | null;
+  maintenanceItemId?: string | null;
+  at?: string | null;
+};
+
+export type AgentSuggestionRow = {
+  id: string;
+  organization_id: string;
+  property_id: string | null;
+  parking_id: string | null;
+  skill_id: string;
+  action_type: AgentActionType;
+  status: SuggestionStatus;
+  title: string;
+  summary: string | null;
+  rationale: string | null;
+  priority: AgentPriority;
+  certainty: AgentCertainty;
+  payload: Record<string, unknown>;
+  payload_version: number;
+  payload_hash: string;
+  evidence: SuggestionEvidence[];
+  memory_refs: string[];
+  dedupe_key: string;
+  source_event_id: string | null;
+  run_id: string | null;
+  expires_at: string;
+  edited: boolean;
+  revision_count: number;
+  decided_by: string | null;
+  decided_at: string | null;
+  decision_reason: DeclineReason | null;
+  decision_note: string | null;
+  result: Record<string, unknown> | null;
+  undo_until: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CreateSuggestionInput = {
+  organizationId: string;
+  propertyId: string;
+  skillId: string;
+  actionType: AgentActionType;
+  title: string;
+  summary?: string | null;
+  rationale?: string | null;
+  priority: AgentPriority;
+  certainty: AgentCertainty;
+  payload: Record<string, unknown>;
+  evidence: SuggestionEvidence[];
+  memoryRefs?: string[];
+  dedupeKey: string;
+  sourceEventId?: string | null;
+  runId?: string | null;
+};
+
+const MAX_EVIDENCE = 8;
+
+function mergeEvidence(a: SuggestionEvidence[], b: SuggestionEvidence[]): SuggestionEvidence[] {
+  const seen = new Set<string>();
+  const out: SuggestionEvidence[] = [];
+  for (const item of [...a, ...b]) {
+    const key = `${item.kind}:${item.messageId ?? item.maintenanceItemId ?? item.excerpt ?? ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out.slice(-MAX_EVIDENCE);
+}
+
+export function cleanEvidence(items: SuggestionEvidence[]): SuggestionEvidence[] {
+  return items.slice(0, MAX_EVIDENCE).map((e) => ({
+    ...e,
+    excerpt: e.excerpt ? clipText(e.excerpt, 280) : null,
+  }));
+}
+
+/**
+ * Inserts a pending suggestion, or merges evidence into the pending one with the same dedupe
+ * key (a second sighting of the same issue never creates a second decision).
+ */
+export async function createSuggestion(
+  input: CreateSuggestionInput
+): Promise<{ row: AgentSuggestionRow; created: boolean }> {
+  const sb = createServiceClient();
+  const validated = validateAgentPayload(input.actionType, input.payload);
+  if (!validated.ok) throw new Error(`invalid agent payload: ${validated.issues.join('; ')}`);
+  const evidence = cleanEvidence(input.evidence);
+  const insert = {
+    organization_id: input.organizationId,
+    property_id: input.propertyId,
+    skill_id: input.skillId,
+    action_type: input.actionType,
+    status: 'pending',
+    title: clipText(input.title, 160),
+    summary: input.summary ? clipText(input.summary, 600) : null,
+    rationale: input.rationale ? clipText(input.rationale, 600) : null,
+    priority: input.priority,
+    certainty: input.certainty,
+    payload: validated.payload,
+    payload_hash: await payloadHash(validated.payload),
+    evidence,
+    memory_refs: input.memoryRefs ?? [],
+    dedupe_key: input.dedupeKey,
+    source_event_id: input.sourceEventId ?? null,
+    run_id: input.runId ?? null,
+    expires_at: new Date(Date.now() + SUGGESTION_TTL_DAYS * 86400_000).toISOString(),
+  };
+  const { data, error } = await sb.from('agent_suggestions').insert(insert).select('*').single();
+  if (!error) return { row: data as AgentSuggestionRow, created: true };
+  if (error.code !== '23505') throw new Error(`create suggestion failed: ${error.message}`);
+
+  const { data: existing } = await sb
+    .from('agent_suggestions')
+    .select('*')
+    .eq('organization_id', input.organizationId)
+    .eq('dedupe_key', input.dedupeKey)
+    .eq('status', 'pending')
+    .maybeSingle();
+  if (!existing) throw new Error('create suggestion failed: dedupe race');
+  const current = existing as AgentSuggestionRow;
+  const { data: merged, error: mergeErr } = await sb
+    .from('agent_suggestions')
+    .update({
+      evidence: mergeEvidence(current.evidence ?? [], evidence),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', current.id)
+    .eq('status', 'pending')
+    .select('*')
+    .maybeSingle();
+  if (mergeErr) throw new Error(`merge suggestion failed: ${mergeErr.message}`);
+  return { row: (merged ?? current) as AgentSuggestionRow, created: false };
+}
+
+export async function getSuggestion(id: string): Promise<AgentSuggestionRow | null> {
+  const { data, error } = await createServiceClient()
+    .from('agent_suggestions')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) throw new Error(`read suggestion failed: ${error.message}`);
+  return (data as AgentSuggestionRow | null) ?? null;
+}
+
+export type SuggestionListFilter = 'pending' | 'done' | 'declined';
+
+const FILTER_STATUSES: Record<SuggestionListFilter, SuggestionStatus[]> = {
+  pending: ['pending', 'executing'],
+  done: ['executed', 'auto_executed', 'undone', 'failed'],
+  declined: ['declined', 'expired', 'superseded'],
+};
+
+export async function listSuggestions(input: {
+  organizationId: string;
+  propertyIds: string[];
+  filter: SuggestionListFilter;
+  limit?: number;
+}): Promise<AgentSuggestionRow[]> {
+  if (input.propertyIds.length === 0) return [];
+  const { data, error } = await createServiceClient()
+    .from('agent_suggestions')
+    .select('*')
+    .eq('organization_id', input.organizationId)
+    .in('property_id', input.propertyIds)
+    .in('status', FILTER_STATUSES[input.filter])
+    .order('created_at', { ascending: false })
+    .limit(Math.min(input.limit ?? 50, 100));
+  if (error) throw new Error(`list suggestions failed: ${error.message}`);
+  return (data ?? []) as AgentSuggestionRow[];
+}
+
+export async function countPendingSuggestions(input: {
+  organizationId: string;
+  propertyIds: string[];
+}): Promise<Record<string, number>> {
+  if (input.propertyIds.length === 0) return {};
+  const { data, error } = await createServiceClient()
+    .from('agent_suggestions')
+    .select('property_id')
+    .eq('organization_id', input.organizationId)
+    .in('property_id', input.propertyIds)
+    .eq('status', 'pending')
+    .limit(1000);
+  if (error) throw new Error(`count suggestions failed: ${error.message}`);
+  const counts: Record<string, number> = {};
+  for (const row of data ?? []) {
+    const id = String((row as { property_id: string }).property_id);
+    counts[id] = (counts[id] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export class SuggestionConflictError extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+/**
+ * Applies a host edit to a pending suggestion: validate, re-hash, bump the version. The edited
+ * payload becomes the one an approval binds to.
+ */
+export async function editSuggestionPayload(
+  row: AgentSuggestionRow,
+  payload: unknown,
+  opts: { revised?: boolean } = {}
+): Promise<AgentSuggestionRow> {
+  if (!isAgentActionType(row.action_type))
+    throw new SuggestionConflictError('unknown_action', 'Unknown action');
+  const validated = validateAgentPayload(row.action_type, payload);
+  if (!validated.ok) {
+    throw new SuggestionConflictError('invalid_payload', validated.issues.join('; '));
+  }
+  const label = typeof validated.payload.label === 'string' ? validated.payload.label : row.title;
+  const priority =
+    typeof validated.payload.priority === 'string'
+      ? (validated.payload.priority as AgentPriority)
+      : row.priority;
+  const { data, error } = await createServiceClient()
+    .from('agent_suggestions')
+    .update({
+      payload: validated.payload,
+      payload_hash: await payloadHash(validated.payload),
+      payload_version: row.payload_version + 1,
+      title: clipText(label, 160),
+      priority,
+      edited: true,
+      revision_count: opts.revised ? row.revision_count + 1 : row.revision_count,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', row.id)
+    .eq('status', 'pending')
+    .eq('payload_version', row.payload_version)
+    .select('*')
+    .maybeSingle();
+  if (error) throw new Error(`edit suggestion failed: ${error.message}`);
+  if (!data)
+    throw new SuggestionConflictError('stale', 'This decision changed. Refresh and try again.');
+  return data as AgentSuggestionRow;
+}
+
+/** Compare-and-set claim: exactly one approver (or the auto path) wins. */
+async function claimForExecution(
+  row: AgentSuggestionRow,
+  expectedVersion: number
+): Promise<AgentSuggestionRow> {
+  const { data, error } = await createServiceClient()
+    .from('agent_suggestions')
+    .update({ status: 'executing', updated_at: new Date().toISOString() })
+    .eq('id', row.id)
+    .eq('status', 'pending')
+    .eq('payload_version', expectedVersion)
+    .select('*')
+    .maybeSingle();
+  if (error) throw new Error(`claim suggestion failed: ${error.message}`);
+  if (!data) {
+    const fresh = await getSuggestion(row.id);
+    if (fresh && fresh.status !== 'pending') {
+      throw new SuggestionConflictError('already_handled', 'Someone already handled this.');
+    }
+    throw new SuggestionConflictError('stale', 'This decision changed. Refresh and try again.');
+  }
+  return data as AgentSuggestionRow;
+}
+
+export type ExecuteOutcome = {
+  row: AgentSuggestionRow;
+  result: Record<string, unknown>;
+};
+
+/**
+ * Runs a pending suggestion's action. The payload hash is re-checked against the stored payload
+ * so the action that runs is byte-for-byte the one that was shown and approved.
+ */
+export async function executeSuggestion(
+  row: AgentSuggestionRow,
+  ctx: Omit<AgentExecutionContext, 'suggestionId' | 'organizationId' | 'propertyId'>,
+  opts: { expectedVersion: number; mode: 'approved' | 'auto' }
+): Promise<ExecuteOutcome> {
+  if (!isAgentActionType(row.action_type) || !row.property_id) {
+    throw new SuggestionConflictError('unknown_action', 'This decision cannot be run.');
+  }
+  const action = getAgentAction(row.action_type);
+  const claimed = await claimForExecution(row, opts.expectedVersion);
+  const sb = createServiceClient();
+  const fail = async (code: string) => {
+    await sb
+      .from('agent_suggestions')
+      .update({
+        status: 'failed',
+        result: { error_code: code },
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', claimed.id);
+  };
+
+  if ((await payloadHash(claimed.payload)) !== claimed.payload_hash) {
+    await fail('hash_mismatch');
+    throw new SuggestionConflictError(
+      'hash_mismatch',
+      'This decision was changed outside Kame Space.'
+    );
+  }
+  const parsed = action.schema.safeParse(claimed.payload);
+  if (!parsed.success) {
+    await fail('invalid_payload');
+    throw new SuggestionConflictError('invalid_payload', 'This decision has invalid details.');
+  }
+  const blocker = await action.preconditions(parsed.data, { propertyId: claimed.property_id! });
+  if (blocker) {
+    await sb
+      .from('agent_suggestions')
+      .update({
+        status: 'superseded',
+        result: { error_code: blocker },
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', claimed.id);
+    throw new SuggestionConflictError(blocker, 'This no longer applies.');
+  }
+
+  const execCtx: AgentExecutionContext = {
+    ...ctx,
+    organizationId: claimed.organization_id,
+    propertyId: claimed.property_id!,
+    suggestionId: claimed.id,
+  };
+  let result: Record<string, unknown>;
+  try {
+    result = await action.execute(parsed.data, execCtx);
+  } catch (err) {
+    await fail('execute_failed');
+    throw err;
+  }
+
+  const now = new Date();
+  const { data: done, error } = await sb
+    .from('agent_suggestions')
+    .update({
+      status: opts.mode === 'auto' ? 'auto_executed' : 'executed',
+      decided_by: ctx.approver?.userId ?? null,
+      decided_at: now.toISOString(),
+      result,
+      undo_until: action.undo
+        ? new Date(now.getTime() + UNDO_WINDOW_HOURS * 3600_000).toISOString()
+        : null,
+      updated_at: now.toISOString(),
+    })
+    .eq('id', claimed.id)
+    .select('*')
+    .single();
+  if (error) throw new Error(`settle suggestion failed: ${error.message}`);
+  return { row: done as AgentSuggestionRow, result };
+}
+
+/** Records extra facts on an executed suggestion's result (e.g. guest note delivery). */
+export async function patchSuggestionResult(
+  id: string,
+  patch: Record<string, unknown>
+): Promise<void> {
+  const current = await getSuggestion(id);
+  if (!current) return;
+  await createServiceClient()
+    .from('agent_suggestions')
+    .update({
+      result: { ...(current.result ?? {}), ...patch },
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', id);
+}
+
+export async function declineSuggestion(
+  row: AgentSuggestionRow,
+  input: { userId: string; reason: DeclineReason; note?: string | null }
+): Promise<AgentSuggestionRow> {
+  const { data, error } = await createServiceClient()
+    .from('agent_suggestions')
+    .update({
+      status: 'declined',
+      decided_by: input.userId,
+      decided_at: new Date().toISOString(),
+      decision_reason: input.reason,
+      decision_note: input.note ? clipText(input.note, 500) : null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', row.id)
+    .eq('status', 'pending')
+    .select('*')
+    .maybeSingle();
+  if (error) throw new Error(`decline suggestion failed: ${error.message}`);
+  if (!data) throw new SuggestionConflictError('already_handled', 'Someone already handled this.');
+  return data as AgentSuggestionRow;
+}
+
+export async function undoSuggestion(
+  row: AgentSuggestionRow,
+  ctx: Omit<AgentExecutionContext, 'suggestionId' | 'organizationId' | 'propertyId'>
+): Promise<AgentSuggestionRow> {
+  if (row.status !== 'executed' && row.status !== 'auto_executed') {
+    throw new SuggestionConflictError('not_undoable', 'Only completed actions can be undone.');
+  }
+  if (!row.undo_until || new Date(row.undo_until).getTime() < Date.now()) {
+    throw new SuggestionConflictError('undo_expired', 'The undo window has passed.');
+  }
+  if (!isAgentActionType(row.action_type) || !row.property_id) {
+    throw new SuggestionConflictError('not_undoable', 'This action cannot be undone.');
+  }
+  const action = getAgentAction(row.action_type);
+  if (!action.undo)
+    throw new SuggestionConflictError('not_undoable', 'This action cannot be undone.');
+  const undone = await action.undo(row.result ?? {}, {
+    ...ctx,
+    organizationId: row.organization_id,
+    propertyId: row.property_id,
+    suggestionId: row.id,
+  });
+  if (!undone) {
+    throw new SuggestionConflictError('not_undoable', 'It was already changed or completed.');
+  }
+  const { data, error } = await createServiceClient()
+    .from('agent_suggestions')
+    .update({ status: 'undone', undo_until: null, updated_at: new Date().toISOString() })
+    .eq('id', row.id)
+    .in('status', ['executed', 'auto_executed'])
+    .select('*')
+    .single();
+  if (error) throw new Error(`undo suggestion failed: ${error.message}`);
+  return data as AgentSuggestionRow;
+}
+
+/** Pending suggestions older than their TTL move to `expired`. */
+export async function expireStaleSuggestions(): Promise<number> {
+  const { data, error } = await createServiceClient()
+    .from('agent_suggestions')
+    .update({ status: 'expired', updated_at: new Date().toISOString() })
+    .eq('status', 'pending')
+    .lte('expires_at', new Date().toISOString())
+    .select('id');
+  if (error) throw new Error(`expire suggestions failed: ${error.message}`);
+  return (data ?? []).length;
+}
+
+/** Bell + push for a new decision, or a "done by AI" note for an auto-executed one. */
+export async function notifySuggestion(row: AgentSuggestionRow, kind: 'created' | 'auto_done') {
+  await createNotification({
+    organizationId: row.organization_id,
+    propertyId: row.property_id,
+    type: kind === 'created' ? 'agent_decision_needed' : 'agent_action_done',
+    title: kind === 'created' ? `AI prepared: ${row.title}` : `Done by AI: ${row.title}`,
+    body: row.summary ?? null,
+    metadata: { suggestion_id: row.id, action_type: row.action_type, priority: row.priority },
+    dedupeKey: `${row.id}:${kind}`,
+  });
+  await capturePostHogEvent('agent_suggestion_created', {
+    logPrefix: 'agent-suggestions',
+    system: true,
+    groups: { organization: row.organization_id, property: row.property_id },
+    properties: {
+      action_type: row.action_type,
+      skill_id: row.skill_id,
+      priority: row.priority,
+      certainty: row.certainty,
+      auto_executed: kind === 'auto_done',
+    },
+  });
+}
+
+/** Host-facing shape. Never includes the payload hash or internal ids beyond what the UI needs. */
+export function serializeSuggestion(row: AgentSuggestionRow) {
+  return {
+    id: row.id,
+    propertyId: row.property_id,
+    actionType: row.action_type,
+    skillId: row.skill_id,
+    status: row.status,
+    title: row.title,
+    summary: row.summary,
+    rationale: row.rationale,
+    priority: row.priority,
+    certainty: row.certainty,
+    payload: row.payload,
+    payloadVersion: row.payload_version,
+    evidence: row.evidence ?? [],
+    edited: row.edited,
+    revisionCount: row.revision_count,
+    decidedBy: row.decided_by,
+    decidedAt: row.decided_at,
+    decisionReason: row.decision_reason,
+    result: row.result,
+    undoUntil: row.undo_until,
+    expiresAt: row.expires_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export type SerializedSuggestion = ReturnType<typeof serializeSuggestion>;

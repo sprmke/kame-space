@@ -35,7 +35,9 @@ export type NotificationType =
   | 'booking_help_requested'
   | 'booking_receipt_uploaded'
   | 'booking_trip_viewed'
-  | 'billing_notice';
+  | 'billing_notice'
+  | 'agent_decision_needed'
+  | 'agent_action_done';
 
 export type NotificationRecord = {
   id: string;

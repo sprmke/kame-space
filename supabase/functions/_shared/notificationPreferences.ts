@@ -61,7 +61,7 @@ export function notificationTypeGroup(type: string): NotificationPreferenceGroup
   if (type.startsWith('finance_') || type.includes('refund') || type.includes('payment')) {
     return 'finance';
   }
-  if (type.startsWith('maintenance_')) return 'maintenance';
+  if (type.startsWith('maintenance_') || type.startsWith('agent_')) return 'maintenance';
   if (type.startsWith('analytics_')) return 'analytics';
   return 'system';
 }
