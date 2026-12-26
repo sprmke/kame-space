@@ -16,6 +16,7 @@ import {
 } from './inboxAiGuestContext.ts';
 import { isAutoReplyEntitled } from './inboxAutoReplyPolicy.ts';
 import { createMaintenanceItem } from './maintenanceService.ts';
+import { fileGuestMaintenanceReport } from './agents/guestReportDecision.ts';
 import { createGuestRequest } from './guestRequestsService.ts';
 import { createNotification } from './notificationService.ts';
 import { createServiceClient } from './orgAuth.ts';
@@ -970,6 +971,40 @@ export async function executeGuestReceptionistTool(input: {
       return emptyResult(
         `You've reached the limit of ${MAINTENANCE_REPORT_DAILY_LIMIT} reports a day. Message the host directly for anything else urgent.`
       );
+    }
+    const { data: orgRow } = await createServiceClient()
+      .from('properties')
+      .select('organization_id')
+      .eq('id', propertyId)
+      .maybeSingle();
+    const reportOrgId = orgRow?.organization_id ? String(orgRow.organization_id) : null;
+    if (reportOrgId) {
+      // Orgs with AI agents on get a decision (or an auto-run item) instead of a direct write.
+      const outcome = await fileGuestMaintenanceReport({
+        organizationId: reportOrgId,
+        propertyId,
+        conversationId,
+        guestUserId,
+        description,
+      });
+      if (outcome === 'filed' || outcome === 'auto_done') {
+        return emptyResult(
+          "Thanks for letting me know. I've passed this to your host so they can schedule the fix."
+        );
+      }
+      if (outcome === 'autonomy_off') {
+        await createNotification({
+          organizationId: reportOrgId,
+          propertyId,
+          type: 'maintenance_guest_reported',
+          title: 'Guest reported a maintenance issue',
+          body: description.slice(0, 200),
+          conversationId,
+        });
+        return emptyResult(
+          "Thanks for letting me know. I've passed this to your host so they can follow up."
+        );
+      }
     }
     const { row: item } = await createMaintenanceItem(
       {

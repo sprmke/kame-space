@@ -1,0 +1,340 @@
+/**
+ * Agent platform end to end against the local stack (#846), with a fake extractor (no model).
+ *
+ * guest message -> outbox trigger -> worker -> pending decision (dedupe + evidence merge)
+ * -> approve (hash-bound, single winner) -> maintenance item -> undo -> auto mode -> gates.
+ *
+ * Run with a local stack up:  bun run test:edge:agents
+ */
+
+import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.58.0';
+
+import {
+  applyLocalSupabaseTestEnv,
+  LOCAL_SUPABASE_SERVICE_ROLE_KEY,
+  LOCAL_SUPABASE_URL,
+} from './_localSupabaseEnv.ts';
+
+applyLocalSupabaseTestEnv();
+
+const { processAgentEvent } = await import('../_shared/agents/agentWorker.ts');
+const {
+  executeSuggestion,
+  undoSuggestion,
+  getSuggestion,
+  SuggestionConflictError,
+  editSuggestionPayload,
+} = await import('../_shared/agents/agentSuggestions.ts');
+const { getAgentOrgSettings, upsertAgentOrgSettings } =
+  await import('../_shared/agents/agentSettings.ts');
+
+const sb = createClient(LOCAL_SUPABASE_URL, LOCAL_SUPABASE_SERVICE_ROLE_KEY);
+const TAG = `agent-test-${Date.now()}`;
+
+type Issue = {
+  category: 'Plumbing' | 'Electrical';
+  severity: 'high';
+  impact: 'degrades_stay';
+  title: string;
+  summary: string;
+  location: string | null;
+  explicit: boolean;
+  message_index: number;
+};
+
+function fakeExtractor(issues: (count: number) => Issue[]) {
+  const calls: string[][] = [];
+  return {
+    calls,
+    extractor: async (input: { messages: string[] }) => {
+      calls.push(input.messages);
+      return {
+        issues: issues(input.messages.length),
+        model: 'fake',
+        inputTokens: 10,
+        outputTokens: 5,
+        credits: 0,
+      };
+    },
+  };
+}
+
+// The local stack keeps platform AI off; the kill switch itself is covered by aiUsageService tests.
+const deps = (fake: ReturnType<typeof fakeExtractor>) => ({
+  extractor: fake.extractor,
+  hostNotes: async () => [],
+  aiBlocker: async () => null,
+});
+
+const issueOf =
+  (category: Issue['category'], title: string) =>
+  (n: number): Issue[] => [
+    {
+      category,
+      severity: 'high',
+      impact: 'degrades_stay',
+      title,
+      summary: `${title}.`,
+      location: null,
+      explicit: true,
+      message_index: n,
+    },
+  ];
+const leak = issueOf('Plumbing', 'Fix leaking bathroom faucet');
+const outlet = issueOf('Electrical', 'Fix sparking outlet');
+
+async function hasOpenItem(propertyId: string, category: string): Promise<boolean> {
+  const { count } = await sb
+    .from('maintenance_items')
+    .select('id', { count: 'exact', head: true })
+    .eq('property_id', propertyId)
+    .ilike('category', category)
+    .is('completed_at', null)
+    .gte('created_at', new Date(Date.now() - 72 * 3600_000).toISOString());
+  return (count ?? 0) > 0;
+}
+
+async function setup() {
+  const { data: conv } = await sb
+    .from('social_conversations')
+    .select('id, organization_id, property_id')
+    .not('property_id', 'is', null)
+    .limit(1)
+    .maybeSingle();
+  if (!conv) throw new Error('No property conversation in the local seed. Run `bun run db:reset`.');
+  const { data: org } = await sb
+    .from('organizations')
+    .select('owner_id')
+    .eq('id', conv.organization_id)
+    .single();
+  return {
+    orgId: conv.organization_id as string,
+    propertyId: conv.property_id as string,
+    conversationId: conv.id as string,
+    ownerId: org!.owner_id as string,
+  };
+}
+
+async function sendGuestMessage(orgId: string, conversationId: string, body: string) {
+  const { error } = await sb.from('social_messages').insert({
+    organization_id: orgId,
+    conversation_id: conversationId,
+    direction: 'inbound',
+    body_text: body,
+    sent_at: new Date().toISOString(),
+    external_message_id: `${TAG}-${crypto.randomUUID()}`,
+  });
+  if (error) throw new Error(`insert message: ${error.message}`);
+}
+
+async function takeDueEvent(dedupeKey: string) {
+  const { data } = await sb
+    .from('agent_events')
+    .update({
+      status: 'processing',
+      attempts: 1,
+      locked_until: new Date(Date.now() + 60_000).toISOString(),
+    })
+    .eq('dedupe_key', dedupeKey)
+    .eq('status', 'pending')
+    .select('*')
+    .maybeSingle();
+  if (!data) throw new Error(`no pending event for ${dedupeKey}`);
+  return data;
+}
+
+Deno.test({
+  name: 'agent platform: message to decision to maintenance item, end to end',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const { orgId, propertyId, conversationId, ownerId } = await setup();
+    const before = await getAgentOrgSettings(orgId);
+    const startedAt = new Date().toISOString();
+    const dedupeKey = `inbox.guest_message:${conversationId}`;
+    const approver = {
+      userId: ownerId,
+      email: `${TAG}@example.test`,
+      actor: { actorType: 'org_owner' as const, source: 'dashboard' as const, userId: ownerId },
+    };
+    try {
+      // Off: the trigger does not even enqueue.
+      await upsertAgentOrgSettings({ organizationId: orgId, enabled: false, updatedBy: ownerId });
+      await sendGuestMessage(orgId, conversationId, 'hello while off');
+      const { count: offCount } = await sb
+        .from('agent_events')
+        .select('id', { count: 'exact', head: true })
+        .eq('dedupe_key', dedupeKey)
+        .eq('status', 'pending')
+        .gte('created_at', startedAt);
+      assertEquals(offCount, 0);
+
+      await upsertAgentOrgSettings({
+        organizationId: orgId,
+        enabled: true,
+        autonomy: { 'maintenance.create_item': 'suggest' },
+        updatedBy: ownerId,
+      });
+
+      // Burst of two messages coalesces into one event and one extractor call.
+      await sendGuestMessage(orgId, conversationId, 'Hi, we just checked in');
+      await sendGuestMessage(orgId, conversationId, 'The bathroom faucet is leaking a lot');
+      const fake = fakeExtractor(leak);
+      const event = await takeDueEvent(dedupeKey);
+      assert(event.coalesced_count >= 1);
+      const first = await processAgentEvent(event, deps(fake));
+      assertEquals(first.status, 'proposed', JSON.stringify(first));
+      assertEquals(fake.calls.length, 1);
+      assert(fake.calls[0].some((m) => m.includes('faucet')));
+
+      const { data: pending } = await sb
+        .from('agent_suggestions')
+        .select('*')
+        .eq('organization_id', orgId)
+        .eq('status', 'pending')
+        .like('dedupe_key', `maintenance:${propertyId}:${conversationId}:plumbing`)
+        .single();
+      assertEquals(pending.action_type, 'maintenance.create_item');
+      // An open item in the same category (seed data) makes it "unsure" instead of "clear".
+      assertEquals(pending.certainty, (await hasOpenItem(propertyId, 'Plumbing')) ? 'unsure' : 'clear');
+      assertEquals(pending.evidence.length, 1);
+      const { data: run } = await sb
+        .from('agent_runs')
+        .select('*')
+        .eq('id', pending.run_id)
+        .single();
+      assertEquals(run.status, 'proposed');
+      assertEquals(run.prompt_id, 'agent_triage');
+
+      // Same issue again: evidence merges into the same decision; only new messages are read.
+      await sendGuestMessage(orgId, conversationId, 'Still leaking, the floor is wet now');
+      const second = await processAgentEvent(await takeDueEvent(dedupeKey), deps(fake));
+      assertEquals(second.status, 'proposed');
+      assertEquals(fake.calls[1].length, 1);
+      const merged = await getSuggestion(pending.id);
+      assertEquals(merged!.status, 'pending');
+      assertEquals(merged!.evidence.length, 2);
+
+      // Host edits (version bump), then two approvals race: exactly one wins.
+      const edited = await editSuggestionPayload(merged!, {
+        ...merged!.payload,
+        priority: 'urgent',
+      });
+      assertEquals(edited.payload_version, merged!.payload_version + 1);
+      await assertRejects(
+        () =>
+          executeSuggestion(
+            merged!,
+            { approver },
+            { expectedVersion: merged!.payload_version, mode: 'approved' }
+          ),
+        SuggestionConflictError
+      );
+      const results = await Promise.allSettled([
+        executeSuggestion(
+          edited,
+          { approver },
+          { expectedVersion: edited.payload_version, mode: 'approved' }
+        ),
+        executeSuggestion(
+          edited,
+          { approver },
+          { expectedVersion: edited.payload_version, mode: 'approved' }
+        ),
+      ]);
+      assertEquals(results.filter((r) => r.status === 'fulfilled').length, 1);
+      const done = await getSuggestion(pending.id);
+      assertEquals(done!.status, 'executed');
+      const itemId = String(done!.result?.maintenance_item_id);
+      const { data: item } = await sb
+        .from('maintenance_items')
+        .select('*')
+        .eq('id', itemId)
+        .single();
+      assertEquals(item.priority, 'urgent');
+      assertEquals(item.source_suggestion_id, pending.id);
+      const { count: logCount } = await sb
+        .from('activity_log')
+        .select('id', { count: 'exact', head: true })
+        .eq('action', 'maintenance.task_created')
+        .eq('target_id', itemId);
+      assertEquals(logCount, 1);
+
+      // Undo removes the item.
+      const undone = await undoSuggestion(done!, { approver });
+      assertEquals(undone.status, 'undone');
+      const { data: gone } = await sb
+        .from('maintenance_items')
+        .select('id')
+        .eq('id', itemId)
+        .maybeSingle();
+      assertEquals(gone, null);
+
+      // Auto mode: a clear issue runs on its own and is marked as such.
+      await upsertAgentOrgSettings({
+        organizationId: orgId,
+        autonomy: { 'maintenance.create_item': 'auto' },
+        updatedBy: ownerId,
+      });
+      assertEquals(await hasOpenItem(propertyId, 'Electrical'), false);
+      const autoFake = fakeExtractor(outlet);
+      await sendGuestMessage(orgId, conversationId, 'The outlet by the bed is sparking');
+      const auto = await processAgentEvent(await takeDueEvent(dedupeKey), deps(autoFake));
+      assertEquals(auto.status, 'auto_executed', JSON.stringify(auto));
+
+      // Excluded property: the gate skips without calling the extractor.
+      await upsertAgentOrgSettings({
+        organizationId: orgId,
+        disabledPropertyIds: [propertyId],
+        updatedBy: ownerId,
+      });
+      await sendGuestMessage(orgId, conversationId, 'One more leak');
+      const callsBefore = fake.calls.length;
+      const gated = await processAgentEvent(await takeDueEvent(dedupeKey), deps(fake));
+      assertEquals(gated.status, 'skipped');
+      assertEquals(gated.reason, 'agents_off');
+      assertEquals(fake.calls.length, callsBefore);
+    } finally {
+      await upsertAgentOrgSettings({
+        organizationId: orgId,
+        enabled: before.enabled,
+        autonomy: before.autonomy,
+        notifyGuest: before.notifyGuest,
+        disabledPropertyIds: before.disabledPropertyIds,
+        updatedBy: ownerId,
+      });
+      const { data: made } = await sb
+        .from('agent_suggestions')
+        .select('id, result')
+        .eq('organization_id', orgId)
+        .gte('created_at', startedAt);
+      const itemIds = (made ?? [])
+        .map((s) => (s.result as Record<string, unknown> | null)?.maintenance_item_id)
+        .filter((id): id is string => typeof id === 'string');
+      if (itemIds.length) await sb.from('maintenance_items').delete().in('id', itemIds);
+      await sb
+        .from('agent_suggestions')
+        .delete()
+        .eq('organization_id', orgId)
+        .gte('created_at', startedAt);
+      await sb
+        .from('agent_runs')
+        .delete()
+        .eq('organization_id', orgId)
+        .gte('created_at', startedAt);
+      await sb
+        .from('agent_events')
+        .delete()
+        .eq('organization_id', orgId)
+        .gte('created_at', startedAt);
+      await sb.from('social_messages').delete().like('external_message_id', `${TAG}-%`);
+      await sb
+        .from('notifications')
+        .delete()
+        .eq('organization_id', orgId)
+        .like('type', 'agent_%')
+        .gte('created_at', startedAt);
+    }
+  },
+});

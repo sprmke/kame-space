@@ -88,6 +88,12 @@ export const SCHEDULED_JOBS: ScheduledJobDef[] = [
     features: ['Guest inbox'],
   },
   {
+    fn: 'agent-worker-cron',
+    label: 'AI agent worker',
+    secretEnv: 'AGENT_WORKER_CRON_SECRET',
+    features: ['AI agents'],
+  },
+  {
     fn: 'data-subject-requests-cron',
     label: 'Data deletion due dates',
     secretEnv: 'DATA_SUBJECT_REQUESTS_CRON_SECRET',
