@@ -36,6 +36,8 @@ const BEFORE_CHAINS: Record<AiFeature, { groq: boolean; toolLoopRetry?: string }
   marketing_video_generate: { groq: false },
   marketing_trends_classify: { groq: true },
   marketing_video_captions: { groq: false },
+  agent_triage: { groq: true },
+  agent_revise: { groq: true },
 };
 
 const OVERRIDE_ENV = [

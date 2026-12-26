@@ -29,10 +29,16 @@ Deno.test('resolvePublicExportOrigin: upgrades supabase.co http from req or env'
     resolvePublicExportOrigin(req, 'http://fworvijbrwpyngycotbz.supabase.co'),
     'https://fworvijbrwpyngycotbz.supabase.co'
   );
-  assertEquals(
-    resolvePublicExportOrigin(req, undefined),
-    'https://fworvijbrwpyngycotbz.supabase.co'
-  );
+  const savedUrl = Deno.env.get('SUPABASE_URL');
+  Deno.env.delete('SUPABASE_URL');
+  try {
+    assertEquals(
+      resolvePublicExportOrigin(req, undefined),
+      'https://fworvijbrwpyngycotbz.supabase.co'
+    );
+  } finally {
+    if (savedUrl !== undefined) Deno.env.set('SUPABASE_URL', savedUrl);
+  }
 });
 
 Deno.test('resolvePublicExportOrigin: keeps local http for local Supabase', () => {

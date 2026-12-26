@@ -398,7 +398,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 1024,
     thinkingBudget: 0,
     timeoutMs: 25000,
-    groqFallback: true,
+    chain: GEMINI_THEN_GROQ,
   },
   agent_revise: {
     model: 'gemini-3.1-flash-lite',
@@ -408,7 +408,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 768,
     thinkingBudget: 0,
     timeoutMs: 20000,
-    groqFallback: true,
+    chain: GEMINI_THEN_GROQ,
   },
   review_draft: {
     model: 'gemini-3.1-flash-lite',

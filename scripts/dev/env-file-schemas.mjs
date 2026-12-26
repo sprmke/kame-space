@@ -33,6 +33,8 @@ export const AI_CHAIN_OVERRIDE_FEATURES = [
   'marketing_trends_classify',
   'marketing_video_captions',
   'identity_extraction',
+  'agent_triage',
+  'agent_revise',
 ];
 
 export const UI_SECTIONS = [
