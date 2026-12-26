@@ -208,6 +208,12 @@ async function attemptJson(
   return json;
 }
 
+/** Which failure speaks for a mixed pool: transient, then out of credit, then rate limited. */
+function failureRank(error: AiProviderError): number {
+  if (error.code === 'rate_limited') return 1;
+  return error.code === 'quota_exhausted' ? 2 : 3;
+}
+
 /**
  * Runs `attempt` across keys with retry/backoff. `buildAttempt(key)` returns the request for a
  * given key so each provider controls its own auth header.
@@ -228,19 +234,10 @@ async function withRetries(
   let sawAuth = false;
   // `auth` means every key was rejected (the breaker then parks the pool for an hour). A pool
   // with a rejected key and others failing for another reason reports that reason whatever the
-  // key order: `quota_exhausted` if any key was out of credit, else rate limited.
-  const poolError = (): AiProviderError | null => {
-    if (!sawAuth || !otherKeyError) return lastError;
-    const outOfCredit = otherKeyError.code === 'quota_exhausted';
-    if (!outOfCredit && lastError?.code !== 'auth') return lastError;
-    return new AiProviderError(
-      provider,
-      outOfCredit ? 'quota_exhausted' : 'rate_limited',
-      otherKeyError.message,
-      otherKeyError.status,
-      otherKeyError.retryAfter
-    );
-  };
+  // key order: a transient failure first (the key may be healthy), then out of credit, then rate
+  // limited.
+  const poolError = (): AiProviderError | null =>
+    sawAuth && otherKeyError ? otherKeyError : lastError;
 
   for (let k = 0; k < keys.length; k++) {
     const key = keys[(start + k) % keys.length];
@@ -258,7 +255,7 @@ async function withRetries(
         const error = err as AiProviderError;
         lastError = error;
         if (error.code === 'auth') sawAuth = true;
-        if (error.code !== 'auth' && otherKeyError?.code !== 'quota_exhausted') {
+        else if (!otherKeyError || failureRank(error) >= failureRank(otherKeyError)) {
           otherKeyError = error;
         }
         if (error.code === 'aborted' || error.code === 'bad_request') throw error;

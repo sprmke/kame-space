@@ -321,13 +321,48 @@ Deno.test(
             );
           }
           return call.headers.Authorization === 'Bearer limited'
-            ? Response.json({ error: { message: 'Rate limit' } }, { status: 429 })
+            ? Response.json(
+                { error: { message: 'Rate limit' } },
+                { status: 429, headers: { 'retry-after': '0' } }
+              )
             : Response.json({ error: { message: 'Incorrect API key' } }, { status: 401 });
         });
         const err = await assertRejects(() => generateText(baseRequest), AiProviderError);
         assertEquals(err.code, 'quota_exhausted');
       }
     );
+  }
+);
+
+Deno.test(
+  'generateText - a working key that failed transiently is not reported as out of credit',
+  async () => {
+    for (const keys of ['revoked,out-of-credit,broken', 'broken,out-of-credit,revoked']) {
+      resetKeyRotationForTests();
+      await withEnv(
+        { OPENAI_API_KEY: keys, AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'openai' },
+        async () => {
+          stubFetch((call) => {
+            if (call.headers.Authorization === 'Bearer out-of-credit') {
+              return Response.json(
+                {
+                  error: { message: 'You exceeded your current quota', code: 'insufficient_quota' },
+                },
+                { status: 429 }
+              );
+            }
+            return call.headers.Authorization === 'Bearer broken'
+              ? Response.json(
+                  { error: { message: 'Upstream error' } },
+                  { status: 500, headers: { 'retry-after': '0' } }
+                )
+              : Response.json({ error: { message: 'Incorrect API key' } }, { status: 401 });
+          });
+          const err = await assertRejects(() => generateText(baseRequest), AiProviderError);
+          assertEquals(err.code, 'provider_error', keys);
+        }
+      );
+    }
   }
 );
 
