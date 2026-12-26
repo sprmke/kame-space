@@ -80,13 +80,13 @@ A message with no property (an org-level Meta page) is skipped with `no_property
 
 | Function            | Method | Auth                                                                                                  | Shape                                                                                                                                                     |
 | ------------------- | ------ | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent-suggestions` | GET    | `maintenance:view` on the property (or each property for `org_slug`)                                  | `?property_id=` or `?org_slug=`, `filter=pending\|done\|declined`; `counts=1` returns `{counts: {propertyId: n}, total}`                                  |
+| `agent-suggestions` | GET    | `maintenance:view` on the property (or each property for `org_slug`)                                  | `?property_id=` or `?org_slug=`, `filter=pending\|done\|declined`; `counts=1` returns `{enabled, counts: {propertyId: n}, total}`                         |
 | `agent-suggestions` | POST   | approve/revise: `maintenance.reminders:add`; decline: view leaf; undo: `maintenance.reminders:delete` | `{action:'approve', suggestion_id, expected_version, payload?}`, `{action:'decline', reason, note?}`, `{action:'revise', instruction}`, `{action:'undo'}` |
 | `agent-settings`    | GET    | org member                                                                                            | `{settings, planEligible, aiBlocker, actions, stats}` (stats: 30 days per action: prepared, approved unchanged, edited, declined, undone, canPromote)     |
 | `agent-settings`    | PATCH  | `org.settings.aiAssistant:edit`                                                                       | `{enabled?, autonomy?, notifyGuest?, disabledPropertyIds?}`; turning on without the plan returns the upgrade hook                                         |
 | `agent-worker-cron` | POST   | `x-agent-worker-cron-secret` (`AGENT_WORKER_CRON_SECRET`, Vault `agent_worker_cron_secret`)           | pg_cron every 30 s through `sync_agent_worker_cron()`, only while `agent_events_due()`                                                                    |
 
-Decline reasons: `not_an_issue`, `already_handled`, `duplicate`, `other`.
+Decline reasons: `not_an_issue`, `already_handled`, `duplicate`, `wrong_details`, `other`.
 
 ## 7. Observability
 

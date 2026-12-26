@@ -20,6 +20,7 @@ import {
 import {
   type AgentExecutionContext,
   getAgentAction,
+  validateAgentEdit,
   validateAgentPayload,
 } from './agentActions.ts';
 
@@ -255,7 +256,7 @@ export async function editSuggestionPayload(
 ): Promise<AgentSuggestionRow> {
   if (!isAgentActionType(row.action_type))
     throw new SuggestionConflictError('unknown_action', 'Unknown action');
-  const validated = validateAgentPayload(row.action_type, payload);
+  const validated = validateAgentEdit(row.action_type, row.payload, payload);
   if (!validated.ok) {
     throw new SuggestionConflictError('invalid_payload', validated.issues.join('; '));
   }

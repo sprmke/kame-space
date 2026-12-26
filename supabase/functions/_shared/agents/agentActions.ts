@@ -46,6 +46,8 @@ export type AgentActionDef<P> = {
   preconditions: (payload: P, ctx: { propertyId: string }) => Promise<string | null>;
   execute: (payload: P, ctx: AgentExecutionContext) => Promise<Record<string, unknown>>;
   undo?: (result: Record<string, unknown>, ctx: AgentExecutionContext) => Promise<boolean>;
+  /** Keeps code-built fields in step with an edit (the guest note names the scheduled date). */
+  normalizeEdit?: (previous: P, next: P) => P;
 };
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -101,6 +103,16 @@ const maintenanceCreateItem: AgentActionDef<MaintenanceCreateItemPayload> = {
   planFeature: 'aiDashboardAssistant',
   schema: maintenanceCreateItemSchema,
   targetLabel: (p) => p.label,
+  normalizeEdit(previous, next) {
+    if (!next.notify_guest) return next;
+    const noteUntouched = (next.guest_note ?? '') === (previous.guest_note ?? '');
+    const timingChanged =
+      next.scheduled_on !== previous.scheduled_on || next.priority !== previous.priority;
+    if ((noteUntouched && timingChanged) || !next.guest_note?.trim()) {
+      return { ...next, guest_note: maintenanceGuestNote(next.scheduled_on, next.priority) };
+    }
+    return next;
+  },
   async preconditions(_payload, { propertyId }) {
     const { data } = await createServiceClient()
       .from('properties')
@@ -175,6 +187,18 @@ export function getAgentAction(type: AgentActionType): AgentActionDef<unknown> {
 
 export type ValidatedPayload =
   { ok: true; payload: Record<string, unknown> } | { ok: false; issues: string[] };
+
+/** Validates an edited payload and re-derives the fields code owns (see `normalizeEdit`). */
+export function validateAgentEdit(
+  type: AgentActionType,
+  previous: unknown,
+  payload: unknown
+): ValidatedPayload {
+  const validated = validateAgentPayload(type, payload);
+  const normalize = REGISTRY[type].normalizeEdit;
+  if (!validated.ok || !normalize) return validated;
+  return { ok: true, payload: normalize(previous, validated.payload) as Record<string, unknown> };
+}
 
 export function validateAgentPayload(type: AgentActionType, payload: unknown): ValidatedPayload {
   const parsed = REGISTRY[type].schema.safeParse(payload);

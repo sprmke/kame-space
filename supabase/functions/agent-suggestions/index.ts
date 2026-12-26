@@ -3,7 +3,7 @@
  *
  * GET  ?property_id=<id>&filter=pending|done|declined   one property
  * GET  ?org_slug=<slug>&filter=...                      every property the member may see
- * GET  ...&counts=1                                     pending counts per property (badges)
+ * GET  ...&counts=1                                     {enabled, counts per property, total} (nav badge)
  * POST { action: approve | decline | revise | undo, suggestion_id, ... }
  *
  * Every decision re-checks the action's own Team permission leaf on the suggestion's property
@@ -22,6 +22,7 @@ import {
   type DeclineReason,
   isAgentActionType,
 } from '../_shared/agents/agentPolicy.ts';
+import { getAgentOrgSettings } from '../_shared/agents/agentSettings.ts';
 import {
   countPendingSuggestions,
   getSuggestion,
@@ -75,9 +76,12 @@ async function handleGet(req: Request, user: AuthenticatedUser): Promise<Respons
   }
 
   if (url.searchParams.get('counts') === '1') {
-    const counts = await countPendingSuggestions({ organizationId, propertyIds });
+    const [counts, settings] = await Promise.all([
+      countPendingSuggestions({ organizationId, propertyIds }),
+      getAgentOrgSettings(organizationId),
+    ]);
     const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
-    return jsonSuccess(req, { counts, total });
+    return jsonSuccess(req, { enabled: settings.enabled, counts, total });
   }
 
   const rows = await listSuggestions({ organizationId, propertyIds, filter: readFilter(url) });
