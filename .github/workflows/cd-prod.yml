@@ -72,19 +72,29 @@ jobs:
       - name: Quality gate
         run: ./scripts/dev/ci-deploy-gate.sh --skip-install
 
-  deploy:
-    needs: quality
+  ref-gate:
+    name: Ref gate
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/develop'
+    permissions: {}
+    # Expressions compare strings without case, so `github.ref == 'refs/heads/develop'` also passes a branch named
+    # `Develop`. This job compares exactly and holds no secrets; the production jobs run only on its yes.
+    outputs:
+      exact: ${{ steps.ref.outputs.exact }}
+    steps:
+      - id: ref
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/develop" ]; then echo "exact=true"; else echo "exact=false"; fi >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: [quality, ref-gate]
+    runs-on: ubuntu-latest
+    if: needs.ref-gate.outputs.exact == 'true'
     environment: production
     permissions:
       contents: read
       # Read the previous successful run to find the last deployed commit.
       actions: read
     steps:
-      # Expressions compare without case, so the `if` above also passes a `Develop` branch; this check is exact.
-      - name: Only refs/heads/develop
-        run: test "$GITHUB_REF" = "refs/heads/develop"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
