@@ -366,6 +366,23 @@ Deno.test(
   }
 );
 
+Deno.test(
+  'get-booking parking scope returns a claimed booking when the broadcast lookup fails',
+  async () => {
+    resetScenario({
+      ...ORG_B_OWNER,
+      booking: CLAIMED_PARKING_BOOKING,
+      broadcastLookupFails: true,
+    });
+    const response = await getBooking(
+      `booking_id=${CLAIMED_PARKING_BOOKING.id}&parking_id=${PARKING_B}&format=row`
+    );
+    assertEquals(response.status, 200);
+    const body = await response.json();
+    assertEquals(body.data.id, CLAIMED_PARKING_BOOKING.id);
+  }
+);
+
 Deno.test('get-booking parking scope returns the parking host their claimed booking', async () => {
   resetScenario({ ...ORG_B_OWNER, booking: CLAIMED_PARKING_BOOKING });
   const response = await getBooking(

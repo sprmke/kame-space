@@ -56,7 +56,11 @@ async function loadBookingById(bookingId: string): Promise<LoadedBooking | null>
   return data as LoadedBooking;
 }
 
-async function wasBroadcastToParking(bookingId: string, parkingId: string): Promise<boolean> {
+/** null when the lookup failed; a booking claimed by this parking does not need it. */
+async function wasBroadcastToParking(
+  bookingId: string,
+  parkingId: string
+): Promise<boolean | null> {
   const { data, error } = await createServiceClient()
     .from('parking_booking_broadcasts')
     .select('id')
@@ -65,7 +69,7 @@ async function wasBroadcastToParking(bookingId: string, parkingId: string): Prom
     .maybeSingle();
   if (error) {
     console.error('[get-booking] parking broadcast lookup failed:', error.message);
-    throw internalError('Could not verify parking access');
+    return null;
   }
   return data != null;
 }
@@ -113,10 +117,15 @@ serveAuthenticated('get-booking', async (req) => {
       return jsonError(req, 'Booking not found', 404);
     }
     const isClaimedHere = booking.parking_id === explicitParkingId;
-    const isUnclaimedBroadcastHere =
-      wasBroadcastHere && booking.parking_id == null && booking.property_id == null;
-    if (!isClaimedHere && !isUnclaimedBroadcastHere) {
-      return jsonError(req, 'Booking not found', 404);
+    if (!isClaimedHere) {
+      if (wasBroadcastHere === null) {
+        throw internalError('Could not verify parking access');
+      }
+      const isUnclaimedBroadcastHere =
+        wasBroadcastHere && booking.parking_id == null && booking.property_id == null;
+      if (!isUnclaimedBroadcastHere) {
+        return jsonError(req, 'Booking not found', 404);
+      }
     }
   } else if (orgSlug || orgId) {
     const ctx = await resolveOrgAccessContext(req, 'org.bookings:view');
