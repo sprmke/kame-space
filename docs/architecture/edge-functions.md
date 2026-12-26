@@ -509,6 +509,9 @@ Batch `.in(...)` reads in public endpoints go through `_shared/publicListingRows
 | `meta-inbox-oauth-complete` | POST | authenticated JWT + property/parking | Connect selected Page; triggers async backfill. **`inbox:manage`**. |
 | `meta-inbox-sync` | POST | authenticated JWT + property/parking | Server-owned Meta sync: `action: status \| check_now \| load_older`. Never accepts or returns a Graph URL. **`inbox:view`** for status, **`inbox:manage`** to nudge. |
 | `meta-inbox-worker` | POST | cron secret | Every minute from pg_cron through `meta_inbox_outbox_due()`. Drains the webhook outbox, then runs import and reconcile for due `meta_sync_state` rows. |
+| `agent-worker-cron` | POST | cron secret | Every 30 s from pg_cron through `agent_events_due()`. Drains `agent_events`, runs agent skills, files Decisions ([`agents.md`](agents.md)). |
+| `agent-suggestions` | GET, POST | authenticated host (view: `maintenance:view`; approve/revise: `maintenance.reminders:add`; undo: `maintenance.reminders:delete`) | Decisions list per property or org (`counts=1` for badges) and `approve` / `decline` / `revise` / `undo`. |
+| `agent-settings` | GET, PATCH | authenticated org member (PATCH: `org.settings.aiAssistant:edit`) | AI agents switch, per-action autonomy, guest notes, excluded properties, 30-day numbers. |
 | `meta-inbox-status` | GET | authenticated JWT + property/parking | Meta connection cards; **`metaHasMore`** plus webhook verification state (`webhookNeedsAttention`, last verify, attempts). **`inbox:view`**. |
 | `meta-inbox-disconnect` | POST | authenticated JWT + property/parking | Disconnect Meta (Facebook + linked Instagram) and remove synced conversations/messages for this scope. **`inbox:manage`**. |
 | `meta-inbox-resubscribe` | POST | authenticated JWT + property/parking | Re-verify the effective Meta Page webhook and re-subscribe it without deleting any inbox data. **`inbox:manage`**. |

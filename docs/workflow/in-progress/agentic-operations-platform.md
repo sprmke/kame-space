@@ -2,7 +2,7 @@
 title: 'Agentic operations: AI that watches, prepares and asks'
 status: in-progress
 tags: [workflow, in-progress, ai, agents, maintenance, inbox, safety, evals]
-updated: 2026-12-21
+updated: 2026-12-27
 stage: in-progress
 kind: plan
 readiness: wave-1-specified
@@ -297,3 +297,13 @@ Unschedule `agent-worker-cron` to stop the worker. UI phases revert cleanly.
 ## 13. Verification results
 
 Filled in as phases land.
+
+| Phase | Status        | Proof                                                                                                                                                                                                                                               |
+| ----- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 + 2 | Built, one PR | `bun run test:edge:agents` 23 pass (integration test against the local DB: message, worker, suggestion, approve, maintenance row, activity row, auto + undo, decline, dedupe merge, repeat skill); `test:edge` 2410 pass; `test:edge:handlers` pass |
+
+Changes from the plan while building:
+
+- `memory.remember` moves to Phase 4 with the memory table; the wave 1 registry ships `maintenance.create_item` only.
+- Phases 1 and 2 ship as one PR: the endpoints are thin over the decision core and are needed to test it end to end.
+- Agent features use the provider chain recipe (`GEMINI_THEN_GROQ`) from #742 instead of the old `groqFallback` flag.

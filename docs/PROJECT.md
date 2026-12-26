@@ -29,6 +29,7 @@ This document is the entry point for the **guest-form-management** architecture 
 | Weekly operations reports — sources, schema, AI handoff, email delivery                              | [`docs/architecture/ops-reports.md`](architecture/ops-reports.md)                       |
 | Roadmap / gaps                                                                                       | [`docs/architecture/roadmap.md`](architecture/roadmap.md)                               |
 | AI platform — gateway, prompt registry, injection safety, evals, retention                           | [`docs/architecture/ai-platform.md`](architecture/ai-platform.md)                       |
+| AI agents — event outbox, worker, Decisions inbox, autonomy, undo                                    | [`docs/architecture/agents.md`](architecture/agents.md)                                 |
 | AI dashboard assistant — full tool catalog, tiers, RBAC, exclusions                                  | [`docs/architecture/ai-dashboard-assistant.md`](architecture/ai-dashboard-assistant.md) |
 | Plan/tier feature matrix — entitlement keys per tier, gate/enforcement inventory                     | [`docs/architecture/plans-feature-matrix.md`](architecture/plans-feature-matrix.md)     |
 | PWA — installable app, service worker, Web Push, offline read + outbox, kill-switch                  | [`docs/architecture/pwa.md`](architecture/pwa.md)                                       |

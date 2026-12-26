@@ -126,6 +126,10 @@ Every call writes one `ai_platform_usage_events` row (success or failure) with `
 
 **Env switches:** `AI_RESPONSE_CACHE_DISABLED=1` bypasses the response cache (used by live evals). Local `functions serve` always runs `runAfterResponse` inline because `EdgeRuntime.waitUntil` drops the work after the HTTP response. Detection uses `SUPABASE_URL` or `API_URL` (the CLI skips `SUPABASE_*` in `--env-file`, so after a hot reload only `API_URL` remains). `EDGE_INLINE_BACKGROUND_TASKS=1` forces the same; `build-local-functions-env.sh` sets it and raises `INBOX_AUTO_REPLY_PER_CONVERSATION_PER_HOUR` to 80 for the guest corpus.
 
+## 7a. Agents
+
+Event-driven agents (outbox, worker, Decisions inbox) use two features: `agent_triage` (extractor over fenced guest messages, no tools, schema output) and `agent_revise` (rewrites a draft from a host instruction). Both are flash-lite with the Gemini then Groq chain and count as guest data. Full design: [`agents.md`](agents.md).
+
 ## 8. Evals
 
 | Tier    | Command                                                                                                                                    | What it covers                                                                                                                                                                                                                                                                                                                                                         |

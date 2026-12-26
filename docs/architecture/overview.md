@@ -405,6 +405,7 @@ Full local stack needs Docker (~2–4 GB). Use `--ui-only` when you only need th
 | Feature availability (global) | [`feature-availability.md`](feature-availability.md)     |
 | AI platform (gateway, evals)  | [`ai-platform.md`](ai-platform.md)                       |
 | AI dashboard assistant        | [`ai-dashboard-assistant.md`](ai-dashboard-assistant.md) |
+| AI agents (Decisions)         | [`agents.md`](agents.md)                                 |
 | Smart pricing                 | [`smart-pricing.md`](smart-pricing.md)                   |
 | Booking status machine        | `.cursor/rules/booking-workflow.mdc`                     |
 | Admin JWT / allow list        | `.cursor/rules/admin-auth.mdc`                           |

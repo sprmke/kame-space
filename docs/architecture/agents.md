@@ -1,0 +1,108 @@
+# AI agents (Decisions)
+
+AI agents watch events in a host's account, prepare an action, and put it in the host's **Decisions**
+list. The host approves, edits, declines, or tells the AI what to change. Nothing runs on its own
+unless the org turned that action to "Do it automatically", and every automatic action can be undone
+for 24 hours. Plan and phase log: [`agentic-operations-platform.md`](../workflow/in-progress/agentic-operations-platform.md)
+(issue #846).
+
+Wave 1 has one action: **create a maintenance item** from a guest report (inbox message or the guest
+AI chat tool) or from a repeated issue at the same property.
+
+## 1. Flow
+
+```
+social_messages INSERT (inbound, not import)  ──trigger──┐
+maintenance_items INSERT (non-recurring)       ──trigger──┤ enqueue_agent_event()
+                                                          ▼
+                                     agent_events (outbox, debounced, coalesced)
+                                                          │ pg_cron 30 s → agent-worker-cron
+                                                          ▼
+                               runAgentWorker → gates → skill → fileProposals
+                                                          │
+                     agent_suggestions (pending)  or  auto_executed (autonomy = auto, certainty clear)
+                                                          │
+                       notification agent_decision_needed / agent_action_done (bell + push)
+                                                          ▼
+                     agent-suggestions API: approve | decline | revise | undo
+                                                          ▼
+                       action executor (createMaintenanceItem) + activity_log + optional guest note
+```
+
+## 2. Pieces
+
+| Piece                | Path                                                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Schema               | `supabase/migrations/20261352000000_agent_platform.sql`, `20261352000100_agent_maintenance_signal.sql`        |
+| Policy (pure)        | `_shared/agents/agentPolicy.ts`: autonomy, certainty, priority to schedule, categories, dedupe keys, retry    |
+| Action registry      | `_shared/agents/agentActions.ts`: zod payload, permission leaves, plan feature, preconditions, execute, undo  |
+| Suggestions          | `_shared/agents/agentSuggestions.ts`: create (dedupe merges evidence), list, edit (version CAS), claim, undo  |
+| Host decisions       | `_shared/agents/agentDecisions.ts` (approve, decline, revise, undo), `agentRevise.ts` (`agent_revise` prompt) |
+| Worker               | `_shared/agents/agentWorker.ts`, `agent-worker-cron/index.ts` (`serveCronPost`)                               |
+| Skills               | `_shared/agents/skills/guestMessageTriage.ts` (`agent_triage` prompt), `skills/maintenanceRepeat.ts`          |
+| Guest chat tool      | `_shared/agents/guestReportDecision.ts`, called by `report_maintenance_issue` in `guestReceptionistTools.ts`  |
+| Settings and numbers | `_shared/agents/agentSettings.ts`, `agentStats.ts`, `agent-settings/index.ts`                                 |
+| Host API             | `agent-suggestions/index.ts`                                                                                  |
+
+## 3. Data
+
+- **`agent_org_settings`**: `enabled` (default false), `autonomy` jsonb (`{"maintenance.create_item": "off" | "suggest" | "auto"}`, missing means `suggest`), `notify_guest`, `disabled_property_ids`.
+- **`agent_events`**: the outbox. `dedupe_key` is unique while `pending`, so a burst of guest messages in one conversation becomes one event whose `available_at` slides forward (45 s for messages, 60 s for maintenance signals) and whose `coalesced_count` goes up. Claimed with `FOR UPDATE SKIP LOCKED`, 120 s lock, retry backoff `2^attempts * 30 s`, `dead` after 5 attempts. Payload holds ids only.
+- **`agent_runs`**: one row per skill run: status, skip reason, prompt id and version, tokens, latency, steps. No guest text.
+- **`agent_suggestions`**: the Decisions list. `payload` + `payload_hash` (sha256 of canonical JSON) + `payload_version`; `evidence` (message excerpts, max 280 chars, host-visible only); `status` pending, executing, executed, auto_executed, declined, expired, failed, superseded, undone; `undo_until`; `expires_at` (7 days).
+- **`maintenance_items`** gains `priority` (urgent, high, normal, low) and `source_suggestion_id`.
+
+All four tables have RLS on and no policies: only edge functions with the service role read them.
+`prune_agent_outbox()` runs daily: settled events go after 14 days, dead and failed ones after 30, runs after 90.
+
+## 4. Gates
+
+Checked by the worker before any model call, and again by the executor:
+
+1. `agent_org_settings.enabled` and the property is not in `disabled_property_ids`.
+2. Plan: the property has `aiDashboardAssistant` (Pro, Business). No new plan key.
+3. AI switches: `resolveAiFeatureBlocker(org, 'agent_triage')` (platform, org and property AI toggles, allowed features).
+4. Quota: `assertOrgAndPropertyAiQuota` before the extractor call.
+5. Autonomy for the action is not `off`.
+
+A message with no property (an org-level Meta page) is skipped with `no_property`.
+
+## 5. Safety
+
+- **Rule of two.** The extractor (`agent_triage`) reads fenced guest text (`wrapUntrusted`), has no tools, and returns a zod-validated object with enums and capped strings (max 3 issues). Code builds the proposal; the executor never reads guest text.
+- **Guest notes** sent on approval are a fixed template filled by code (`maintenanceGuestNote`), sent through `sendInboxReply` as the approving host, and only when that host has `inbox.messages:edit`.
+- **Approval is compare-and-set**: the request carries `expected_version`; an edit re-validates the schema, re-hashes, and bumps the version. Two hosts approving at once: the second gets 409 `already_handled`.
+- **Preconditions** are checked at execute time (property exists and is not archived); a failed one marks the suggestion `superseded`.
+- **Scope** is never taken from the request body: the API loads the suggestion, then checks the action's permission leaf on the suggestion's own property and that the property belongs to the caller's org.
+- **Auto** needs autonomy `auto`, certainty `clear`, and an action marked `autoAllowed`. An open item in the same category makes a triage proposal `unsure`, so it always waits for the host.
+
+## 6. Host API
+
+| Function            | Method | Auth                                                                                                  | Shape                                                                                                                                                     |
+| ------------------- | ------ | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent-suggestions` | GET    | `maintenance:view` on the property (or each property for `org_slug`)                                  | `?property_id=` or `?org_slug=`, `filter=pending\|done\|declined`; `counts=1` returns `{counts: {propertyId: n}, total}`                                  |
+| `agent-suggestions` | POST   | approve/revise: `maintenance.reminders:add`; decline: view leaf; undo: `maintenance.reminders:delete` | `{action:'approve', suggestion_id, expected_version, payload?}`, `{action:'decline', reason, note?}`, `{action:'revise', instruction}`, `{action:'undo'}` |
+| `agent-settings`    | GET    | org member                                                                                            | `{settings, planEligible, aiBlocker, actions, stats}` (stats: 30 days per action: prepared, approved unchanged, edited, declined, undone, canPromote)     |
+| `agent-settings`    | PATCH  | `org.settings.aiAssistant:edit`                                                                       | `{enabled?, autonomy?, notifyGuest?, disabledPropertyIds?}`; turning on without the plan returns the upgrade hook                                         |
+| `agent-worker-cron` | POST   | `x-agent-worker-cron-secret` (`AGENT_WORKER_CRON_SECRET`, Vault `agent_worker_cron_secret`)           | pg_cron every 30 s through `sync_agent_worker_cron()`, only while `agent_events_due()`                                                                    |
+
+Decline reasons: `not_an_issue`, `already_handled`, `duplicate`, `other`.
+
+## 7. Observability
+
+- `activity_log`: `agent.suggestion_approved`, `agent.suggestion_declined`, `agent.suggestion_revised`, `agent.action_auto_executed`, `agent.suggestion_undone`, `agent.settings_changed`. The executed action keeps its own row (`maintenance.task_created`, actor `ai_assistant`, `approved_by`). The worker writes one `system.cron_run` row per org per busy run.
+- PostHog (server): `agent_suggestion_created`, `agent_suggestion_decided` (enums and counts only).
+- Notifications: `agent_decision_needed`, `agent_action_done` (maintenance group, `maintenance:view`, deep link to Decisions).
+- Jobs registry: `agent-worker-cron`.
+
+## 8. Tests
+
+- `bun run test:edge:agents`: policy and skill unit tests plus `tests/agentPlatform.integration_test.ts`, which runs against the local database: message, worker, suggestion, approve, maintenance row, activity row, auto mode with undo, decline, dedupe merge, and the repeat-issue skill. It injects a fake extractor and AI blocker, so it needs no model key.
+- Handler contract tests: `tests/handlers/agent-*.test.ts` (in `test:edge:handlers`).
+
+## 9. Turning it off
+
+Set `agent_org_settings.enabled = false` for one org, or the AI kill switch for everyone: the worker
+skips at the gate on the next event. To stop the worker itself, unschedule `agent-worker`
+(`cron.unschedule('agent-worker')`). Everything is additive, so reverting the code leaves only unused
+tables and two nullable columns.
