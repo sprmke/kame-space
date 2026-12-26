@@ -107,7 +107,7 @@ serveSuperAdmin('super-admin-overview', async (req) => {
   // have been paused (suspended) for more than a week.
   const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
   const tenMinAgo = new Date(now.getTime() - 10 * 60 * 1000).toISOString();
-  const [heldPaymentsRes, suspendedLongRes] = await Promise.all([
+  const [heldPaymentsRes, suspendedLongRes, receiptsToReviewRes] = await Promise.all([
     supabase
       .from('org_payment_transactions')
       .select('id, review_reason, paid_at')
@@ -120,6 +120,10 @@ serveSuperAdmin('super-admin-overview', async (req) => {
       .select('id', { count: 'exact', head: true })
       .eq('status', 'suspended')
       .lte('suspended_at', weekAgo),
+    supabase
+      .from('manual_payment_receipts')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'submitted'),
   ]);
   // Payments kept as account credit ("stale:") are settled; only the rest need a decision.
   const heldPayments = (heldPaymentsRes.data ?? []).filter(
@@ -129,6 +133,7 @@ serveSuperAdmin('super-admin-overview', async (req) => {
   const firstError =
     heldPaymentsRes.error ??
     suspendedLongRes.error ??
+    receiptsToReviewRes.error ??
     orgOwnersRes.error ??
     orgCreatedRes.error ??
     orgCountRes.error ??
@@ -263,6 +268,7 @@ serveSuperAdmin('super-admin-overview', async (req) => {
       unassignedSubscriptions: Math.max((orgCountRes.count ?? 0) - liveSubscriptions.length, 0),
       heldPayments,
       suspendedOverWeek: suspendedLongRes.count ?? 0,
+      paymentReceiptsToReview: receiptsToReviewRes.count ?? 0,
     },
     recent: {
       organizations: (recentOrgsRes.data ?? []).map((o) => ({

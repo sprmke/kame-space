@@ -151,7 +151,7 @@ async function callEdgeFunctionInner<T>(
       ...init,
       headers: {
         Authorization: `Bearer ${jwt}`,
-        'Content-Type': 'application/json',
+        ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
         'x-request-id': requestId,
         ...(otpToken ? { 'x-superadmin-otp': otpToken } : {}),
         ...init?.headers,

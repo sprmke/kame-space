@@ -1,0 +1,144 @@
+import { seedSupabaseAuthSession } from '../../../shared/authSeam';
+
+import type { Page, Route } from '@playwright/test';
+
+async function fulfillJson(route: Route, body: unknown, status = 200) {
+  await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+}
+
+/** 1x1 transparent PNG so the receipt preview has something to load. */
+const RECEIPT_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+
+export const mockWaitingReceipt = {
+  id: '6f1c2b8e-0d4a-4c1e-9a55-3f2d1e0b7a10',
+  kind: 'parking_booking',
+  transactionId: '1a2b3c4d-0000-4000-8000-000000000001',
+  status: 'submitted',
+  outcome: null,
+  amountExpected: 650,
+  amountClaimed: 600,
+  amountReceived: null,
+  referenceNumber: 'GC 5012 3344',
+  paidOn: '2026-12-26',
+  payerNote: null,
+  reviewNote: null,
+  mimeType: 'image/png',
+  fileSizeBytes: 68,
+  createdAt: '2026-12-26T02:15:00.000Z',
+  reviewedAt: null,
+  payerEmail: 'guest@example.com',
+  reviewerEmail: null,
+  organization: { id: 'org-1', name: 'Seaside Parking Co', slug: 'seaside-parking' },
+  booking: {
+    id: 'booking-1',
+    status: 'PENDING_PAYMENT',
+    guestName: 'Test Guest',
+    checkInDate: '12-28-2026',
+    checkOutDate: '12-30-2026',
+    parkingLabel: 'Slot B12 · Tower 2',
+  },
+};
+
+export const mockPlanReceipt = {
+  ...mockWaitingReceipt,
+  id: '7a2d3c9f-1e5b-4d2f-8b66-4a3e2f1c8b21',
+  kind: 'org_subscription',
+  amountExpected: 1499,
+  amountClaimed: 1499,
+  referenceNumber: 'BPI-778812',
+  organization: { id: 'org-2', name: 'Harbor Homes', slug: 'harbor-homes' },
+  booking: null,
+};
+
+export const mockPaymentSettings = {
+  paymongoEnabled: false,
+  paymongoConfigured: false,
+  manualPaymentAccounts: [
+    {
+      id: 'acct-gcash01',
+      type: 'gcash',
+      label: 'GCash',
+      accountName: 'Kame Space Inc',
+      accountNumber: '0917 000 0000',
+      qrPath: null,
+      qrUrl: null,
+    },
+  ],
+  manualPaymentInstructions: 'Use your booking reference as the note.',
+  enabledPaymentMethods: ['qrph'],
+  enabledBanks: [],
+  renewalLinkLeadDays: 5,
+  gracePeriodDays: 5,
+  suspensionCancelDays: 30,
+  pendingCheckoutTtlHours: 24,
+  updatedAt: '2026-12-20T00:00:00.000Z',
+};
+
+export type ReviewRequest = Record<string, unknown>;
+
+/** Super-admin session with mocked receipts queue, receipt detail, review POST and settings. */
+export async function installManualPaymentsMocks(page: Page) {
+  const reviewRequests: ReviewRequest[] = [];
+  await seedSupabaseAuthSession(page, 'host');
+
+  await page.route('**/receipt-file.png', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'image/png',
+      body: Buffer.from(RECEIPT_PNG, 'base64'),
+    })
+  );
+
+  await page.route('**/functions/v1/**', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const endpoint = url.pathname.split('/').pop();
+
+    if (endpoint === 'list-organizations') {
+      await fulfillJson(route, { success: true, data: { organizations: [], isSuperAdmin: true } });
+      return;
+    }
+
+    if (endpoint === 'manual-payment-reviews') {
+      if (request.method() === 'POST') {
+        const body = request.postDataJSON() as ReviewRequest;
+        reviewRequests.push(body);
+        await fulfillJson(route, {
+          success: true,
+          data: body.action === 'approve' ? { outcome: 'confirmed' } : { status: 'rejected' },
+        });
+        return;
+      }
+      const id = url.searchParams.get('id');
+      if (id) {
+        const receipt = [mockWaitingReceipt, mockPlanReceipt].find((row) => row.id === id);
+        await fulfillJson(route, {
+          success: true,
+          data: {
+            receipt: { ...receipt, fileUrl: `${url.origin}/storage/v1/receipt-file.png` },
+          },
+        });
+        return;
+      }
+      const kind = url.searchParams.get('kind');
+      const receipts = [mockWaitingReceipt, mockPlanReceipt].filter(
+        (row) => !kind || kind === 'all' || row.kind === kind
+      );
+      await fulfillJson(route, {
+        success: true,
+        data: { receipts, nextCursor: null, pendingCount: 2 },
+      });
+      return;
+    }
+
+    if (endpoint === 'platform-payment-settings') {
+      await fulfillJson(route, { success: true, data: { settings: mockPaymentSettings } });
+      return;
+    }
+
+    await route.continue();
+  });
+
+  return { reviewRequests };
+}

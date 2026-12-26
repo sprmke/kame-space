@@ -1,0 +1,252 @@
+import { useEffect, useRef, useState } from 'react';
+
+import { ImagePlus, X } from 'lucide-react';
+
+import {
+  type ManualPaymentAccount,
+  type ManualPaymentAccountType,
+  useUploadManualPaymentQr,
+} from '@/features/dashboard/super-admin/hooks/usePlatformPaymentSettings';
+import { ACCOUNT_TYPE_LABELS } from '@/features/dashboard/super-admin/lib/manualPaymentAccounts';
+
+import { AdminDialogShell } from '@/components/AdminDialogShell';
+import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { useGuardedClose } from '@/hooks/useGuardedClose';
+
+const ACCOUNT_NUMBER_RE = /^[0-9A-Za-z -]{4,40}$/;
+const QR_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
+type Draft = Omit<ManualPaymentAccount, 'id'>;
+
+const EMPTY_DRAFT: Draft = {
+  type: 'gcash',
+  label: 'GCash',
+  accountName: '',
+  accountNumber: '',
+  qrPath: null,
+  qrUrl: null,
+};
+
+function newAccountId(): string {
+  return `acct-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+function draftError(draft: Draft): string | null {
+  if (!draft.label.trim()) return 'Add the bank or wallet name';
+  if (!draft.accountName.trim()) return 'Add the account name';
+  if (!ACCOUNT_NUMBER_RE.test(draft.accountNumber.trim())) {
+    return 'Account number can only use letters, digits and spaces';
+  }
+  return null;
+}
+
+export function ManualPaymentAccountDialog({
+  open,
+  onOpenChange,
+  account,
+  onSave,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The account being edited, or null to add one. */
+  account: ManualPaymentAccount | null;
+  onSave: (account: ManualPaymentAccount) => void;
+}) {
+  const upload = useUploadManualPaymentQr();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [accountId, setAccountId] = useState(account?.id ?? newAccountId());
+  const [draft, setDraft] = useState<Draft>(account ?? EMPTY_DRAFT);
+  const [showError, setShowError] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setAccountId(account?.id ?? newAccountId());
+    setDraft(account ?? EMPTY_DRAFT);
+    setShowError(false);
+  }, [open, account]);
+
+  const initial = account ?? EMPTY_DRAFT;
+  const isDirty =
+    draft.type !== initial.type ||
+    draft.label !== initial.label ||
+    draft.accountName !== initial.accountName ||
+    draft.accountNumber !== initial.accountNumber ||
+    draft.qrPath !== initial.qrPath;
+  const error = draftError(draft);
+
+  const commit = (): boolean => {
+    if (error) {
+      setShowError(true);
+      return false;
+    }
+    onSave({
+      id: accountId,
+      ...draft,
+      label: draft.label.trim(),
+      accountName: draft.accountName.trim(),
+      accountNumber: draft.accountNumber.trim(),
+    });
+    onOpenChange(false);
+    return true;
+  };
+
+  const { onOpenChange: guardedOpenChange, dialogProps } = useGuardedClose({
+    open,
+    onOpenChange,
+    isDirty,
+    onSave: commit,
+  });
+
+  const setType = (type: ManualPaymentAccountType) => {
+    setDraft((current) => ({
+      ...current,
+      type,
+      label:
+        current.label === ACCOUNT_TYPE_LABELS[current.type] || !current.label
+          ? type === 'bank'
+            ? ''
+            : ACCOUNT_TYPE_LABELS[type]
+          : current.label,
+    }));
+  };
+
+  const pickQr = async (file: File | undefined) => {
+    if (!file) return;
+    const result = await upload.mutateAsync({ accountId, file }).catch(() => null);
+    if (result) setDraft((current) => ({ ...current, qrPath: result.qrPath, qrUrl: result.qrUrl }));
+  };
+
+  return (
+    <>
+      <AdminDialogShell
+        open={open}
+        onOpenChange={guardedOpenChange}
+        title={account ? 'Edit account' : 'Add account'}
+        footer={
+          <Button
+            type="button"
+            className="min-h-[44px] w-full sm:w-auto"
+            disabled={upload.isPending}
+            onClick={() => void commit()}
+          >
+            {account ? 'Done' : 'Add account'}
+          </Button>
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="manual-account-type">Type</Label>
+            <Select
+              value={draft.type}
+              onValueChange={(value) => setType(value as ManualPaymentAccountType)}
+            >
+              <SelectTrigger id="manual-account-type" className="min-h-11">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(ACCOUNT_TYPE_LABELS) as ManualPaymentAccountType[]).map((type) => (
+                  <SelectItem key={type} value={type}>
+                    {ACCOUNT_TYPE_LABELS[type]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="manual-account-label">
+              {draft.type === 'bank' ? 'Bank' : 'Wallet'}
+            </Label>
+            <Input
+              id="manual-account-label"
+              maxLength={40}
+              placeholder={draft.type === 'bank' ? 'BPI' : undefined}
+              value={draft.label}
+              onChange={(event) => setDraft({ ...draft, label: event.target.value })}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="manual-account-name">Account name</Label>
+            <Input
+              id="manual-account-name"
+              maxLength={80}
+              autoComplete="off"
+              value={draft.accountName}
+              onChange={(event) => setDraft({ ...draft, accountName: event.target.value })}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="manual-account-number">
+              {draft.type === 'bank' ? 'Account number' : 'Mobile number'}
+            </Label>
+            <Input
+              id="manual-account-number"
+              maxLength={40}
+              inputMode={draft.type === 'bank' ? 'text' : 'numeric'}
+              autoComplete="off"
+              value={draft.accountNumber}
+              onChange={(event) => setDraft({ ...draft, accountNumber: event.target.value })}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="manual-account-qr">QR code (optional)</Label>
+            <input
+              ref={fileInput}
+              id="manual-account-qr"
+              type="file"
+              accept={QR_TYPES.join(',')}
+              className="sr-only"
+              onChange={(event) => {
+                void pickQr(event.target.files?.[0]);
+                event.target.value = '';
+              }}
+            />
+            {draft.qrPath ? (
+              <div className="flex items-center gap-3">
+                {draft.qrUrl ? (
+                  <img
+                    src={draft.qrUrl}
+                    alt="QR code"
+                    className="border-border size-20 rounded-lg border object-contain"
+                  />
+                ) : null}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="min-h-[44px]"
+                  onClick={() => setDraft({ ...draft, qrPath: null, qrUrl: null })}
+                >
+                  <X className="size-4" aria-hidden />
+                  Remove
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-[44px]"
+                disabled={upload.isPending}
+                onClick={() => fileInput.current?.click()}
+              >
+                <ImagePlus className="size-4" aria-hidden />
+                {upload.isPending ? 'Uploading…' : 'Upload QR'}
+              </Button>
+            )}
+          </div>
+          {showError && error ? <p className="text-destructive-strong text-sm">{error}</p> : null}
+        </div>
+      </AdminDialogShell>
+      <UnsavedChangesDialog {...dialogProps} />
+    </>
+  );
+}

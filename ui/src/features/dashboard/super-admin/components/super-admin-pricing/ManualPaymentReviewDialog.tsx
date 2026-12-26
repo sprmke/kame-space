@@ -1,0 +1,370 @@
+import { useEffect, useState } from 'react';
+
+import { ExternalLink, FileText, Loader2 } from 'lucide-react';
+
+import {
+  superAdminApprovalDialogBodyClass,
+  superAdminApprovalDialogContentClass,
+  superAdminApprovalDialogFooterClass,
+  superAdminApprovalDialogHeaderClass,
+  superAdminApprovalFooterButtonClass,
+  SuperAdminApprovalInfoRow,
+  superAdminApprovalSectionTitleClass,
+} from '@/features/dashboard/super-admin/components/super-admin-approvals/SuperAdminApprovalDialogLayout';
+import { ManualReceiptStatusBadge } from '@/features/dashboard/super-admin/components/super-admin-pricing/ManualReceiptStatusBadge';
+import {
+  type ManualPaymentReceipt,
+  useManualPaymentReceipt,
+  useReviewManualPayment,
+} from '@/features/dashboard/super-admin/hooks/useManualPaymentReviews';
+import {
+  formatSuperAdminDate,
+  formatSuperAdminDateTime,
+} from '@/features/dashboard/super-admin/lib/superAdminDates';
+
+import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  ResponsiveModal,
+  ResponsiveModalContent,
+  ResponsiveModalFooter,
+  ResponsiveModalHeader,
+  ResponsiveModalTitle,
+} from '@/components/ui/responsive-modal';
+import { Textarea } from '@/components/ui/textarea';
+import { useGuardedClose } from '@/hooks/useGuardedClose';
+import { cn } from '@/lib/utils';
+import { formatMoney } from '@/utils/format/currency';
+
+const REJECT_PRESETS = [
+  'The amount sent is less than the amount due.',
+  'We did not receive this payment.',
+  'The receipt is hard to read. Upload a clearer photo.',
+  'This was sent to an account that is not ours.',
+];
+
+const OUTCOME_LABELS: Record<NonNullable<ManualPaymentReceipt['outcome']>, string> = {
+  confirmed: 'Payment applied',
+  needs_refund: 'Slot was released: refund the guest',
+  kept_as_credit: 'Kept as account credit',
+};
+
+type Mode = 'view' | 'approve' | 'reject';
+
+function payingFor(receipt: ManualPaymentReceipt): string {
+  if (receipt.kind === 'org_subscription') return 'Plan billing';
+  const booking = receipt.booking;
+  const parts = [booking?.parkingLabel, booking?.guestName].filter(Boolean);
+  return parts.length ? `Parking · ${parts.join(' · ')}` : 'Parking reservation';
+}
+
+export function ManualPaymentReviewDialog({
+  receiptId,
+  onOpenChange,
+}: {
+  receiptId: string | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const open = receiptId != null;
+  const { data: receipt, isLoading, error } = useManualPaymentReceipt(receiptId);
+  const review = useReviewManualPayment();
+  const [mode, setMode] = useState<Mode>('view');
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [reason, setReason] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setMode('view');
+    setNote('');
+    setReason('');
+  }, [open, receiptId]);
+
+  useEffect(() => {
+    if (receipt) setAmount(String(receipt.amountExpected));
+  }, [receipt]);
+
+  const isDirty = (mode === 'reject' && reason.trim() !== '') || note.trim() !== '';
+
+  const submit = async (): Promise<boolean> => {
+    if (!receipt) return false;
+    try {
+      if (mode === 'approve') {
+        await review.mutateAsync({
+          action: 'approve',
+          receiptId: receipt.id,
+          amountReceived: Number(amount),
+          note: note.trim() || undefined,
+        });
+      } else if (mode === 'reject') {
+        await review.mutateAsync({
+          action: 'reject',
+          receiptId: receipt.id,
+          reason: reason.trim(),
+        });
+      } else {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+    onOpenChange(false);
+    return true;
+  };
+
+  const { onOpenChange: guardedOpenChange, dialogProps } = useGuardedClose({
+    open,
+    onOpenChange,
+    isDirty,
+    onSave: submit,
+  });
+
+  const short = receipt ? receipt.amountClaimed < receipt.amountExpected : false;
+  const amountValue = Number(amount);
+  const amountOk =
+    receipt != null &&
+    Number.isFinite(amountValue) &&
+    Math.round(amountValue * 100) >= Math.round(receipt.amountExpected * 100);
+  const reasonOk = reason.trim().length >= 4;
+  const isImage = receipt?.mimeType.startsWith('image/') ?? false;
+
+  return (
+    <>
+      <ResponsiveModal open={open} onOpenChange={guardedOpenChange}>
+        <ResponsiveModalContent className={superAdminApprovalDialogContentClass}>
+          <ResponsiveModalHeader className={superAdminApprovalDialogHeaderClass}>
+            <div className="flex flex-wrap items-center gap-2">
+              <ResponsiveModalTitle>Payment receipt</ResponsiveModalTitle>
+              {receipt ? <ManualReceiptStatusBadge status={receipt.status} /> : null}
+            </div>
+          </ResponsiveModalHeader>
+
+          <div className={superAdminApprovalDialogBodyClass}>
+            {isLoading ? (
+              <div className="flex justify-center py-10" role="status" aria-label="Loading">
+                <Loader2 className="text-muted-foreground size-5 animate-spin" aria-hidden />
+              </div>
+            ) : error || !receipt ? (
+              <p className="text-destructive-strong text-sm">Could not load this receipt.</p>
+            ) : (
+              <div className="space-y-5">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-muted/50 rounded-xl p-3">
+                    <p className="text-muted-foreground text-xs">Amount due</p>
+                    <p className="text-lg font-semibold tabular-nums">
+                      {formatMoney(receipt.amountExpected)}
+                    </p>
+                  </div>
+                  <div
+                    className={cn(
+                      'rounded-xl p-3',
+                      short ? 'border-warning/40 bg-warning/10 border' : 'bg-muted/50'
+                    )}
+                  >
+                    <p className="text-muted-foreground text-xs">Payer says they sent</p>
+                    <p className="text-lg font-semibold tabular-nums">
+                      {formatMoney(receipt.amountClaimed)}
+                    </p>
+                  </div>
+                </div>
+
+                {receipt.fileUrl ? (
+                  isImage ? (
+                    <a
+                      href={receipt.fileUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="border-border bg-muted/30 block overflow-hidden rounded-xl border"
+                    >
+                      <img
+                        src={receipt.fileUrl}
+                        alt="Payment receipt"
+                        className="mx-auto max-h-80 w-auto object-contain"
+                      />
+                    </a>
+                  ) : (
+                    <Button asChild variant="outline" className="min-h-[44px] w-full">
+                      <a href={receipt.fileUrl} target="_blank" rel="noreferrer">
+                        <FileText className="size-4" aria-hidden />
+                        Open receipt PDF
+                        <ExternalLink className="size-3.5" aria-hidden />
+                      </a>
+                    </Button>
+                  )
+                ) : (
+                  <p className="text-muted-foreground text-sm">
+                    The receipt file is not available.
+                  </p>
+                )}
+
+                <dl className="space-y-2.5">
+                  <SuperAdminApprovalInfoRow label="For" value={payingFor(receipt)} />
+                  <SuperAdminApprovalInfoRow
+                    label="Organization"
+                    value={receipt.organization?.name ?? '-'}
+                  />
+                  <SuperAdminApprovalInfoRow label="Reference" value={receipt.referenceNumber} />
+                  <SuperAdminApprovalInfoRow
+                    label="Paid on"
+                    value={formatSuperAdminDate(receipt.paidOn)}
+                  />
+                  <SuperAdminApprovalInfoRow
+                    label="Uploaded"
+                    value={formatSuperAdminDateTime(receipt.createdAt)}
+                  />
+                  <SuperAdminApprovalInfoRow label="Payer" value={receipt.payerEmail ?? '-'} />
+                  {receipt.payerNote ? (
+                    <SuperAdminApprovalInfoRow label="Note" value={receipt.payerNote} />
+                  ) : null}
+                </dl>
+
+                {receipt.status !== 'submitted' ? (
+                  <div className="space-y-2.5">
+                    <p className={superAdminApprovalSectionTitleClass}>Review</p>
+                    <dl className="space-y-2.5">
+                      <SuperAdminApprovalInfoRow
+                        label="Reviewed"
+                        value={`${formatSuperAdminDateTime(receipt.reviewedAt)}${
+                          receipt.reviewerEmail ? ` by ${receipt.reviewerEmail}` : ''
+                        }`}
+                      />
+                      {receipt.amountReceived != null ? (
+                        <SuperAdminApprovalInfoRow
+                          label="Received"
+                          value={formatMoney(receipt.amountReceived)}
+                        />
+                      ) : null}
+                      {receipt.outcome ? (
+                        <SuperAdminApprovalInfoRow
+                          label="Result"
+                          value={OUTCOME_LABELS[receipt.outcome]}
+                        />
+                      ) : null}
+                      {receipt.reviewNote ? (
+                        <SuperAdminApprovalInfoRow
+                          label={receipt.status === 'rejected' ? 'Reason' : 'Note'}
+                          value={receipt.reviewNote}
+                        />
+                      ) : null}
+                    </dl>
+                  </div>
+                ) : null}
+
+                {mode === 'approve' ? (
+                  <div className="space-y-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="manual-amount-received">Amount received</Label>
+                      <Input
+                        id="manual-amount-received"
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="0.01"
+                        value={amount}
+                        onChange={(event) => setAmount(event.target.value)}
+                      />
+                      {!amountOk ? (
+                        <p className="text-destructive-strong text-xs">
+                          Must be at least {formatMoney(receipt.amountExpected)}. If less arrived,
+                          reject it.
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="manual-approve-note">Note (optional)</Label>
+                      <Textarea
+                        id="manual-approve-note"
+                        rows={2}
+                        maxLength={500}
+                        value={note}
+                        onChange={(event) => setNote(event.target.value)}
+                      />
+                    </div>
+                  </div>
+                ) : null}
+
+                {mode === 'reject' ? (
+                  <div className="space-y-3">
+                    <p className="text-sm font-medium">Why? The payer sees this.</p>
+                    <div className="flex flex-wrap gap-2">
+                      {REJECT_PRESETS.map((preset) => (
+                        <Button
+                          key={preset}
+                          type="button"
+                          variant={reason === preset ? 'default' : 'outline'}
+                          size="sm"
+                          className="h-auto min-h-[36px] whitespace-normal text-left"
+                          onClick={() => setReason(preset)}
+                        >
+                          {preset}
+                        </Button>
+                      ))}
+                    </div>
+                    <Textarea
+                      aria-label="Reason"
+                      rows={3}
+                      maxLength={500}
+                      value={reason}
+                      onChange={(event) => setReason(event.target.value)}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            )}
+          </div>
+
+          {receipt?.status === 'submitted' ? (
+            <ResponsiveModalFooter className={superAdminApprovalDialogFooterClass}>
+              {mode === 'view' ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className={superAdminApprovalFooterButtonClass}
+                    onClick={() => setMode('reject')}
+                  >
+                    Reject
+                  </Button>
+                  <Button
+                    type="button"
+                    className={superAdminApprovalFooterButtonClass}
+                    onClick={() => setMode('approve')}
+                  >
+                    Approve
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className={superAdminApprovalFooterButtonClass}
+                    disabled={review.isPending}
+                    onClick={() => setMode('view')}
+                  >
+                    Back
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={mode === 'reject' ? 'destructive' : 'default'}
+                    className={superAdminApprovalFooterButtonClass}
+                    disabled={review.isPending || (mode === 'approve' ? !amountOk : !reasonOk)}
+                    onClick={() => void submit()}
+                  >
+                    {review.isPending ? (
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                    ) : null}
+                    {mode === 'approve' ? 'Confirm payment' : 'Reject receipt'}
+                  </Button>
+                </>
+              )}
+            </ResponsiveModalFooter>
+          ) : null}
+        </ResponsiveModalContent>
+      </ResponsiveModal>
+      <UnsavedChangesDialog {...dialogProps} />
+    </>
+  );
+}
