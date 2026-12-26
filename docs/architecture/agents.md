@@ -33,7 +33,7 @@ maintenance_items INSERT (non-recurring)       ──trigger──┤ enqueue_ag
 
 | Piece                | Path                                                                                                          |
 | -------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Schema               | `supabase/migrations/20261352000000_agent_platform.sql`, `20261352000100_agent_maintenance_signal.sql`        |
+| Schema               | `supabase/migrations/20261352000100_agent_platform.sql`, `20261352000200_agent_maintenance_signal.sql`        |
 | Policy (pure)        | `_shared/agents/agentPolicy.ts`: autonomy, certainty, priority to schedule, categories, dedupe keys, retry    |
 | Action registry      | `_shared/agents/agentActions.ts`: zod payload, permission leaves, plan feature, preconditions, execute, undo  |
 | Suggestions          | `_shared/agents/agentSuggestions.ts`: create (dedupe merges evidence), list, edit (version CAS), claim, undo  |

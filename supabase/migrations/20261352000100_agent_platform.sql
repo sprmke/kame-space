@@ -342,6 +342,8 @@ EXCEPTION
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.agent_enqueue_inbound_message() FROM PUBLIC, anon, authenticated;
+
 DROP TRIGGER IF EXISTS agent_enqueue_inbound_message ON public.social_messages;
 CREATE TRIGGER agent_enqueue_inbound_message
   AFTER INSERT ON public.social_messages

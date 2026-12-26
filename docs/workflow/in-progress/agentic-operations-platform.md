@@ -96,7 +96,7 @@ agentic actions beyond chat, MCP server, Claude/OpenAI routing (#787 owns it), v
 
 | Component       | Path                                                                                                      |
 | --------------- | --------------------------------------------------------------------------------------------------------- |
-| Schema          | `supabase/migrations/20261352000000_agent_platform.sql` (+ `..._agent_memories.sql`)                      |
+| Schema          | `supabase/migrations/20261352000100_agent_platform.sql` (+ `..._agent_memories.sql`)                      |
 | Event + worker  | `_shared/agents/agentEvents.ts`, `_shared/agents/agentWorker.ts`, `agent-worker-cron/index.ts`            |
 | Skills          | `_shared/agents/skills/guestMessageTriage.ts`, `_shared/agents/skills/maintenanceRepeat.ts`               |
 | Extractor       | `_shared/ai/prompts/agentTriage.ts` (`definePrompt`), feature key `agent_triage` (flash-lite)             |

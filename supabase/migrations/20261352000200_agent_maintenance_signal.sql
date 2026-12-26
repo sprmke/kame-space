@@ -40,6 +40,8 @@ EXCEPTION
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.agent_enqueue_maintenance_item() FROM PUBLIC, anon, authenticated;
+
 DROP TRIGGER IF EXISTS agent_enqueue_maintenance_item ON public.maintenance_items;
 CREATE TRIGGER agent_enqueue_maintenance_item
   AFTER INSERT ON public.maintenance_items
