@@ -297,6 +297,8 @@ Deno.test(
         );
         const err = await assertRejects(() => generateText(baseRequest), AiProviderError);
         assertEquals(err.code, 'quota_exhausted');
+        const step = getModelConfig('marketing_caption').chain[0];
+        assertEquals(isStepDown(step, Date.now() + 59 * 60_000), true);
       }
     );
   }
@@ -320,6 +322,36 @@ Deno.test(
           }
           return call.headers.Authorization === 'Bearer limited'
             ? Response.json({ error: { message: 'Rate limit' } }, { status: 429 })
+            : Response.json({ error: { message: 'Incorrect API key' } }, { status: 401 });
+        });
+        const err = await assertRejects(() => generateText(baseRequest), AiProviderError);
+        assertEquals(err.code, 'quota_exhausted');
+      }
+    );
+  }
+);
+
+Deno.test(
+  'generateText - the pool error does not depend on which key the rotation tries last',
+  async () => {
+    await withEnv(
+      {
+        OPENAI_API_KEY: 'revoked,out-of-credit,limited',
+        AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'openai',
+      },
+      async () => {
+        stubFetch((call) => {
+          if (call.headers.Authorization === 'Bearer out-of-credit') {
+            return Response.json(
+              { error: { message: 'You exceeded your current quota', code: 'insufficient_quota' } },
+              { status: 429 }
+            );
+          }
+          return call.headers.Authorization === 'Bearer limited'
+            ? Response.json(
+                { error: { message: 'Rate limit' } },
+                { status: 429, headers: { 'retry-after': '0' } }
+              )
             : Response.json({ error: { message: 'Incorrect API key' } }, { status: 401 });
         });
         const err = await assertRejects(() => generateText(baseRequest), AiProviderError);

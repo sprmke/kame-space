@@ -225,18 +225,22 @@ async function withRetries(
   const start = nextKeyStartIndex(provider, keys.length);
   let lastError: AiProviderError | null = null;
   let otherKeyError: AiProviderError | null = null;
-  // `auth` means every key was rejected (the breaker then parks the pool for an hour); a pool
-  // with some keys rejected and others failing for another reason counts as rate limited.
-  const poolError = (): AiProviderError | null =>
-    lastError?.code === 'auth' && otherKeyError
-      ? new AiProviderError(
-          provider,
-          otherKeyError.code === 'quota_exhausted' ? 'quota_exhausted' : 'rate_limited',
-          otherKeyError.message,
-          otherKeyError.status,
-          otherKeyError.retryAfter
-        )
-      : lastError;
+  let sawAuth = false;
+  // `auth` means every key was rejected (the breaker then parks the pool for an hour). A pool
+  // with a rejected key and others failing for another reason reports that reason whatever the
+  // key order: `quota_exhausted` if any key was out of credit, else rate limited.
+  const poolError = (): AiProviderError | null => {
+    if (!sawAuth || !otherKeyError) return lastError;
+    const outOfCredit = otherKeyError.code === 'quota_exhausted';
+    if (!outOfCredit && lastError?.code !== 'auth') return lastError;
+    return new AiProviderError(
+      provider,
+      outOfCredit ? 'quota_exhausted' : 'rate_limited',
+      otherKeyError.message,
+      otherKeyError.status,
+      otherKeyError.retryAfter
+    );
+  };
 
   for (let k = 0; k < keys.length; k++) {
     const key = keys[(start + k) % keys.length];
@@ -253,6 +257,7 @@ async function withRetries(
       } catch (err) {
         const error = err as AiProviderError;
         lastError = error;
+        if (error.code === 'auth') sawAuth = true;
         if (error.code !== 'auth' && otherKeyError?.code !== 'quota_exhausted') {
           otherKeyError = error;
         }
