@@ -11,6 +11,8 @@ import {
   isAutonomyMode,
 } from './agentPolicy.ts';
 
+const SETTINGS_COLUMNS = 'organization_id, enabled, autonomy, notify_guest, disabled_property_ids, updated_at';
+
 export type AgentOrgSettings = {
   organizationId: string;
   enabled: boolean;
@@ -58,7 +60,7 @@ function mapRow(row: Record<string, unknown>): AgentOrgSettings {
 export async function getAgentOrgSettings(organizationId: string): Promise<AgentOrgSettings> {
   const { data, error } = await createServiceClient()
     .from('agent_org_settings')
-    .select('*')
+    .select(SETTINGS_COLUMNS)
     .eq('organization_id', organizationId)
     .maybeSingle();
   if (error) throw new Error(`agent settings read failed: ${error.message}`);
@@ -88,7 +90,7 @@ export async function upsertAgentOrgSettings(input: {
   const { data, error } = await createServiceClient()
     .from('agent_org_settings')
     .upsert(row, { onConflict: 'organization_id' })
-    .select('*')
+    .select(SETTINGS_COLUMNS)
     .single();
   if (error) throw new Error(`agent settings write failed: ${error.message}`);
   return mapRow(data as Record<string, unknown>);

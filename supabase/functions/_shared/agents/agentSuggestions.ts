@@ -78,6 +78,9 @@ export type AgentSuggestionRow = {
   updated_at: string;
 };
 
+const SUGGESTION_COLUMNS =
+  'id, organization_id, property_id, parking_id, skill_id, action_type, status, title, summary, rationale, priority, certainty, payload, payload_version, payload_hash, evidence, memory_refs, dedupe_key, source_event_id, run_id, expires_at, edited, revision_count, decided_by, decided_at, decision_reason, decision_note, result, undo_until, created_at, updated_at';
+
 export type CreateSuggestionInput = {
   organizationId: string;
   propertyId: string;
@@ -148,13 +151,13 @@ export async function createSuggestion(
     run_id: input.runId ?? null,
     expires_at: new Date(Date.now() + SUGGESTION_TTL_DAYS * 86400_000).toISOString(),
   };
-  const { data, error } = await sb.from('agent_suggestions').insert(insert).select('*').single();
+  const { data, error } = await sb.from('agent_suggestions').insert(insert).select(SUGGESTION_COLUMNS).single();
   if (!error) return { row: data as AgentSuggestionRow, created: true };
   if (error.code !== '23505') throw new Error(`create suggestion failed: ${error.message}`);
 
   const { data: existing } = await sb
     .from('agent_suggestions')
-    .select('*')
+    .select(SUGGESTION_COLUMNS)
     .eq('organization_id', input.organizationId)
     .eq('dedupe_key', input.dedupeKey)
     .eq('status', 'pending')
@@ -169,7 +172,7 @@ export async function createSuggestion(
     })
     .eq('id', current.id)
     .eq('status', 'pending')
-    .select('*')
+    .select(SUGGESTION_COLUMNS)
     .maybeSingle();
   if (mergeErr) throw new Error(`merge suggestion failed: ${mergeErr.message}`);
   return { row: (merged ?? current) as AgentSuggestionRow, created: false };
@@ -178,7 +181,7 @@ export async function createSuggestion(
 export async function getSuggestion(id: string): Promise<AgentSuggestionRow | null> {
   const { data, error } = await createServiceClient()
     .from('agent_suggestions')
-    .select('*')
+    .select(SUGGESTION_COLUMNS)
     .eq('id', id)
     .maybeSingle();
   if (error) throw new Error(`read suggestion failed: ${error.message}`);
@@ -202,7 +205,7 @@ export async function listSuggestions(input: {
   if (input.propertyIds.length === 0) return [];
   const { data, error } = await createServiceClient()
     .from('agent_suggestions')
-    .select('*')
+    .select(SUGGESTION_COLUMNS)
     .eq('organization_id', input.organizationId)
     .in('property_id', input.propertyIds)
     .in('status', FILTER_STATUSES[input.filter])
@@ -276,7 +279,7 @@ export async function editSuggestionPayload(
     .eq('id', row.id)
     .eq('status', 'pending')
     .eq('payload_version', row.payload_version)
-    .select('*')
+    .select(SUGGESTION_COLUMNS)
     .maybeSingle();
   if (error) throw new Error(`edit suggestion failed: ${error.message}`);
   if (!data)
@@ -295,7 +298,7 @@ async function claimForExecution(
     .eq('id', row.id)
     .eq('status', 'pending')
     .eq('payload_version', expectedVersion)
-    .select('*')
+    .select(SUGGESTION_COLUMNS)
     .maybeSingle();
   if (error) throw new Error(`claim suggestion failed: ${error.message}`);
   if (!data) {
@@ -392,7 +395,7 @@ export async function executeSuggestion(
       updated_at: now.toISOString(),
     })
     .eq('id', claimed.id)
-    .select('*')
+    .select(SUGGESTION_COLUMNS)
     .single();
   if (error) throw new Error(`settle suggestion failed: ${error.message}`);
   return { row: done as AgentSuggestionRow, result };
@@ -430,7 +433,7 @@ export async function declineSuggestion(
     })
     .eq('id', row.id)
     .eq('status', 'pending')
-    .select('*')
+    .select(SUGGESTION_COLUMNS)
     .maybeSingle();
   if (error) throw new Error(`decline suggestion failed: ${error.message}`);
   if (!data) throw new SuggestionConflictError('already_handled', 'Someone already handled this.');
@@ -467,7 +470,7 @@ export async function undoSuggestion(
     .update({ status: 'undone', undo_until: null, updated_at: new Date().toISOString() })
     .eq('id', row.id)
     .in('status', ['executed', 'auto_executed'])
-    .select('*')
+    .select(SUGGESTION_COLUMNS)
     .single();
   if (error) throw new Error(`undo suggestion failed: ${error.message}`);
   return data as AgentSuggestionRow;
@@ -475,14 +478,13 @@ export async function undoSuggestion(
 
 /** Pending suggestions older than their TTL move to `expired`. */
 export async function expireStaleSuggestions(): Promise<number> {
-  const { data, error } = await createServiceClient()
+  const { count, error } = await createServiceClient()
     .from('agent_suggestions')
-    .update({ status: 'expired', updated_at: new Date().toISOString() })
+    .update({ status: 'expired', updated_at: new Date().toISOString() }, { count: 'exact' })
     .eq('status', 'pending')
-    .lte('expires_at', new Date().toISOString())
-    .select('id');
+    .lte('expires_at', new Date().toISOString());
   if (error) throw new Error(`expire suggestions failed: ${error.message}`);
-  return (data ?? []).length;
+  return count ?? 0;
 }
 
 /** Bell + push for a new decision, or a "done by AI" note for an auto-executed one. */
