@@ -27,6 +27,8 @@ test.describe('@ci @critical cancel booking sheet', () => {
   test('a host cancel before check-in locks the full refund and emails the guest', async ({
     page,
   }) => {
+    // FUTURE_STAY is pinned to December 2026; freeze the clock so it stays before check-in.
+    await page.clock.setFixedTime(new Date('2026-12-15T09:00:00+08:00'));
     const parkingState = createParkingFlowState();
     const propertyState = createPropertyBookingParkingState({ linked: false });
     await installPropertyBookingParkingMocks(page, parkingState, propertyState, {
