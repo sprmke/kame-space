@@ -14,8 +14,18 @@ import { manilaTodayYmd } from '../calendarAvailabilityManila.ts';
 import type { RecurrenceInterval } from '../financeRecurrence.ts';
 import { createMaintenanceItem, deleteMaintenanceItem } from '../maintenanceService.ts';
 import { createServiceClient } from '../orgAuth.ts';
+import type { OrgPermissionId } from '../orgTeamPermissions.ts';
 import type { PlanFeatureKey } from '../planFeatures.ts';
 import type { TeamPermissionId } from '../propertyTeamPermissions.ts';
+import {
+  AgentMemoryError,
+  archiveAgentMemory,
+  createAgentMemory,
+  MEMORY_CONTENT_MAX,
+  MEMORY_CONTENT_MIN,
+  MEMORY_KINDS,
+  normalizeMemoryContent,
+} from './agentMemory.ts';
 import { AGENT_PRIORITIES, type AgentActionType, MAINTENANCE_CATEGORIES } from './agentPolicy.ts';
 
 export type AgentActionRisk = 'low' | 'medium' | 'high';
@@ -40,6 +50,10 @@ export type AgentActionDef<P> = {
   undoPermission: TeamPermissionId;
   /** Leaf needed to see this action's decisions. */
   viewPermission: TeamPermissionId;
+  /** Org leaf also needed to approve or undo, for actions that change org-wide data. */
+  orgPermission?: OrgPermissionId;
+  /** May "Tell the AI" rewrite this action's draft? */
+  revisable: boolean;
   planFeature: PlanFeatureKey;
   schema: z.ZodType<P>;
   targetLabel: (payload: P) => string;
@@ -102,6 +116,17 @@ function isCodeBuiltGuestNote(note: string, scheduledOn: string): boolean {
   );
 }
 
+async function propertyBlocker(propertyId: string): Promise<string | null> {
+  const { data } = await createServiceClient()
+    .from('properties')
+    .select('id, archived_at')
+    .eq('id', propertyId)
+    .maybeSingle();
+  if (!data) return 'property_missing';
+  if (data.archived_at) return 'property_archived';
+  return null;
+}
+
 const maintenanceCreateItem: AgentActionDef<MaintenanceCreateItemPayload> = {
   type: 'maintenance.create_item',
   label: 'maintenance item',
@@ -110,6 +135,7 @@ const maintenanceCreateItem: AgentActionDef<MaintenanceCreateItemPayload> = {
   permission: 'maintenance.reminders:add',
   undoPermission: 'maintenance.reminders:delete',
   viewPermission: 'maintenance:view',
+  revisable: true,
   planFeature: 'aiDashboardAssistant',
   schema: maintenanceCreateItemSchema,
   targetLabel: (p) => p.label,
@@ -134,16 +160,7 @@ const maintenanceCreateItem: AgentActionDef<MaintenanceCreateItemPayload> = {
       guest_note: maintenanceGuestNote(scheduledOn, todayYmd),
     };
   },
-  async preconditions(_payload, { propertyId }) {
-    const { data } = await createServiceClient()
-      .from('properties')
-      .select('id, archived_at')
-      .eq('id', propertyId)
-      .maybeSingle();
-    if (!data) return 'property_missing';
-    if (data.archived_at) return 'property_archived';
-    return null;
-  },
+  preconditions: (_payload, { propertyId }) => propertyBlocker(propertyId),
   async execute(payload, ctx) {
     const { row, created_count } = await createMaintenanceItem(
       {
@@ -206,8 +223,102 @@ const maintenanceCreateItem: AgentActionDef<MaintenanceCreateItemPayload> = {
   },
 };
 
+export const memoryRememberSchema = z
+  .object({
+    content: z.string().trim().min(MEMORY_CONTENT_MIN).max(MEMORY_CONTENT_MAX),
+    kind: z.enum(MEMORY_KINDS),
+  })
+  .strict();
+
+export type MemoryRememberPayload = z.infer<typeof memoryRememberSchema>;
+
+/** True when the property already has an active note with the same text. */
+export async function propertyHasNote(propertyId: string, content: string): Promise<boolean> {
+  const target = normalizeMemoryContent(content)?.toLowerCase();
+  if (!target) return false;
+  const { data, error } = await createServiceClient()
+    .from('agent_memories')
+    .select('content')
+    .eq('property_id', propertyId)
+    .eq('scope_type', 'property')
+    .eq('status', 'active')
+    .limit(200);
+  if (error) throw new Error(`agent_memories lookup: ${error.message}`);
+  return (data ?? []).some(
+    (row) => normalizeMemoryContent(String(row.content))?.toLowerCase() === target
+  );
+}
+
+/** Org leaf for saving AI notes, the same one the notes card in Org settings needs. */
+export const AI_NOTES_PERMISSION: OrgPermissionId = 'org.settings.aiAssistant:edit';
+
+const memoryRemember: AgentActionDef<MemoryRememberPayload> = {
+  type: 'memory.remember',
+  label: 'note',
+  risk: 'low',
+  autoAllowed: false,
+  permission: 'maintenance:view',
+  undoPermission: 'maintenance:view',
+  viewPermission: 'maintenance:view',
+  orgPermission: AI_NOTES_PERMISSION,
+  revisable: false,
+  planFeature: 'aiDashboardAssistant',
+  schema: memoryRememberSchema,
+  targetLabel: (p) => p.content,
+  async preconditions(payload, { propertyId }) {
+    const blocker = await propertyBlocker(propertyId);
+    if (blocker) return blocker;
+    return (await propertyHasNote(propertyId, payload.content)) ? 'memory_exists' : null;
+  },
+  async execute(payload, ctx) {
+    if (!ctx.approver) throw new Error('a note needs a host approval');
+    const row = await createAgentMemory({
+      organizationId: ctx.organizationId,
+      scope: 'property',
+      propertyId: ctx.propertyId,
+      conversationId: null,
+      kind: payload.kind,
+      content: payload.content,
+      userId: ctx.approver.userId,
+    });
+    await logActivity({
+      action: 'agent.memory_changed',
+      organizationId: ctx.organizationId,
+      propertyId: ctx.propertyId,
+      actor: ctx.approver.actor,
+      targetType: 'agent_memory',
+      targetId: row.id,
+      targetLabel: 'an AI note',
+      metadata: {
+        change: 'added',
+        scope: 'property',
+        kind: payload.kind,
+        via: 'agent',
+        suggestion_id: ctx.suggestionId,
+      },
+    });
+    return { memory_id: row.id };
+  },
+  async undo(result, ctx) {
+    const id = typeof result.memory_id === 'string' ? result.memory_id : null;
+    if (!id || !ctx.approver) return false;
+    try {
+      await archiveAgentMemory({
+        organizationId: ctx.organizationId,
+        id,
+        userId: ctx.approver.userId,
+      });
+      return true;
+    } catch (err) {
+      if (err instanceof AgentMemoryError && err.code === 'not_found') return false;
+      throw err;
+    }
+  },
+};
+
 const REGISTRY: Record<AgentActionType, AgentActionDef<unknown>> = {
   'maintenance.create_item': maintenanceCreateItem as AgentActionDef<unknown>,
+  'memory.remember': memoryRemember as AgentActionDef<unknown>,
 };
 
 export function getAgentAction(type: AgentActionType): AgentActionDef<unknown> {

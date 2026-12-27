@@ -6,10 +6,14 @@ import {
 } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import {
+  AI_NOTES_PERMISSION,
+  getAgentAction,
   maintenanceGuestNote,
   refreshAgentPayloadForToday,
   validateAgentEdit,
+  validateAgentPayload,
 } from './agentActions.ts';
+import { resolveAutonomy } from './agentPolicy.ts';
 
 const base = {
   label: 'Fix leaking sink',
@@ -105,4 +109,34 @@ Deno.test('refreshAgentPayloadForToday: a future proposal is left alone', () => 
     refreshAgentPayloadForToday('maintenance.create_item', future, '2026-12-28'),
     future
   );
+});
+
+Deno.test('memory.remember: trims the note and checks its length and kind', () => {
+  const ok = validateAgentPayload('memory.remember', {
+    content: '  Our plumber is Mang Jun.  ',
+    kind: 'fact',
+  });
+  assert(ok.ok);
+  assertEquals(ok.payload.content, 'Our plumber is Mang Jun.');
+  assert(!validateAgentPayload('memory.remember', { content: 'ok', kind: 'fact' }).ok);
+  assert(!validateAgentPayload('memory.remember', { content: 'x'.repeat(501), kind: 'fact' }).ok);
+  assert(
+    !validateAgentPayload('memory.remember', { content: 'Gate code 1234', kind: 'secret' }).ok
+  );
+  assert(
+    !validateAgentPayload('memory.remember', {
+      content: 'Gate code 1234',
+      kind: 'fact',
+      scope: 'organization',
+    }).ok
+  );
+});
+
+Deno.test('memory.remember: never runs alone and needs the AI notes org leaf', () => {
+  const def = getAgentAction('memory.remember');
+  assertEquals(def.autoAllowed, false);
+  assertEquals(def.revisable, false);
+  assertEquals(def.orgPermission, AI_NOTES_PERMISSION);
+  assertEquals(resolveAutonomy({ 'memory.remember': 'auto' }, 'memory.remember', false), 'suggest');
+  assertEquals(getAgentAction('maintenance.create_item').orgPermission, undefined);
 });

@@ -267,7 +267,7 @@ export async function editSuggestionPayload(
   if (!validated.ok) {
     throw new SuggestionConflictError('invalid_payload', validated.issues.join('; '));
   }
-  const label = typeof validated.payload.label === 'string' ? validated.payload.label : row.title;
+  const label = getAgentAction(row.action_type).targetLabel(validated.payload) || row.title;
   const priority =
     typeof validated.payload.priority === 'string'
       ? (validated.payload.priority as AgentPriority)

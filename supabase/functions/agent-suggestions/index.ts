@@ -6,11 +6,18 @@
  * GET  ...&counts=1                                     {enabled, counts per property, total} (nav badge)
  * POST { action: approve | decline | revise | undo, suggestion_id, ... }
  *
- * Every decision re-checks the action's own Team permission leaf on the suggestion's property
- * and the plan gate; the suggestion id in the body is never trusted for scope.
+ * Every decision re-checks the action's own Team permission leaf on the suggestion's property,
+ * its org leaf when it has one (AI notes), and the plan gate; the suggestion id in the body is
+ * never trusted for scope.
  */
 
-import { getAgentAction } from '../_shared/agents/agentActions.ts';
+import { AI_NOTES_PERMISSION, getAgentAction } from '../_shared/agents/agentActions.ts';
+import {
+  capabilityCheck,
+  type CapabilityCheck,
+  DECISION_PROPERTY_LEAVES,
+  INBOX_VIEW_PERMISSION,
+} from '../_shared/agents/agentCapabilities.ts';
 import {
   approveSuggestion,
   declineSuggestionAsHost,
@@ -39,18 +46,26 @@ import {
 import {
   type AuthenticatedUser,
   resolvePropertyIdsWithPermissionForOrgUser,
+  verifyOrgAccess,
   verifyOrgListAccess,
   verifyPropertyAccess,
 } from '../_shared/orgAuth.ts';
+import { hasOrgPermission } from '../_shared/orgTeamPermissions.ts';
 import { catchPlanFeatureError, requirePropertyFeature } from '../_shared/planEntitlements.ts';
 import { serveAuthenticated } from '../_shared/serveEdge.ts';
 
 const FILTERS: readonly SuggestionListFilter[] = ['pending', 'done', 'declined'];
-const MAINTENANCE_ACTION = getAgentAction('maintenance.create_item');
-const MAINTENANCE_VIEW_PERMISSION = MAINTENANCE_ACTION.viewPermission;
-const INBOX_VIEW_PERMISSION: TeamPermissionId = 'inbox:view';
+const MAINTENANCE_VIEW_PERMISSION = getAgentAction('maintenance.create_item').viewPermission;
 
-type DecisionCapabilities = { decide: boolean; undo: boolean; openChat: boolean };
+/** The caller's org leaves, or none when they only reach the org through a property. */
+async function orgPermissionsFor(req: Request, organizationId: string): Promise<string[]> {
+  try {
+    return (await verifyOrgAccess(req, { orgId: organizationId })).permissions;
+  } catch (err) {
+    if (err instanceof Response) return [];
+    throw err;
+  }
+}
 
 function readFilter(url: URL): SuggestionListFilter {
   const raw = url.searchParams.get('filter');
@@ -65,18 +80,17 @@ async function handleGet(req: Request, user: AuthenticatedUser): Promise<Respons
   const orgSlug = url.searchParams.get('org_slug')?.trim() || null;
   let organizationId: string;
   let propertyIds: string[];
-  let capabilitiesFor: () => Promise<(propertyId: string) => DecisionCapabilities>;
+  let capabilitiesFor: () => Promise<CapabilityCheck>;
 
   if (propertyId) {
     const access = await verifyPropertyAccess(req, propertyId, MAINTENANCE_VIEW_PERMISSION, user);
     organizationId = access.org.id;
     propertyIds = [propertyId];
-    const can: DecisionCapabilities = {
-      decide: hasPropertyPermission(access.permissions, MAINTENANCE_ACTION.permission),
-      undo: hasPropertyPermission(access.permissions, MAINTENANCE_ACTION.undoPermission),
-      openChat: hasPropertyPermission(access.permissions, INBOX_VIEW_PERMISSION),
-    };
-    capabilitiesFor = () => Promise.resolve(() => can);
+    capabilitiesFor = async () =>
+      capabilityCheck(
+        (leaf) => hasPropertyPermission(access.permissions, leaf),
+        await orgPermissionsFor(req, access.org.id)
+      );
   } else if (orgSlug) {
     const { org } = await verifyOrgListAccess(req, undefined, orgSlug, user);
     organizationId = org.id;
@@ -84,12 +98,15 @@ async function handleGet(req: Request, user: AuthenticatedUser): Promise<Respons
       resolvePropertyIdsWithPermissionForOrgUser(user.id, org.id, leaf);
     propertyIds = await idsWith(MAINTENANCE_VIEW_PERMISSION);
     capabilitiesFor = async () => {
-      const [decide, undo, openChat] = await Promise.all([
-        idsWith(MAINTENANCE_ACTION.permission).then((ids) => new Set(ids)),
-        idsWith(MAINTENANCE_ACTION.undoPermission).then((ids) => new Set(ids)),
-        idsWith(INBOX_VIEW_PERMISSION).then((ids) => new Set(ids)),
+      const [byLeaf, orgPermissions] = await Promise.all([
+        Promise.all(
+          DECISION_PROPERTY_LEAVES.map(
+            async (leaf) => [leaf, new Set(await idsWith(leaf))] as const
+          )
+        ).then((pairs) => new Map(pairs)),
+        orgPermissionsFor(req, org.id),
       ]);
-      return (id) => ({ decide: decide.has(id), undo: undo.has(id), openChat: openChat.has(id) });
+      return capabilityCheck((leaf, id) => byLeaf.get(leaf)?.has(id) ?? false, orgPermissions);
     };
   } else {
     return jsonError(req, 'property_id or org_slug is required', 400);
@@ -111,7 +128,7 @@ async function handleGet(req: Request, user: AuthenticatedUser): Promise<Respons
   return jsonSuccess(
     req,
     rows.map((row) => {
-      const rowCan = can(row.property_id ?? '');
+      const rowCan = can(row.action_type, row.property_id ?? '');
       return { ...serializeSuggestion(row, rowCan.openChat), can: rowCan };
     })
   );
@@ -135,6 +152,9 @@ async function handlePost(req: Request, user: AuthenticatedUser): Promise<Respon
   const leaf = action === 'undo' ? def.undoPermission : def.permission;
   const access = await verifyPropertyAccess(req, row.property_id, leaf, user);
   if (access.org.id !== row.organization_id) return jsonError(req, 'Decision not found', 404);
+  if (def.orgPermission) {
+    await verifyOrgAccess(req, { orgId: row.organization_id }, def.orgPermission);
+  }
 
   const showGuestText = hasPropertyPermission(access.permissions, INBOX_VIEW_PERMISSION);
   try {
@@ -177,6 +197,7 @@ async function handlePost(req: Request, user: AuthenticatedUser): Promise<Respon
     }
 
     if (action === 'revise') {
+      if (!def.revisable) return jsonError(req, 'Edit this one instead', 400);
       const instruction = typeof body.instruction === 'string' ? body.instruction.trim() : '';
       if (instruction.length < 2 || instruction.length > 500) {
         return jsonError(req, 'Tell the AI what to change (up to 500 characters)', 400);
@@ -187,8 +208,20 @@ async function handlePost(req: Request, user: AuthenticatedUser): Promise<Respon
           new SuggestionConflictError('already_handled', 'Someone already handled this.')
         );
       }
-      const revised = await reviseSuggestionAsHost({ row, access, req, instruction });
-      return jsonSuccess(req, serializeSuggestion(revised, showGuestText));
+      const canRemember = hasOrgPermission(
+        await orgPermissionsFor(req, row.organization_id),
+        AI_NOTES_PERMISSION
+      );
+      const { row: revised, note } = await reviseSuggestionAsHost({
+        row,
+        access,
+        req,
+        instruction,
+        canRemember,
+      });
+      return jsonSuccess(req, serializeSuggestion(revised, showGuestText), {
+        noteProposed: !!note,
+      });
     }
 
     if (action === 'undo') {

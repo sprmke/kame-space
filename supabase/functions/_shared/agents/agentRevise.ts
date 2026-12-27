@@ -16,7 +16,7 @@ import { assertOrgAndPropertyAiQuota } from '../aiUsageService.ts';
 import { AGENT_PRIORITIES, MAINTENANCE_CATEGORIES } from './agentPolicy.ts';
 import type { AgentSuggestionRow } from './agentSuggestions.ts';
 
-export const AGENT_REVISE_PROMPT = definePrompt({ id: 'agent_revise', version: '2026-12-21.1' });
+export const AGENT_REVISE_PROMPT = definePrompt({ id: 'agent_revise', version: '2026-12-27.1' });
 
 /** Fields the AI may change. Conversation link and guest-note switch stay as the host set them. */
 const revisableSchema = z.object({
@@ -37,6 +37,7 @@ const revisableSchema = z.object({
       'yearly',
     ])
     .nullable(),
+  remember: z.string().nullable(),
 });
 
 const REVISE_JSON_SCHEMA: Record<string, unknown> = {
@@ -61,14 +62,32 @@ const REVISE_JSON_SCHEMA: Record<string, unknown> = {
         'yearly',
       ],
     },
+    remember: {
+      type: 'string',
+      nullable: true,
+      description: 'A lasting fact about the property the host stated, as one short note',
+    },
   },
-  required: ['label', 'category', 'priority', 'scheduled_on', 'notes', 'recurrence_interval'],
+  required: [
+    'label',
+    'category',
+    'priority',
+    'scheduled_on',
+    'notes',
+    'recurrence_interval',
+    'remember',
+  ],
 };
 
 const SYSTEM = `You edit a draft maintenance item for a short-term rental host. Apply the host's
 instruction to the draft and return the whole item. Change only what the instruction asks for;
 keep every other field exactly as it is. Dates are YYYY-MM-DD in Asia/Manila. "Tomorrow",
-"next Monday" and similar are relative to today's date given below. Keep the label short.`;
+"next Monday" and similar are relative to today's date given below. Keep the label short.
+
+Set "remember" only when the host's instruction states a lasting fact about the property that
+helps with future repairs (who to call, where something is, a standing preference). Write it as
+one short note in the host's words, for example "Our plumber is Mang Jun. Call him first for
+leaks." A one-time change to this item (a date, a priority) is not a fact: use null.`;
 
 export function buildRevisePrompt(input: {
   todayYmd: string;
@@ -92,7 +111,7 @@ export async function reviseSuggestionPayload(input: {
   instruction: string;
   todayYmd: string;
   actorUserId: string;
-}): Promise<Record<string, unknown>> {
+}): Promise<{ payload: Record<string, unknown>; remember: string | null }> {
   if (!input.row.property_id) throw new Error('suggestion has no property');
   await assertOrgAndPropertyAiQuota(
     input.row.organization_id,
@@ -120,8 +139,9 @@ export async function reviseSuggestionPayload(input: {
       quotaChecked: true,
     },
   });
+  const { remember, ...revised } = result.data;
   return {
-    ...input.row.payload,
-    ...result.data,
+    payload: { ...input.row.payload, ...revised },
+    remember: remember?.trim() || null,
   };
 }

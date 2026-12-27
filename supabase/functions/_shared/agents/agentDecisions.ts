@@ -13,10 +13,13 @@ import type { PropertyAccessContext } from '../orgAuth.ts';
 import { capturePostHogEvent } from '../posthog.ts';
 import { hasPropertyPermission } from '../propertyTeamPermissions.ts';
 import { getConversationById } from '../socialInboxService.ts';
-import { canonicalJson, type DeclineReason } from './agentPolicy.ts';
+import { propertyHasNote, validateAgentPayload } from './agentActions.ts';
+import { canonicalJson, type DeclineReason, payloadHash, resolveAutonomy } from './agentPolicy.ts';
 import { reviseSuggestionPayload } from './agentRevise.ts';
+import { agentsActiveForProperty, getAgentOrgSettings } from './agentSettings.ts';
 import {
   type AgentSuggestionRow,
+  createSuggestion,
   declineSuggestion,
   editSuggestionPayload,
   refreshSuggestionForToday,
@@ -172,19 +175,69 @@ export async function declineSuggestionAsHost(input: {
   return declined;
 }
 
+export const REMEMBER_SKILL_ID = 'host_instruction';
+
+/**
+ * A fact the host stated while telling the AI what to change ("call Mang Jun, he's our
+ * plumber") becomes its own pending `memory.remember` decision on the same property. Skipped
+ * when agents or note proposals are off there, or the property already has that note.
+ */
+export async function proposeRememberedNote(input: {
+  source: AgentSuggestionRow;
+  content: string;
+}): Promise<AgentSuggestionRow | null> {
+  const propertyId = input.source.property_id;
+  if (!propertyId) return null;
+  const validated = validateAgentPayload('memory.remember', {
+    content: input.content,
+    kind: 'fact',
+  });
+  if (!validated.ok) return null;
+  const settings = await getAgentOrgSettings(input.source.organization_id);
+  if (
+    !agentsActiveForProperty(settings, propertyId) ||
+    resolveAutonomy(settings.autonomy, 'memory.remember', false) === 'off'
+  ) {
+    return null;
+  }
+  const content = String(validated.payload.content);
+  if (await propertyHasNote(propertyId, content)) return null;
+  const hash = (await payloadHash(content.toLowerCase())).slice(0, 16);
+  const { row } = await createSuggestion({
+    organizationId: input.source.organization_id,
+    propertyId,
+    skillId: REMEMBER_SKILL_ID,
+    actionType: 'memory.remember',
+    title: content,
+    summary: 'From what you told the AI',
+    priority: 'normal',
+    certainty: 'clear',
+    payload: validated.payload,
+    evidence: [],
+    dedupeKey: `remember:${propertyId}:${hash}`,
+  });
+  return row;
+}
+
 export async function reviseSuggestionAsHost(input: {
   row: AgentSuggestionRow;
   access: PropertyAccessContext;
   req: Request;
   instruction: string;
-}): Promise<AgentSuggestionRow> {
-  const revisedPayload = await reviseSuggestionPayload({
+  /** The host may save AI notes (`org.settings.aiAssistant:edit`). */
+  canRemember: boolean;
+}): Promise<{ row: AgentSuggestionRow; note: AgentSuggestionRow | null }> {
+  const { payload: revisedPayload, remember } = await reviseSuggestionPayload({
     row: input.row,
     instruction: input.instruction,
     todayYmd: manilaTodayYmd(),
     actorUserId: input.access.user.id,
   });
   const revised = await editSuggestionPayload(input.row, revisedPayload, { revised: true });
+  const note =
+    remember && input.canRemember
+      ? await proposeRememberedNote({ source: revised, content: remember })
+      : null;
   await logActivity({
     action: 'agent.suggestion_revised',
     organizationId: revised.organization_id,
@@ -194,8 +247,8 @@ export async function reviseSuggestionAsHost(input: {
     targetLabel: revised.title,
     metadata: { action_type: revised.action_type, revision_count: revised.revision_count },
   });
-  await track(revised, input.access, input.req, 'revised');
-  return revised;
+  await track(revised, input.access, input.req, 'revised', { note_proposed: !!note });
+  return { row: revised, note };
 }
 
 export async function undoSuggestionAsHost(input: {

@@ -6,7 +6,7 @@
 
 import { addDaysYmd } from '../calendarAvailabilityManila.ts';
 
-export const AGENT_ACTION_TYPES = ['maintenance.create_item'] as const;
+export const AGENT_ACTION_TYPES = ['maintenance.create_item', 'memory.remember'] as const;
 export type AgentActionType = (typeof AGENT_ACTION_TYPES)[number];
 
 export const AUTONOMY_MODES = ['off', 'suggest', 'auto'] as const;
@@ -30,6 +30,7 @@ export type DeclineReason = (typeof DECLINE_REASONS)[number];
 
 export const DEFAULT_AUTONOMY: Record<AgentActionType, AutonomyMode> = {
   'maintenance.create_item': 'suggest',
+  'memory.remember': 'suggest',
 };
 
 export function isAgentActionType(value: unknown): value is AgentActionType {
