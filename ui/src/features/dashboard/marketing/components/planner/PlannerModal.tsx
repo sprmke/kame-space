@@ -1,6 +1,12 @@
+import { useEffect } from 'react';
+
 import { X } from 'lucide-react';
 
 import { PlannerHome } from '@/features/dashboard/marketing/components/planner/PlannerHome';
+import {
+  holdMarketingRenders,
+  releaseMarketingRenders,
+} from '@/features/dashboard/marketing/lib/marketingRenderGate';
 
 import {
   MODAL_BODY_CLASS,
@@ -27,6 +33,13 @@ type Props = {
  * Nested item / setup / share dialogs portal on top of this shell.
  */
 export function PlannerModal({ open, onOpenChange }: Props) {
+  // Example posters behind the modal would otherwise keep interrupting the close transition.
+  useEffect(() => {
+    if (!open) return;
+    holdMarketingRenders();
+    return releaseMarketingRenders;
+  }, [open]);
+
   return (
     <ResponsiveModal open={open} onOpenChange={onOpenChange}>
       <ResponsiveModalContent
