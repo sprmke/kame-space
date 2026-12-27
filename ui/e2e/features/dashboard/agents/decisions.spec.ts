@@ -127,8 +127,9 @@ test.describe('@ci decisions', () => {
     await page.getByLabel('What should change?').fill("Call Mang Jun, he's our plumber");
     await page.getByRole('button', { name: 'Update draft' }).click();
     await expect(page.getByText('Draft updated')).toBeVisible();
+    await expect(page.getByText('The AI also suggested a note')).toBeVisible();
 
-    const note = card(page).filter({ hasText: 'Remember this' });
+    const note = page.getByRole('article', { name: 'Note: Our plumber is Mang Jun.' });
     await expect(note).toContainText('Our plumber is Mang Jun.');
     await expect(note.getByRole('button', { name: 'Tell AI' })).toHaveCount(0);
 

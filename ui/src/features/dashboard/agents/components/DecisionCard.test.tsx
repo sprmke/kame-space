@@ -60,6 +60,7 @@ describe('DecisionCard for an AI note', () => {
     const decision = noteDecision();
     const actions = renderCard(decision);
     expect(screen.getByRole('heading', { name: 'Remember this' })).toBeTruthy();
+    expect(screen.getByRole('article', { name: 'Note: Our plumber is Mang Jun.' })).toBeTruthy();
     expect(screen.getByText('Our plumber is Mang Jun.')).toBeTruthy();
     expect(screen.getByText('Fact')).toBeTruthy();
     expect(screen.getByText('Azure Tower')).toBeTruthy();
@@ -71,6 +72,12 @@ describe('DecisionCard for an AI note', () => {
     expect(actions.onApprove).toHaveBeenCalledWith(decision);
     expect(actions.onEdit).toHaveBeenCalledWith(decision);
     expect(actions.onDecline).toHaveBeenCalledWith(decision);
+  });
+
+  it('gives each note card its own name, clipped for long notes', () => {
+    const long = 'Gate code changes on the first of every month, ask the guard at the lobby desk.';
+    renderCard(noteDecision({ id: 'n2', payload: { content: long, kind: 'fact' } }));
+    expect(screen.getByRole('article', { name: `Note: ${long.slice(0, 59)}…` })).toBeTruthy();
   });
 
   it('hides the buttons for members who cannot save notes', () => {

@@ -169,6 +169,8 @@ export async function installDecisionsMocks(
       row.revisionCount += 1;
       if (/plumber/i.test(String(body.instruction))) {
         state.rows.unshift(noteDecisionFixture({ propertyId: row.propertyId }));
+        row.updatedAt = now;
+        return json({ success: true, data: { ...row, noteProposed: true } });
       }
     } else if (body.action === 'undo') {
       row.status = 'undone';

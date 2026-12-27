@@ -201,7 +201,15 @@ export function AgentMemoriesGroup({ properties }: Props) {
                           className="size-11 lg:size-9"
                           aria-label="Edit note"
                           disabled={mutation.isPending}
-                          onClick={() => setTarget({ mode: 'edit', memory })}
+                          onClick={() =>
+                            setTarget({
+                              mode: 'edit',
+                              id: memory.id,
+                              content: memory.content,
+                              kind: memory.kind,
+                              appliesToLabel: scopeLabel(memory),
+                            })
+                          }
                         >
                           <Pencil className="size-4" aria-hidden />
                         </Button>
@@ -235,7 +243,6 @@ export function AgentMemoriesGroup({ properties }: Props) {
       <AgentMemoryDialog
         target={target}
         properties={properties}
-        scopeLabel={scopeLabel}
         saving={mutation.isPending}
         onOpenChange={(open) => {
           if (!open) setTarget(null);

@@ -7,7 +7,6 @@ import { ChoicePicker } from '@/features/dashboard/agents/components/ChoicePicke
 import {
   AGENT_MEMORY_MAX_LENGTH,
   AGENT_MEMORY_MIN_LENGTH,
-  type AgentMemory,
   type AgentMemoryKind,
   type NewAgentMemory,
 } from '@/features/dashboard/agents/lib/agentMemoriesApi';
@@ -26,7 +25,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { cn } from '@/lib/utils';
 
-export type MemoryDialogTarget = { mode: 'new' } | { mode: 'edit'; memory: AgentMemory };
+/** Edit carries what the sheet shows, so a saved note and a proposed one open the same way. */
+export type MemoryDialogTarget =
+  | { mode: 'new' }
+  | { mode: 'edit'; id: string; content: string; kind: AgentMemoryKind; appliesToLabel: string };
 
 export type MemoryDialogSave =
   | { mode: 'new'; input: NewAgentMemory }
@@ -34,8 +36,8 @@ export type MemoryDialogSave =
 
 type Props = {
   target: MemoryDialogTarget | null;
-  properties: { id: string; name: string }[];
-  scopeLabel: (memory: AgentMemory) => string;
+  /** Choices for Applies to when adding a note. */
+  properties?: { id: string; name: string }[];
   saving: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (save: MemoryDialogSave) => Promise<boolean>;
@@ -46,9 +48,9 @@ type Draft = { content: string; kind: AgentMemoryKind; appliesTo: string };
 function initialDraft(target: MemoryDialogTarget | null): Draft {
   if (target?.mode === 'edit') {
     return {
-      content: target.memory.content,
-      kind: target.memory.kind,
-      appliesTo: target.memory.propertyId ?? ALL_PROPERTIES_SCOPE,
+      content: target.content,
+      kind: target.kind,
+      appliesTo: ALL_PROPERTIES_SCOPE,
     };
   }
   return { content: '', kind: 'fact', appliesTo: ALL_PROPERTIES_SCOPE };
@@ -56,8 +58,7 @@ function initialDraft(target: MemoryDialogTarget | null): Draft {
 
 export function AgentMemoryDialog({
   target,
-  properties,
-  scopeLabel,
+  properties = [],
   saving,
   onOpenChange,
   onSave,
@@ -87,7 +88,7 @@ export function AgentMemoryDialog({
   const handleSave = async (): Promise<boolean> => {
     if (!target || !valid) return false;
     if (target.mode === 'edit') {
-      return onSave({ mode: 'edit', id: target.memory.id, content: trimmed, kind: draft.kind });
+      return onSave({ mode: 'edit', id: target.id, content: trimmed, kind: draft.kind });
     }
     const allProperties = draft.appliesTo === ALL_PROPERTIES_SCOPE;
     return onSave({
@@ -203,7 +204,7 @@ export function AgentMemoryDialog({
             {view?.mode === 'edit' ? (
               <>
                 <p className="text-foreground text-sm font-medium leading-snug">Applies to</p>
-                <p className="text-foreground text-sm">{scopeLabel(view.memory)}</p>
+                <p className="text-foreground text-sm">{view.appliesToLabel}</p>
               </>
             ) : (
               <>

@@ -123,8 +123,10 @@ export type DecideInput =
   | { action: 'revise'; suggestionId: string; instruction: string }
   | { action: 'undo'; suggestionId: string };
 
-/** The updated row; `can` stays as listed. */
-export type DecidedRow = Omit<MaintenanceDecision, 'can'> | Omit<MemoryDecision, 'can'>;
+/** The updated row; `can` stays as listed. A revise also says if it proposed a note. */
+export type DecidedRow = (Omit<MaintenanceDecision, 'can'> | Omit<MemoryDecision, 'can'>) & {
+  noteProposed?: boolean;
+};
 
 export function decide(input: DecideInput): Promise<DecidedRow> {
   const { suggestionId, ...rest } = input;

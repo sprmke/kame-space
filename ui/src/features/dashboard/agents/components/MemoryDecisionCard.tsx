@@ -16,6 +16,13 @@ type Props = Omit<DecisionCardActions, 'onRevise'> & {
   busy: boolean;
 };
 
+const LABEL_CHARS = 60;
+
+function noteLabel(content: string): string {
+  const text = content.replace(/\s+/g, ' ').trim();
+  return `Note: ${text.length > LABEL_CHARS ? `${text.slice(0, LABEL_CHARS - 1)}…` : text}`;
+}
+
 /** A note the AI wants to keep, from something the host told it. Saving adds it to What the AI knows. */
 export function MemoryDecisionCard({
   decision,
@@ -35,7 +42,7 @@ export function MemoryDecisionCard({
   return (
     <article
       className="surface-card space-y-3 p-3 sm:p-4"
-      aria-labelledby={`decision-${decision.id}-title`}
+      aria-label={noteLabel(decision.payload.content)}
       data-testid="decision-card"
     >
       <div className="flex items-start gap-3">
@@ -57,12 +64,7 @@ export function MemoryDecisionCard({
               AI
             </span>
           </div>
-          <h3
-            id={`decision-${decision.id}-title`}
-            className="text-foreground text-card-title leading-snug"
-          >
-            Remember this
-          </h3>
+          <h3 className="text-foreground text-card-title leading-snug">Remember this</h3>
           {propertyName ? <p className="text-muted-foreground text-xs">{propertyName}</p> : null}
         </div>
       </div>

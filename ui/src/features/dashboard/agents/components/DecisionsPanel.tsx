@@ -16,6 +16,7 @@ import {
 } from '@/features/dashboard/agents/components/AgentMemoryDialog';
 import { useDecide, useDecisions } from '@/features/dashboard/agents/hooks/useDecisions';
 import type {
+  DecidedRow,
   Decision,
   DecisionFilter,
   DecisionScope,
@@ -68,6 +69,7 @@ export function DecisionsPanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editing, setEditing] = useState<MaintenanceDecision | null>(null);
   const [editingNote, setEditingNote] = useState<MemoryDecision | null>(null);
+  const [noteTarget, setNoteTarget] = useState<MemoryDialogTarget | null>(null);
   const [declining, setDeclining] = useState<Decision | null>(null);
   const [revising, setRevising] = useState<Decision | null>(null);
 
@@ -81,15 +83,15 @@ export function DecisionsPanel({
     decision: Decision,
     input: Parameters<typeof decideMutation.mutateAsync>[0],
     success: string
-  ): Promise<boolean> => {
+  ): Promise<DecidedRow | null> => {
     setBusyId(decision.id);
     try {
-      await decideMutation.mutateAsync(input);
+      const row = await decideMutation.mutateAsync(input);
       toast.success(success);
-      return true;
+      return row;
     } catch (err) {
       toast.error(friendlyToastError(err, 'Could not save. Try again.'));
-      return false;
+      return null;
     } finally {
       setBusyId(null);
     }
@@ -114,59 +116,59 @@ export function DecisionsPanel({
     decision: MaintenanceDecision,
     payload: MaintenanceDecisionPayload
   ) => {
-    const ok = await approve(decision, payload);
+    const ok = !!(await approve(decision, payload));
     if (ok) setEditing(null);
     return ok;
   };
 
-  const noteTarget = useMemo<MemoryDialogTarget | null>(
-    () =>
-      editingNote
-        ? {
-            mode: 'edit',
-            memory: {
-              id: editingNote.id,
-              scope: 'property',
-              propertyId: editingNote.propertyId,
-              conversationId: null,
-              kind: editingNote.payload.kind,
-              content: editingNote.payload.content,
-              createdAt: editingNote.createdAt,
-              updatedAt: editingNote.updatedAt,
-            },
-          }
-        : null,
-    [editingNote]
-  );
-
   const handleNoteSave = async (save: MemoryDialogSave) => {
-    if (!editingNote || save.mode !== 'edit') return false;
-    const ok = await approve(editingNote, { content: save.content, kind: save.kind });
-    if (ok) setEditingNote(null);
+    if (!editingNote) return false;
+    const { content, kind } = save.mode === 'edit' ? save : save.input;
+    const ok = !!(await approve(editingNote, { content, kind }));
+    if (ok) closeNote();
     return ok;
   };
 
-  const openEdit = (decision: Decision) =>
-    decision.actionType === 'memory.remember' ? setEditingNote(decision) : setEditing(decision);
+  const closeNote = () => {
+    setEditingNote(null);
+    setNoteTarget(null);
+  };
+
+  const openEdit = (decision: Decision) => {
+    if (decision.actionType !== 'memory.remember') {
+      setEditing(decision);
+      return;
+    }
+    setEditingNote(decision);
+    setNoteTarget({
+      mode: 'edit',
+      id: decision.id,
+      content: decision.payload.content,
+      kind: decision.payload.kind,
+      appliesToLabel: propertyName?.(decision) ?? 'This property',
+    });
+  };
 
   const handleDecline = async (decision: Decision, reason: DeclineReason, note: string) => {
-    const ok = await run(
+    const ok = !!(await run(
       decision,
       { action: 'decline', suggestionId: decision.id, reason, note: note || undefined },
       'Declined'
-    );
+    ));
     if (ok) setDeclining(null);
     return ok;
   };
 
   const handleRevise = async (decision: Decision, instruction: string) => {
-    const ok = await run(
+    const revised = await run(
       decision,
       { action: 'revise', suggestionId: decision.id, instruction },
       'Draft updated'
     );
-    if (ok) setRevising(null);
-    return ok;
+    if (!revised) return false;
+    setRevising(null);
+    if (revised.noteProposed) toast.success('The AI also suggested a note');
+    return true;
   };
 
   const handleUndo = (decision: Decision) =>
@@ -247,10 +249,8 @@ export function DecisionsPanel({
       />
       <AgentMemoryDialog
         target={noteTarget}
-        properties={[]}
-        scopeLabel={() => (editingNote ? (propertyName?.(editingNote) ?? 'This property') : '')}
         saving={!!editingNote && busyId === editingNote.id}
-        onOpenChange={(open) => (open ? null : setEditingNote(null))}
+        onOpenChange={(open) => (open ? null : closeNote())}
         onSave={handleNoteSave}
       />
       <DecisionDeclineDialog
