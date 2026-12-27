@@ -218,8 +218,9 @@ export function ParkingBookingDetailPage() {
   const busy = claim.isPending || decline.isPending;
   const vehicleLabel =
     [booking.car_brand_model, booking.car_color].filter(Boolean).join(' · ') || '-';
-  const hostNote =
-    PARKING_HOST_STATUS_NOTE[booking.status as keyof typeof PARKING_HOST_STATUS_NOTE];
+  const hostNote = booking.parking_payment_under_review
+    ? null
+    : PARKING_HOST_STATUS_NOTE[booking.status as keyof typeof PARKING_HOST_STATUS_NOTE];
 
   const desktopActions = !canEdit ? null : (
     <div className="flex flex-wrap gap-2">

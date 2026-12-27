@@ -9,9 +9,7 @@ import {
 import { setParkingScreenSuite } from '../shared/parkingScreenCapture';
 
 test.describe('parking host payment under review @ci', () => {
-  test('a bank transfer receipt being checked replaces the payment countdown', async ({
-    page,
-  }) => {
+  test('a bank transfer receipt being checked replaces the payment countdown', async ({ page }) => {
     setParkingScreenSuite('parking-host-payment-under-review');
     const state = createParkingFlowState();
     state.status = 'PENDING_PAYMENT';
@@ -23,6 +21,7 @@ test.describe('parking host payment under review @ci', () => {
     await expect(page.getByText('Checking guest payment')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText('Checking payment', { exact: true })).toBeVisible();
     await expect(page.getByText('Awaiting guest payment')).toHaveCount(0);
+    await expect(page.getByText('Guest must pay before this booking is confirmed.')).toHaveCount(0);
 
     await page.goto(parkingFlowPaths.hostBookings);
     await expect(page.getByText('Checking payment', { exact: true }).first()).toBeVisible({

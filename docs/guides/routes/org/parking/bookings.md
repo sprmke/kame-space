@@ -44,7 +44,7 @@ On success, the modal shows an inline summary (dates, guest, email, phone, vehic
 
 - **Respond to claim** — amber urgency strip + countdown when this host's broadcast is still pending (`PENDING_HOST_ACCEPTANCE`)
 - **Awaiting guest payment** — muted strip + payment countdown when status is `PENDING_PAYMENT` (`parking_payment_expires_at`)
-- **Checking guest payment** — replaces the countdown while the guest's payment receipt is under review (`parking_payment_under_review` from `get-booking`); the slot stays held. The list, cards and calendar show the badge as **Checking payment**. It can stay for a few seconds after Kame Space approves the payment, while the booking is being confirmed. Hosts never see the receipt; Kame Space reviews it.
+- **Checking guest payment** — replaces the countdown and the pay-first note while the guest's payment receipt is under review (`parking_payment_under_review` from `get-booking`); the slot stays held. The list, cards and calendar show the badge as **Checking payment**. It can stay for a few seconds after Kame Space approves the payment, while the booking is being confirmed. Hosts never see the receipt; Kame Space reviews it.
 - Context line from shared `PARKING_HOST_STATUS_NOTE` for non-actionable states
 - **Access instructions** textarea (500 chars) on accept; saved **Your access note** collapses after claim
 - **Payment card** — guest paid, your rate, fee, net payout, payout/refund status, direct-link marker
