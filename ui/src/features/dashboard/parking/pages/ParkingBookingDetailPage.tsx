@@ -322,7 +322,9 @@ export function ParkingBookingDetailPage() {
               </motion.div>
             ) : null}
 
-            {isPendingPayment && booking.parking_payment_expires_at ? (
+            {isPendingPayment &&
+            booking.parking_payment_expires_at &&
+            !booking.parking_payment_under_review ? (
               <motion.div
                 key="payment-wait"
                 initial={reduceMotion ? false : parkingFlowFadeUp.initial}
@@ -357,8 +359,8 @@ export function ParkingBookingDetailPage() {
                 <div>
                   <p className="text-foreground text-sm font-semibold">Checking guest payment</p>
                   <p className="text-muted-foreground text-xs">
-                    The guest sent a bank transfer receipt. The slot stays held while Kame Space
-                    checks it.
+                    The guest sent a payment receipt. The slot stays held while Kame Space checks
+                    it.
                   </p>
                 </div>
               </motion.div>

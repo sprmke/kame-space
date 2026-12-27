@@ -161,7 +161,13 @@ export function awaitingPaymentBookingIds(rows: BookingListRow[]): string[] {
 export async function markParkingPaymentsUnderReview<T extends BookingListRow>(
   rows: T[]
 ): Promise<Array<T & { parking_payment_under_review?: true }>> {
-  const underReview = await bookingsWithManualReceiptUnderReview(awaitingPaymentBookingIds(rows));
+  // A label only: a failed lookup must not break the bookings list or detail page.
+  const underReview = await bookingsWithManualReceiptUnderReview(
+    awaitingPaymentBookingIds(rows)
+  ).catch((error) => {
+    console.error('[manualPaymentDetails] receipt review flag lookup failed', error);
+    return new Set<string>();
+  });
   return rows.map((row) =>
     underReview.has(String(row.id)) ? { ...row, parking_payment_under_review: true as const } : row
   );

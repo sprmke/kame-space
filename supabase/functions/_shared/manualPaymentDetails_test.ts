@@ -25,6 +25,21 @@ Deno.test(
   }
 );
 
+Deno.test(
+  'markParkingPaymentsUnderReview returns rows unflagged when the lookup fails',
+  async () => {
+    const saved = Deno.env.get('SUPABASE_URL');
+    Deno.env.set('SUPABASE_URL', 'http://127.0.0.1:9');
+    try {
+      const rows = [{ id: 'a', status: 'PENDING_PAYMENT' }];
+      assertEquals(await markParkingPaymentsUnderReview(rows), rows);
+    } finally {
+      if (saved === undefined) Deno.env.delete('SUPABASE_URL');
+      else Deno.env.set('SUPABASE_URL', saved);
+    }
+  }
+);
+
 const account = {
   id: 'acct-gcash',
   type: 'gcash' as const,
