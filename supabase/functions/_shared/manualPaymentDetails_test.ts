@@ -26,17 +26,35 @@ Deno.test(
 );
 
 Deno.test(
+  'markParkingPaymentsUnderReview flags only awaiting-payment rows the lookup returns',
+  async () => {
+    const rows = [
+      { id: 'a', status: 'PENDING_PAYMENT' },
+      { id: 'b', status: 'PENDING_PAYMENT' },
+      { id: 'c', status: 'CONFIRMED' },
+    ];
+    let asked: string[] = [];
+    const marked = await markParkingPaymentsUnderReview(rows, (ids) => {
+      asked = ids;
+      return Promise.resolve(new Set(['a']));
+    });
+    assertEquals(asked, ['a', 'b']);
+    assertEquals(marked, [
+      { id: 'a', status: 'PENDING_PAYMENT', parking_payment_under_review: true },
+      { id: 'b', status: 'PENDING_PAYMENT' },
+      { id: 'c', status: 'CONFIRMED' },
+    ]);
+  }
+);
+
+Deno.test(
   'markParkingPaymentsUnderReview returns rows unflagged when the lookup fails',
   async () => {
-    const saved = Deno.env.get('SUPABASE_URL');
-    Deno.env.set('SUPABASE_URL', 'http://127.0.0.1:9');
-    try {
-      const rows = [{ id: 'a', status: 'PENDING_PAYMENT' }];
-      assertEquals(await markParkingPaymentsUnderReview(rows), rows);
-    } finally {
-      if (saved === undefined) Deno.env.delete('SUPABASE_URL');
-      else Deno.env.set('SUPABASE_URL', saved);
-    }
+    const rows = [{ id: 'a', status: 'PENDING_PAYMENT' }];
+    const marked = await markParkingPaymentsUnderReview(rows, () =>
+      Promise.reject(new Error('connection refused'))
+    );
+    assertEquals(marked, rows);
   }
 );
 

@@ -10,6 +10,7 @@ import {
   bookingRequestsSurpriseDecor,
   bookingFlagIconChipClass,
 } from '@/features/dashboard/bookings/lib/bookingFlags';
+import { bookingRowStatusLabel } from '@/features/dashboard/bookings/lib/bookingStatus';
 
 import { cn } from '@/lib/utils';
 import { formatBookingDate } from '@/utils/format/bookingDisplay';
@@ -22,6 +23,7 @@ type CalendarDayBookingCardSource = {
   guest_email: string;
   valid_id_url: string | null;
   status: string;
+  parking_payment_under_review?: boolean;
   need_parking: boolean | null;
   has_pets: boolean | null;
   guest_requests_surprise_decor?: unknown;
@@ -96,7 +98,7 @@ export function CalendarDayBookingCard({ row, amount, showProperty = false, onOp
           </div>
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          <StatusBadge status={row.status} />
+          <StatusBadge status={row.status} label={bookingRowStatusLabel(row)} />
           {row.need_parking === true && (
             <span
               title="Needs parking"
