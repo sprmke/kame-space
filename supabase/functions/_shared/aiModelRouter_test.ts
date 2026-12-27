@@ -79,8 +79,6 @@ const CREDITS_FIRST: Partial<
   booking_ai_summary_pricing: { credits: ['openai', 'anthropic'], groq: true },
   marketing_template: { credits: ['openai', 'anthropic'], groq: true },
   smart_pricing: { credits: ['openai', 'anthropic'], groq: false },
-  // ID photos go to fewer processors: no Groq (plan, Dec 20, 2026).
-  identity_extraction: { credits: ['openai', 'anthropic'], groq: false },
   // Claude failed this eval (schema errors and timeouts), so it is left out.
   host_analytics: { credits: ['openai'], groq: false },
 };

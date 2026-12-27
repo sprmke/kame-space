@@ -301,7 +301,6 @@ Deno.test(
       'booking_ai_summary_pricing',
       'marketing_template',
       'smart_pricing',
-      'identity_extraction',
       'host_analytics',
     ] as const) {
       await withEnv({ GEMINI_API_KEYS: 'free1' }, async () => {

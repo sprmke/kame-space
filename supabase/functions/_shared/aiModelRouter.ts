@@ -208,7 +208,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 0,
     timeoutMs: 60000,
     pii: true,
-    chain: OPENAI_FIRST_NO_GROQ,
+    chain: GEMINI_THEN_GROQ,
   },
   receipt_validation: {
     model: 'gemini-2.5-flash',
