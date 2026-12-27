@@ -83,11 +83,7 @@ test.describe('@ci agent access', () => {
     await expect(confirm).toContainText('Revoke My agent?');
     expect(posted).toHaveLength(1);
     await expectTapHeight(confirm.getByRole('button'));
-    // The shared confirm button is a green gradient unless it is switched off.
-    await expect(confirm.getByRole('button', { name: 'Revoke' })).toHaveCSS(
-      'background-image',
-      'none'
-    );
+    await expect(confirm.getByRole('button', { name: 'Revoke' })).toHaveClass(/bg-destructive/);
     await confirm.getByRole('button', { name: 'Revoke' }).click();
     await expect(dialog.getByText('No tokens yet')).toBeVisible();
     expect(posted[1]).toEqual({ action: 'revoke', id: 'token-1' });
@@ -166,8 +162,28 @@ test.describe('@ci agent access', () => {
     await page.mouse.click(5, 5);
     await expect(token).toHaveValue(TOKEN);
     await expect(page.getByRole('dialog').getByRole('button')).toHaveText(['Copy', 'Done']);
+    const confirm = page.getByRole('alertdialog', { name: 'Discard your changes?' });
+    await page.keyboard.press('F5');
+    await confirm.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(token).toHaveValue(TOKEN);
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(token).toHaveCount(0);
+  });
+
+  test('Manage has a 44px tap area on tablets', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await installPropertyTeamRbacMocks(page, 'full_access', { orgHub: true });
+    await page.goto(`/org/${TEAM_E2E_ORG_SLUG}/settings`);
+    const manage = page.locator('#section-agent-access').getByRole('button', { name: 'Manage' });
+    await manage.scrollIntoViewIfNeeded({ timeout: 20_000 });
+    const hits = await manage.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      const x = box.x + box.width / 2;
+      const middle = box.y + box.height / 2;
+      return [-21, 21].map((y) => document.elementFromPoint(x, middle + y) === button);
+    });
+    expect(hits).toEqual([true, true]);
   });
 
   for (const width of [375, 768]) {
