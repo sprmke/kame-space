@@ -15,7 +15,7 @@ import {
   evidenceFile,
   insideDir,
   isLocalUrl,
-  isPhone,
+  isTouch,
   nthWithin,
   onUi,
   parseArgs,
@@ -93,6 +93,9 @@ describe('parseArgs', () => {
       'screenshot',
       'click',
       'fill',
+      'press',
+      'wait-settle',
+      'console',
       'login',
       'down',
     ]) {
@@ -130,9 +133,9 @@ describe('local-only guards', () => {
     expect(sameOrigin('https://kamespace.com/', base)).toBe(false);
   });
 
-  test('onUi allows only the blank page and the UI origin', () => {
+  test('onUi allows only the UI origin, not a blank page', () => {
     const ui = 'http://127.0.0.1:5200';
-    expect(onUi('about:blank', ui)).toBe(true);
+    expect(onUi('about:blank', ui)).toBe(false);
     expect(onUi('http://127.0.0.1:5200/org/x', ui)).toBe(true);
     expect(onUi('https://accounts.google.com/o/oauth2', ui)).toBe(false);
     expect(onUi('http://127.0.0.1:5201/', ui)).toBe(false);
@@ -232,11 +235,11 @@ describe('viewports', () => {
     expect(VIEWPORTS).toEqual(widths(rule));
   });
 
-  test('each width uses its device height, and only phones get touch', () => {
-    expect(VIEWPORTS.map((w) => [w, viewportHeight(w), isPhone(w)])).toEqual([
+  test('each width uses its device height, and phones and tablets get touch', () => {
+    expect(VIEWPORTS.map((w) => [w, viewportHeight(w), isTouch(w)])).toEqual([
       [375, 667, true],
       [390, 844, true],
-      [768, 1024, false],
+      [768, 1024, true],
       [1024, 768, false],
       [1440, 900, false],
     ]);

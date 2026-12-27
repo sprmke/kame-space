@@ -86,14 +86,18 @@ node $C open / --width 375                # phone layout; the width is saved and
   both). A failed command still returns its `url` and these error lists next to `error` and `hint`. Errors on a page that was replaced between
   commands are not seen.
 - `open` only drives this worktree's UI; it refuses any other origin. When a click or redirect leaves that origin,
-  the command fails, the page is set to `about:blank`, and the next command refuses to run until you `open` a path.
+  the command fails and the page is set to `about:blank`. Only `open`, `login` and `up` run from a page that is blank or
+  off the UI; every other command refuses until you `open` a path.
 - Test users: `owner` = `seed-owner@example.com` (org owner, platform super admin), `guest` = `guest.demo@example.com`.
   `login` signs out the previous seeded session first.
 
 ## Evidence
 
 ```bash
-for w in 375 390 768 1024 1440; do node $C screenshot --pr <n> --name bookings --width $w; done
+for w in 375 390 768 1024 1440; do
+  node $C open <path> --width $w   # reload at each width so touch detection matches it
+  node $C screenshot --pr <n> --name bookings --width $w
+done
 ~/Projects/personal-projects/kame-ops/bin/st-agent evidence upload <pr url>
 ```
 
@@ -107,8 +111,9 @@ positional path writes exactly there and must be outside the worktree. Never com
 A layout change needs all five widths: 375 (iPhone SE), 390 (iPhone 15), 768 (iPad), 1024 (laptop, where the
 shell switches to the sidebar) and 1440 (desktop), as `.cursor/rules/mobile-responsive.mdc` requires. Without
 `--width` pages open at 1440. Each width uses its device height (375x667, 390x844, 768x1024, 1024x768, 1440x900);
-below 768 the page also gets mobile emulation and touch (`pointer: coarse`, `hover: none`, five touch points) while
-each command runs. Pass the phone `--width` on `open` too, so the page loads as a touch document (`ontouchstart`).
+below 1024 (phones and the 768 iPad) the page also gets mobile emulation and touch (`pointer: coarse`, `hover: none`,
+five touch points) while each command runs. Pass the same `--width` on `open`, as in the loop above, so the page
+loads as a touch document (`ontouchstart`).
 
 Proof standards:
 

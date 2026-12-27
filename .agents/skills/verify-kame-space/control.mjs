@@ -28,7 +28,7 @@ export const VIEWPORTS = [375, 390, 768, 1024, 1440];
 const DESKTOP = VIEWPORTS.at(-1);
 const DEVICE_HEIGHTS = { 375: 667, 390: 844, 768: 1024, 1024: 768, 1440: 900 };
 export const viewportHeight = (width) => DEVICE_HEIGHTS[width] ?? (width < 768 ? 812 : 900);
-export const isPhone = (width) => width < 768;
+export const isTouch = (width) => width < 1024;
 
 const LOCAL_ONLY_VITE_ENV = {
   VITE_SUPABASE_URL: `${STACK_API}/functions/v1`,
@@ -526,12 +526,16 @@ async function startBrowser({ ui, reuseSkipped, theme, executable }) {
   );
   if (!browserReady)
     throw new CliError('headless browser did not start', `read ${browserLog}, then run down`);
-  await withPage(DESKTOP, async (page) => {
-    await page.goto(ui.url, { waitUntil: 'domcontentloaded' });
-    await page.evaluate((value) => localStorage.setItem('kame-ui-theme', value), state.theme);
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    return {};
-  });
+  await withPage(
+    DESKTOP,
+    async (page) => {
+      await page.goto(ui.url, { waitUntil: 'domcontentloaded' });
+      await page.evaluate((value) => localStorage.setItem('kame-ui-theme', value), state.theme);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      return {};
+    },
+    { navigates: true }
+  );
   return { ok: true, reuseSkipped, ...state };
 }
 
@@ -690,11 +694,11 @@ async function withPage(width, action, { navigates = false } = {}) {
   const { browser, page: openPage } = await connect(state);
   const page = openPage ?? (await browser.contexts()[0].newPage());
   const height = viewportHeight(viewportWidth);
-  const phone = isPhone(viewportWidth);
+  const touch = isTouch(viewportWidth);
   const resized = await page.evaluate(
     ([w, h, touch]) =>
       innerWidth !== w || innerHeight !== h || matchMedia('(pointer: coarse)').matches !== touch,
-    [viewportWidth, height, phone]
+    [viewportWidth, height, touch]
   );
   await page.setViewportSize({ width: viewportWidth, height });
   const cdp = await page.context().newCDPSession(page);
@@ -702,11 +706,11 @@ async function withPage(width, action, { navigates = false } = {}) {
     width: viewportWidth,
     height,
     deviceScaleFactor: 0,
-    mobile: phone,
+    mobile: touch,
   });
   await cdp.send('Emulation.setTouchEmulationEnabled', {
-    enabled: phone,
-    maxTouchPoints: phone ? 5 : 1,
+    enabled: touch,
+    maxTouchPoints: touch ? 5 : 1,
   });
   if (resized) await waitForStableLayout(page);
   const betweenCommands = await drainErrors(page);
@@ -723,8 +727,12 @@ async function withPage(width, action, { navigates = false } = {}) {
   });
 
   try {
-    if (!navigates) await assertOnUi(page, state);
-    const result = await action(page, state).catch((error) => {
+    const result = await (async () => {
+      if (!navigates) await assertOnUi(page, state);
+      const value = await action(page, state);
+      await assertOnUi(page, state);
+      return value;
+    })().catch((error) => {
       error.context = {
         url: page.url(),
         consoleErrors,
@@ -733,7 +741,6 @@ async function withPage(width, action, { navigates = false } = {}) {
       };
       throw error;
     });
-    await assertOnUi(page, state);
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     return {
       ok: true,
@@ -758,14 +765,14 @@ async function withPage(width, action, { navigates = false } = {}) {
   }
 }
 
-export const onUi = (url, uiUrl) => url === 'about:blank' || sameOrigin(url, uiUrl);
+export const onUi = (url, uiUrl) => url !== 'about:blank' && sameOrigin(url, uiUrl);
 
 async function assertOnUi(page, state) {
   if (onUi(page.url(), state.ui.url)) return;
-  const left = new URL(page.url()).origin;
+  const left = page.url() === 'about:blank' ? 'a blank page' : new URL(page.url()).origin;
   await page.goto('about:blank').catch(() => {});
   throw new CliError(
-    `the page left ${state.ui.url} for ${left}; it is now blank`,
+    `the page is on ${left}, not ${state.ui.url}; it is now blank`,
     "open a path of this worktree's UI"
   );
 }
@@ -1032,40 +1039,44 @@ async function run({ command, args, flags }) {
           `unknown test user "${args.user}"`,
           `use one of: ${Object.keys(USERS).join(', ')}`
         );
-      return withPage(undefined, async (page, state) => {
-        const loginUrl = new URL(user.page, state.ui.url).href;
-        await page.goto(loginUrl, { waitUntil: 'domcontentloaded' });
-        await page.evaluate(() => {
-          for (const key of Object.keys(localStorage))
-            if (key.startsWith('sb-')) localStorage.removeItem(key);
-        });
-        await page.goto(loginUrl, { waitUntil: 'domcontentloaded' });
-        const button = page.getByRole('button', { name: user.button });
-        const shown = await button.waitFor({ timeout: 20_000 }).then(
-          () => true,
-          () => false
-        );
-        if (!shown) {
-          throw new CliError(
-            `"${user.button}" is not on ${user.page}`,
-            'it only renders on a Vite dev server; run doctor'
-          );
-        }
-        const as = ((await button.getAttribute('title')) ?? '').replace(/^Sign in as /, '');
-        await button.click();
-        const left = await page
-          .waitForURL((url) => !url.pathname.endsWith('/login'), { timeout: 20_000 })
-          .then(
+      return withPage(
+        undefined,
+        async (page, state) => {
+          const loginUrl = new URL(user.page, state.ui.url).href;
+          await page.goto(loginUrl, { waitUntil: 'domcontentloaded' });
+          await page.evaluate(() => {
+            for (const key of Object.keys(localStorage))
+              if (key.startsWith('sb-')) localStorage.removeItem(key);
+          });
+          await page.goto(loginUrl, { waitUntil: 'domcontentloaded' });
+          const button = page.getByRole('button', { name: user.button });
+          const shown = await button.waitFor({ timeout: 20_000 }).then(
             () => true,
             () => false
           );
-        if (!left)
-          throw new CliError(
-            `still on ${page.url()} after signing in as ${as}`,
-            'run `bun run seed:local`, then doctor'
-          );
-        return { user: args.user, as, settled: await settle(page) };
-      });
+          if (!shown) {
+            throw new CliError(
+              `"${user.button}" is not on ${user.page}`,
+              'it only renders on a Vite dev server; run doctor'
+            );
+          }
+          const as = ((await button.getAttribute('title')) ?? '').replace(/^Sign in as /, '');
+          await button.click();
+          const left = await page
+            .waitForURL((url) => !url.pathname.endsWith('/login'), { timeout: 20_000 })
+            .then(
+              () => true,
+              () => false
+            );
+          if (!left)
+            throw new CliError(
+              `still on ${page.url()} after signing in as ${as}`,
+              'run `bun run seed:local`, then doctor'
+            );
+          return { user: args.user, as, settled: await settle(page) };
+        },
+        { navigates: true }
+      );
     }
   }
 }
