@@ -1480,6 +1480,32 @@ export async function installPropertyTeamRbacMocks(
       case 'ai-platform-settings':
         await fulfillJson(route, { success: true, data: aiPlatformSettingsPayload() });
         return;
+      case 'agent-settings':
+        await fulfillJson(route, {
+          success: true,
+          data: {
+            settings: {
+              organizationId: ORG_ID,
+              enabled: false,
+              autonomy: {},
+              notifyGuest: true,
+              disabledPropertyIds: [],
+              updatedAt: null,
+            },
+            planEligible: true,
+            aiBlocker: null,
+            actions: [
+              {
+                type: 'maintenance.create_item',
+                label: 'maintenance item',
+                risk: 'low',
+                autoAllowed: true,
+              },
+            ],
+            stats: {},
+          },
+        });
+        return;
       case 'ai-platform-usage':
         await fulfillJson(route, { success: true, data: aiPlatformUsagePayload() });
         return;
