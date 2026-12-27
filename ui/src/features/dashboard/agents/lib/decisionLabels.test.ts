@@ -6,6 +6,7 @@ import type {
 } from '@/features/dashboard/agents/lib/agentDecisionsApi';
 import {
   canUndo,
+  declineReasonOptions,
   guestNoteOutcome,
   sortDecisions,
 } from '@/features/dashboard/agents/lib/decisionLabels';
@@ -109,5 +110,26 @@ describe('decision filter in the URL', () => {
     const params = writeDecisionFilter(new URLSearchParams('property=p1'), 'done');
     expect(params.toString()).toBe('property=p1&tab=done');
     expect(writeDecisionFilter(params, 'pending').toString()).toBe('property=p1');
+  });
+});
+
+describe('declineReasonOptions', () => {
+  it('keeps the maintenance reasons for maintenance decisions', () => {
+    expect(declineReasonOptions('maintenance.create_item').map((o) => o.label)).toEqual([
+      'Not an issue',
+      'Already handled',
+      'Duplicate',
+      'Wrong details',
+      'Other',
+    ]);
+  });
+
+  it('offers note reasons for note decisions', () => {
+    expect(declineReasonOptions('memory.remember')).toEqual([
+      { value: 'not_an_issue', label: 'Not needed' },
+      { value: 'duplicate', label: 'Already saved' },
+      { value: 'wrong_details', label: 'Not true' },
+      { value: 'other', label: 'Other' },
+    ]);
   });
 });

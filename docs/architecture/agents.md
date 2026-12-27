@@ -140,7 +140,9 @@ as instructions.
   logs `agent.memory_changed` with `change: archived`. At 200 active notes approval answers 409
   `memory_limit` ("You can keep up to 200 notes. Remove one in Settings first.") and the decision
   stays pending (the action's `hold` check runs before the row is claimed, and `holdOnError` puts the row back to pending when a race fills the list during the save), so the host can remove
-  a note and approve again. Provenance lives on the decision, not on
+  a note and approve again. A decision that is no longer pending answers `already_handled` before
+  the 200-note check. After a failed approve the UI waits for the refreshed list, so the next save
+  sends the decision's current version. Provenance lives on the decision, not on
   `agent_memories`. A note decision stuck in `executing` (a crash between the write and the
   status update) is settled as failed by `settleStuckExecutions`; the note itself stays.
 
@@ -158,7 +160,9 @@ as instructions.
 | `agent-memories`    | DELETE | `org.settings.aiAssistant:edit`                                                                                                                                                                | `?id=`: archives the note; same 404 and 403 as PATCH                                                                                                                                                                                                                                                                                                                                   |
 | `agent-worker-cron` | POST   | `x-agent-worker-cron-secret` (`AGENT_WORKER_CRON_SECRET`, Vault `agent_worker_cron_secret`)                                                                                                    | pg_cron every 30 s through `sync_agent_worker_cron()`, only while `agent_events_due()`                                                                                                                                                                                                                                                                                                 |
 
-Decline reasons: `not_an_issue`, `already_handled`, `duplicate`, `wrong_details`, `other`.
+Decline reasons: `not_an_issue`, `already_handled`, `duplicate`, `wrong_details`, `other`. Note
+decisions offer Not needed (`not_an_issue`), Already saved (`duplicate`), Not true (`wrong_details`)
+and Other.
 
 ## 6a. Host UI
 
@@ -180,7 +184,8 @@ message ("Someone already handled this." or "This decision changed. Refresh and 
 ## 7. Observability
 
 - `activity_log`: `agent.suggestion_approved`, `agent.suggestion_declined`, `agent.suggestion_revised`, `agent.action_auto_executed`, `agent.suggestion_undone`, `agent.settings_changed`, `agent.memory_changed` (metadata: change, scope, kind; never the note text). The executed action keeps its own row (`maintenance.task_created`, actor `ai_assistant`, `approved_by`). The worker writes one `system.cron_run` row per org per busy run.
-- PostHog (server): `agent_suggestion_created`, `agent_suggestion_decided` (enums and counts only).
+- PostHog (server): `agent_suggestion_created`, `agent_suggestion_decided` (enums and counts only;
+  a Tell AI revision sets `note_suggested` when a note decision was actually filed).
 - Notifications: `agent_decision_needed`, `agent_action_done` (maintenance group, `maintenance:view`, deep link to Decisions).
 - Jobs registry: `agent-worker-cron`.
 

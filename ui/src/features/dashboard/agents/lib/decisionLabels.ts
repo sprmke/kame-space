@@ -34,13 +34,26 @@ export const CERTAINTY_LABEL: Record<DecisionCertainty, string> = {
   unsure: 'Check this',
 };
 
-export const DECLINE_REASON_OPTIONS: { value: DeclineReason; label: string }[] = [
+const DECLINE_REASON_OPTIONS: { value: DeclineReason; label: string }[] = [
   { value: 'not_an_issue', label: 'Not an issue' },
   { value: 'already_handled', label: 'Already handled' },
   { value: 'duplicate', label: 'Duplicate' },
   { value: 'wrong_details', label: 'Wrong details' },
   { value: 'other', label: 'Other' },
 ];
+
+const NOTE_DECLINE_REASON_OPTIONS: { value: DeclineReason; label: string }[] = [
+  { value: 'not_an_issue', label: 'Not needed' },
+  { value: 'duplicate', label: 'Already saved' },
+  { value: 'wrong_details', label: 'Not true' },
+  { value: 'other', label: 'Other' },
+];
+
+export function declineReasonOptions(
+  actionType: Decision['actionType']
+): { value: DeclineReason; label: string }[] {
+  return actionType === 'memory.remember' ? NOTE_DECLINE_REASON_OPTIONS : DECLINE_REASON_OPTIONS;
+}
 
 export const AUTONOMY_OPTIONS: { value: AutonomyMode; label: string }[] = [
   { value: 'off', label: 'Off' },

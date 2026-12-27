@@ -17,6 +17,7 @@ import {
 import { useDecide, useDecisions } from '@/features/dashboard/agents/hooks/useDecisions';
 import type {
   DecidedRow,
+  DecideInput,
   Decision,
   DecisionFilter,
   DecisionScope,
@@ -66,7 +67,7 @@ export function DecisionsPanel({
 }: Props) {
   const query = useDecisions(scope, filter);
   const decideMutation = useDecide();
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busy, setBusy] = useState<{ id: string; action: DecideInput['action'] } | null>(null);
   const [editing, setEditing] = useState<MaintenanceDecision | null>(null);
   const [editingNote, setEditingNote] = useState<MemoryDecision | null>(null);
   const [noteTarget, setNoteTarget] = useState<MemoryDialogTarget | null>(null);
@@ -84,7 +85,7 @@ export function DecisionsPanel({
     input: Parameters<typeof decideMutation.mutateAsync>[0],
     success: string
   ): Promise<DecidedRow | null> => {
-    setBusyId(decision.id);
+    setBusy({ id: decision.id, action: input.action });
     try {
       const row = await decideMutation.mutateAsync(input);
       toast.success(success);
@@ -93,7 +94,7 @@ export function DecisionsPanel({
       toast.error(friendlyToastError(err, 'Could not save. Try again.'));
       return null;
     } finally {
-      setBusyId(null);
+      setBusy(null);
     }
   };
 
@@ -229,7 +230,7 @@ export function DecisionsPanel({
                 threadHref={decision.can.openChat ? threadHref(decision) : null}
                 canDecide={decision.can.decide}
                 canUndoAction={decision.can.undo}
-                busy={busyId === decision.id}
+                busyAction={busy?.id === decision.id ? busy.action : null}
                 onApprove={(d) => void approve(d)}
                 onEdit={openEdit}
                 onRevise={setRevising}
@@ -246,11 +247,11 @@ export function DecisionsPanel({
         decision={editing}
         onOpenChange={(open) => (open ? null : setEditing(null))}
         onApprove={handleEditApprove}
-        saving={!!editing && busyId === editing.id}
+        saving={!!editing && busy?.id === editing.id}
       />
       <AgentMemoryDialog
         target={noteTarget}
-        saving={!!editingNote && busyId === editingNote.id}
+        saving={!!editingNote && busy?.id === editingNote.id}
         onOpenChange={(open) => (open ? null : closeNote())}
         onSave={handleNoteSave}
       />
@@ -259,14 +260,14 @@ export function DecisionsPanel({
         decision={declining}
         onOpenChange={(open) => (open ? null : setDeclining(null))}
         onDecline={handleDecline}
-        saving={!!declining && busyId === declining.id}
+        saving={!!declining && busy?.id === declining.id}
       />
       <DecisionReviseDialog
         key={revising ? `revise-${revising.id}` : 'revise-closed'}
         decision={revising}
         onOpenChange={(open) => (open ? null : setRevising(null))}
         onRevise={handleRevise}
-        saving={!!revising && busyId === revising.id}
+        saving={!!revising && busy?.id === revising.id}
       />
     </div>
   );

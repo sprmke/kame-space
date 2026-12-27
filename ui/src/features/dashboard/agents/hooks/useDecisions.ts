@@ -51,12 +51,14 @@ export function useDecide() {
         rows?.map((row) => (row.id === updated.id ? { ...row, ...updated } : row))
       );
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: DECISIONS_KEY });
+    onSettled: (_row, error) => {
+      const decisions = queryClient.invalidateQueries({ queryKey: DECISIONS_KEY });
       void queryClient.invalidateQueries({ queryKey: DECISION_COUNTS_KEY });
       void queryClient.invalidateQueries({ queryKey: ['maintenance-items'] });
       void queryClient.invalidateQueries({ queryKey: MAINTENANCE_SUMMARY_KEY });
       void queryClient.invalidateQueries({ queryKey: AGENT_MEMORIES_KEY });
+      // After a failure the next try needs the decision's current version, so wait for it.
+      return error ? decisions : undefined;
     },
   });
 }

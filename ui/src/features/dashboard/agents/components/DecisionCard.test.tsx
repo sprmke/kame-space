@@ -34,7 +34,11 @@ function noteDecision(patch: Partial<MemoryDecision> = {}): MemoryDecision {
   };
 }
 
-function renderCard(decision: MemoryDecision, canDecide = true) {
+function renderCard(
+  decision: MemoryDecision,
+  canDecide = true,
+  busyAction: 'approve' | 'undo' | null = null
+) {
   const actions = {
     onApprove: vi.fn(),
     onEdit: vi.fn(),
@@ -48,7 +52,7 @@ function renderCard(decision: MemoryDecision, canDecide = true) {
       propertyName="Azure Tower"
       canDecide={canDecide}
       canUndoAction={canDecide}
-      busy={false}
+      busyAction={busyAction}
       {...actions}
     />
   );
@@ -88,6 +92,31 @@ describe('DecisionCard for an AI note', () => {
     renderCard(noteDecision(), false);
     expect(screen.getByText('Our plumber is Mang Jun.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save note' })).toBeNull();
+  });
+
+  it('spins only the button that is running', () => {
+    renderCard(noteDecision(), true, 'approve');
+    const save = screen.getByRole('button', { name: 'Save note' });
+    expect(save.querySelector('.animate-spin')).toBeTruthy();
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+    const edit = screen.getByRole('button', { name: 'Edit' });
+    expect(edit.querySelector('.animate-spin')).toBeNull();
+    expect((edit as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('spins undo while a saved note is being undone', () => {
+    renderCard(
+      noteDecision({
+        status: 'executed',
+        decidedAt: new Date().toISOString(),
+        undoUntil: new Date(Date.now() + 3600_000).toISOString(),
+        result: { memory_id: 'm1' },
+      }),
+      true,
+      'undo'
+    );
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    expect(undo.querySelector('.animate-spin')).toBeTruthy();
   });
 
   it('offers undo on a saved note inside the undo window', () => {

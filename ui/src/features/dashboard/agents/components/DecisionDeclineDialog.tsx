@@ -4,7 +4,7 @@ import * as RadioGroupPrimitive from '@radix-ui/react-radio-group';
 import { Loader2 } from 'lucide-react';
 
 import type { Decision, DeclineReason } from '@/features/dashboard/agents/lib/agentDecisionsApi';
-import { DECLINE_REASON_OPTIONS } from '@/features/dashboard/agents/lib/decisionLabels';
+import { declineReasonOptions } from '@/features/dashboard/agents/lib/decisionLabels';
 
 import { AdminDialogShell } from '@/components/AdminDialogShell';
 import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
@@ -90,20 +90,22 @@ export function DecisionDeclineDialog({ decision, onOpenChange, onDecline, savin
             onValueChange={(value) => setReason(value as DeclineReason)}
             className="flex flex-wrap gap-2"
           >
-            {DECLINE_REASON_OPTIONS.map((option) => (
-              <RadioGroupPrimitive.Item
-                key={option.value}
-                value={option.value}
-                className={cn(
-                  'min-h-[44px] rounded-full border px-3.5 text-sm font-medium transition-colors',
-                  'focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-2',
-                  'border-border bg-card text-foreground hover:bg-muted',
-                  'data-[state=checked]:border-primary-strong data-[state=checked]:bg-primary-strong data-[state=checked]:text-primary-foreground'
-                )}
-              >
-                {option.label}
-              </RadioGroupPrimitive.Item>
-            ))}
+            {declineReasonOptions(decision?.actionType ?? 'maintenance.create_item').map(
+              (option) => (
+                <RadioGroupPrimitive.Item
+                  key={option.value}
+                  value={option.value}
+                  className={cn(
+                    'min-h-[44px] rounded-full border px-3.5 text-sm font-medium transition-colors',
+                    'focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-2',
+                    'border-border bg-card text-foreground hover:bg-muted',
+                    'data-[state=checked]:border-primary-strong data-[state=checked]:bg-primary-strong data-[state=checked]:text-primary-foreground'
+                  )}
+                >
+                  {option.label}
+                </RadioGroupPrimitive.Item>
+              )
+            )}
           </RadioGroup>
           <div className="space-y-1.5">
             <Label htmlFor="decision-decline-note">Note (optional)</Label>

@@ -4,7 +4,7 @@ import { format } from 'date-fns';
 import { CalendarDays, MessageSquare, Repeat, Sparkles, Wrench } from 'lucide-react';
 
 import { MemoryDecisionCard } from '@/features/dashboard/agents/components/MemoryDecisionCard';
-import type { Decision } from '@/features/dashboard/agents/lib/agentDecisionsApi';
+import type { DecideInput, Decision } from '@/features/dashboard/agents/lib/agentDecisionsApi';
 import {
   CERTAINTY_LABEL,
   PRIORITY_LABEL,
@@ -35,7 +35,8 @@ type Props = DecisionCardActions & {
   threadHref?: string | null;
   canDecide: boolean;
   canUndoAction: boolean;
-  busy: boolean;
+  /** The action running on this card, if any: its button spins and the rest disable. */
+  busyAction: DecideInput['action'] | null;
 };
 
 function formatYmd(ymd: string): string {
@@ -53,7 +54,7 @@ export function DecisionCard(props: Props) {
     threadHref,
     canDecide,
     canUndoAction,
-    busy,
+    busyAction,
     onApprove,
     onEdit,
     onRevise,
@@ -67,6 +68,7 @@ export function DecisionCard(props: Props) {
   const excerpt = decision.evidence.find((e) => e.excerpt)?.excerpt ?? null;
   const note = guestNoteOutcome(decision);
   const undoable = canUndoAction && canUndo(decision);
+  const busy = busyAction !== null;
 
   return (
     <article
@@ -173,6 +175,7 @@ export function DecisionCard(props: Props) {
             type="button"
             className="min-h-[44px] lg:min-h-10"
             disabled={busy}
+            loading={busyAction === 'approve'}
             onClick={() => onApprove(decision)}
           >
             Approve
@@ -215,6 +218,7 @@ export function DecisionCard(props: Props) {
           variant="outline"
           className="min-h-[44px] lg:min-h-10"
           disabled={busy}
+          loading={busyAction === 'undo'}
           onClick={() => onUndo(decision)}
         >
           Undo

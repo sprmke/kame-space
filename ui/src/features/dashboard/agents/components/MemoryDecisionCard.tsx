@@ -1,7 +1,10 @@
 import { BookMarked, Sparkles } from 'lucide-react';
 
 import type { DecisionCardActions } from '@/features/dashboard/agents/components/DecisionCard';
-import type { MemoryDecision } from '@/features/dashboard/agents/lib/agentDecisionsApi';
+import type {
+  DecideInput,
+  MemoryDecision,
+} from '@/features/dashboard/agents/lib/agentDecisionsApi';
 import { canUndo, decisionStatusLabel } from '@/features/dashboard/agents/lib/decisionLabels';
 import { MEMORY_KIND_LABEL } from '@/features/dashboard/agents/lib/memoryLabels';
 
@@ -13,7 +16,7 @@ type Props = Omit<DecisionCardActions, 'onRevise'> & {
   propertyName?: string | null;
   canDecide: boolean;
   canUndoAction: boolean;
-  busy: boolean;
+  busyAction: DecideInput['action'] | null;
 };
 
 function noteLabel(content: string, propertyName: string | null | undefined): string {
@@ -27,7 +30,7 @@ export function MemoryDecisionCard({
   propertyName,
   canDecide,
   canUndoAction,
-  busy,
+  busyAction,
   onApprove,
   onEdit,
   onDecline,
@@ -36,6 +39,7 @@ export function MemoryDecisionCard({
   const pending = decision.status === 'pending';
   const statusLabel = decisionStatusLabel(decision.status);
   const undoable = canUndoAction && canUndo(decision);
+  const busy = busyAction !== null;
 
   return (
     <article
@@ -90,6 +94,7 @@ export function MemoryDecisionCard({
             type="button"
             className="min-h-[44px] lg:min-h-10"
             disabled={busy}
+            loading={busyAction === 'approve'}
             onClick={() => onApprove(decision)}
           >
             Save note
@@ -123,6 +128,7 @@ export function MemoryDecisionCard({
           variant="outline"
           className="min-h-[44px] lg:min-h-10"
           disabled={busy}
+          loading={busyAction === 'undo'}
           onClick={() => onUndo(decision)}
         >
           Undo

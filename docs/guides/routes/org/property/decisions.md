@@ -54,8 +54,8 @@ moves a past date to today, and the guest update says the right day.
   note again. At 200 notes, **Save note** says to remove one in Settings first and the card
   stays in To review. Members who cannot change AI settings see the card without buttons. Turn these off
   with **Notes from what you tell the AI** in Settings > AI features > AI agents.
-- **Decline** asks for a reason (Not an issue, Already handled, Duplicate, Wrong details, Other)
-  and an optional note. Declines teach the agent: a recent decline stops the same repeat-issue
+- **Decline** asks for a reason (Not an issue, Already handled, Duplicate, Wrong details, Other;
+  for a note: Not needed, Already saved, Not true, Other) and an optional note. Declines teach the agent: a recent decline stops the same repeat-issue
   suggestion.
 
 **Done tab:** approved and automatic items with when they happened, whether the guest update was
@@ -65,7 +65,8 @@ sent, and **Undo** for 24 hours (removes the maintenance item if it is not compl
 approved) items. Only suggestions the AI made on its own (a repeat issue) expire after 7 days;
 anything a guest reported waits in To review until someone acts.
 
-**Two people at once:** the second person to approve gets "Someone already handled this." A card
+**Two people at once:** the second person to approve gets "Someone already handled this." The
+button you pressed shows a spinner while it runs. A card
 that changed since it was opened asks to refresh.
 
 **States:** loading keeps the tabs and shows skeleton cards; an empty tab says so in one line; when
