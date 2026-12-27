@@ -21,6 +21,7 @@ export const MEMORY_CONTENT_MIN = 3;
 export const MEMORY_CONTENT_MAX = 500;
 export const MAX_ACTIVE_MEMORIES_PER_ORG = 200;
 const RECALL_LIMIT = 3;
+const RECALL_CANDIDATES = 10;
 
 type MemoryScopeColumns =
   | { scope_type: 'organization'; property_id: null; conversation_id: null }
@@ -144,7 +145,11 @@ export function memoryQueryText(query: string): string {
 
 type MatchRow = { id: string; scope_type: MemoryScope; kind: MemoryKind; content: string };
 
-export async function recallMemories(scope: RecallScope, query: string): Promise<HostNote[]> {
+export async function recallMemories(
+  scope: RecallScope,
+  query: string,
+  limit = RECALL_LIMIT
+): Promise<HostNote[]> {
   const text = memoryQueryText(query);
   const embedding = await embedText(text, 'RETRIEVAL_QUERY', scope.organizationId);
   const { data, error } = await createServiceClient().rpc('match_agent_memories', {
@@ -153,20 +158,27 @@ export async function recallMemories(scope: RecallScope, query: string): Promise
     p_conversation_id: scope.conversationId,
     p_query: text,
     p_embedding: toPgVector(embedding),
-    p_limit: RECALL_LIMIT,
+    p_limit: limit,
   });
   if (error) throw new Error(`match_agent_memories: ${error.message}`);
   return ((data ?? []) as MatchRow[]).map((m) => ({ id: m.id, kind: m.kind, content: m.content }));
 }
 
-/** The worker's notes loader: the event's own scopes, the issue as the query. */
-export function recallHostNotes(input: {
+/**
+ * The worker's notes loader for maintenance proposals: org and property facts and how-tos.
+ * Guest notes stay out because decisions are visible to members without inbox access.
+ */
+export async function recallHostNotes(input: {
   organizationId: string;
   propertyId: string;
-  conversationId: string | null;
   query: string;
 }): Promise<HostNote[]> {
-  return recallMemories(buildRecallScope(input), input.query);
+  const recalled = await recallMemories(
+    buildRecallScope({ ...input, conversationId: null }),
+    input.query,
+    RECALL_CANDIDATES
+  );
+  return recalled.filter((note) => note.kind !== 'preference').slice(0, RECALL_LIMIT);
 }
 
 export async function listAgentMemories(input: {
