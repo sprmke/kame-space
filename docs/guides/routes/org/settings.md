@@ -98,7 +98,7 @@ Organization settings control your brand identity and public presence: logo, nam
 - Q: Can my own AI agent use my account?
   A: Yes. Go to **Settings → Agent access**, choose **Manage**, then **New token**. Pick **Read only** or **Read and write**, copy the token and paste it into your agent. The token is shown once.
 - Q: What can an agent do with my token?
-  A: It works with the same organizations and listings you can open, with your own permissions. Read only covers bookings, pricing, finance, maintenance, reviews and guest messages. Read and write can also change and cancel bookings, change prices, block dates, add finance and maintenance entries and reply to guests. A cancellation follows your refund policy: the agent cannot set the refund amount. It never reaches your team, plan, payment details, ID documents or refund accounts, and it cannot delete a listing.
+  A: It works with the same organizations and listings you can open, with your own permissions. Read only covers bookings, pricing, parking, finance, maintenance, analytics, reviews, guest messages and the activity log, which shows what your team did. Read and write can also change, move and cancel bookings, change prices, block and open dates, add and edit finance and maintenance entries and reply to guests. A cancellation follows your refund policy: the agent cannot set the refund amount. It never changes your team, and never reaches your plan, payment details, ID documents or refund accounts, and it cannot delete a listing.
 - Q: How do I stop an agent from using my account?
   A: Go to **Settings → Agent access → Manage** and choose **Revoke** next to its token. It stops working right away. Tokens also expire on the date shown.
 - Q: What is the Superhost section?

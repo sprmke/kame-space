@@ -54,9 +54,10 @@ test.describe('@ci agent access', () => {
     await expect(name).toHaveAttribute('required');
     await name.fill('My agent');
     await expect(dialog.getByRole('note')).toContainText('finance, maintenance');
+    await expect(dialog.getByRole('note')).toContainText('activity log');
     await dialog.getByRole('combobox', { name: 'Access' }).click();
     await page.getByRole('option', { name: 'Read and write' }).click();
-    await expect(dialog.getByRole('note')).toContainText('Can change and cancel bookings');
+    await expect(dialog.getByRole('note')).toContainText('Can also change, move and cancel bookings');
     await dialog.getByRole('button', { name: 'Create' }).click();
 
     await expect(dialog.getByRole('textbox', { name: 'Token' })).toHaveValue(TOKEN);

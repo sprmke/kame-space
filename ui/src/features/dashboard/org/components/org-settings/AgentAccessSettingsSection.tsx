@@ -352,8 +352,8 @@ export function AgentAccessSettingsSection() {
             />
             <NoticeCallout tone={draft.access === 'write' ? 'warning' : 'info'}>
               {draft.access === 'write'
-                ? 'Can change and cancel bookings, change prices, add finance entries and message guests in every organization you belong to.'
-                : 'Can read bookings, prices, finance, maintenance, reviews and guest messages in every organization you belong to.'}
+                ? 'Reads the same as Read only. Can also change, move and cancel bookings, change prices, block dates, edit finance and maintenance entries, and message guests in every organization you belong to.'
+                : 'Can read bookings, prices, parking, finance, maintenance, analytics, reviews, guest messages and the activity log in every organization you belong to.'}
             </NoticeCallout>
           </form>
         ) : (
@@ -398,7 +398,9 @@ export function AgentAccessSettingsSection() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="min-h-11">Cancel</AlertDialogCancel>
+            <AlertDialogCancel className="min-h-11" disabled={revokeToken.isPending}>
+              Cancel
+            </AlertDialogCancel>
             <AlertDialogAction
               className="!bg-destructive text-destructive-foreground hover:!bg-destructive/90 min-h-11 [background-image:none]"
               disabled={revokeToken.isPending}
