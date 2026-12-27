@@ -30,7 +30,7 @@ Deno.test('summarizeAgentHealth: empty rollup has no rates', () => {
 Deno.test('summarizeAgentHealth: runs, failures and latency', () => {
   const h = summarizeAgentHealth([
     row('run_status', 'proposed', '6', { credits: '1.25' }),
-    row('run_status', 'noop', 3, { credits: 0.5 }),
+    row('run_status', 'noop', 3, { credits: '0.5' }),
     row('run_status', 'failed', 1),
     row('run_status', 'skipped', 10),
     row('model_runs', 'all', 10, { latency_p50_ms: 700, latency_p95_ms: 2400 }),
@@ -39,7 +39,6 @@ Deno.test('summarizeAgentHealth: runs, failures and latency', () => {
     row('error_code', 'model_error', 1),
   ]);
   assertEquals(h.runs, 20);
-  assertEquals(h.modelRuns, 10);
   assertEquals(h.failureRatePct, 10);
   assertEquals(h.latencyP50Ms, 700);
   assertEquals(h.latencyP95Ms, 2400);

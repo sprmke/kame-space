@@ -3,10 +3,9 @@ import type { AgentHealth } from '@/features/dashboard/super-admin/hooks/useSupe
 import { AdminSurfaceCardHeader } from '@/components/shared/AdminSurfaceCardHeader';
 import { cn } from '@/lib/utils';
 
-/** Above this, the failure rate is flagged. */
-const FAILURE_FLAG_PCT = 5;
-/** Below this, host agreement is flagged (the promotion bar for automatic runs is 85%). */
-const ACCEPT_FLAG_PCT = 85;
+const FAILURE_RATE_FLAG_ABOVE_PCT = 5;
+/** Same bar as agentPolicy.ts#PROMOTION_MIN_UNCHANGED_RATE. */
+const HOST_AGREEMENT_FLAG_BELOW_PCT = 85;
 
 const SKIP_LABEL: Record<string, string> = {
   trivial: 'Thanks or greetings',
@@ -55,7 +54,7 @@ export function AgentHealthCard({ health }: { health: AgentHealth | null }) {
               <Row
                 label="Failed runs"
                 value={`${health.failedRuns} (${formatPct(health.failureRatePct)})`}
-                flagged={(health.failureRatePct ?? 0) > FAILURE_FLAG_PCT}
+                flagged={(health.failureRatePct ?? 0) > FAILURE_RATE_FLAG_ABOVE_PCT}
               />
               <Row
                 label="Model time"
@@ -66,7 +65,10 @@ export function AgentHealthCard({ health }: { health: AgentHealth | null }) {
               <Row
                 label="Hosts agreed"
                 value={formatPct(health.acceptRatePct)}
-                flagged={health.acceptRatePct != null && health.acceptRatePct < ACCEPT_FLAG_PCT}
+                flagged={
+                  health.acceptRatePct != null &&
+                  health.acceptRatePct < HOST_AGREEMENT_FLAG_BELOW_PCT
+                }
               />
               <Row label="Edited before approving" value={formatPct(health.editRatePct)} />
               <Row label="Declined" value={String(health.declined)} />

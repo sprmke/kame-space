@@ -6,7 +6,7 @@
  * with priority, date, evidence and the host's own notes. Nothing is written to Maintenance here.
  */
 
-import { generateStructured } from '../../ai/llmClient.ts';
+import { generateStructured, type LlmBilling } from '../../ai/llmClient.ts';
 import {
   AGENT_TRIAGE_PROMPT,
   buildTriageSystemPrompt,
@@ -140,14 +140,30 @@ export function buildMaintenanceProposal(
   };
 }
 
-export type TriageExtractor = (input: {
-  organizationId: string;
-  propertyId: string;
+export type TriageExtractorInput = {
   propertyName: string | null;
   stayStatus: TriageStayStatus;
   todayYmd: string;
   messages: string[];
-}) => Promise<{
+};
+
+/** The one triage model request, shared by production and the live eval. */
+export function triageRequest(input: TriageExtractorInput, billing: LlmBilling) {
+  return {
+    feature: 'agent_triage' as const,
+    prompt: AGENT_TRIAGE_PROMPT,
+    system: buildTriageSystemPrompt(),
+    user: buildTriageUserPrompt(input),
+    schema: triageOutputSchema,
+    jsonSchema: TRIAGE_JSON_SCHEMA,
+    temperature: 0,
+    billing,
+  };
+}
+
+export type TriageExtractor = (
+  input: TriageExtractorInput & { organizationId: string; propertyId: string }
+) => Promise<{
   issues: TriageIssue[];
   model: string;
   inputTokens: number;
@@ -158,21 +174,14 @@ export type TriageExtractor = (input: {
 /** Production extractor: flash-lite, JSON mode, zod-validated with one repair retry, metered. */
 export const geminiTriageExtractor: TriageExtractor = async (input) => {
   await assertOrgAndPropertyAiQuota(input.organizationId, input.propertyId, 'agent_triage');
-  const result = await generateStructured({
-    feature: 'agent_triage',
-    prompt: AGENT_TRIAGE_PROMPT,
-    system: buildTriageSystemPrompt(),
-    user: buildTriageUserPrompt(input),
-    schema: triageOutputSchema,
-    jsonSchema: TRIAGE_JSON_SCHEMA,
-    temperature: 0,
-    billing: {
+  const result = await generateStructured(
+    triageRequest(input, {
       organizationId: input.organizationId,
       propertyId: input.propertyId,
       actorType: 'system',
       quotaChecked: true,
-    },
-  });
+    })
+  );
   return {
     issues: shapeTriageOutput(result.data, input.messages.length),
     model: result.model,

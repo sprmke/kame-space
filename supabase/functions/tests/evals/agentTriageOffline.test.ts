@@ -89,7 +89,11 @@ Deno.test('agent_triage schema rejects a category or field the model invents', (
   assert(!triageOutputSchema.safeParse({ issues: [{ ...issue(), severity: 'critical' }] }).success);
 });
 
-const row = (id: string) => rows.find((r) => r.id === id)!;
+function row(id: string): AgentTriageRow {
+  const found = rows.find((r) => r.id === id);
+  if (!found) throw new Error(`no golden row ${id}`);
+  return found;
+}
 
 Deno.test('scoreTriageCase: matching issue passes, wrong category fails', () => {
   assert(scoreTriageCase(row('leak-bathroom-faucet'), [issue()]).pass);

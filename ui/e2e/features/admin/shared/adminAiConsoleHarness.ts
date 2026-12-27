@@ -255,7 +255,6 @@ const aiUsage = {
     ],
     agentHealth: {
       runs: 40,
-      modelRuns: 24,
       failedRuns: 2,
       failureRatePct: 8.3,
       latencyP50Ms: 720,
@@ -268,8 +267,6 @@ const aiUsage = {
       errorCodes: [{ key: 'model_error', count: 2 }],
       prepared: 20,
       waiting: 3,
-      approved: 12,
-      approvedEdited: 3,
       declined: 2,
       autoDone: 1,
       undone: 1,

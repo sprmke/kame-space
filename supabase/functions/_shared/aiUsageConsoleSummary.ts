@@ -6,7 +6,7 @@
 
 type Numeric = number | string | null;
 
-const num = (value: Numeric | undefined): number => {
+export const num = (value: Numeric | undefined): number => {
   const n = Number(value ?? 0);
   return Number.isFinite(n) ? n : 0;
 };

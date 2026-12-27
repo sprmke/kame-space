@@ -82,7 +82,6 @@ export type SuperAdminAiUsage = {
 /** Mirror of `supabase/functions/_shared/agents/agentHealthSummary.ts#AgentHealth`. */
 export type AgentHealth = {
   runs: number;
-  modelRuns: number;
   failedRuns: number;
   failureRatePct: number | null;
   latencyP50Ms: number | null;
@@ -92,8 +91,6 @@ export type AgentHealth = {
   errorCodes: Array<{ key: string; count: number }>;
   prepared: number;
   waiting: number;
-  approved: number;
-  approvedEdited: number;
   declined: number;
   autoDone: number;
   undone: number;

@@ -81,15 +81,9 @@ import {
   validateReceiptFile,
   validateValidIdFile,
 } from '../../_shared/receiptValidationService.ts';
-import {
-  AGENT_TRIAGE_PROMPT,
-  buildTriageSystemPrompt,
-  buildTriageUserPrompt,
-  shapeTriageOutput,
-  TRIAGE_JSON_SCHEMA,
-  triageOutputSchema,
-} from '../../_shared/ai/prompts/agentTriage.ts';
+import { shapeTriageOutput, type TriageIssue } from '../../_shared/ai/prompts/agentTriage.ts';
 import { isTrivialGuestMessage } from '../../_shared/agents/agentPolicy.ts';
+import { triageRequest } from '../../_shared/agents/skills/guestMessageTriage.ts';
 import { type AgentTriageRow, scoreTriageCase } from './agentTriageScore.ts';
 import { readJsonl } from './evalDatasets.ts';
 import {
@@ -643,30 +637,24 @@ async function trajectorySuite(): Promise<CaseResult[]> {
   return out;
 }
 
-/** Same request as the production extractor; trivial bursts skip the model like the worker does. */
 async function agentTriageSuite(): Promise<CaseResult[]> {
   const rows = await readJsonl<AgentTriageRow>('agent_triage.jsonl');
   const out: CaseResult[] = [];
   for (const row of rows) {
     out.push(
       await runCase(row.id, async () => {
-        let issues: ReturnType<typeof shapeTriageOutput> = [];
+        let issues: TriageIssue[] = [];
         if (!row.messages.every(isTrivialGuestMessage)) {
-          const result = await generateStructured({
-            feature: 'agent_triage',
-            prompt: AGENT_TRIAGE_PROMPT,
-            system: buildTriageSystemPrompt(),
-            user: buildTriageUserPrompt({
+          const request = triageRequest(
+            {
               propertyName: 'Seed Unit 1204',
               stayStatus: row.stayStatus,
               todayYmd: '2026-12-27',
               messages: row.messages,
-            }),
-            schema: triageOutputSchema,
-            jsonSchema: TRIAGE_JSON_SCHEMA,
-            temperature: 0,
-            billing: { organizationId: null },
-          });
+            },
+            { organizationId: null }
+          );
+          const result = await generateStructured(request);
           issues = shapeTriageOutput(result.data, row.messages.length);
         }
         const score = scoreTriageCase(row, issues);

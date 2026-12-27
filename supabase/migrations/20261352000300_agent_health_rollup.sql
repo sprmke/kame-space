@@ -26,7 +26,7 @@ AS $$
     COUNT(*),
     NULL::INT,
     NULL::INT,
-    COALESCE(SUM(r.credits), 0)
+    SUM(r.credits)
   FROM public.agent_runs r
   WHERE r.created_at >= p_since
   GROUP BY r.status

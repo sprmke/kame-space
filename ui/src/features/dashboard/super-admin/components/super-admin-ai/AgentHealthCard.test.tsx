@@ -4,10 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { AgentHealthCard } from '@/features/dashboard/super-admin/components/super-admin-ai/AgentHealthCard';
 import type { AgentHealth } from '@/features/dashboard/super-admin/hooks/useSuperAdminAiUsage';
 
-
 const empty: AgentHealth = {
   runs: 0,
-  modelRuns: 0,
   failedRuns: 0,
   failureRatePct: null,
   latencyP50Ms: null,
@@ -17,8 +15,6 @@ const empty: AgentHealth = {
   errorCodes: [],
   prepared: 0,
   waiting: 0,
-  approved: 0,
-  approvedEdited: 0,
   declined: 0,
   autoDone: 0,
   undone: 0,
@@ -47,7 +43,6 @@ describe('AgentHealthCard', () => {
         health={{
           ...empty,
           runs: 10,
-          modelRuns: 10,
           failedRuns: 1,
           failureRatePct: 10,
           acceptRatePct: 70,
@@ -62,7 +57,6 @@ describe('AgentHealthCard', () => {
         health={{
           ...empty,
           runs: 10,
-          modelRuns: 10,
           failedRuns: 0,
           failureRatePct: 0,
           acceptRatePct: 90,

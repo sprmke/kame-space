@@ -298,11 +298,10 @@ Unschedule `agent-worker-cron` to stop the worker. UI phases revert cleanly.
 
 Filled in as phases land.
 
-| Phase     | Status                 | Proof                                                                                                                                                                                                                                               |
-| --------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 + 2     | Built, one PR          | `bun run test:edge:agents` 23 pass (integration test against the local DB: message, worker, suggestion, approve, maintenance row, activity row, auto + undo, decline, dedupe merge, repeat skill); `test:edge` 2410 pass; `test:edge:handlers` pass |
-| 1 + 2 + 3 | One PR (#896)          | Decisions UI, nav count, settings group; Playwright decisions spec; screenshots 375 and 1280                                                                                                                                                        |
-| 5         | Built, stacked on #896 | `bun run eval:ai -- --suite agent_triage` 51/51 (gate 85%); `agentTriageOffline.test.ts` 64 pass; agent health card on `/admin/ai?tab=usage`                                                                                                        |
+| Phase | Status                 | Proof                                                                                                                                                                                                                                               |
+| ----- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 + 2 | Built, one PR          | `bun run test:edge:agents` 23 pass (integration test against the local DB: message, worker, suggestion, approve, maintenance row, activity row, auto + undo, decline, dedupe merge, repeat skill); `test:edge` 2410 pass; `test:edge:handlers` pass |
+| 5     | Built, stacked on #896 | `bun run eval:ai -- --suite agent_triage` 51/51 (gate 85%); `agentTriageOffline.test.ts` 64 pass; agent health card on `/admin/ai?tab=usage`                                                                                                        |
 
 Changes from the plan while building:
 
