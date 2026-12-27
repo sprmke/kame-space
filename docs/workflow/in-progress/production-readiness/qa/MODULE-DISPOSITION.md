@@ -2,7 +2,7 @@
 title: 'Module status disposition'
 status: active
 tags: [workflow, in-progress, modules, status]
-updated: 2026-11-30
+updated: 2026-12-15
 stage: in-progress
 kind: reference
 origin_stage: in-progress

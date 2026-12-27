@@ -2,7 +2,7 @@
 title: 'Bookings UX review — before / after'
 status: active
 tags: [ux, ui, bookings, review, qa, before-after]
-updated: 2026-12-14
+updated: 2026-12-15
 ---
 
 # Before / after

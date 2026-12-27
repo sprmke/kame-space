@@ -65,7 +65,7 @@ export function parseParkingSlotFromBody(body: Record<string, unknown>): ParsedP
 
   const slotLabel = normalizeSlotLabel(slotLabelRaw);
   if (!isValidParkingSlotNumber(slotLabel)) {
-    return { ok: false, error: 'Slot number must be 1–4 digits' };
+    return { ok: false, error: 'Slot label must be 1–8 characters of letters, digits or hyphens, with at least one digit' };
   }
 
   const parkingType = parkingTypeRaw

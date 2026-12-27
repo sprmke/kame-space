@@ -3,7 +3,7 @@ title: 'Edge-case hardening pass — cancellations, refunds, billing, parking, s
 status: active
 tags:
   [workflow, production-readiness, evidence, cancellation, refunds, billing, parking, trust-safety]
-updated: 2026-11-30
+updated: 2026-12-15
 stage: in-progress
 kind: evidence
 readiness: partial

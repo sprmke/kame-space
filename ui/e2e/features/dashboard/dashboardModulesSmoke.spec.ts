@@ -57,9 +57,9 @@ test.describe('@ci dashboard module shells', () => {
     await expect(page.getByRole('region', { name: 'Key metrics' })).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByRole('region', { name: /Needs attention|Recent bookings/i })).toBeVisible(
-      { timeout: 20_000 }
-    );
+    await expect(
+      page.getByRole('region', { name: /Needs attention|Recent bookings/i })
+    ).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('region', { name: 'Rates' })).toBeVisible({ timeout: 20_000 });
   });
 

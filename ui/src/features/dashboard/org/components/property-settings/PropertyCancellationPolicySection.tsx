@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 
 import { addDays, format } from 'date-fns';
-import { CalendarDays, Check, Plus, Shield, Trash2 } from 'lucide-react';
+import { CalendarDays, Check, Info, Plus, Shield, Trash2 } from 'lucide-react';
 
 import { AdminSection } from '@/features/dashboard/bookings/components/AdminSectionNavLayout';
 import {
@@ -529,7 +529,11 @@ function PreviewCard({
   return (
     <div className={cn('rounded-lg border p-3 sm:p-4', toneClasses)}>
       <div className="flex items-start gap-2.5">
-        <Check className={cn('mt-0.5 size-4 shrink-0', subtextClasses)} aria-hidden />
+        {display.unset ? (
+          <Info className={cn('mt-0.5 size-4 shrink-0', subtextClasses)} aria-hidden />
+        ) : (
+          <Check className={cn('mt-0.5 size-4 shrink-0', subtextClasses)} aria-hidden />
+        )}
         <div className="min-w-0 flex-1">
           <p
             className={cn(

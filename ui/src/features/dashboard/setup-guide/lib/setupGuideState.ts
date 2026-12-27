@@ -36,6 +36,33 @@ export function readSetupGuidePersistedState(
   };
 }
 
+/**
+ * Normalizes the `setup-guide-state` PATCH response into a patch.
+ * A missing or malformed `setupGuide` must not crash the page: an older function
+ * version or a transient empty response returns `{ success: true, data: {} }`.
+ */
+export function setupGuidePatchFromWriteResult(result: unknown): SetupGuideStatePatch {
+  if (!result || typeof result !== 'object') return {};
+  const setupGuide = (result as { setupGuide?: unknown }).setupGuide;
+  if (!setupGuide || typeof setupGuide !== 'object' || Array.isArray(setupGuide)) return {};
+  return setupGuide as SetupGuideStatePatch;
+}
+
+/**
+ * State to keep after a guide write. A response that carries a `setupGuide` replaces the
+ * cached state from it; a response without one keeps the current cached state instead of
+ * resetting progress to the empty defaults.
+ */
+export function nextSetupGuideAfterWrite(
+  current: SetupGuidePersistedState,
+  result: unknown
+): SetupGuidePersistedState {
+  const patch = setupGuidePatchFromWriteResult(result);
+  return Object.keys(patch).length > 0
+    ? mergeSetupGuidePersistedState(EMPTY_SETUP_GUIDE_STATE, patch)
+    : current;
+}
+
 /** Patch shape accepted by the future `setup-guide-state` edge function. */
 export type SetupGuideStatePatch = Partial<{
   dismissedAt: string | null;

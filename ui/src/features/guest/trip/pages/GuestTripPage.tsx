@@ -34,6 +34,7 @@ import {
 } from '@/features/guest/lib/guestPublicPaths';
 import { usePublicPropertyDetail } from '@/features/guest/marketing/properties/hooks/usePublicPropertyDetail';
 import type { ResolvedPropertyDetail } from '@/features/guest/marketing/properties/types/publicProperty';
+import { formatShowcaseAddress } from '@/features/guest/marketing/showcase/lib/showcaseLocation';
 import { GuestTripArrivalSection } from '@/features/guest/trip/components/GuestTripArrivalSection';
 import { GuestTripCancellationSection } from '@/features/guest/trip/components/GuestTripCancellationSection';
 import { GuestTripDateChangeSection } from '@/features/guest/trip/components/GuestTripDateChangeSection';
@@ -319,13 +320,22 @@ function GuestTripContent({
   }, [phase, timing, trip.bookingId]);
 
   const address = property?.address?.trim() || property?.location || '';
+  const directionsAddress = property
+    ? formatShowcaseAddress({
+        address: property.address,
+        city: property.city,
+        state: property.state ?? '',
+        country: property.country,
+        zipCode: property.zipCode ?? '',
+      }) || address
+    : '';
   const placeLabel = [property?.city, property?.state].filter(Boolean).join(', ') || address;
   const directionsUrl = property
     ? guestTripDirectionsUrl({
         mapsUrl: property.mapsUrl,
         latitude: property.latitude,
         longitude: property.longitude,
-        address,
+        address: directionsAddress,
       })
     : null;
   const checkInTime = trip.stay.checkInTime ?? property?.checkInTime ?? '';

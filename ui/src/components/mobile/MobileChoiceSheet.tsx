@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
 import { Check } from 'lucide-react';
 
@@ -34,9 +34,66 @@ export function MobileChoiceSheet({
   footer,
   className,
 }: MobileChoiceSheetProps) {
+  // Radix's modal handler does not restore focus to an opener that is not a
+  // BottomSheetTrigger, so remember the opener ourselves and focus it on close.
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      restoreFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      return;
+    }
+    const previous = restoreFocusRef.current;
+    restoreFocusRef.current = null;
+    if (previous && document.contains(previous)) {
+      const frame = requestAnimationFrame(() => {
+        const active = document.activeElement;
+        // A closing action (Reply, Edit) may focus its own target in an earlier frame.
+        // Keep that focus instead of pulling it back to the message actions trigger.
+        const movedOutsideSheet =
+          active instanceof HTMLElement &&
+          active !== previous &&
+          active !== document.body &&
+          active !== document.documentElement &&
+          !contentRef.current?.contains(active);
+        if (movedOutsideSheet) return;
+        previous.focus({ preventScroll: true });
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [open]);
+
+  const handleListKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (
+      target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
+    ) {
+      return;
+    }
+    if (target?.getAttribute('role') !== 'option') return;
+    const options = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]:not([disabled])')
+    );
+    if (options.length === 0) return;
+    event.preventDefault();
+    const current = options.indexOf(document.activeElement as HTMLButtonElement);
+    const nextIndex =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? options.length - 1
+          : event.key === 'ArrowDown'
+            ? (current + 1 + options.length) % options.length
+            : (current - 1 + options.length) % options.length;
+    options[nextIndex]?.focus();
+  };
+
   return (
     <BottomSheet open={open} onOpenChange={onOpenChange}>
-      <BottomSheetContent className={cn('gap-0', className)}>
+      <BottomSheetContent ref={contentRef} className={cn('gap-0', className)}>
         <BottomSheetHeader className="border-border/60 space-y-0 border-b px-4 pb-3 pt-1 text-left">
           <BottomSheetTitle className="text-base font-semibold">{title}</BottomSheetTitle>
           {description ? (
@@ -47,7 +104,12 @@ export function MobileChoiceSheet({
             <BottomSheetDescription className="sr-only">{title}</BottomSheetDescription>
           )}
         </BottomSheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1">{children}</div>
+        <div
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1"
+          onKeyDown={handleListKeyDown}
+        >
+          {children}
+        </div>
         {footer ? (
           <div className="border-border/60 border-t px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
             {footer}

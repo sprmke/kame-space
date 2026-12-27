@@ -4,6 +4,7 @@ import {
   Baby,
   Bath,
   Bed,
+  ChevronDown,
   Home,
   Image as ImageIcon,
   Info,
@@ -14,6 +15,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { MobileChoiceItem, MobileChoiceSheet } from '@/components/mobile/MobileChoiceSheet';
+import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { AdminSection } from '@/features/dashboard/bookings/components/AdminSectionNavLayout';
 import {
   applyUnitTypeDefaultsToProfile,
@@ -48,6 +51,7 @@ import {
 } from '@/features/dashboard/org/lib/propertyResidenceDefaults';
 import {
   getPropertyResidenceNames,
+  getTowersForResidence,
   isCondoPropertyType,
   isTowerInResidence,
 } from '@/features/dashboard/org/lib/propertyResidences';
@@ -66,7 +70,10 @@ import {
   type PropertyProfileDraft,
 } from '@/features/dashboard/org/lib/propertySettingsForm';
 import { summarizeSettingsLabels } from '@/features/dashboard/org/lib/propertySettingsSummaryLabels';
-import { isValidUnitNumber } from '@/features/dashboard/org/lib/propertyTowerUnit';
+import {
+  isValidUnitNumber,
+  sanitizeUnitNumberInput,
+} from '@/features/dashboard/org/lib/propertyTowerUnit';
 import type { PropertyTowerUnitConflict } from '@/features/dashboard/org/lib/propertyTowerUnitConflict';
 
 import { AvailabilityCheckInput } from '@/components/AvailabilityCheckInput';
@@ -167,6 +174,9 @@ export function PropertyProfileMainSections({
     !visibleSectionIds || visibleSectionIds.includes(sectionId);
   const [amenitiesManageOpen, setAmenitiesManageOpen] = useState(false);
   const [houseRulesManageOpen, setHouseRulesManageOpen] = useState(false);
+  const [residenceSheetOpen, setResidenceSheetOpen] = useState(false);
+  const [towerSheetOpen, setTowerSheetOpen] = useState(false);
+  const isBelowLg = useIsBelowLg();
   const fieldError = resolveFieldError;
   const lock = (sectionId: PropertySettingsSectionId) =>
     disabled || Boolean(sectionEditLocked[sectionId]);
@@ -182,8 +192,28 @@ export function PropertyProfileMainSections({
   const isCondo = isCondoPropertyType(draft.type);
   const effectiveResidence = draft.residenceName.trim() || DEFAULT_RESIDENCE_NAME;
   const residenceOptions = getPropertyResidenceNames();
+  const legacyResidence =
+    Boolean(draft.residenceName.trim()) && !residenceOptions.includes(effectiveResidence);
+  const towerOptions = getTowersForResidence(effectiveResidence);
+  const legacyTower =
+    Boolean(draft.tower) && towerOptions.length > 0 && !towerOptions.includes(draft.tower);
   const towerValid =
     isCondo && Boolean(draft.tower) && isTowerInResidence(draft.tower, effectiveResidence);
+
+  const handleResidenceChange = (residenceName: string) => {
+    if (residenceName === effectiveResidence) return;
+    markFieldInteracted('property-residence');
+    onChange('residenceName', residenceName);
+    // Tower and unit type are residence-scoped. Clear them so the host re-picks
+    // from the loaded catalog instead of saving a pair the server rejects.
+    onChange('tower', '');
+    onChange('unitTypeId', '');
+  };
+
+  const handleTowerChange = (tower: string) => {
+    markFieldInteracted('property-tower');
+    onChange('tower', tower);
+  };
   const towerUnitReady = towerValid && isValidUnitNumber(draft.unitNumber);
   const hasDuplicate = towerUnitReady && towerConflict !== null;
   const propertyTypeLabel =
@@ -413,19 +443,77 @@ export function PropertyProfileMainSections({
                 required
                 error={fieldError('property-residence')}
               >
-                <Input
-                  id="property-residence"
-                  value={draft.residenceName.trim() || residenceOptions[0] || ''}
-                  readOnly
-                  disabled={lock('basic')}
-                  tabIndex={-1}
-                  aria-readonly="true"
-                  aria-invalid={Boolean(fieldError('property-residence'))}
-                  className={cn(
-                    readOnlyFieldClass,
-                    fieldError('property-residence') && 'border-destructive'
-                  )}
-                />
+                {isBelowLg ? (
+                  <>
+                    <button
+                      type="button"
+                      id="property-residence"
+                      disabled={lock('basic')}
+                      onClick={() => setResidenceSheetOpen(true)}
+                      aria-haspopup="dialog"
+                      aria-invalid={Boolean(fieldError('property-residence'))}
+                      className={cn(
+                        'border-border/50 bg-card field-focus flex h-11 w-full items-center justify-between rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 max-lg:h-10 max-lg:px-3',
+                        fieldError('property-residence') && 'border-destructive'
+                      )}
+                    >
+                      <span className="truncate">{effectiveResidence || 'Select a residence'}</span>
+                      <ChevronDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden />
+                    </button>
+                    <MobileChoiceSheet
+                      open={residenceSheetOpen}
+                      onOpenChange={setResidenceSheetOpen}
+                      title="Residence"
+                    >
+                      <div role="listbox" aria-label="Residence">
+                        {legacyResidence ? (
+                          <MobileChoiceItem
+                            selected={legacyResidence}
+                            label={`${effectiveResidence} (legacy)`}
+                            onSelect={() => setResidenceSheetOpen(false)}
+                          />
+                        ) : null}
+                        {residenceOptions.map((residenceName) => (
+                          <MobileChoiceItem
+                            key={residenceName}
+                            selected={effectiveResidence === residenceName}
+                            label={residenceName}
+                            onSelect={() => {
+                              handleResidenceChange(residenceName);
+                              setResidenceSheetOpen(false);
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </MobileChoiceSheet>
+                  </>
+                ) : (
+                  <Select
+                    value={effectiveResidence}
+                    onValueChange={handleResidenceChange}
+                    disabled={lock('basic')}
+                  >
+                    <SelectTrigger
+                      id="property-residence"
+                      aria-invalid={Boolean(fieldError('property-residence'))}
+                      className={cn(fieldError('property-residence') && 'border-destructive')}
+                    >
+                      <SelectValue placeholder="Select a residence" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {legacyResidence ? (
+                        <SelectItem value={effectiveResidence}>
+                          {effectiveResidence} (legacy)
+                        </SelectItem>
+                      ) : null}
+                      {residenceOptions.map((residenceName) => (
+                        <SelectItem key={residenceName} value={residenceName}>
+                          {residenceName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               </SettingsField>
             ) : null}
 
@@ -437,19 +525,88 @@ export function PropertyProfileMainSections({
                   required
                   error={fieldError('property-tower')}
                 >
-                  <Input
-                    id="property-tower"
-                    value={draft.tower || ''}
-                    readOnly
-                    disabled={lock('basic')}
-                    tabIndex={-1}
-                    aria-readonly="true"
-                    aria-invalid={Boolean(fieldError('property-tower') || hasDuplicate)}
-                    className={cn(
-                      readOnlyFieldClass,
-                      (fieldError('property-tower') || hasDuplicate) && 'border-destructive'
-                    )}
-                  />
+                  {isBelowLg ? (
+                    <>
+                      <button
+                        type="button"
+                        id="property-tower"
+                        disabled={lock('basic') || towerOptions.length === 0}
+                        onClick={() => setTowerSheetOpen(true)}
+                        aria-haspopup="dialog"
+                        aria-invalid={Boolean(fieldError('property-tower') || hasDuplicate)}
+                        className={cn(
+                          'border-border/50 bg-card field-focus flex h-11 w-full items-center justify-between rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 max-lg:h-10 max-lg:px-3',
+                          (fieldError('property-tower') || hasDuplicate) && 'border-destructive'
+                        )}
+                      >
+                        <span className="truncate">
+                          {draft.tower ||
+                            (towerOptions.length === 0
+                              ? 'Select a residence first'
+                              : 'Select a tower')}
+                        </span>
+                        <ChevronDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden />
+                      </button>
+                      <MobileChoiceSheet
+                        open={towerSheetOpen}
+                        onOpenChange={setTowerSheetOpen}
+                        title="Tower"
+                      >
+                        <div role="listbox" aria-label="Tower">
+                          {legacyTower ? (
+                            <MobileChoiceItem
+                              selected={legacyTower}
+                              label={`${draft.tower} (legacy)`}
+                              onSelect={() => setTowerSheetOpen(false)}
+                            />
+                          ) : null}
+                          {towerOptions.map((tower) => (
+                            <MobileChoiceItem
+                              key={tower}
+                              selected={draft.tower === tower}
+                              label={tower}
+                              onSelect={() => {
+                                handleTowerChange(tower);
+                                setTowerSheetOpen(false);
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </MobileChoiceSheet>
+                    </>
+                  ) : (
+                    <Select
+                      value={draft.tower || undefined}
+                      onValueChange={handleTowerChange}
+                      disabled={lock('basic') || towerOptions.length === 0}
+                    >
+                      <SelectTrigger
+                        id="property-tower"
+                        aria-invalid={Boolean(fieldError('property-tower') || hasDuplicate)}
+                        className={cn(
+                          (fieldError('property-tower') || hasDuplicate) && 'border-destructive'
+                        )}
+                      >
+                        <SelectValue
+                          placeholder={
+                            towerOptions.length === 0
+                              ? 'Select a residence first'
+                              : 'Select a tower'
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {legacyTower ? (
+                          <SelectItem value={draft.tower}>{draft.tower} (legacy)</SelectItem>
+                        ) : null}
+                        {towerOptions.map((tower) => (
+                          <SelectItem key={tower} value={tower}>
+                            {tower}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
                 </SettingsField>
 
                 <SettingsField
@@ -461,16 +618,18 @@ export function PropertyProfileMainSections({
                   <Input
                     id="property-unit"
                     value={draft.unitNumber}
-                    readOnly
                     disabled={lock('basic')}
-                    tabIndex={-1}
-                    aria-readonly="true"
+                    inputMode="numeric"
+                    maxLength={4}
                     aria-invalid={Boolean(fieldError('property-unit') || hasDuplicate)}
                     className={cn(
-                      readOnlyFieldClass,
                       'tabular-nums',
                       (fieldError('property-unit') || hasDuplicate) && 'border-destructive'
                     )}
+                    onChange={(event) => {
+                      markFieldInteracted('property-unit');
+                      onChange('unitNumber', sanitizeUnitNumberInput(event.target.value));
+                    }}
                   />
                 </SettingsField>
               </>
@@ -899,6 +1058,7 @@ export function PropertyProfileMainSections({
             persistPending={locationPersistPending}
             manageNeedsAttention={propertySettingsSectionHasIssue('location', issueSectionIds)}
             onFieldInteract={markFieldInteracted}
+            resolveFieldError={fieldError}
             onPersist={onPersistLocation}
             value={{
               address: draft.address,

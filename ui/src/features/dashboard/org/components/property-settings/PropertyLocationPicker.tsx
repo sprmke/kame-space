@@ -12,6 +12,7 @@ import {
   type PropertyLocationFields,
 } from '@/features/dashboard/org/lib/propertyLocation';
 
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
@@ -25,7 +26,11 @@ type PropertyLocationPickerProps = {
     options?: PropertyLocationChangeOptions
   ) => void;
   addressError?: string | null;
-  mapError?: string | null;
+  cityError?: string | null;
+  provinceError?: string | null;
+  countryError?: string | null;
+  /** Completion field ids are scope-prefixed: `property-city` vs `parking-city`. */
+  fieldIdPrefix?: 'property' | 'parking';
   onFieldInteract?: (fieldId: string) => void;
 };
 
@@ -34,16 +39,21 @@ export function PropertyLocationPicker({
   disabled = false,
   onChange,
   addressError = null,
-  mapError = null,
+  cityError = null,
+  provinceError = null,
+  countryError = null,
+  fieldIdPrefix = 'property',
   onFieldInteract,
 }: PropertyLocationPickerProps) {
-  const { ready, error, apiKeyConfigured } = useGoogleMapsLoader();
+  const { ready, error, apiKeyConfigured, retry } = useGoogleMapsLoader();
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const mapRef = useRef<google.maps.Map | null>(null);
   const markerRef = useRef<google.maps.Marker | null>(null);
   const geocoderRef = useRef<google.maps.Geocoder | null>(null);
   const initialGeocodeDoneRef = useRef(false);
+  /** True once the host edits city/province/country/zip before the initial geocode returns. */
+  const manualFieldEditRef = useRef(false);
   const skipInputSyncRef = useRef(false);
   const valueRef = useRef(value);
   valueRef.current = value;
@@ -114,10 +124,24 @@ export function PropertyLocationPicker({
         if (status !== 'OK' || !results?.[0]) return;
         const location = locationFromGeocoderResult(results[0]);
         if (!location?.latitude || location.longitude == null) return;
-        skipInputSyncRef.current = true;
-        applyLocation(location, options);
-        if (inputRef.current) {
-          inputRef.current.value = location.address;
+        // An automatic geocode that returns after the host edited a text field must not
+        // overwrite those edits; keep the pin/URL only.
+        const keepManual = options?.markEdited === false && manualFieldEditRef.current;
+        if (keepManual) {
+          applyLocation(
+            {
+              latitude: location.latitude,
+              longitude: location.longitude,
+              mapsUrl: location.mapsUrl,
+            },
+            options
+          );
+        } else {
+          skipInputSyncRef.current = true;
+          applyLocation(location, options);
+          if (inputRef.current) {
+            inputRef.current.value = location.address;
+          }
         }
         syncMarkerAndMap(location.latitude, location.longitude);
       });
@@ -255,6 +279,7 @@ export function PropertyLocationPicker({
     onFieldInteractRef.current?.('property-address');
     const nextAddress = inputRef.current?.value.trim() ?? '';
     if (nextAddress === value.address.trim()) return;
+    manualFieldEditRef.current = false;
     applyLocation({ address: nextAddress });
     if (apiKeyConfigured && ready) {
       geocodeAddress(nextAddress);
@@ -262,6 +287,10 @@ export function PropertyLocationPicker({
   };
 
   const mapsUnavailable = !apiKeyConfigured || Boolean(error);
+  const hasPin = value.latitude != null && value.longitude != null;
+  const mapsUnavailableMessage = apiKeyConfigured
+    ? 'The map could not load. Enter the address manually, or retry.'
+    : 'Map preview is unavailable right now. Enter the address manually.';
 
   return (
     <div className="space-y-4">
@@ -275,44 +304,155 @@ export function PropertyLocationPicker({
           ref={inputRef}
           defaultValue={value.address}
           disabled={disabled}
-          placeholder="Search or enter property address"
+          placeholder="Street address, building, city"
           autoComplete="off"
           onInput={() => onFieldInteractRef.current?.('property-address')}
           onBlur={handleAddressBlur}
           aria-invalid={Boolean(addressError)}
+          aria-describedby={addressError ? 'property-location-address-error' : undefined}
           className={cn('min-h-[44px]', addressError && 'border-destructive')}
         />
         {addressError ? (
-          <p className="text-destructive text-xs">{addressError}</p>
-        ) : mapsUnavailable ? (
+          <p id="property-location-address-error" role="alert" className="text-destructive text-xs">
+            {addressError}
+          </p>
+        ) : null}
+        {!addressError && mapsUnavailable ? (
           <p className="text-muted-foreground text-xs">
-            {error ??
-              'Map picker requires VITE_GOOGLE_MAPS_API_KEY (Maps JavaScript + Places APIs).'}
+            Guests get directions from the address when no pin is set.
           </p>
         ) : null}
       </div>
 
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-2">
+          <label htmlFor="property-location-city" className="text-sm font-medium">
+            City
+            <RequiredMark />
+          </label>
+          <Input
+            id="property-location-city"
+            value={value.city}
+            disabled={disabled}
+            autoComplete="address-level2"
+            onChange={(event) => {
+              onFieldInteract?.(`${fieldIdPrefix}-city`);
+              manualFieldEditRef.current = true;
+              onChange({ city: event.target.value });
+            }}
+            aria-invalid={Boolean(cityError)}
+            aria-describedby={cityError ? 'property-location-city-error' : undefined}
+            className={cn('min-h-[44px]', cityError && 'border-destructive')}
+          />
+          {cityError ? (
+          <p id="property-location-city-error" role="alert" className="text-destructive text-xs">
+            {cityError}
+          </p>
+        ) : null}
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="property-location-province" className="text-sm font-medium">
+            Province or state
+            <RequiredMark />
+          </label>
+          <Input
+            id="property-location-province"
+            value={value.province}
+            disabled={disabled}
+            autoComplete="address-level1"
+            onChange={(event) => {
+              onFieldInteract?.(`${fieldIdPrefix}-province`);
+              manualFieldEditRef.current = true;
+              onChange({ province: event.target.value });
+            }}
+            aria-invalid={Boolean(provinceError)}
+            aria-describedby={provinceError ? 'property-location-province-error' : undefined}
+            className={cn('min-h-[44px]', provinceError && 'border-destructive')}
+          />
+          {provinceError ? (
+          <p id="property-location-province-error" role="alert" className="text-destructive text-xs">
+            {provinceError}
+          </p>
+        ) : null}
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="property-location-country" className="text-sm font-medium">
+            Country
+            <RequiredMark />
+          </label>
+          <Input
+            id="property-location-country"
+            value={value.country}
+            disabled={disabled}
+            autoComplete="country-name"
+            onChange={(event) => {
+              onFieldInteract?.(`${fieldIdPrefix}-country`);
+              manualFieldEditRef.current = true;
+              onChange({ country: event.target.value });
+            }}
+            aria-invalid={Boolean(countryError)}
+            aria-describedby={countryError ? 'property-location-country-error' : undefined}
+            className={cn('min-h-[44px]', countryError && 'border-destructive')}
+          />
+          {countryError ? (
+          <p id="property-location-country-error" role="alert" className="text-destructive text-xs">
+            {countryError}
+          </p>
+        ) : null}
+        </div>
+
+        <div className="space-y-2">
+          <label htmlFor="property-location-zip" className="text-sm font-medium">
+            ZIP code
+          </label>
+          <Input
+            id="property-location-zip"
+            value={value.zipCode}
+            disabled={disabled}
+            autoComplete="postal-code"
+            onChange={(event) => {
+              onFieldInteract?.(`${fieldIdPrefix}-address`);
+              onChange({ zipCode: event.target.value });
+            }}
+            className="min-h-[44px]"
+          />
+        </div>
+      </div>
+
       {apiKeyConfigured ? (
         <div className="space-y-2">
-          <p className="text-sm font-medium">
-            Map pin
-            <RequiredMark />
-          </p>
-          <div
-            className={cn(
-              'bg-muted/20 relative aspect-video w-full overflow-hidden rounded-lg border',
-              !ready && 'animate-pulse',
-              mapError && 'border-destructive'
-            )}
-          >
-            <div ref={mapContainerRef} className="absolute inset-0 size-full" />
-            {!ready && !error ? (
-              <div className="bg-muted/40 absolute inset-0 flex items-center justify-center">
-                <MapPin className="text-muted-foreground size-8" aria-hidden />
-              </div>
-            ) : null}
-          </div>
-          {mapError ? <p className="text-destructive text-xs">{mapError}</p> : null}
+          <p className="text-sm font-medium">Map pin</p>
+          {mapsUnavailable ? (
+            <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed p-4">
+              <p className="text-sm font-medium">{mapsUnavailableMessage}</p>
+              {!disabled ? (
+                <Button type="button" variant="outline" size="sm" onClick={retry}>
+                  Retry
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <div
+              className={cn(
+                'bg-muted/20 relative aspect-video w-full overflow-hidden rounded-lg border',
+                !ready && 'animate-pulse'
+              )}
+            >
+              <div ref={mapContainerRef} className="absolute inset-0 size-full" />
+              {!ready ? (
+                <div className="bg-muted/40 absolute inset-0 flex items-center justify-center">
+                  <MapPin className="text-muted-foreground size-8" aria-hidden />
+                </div>
+              ) : null}
+            </div>
+          )}
+          {!mapsUnavailable && !hasPin ? (
+            <p className="text-muted-foreground text-xs">
+              Optional. Drop a pin so guests get exact directions.
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>

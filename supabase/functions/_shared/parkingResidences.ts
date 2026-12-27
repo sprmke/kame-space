@@ -48,11 +48,15 @@ export function isParkingType(value: string): value is ParkingType {
 }
 
 export function sanitizeParkingSlotNumber(value: string): string {
-  return value.replace(/\D/g, '').slice(0, 4);
+  // Slot labels are host-facing identifiers, not strictly numeric: "12A", "B-04",
+  // "P12" all exist in the wild. Match the client contract in
+  // ui/src/features/dashboard/org/lib/parkingSlotDisplay.ts.
+  return value.replace(/[^A-Za-z0-9-]/g, '').slice(0, 8);
 }
 
 export function isValidParkingSlotNumber(value: string): boolean {
-  return /^\d{1,4}$/.test(value.trim());
+  const trimmed = value.trim();
+  return /^[A-Za-z0-9][A-Za-z0-9-]{0,7}$/.test(trimmed) && /\d/.test(trimmed);
 }
 
 /** Display name shown in admin + guest surfaces, e.g. Monaco - Level 1 - Slot 26 */
