@@ -749,6 +749,15 @@ Pending is work due today or later. Overdue is unfinished work whose scheduled d
 
 Use the check icon on the reminder row, card, or calendar day. On phone, open the ... menu and choose Mark done. The confirmation has an Undo action. You can also tick Mark as done when editing.
 
+### Can AI turn a guest's report into a maintenance task?
+
+- category: Maintenance & Operations
+- audience: host
+- source: docs/guides/routes/org/property/decisions.md
+- order: 80
+
+Yes, with AI agents on (Settings > AI features > AI agents, Pro and Business plans). When a guest writes that something is broken, the AI prepares a maintenance task with a priority and date and puts it in Decisions. You approve, edit, decline, or tell the AI what to change. Nothing is created without your approval unless you set it to Do it automatically, and automatic tasks can be undone for 24 hours.
+
 ### What can I ask the AI assistant?
 
 - category: AI Assistant

@@ -131,6 +131,7 @@ first data load. Both use the same page chrome, so nothing jumps when the chunk 
 | ----------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `/org/:orgSlug/dashboard`                 | `OrgDashboardRouteSkeleton`                | `OrgDashboardSkeleton`                                                                                      |
 | `/org/:orgSlug/bookings`                  | `OrgBookingsRouteSkeleton`                 | `BookingsStageSummarySkeleton` + list view                                                                  |
+| `/org/:orgSlug/decisions`                 | `OrgDecisionsRouteSkeleton`                | `DecisionsPageBodySkeleton` (real tab labels + decision cards)                                              |
 | `/org/:orgSlug/reviews`                   | `OrgReviewsRouteSkeleton` (tab/view-aware) | `ReviewsPageSkeleton` → `ReviewsTableSkeleton` / `ReviewsCardGridSkeleton` / `ReviewsEmptySkeleton`         |
 | `/org/:orgSlug/settings`                  | `OrgSettingsRouteSkeleton`                 | `AppSettingsNavLayoutSkeleton`                                                                              |
 | `/org/:orgSlug/properties` · `parkings`   | `OrgProperties/ParkingsRouteSkeleton`      | `OrgListingPageSkeleton`                                                                                    |
@@ -145,6 +146,7 @@ first data load. Both use the same page chrome, so nothing jumps when the chunk 
 | property `settings`                       | `PropertySettingsRouteSkeleton`            | `AppSettingsNavLayoutSkeleton`                                                                              |
 | property `finance`                        | `PropertyFinanceRouteSkeleton`             | `FinancePageBodySkeleton` (view-aware)                                                                      |
 | property `maintenance`                    | `PropertyMaintenanceRouteSkeleton`         | `MaintenancePageBodySkeleton` (view-aware)                                                                  |
+| property `decisions`                      | `PropertyDecisionsRouteSkeleton`           | `DecisionsPageBodySkeleton`; in-page refetch keeps the tabs and swaps only `DecisionsListSkeleton`          |
 | property `pricing`                        | `PropertyPricingRouteSkeleton`             | `PricingPageBodySkeleton` (4 stats, real month weeks, 5 fee rows)                                           |
 | property `analytics`                      | `PropertyAnalyticsRouteSkeleton`           | `PropertyAnalyticsSkeleton`                                                                                 |
 | property `marketing`                      | `PropertyMarketingRouteSkeleton`           | State-aware: library / template browser / AI home / AI conversation / themes / design·video·calendar editor |

@@ -88,6 +88,21 @@ A message with no property (an org-level Meta page) is skipped with `no_property
 
 Decline reasons: `not_an_issue`, `already_handled`, `duplicate`, `wrong_details`, `other`.
 
+## 6a. Host UI
+
+| Surface            | Path                                                                                                  |
+| ------------------ | ----------------------------------------------------------------------------------------------------- |
+| Property Decisions | `/org/:orgSlug/property/:propertySlug/decisions` (`agents/pages/PropertyDecisionsPage.tsx`)           |
+| Org Decisions      | `/org/:orgSlug/decisions` (`agents/pages/OrgDecisionsPage.tsx`), property filter `?property=`         |
+| List, card, sheets | `agents/components/DecisionsPanel.tsx`, `DecisionCard.tsx`, `Decision{Edit,Revise,Decline}Dialog.tsx` |
+| Settings           | Org Settings > AI features > **AI agents** (`agents/components/OrgAgentSettingsGroup.tsx`)            |
+| Nav                | Property and org sidebar item **Decisions** with the pending count; shown only while agents are on    |
+| Data               | `agents/hooks/useDecisions.ts` (TanStack Query), `agents/lib/agentDecisionsApi.ts`                    |
+
+Tabs live in `?tab=` (`done`, `declined`; To review is the default). Approve sends `expected_version`; a 409 shows the server's
+message ("Someone already handled this." or "This decision changed. Refresh and try again."). Route guides:
+[property](../guides/routes/org/property/decisions.md), [org](../guides/routes/org/decisions.md).
+
 ## 7. Observability
 
 - `activity_log`: `agent.suggestion_approved`, `agent.suggestion_declined`, `agent.suggestion_revised`, `agent.action_auto_executed`, `agent.suggestion_undone`, `agent.settings_changed`. The executed action keeps its own row (`maintenance.task_created`, actor `ai_assistant`, `approved_by`). The worker writes one `system.cron_run` row per org per busy run.
