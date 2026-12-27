@@ -252,6 +252,12 @@ Deno.test({
         (await txn('org_payment_transactions', checkout.transactionId)).status,
         'pending'
       );
+      // Plan changes and cancels close open checkouts, but never one under review.
+      assertEquals(await m.reconcile.expireAllPendingOrgCheckouts(s.orgId), 0);
+      assertEquals(
+        (await txn('org_payment_transactions', checkout.transactionId)).status,
+        'pending'
+      );
 
       await m.manual.rejectManualPayment({
         receiptId: first.id,
