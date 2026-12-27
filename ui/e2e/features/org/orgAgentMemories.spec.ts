@@ -53,6 +53,7 @@ async function installAgentMemoryMocks(page: Page, { canEdit = true } = {}) {
       }),
     })
   );
+  let notes = [...NOTES];
   await page.route('**/functions/v1/agent-memories**', async (route) => {
     const method = route.request().method();
     if (method === 'GET') {
@@ -60,24 +61,28 @@ async function installAgentMemoryMocks(page: Page, { canEdit = true } = {}) {
         contentType: 'application/json',
         body: JSON.stringify({
           success: true,
-          data: { memories: NOTES, activeCount: NOTES.length, limit: 200, canEdit },
+          data: {
+            memories: notes,
+            atLimit: false,
+            limit: 200,
+            canEdit,
+            editablePropertyIds: [TEAM_E2E_PROPERTY_ID],
+          },
         }),
       });
       return;
     }
     const body = method === 'POST' ? route.request().postDataJSON() : {};
+    const memory = {
+      ...NOTES[0],
+      id: method === 'POST' ? 'memory-e2e-new' : NOTES[0].id,
+      ...body,
+    };
+    if (method === 'POST') notes = [memory, ...notes];
+    if (method === 'DELETE') notes = notes.filter((n) => n.id !== memory.id);
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify({
-        success: true,
-        data: {
-          memory: {
-            ...NOTES[0],
-            id: method === 'POST' ? 'memory-e2e-new' : NOTES[0].id,
-            ...body,
-          },
-        },
-      }),
+      body: JSON.stringify({ success: true, data: { memory } }),
     });
   });
 }
@@ -105,7 +110,7 @@ test.describe('@ci org settings: what the AI knows', () => {
       .getByLabel('Note', { exact: true })
       .fill('Gate code changes every month.');
     await page.getByRole('radio', { name: 'Preference' }).click();
-    await page.getByRole('combobox', { name: 'Applies to' }).click();
+    await page.getByLabel('Applies to', { exact: true }).click();
     await page.getByRole('option', { name: 'Solea Mactan' }).click();
 
     const post = page.waitForRequest(

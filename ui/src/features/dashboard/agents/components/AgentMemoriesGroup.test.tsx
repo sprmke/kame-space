@@ -54,7 +54,13 @@ function memory(partial: Partial<AgentMemory>): AgentMemory {
 describe('AgentMemoriesGroup', () => {
   beforeEach(() => {
     agentsEnabled = true;
-    memories = { memories: [], activeCount: 0, limit: 200, canEdit: true };
+    memories = {
+      memories: [],
+      atLimit: false,
+      limit: 200,
+      editablePropertyIds: ['p1', 'p2', 'p3'],
+      canEdit: true,
+    };
     mutateAsync.mockReset();
   });
 
@@ -66,8 +72,9 @@ describe('AgentMemoriesGroup', () => {
 
   it('groups notes: all properties first, then each property and its guests', () => {
     memories = {
-      activeCount: 0,
+      atLimit: false,
       limit: 200,
+      editablePropertyIds: ['p1', 'p2', 'p3'],
       canEdit: true,
       memories: [
         memory({ scope: 'property', propertyId: 'p3', content: 'Zebra gate sticks' }),
@@ -99,8 +106,9 @@ describe('AgentMemoriesGroup', () => {
 
   it('read-only members see notes without add, edit or remove', () => {
     memories = {
-      activeCount: 0,
+      atLimit: false,
       limit: 200,
+      editablePropertyIds: ['p1', 'p2', 'p3'],
       canEdit: false,
       memories: [memory({ content: 'Gate code is 1234' })],
     };
@@ -137,7 +145,13 @@ describe('AgentMemoriesGroup', () => {
 
   it('edits a note and ignores changes that only add spaces', async () => {
     const note = memory({ scope: 'property', propertyId: 'p1', content: 'Gate code is 1234' });
-    memories = { activeCount: 0, limit: 200, canEdit: true, memories: [note] };
+    memories = {
+      atLimit: false,
+      limit: 200,
+      editablePropertyIds: ['p1', 'p2', 'p3'],
+      canEdit: true,
+      memories: [note],
+    };
     mutateAsync.mockResolvedValue({ memory: note });
     render(<AgentMemoriesGroup properties={PROPERTIES} />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit note' }));
@@ -161,8 +175,9 @@ describe('AgentMemoriesGroup', () => {
 
   it('hides Add note when the org is at the cap, counting notes this member cannot see', () => {
     memories = {
-      activeCount: 200,
+      atLimit: true,
       limit: 200,
+      editablePropertyIds: ['p1'],
       canEdit: true,
       memories: [memory({ content: 'Gate code is 1234' })],
     };
@@ -170,6 +185,30 @@ describe('AgentMemoriesGroup', () => {
     expect(screen.queryByRole('button', { name: 'Add note' })).toBeNull();
     expect(
       screen.getByText('Your organization has 200 notes. Remove one to add another.')
+    ).toBeTruthy();
+  });
+
+  it('hides edit and remove on notes for listings the member cannot work on', () => {
+    memories = {
+      atLimit: false,
+      limit: 200,
+      canEdit: true,
+      editablePropertyIds: ['p1'],
+      memories: [
+        memory({ scope: 'property', propertyId: 'p2', content: 'Beach plumber is Ana' }),
+        memory({ scope: 'property', propertyId: 'p1', content: 'Azure lobby closes at 10' }),
+      ],
+    };
+    render(<AgentMemoriesGroup properties={PROPERTIES} />);
+    expect(
+      within(screen.getByRole('region', { name: 'Beach House' })).queryByRole('button', {
+        name: 'Edit note',
+      })
+    ).toBeNull();
+    expect(
+      within(screen.getByRole('region', { name: 'Azure Tower' })).getByRole('button', {
+        name: 'Edit note',
+      })
     ).toBeTruthy();
   });
 
@@ -183,7 +222,13 @@ describe('AgentMemoriesGroup', () => {
 
   it('removes a note after the confirm', async () => {
     const note = memory({ content: 'Old wifi password' });
-    memories = { activeCount: 0, limit: 200, canEdit: true, memories: [note] };
+    memories = {
+      atLimit: false,
+      limit: 200,
+      editablePropertyIds: ['p1', 'p2', 'p3'],
+      canEdit: true,
+      memories: [note],
+    };
     mutateAsync.mockResolvedValue({ memory: note });
     render(<AgentMemoriesGroup properties={PROPERTIES} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove note' }));

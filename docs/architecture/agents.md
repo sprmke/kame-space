@@ -31,19 +31,19 @@ maintenance_items INSERT (non-recurring)       ──trigger──┤ enqueue_ag
 
 ## 2. Pieces
 
-| Piece                | Path                                                                                                          |
-| -------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Schema               | `supabase/migrations/20261352000100_agent_platform.sql`, `20261352000200_agent_maintenance_signal.sql`        |
-| Policy (pure)        | `_shared/agents/agentPolicy.ts`: autonomy, certainty, priority to schedule, categories, dedupe keys, retry    |
-| Action registry      | `_shared/agents/agentActions.ts`: zod payload, permission leaves, plan feature, preconditions, execute, undo  |
-| Suggestions          | `_shared/agents/agentSuggestions.ts`: create (dedupe merges evidence), list, edit (version CAS), claim, undo  |
-| Host decisions       | `_shared/agents/agentDecisions.ts` (approve, decline, revise, undo), `agentRevise.ts` (`agent_revise` prompt) |
-| Worker               | `_shared/agents/agentWorker.ts`, `agent-worker-cron/index.ts` (`serveCronPost`)                               |
-| Skills               | `_shared/agents/skills/guestMessageTriage.ts` (`agent_triage` prompt), `skills/maintenanceRepeat.ts`          |
-| Guest chat tool      | `_shared/agents/guestReportDecision.ts`, called by `report_maintenance_issue` in `guestReceptionistTools.ts`  |
-| Settings and numbers | `_shared/agents/agentSettings.ts`, `agentStats.ts`, `agent-settings/index.ts`                                 |
-| Host API             | `agent-suggestions/index.ts`, `agent-memories/index.ts`                                                       |
-| Memory               | `_shared/agents/agentMemory.ts`, `_shared/ai/embeddings.ts`, `20261352000400_agent_memories.sql`              |
+| Piece                | Path                                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema               | `supabase/migrations/20261352000100_agent_platform.sql`, `20261352000200_agent_maintenance_signal.sql`                                            |
+| Policy (pure)        | `_shared/agents/agentPolicy.ts`: autonomy, certainty, priority to schedule, categories, dedupe keys, retry                                        |
+| Action registry      | `_shared/agents/agentActions.ts`: zod payload, permission leaves, plan feature, preconditions, execute, undo                                      |
+| Suggestions          | `_shared/agents/agentSuggestions.ts`: create (dedupe merges evidence), list, edit (version CAS), claim, undo                                      |
+| Host decisions       | `_shared/agents/agentDecisions.ts` (approve, decline, revise, undo), `agentRevise.ts` (`agent_revise` prompt)                                     |
+| Worker               | `_shared/agents/agentWorker.ts`, `agent-worker-cron/index.ts` (`serveCronPost`)                                                                   |
+| Skills               | `_shared/agents/skills/guestMessageTriage.ts` (`agent_triage` prompt), `skills/maintenanceRepeat.ts`                                              |
+| Guest chat tool      | `_shared/agents/guestReportDecision.ts`, called by `report_maintenance_issue` in `guestReceptionistTools.ts`                                      |
+| Settings and numbers | `_shared/agents/agentSettings.ts`, `agentStats.ts`, `agent-settings/index.ts`                                                                     |
+| Host API             | `agent-suggestions/index.ts`, `agent-memories/index.ts`                                                                                           |
+| Memory               | `_shared/agents/agentMemory.ts`, `_shared/ai/embeddings.ts`, `20261352000400_agent_memories.sql`, `20261352000410_agent_memories_kind_filter.sql` |
 
 ## 3. Data
 
@@ -52,7 +52,7 @@ maintenance_items INSERT (non-recurring)       ──trigger──┤ enqueue_ag
 - **`agent_runs`**: one row per skill run: status, skip reason, prompt id and version, tokens, latency, steps. No guest text.
 - **`agent_suggestions`**: the Decisions list. `payload` + `payload_hash` (sha256 of canonical JSON) + `payload_version`; `evidence` (message excerpts, max 280 chars; the API returns `excerpt: null` to callers without `inbox:view`); `status` pending, executing, executed, auto_executed, declined, expired, failed, superseded, undone; `undo_until`; `expires_at` (7 days, applied only to proposals no guest reported: `GUEST_REPORTED_SKILLS` in `agentPolicy.ts` never expire, because the guest was told their host has it). Proposal notes carry the extractor's summary (no names, phones or payment details), never the raw guest message.
 - **`maintenance_items`** gains `priority` (urgent, high, normal, low) and `source_suggestion_id`.
-- **`agent_memories`**: host notes for the AI (section 5a). `scope_type` organization, property or guest (`property_id`, `conversation_id`), `kind` fact, preference or procedure, `content` 3 to 500 characters, `status` active or archived, `embedding vector(768)`, generated `fts` (english config).
+- **`agent_memories`**: host notes for the AI (section 5a). `scope_type` organization, property or guest (`property_id`, `conversation_id`), `kind` fact, preference or procedure, `content` 3 to 500 characters (code points, so the API and `char_length` agree on emoji), `status` active or archived, `embedding vector(768)`, generated `fts` (english config).
 
 All of these tables have RLS on and no policies: only edge functions with the service role read them.
 `prune_agent_outbox()` runs daily: settled events go after 14 days, dead and failed ones after 30, runs after 90.
@@ -94,13 +94,14 @@ as instructions.
   conversation), never from model output. `match_agent_memories` (service role only) filters on
   them in SQL: another organization, another property or another guest's conversation returns
   nothing.
-- **Ranking.** Hybrid: a full-text rank (any query word, english config) and a vector rank
+- **Ranking.** Hybrid: a full-text rank (any query word, stemmed once with the english config) and a vector rank
   (Gemini `gemini-embedding-001`, 768 dimensions, cosine similarity at least 0.58), fused by
   reciprocal rank fusion (k = 50); a note matched by neither is left out. Guest notes describe
   the person, not the issue, so `match_agent_memories` returns the guest's own notes first when
   asked for a conversation. Maintenance proposals ask without one: decisions are visible to
-  members without inbox access, so guest notes never reach `payload.notes`. The worker takes 10
-  candidates, drops preferences (a proposal only uses facts and how-tos) and keeps the top 3.
+  members without inbox access, so guest notes never reach `payload.notes`. The worker asks
+  only for facts and how-tos (`p_kinds`, applied before the limit, so preferences never take a
+  slot) and keeps the top 3.
   The recall query is the issue's category, title and location.
   Measured on the live model: related note and issue pairs scored 0.62 to 0.70, unrelated pairs
   0.50 to 0.53.
@@ -109,7 +110,7 @@ as instructions.
   cap is checked before the insert without a lock, so two saves at once can pass it by one; it
   bounds scan size, not billing, so that is accepted.
 - **Degrades, never breaks.** An embedding failure (or no key) stores the note without a vector
-  and recalls on full text only (`ai.embedding.failed` log line, ids only). An org whose AI is
+  and recalls on full text only (`ai.embedding.failed` log line with ids and a fixed code such as `http_429`, never the provider's message). An org whose AI is
   switched off (platform or org switch for `agent_triage`) gets no embedding call at all. A database error
   during recall fails the run like any other step, and the event retries with backoff.
 - **Embeddings** go through the gateway (`_shared/ai/embeddings.ts`, `geminiRequest`), are
@@ -120,7 +121,7 @@ as instructions.
   caller has `inbox:view`. Adding, editing and archiving need `org.settings.aiAssistant:edit`
   (and `inbox:view` on the property for a guest note); property and guest notes also need
   `maintenance:view` on that property, so a member limited to some listings cannot steer
-  decisions elsewhere; adding needs a property on Pro or
+  decisions elsewhere; platform admins act on every property of the org; adding needs a property on Pro or
   Business (`aiDashboardAssistant`).
 - **Notes from Tell AI (`memory.remember`).** When a host's Tell AI instruction states a lasting
   fact about the property ("call Mang Jun, he's our plumber"), the revise call also returns
@@ -146,17 +147,17 @@ as instructions.
 
 ## 6. Host API
 
-| Function            | Method | Auth                                                                                                                                                                                           | Shape                                                                                                                                                                                                                                              |
-| ------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agent-suggestions` | GET    | `maintenance:view` on the property (or each property for `org_slug`)                                                                                                                           | `?property_id=` or `?org_slug=`, `filter=pending\|done\|declined`; each row has `can: {decide, undo, openChat}` for the caller; `counts=1` returns `{enabled, counts: {propertyId: n}, total}`                                                     |
-| `agent-suggestions` | POST   | approve, revise, decline: `maintenance.reminders:add`; undo: `maintenance.reminders:delete`. Note decisions: the same property leaves plus `org.settings.aiAssistant:edit`; revise returns 400 | `{action:'approve', suggestion_id, expected_version, payload?}`, `{action:'decline', reason, note?}`, `{action:'revise', instruction}` (the row adds `noteProposed`), `{action:'undo'}`                                                            |
-| `agent-settings`    | GET    | `org.settings:view`                                                                                                                                                                            | `{settings, planEligible, aiBlocker, actions, stats}` (stats: 30 days per action: prepared, approved unchanged, edited, declined, undone, canPromote)                                                                                              |
-| `agent-settings`    | PATCH  | `org.settings.aiAssistant:edit`                                                                                                                                                                | `{enabled?, autonomy?, notifyGuest?, disabledPropertyIds?}`; turning on without the plan returns the upgrade hook                                                                                                                                  |
-| `agent-memories`    | GET    | `org.settings:view` (guest notes need `inbox:view` on their property)                                                                                                                          | `{memories: [{id, scope, propertyId, conversationId, kind, content, createdAt, updatedAt}], activeCount, limit, canEdit}` (`activeCount` counts every active note in the org, guest notes the caller cannot see included, so the UI knows the cap) |
-| `agent-memories`    | POST   | `org.settings.aiAssistant:edit`                                                                                                                                                                | `{scope, propertyId?, conversationId?, kind, content}`; 400 for an unknown property or conversation, 403 without `maintenance:view` on the note's property, 409 at 200 notes, upgrade hook without the plan                                        |
-| `agent-memories`    | PATCH  | `org.settings.aiAssistant:edit`                                                                                                                                                                | `?id=` with `{content?, kind?}` (400 when both are missing); a new text is embedded again; 403 without `maintenance:view` on the note's property                                                                                                   |
-| `agent-memories`    | DELETE | `org.settings.aiAssistant:edit`                                                                                                                                                                | `?id=`: archives the note                                                                                                                                                                                                                          |
-| `agent-worker-cron` | POST   | `x-agent-worker-cron-secret` (`AGENT_WORKER_CRON_SECRET`, Vault `agent_worker_cron_secret`)                                                                                                    | pg_cron every 30 s through `sync_agent_worker_cron()`, only while `agent_events_due()`                                                                                                                                                             |
+| Function            | Method | Auth                                                                                                                                                                                           | Shape                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agent-suggestions` | GET    | `maintenance:view` on the property (or each property for `org_slug`)                                                                                                                           | `?property_id=` or `?org_slug=`, `filter=pending\|done\|declined`; each row has `can: {decide, undo, openChat}` for the caller; `counts=1` returns `{enabled, counts: {propertyId: n}, total}`                                                                                                                                                                                         |
+| `agent-suggestions` | POST   | approve, revise, decline: `maintenance.reminders:add`; undo: `maintenance.reminders:delete`. Note decisions: the same property leaves plus `org.settings.aiAssistant:edit`; revise returns 400 | `{action:'approve', suggestion_id, expected_version, payload?}`, `{action:'decline', reason, note?}`, `{action:'revise', instruction}` (the row adds `noteProposed`), `{action:'undo'}`                                                                                                                                                                                                |
+| `agent-settings`    | GET    | `org.settings:view`                                                                                                                                                                            | `{settings, planEligible, aiBlocker, actions, stats}` (stats: 30 days per action: prepared, approved unchanged, edited, declined, undone, canPromote)                                                                                                                                                                                                                                  |
+| `agent-settings`    | PATCH  | `org.settings.aiAssistant:edit`                                                                                                                                                                | `{enabled?, autonomy?, notifyGuest?, disabledPropertyIds?}`; turning on without the plan returns the upgrade hook                                                                                                                                                                                                                                                                      |
+| `agent-memories`    | GET    | `org.settings:view` (guest notes need `inbox:view` on their property)                                                                                                                          | `{memories: [{id, scope, propertyId, conversationId, kind, content, createdAt, updatedAt}], atLimit, limit, canEdit, editablePropertyIds}` (`atLimit` counts every active note in the org, guest notes the caller cannot see included, without revealing how many; `editablePropertyIds` are the properties the caller may write notes for, so the UI hides Edit and Remove elsewhere) |
+| `agent-memories`    | POST   | `org.settings.aiAssistant:edit`                                                                                                                                                                | `{scope, propertyId?, conversationId?, kind, content}`; 400 for an unknown property or conversation, 403 without `maintenance:view` on the note's property, 409 at 200 notes, upgrade hook without the plan                                                                                                                                                                            |
+| `agent-memories`    | PATCH  | `org.settings.aiAssistant:edit`                                                                                                                                                                | `?id=` with `{content?, kind?}` (400 when both are missing); a new text is embedded again; 403 without `maintenance:view` on the note's property                                                                                                                                                                                                                                       |
+| `agent-memories`    | DELETE | `org.settings.aiAssistant:edit`                                                                                                                                                                | `?id=`: archives the note                                                                                                                                                                                                                                                                                                                                                              |
+| `agent-worker-cron` | POST   | `x-agent-worker-cron-secret` (`AGENT_WORKER_CRON_SECRET`, Vault `agent_worker_cron_secret`)                                                                                                    | pg_cron every 30 s through `sync_agent_worker_cron()`, only while `agent_events_due()`                                                                                                                                                                                                                                                                                                 |
 
 Decline reasons: `not_an_issue`, `already_handled`, `duplicate`, `wrong_details`, `other`.
 

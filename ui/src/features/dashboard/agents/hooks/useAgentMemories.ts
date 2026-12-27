@@ -33,19 +33,9 @@ function applyChange(
   memory: AgentMemory
 ): AgentMemoriesResponse | undefined {
   if (!current) return current;
-  if (change.kind === 'create') {
-    return {
-      ...current,
-      activeCount: current.activeCount + 1,
-      memories: [memory, ...current.memories],
-    };
-  }
+  if (change.kind === 'create') return { ...current, memories: [memory, ...current.memories] };
   if (change.kind === 'archive') {
-    return {
-      ...current,
-      activeCount: current.activeCount - 1,
-      memories: current.memories.filter((m) => m.id !== memory.id),
-    };
+    return { ...current, memories: current.memories.filter((m) => m.id !== memory.id) };
   }
   return {
     ...current,
@@ -66,6 +56,12 @@ export function useAgentMemoryMutation(orgSlug: string | null) {
       queryClient.setQueryData<AgentMemoriesResponse>([...AGENT_MEMORIES_KEY, orgSlug], (current) =>
         applyChange(current, change, memory)
       );
+      if (change.kind !== 'update') {
+        void queryClient.invalidateQueries({ queryKey: [...AGENT_MEMORIES_KEY, orgSlug] });
+      }
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: [...AGENT_MEMORIES_KEY, orgSlug] });
     },
   });
 }

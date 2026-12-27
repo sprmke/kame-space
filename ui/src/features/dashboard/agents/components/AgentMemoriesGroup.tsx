@@ -111,7 +111,10 @@ export function AgentMemoriesGroup({ properties }: Props) {
         : `One guest at ${propertyName(memory.propertyId)}`;
 
   const canEdit = data?.canEdit === true && settings.data?.planEligible === true;
-  const atLimit = !!data && data.activeCount >= data.limit;
+  const atLimit = data?.atLimit === true;
+  const editable = new Set(data?.editablePropertyIds ?? []);
+  const canEditNote = (memory: AgentMemory) =>
+    canEdit && (memory.scope === 'organization' || editable.has(memory.propertyId ?? ''));
 
   const handleSave = async (save: MemoryDialogSave): Promise<boolean> => {
     try {
@@ -205,7 +208,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
                       </p>
                       <Badge variant="outline">{MEMORY_KIND_LABEL[memory.kind]}</Badge>
                     </div>
-                    {canEdit ? (
+                    {canEditNote(memory) ? (
                       <div className="flex shrink-0 gap-1">
                         <Button
                           type="button"
@@ -255,7 +258,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
 
       <AgentMemoryDialog
         target={target}
-        properties={properties}
+        properties={properties.filter((p) => editable.has(p.id))}
         saving={mutation.isPending}
         onOpenChange={(open) => {
           if (!open) setTarget(null);
