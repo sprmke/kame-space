@@ -367,6 +367,39 @@ Deno.test(
 );
 
 Deno.test(
+  'generateText - a key that fails transiently and then runs out of credit counts as out of credit',
+  async () => {
+    await withEnv(
+      {
+        OPENAI_API_KEY: 'revoked,flaky',
+        AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'openai',
+      },
+      async () => {
+        let flakyCalls = 0;
+        stubFetch((call) => {
+          if (call.headers.Authorization === 'Bearer revoked') {
+            return Response.json({ error: { message: 'Incorrect API key' } }, { status: 401 });
+          }
+          return flakyCalls++ === 0
+            ? Response.json(
+                { error: { message: 'Upstream error' } },
+                { status: 500, headers: { 'retry-after': '0' } }
+              )
+            : Response.json(
+                {
+                  error: { message: 'You exceeded your current quota', code: 'insufficient_quota' },
+                },
+                { status: 429 }
+              );
+        });
+        const err = await assertRejects(() => generateText(baseRequest), AiProviderError);
+        assertEquals(err.code, 'quota_exhausted');
+      }
+    );
+  }
+);
+
+Deno.test(
   'generateText - the pool error does not depend on which key the rotation tries last',
   async () => {
     await withEnv(

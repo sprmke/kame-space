@@ -208,10 +208,14 @@ async function attemptJson(
   return json;
 }
 
-/** Which failure speaks for a mixed pool: transient, then out of credit, then rate limited. */
+/**
+ * Which failure speaks for a mixed pool: a timeout, then another transient failure, then out of
+ * credit, then rate limited.
+ */
 function failureRank(error: AiProviderError): number {
   if (error.code === 'rate_limited') return 1;
-  return error.code === 'quota_exhausted' ? 2 : 3;
+  if (error.code === 'quota_exhausted') return 2;
+  return error.code === 'timeout' ? 4 : 3;
 }
 
 /**
@@ -231,13 +235,24 @@ async function withRetries(
   const start = nextKeyStartIndex(provider, keys.length);
   let lastError: AiProviderError | null = null;
   let otherKeyError: AiProviderError | null = null;
+  let keyError: AiProviderError | null = null;
   let sawAuth = false;
+  // The last failure of the key being tried joins `otherKeyError` once the key is done, so a
+  // key that fails twice counts once, by its final outcome.
+  const settleKey = () => {
+    if (keyError && (!otherKeyError || failureRank(keyError) >= failureRank(otherKeyError))) {
+      otherKeyError = keyError;
+    }
+    keyError = null;
+  };
   // `auth` means every key was rejected (the breaker then parks the pool for an hour). A pool
   // with a rejected key and others failing for another reason reports that reason whatever the
   // key order: a transient failure first (the key may be healthy), then out of credit, then rate
   // limited.
-  const poolError = (): AiProviderError | null =>
-    sawAuth && otherKeyError ? otherKeyError : lastError;
+  const poolError = (): AiProviderError | null => {
+    settleKey();
+    return sawAuth && otherKeyError ? otherKeyError : lastError;
+  };
 
   for (let k = 0; k < keys.length; k++) {
     const key = keys[(start + k) % keys.length];
@@ -255,9 +270,7 @@ async function withRetries(
         const error = err as AiProviderError;
         lastError = error;
         if (error.code === 'auth') sawAuth = true;
-        else if (!otherKeyError || failureRank(error) >= failureRank(otherKeyError)) {
-          otherKeyError = error;
-        }
+        keyError = error.code === 'auth' ? null : error;
         if (error.code === 'aborted' || error.code === 'bad_request') throw error;
         if (error.code === 'auth') break; // key-specific: next key, no retry
         if (!error.retryable) break;
@@ -272,6 +285,7 @@ async function withRetries(
         }
       }
     }
+    settleKey();
   }
   throw (
     poolError() ?? new AiProviderError(provider, 'provider_error', `${provider} request failed`)
