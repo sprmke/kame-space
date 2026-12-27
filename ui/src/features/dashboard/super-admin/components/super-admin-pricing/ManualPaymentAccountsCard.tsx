@@ -42,6 +42,7 @@ export function ManualPaymentAccountsCard({ settings }: { settings: PlatformPaym
   const [instructions, setInstructions] = useState(settings.manualPaymentInstructions);
   const [editing, setEditing] = useState<ManualPaymentAccount | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [brokenQr, setBrokenQr] = useState<ReadonlySet<string>>(new Set());
   const [syncedSettings, setSyncedSettings] = useState(settings);
 
   const differsFrom = (base: PlatformPaymentSettings) =>
@@ -112,8 +113,13 @@ export function ManualPaymentAccountsCard({ settings }: { settings: PlatformPaym
           {accounts.map((account) => (
             <li key={account.id} className="flex min-h-[56px] items-center gap-3 py-2">
               <div className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-lg">
-                {account.qrUrl ? (
-                  <img src={account.qrUrl} alt="" className="size-10 rounded-lg object-contain" />
+                {account.qrUrl && !brokenQr.has(account.id) ? (
+                  <img
+                    src={account.qrUrl}
+                    alt=""
+                    onError={() => setBrokenQr((ids) => new Set(ids).add(account.id))}
+                    className="size-10 rounded-lg object-contain"
+                  />
                 ) : account.qrPath ? (
                   <QrCode className="size-4" aria-hidden />
                 ) : (
@@ -123,7 +129,8 @@ export function ManualPaymentAccountsCard({ settings }: { settings: PlatformPaym
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">
                   {account.label}
-                  {account.type === 'bank' ? null : (
+                  {account.type === 'bank' ||
+                  account.label === MANUAL_ACCOUNT_TYPE_LABELS[account.type] ? null : (
                     <span className="text-muted-foreground font-normal">
                       {' '}
                       · {MANUAL_ACCOUNT_TYPE_LABELS[account.type]}

@@ -94,6 +94,7 @@ export function ManualPaymentAccountDialog({
       : {};
 
   const commit = (): boolean => {
+    if (upload.isPending) return false;
     if (error) {
       setShowError(true);
       return false;
@@ -115,6 +116,10 @@ export function ManualPaymentAccountDialog({
     isDirty,
     onSave: commit,
   });
+  const handleOpenChange = (next: boolean) => {
+    if (!next && upload.isPending) return;
+    guardedOpenChange(next);
+  };
 
   const setType = (type: ManualPaymentAccountType) => {
     setDraft((current) => ({
@@ -144,7 +149,7 @@ export function ManualPaymentAccountDialog({
     <>
       <AdminDialogShell
         open={open}
-        onOpenChange={guardedOpenChange}
+        onOpenChange={handleOpenChange}
         title={account ? 'Edit account' : 'Add account'}
         footer={
           <Button

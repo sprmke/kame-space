@@ -39,10 +39,11 @@ When online payments are off ([Payment settings](payment-settings.md)), guests p
 - **Receipt dialog** (bottom sheet on phones, header and buttons stay put while the body scrolls) — the open receipt is in the URL (`?receipt=<id>`), so a link opens it directly and closing removes it. It shows amount due next to what the payer says they sent, the receipt image (tap to open full size) or an **Open receipt PDF** button, then what it is for, organization, reference, date paid, upload time, payer email and note. Reviewed receipts also show who reviewed it, the amount received, the result and the note or rejection reason. The file link is signed for 10 minutes.
 - **Approve** — asks for **Amount received** (prefilled with the amount due) and an optional note. It must be at least the amount due; if less arrived, reject instead. **Confirm payment** applies it. If the parking slot was already released before you approved, the money is recorded but the reservation is not confirmed, and a toast tells you to refund the guest.
 - **Reject** — pick a preset reason or write one (at least 4 characters; the payer sees it). **Reject receipt** frees the reference number and file so the payer can upload again, restarts their payment window and emails (parking) or notifies (plans) them.
-- A receipt can be reviewed once. If another admin got there first, the dialog shows "This receipt was already reviewed." and reloads to show their result instead of the buttons.
+- A receipt can be reviewed once. If another admin got there first, the dialog shows "This receipt was already reviewed." and reloads to show their result instead of the buttons. If that reload fails, the buttons stay hidden and **Refresh** tries again.
 - Closing the dialog after typing a reason or note, or changing the amount received, asks to discard or keep editing. The prompt never approves or rejects; only **Confirm payment** and **Reject receipt** do.
 - **Back** returns to the receipt and keeps what you typed, so closing afterwards still asks first.
 - If a receipt fails to load, the dialog shows **Try again**.
+- If the receipt image itself does not show (for example the 10 minute link expired), the dialog says so and offers **Open receipt** instead.
 
 ---
 

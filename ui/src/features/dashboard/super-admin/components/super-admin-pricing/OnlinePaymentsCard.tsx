@@ -87,9 +87,12 @@ export function OnlinePaymentsCard({ settings }: { settings: PlatformPaymentSett
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={save.isPending}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={save.isPending} className="min-h-[44px]">
+              Cancel
+            </AlertDialogCancel>
             <AlertDialogAction
               disabled={save.isPending}
+              className="min-h-[44px]"
               onClick={(event) => {
                 event.preventDefault();
                 confirm();

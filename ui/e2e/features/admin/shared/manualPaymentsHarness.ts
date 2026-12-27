@@ -79,20 +79,32 @@ type ReviewRequest = Record<string, unknown>;
 /** Super-admin session with mocked receipts queue, receipt detail, review POST and settings. */
 export async function installManualPaymentsMocks(
   page: Page,
-  options: { reviewedElsewhere?: boolean; failDetailRequests?: number; failNextPage?: boolean } = {}
+  options: {
+    reviewedElsewhere?: boolean;
+    failDetailRequests?: number;
+    failNextPage?: boolean;
+    failReceiptImage?: boolean;
+    failRefreshAfterReview?: boolean;
+    paymongoConfigured?: boolean;
+  } = {}
 ) {
   const reviewRequests: ReviewRequest[] = [];
   let detailFailuresLeft = options.failDetailRequests ?? 0;
   let reviewedElsewhere = false;
-  let settings = structuredClone(mockPaymentSettings);
+  let settings = {
+    ...structuredClone(mockPaymentSettings),
+    paymongoConfigured: options.paymongoConfigured ?? false,
+  };
   await seedSupabaseAuthSession(page, 'host');
 
   await page.route('**/receipt-file.png', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'image/png',
-      body: Buffer.from(ONE_PIXEL_PNG_BASE64, 'base64'),
-    })
+    options.failReceiptImage
+      ? route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' })
+      : route.fulfill({
+          status: 200,
+          contentType: 'image/png',
+          body: Buffer.from(ONE_PIXEL_PNG_BASE64, 'base64'),
+        })
   );
 
   await page.route('**/functions/v1/**', async (route) => {
@@ -130,8 +142,8 @@ export async function installManualPaymentsMocks(
       }
       const id = url.searchParams.get('id');
       if (id) {
-        if (detailFailuresLeft > 0) {
-          detailFailuresLeft -= 1;
+        if (detailFailuresLeft > 0 || (reviewedElsewhere && options.failRefreshAfterReview)) {
+          detailFailuresLeft = Math.max(0, detailFailuresLeft - 1);
           await fulfillJson(route, { success: false, error: 'Server error' }, 500);
           return;
         }
