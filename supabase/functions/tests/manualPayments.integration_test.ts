@@ -287,7 +287,7 @@ Deno.test({
             reviewer: { id: s.userId, email: s.email },
           }),
         m.manual.ManualPaymentError,
-        'less than'
+        'refund what arrived'
       );
       const approved = await m.manual.approveManualPayment({
         receiptId: second.id,

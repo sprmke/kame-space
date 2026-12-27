@@ -96,7 +96,9 @@ test.describe('@ci super admin manual payments', () => {
     await expect(save).toBeDisabled();
   });
 
-  test('backing out of approve closes without an unsaved changes prompt', async ({ page }) => {
+  test('backing out of approve keeps the note and closing still asks to discard', async ({
+    page,
+  }) => {
     await installManualPaymentsMocks(page);
     await page.goto('/admin/pricing/payment-reviews');
 
@@ -107,8 +109,32 @@ test.describe('@ci super admin manual payments', () => {
     await dialog.getByRole('button', { name: 'Back' }).click();
     await page.keyboard.press('Escape');
 
-    await expect(page.getByRole('alertdialog')).toHaveCount(0);
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const prompt = page.getByRole('alertdialog');
+    await expect(prompt.getByText('Discard your changes?')).toBeVisible();
+    await prompt.getByRole('button', { name: 'Keep editing' }).click();
+    await dialog.getByRole('button', { name: 'Approve' }).click();
+    await expect(dialog.getByLabel('Note (optional)')).toHaveValue('Checked against the bank app');
+  });
+
+  test('a receipt that fails to load offers to try again', async ({ page }) => {
+    await installManualPaymentsMocks(page, { failDetailRequests: 2 });
+    await page.goto('/admin/pricing/payment-reviews');
+
+    await page.getByRole('button', { name: /Test Guest/ }).click({ timeout: 20_000 });
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('Could not load this receipt.')).toBeVisible({ timeout: 20_000 });
+    await dialog.getByRole('button', { name: 'Try again' }).click();
+    await expect(dialog.getByText(mockWaitingReceipt.referenceNumber)).toBeVisible();
+  });
+
+  test('a failed Load more keeps the loaded receipts', async ({ page }) => {
+    await installManualPaymentsMocks(page, { failNextPage: true });
+    await page.goto('/admin/pricing/payment-reviews');
+
+    await page.getByRole('button', { name: 'Load more' }).click({ timeout: 20_000 });
+    await expect(page.getByText('Could not load more receipts.')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: /Test Guest/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
   });
 
   test('the open receipt lives in the URL and closing clears it', async ({ page }) => {

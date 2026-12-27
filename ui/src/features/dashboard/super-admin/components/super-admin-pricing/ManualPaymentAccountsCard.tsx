@@ -105,7 +105,7 @@ export function ManualPaymentAccountsCard({ settings }: { settings: PlatformPaym
     >
       {accounts.length === 0 ? (
         <p className="border-warning/40 bg-warning/10 rounded-xl border p-3 text-sm">
-          Add at least one account. Payers see nothing to pay to until you do.
+          Add at least one account. Until you do, payers stay on PayMongo.
         </p>
       ) : (
         <ul className="divide-border/60 -my-1 divide-y">
