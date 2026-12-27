@@ -1502,6 +1502,13 @@ export const ACTIVITY_ACTION_CATALOG = {
     targetType: 'agent_suggestion',
     summary: (c) => `${c.actorName} undid ${label(c, 'an AI action')}`,
   },
+  'agent.memory_changed': {
+    category: 'settings',
+    severity: 'info',
+    targetType: 'agent_memory',
+    summary: (c) =>
+      `${c.actorName} ${str(c.metadata, 'change') ?? 'changed'} ${label(c, 'an AI note')}`,
+  },
   'agent.settings_changed': {
     category: 'settings',
     severity: 'notice',

@@ -13,6 +13,7 @@ import { manilaTodayYmd } from '../calendarAvailabilityManila.ts';
 import { createServiceClient } from '../orgAuth.ts';
 import { resolvePropertyEntitlements } from '../planEntitlements.ts';
 import { getAgentAction } from './agentActions.ts';
+import { recallHostNotes } from './agentMemory.ts';
 import {
   GUEST_MESSAGE_TRIAGE_SKILL,
   MAX_EVENT_ATTEMPTS,
@@ -59,6 +60,7 @@ export type AgentEventRow = {
 export type HostNotesLoader = (input: {
   organizationId: string;
   propertyId: string;
+  conversationId: string | null;
   query: string;
 }) => Promise<HostNote[]>;
 
@@ -88,11 +90,9 @@ type SkillRunOutcome = {
   eventPayload?: Record<string, unknown>;
 };
 
-const noHostNotes: HostNotesLoader = async () => [];
-
 export const defaultAgentWorkerDeps: AgentWorkerDeps = {
   extractor: geminiTriageExtractor,
-  hostNotes: noHostNotes,
+  hostNotes: recallHostNotes,
 };
 
 async function timed<T>(steps: Step[], name: string, fn: () => Promise<T>): Promise<T> {
@@ -223,9 +223,10 @@ async function runTriage(
       deps.hostNotes({
         organizationId: event.organization_id,
         propertyId: loaded.propertyId,
-        query: `${issue.category} ${issue.title}`,
+        conversationId,
+        query: `${issue.category} ${issue.title} ${issue.location ?? ''}`,
       })
-    );
+    ).catch(() => []);
     proposals.push(
       buildMaintenanceProposal(issue, loaded.messages, {
         organizationId: event.organization_id,
