@@ -37,7 +37,6 @@ import {
 import {
   buildAnthropicToolBody,
   buildChatToolBody,
-  canForceToolCall,
   MISSING_THOUGHT_SIGNATURE_PLACEHOLDER,
   parseAnthropicToolResponse,
   parseChatToolResponse,
@@ -76,6 +75,8 @@ export type LlmToolRequest = {
   temperature?: number;
   maxOutputTokens?: number;
   timeoutMs?: number;
+  /** Caps the feature's chain deadline, e.g. to the time left in an agent turn. */
+  deadlineMs?: number;
   signal?: AbortSignal;
   /** Cache only single-turn calls; multi-round history changes every round. */
   cache?: { extras?: Record<string, unknown> };
@@ -262,6 +263,10 @@ const CHAT_MAX_TOOLS = 128;
 /** Not yet run on the guest tool eval (#950). */
 const NOT_IN_TOOL_LOOP: ReadonlySet<ChainStep['provider']> = new Set(['groq']);
 
+/** Forced tool calls (structured output, the assistant safety guard) are evaluated on Gemini only. */
+const canTakeForcedCall = (provider: ChainStep['provider']) =>
+  providerVendor(provider) === 'gemini';
+
 function toolSteps(req: LlmToolRequest): ChainStep[] {
   const mimeTypes = (req.history ?? []).flatMap((content) =>
     content.parts.flatMap((part) => ('inlineData' in part ? [part.inlineData.mimeType] : []))
@@ -273,7 +278,7 @@ function toolSteps(req: LlmToolRequest): ChainStep[] {
       isProviderConfigured(step.provider) &&
       mimeTypes.every((mimeType) => acceptsMimeType(step.provider, mimeType)) &&
       !(tooManyForChat && isChatProvider(step.provider)) &&
-      (req.toolMode !== 'any' || canForceToolCall(step.provider, step.model))
+      (req.toolMode !== 'any' || canTakeForcedCall(step.provider))
   );
 }
 
@@ -363,7 +368,7 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
           ctx
         ),
       {
-        deadlineMs: config.deadlineMs,
+        deadlineMs: Math.min(config.deadlineMs, req.deadlineMs ?? Infinity),
         pii: config.pii,
         notConfigured: () =>
           new AiProviderError('gemini', 'not_configured', 'No AI provider is configured'),
@@ -377,7 +382,9 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
 
   const { value, step, fallbackUsed } = result;
   trace.latencyMs = Date.now() - started;
-  trace.fallbackUsed = fallbackUsed;
+  trace.fallbackUsed =
+    fallbackUsed ||
+    config.chain.findIndex((s) => s.provider === step.provider && s.model === step.model) > 0;
   const raw = {
     provider: providerVendor(step.provider),
     model: step.model,
@@ -474,7 +481,10 @@ async function streamGeminiStep(
     }
     return null;
   }
-  if (!res.ok || !res.body) return null;
+  if (!res.ok || !res.body) {
+    await res.body?.cancel().catch(() => undefined);
+    return null;
+  }
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -522,7 +532,7 @@ async function streamGeminiStep(
     if (!emitted) return null;
     throw new AiProviderError(
       'gemini',
-      req.signal?.aborted ? 'aborted' : 'network',
+      req.signal?.aborted ? 'aborted' : timeoutSignal.aborted ? 'timeout' : 'network',
       err instanceof Error ? err.message : 'Gemini stream failed'
     );
   }

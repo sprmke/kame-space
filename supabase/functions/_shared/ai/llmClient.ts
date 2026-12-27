@@ -233,7 +233,7 @@ async function callProviders(
 export async function meter(
   req: AiCallContext,
   raw: Pick<RawCompletion, 'provider' | 'model' | 'inputTokens' | 'outputTokens'> & {
-    /** The answering chain step, priced at its own rates; omitted by llmTools (feature price). */
+    /** The answering chain step, priced at its own rates; omitted on a cache hit (feature price). */
     step?: ChainStep;
   },
   trace: AiCallTrace,

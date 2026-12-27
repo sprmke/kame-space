@@ -795,6 +795,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           toolMode: 'auto' as const,
           history,
           maxOutputTokens: turnMaxOutputTokens,
+          deadlineMs: turnDeadline.remainingMs(),
           signal: turnAbort.signal,
           billing: {
             organizationId: orgCtx.org.id,

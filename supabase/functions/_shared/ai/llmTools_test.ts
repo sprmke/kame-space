@@ -335,21 +335,55 @@ Deno.test('the tool loop fails over from a rate-limited Claude to OpenAI tool ca
   );
 });
 
-Deno.test('a forced tool call skips Sonnet, which cannot force one', async () => {
-  await withKeys({ ANTHROPIC_API_KEY: 'a1', GEMINI_API_KEY: 'g1' }, async () => {
-    Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'anthropic,gemini_paid');
+Deno.test('a forced tool call stays on Gemini', async () => {
+  await withKeys(
+    { ANTHROPIC_API_KEY: 'a1', OPENAI_API_KEY: 'o1', GEMINI_API_KEY: 'g1' },
+    async () => {
+      Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'anthropic,openai,gemini_paid');
+      const urls: string[] = [];
+      globalThis.fetch = ((url: string) => {
+        urls.push(String(url));
+        return Promise.resolve(withCall({ ok: true }));
+      }) as typeof fetch;
+      try {
+        const result = await generateStructuredViaTool(request);
+        assertEquals(result.data, { ok: true });
+        assert(
+          urls.every((u) => u.includes('googleapis')),
+          'only Gemini is asked'
+        );
+      } finally {
+        Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT');
+      }
+    }
+  );
+});
+
+Deno.test('deadlineMs caps a round: a hung Claude does not start OpenAI late', async () => {
+  await withKeys({ ANTHROPIC_API_KEY: 'a1', OPENAI_API_KEY: 'o1' }, async () => {
+    Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'anthropic,openai');
     const urls: string[] = [];
-    globalThis.fetch = ((url: string) => {
+    globalThis.fetch = ((url: string, init?: RequestInit) => {
       urls.push(String(url));
-      return Promise.resolve(withCall({ ok: true }));
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      });
     }) as typeof fetch;
+    const started = Date.now();
     try {
-      const result = await generateStructuredViaTool(request);
-      assertEquals(result.data, { ok: true });
-      assert(
-        urls.every((u) => !u.includes('anthropic')),
-        'Sonnet is not asked'
+      await assertRejects(() =>
+        generateWithTools({
+          feature: 'dashboard_assistant',
+          prompt: { id: 'test_deadline', version: '1' },
+          system: 'You help hosts.',
+          user: 'Hi',
+          tools: [lookup],
+          billing: { organizationId: null },
+          deadlineMs: 1_200,
+        })
       );
+      assert(Date.now() - started < 5_000, 'stopped at the deadline');
+      assert(urls.every((u) => u.includes('anthropic')));
     } finally {
       Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT');
     }
