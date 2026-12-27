@@ -153,6 +153,23 @@ describe('describeBillingState', () => {
     expect(view.strip?.actions).toEqual(['keep_after_trial']);
   });
 
+  it('a bank transfer receipt under review hides every pay and cancel action', () => {
+    const view = describe_(sub({ status: 'past_due' }), {
+      openCheckout: { purpose: 'retry', manualReceipt: 'submitted' },
+    });
+    expect(view.key).toBe('past_due');
+    expect(view.strip?.message).toContain('checking it');
+    expect(view.strip?.actions).toEqual([]);
+  });
+
+  it('a rejected bank transfer receipt asks for a new one, owners only', () => {
+    const extra = { openCheckout: { purpose: 'change', manualReceipt: 'rejected' } };
+    const owner = describe_(sub(), extra);
+    expect(owner.strip?.message).toContain('not accepted');
+    expect(owner.strip?.actions).toEqual(['pay_now']);
+    expect(describe_(sub(), { ...extra, canManage: false }).strip?.actions).toEqual([]);
+  });
+
   it('members see the state but never actions', () => {
     const view = describe_(sub({ status: 'past_due' }), { canManage: false });
     expect(view.strip?.actions).toEqual([]);

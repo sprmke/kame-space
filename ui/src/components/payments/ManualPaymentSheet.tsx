@@ -1,0 +1,330 @@
+import { useEffect, useRef, useState } from 'react';
+
+import { Check, Copy, FileUp, Loader2, X } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { AdminDialogShell } from '@/components/AdminDialogShell';
+import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
+import { PaymentMethodChooser } from '@/components/payments/PaymentMethodChooser';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { useGuardedClose } from '@/hooks/useGuardedClose';
+import {
+  type ManualCheckout,
+  type ManualPaymentAccount,
+  type ManualPaymentKind,
+  manilaToday,
+  RECEIPT_ACCEPT,
+  receiptFileError,
+  submitManualPayment,
+} from '@/lib/payments/manualPayment';
+import { formatMoney } from '@/utils/format/currency';
+
+const ACCOUNT_TYPE_LABELS: Record<ManualPaymentAccount['type'], string> = {
+  gcash: 'GCash',
+  maya: 'Maya',
+  bank: 'Bank',
+};
+
+function CopyButton({ value, label }: { value: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className="size-11 shrink-0"
+      aria-label={`Copy ${label}`}
+      onClick={() => {
+        void navigator.clipboard.writeText(value).then(
+          () => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1500);
+          },
+          () => toast.error('Could not copy. Select the number instead.')
+        );
+      }}
+    >
+      {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+    </Button>
+  );
+}
+
+function AccountCard({ account }: { account: ManualPaymentAccount }) {
+  return (
+    <li className="border-border/70 flex gap-3 rounded-xl border p-3">
+      {account.qrUrl ? (
+        <a href={account.qrUrl} target="_blank" rel="noreferrer" className="shrink-0">
+          <img
+            src={account.qrUrl}
+            alt={`${account.label} QR code`}
+            className="border-border size-20 rounded-lg border bg-white object-contain"
+          />
+        </a>
+      ) : null}
+      <div className="min-w-0 flex-1">
+        <p className="text-muted-foreground text-xs">
+          {account.type === 'bank' ? account.label : ACCOUNT_TYPE_LABELS[account.type]}
+        </p>
+        <p className="text-foreground truncate text-sm font-medium">{account.accountName}</p>
+        <div className="flex items-center gap-1">
+          <p className="text-foreground min-w-0 truncate font-mono text-sm tabular-nums">
+            {account.accountNumber}
+          </p>
+          <CopyButton value={account.accountNumber.replace(/\s+/g, '')} label="account number" />
+        </div>
+      </div>
+    </li>
+  );
+}
+
+type Props = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  kind: ManualPaymentKind;
+  checkout: ManualCheckout | null;
+  /** Called after the receipt is uploaded, to refresh the caller's status. */
+  onSubmitted: () => void;
+};
+
+/**
+ * Bank transfer / e-wallet payment while online payments are off: where to send the money,
+ * then the reference number and receipt the reviewer needs. Bottom sheet on phones.
+ */
+export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmitted }: Props) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [reference, setReference] = useState('');
+  const [paidOn, setPaidOn] = useState(manilaToday());
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setReference('');
+    setPaidOn(manilaToday());
+    setAmount(checkout ? String(checkout.amountPhp) : '');
+    setNote('');
+    setFile(null);
+    setError(null);
+  }, [open, checkout]);
+
+  const isDirty = reference.trim() !== '' || file !== null || note.trim() !== '';
+  const accounts = checkout?.payment.accounts ?? [];
+  const rejected = checkout?.receipt?.status === 'rejected' ? checkout.receipt : null;
+
+  const submit = async (): Promise<boolean> => {
+    if (!checkout) return false;
+    const amountValue = Number(amount);
+    const problem = !reference.trim()
+      ? 'Enter the reference number from your receipt.'
+      : !file
+        ? 'Attach a photo or PDF of your receipt.'
+        : !Number.isFinite(amountValue) || amountValue <= 0
+          ? 'Enter the amount you sent.'
+          : !paidOn || paidOn > manilaToday()
+            ? 'Pick the date you sent the payment.'
+            : null;
+    if (problem || !file) {
+      setError(problem);
+      return false;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await submitManualPayment({
+        kind,
+        transactionId: checkout.transactionId,
+        reference: reference.trim(),
+        paidOn,
+        amount: amountValue,
+        note: note.trim() || undefined,
+        file,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not upload your receipt. Try again.');
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+    toast.success('Receipt sent. We will confirm your payment once it is checked.');
+    onOpenChange(false);
+    onSubmitted();
+    return true;
+  };
+
+  const { onOpenChange: guardedOpenChange, dialogProps } = useGuardedClose({
+    open,
+    onOpenChange,
+    isDirty,
+    onSave: submit,
+  });
+
+  const pickFile = (next: File | undefined) => {
+    if (!next) return;
+    const problem = receiptFileError(next);
+    setError(problem);
+    setFile(problem ? null : next);
+  };
+
+  return (
+    <>
+      <AdminDialogShell
+        open={open}
+        onOpenChange={guardedOpenChange}
+        title="Pay by bank transfer"
+        sizeClassName="max-w-[min(calc(100vw-1.5rem),32rem)] sm:max-w-[min(90vw,32rem)]"
+        heightClassName="max-h-[min(92dvh,48rem)]"
+        footer={
+          <Button
+            type="button"
+            className="min-h-[44px] w-full"
+            disabled={submitting || !checkout || accounts.length === 0}
+            onClick={() => void submit()}
+          >
+            {submitting ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+            Send receipt
+          </Button>
+        }
+      >
+        {checkout ? (
+          <div className="space-y-5">
+            <PaymentMethodChooser />
+
+            <div className="bg-muted/50 rounded-xl p-3">
+              <p className="text-muted-foreground text-xs">Send exactly</p>
+              <p className="text-foreground text-2xl font-semibold tabular-nums">
+                {formatMoney(checkout.amountPhp)}
+              </p>
+            </div>
+
+            {rejected ? (
+              <div className="border-destructive/30 bg-destructive/5 space-y-1 rounded-xl border p-3 text-sm">
+                <p className="font-medium">Your last receipt was not accepted</p>
+                {rejected.rejectionReason ? (
+                  <p className="text-muted-foreground">{rejected.rejectionReason}</p>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="space-y-2">
+              <p className="text-sm font-medium">1. Send it to one of these</p>
+              {accounts.length > 0 ? (
+                <ul className="space-y-2">
+                  {accounts.map((account) => (
+                    <AccountCard key={account.id} account={account} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-muted-foreground text-sm">
+                  Payment details are not ready yet. Try again later or contact support.
+                </p>
+              )}
+              {checkout.payment.instructions ? (
+                <p className="text-muted-foreground text-sm">{checkout.payment.instructions}</p>
+              ) : null}
+            </div>
+
+            <div className="space-y-3">
+              <p className="text-sm font-medium">2. Tell us about your payment</p>
+              <div className="space-y-1.5">
+                <Label htmlFor="manual-pay-reference">Reference number</Label>
+                <Input
+                  id="manual-pay-reference"
+                  autoComplete="off"
+                  maxLength={64}
+                  value={reference}
+                  onChange={(event) => setReference(event.target.value)}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="manual-pay-amount">Amount sent</Label>
+                  <Input
+                    id="manual-pay-amount"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="0.01"
+                    value={amount}
+                    onChange={(event) => setAmount(event.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="manual-pay-date">Date sent</Label>
+                  <Input
+                    id="manual-pay-date"
+                    type="date"
+                    max={manilaToday()}
+                    value={paidOn}
+                    onChange={(event) => setPaidOn(event.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="manual-pay-file">Receipt</Label>
+                <input
+                  ref={fileInput}
+                  id="manual-pay-file"
+                  type="file"
+                  accept={RECEIPT_ACCEPT}
+                  className="sr-only"
+                  onChange={(event) => {
+                    pickFile(event.target.files?.[0]);
+                    event.target.value = '';
+                  }}
+                />
+                {file ? (
+                  <div className="border-border/70 flex min-h-[44px] items-center gap-2 rounded-xl border px-3">
+                    <FileUp className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate text-sm">{file.name}</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-11 shrink-0"
+                      aria-label="Remove receipt"
+                      onClick={() => setFile(null)}
+                    >
+                      <X className="size-4" aria-hidden />
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-[44px] w-full"
+                    onClick={() => fileInput.current?.click()}
+                  >
+                    <FileUp className="size-4" aria-hidden />
+                    Add photo or PDF
+                  </Button>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="manual-pay-note">Note (optional)</Label>
+                <Textarea
+                  id="manual-pay-note"
+                  rows={2}
+                  maxLength={500}
+                  value={note}
+                  onChange={(event) => setNote(event.target.value)}
+                />
+              </div>
+              {error ? (
+                <p className="text-destructive-strong text-sm" role="alert">
+                  {error}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </AdminDialogShell>
+      <UnsavedChangesDialog {...dialogProps} />
+    </>
+  );
+}

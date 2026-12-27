@@ -1,5 +1,6 @@
-import { useMemo, useEffect } from 'react';
+import { useMemo, useEffect, useState } from 'react';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { usePropertyIdParam, useResolvedOrgId } from '@/features/dashboard/org/lib/adminApiScope';
@@ -7,9 +8,14 @@ import {
   PlanReviewDialog,
   type CheckoutRequest,
 } from '@/features/dashboard/plans/components/PlanReviewDialog';
-import { useCreateOrgPlanCheckout, useOrgPlan } from '@/features/dashboard/plans/hooks/useOrgPlan';
+import {
+  orgPlanQueryKey,
+  useCreateOrgPlanCheckout,
+  useOrgPlan,
+} from '@/features/dashboard/plans/hooks/useOrgPlan';
 import { usePropertyEntitlements } from '@/features/dashboard/plans/hooks/usePropertyEntitlements';
 import { openOrgPlanCheckout } from '@/features/dashboard/plans/lib/openOrgPlanCheckout';
+import type { OrgManualCheckout } from '@/features/dashboard/plans/lib/orgPlanApi';
 import { isFeatureEnabled, type PlanFeatureKey } from '@/features/dashboard/plans/lib/planFeatures';
 import {
   resolveEffectiveCurrentPlan,
@@ -17,6 +23,7 @@ import {
   resolveUpgradePlanForFeature,
 } from '@/features/dashboard/plans/lib/planPresentation';
 
+import { ManualPaymentSheet } from '@/components/payments/ManualPaymentSheet';
 import { captureAppEvent } from '@/lib/posthog/capture';
 
 type Props = {
@@ -34,6 +41,8 @@ export function SubscriptionUpgradeModal({ open, onOpenChange, feature }: Props)
   const propertyId = usePropertyIdParam();
   const { data } = useOrgPlan(orgId, { pollWhileCheckoutPending: true });
   const createCheckout = useCreateOrgPlanCheckout(orgId);
+  const queryClient = useQueryClient();
+  const [manualCheckout, setManualCheckout] = useState<OrgManualCheckout | null>(null);
   const { data: propertyEntitlements } = usePropertyEntitlements();
 
   const plans = useMemo(() => data?.plans ?? [], [data?.plans]);
@@ -83,6 +92,10 @@ export function SubscriptionUpgradeModal({ open, onOpenChange, feature }: Props)
       idempotencyKey: request.idempotencyKey,
     });
     onOpenChange(false);
+    if (checkout.manual) {
+      setManualCheckout(checkout.manual);
+      return;
+    }
     // Fully covered by account credit: applied already, nothing to pay.
     if (!checkout.checkoutUrl) return;
     openOrgPlanCheckout({
@@ -95,7 +108,8 @@ export function SubscriptionUpgradeModal({ open, onOpenChange, feature }: Props)
   };
 
   return (
-    <PlanReviewDialog
+    <>
+      <PlanReviewDialog
       open={open && Boolean(targetPlan)}
       orgId={orgId}
       plan={targetPlan}
@@ -107,6 +121,18 @@ export function SubscriptionUpgradeModal({ open, onOpenChange, feature }: Props)
       }}
       onCheckoutPaid={handleContinueToPayment}
       isSubmitting={createCheckout.isPending}
-    />
+      />
+      <ManualPaymentSheet
+        open={manualCheckout !== null}
+        onOpenChange={(next) => {
+          if (!next) setManualCheckout(null);
+        }}
+        kind="org_subscription"
+        checkout={manualCheckout}
+        onSubmitted={() => {
+          if (orgId) void queryClient.invalidateQueries({ queryKey: orgPlanQueryKey(orgId) });
+        }}
+      />
+    </>
   );
 }

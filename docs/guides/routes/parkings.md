@@ -2,7 +2,7 @@
 title: 'Parkings (guest marketing) — operator guide'
 status: active
 tags: [guides, routes, parking]
-updated: 2026-11-15
+updated: 2026-12-27
 ---
 
 # Parkings (guest marketing) — operator guide
@@ -53,7 +53,11 @@ Guests browse standalone parking slots by city or building, open a slot detail p
 - Q: Do blocked dates hide my slot from date searches?
   A: Yes. Slots with a booking or a blocked date in the guest's range are hidden for those dates.
 - Q: Is parking booking fully self-serve for guests today?
-  A: Yes. A guest can browse, request, get matched, and pay online without anyone doing manual work. They must be signed in to submit a request.
+  A: Almost. A guest can browse, request and get matched on their own, and they must be signed in to submit a request. While online payment is off, the guest pays by bank transfer or e-wallet and uploads the receipt, and Kame Space checks it before the booking is confirmed.
+- Q: How does a guest pay for parking while online payment is off?
+  A: Pay now opens a bank transfer sheet with the exact amount, the GCash, Maya or bank accounts to send it to, and a form for the reference number and receipt. Pay online shows as Coming soon. The slot stays held while the receipt is checked, and the guest is emailed when it is confirmed or needs a new receipt.
+- Q: Can a guest cancel while their receipt is being checked?
+  A: No. Cancel is hidden until the check is done, so a paid slot is never released by mistake. If the receipt is not accepted, the guest sees the reason and can upload a new one.
 - Q: Where does my parking slot show up besides the public Parkings browse pages?
   A: On your development's parking list, your public host page, and cross-links from related property listings when configured.
 - Q: What happens when a guest taps Reserve on a parking slot?
@@ -187,6 +191,7 @@ Distinct from:
 - **Waiting UX:** animated **`ParkingHostSearchVisual`** (radar pulse) while finding a host; compact countdown row (“Updates within · MM:SS”) + thin drain bar — not a giant timer
 - While finding a host: **Cancel request** only; browse appears on terminal / paid
 - **Pay to confirm:** a **Rent / Service fee / Total** breakdown above **Pay now** + cancel; short non-refundable note. The nightly price shown on cards and the detail page is the host's own rate; the breakdown here and the PayMongo checkout total always agree (same snapshot once a pending transaction exists).
+- **Bank transfer (while PayMongo is off, `platform_payment_settings.paymongo_enabled = false`):** `create-parking-payment-checkout` returns `mode: 'manual'` with the payee accounts instead of a link, and **Pay now** opens **`ManualPaymentSheet`** (bottom sheet on phones): disabled **Pay online** tile with **Coming soon**, the exact amount, account cards with copy and QR, then reference number, amount, date sent, receipt (JPG, PNG, WebP, HEIC or PDF, max 10 MB) and an optional note. **Send receipt** posts multipart to `submit-manual-payment`. While the receipt is under review the headline reads **Checking your payment**, the payment timer is paused, and Pay now and Cancel are hidden. A rejected receipt shows the reason and **Upload a new receipt**. Super admins review in `/admin/pricing/payment-reviews`.
 - Paid: the same **Rent / Service fee / Total** breakdown (now the exact amount charged) plus slot + access; host/endorsement under fold; support phone after pay / terminal
 - `NO_HOST_AVAILABLE` / `CANCELLED`: short detail + **Browse parking**
 - Host booking detail uses the same **Match · Pay · Done** stepper for pending/payment/review
@@ -273,10 +278,11 @@ development; otherwise it is muted plain text. The same items feed the page's
 
 ## Testing
 
-| Layer | Path / spec                                                 | Manual           |
-| ----- | ----------------------------------------------------------- | ---------------- |
-| Unit  | `parkingStatusMachine_test.ts`                              | —                |
-| E2E   | [`parking-playwright.md`](../testing/parking-playwright.md) | PayMongo `@live` |
+| Layer | Path / spec                                                                                               | Manual             |
+| ----- | --------------------------------------------------------------------------------------------------------- | ------------------ |
+| Unit  | `parkingStatusMachine_test.ts`                                                                            | —                  |
+| E2E   | [`parking-playwright.md`](../testing/parking-playwright.md)                                               | PayMongo `@live`   |
+| E2E   | `ui/e2e/features/parking/guest/parkingGuestManualPayment.spec.ts` (bank transfer, under review, rejected) | Real bank transfer |
 
 ---
 

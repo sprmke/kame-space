@@ -2,7 +2,7 @@
 title: 'Curated support FAQs'
 status: active
 tags: [guides, support, faqs, help-center]
-updated: 2026-11-24
+updated: 2026-12-27
 ---
 
 # Curated support FAQs
@@ -290,7 +290,16 @@ Up to 3. The starred photo is the cover and shows first on your public parking p
 - source: docs/guides/routes/org/parking/settings.md
 - order: 55
 
-Guests pay for parking through PayMongo when they book, so you do not enter payment methods for a slot. Anything saved there before is kept for history but is no longer used or shown.
+Guests pay Kame Space for parking when they book, so you do not enter payment methods for a slot. Anything saved there before is kept for history but is no longer used or shown.
+
+### How do guests pay for parking while online payment is off?
+
+- category: Parking
+- audience: host
+- source: docs/guides/routes/parkings.md
+- order: 56
+
+They pay by bank transfer or e-wallet to a Kame Space account and upload the receipt on their request page. Pay online shows as Coming soon. The slot stays held while we check the receipt, and the guest cannot cancel during the check. Once it is confirmed the booking is paid and you are notified as usual.
 
 ### How do weekend parking rates work?
 
@@ -829,6 +838,15 @@ The organization becomes past due and keeps every paid feature during the grace 
 - order: 52
 
 Nothing changes until the period you paid for ends. You keep every feature until then, and you can keep your plan from the Billing tab before that date. After the date, features that are not in the new plan turn off. Your data and past results are kept. Unused time is not paid back in cash.
+
+### How do I pay for my plan while online payment is off?
+
+- category: Plans & Billing
+- audience: host
+- source: docs/guides/routes/org/plans.md
+- order: 53
+
+Choose your plan and tap Continue to payment. Send the exact amount shown to one of the GCash, Maya or bank accounts listed, then add the reference number and a photo or PDF of your receipt. We check it by hand and email you once it is confirmed. Your plan does not lapse while the receipt is being checked. If it is not accepted, you see the reason on the Billing tab and can upload a new one.
 
 ### Can I get a receipt for my payments?
 

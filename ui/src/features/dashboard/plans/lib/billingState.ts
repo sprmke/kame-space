@@ -42,16 +42,53 @@ type DescribeInput = {
   subscription: OrgSubscriptionDto | null;
   upcoming?: OrgUpcomingPaymentDto | null;
   /** An unpaid checkout exists. `purpose` says whether it is a due renewal or something the host started. */
-  openCheckout?: { purpose: string | null } | null;
+  openCheckout?: OpenCheckoutState | null;
   canManage: boolean;
   /** Formats an ISO date for the host (Manila). */
   formatDate: (iso: string) => string;
   formatPhp: (amount: number) => string;
 };
 
+export type OpenCheckoutState = {
+  purpose: string | null;
+  /** Bank transfer receipt state while online payments are off. */
+  manualReceipt?: 'submitted' | 'rejected' | null;
+};
+
+export function manualReceiptState(
+  status: string | null | undefined
+): OpenCheckoutState['manualReceipt'] {
+  return status === 'submitted' || status === 'rejected' ? status : null;
+}
+
 const OWNER_ONLY = 'Only the organization owner can change billing.';
 
+/** A receipt under review replaces every pay or cancel prompt; a rejected one asks for a new one. */
 export function describeBillingState(input: DescribeInput): BillingStateView {
+  const view = describeSubscriptionState(input);
+  const receipt = input.openCheckout?.manualReceipt ?? null;
+  if (!input.subscription || !receipt) return view;
+  if (receipt === 'submitted') {
+    return {
+      ...view,
+      strip: {
+        tone: 'info',
+        message: 'We got your receipt and are checking it. We will email you once it is confirmed.',
+        actions: [],
+      },
+    };
+  }
+  return {
+    ...view,
+    strip: {
+      tone: 'warning',
+      message: 'Your last receipt was not accepted. Upload a new one to finish paying.',
+      actions: input.canManage ? ['pay_now'] : [],
+    },
+  };
+}
+
+function describeSubscriptionState(input: DescribeInput): BillingStateView {
   const { subscription: sub, formatDate, formatPhp } = input;
   const date = (iso: string | null | undefined) => (iso ? formatDate(iso) : null);
   const actions = (list: BillingStripAction[]) => (input.canManage ? list : []);

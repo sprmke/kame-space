@@ -33,9 +33,16 @@ import {
   useOrgPlan,
 } from '@/features/dashboard/plans/hooks/useOrgPlan';
 import { useOrgPlanCheckoutConfirmation } from '@/features/dashboard/plans/hooks/useOrgPlanCheckoutConfirmation';
-import { resolvePlanChange } from '@/features/dashboard/plans/lib/billingState';
+import {
+  manualReceiptState,
+  resolvePlanChange,
+} from '@/features/dashboard/plans/lib/billingState';
 import { openOrgPlanCheckout } from '@/features/dashboard/plans/lib/openOrgPlanCheckout';
-import type { CancelReason, OrgBundlePlanDto } from '@/features/dashboard/plans/lib/orgPlanApi';
+import type {
+  CancelReason,
+  OrgBundlePlanDto,
+  OrgManualCheckout,
+} from '@/features/dashboard/plans/lib/orgPlanApi';
 import { parseOrgPlanCheckoutReturn } from '@/features/dashboard/plans/lib/orgPlanCheckoutParams';
 import { consumeOrgPlanUpgradeCelebration } from '@/features/dashboard/plans/lib/orgPlanCheckoutSession';
 import type { PlanFeatureKey } from '@/features/dashboard/plans/lib/planFeatures';
@@ -55,6 +62,7 @@ import {
 
 import { FloatingPanel } from '@/components/mobile/FloatingPanel';
 import { AdminMobilePage } from '@/components/mobile/MobileBrandHero';
+import { ManualPaymentSheet } from '@/components/payments/ManualPaymentSheet';
 import { PlansPageSkeleton } from '@/components/skeletons/AdminSkeletons';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -112,6 +120,7 @@ export function OrgPlansPage() {
   const [upgradeCelebrationOpen, setUpgradeCelebrationOpen] = useState(false);
   const [celebrationPreviousPlanId, setCelebrationPreviousPlanId] = useState<string | null>(null);
   const [celebrationTargetPlanId, setCelebrationTargetPlanId] = useState<string | null>(null);
+  const [manualCheckout, setManualCheckout] = useState<OrgManualCheckout | null>(null);
 
   const plans = data?.plans ?? [];
   const subscription = data?.subscription ?? null;
@@ -138,13 +147,19 @@ export function OrgPlansPage() {
     return currentPlan && free ? planFeatureLosses(currentPlan.features, free.features) : [];
   }, [plans, currentPlan]);
 
-  /** Sends the host to PayMongo, or finishes in place when account credit covered the payment. */
+  /** Sends the host to PayMongo, opens the bank transfer sheet while online payments are off,
+   * or finishes in place when account credit covered the payment. */
   const startPayment = async (
     input: Parameters<typeof createCheckout.mutateAsync>[0],
     targetPlanId: string
   ) => {
     if (!org?.id) return;
     const checkout = await createCheckout.mutateAsync(input);
+    if (checkout.manual) {
+      setActiveTab('billing');
+      setManualCheckout(checkout.manual);
+      return;
+    }
     if (!checkout.checkoutUrl) {
       setActiveTab('billing');
       return;
@@ -160,6 +175,10 @@ export function OrgPlansPage() {
 
   /** Pay what is due: reopen the open checkout, or start the renewal / reactivation payment. */
   const payNow = async () => {
+    if (data?.manualPayment) {
+      setManualCheckout(data.manualPayment);
+      return;
+    }
     const targetPlanId =
       data?.pendingCheckoutPlanId ??
       subscription?.scheduledPlanId ??
@@ -361,7 +380,14 @@ export function OrgPlansPage() {
               amountOwedPhp={data?.amountOwedPhp ?? 0}
               canManage={canManageBilling}
               openCheckout={
-                data?.pendingCheckoutUrl ? { purpose: data.pendingCheckoutPurpose ?? null } : null
+                data?.manualPayment
+                  ? {
+                      purpose: data.manualPayment.purpose,
+                      manualReceipt: manualReceiptState(data.manualPayment.receipt?.status),
+                    }
+                  : data?.pendingCheckoutUrl
+                    ? { purpose: data.pendingCheckoutPurpose ?? null }
+                    : null
               }
               actions={billingActions}
               isBusy={createCheckout.isPending || changePlan.isPending}
@@ -479,6 +505,16 @@ export function OrgPlansPage() {
           setActiveTab('billing');
         }}
         isSubmitting={createCheckout.isPending || changePlan.isPending}
+      />
+
+      <ManualPaymentSheet
+        open={manualCheckout !== null}
+        onOpenChange={(next) => {
+          if (!next) setManualCheckout(null);
+        }}
+        kind="org_subscription"
+        checkout={manualCheckout}
+        onSubmitted={() => void refetch()}
       />
 
       <PlanCancelDialog

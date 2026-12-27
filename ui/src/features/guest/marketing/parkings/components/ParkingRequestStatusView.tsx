@@ -4,7 +4,16 @@ import { Link } from 'react-router-dom';
 
 import { useQueryClient } from '@tanstack/react-query';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ChevronDown, Loader2, Mail, MessageCircle, Phone, RefreshCw, Wallet } from 'lucide-react';
+import {
+  ChevronDown,
+  FileCheck,
+  Loader2,
+  Mail,
+  MessageCircle,
+  Phone,
+  RefreshCw,
+  Wallet,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ParkingChatSheet } from '@/features/guest/marketing/parkings/components/ParkingChatSheet';
@@ -23,6 +32,7 @@ import {
   parkingStatusFlowIndex,
 } from '@/components/parking/ParkingFlowStepper';
 import { ParkingHostSearchVisual } from '@/components/parking/ParkingHostSearchVisual';
+import { ManualPaymentSheet } from '@/components/payments/ManualPaymentSheet';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,6 +47,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { parkingStatusGuest } from '@/lib/parking/parkingFlowCopy';
 import { parkingFlowFadeUp, parkingFlowTransition } from '@/lib/parking/parkingFlowMotion';
+import type { ManualCheckout, ManualReceiptSummary } from '@/lib/payments/manualPayment';
 import { sanitizeEmailSnapshotHtml } from '@/lib/sanitizeHtml';
 import { cn } from '@/lib/utils';
 import { formatMoney } from '@/utils/format/currency';
@@ -60,6 +71,7 @@ type StatusData = {
   viewerOwnsBooking?: boolean;
   supportEscalationPhone: string | null;
   payment: ParkingPaymentPreview | null;
+  manualReceipt?: ManualReceiptSummary | null;
 };
 
 type CountdownState = {
@@ -204,14 +216,17 @@ export function ParkingRequestStatusView({ bookingId, data, countdown, isRefetch
   const [showEndorsementCopy, setShowEndorsementCopy] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [returnedFromPayment, setReturnedFromPayment] = useState(false);
+  const [manualCheckout, setManualCheckout] = useState<ManualCheckout | null>(null);
   const payReturnKey = `parking-pay-return:${bookingId}`;
 
-  const meta = parkingStatusGuest(data.status);
-  const isSearching = data.status === 'PENDING_HOST_ACCEPTANCE';
   const isPayment = data.status === 'PENDING_PAYMENT';
+  const receiptUnderReview = isPayment && data.manualReceipt?.status === 'submitted';
+  const receiptRejected = isPayment && data.manualReceipt?.status === 'rejected';
+  const meta = parkingStatusGuest(data.status, { paymentUnderReview: receiptUnderReview });
+  const isSearching = data.status === 'PENDING_HOST_ACCEPTANCE';
   const isWaiting = isSearching || isPayment;
   const showCountdown = isWaiting && countdown.display && countdown.remainingMs > 0;
-  const canCancel = CANCELLABLE_STATUSES.has(data.status);
+  const canCancel = CANCELLABLE_STATUSES.has(data.status) && !receiptUnderReview;
   const isPaid = POST_PAYMENT_STATUSES.has(data.status);
   const isTerminal = data.status === 'CANCELLED' || data.status === 'NO_HOST_AVAILABLE';
   const endorsementPending = isPaid && !data.endorsementSentAt;
@@ -240,9 +255,13 @@ export function ParkingRequestStatusView({ bookingId, data, countdown, isRefetch
 
   const handlePayNow = () => {
     createCheckout.mutate(bookingId, {
-      onSuccess: ({ checkoutUrl }) => {
+      onSuccess: (result) => {
+        if (result.mode === 'manual') {
+          setManualCheckout(result);
+          return;
+        }
         window.sessionStorage.setItem(payReturnKey, String(Date.now() + 10 * 60_000));
-        window.location.assign(checkoutUrl);
+        window.location.assign(result.checkoutUrl);
       },
       onError: (err) => {
         toast.error(err instanceof Error ? err.message : 'Could not start payment');
@@ -430,7 +449,18 @@ export function ParkingRequestStatusView({ bookingId, data, countdown, isRefetch
 
       <div className="border-border/60 flex flex-col gap-2 border-t pt-4">
         {isPayment ? (
-          returnedFromPayment ? (
+          receiptUnderReview ? (
+            <div
+              className="bg-muted/40 flex items-start gap-2 rounded-xl px-3 py-3"
+              aria-live="polite"
+            >
+              <FileCheck className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <p className="text-muted-foreground text-sm">
+                Receipt {data.manualReceipt?.referenceNumber} is being checked. Your slot stays held
+                until then.
+              </p>
+            </div>
+          ) : returnedFromPayment ? (
             <div
               className="bg-muted/40 flex items-start gap-2 rounded-xl px-3 py-3"
               aria-live="polite"
@@ -445,6 +475,14 @@ export function ParkingRequestStatusView({ bookingId, data, countdown, isRefetch
             </div>
           ) : (
             <>
+              {receiptRejected ? (
+                <div className="border-destructive/30 bg-destructive/5 space-y-1 rounded-xl border p-3 text-sm">
+                  <p className="text-foreground font-medium">Your receipt was not accepted</p>
+                  {data.manualReceipt?.rejectionReason ? (
+                    <p className="text-muted-foreground">{data.manualReceipt.rejectionReason}</p>
+                  ) : null}
+                </div>
+              ) : null}
               <Button
                 className="min-h-[44px] w-full"
                 onClick={handlePayNow}
@@ -455,7 +493,7 @@ export function ParkingRequestStatusView({ bookingId, data, countdown, isRefetch
                 ) : (
                   <Wallet className="mr-2 h-4 w-4" aria-hidden />
                 )}
-                Pay now
+                {receiptRejected ? 'Upload a new receipt' : 'Pay now'}
               </Button>
               {canCancel ? (
                 <CancelRequestButton
@@ -480,6 +518,18 @@ export function ParkingRequestStatusView({ bookingId, data, countdown, isRefetch
           </Button>
         )}
       </div>
+
+      <ManualPaymentSheet
+        open={manualCheckout !== null}
+        onOpenChange={(open) => {
+          if (!open) setManualCheckout(null);
+        }}
+        kind="parking_booking"
+        checkout={manualCheckout}
+        onSubmitted={() =>
+          void queryClient.invalidateQueries({ queryKey: ['parking-booking-status', bookingId] })
+        }
+      />
 
       {data.parkingSlug ? (
         <ParkingChatSheet
