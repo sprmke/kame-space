@@ -108,9 +108,60 @@ export function buildRevisePrompt(input: {
   };
 }
 
+const SHORT_FILLER = new Set([
+  'a',
+  'an',
+  'am',
+  'as',
+  'at',
+  'be',
+  'by',
+  'he',
+  'if',
+  'in',
+  'is',
+  'it',
+  'me',
+  'my',
+  'of',
+  'on',
+  'or',
+  'so',
+  's',
+  'to',
+  'up',
+  'us',
+  'we',
+  'sa',
+  'ng',
+  'na',
+  'si',
+  'ni',
+]);
+const NEGATIONS = new Set([
+  'not',
+  'no',
+  'never',
+  'don',
+  'doesn',
+  'didn',
+  'isn',
+  'aren',
+  'won',
+  'cannot',
+  'dont',
+  'hindi',
+  'huwag',
+  'wag',
+  'bawal',
+]);
+
+const mustComeFromHost = (w: string) =>
+  isMeaningfulWord(w) || /\p{N}/u.test(w) || NEGATIONS.has(w) || !SHORT_FILLER.has(w);
+
 /**
- * The draft can quote a guest, so a note is kept only when every meaningful word and every
- * number in it comes from what the host typed. A guest's code or name never rides along.
+ * The draft can quote a guest, so a note is kept only when every word that carries meaning (names,
+ * numbers, negations) comes from what the host typed, and a "not" the host said is not dropped.
  */
 export function rememberFromInstruction(
   remember: string | null,
@@ -118,9 +169,13 @@ export function rememberFromInstruction(
 ): string | null {
   const note = remember?.trim();
   if (!note) return null;
-  const hostWords = new Set(memoryWords(instruction));
-  const needed = memoryWords(note).filter((w) => isMeaningfulWord(w) || /\p{N}/u.test(w));
-  return needed.length > 0 && needed.every((w) => hostWords.has(w)) ? note : null;
+  const host = memoryWords(instruction);
+  const hostWords = new Set(host);
+  const noteWords = memoryWords(note);
+  const needed = noteWords.filter(mustComeFromHost);
+  if (needed.length === 0 || !needed.every((w) => hostWords.has(w))) return null;
+  const negated = (words: string[]) => words.some((w) => NEGATIONS.has(w));
+  return negated(host) && !negated(noteWords) ? null : note;
 }
 
 export async function reviseSuggestionPayload(input: {

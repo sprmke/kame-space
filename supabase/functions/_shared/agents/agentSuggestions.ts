@@ -426,12 +426,14 @@ export async function executeSuggestion(
   } catch (err) {
     const held = action.holdOnError?.(err);
     if (held) {
-      await sb
+      const { data: back, error: backError } = await sb
         .from('agent_suggestions')
         .update({ status: 'pending', updated_at: new Date().toISOString() })
         .eq('id', claimed.id)
-        .eq('status', 'executing');
-      throw new SuggestionConflictError(held.code, held.message);
+        .eq('status', 'executing')
+        .select('id')
+        .maybeSingle();
+      if (!backError && back) throw new SuggestionConflictError(held.code, held.message);
     }
     await fail('execute_failed');
     throw err;

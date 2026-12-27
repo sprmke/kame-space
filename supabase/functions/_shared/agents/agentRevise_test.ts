@@ -59,3 +59,20 @@ Deno.test('rememberFromInstruction: guest details never ride along with host wor
     'The gate code is 4821'
   );
 });
+
+Deno.test('rememberFromInstruction: keeps the host meaning and short names', () => {
+  assertEquals(rememberFromInstruction('Call Mang Jun', 'Do not call Mang Jun'), null);
+  assertEquals(rememberFromInstruction("Don't call Mang Jun", 'Call Mang Jun for leaks'), null);
+  assertEquals(
+    rememberFromInstruction('Jo has the spare key', 'remember who has the spare key'),
+    null
+  );
+  assertEquals(
+    rememberFromInstruction('Never call Mang Jun after 9pm', 'Never call Mang Jun after 9pm'),
+    'Never call Mang Jun after 9pm'
+  );
+  assertEquals(
+    rememberFromInstruction('Jo is our plumber', "Call Jo, she's our plumber"),
+    'Jo is our plumber'
+  );
+});
