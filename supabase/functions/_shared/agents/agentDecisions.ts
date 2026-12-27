@@ -44,13 +44,12 @@ function hoursSince(iso: string): number {
   return Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 3600_000));
 }
 
-/** Sends the fixed, code-built note to the guest as the approving host. Never throws. */
-
 /** The activity log is append-only, so a note's text (a code, a number) never goes into it. */
 function activityLabel(row: AgentSuggestionRow): string {
   return row.action_type === 'memory.remember' ? 'an AI note' : row.title;
 }
 
+/** Sends the fixed, code-built note to the guest as the approving host. Never throws. */
 export async function sendGuestNote(
   row: AgentSuggestionRow,
   access: PropertyAccessContext

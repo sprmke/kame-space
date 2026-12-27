@@ -152,7 +152,7 @@ export function memoryWords(text: string): string[] {
     .filter(Boolean);
 }
 
-export function isMeaningfulWord(word: string): boolean {
+function isMeaningfulWord(word: string): boolean {
   return word.length >= 3 && !QUERY_STOPWORDS.has(word);
 }
 

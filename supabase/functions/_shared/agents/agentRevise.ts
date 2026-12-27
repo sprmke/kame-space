@@ -13,7 +13,7 @@ import { generateStructured } from '../ai/llmClient.ts';
 import { definePrompt } from '../ai/prompt.ts';
 import { withUntrustedDataRule, wrapUntrusted } from '../ai/untrusted.ts';
 import { assertOrgAndPropertyAiQuota } from '../aiUsageService.ts';
-import { isMeaningfulWord, memoryWords } from './agentMemory.ts';
+import { memoryWords } from './agentMemory.ts';
 import { AGENT_PRIORITIES, MAINTENANCE_CATEGORIES } from './agentPolicy.ts';
 import type { AgentSuggestionRow } from './agentSuggestions.ts';
 
@@ -146,10 +146,25 @@ const NEGATIONS = new Set([
   'huwag',
   'wag',
   'bawal',
+  't',
+  'couldn',
+  'shouldn',
+  'wouldn',
+  'wasn',
+  'weren',
+  'hasn',
+  'haven',
+  'hadn',
+  'mustn',
+  'nobody',
+  'nothing',
+  'none',
+  'neither',
+  'nor',
 ]);
 
-const mustComeFromHost = (w: string) =>
-  isMeaningfulWord(w) || /\p{N}/u.test(w) || NEGATIONS.has(w) || !SHORT_FILLER.has(w);
+/** Names, numbers and negations, i.e. every word that is not short filler. */
+const mustComeFromHost = (w: string) => !SHORT_FILLER.has(w);
 
 /**
  * The draft can quote a guest, so a note is kept only when every word that carries meaning (names,

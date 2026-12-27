@@ -93,3 +93,18 @@ Deno.test('revise output without remember still parses (a model may leave it out
   });
   assertEquals(parsed.success, true);
 });
+
+Deno.test('rememberFromInstruction: contractions count as negations', () => {
+  assertEquals(
+    rememberFromInstruction('Mang Jun can fix the aircon', "Mang Jun can't fix the aircon"),
+    null
+  );
+  assertEquals(
+    rememberFromInstruction('Pedro should call first', "Pedro shouldn't call first"),
+    null
+  );
+  assertEquals(
+    rememberFromInstruction("Mang Jun can't fix the aircon", "Mang Jun can't fix the aircon"),
+    "Mang Jun can't fix the aircon"
+  );
+});
