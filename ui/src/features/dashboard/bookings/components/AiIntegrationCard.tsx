@@ -11,6 +11,7 @@ import {
 import {
   resolveAiProviderDisplay,
   type AiProviderDisplay,
+  type AiProviderName,
 } from '@/features/dashboard/bookings/lib/aiProviderDisplay';
 
 import { ClaudeMark } from '@/components/branding/ClaudeMark';
@@ -22,7 +23,7 @@ import { cn } from '@/lib/utils';
 
 type Props = {
   /** AI providers with a key present in Edge env (names only). */
-  aiProviders: readonly string[];
+  aiProviders: readonly AiProviderName[];
   variant?: 'default' | 'nested';
 };
 
@@ -38,7 +39,7 @@ function formatConnectionDetail(v: AiIntegrationVerifyDto): string {
   return parts.join(' · ');
 }
 
-const PROVIDER_TILE: Record<AiProviderDisplay, { connected: string; ready: string }> = {
+const PROVIDER_TILE: Record<AiProviderName, { connected: string; ready: string }> = {
   gemini: {
     connected: 'border-blue-500/20 bg-blue-500/10',
     ready: 'border-blue-500/15 bg-blue-500/[0.06]',
@@ -56,7 +57,6 @@ const PROVIDER_TILE: Record<AiProviderDisplay, { connected: string; ready: strin
     ready: 'border-[#10A37F]/20 bg-[#10A37F]/[0.06]',
   },
   opencode_go: { connected: 'border-border bg-muted/60', ready: 'border-border bg-muted/40' },
-  none: { connected: 'bg-muted/40', ready: 'bg-muted/40' },
 };
 
 function AiProviderIcon({ provider }: { provider: AiProviderDisplay }) {
@@ -96,9 +96,9 @@ export function AiIntegrationCard({ aiProviders, variant = 'default' }: Props) {
         <div
           className={cn(
             'border-border bg-background flex size-9 shrink-0 items-center justify-center rounded-lg border sm:size-10',
-            connected && PROVIDER_TILE[provider].connected,
-            !connected && keysConfigured && PROVIDER_TILE[provider].ready,
-            !keysConfigured && PROVIDER_TILE.none.ready
+            provider !== 'none' &&
+              (connected ? PROVIDER_TILE[provider].connected : PROVIDER_TILE[provider].ready),
+            provider === 'none' && 'bg-muted/40'
           )}
         >
           <AiProviderIcon provider={provider} />

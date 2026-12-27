@@ -10,6 +10,7 @@ import type {
   PropertyIntegrationStatus,
   PropertyTelegramCredentialsStatus,
 } from '@/features/dashboard/bookings/hooks/useAppSettings';
+import type { AiProviderName } from '@/features/dashboard/bookings/lib/aiProviderDisplay';
 import { useOptionalOrgContext } from '@/features/dashboard/org/components/RequireOrgContext';
 import { propertyNotificationsPath } from '@/features/dashboard/org/lib/tenantPaths';
 
@@ -129,7 +130,7 @@ export function PropertyIntegrationsPanel({
   telegramLayout = 'property',
 }: {
   status: PropertyIntegrationStatus;
-  aiProviders: readonly string[];
+  aiProviders: readonly AiProviderName[];
   notificationsPath?: (module: TelegramChannel['id']) => string;
   /** Parking slots use a single Telegram channel (bot + templates on notifications page). */
   telegramLayout?: 'property' | 'parking';

@@ -16,8 +16,7 @@ describe('resolveAiProviderDisplay', () => {
     expect(resolveAiProviderDisplay(['openai', 'groq'])).toBe('groq');
   });
 
-  it('is none without any configured provider or with an unknown name', () => {
+  it('is none without any configured provider', () => {
     expect(resolveAiProviderDisplay([])).toBe('none');
-    expect(resolveAiProviderDisplay(['mystery'])).toBe('none');
   });
 });

@@ -11,6 +11,6 @@ const DISPLAY_ORDER: readonly AiProviderName[] = [
 ];
 
 /** The provider whose mark the AI card shows: the first configured one, Gemini and Groq first. */
-export function resolveAiProviderDisplay(configured: readonly string[]): AiProviderDisplay {
+export function resolveAiProviderDisplay(configured: readonly AiProviderName[]): AiProviderDisplay {
   return DISPLAY_ORDER.find((name) => configured.includes(name)) ?? 'none';
 }
