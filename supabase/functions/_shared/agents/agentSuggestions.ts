@@ -492,6 +492,42 @@ export async function expireStaleSuggestions(): Promise<number> {
   return count ?? 0;
 }
 
+const STUCK_EXECUTING_MINUTES = 10;
+
+/**
+ * A run that died between the action and the status update leaves the row `executing`.
+ * The action stamps `source_suggestion_id` on what it created, so that settles it either way.
+ */
+export async function settleStuckExecutions(): Promise<number> {
+  const sb = createServiceClient();
+  const cutoff = new Date(Date.now() - STUCK_EXECUTING_MINUTES * 60_000).toISOString();
+  const { data: stuck, error } = await sb
+    .from('agent_suggestions')
+    .select('id')
+    .eq('status', 'executing')
+    .lte('updated_at', cutoff)
+    .limit(20);
+  if (error) throw new Error(`stuck suggestions lookup failed: ${error.message}`);
+  for (const { id } of stuck ?? []) {
+    const { data: item } = await sb
+      .from('maintenance_items')
+      .select('id')
+      .eq('source_suggestion_id', id)
+      .limit(1)
+      .maybeSingle();
+    await sb
+      .from('agent_suggestions')
+      .update({
+        status: item ? 'executed' : 'failed',
+        result: item ? { maintenance_item_id: item.id } : { error_code: 'interrupted' },
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', id)
+      .eq('status', 'executing');
+  }
+  return stuck?.length ?? 0;
+}
+
 /** Bell + push for a new decision, or a "done by AI" note for an auto-executed one. */
 export async function notifySuggestion(row: AgentSuggestionRow, kind: 'created' | 'auto_done') {
   await createNotification({

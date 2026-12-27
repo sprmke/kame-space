@@ -49,7 +49,7 @@ export function buildGuestReportProposal(input: {
     recurrence_interval: null,
     conversation_id: input.conversationId,
     notify_guest: notifyGuest,
-    guest_note: notifyGuest ? maintenanceGuestNote(scheduledOn, priority) : null,
+    guest_note: notifyGuest ? maintenanceGuestNote(scheduledOn, input.todayYmd) : null,
   };
   return {
     organizationId: input.organizationId,

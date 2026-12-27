@@ -28,6 +28,7 @@ const {
 } = await import('../_shared/agents/agentSuggestions.ts');
 const { getAgentOrgSettings, upsertAgentOrgSettings } =
   await import('../_shared/agents/agentSettings.ts');
+const { fileGuestMaintenanceReport } = await import('../_shared/agents/guestReportDecision.ts');
 
 const sb = createClient(LOCAL_SUPABASE_URL, LOCAL_SUPABASE_SERVICE_ROLE_KEY);
 const TAG = `agent-test-${Date.now()}`;
@@ -311,6 +312,27 @@ Deno.test({
         .eq('type', 'agent_decision_needed')
         .gte('created_at', failedAt);
       assertEquals(waitingAlerts, 0);
+
+      // Guest chat reports: Off leaves the old direct write to the caller, Ask me files a decision.
+      const report = {
+        organizationId: orgId,
+        propertyId,
+        conversationId: null,
+        guestUserId: ownerId,
+        description: 'The balcony door lock is broken',
+      };
+      await upsertAgentOrgSettings({
+        organizationId: orgId,
+        autonomy: { 'maintenance.create_item': 'off' },
+        updatedBy: ownerId,
+      });
+      assertEquals(await fileGuestMaintenanceReport(report), 'autonomy_off');
+      await upsertAgentOrgSettings({
+        organizationId: orgId,
+        autonomy: { 'maintenance.create_item': 'suggest' },
+        updatedBy: ownerId,
+      });
+      assertEquals(await fileGuestMaintenanceReport(report), 'filed');
 
       // Excluded property: the gate skips without calling the extractor.
       await upsertAgentOrgSettings({

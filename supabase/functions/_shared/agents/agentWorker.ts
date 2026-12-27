@@ -27,6 +27,7 @@ import {
   expireStaleSuggestions,
   getSuggestion,
   notifySuggestion,
+  settleStuckExecutions,
 } from './agentSuggestions.ts';
 import {
   buildMaintenanceProposal,
@@ -434,13 +435,18 @@ export async function processAgentEvent(
   }
 }
 
+/** Each event can take two model calls; 3 of them finish well inside the lock. */
+const WORKER_BATCH_SIZE = 3;
+/** Longer than the 400 s edge function wall clock, so a live run is never reclaimed. */
+const WORKER_LOCK_SECONDS = 420;
+
 export async function runAgentWorker(
   deps: AgentWorkerDeps = defaultAgentWorkerDeps
 ): Promise<Record<string, unknown>> {
-  const expired = await expireStaleSuggestions();
+  const [expired, settled] = await Promise.all([expireStaleSuggestions(), settleStuckExecutions()]);
   const { data, error } = await createServiceClient().rpc('claim_agent_events', {
-    p_limit: deps.batchSize ?? 10,
-    p_lock_seconds: 120,
+    p_limit: deps.batchSize ?? WORKER_BATCH_SIZE,
+    p_lock_seconds: WORKER_LOCK_SECONDS,
   });
   if (error) throw new Error(`claim_agent_events failed: ${error.message}`);
   const events = (data ?? []) as AgentEventRow[];
@@ -475,6 +481,7 @@ export async function runAgentWorker(
   return {
     claimed: events.length,
     expired,
+    settled,
     proposed: results.filter((r) => r.status === 'proposed').length,
     autoExecuted: results.filter((r) => r.status === 'auto_executed').length,
     skipped: results.filter((r) => r.status === 'skipped').length,

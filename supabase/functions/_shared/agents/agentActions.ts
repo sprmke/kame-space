@@ -10,6 +10,7 @@ import { z } from 'zod';
 
 import type { ActorContext } from '../activityLog.ts';
 import { logActivity } from '../activityLog.ts';
+import { manilaTodayYmd } from '../calendarAvailabilityManila.ts';
 import type { RecurrenceInterval } from '../financeRecurrence.ts';
 import { createMaintenanceItem, deleteMaintenanceItem } from '../maintenanceService.ts';
 import { createServiceClient } from '../orgAuth.ts';
@@ -80,14 +81,14 @@ export const maintenanceCreateItemSchema = z
 export type MaintenanceCreateItemPayload = z.infer<typeof maintenanceCreateItemSchema>;
 
 /** Fixed, code-built guest message. Never model text (guest-visible output stays deterministic). */
-export function maintenanceGuestNote(scheduledOn: string, priority: string): string {
+export function maintenanceGuestNote(scheduledOn: string, todayYmd = manilaTodayYmd()): string {
   const date = new Date(`${scheduledOn}T12:00:00+08:00`).toLocaleDateString('en-US', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     timeZone: 'Asia/Manila',
   });
-  return priority === 'urgent'
+  return scheduledOn === todayYmd
     ? `Thanks for letting us know. We're on it and have scheduled a fix for today (${date}).`
     : `Thanks for letting us know. We've scheduled a fix for ${date}.`;
 }
@@ -106,10 +107,9 @@ const maintenanceCreateItem: AgentActionDef<MaintenanceCreateItemPayload> = {
   normalizeEdit(previous, next) {
     if (!next.notify_guest) return next;
     const noteUntouched = (next.guest_note ?? '') === (previous.guest_note ?? '');
-    const timingChanged =
-      next.scheduled_on !== previous.scheduled_on || next.priority !== previous.priority;
-    if ((noteUntouched && timingChanged) || !next.guest_note?.trim()) {
-      return { ...next, guest_note: maintenanceGuestNote(next.scheduled_on, next.priority) };
+    const dateChanged = next.scheduled_on !== previous.scheduled_on;
+    if ((noteUntouched && dateChanged) || !next.guest_note?.trim()) {
+      return { ...next, guest_note: maintenanceGuestNote(next.scheduled_on) };
     }
     return next;
   },
@@ -172,6 +172,14 @@ const maintenanceCreateItem: AgentActionDef<MaintenanceCreateItemPayload> = {
       .eq('id', id)
       .maybeSingle();
     if (!data || data.completed_at) return false;
+    if (data.recurrence_series_id) {
+      const { count } = await createServiceClient()
+        .from('maintenance_items')
+        .select('id', { count: 'exact', head: true })
+        .eq('recurrence_series_id', data.recurrence_series_id)
+        .not('completed_at', 'is', null);
+      if ((count ?? 0) > 0) return false;
+    }
     await deleteMaintenanceItem(id, data.recurrence_series_id ? 'all' : 'this');
     return true;
   },

@@ -972,15 +972,17 @@ export async function executeGuestReceptionistTool(input: {
         `You've reached the limit of ${MAINTENANCE_REPORT_DAILY_LIMIT} reports a day. Message the host directly for anything else urgent.`
       );
     }
-    const { data: orgRow } = await createServiceClient()
+    const { data: propertyRow } = await createServiceClient()
       .from('properties')
-      .select('organization_id')
+      .select('organization_id, name')
       .eq('id', propertyId)
       .maybeSingle();
-    const reportOrgId = orgRow?.organization_id ? String(orgRow.organization_id) : null;
-    if (reportOrgId) {
+    const organizationId = propertyRow?.organization_id
+      ? String(propertyRow.organization_id)
+      : null;
+    if (organizationId) {
       const outcome = await fileGuestMaintenanceReport({
-        organizationId: reportOrgId,
+        organizationId,
         propertyId,
         conversationId,
         guestUserId,
@@ -989,19 +991,6 @@ export async function executeGuestReceptionistTool(input: {
       if (outcome === 'filed' || outcome === 'auto_done') {
         return emptyResult(
           "Thanks for letting me know. I've passed this to your host so they can schedule the fix."
-        );
-      }
-      if (outcome === 'autonomy_off') {
-        await createNotification({
-          organizationId: reportOrgId,
-          propertyId,
-          type: 'maintenance_guest_reported',
-          title: 'Guest reported a maintenance issue',
-          body: description.slice(0, 200),
-          conversationId,
-        });
-        return emptyResult(
-          "Thanks for letting me know. I've passed this to your host so they can follow up."
         );
       }
     }
@@ -1015,14 +1004,6 @@ export async function executeGuestReceptionistTool(input: {
       },
       'guest_ai'
     );
-    const { data: propertyRow } = await createServiceClient()
-      .from('properties')
-      .select('organization_id, name')
-      .eq('id', propertyId)
-      .maybeSingle();
-    const organizationId = propertyRow?.organization_id
-      ? String(propertyRow.organization_id)
-      : null;
     if (organizationId) {
       // Both writes are best-effort (never block the guest's confirmation on them) — matches the
       // non-fatal posture documented on activityLog.ts / notificationService.ts.

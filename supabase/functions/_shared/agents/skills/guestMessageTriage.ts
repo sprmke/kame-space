@@ -93,7 +93,7 @@ export function buildMaintenanceProposal(
     recurrence_interval: null,
     conversation_id: ctx.conversationId,
     notify_guest: ctx.notifyGuest,
-    guest_note: ctx.notifyGuest ? maintenanceGuestNote(scheduledOn, priority) : null,
+    guest_note: ctx.notifyGuest ? maintenanceGuestNote(scheduledOn, ctx.todayYmd) : null,
   };
 
   const why = [

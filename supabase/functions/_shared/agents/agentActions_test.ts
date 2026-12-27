@@ -16,7 +16,7 @@ const base = {
   recurrence_interval: null,
   conversation_id: null,
   notify_guest: true,
-  guest_note: maintenanceGuestNote('2026-12-28', 'high'),
+  guest_note: maintenanceGuestNote('2026-12-28'),
 };
 
 Deno.test('validateAgentEdit: a new date rewrites the untouched guest note', () => {
@@ -25,7 +25,7 @@ Deno.test('validateAgentEdit: a new date rewrites the untouched guest note', () 
     scheduled_on: '2027-01-04',
   });
   assert(out.ok);
-  assertEquals(out.payload.guest_note, maintenanceGuestNote('2027-01-04', 'high'));
+  assertEquals(out.payload.guest_note, maintenanceGuestNote('2027-01-04'));
   assertStringIncludes(String(out.payload.guest_note), 'Jan 4');
 });
 
@@ -46,7 +46,14 @@ Deno.test('validateAgentEdit: turning guest notes on fills the fixed note', () =
     { ...base, notify_guest: true, guest_note: null, priority: 'urgent' }
   );
   assert(out.ok);
-  assertEquals(out.payload.guest_note, maintenanceGuestNote('2026-12-28', 'urgent'));
+  assertEquals(out.payload.guest_note, maintenanceGuestNote('2026-12-28'));
+});
+
+Deno.test('maintenanceGuestNote: says today only when the fix is today', () => {
+  assertStringIncludes(maintenanceGuestNote('2026-12-28', '2026-12-28'), 'for today (');
+  const later = maintenanceGuestNote('2027-01-04', '2026-12-28');
+  assertEquals(later.includes('today'), false);
+  assertStringIncludes(later, 'Jan 4');
 });
 
 Deno.test('validateAgentEdit: rejects an unknown field', () => {

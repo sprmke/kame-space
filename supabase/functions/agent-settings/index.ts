@@ -19,7 +19,10 @@ import { loadActionStats } from '../_shared/agents/agentStats.ts';
 import { resolveAiFeatureBlocker } from '../_shared/aiUsageService.ts';
 import { jsonError, jsonSuccess, jsonUpgradeHook, readJsonBody } from '../_shared/httpResponse.ts';
 import { orgHasPropertyWithFeature } from '../_shared/planEntitlements.ts';
-import { listPropertyIdsForOrganization, resolveOrgAccessContext } from '../_shared/propertyScope.ts';
+import {
+  listPropertyIdsForOrganization,
+  resolveOrgAccessContext,
+} from '../_shared/propertyScope.ts';
 import { serveAuthenticated } from '../_shared/serveEdge.ts';
 
 function describeActions() {
@@ -31,7 +34,7 @@ function describeActions() {
 
 serveAuthenticated('agent-settings', async (req, user) => {
   if (req.method === 'GET') {
-    const ctx = await resolveOrgAccessContext(req);
+    const ctx = await resolveOrgAccessContext(req, 'org.settings:view');
     const [settings, planEligible, aiBlocker, stats] = await Promise.all([
       getAgentOrgSettings(ctx.org.id),
       orgHasPropertyWithFeature(ctx.org.id, 'aiDashboardAssistant'),

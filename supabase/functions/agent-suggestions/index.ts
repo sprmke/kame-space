@@ -1,7 +1,7 @@
 /**
  * agent-suggestions — the host's Decisions inbox (#846).
  *
- * GET  ?property_id=<id>&filter=pending|done|declined   one property
+ * GET  ?property_id=<id>&filter=pending|done|declined   one property; each row has `can`
  * GET  ?org_slug=<slug>&filter=...                      every property the member may see
  * GET  ...&counts=1                                     {enabled, counts per property, total} (nav badge)
  * POST { action: approve | decline | revise | undo, suggestion_id, ... }
@@ -33,6 +33,10 @@ import {
 } from '../_shared/agents/agentSuggestions.ts';
 import { jsonError, jsonResponse, jsonSuccess, readJsonBody } from '../_shared/httpResponse.ts';
 import {
+  hasPropertyPermission,
+  type TeamPermissionId,
+} from '../_shared/propertyTeamPermissions.ts';
+import {
   type AuthenticatedUser,
   resolvePropertyIdsWithPermissionForOrgUser,
   verifyOrgListAccess,
@@ -42,7 +46,11 @@ import { catchPlanFeatureError, requirePropertyFeature } from '../_shared/planEn
 import { serveAuthenticated } from '../_shared/serveEdge.ts';
 
 const FILTERS: readonly SuggestionListFilter[] = ['pending', 'done', 'declined'];
-const MAINTENANCE_VIEW_PERMISSION = getAgentAction('maintenance.create_item').viewPermission;
+const MAINTENANCE_ACTION = getAgentAction('maintenance.create_item');
+const MAINTENANCE_VIEW_PERMISSION = MAINTENANCE_ACTION.viewPermission;
+const INBOX_VIEW_PERMISSION: TeamPermissionId = 'inbox:view';
+
+type DecisionCapabilities = { decide: boolean; undo: boolean; openChat: boolean };
 
 function readFilter(url: URL): SuggestionListFilter {
   const raw = url.searchParams.get('filter');
@@ -57,19 +65,32 @@ async function handleGet(req: Request, user: AuthenticatedUser): Promise<Respons
   const orgSlug = url.searchParams.get('org_slug')?.trim() || null;
   let organizationId: string;
   let propertyIds: string[];
+  let capabilitiesFor: () => Promise<(propertyId: string) => DecisionCapabilities>;
 
   if (propertyId) {
     const access = await verifyPropertyAccess(req, propertyId, MAINTENANCE_VIEW_PERMISSION, user);
     organizationId = access.org.id;
     propertyIds = [propertyId];
+    const can: DecisionCapabilities = {
+      decide: hasPropertyPermission(access.permissions, MAINTENANCE_ACTION.permission),
+      undo: hasPropertyPermission(access.permissions, MAINTENANCE_ACTION.undoPermission),
+      openChat: hasPropertyPermission(access.permissions, INBOX_VIEW_PERMISSION),
+    };
+    capabilitiesFor = () => Promise.resolve(() => can);
   } else if (orgSlug) {
     const { org } = await verifyOrgListAccess(req, undefined, orgSlug, user);
     organizationId = org.id;
-    propertyIds = await resolvePropertyIdsWithPermissionForOrgUser(
-      user.id,
-      org.id,
-      MAINTENANCE_VIEW_PERMISSION
-    );
+    const idsWith = (leaf: TeamPermissionId) =>
+      resolvePropertyIdsWithPermissionForOrgUser(user.id, org.id, leaf);
+    propertyIds = await idsWith(MAINTENANCE_VIEW_PERMISSION);
+    capabilitiesFor = async () => {
+      const [decide, undo, openChat] = await Promise.all([
+        idsWith(MAINTENANCE_ACTION.permission).then((ids) => new Set(ids)),
+        idsWith(MAINTENANCE_ACTION.undoPermission).then((ids) => new Set(ids)),
+        idsWith(INBOX_VIEW_PERMISSION).then((ids) => new Set(ids)),
+      ]);
+      return (id) => ({ decide: decide.has(id), undo: undo.has(id), openChat: openChat.has(id) });
+    };
   } else {
     return jsonError(req, 'property_id or org_slug is required', 400);
   }
@@ -83,8 +104,14 @@ async function handleGet(req: Request, user: AuthenticatedUser): Promise<Respons
     return jsonSuccess(req, { enabled: settings.enabled, counts, total });
   }
 
-  const rows = await listSuggestions({ organizationId, propertyIds, filter: readFilter(url) });
-  return jsonSuccess(req, rows.map(serializeSuggestion));
+  const [rows, can] = await Promise.all([
+    listSuggestions({ organizationId, propertyIds, filter: readFilter(url) }),
+    capabilitiesFor(),
+  ]);
+  return jsonSuccess(
+    req,
+    rows.map((row) => ({ ...serializeSuggestion(row), can: can(row.property_id ?? '') }))
+  );
 }
 
 function conflict(req: Request, err: SuggestionConflictError): Response {
@@ -102,12 +129,7 @@ async function handlePost(req: Request, user: AuthenticatedUser): Promise<Respon
     return jsonError(req, 'Decision not found', 404);
   }
   const def = getAgentAction(row.action_type);
-  const leaf =
-    action === 'undo'
-      ? def.undoPermission
-      : action === 'decline'
-        ? def.viewPermission
-        : def.permission;
+  const leaf = action === 'undo' ? def.undoPermission : def.permission;
   const access = await verifyPropertyAccess(req, row.property_id, leaf, user);
   if (access.org.id !== row.organization_id) return jsonError(req, 'Decision not found', 404);
 
