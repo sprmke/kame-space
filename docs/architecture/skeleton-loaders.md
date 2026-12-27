@@ -169,7 +169,7 @@ first data load. Both use the same page chrome, so nothing jumps when the chunk 
 | `/admin/support/faqs` · `/admin/playbook` | `SuperAdminListRouteSkeleton grouped`      | grouped rows (with / without summary)                                                                       |
 | `/admin/audit`                            | `SuperAdminAuditRouteSkeleton`             | `SuperAdminAuditBodySkeleton`                                                                               |
 | `/admin/rate-limits`                      | `SuperAdminRateLimitsRouteSkeleton`        | `SuperAdminCardListBodySkeleton`                                                                            |
-| `/admin/health` · `/admin/ai`             | `SuperAdminHealth/AiRouteSkeleton`         | tab strip + settings / overview body                                                                        |
+| `/admin/health` · `/admin/ai`             | `SuperAdminHealth/AiRouteSkeleton`         | tab strip + settings / overview body; `/admin/ai` adds `AgentHealthCardSkeleton` (real metric labels)       |
 | `/admin/ops-reports`                      | `SuperAdminOpsReportsRouteSkeleton`        | real title + Generate now, five report rows                                                                 |
 | `/admin/ops-reports/:reportId`            | `SuperAdminOpsReportDetailRouteSkeleton`   | real title + back link, four severity labels, finding cards                                                 |
 | `/admin` settings pages                   | `SuperAdminSettingsRouteSkeleton`          | `SuperAdminSettingsBodySkeleton`                                                                            |
