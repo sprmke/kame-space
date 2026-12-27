@@ -53,6 +53,7 @@ async function installAgentMemoryMocks(page: Page, { canEdit = true } = {}) {
       }),
     })
   );
+  let notes = [...NOTES];
   await page.route('**/functions/v1/agent-memories**', async (route) => {
     const method = route.request().method();
     if (method === 'GET') {
@@ -60,24 +61,28 @@ async function installAgentMemoryMocks(page: Page, { canEdit = true } = {}) {
         contentType: 'application/json',
         body: JSON.stringify({
           success: true,
-          data: { memories: NOTES, activeCount: NOTES.length, limit: 200, canEdit },
+          data: {
+            memories: notes,
+            atLimit: false,
+            limit: 200,
+            canEdit,
+            editablePropertyIds: [TEAM_E2E_PROPERTY_ID],
+          },
         }),
       });
       return;
     }
     const body = method === 'POST' ? route.request().postDataJSON() : {};
+    const memory = {
+      ...NOTES[0],
+      id: method === 'POST' ? 'memory-e2e-new' : NOTES[0].id,
+      ...body,
+    };
+    if (method === 'POST') notes = [memory, ...notes];
+    if (method === 'DELETE') notes = notes.filter((n) => n.id !== memory.id);
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify({
-        success: true,
-        data: {
-          memory: {
-            ...NOTES[0],
-            id: method === 'POST' ? 'memory-e2e-new' : NOTES[0].id,
-            ...body,
-          },
-        },
-      }),
+      body: JSON.stringify({ success: true, data: { memory } }),
     });
   });
 }

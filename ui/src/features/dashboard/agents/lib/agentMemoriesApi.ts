@@ -16,9 +16,11 @@ export type AgentMemory = {
 
 export type AgentMemoriesResponse = {
   memories: AgentMemory[];
-  /** Every active note in the org, including guest notes this member cannot see. */
-  activeCount: number;
+  /** The org is at the cap, counting guest notes this member cannot see. */
+  atLimit: boolean;
   limit: number;
+  /** Properties this member may add or change notes for (property and guest notes). */
+  editablePropertyIds: string[];
   canEdit: boolean;
 };
 
