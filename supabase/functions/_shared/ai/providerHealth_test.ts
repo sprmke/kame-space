@@ -9,6 +9,8 @@ const ENV_KEYS = [
   'GEMINI_API_KEY',
   'GROQ_API_KEY',
   'ANTHROPIC_API_KEY',
+  'OPENAI_API_KEY',
+  'OPENCODE_GO_API_KEY',
   'AI_CHAIN_OVERRIDE_AI_INTEGRATION_VERIFY',
 ] as const;
 
@@ -45,8 +47,8 @@ Deno.test(
           )) as typeof fetch;
         const health = await probeAiProviders({ force: true });
         assertEquals(
-          [health.available, health.geminiConfigured, health.error],
-          [true, false, null]
+          [health.available, health.geminiConfigured, health.error, health.configuredProviders],
+          [true, false, null, ['anthropic']]
         );
       }
     );
@@ -58,4 +60,15 @@ Deno.test('probeAiProviders - not configured when no provider has a key', async 
     const health = await probeAiProviders({ force: true });
     assertEquals([health.available, health.error], [false, 'AI is not configured']);
   });
+});
+
+Deno.test('probeAiProviders - names every configured provider, in registry order', async () => {
+  await withEnv(
+    { GROQ_API_KEY: 'gsk-test', OPENAI_API_KEY: 'sk-test', GEMINI_API_KEY: 'g-test' },
+    async () => {
+      globalThis.fetch = (() => Promise.reject(new Error('offline'))) as typeof fetch;
+      const health = await probeAiProviders({ force: true });
+      assertEquals(health.configuredProviders, ['openai', 'gemini', 'groq']);
+    }
+  );
 });
