@@ -758,6 +758,15 @@ Use the check icon on the reminder row, card, or calendar day. On phone, open th
 
 Yes, with AI agents on (Settings > AI features > AI agents, Pro and Business plans). When a guest writes that something is broken, the AI prepares a maintenance task with a priority and date and puts it in Decisions. You approve, edit, decline, or tell the AI what to change. Nothing is created without your approval unless you set it to Do it automatically, and automatic tasks can be undone for 24 hours. A guest report waits in Decisions until you act on it. If you set the action to Off, guest chat reports go straight to Maintenance as before.
 
+### Can I tell the AI who to call for repairs?
+
+- category: Maintenance & Operations
+- audience: host
+- source: docs/guides/routes/org/settings.md
+- order: 85
+
+Yes. Go to Settings > AI features > What the AI knows and add a note, such as "Our plumber is Mang Jun. Call him first for leaks." A note can apply to all properties or one. When the AI prepares a maintenance task that fits, it adds your note to the task so you see it before you approve. Remove a note and the AI stops using it. You need AI agents on.
+
 ### What can I ask the AI assistant?
 
 - category: AI Assistant

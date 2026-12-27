@@ -138,6 +138,7 @@ Decline reasons: `not_an_issue`, `already_handled`, `duplicate`, `wrong_details`
 | Org Decisions      | `/org/:orgSlug/decisions` (`agents/pages/OrgDecisionsPage.tsx`), property filter `?property=`         |
 | List, card, sheets | `agents/components/DecisionsPanel.tsx`, `DecisionCard.tsx`, `Decision{Edit,Revise,Decline}Dialog.tsx` |
 | Settings           | Org Settings > AI features > **AI agents** (`agents/components/OrgAgentSettingsGroup.tsx`)            |
+| Memory             | Org Settings > AI features > **What the AI knows** (`agents/components/AgentMemoriesGroup.tsx`)       |
 | Nav                | Property and org sidebar item **Decisions** with the pending count; shown only while agents are on    |
 | Data               | `agents/hooks/useDecisions.ts` (TanStack Query), `agents/lib/agentDecisionsApi.ts`                    |
 

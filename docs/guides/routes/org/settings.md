@@ -65,6 +65,8 @@ Organization settings control your brand identity and public presence: logo, nam
 
 - Q: How do I let AI prepare maintenance tasks from guest messages?
   A: Here, under **AI features → AI agents**. Turn it on, then choose Ask me (every task waits in Decisions for your approval) or Do it automatically (you can undo for 24 hours). AI agents are part of the Pro and Business plans.
+- Q: How do I teach the AI something about my property, like who our plumber is?
+  A: Here, under **AI features → What the AI knows**. Tap **Add note**, write the note, pick a type and whether it applies to all properties or one. When the AI prepares a maintenance item that fits, it adds your note to the item. The group shows once AI agents are on.
 - Q: Where do I set up the AI voice receptionist?
   A: Here, under **AI features → Voice receptionist**. One voice and persona apply to all your properties. Tick a property under **Disable on specific properties** to keep it off there. The receptionist is included on the Business plan and above.
 - Q: Where do I set the email address guests see on booking messages?
@@ -243,6 +245,20 @@ Opt-in switch for event-driven agents that prepare work for the host in **Decisi
 Each action shows last-30-day numbers (prepared, approved as is, edited, declined). After 10+ decisions with 85% or more approved as is and no undo, a note suggests switching to **Do it automatically**.
 
 Save path: **Save AI agent settings** → `PATCH agent-settings?org_slug=` (`org.settings.aiAssistant:edit`). Activity: `agent.settings_changed`. Unsaved edits are guarded (`useUnsavedChangesGuard`). UI: `ui/src/features/dashboard/agents/components/OrgAgentSettingsGroup.tsx`. Architecture: [`agents.md`](../../../architecture/agents.md).
+
+**What the AI knows (nested)**
+
+Short notes the AI adds to the decisions it prepares ("Our plumber is Mang Jun. Call him first for leaks."). Shown only while AI agents are on (saved). Notes are grouped: **All properties** first, then each property, then **Guests at** a property (guest notes, listed only for members who can read that property's inbox).
+
+| Field      | Storage                                    | Notes                                                        |
+| ---------- | ------------------------------------------ | ------------------------------------------------------------ |
+| Note       | `agent_memories.content`                   | 3 to 500 characters, counter under the field                 |
+| Type       | `agent_memories.kind`                      | Fact, Preference, How to (`procedure`)                       |
+| Applies to | `agent_memories.scope_type`, `property_id` | All properties or one property; set when adding, fixed after |
+
+**Add note** (header) opens a sheet on phones and a dialog on desktop; **Save note** stays off until the note has 3 characters. Each note has **Edit note** and **Remove note** (confirm: "Remove this note?"; the note is archived and the AI stops using it). Up to 200 notes; at the limit the add button hides and a line says to remove one. Members without `org.settings.aiAssistant:edit`, or orgs without a plan that includes AI agents, see the list without buttons.
+
+API: `GET/POST/PATCH/DELETE agent-memories?org_slug=` (read `org.settings:view`, write `org.settings.aiAssistant:edit`). Activity: `agent.memory_changed`. Unsaved edits in the sheet are guarded (`useGuardedClose`). UI: `ui/src/features/dashboard/agents/components/AgentMemoriesGroup.tsx`, `AgentMemoryDialog.tsx`.
 
 **Chat panel** (not this page): floating sparkles button → slide-over (`sm:max-w-xl` chat-only; wider when canvas is open). Empty chat centers a **Questions / Actions** mode switch (5 randomized prompt cards from `assistantSuggestions.ts`). Tap sends the prompt. While the assistant is working, a left-aligned message bubble with sparkles and bouncing dots appears in the thread (not a floating “Thinking…” line). Composer text is full-width and left-aligned; it grows up to 10 lines, then scrolls. Attach, context pin, and send sit on a row under the text. Paperclip (JPEG/PNG/WebP/PDF, max 3 × 4 MB) + **context pin hub** (`ChatComposerContextHub` — bookmark icon opens module list, drill into items, **Back** returns to modules; current-page module labeled **This page**; max 8 chips) + **Search all modules…** / **Cmd/Ctrl+K** command palette (`ChatContextCommandPalette`, same two-step drill-down) + **mic (speech-to-text**, Chrome/Safari/Edge on HTTPS — tap to start/stop, appends to existing text, stops on send) + send. Pins travel as `attachedContext[]` and do not overwrite the current page's `pageContext`. Asking for a booking file (approved GAF, receipt, ID) shows a preview card from the Files tab, not only a status summary. A booking journey or a table with more than 8 rows shows **Open** → `ChatCanvasOverlay` (split at `lg` / replace below). Suggested chips fill the composer. History (clock) lists your chats grouped by day, with search, wrapping titles, and delete (confirm).
 
