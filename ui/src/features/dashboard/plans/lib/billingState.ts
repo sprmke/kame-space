@@ -85,7 +85,9 @@ export function describeBillingState(input: DescribeInput): BillingStateView {
     strip: {
       tone: 'warning',
       message: 'Your last receipt was not accepted. Upload a new one to finish paying.',
-      actions: input.canManage ? ['pay_now'] : [],
+      actions: input.canManage
+        ? ['pay_now', ...(view.strip?.actions ?? []).filter((action) => action !== 'pay_now')]
+        : [],
     },
   };
 }

@@ -191,7 +191,7 @@ Distinct from:
 - **Waiting UX:** animated **`ParkingHostSearchVisual`** (radar pulse) while finding a host; compact countdown row (“Updates within · MM:SS”) + thin drain bar — not a giant timer
 - While finding a host: **Cancel request** only; browse appears on terminal / paid
 - **Pay to confirm:** a **Rent / Service fee / Total** breakdown above **Pay now** + cancel; short non-refundable note. The nightly price shown on cards and the detail page is the host's own rate; the breakdown here and the PayMongo checkout total always agree (same snapshot once a pending transaction exists).
-- **Bank transfer (while PayMongo is off, `platform_payment_settings.paymongo_enabled = false`):** `create-parking-payment-checkout` returns `mode: 'manual'` with the payee accounts instead of a link, and **Pay now** opens **`ManualPaymentSheet`** (bottom sheet on phones): disabled **Pay online** tile with **Coming soon**, the exact amount, account cards with copy and QR, then reference number, amount, date sent, receipt (JPG, PNG, WebP, HEIC or PDF, max 10 MB) and an optional note. **Send receipt** posts multipart to `submit-manual-payment`. While the receipt is under review the headline reads **Checking your payment**, the payment timer is paused, and Pay now and Cancel are hidden. A rejected receipt shows the reason and **Upload a new receipt**. Super admins review in `/admin/pricing/payment-reviews`.
+- **Bank transfer (while PayMongo is off, `platform_payment_settings.paymongo_enabled = false`):** `create-parking-payment-checkout` returns `mode: 'manual'` with the payee accounts instead of a link, and **Pay now** opens **`ManualPaymentSheet`** (bottom sheet on phones): disabled **Pay online** tile with **Coming soon**, the exact amount, account cards with copy and QR, then reference number, amount, date sent, receipt (JPG, PNG, WebP, HEIC or PDF, max 10 MB) and an optional note. **Send receipt** posts multipart to `submit-manual-payment`. While the receipt is under review the headline reads **Checking your payment**, the payment timer is paused, and Pay now and Cancel are hidden. A rejected receipt shows the reason and **Upload a new receipt** while bank transfer is on; once PayMongo is back the guest just sees **Pay now**. Closing the sheet after changing any field asks before dropping it. Super admins review in `/admin/pricing/payment-reviews`.
 - Paid: the same **Rent / Service fee / Total** breakdown (now the exact amount charged) plus slot + access; host/endorsement under fold; support phone after pay / terminal
 - `NO_HOST_AVAILABLE` / `CANCELLED`: short detail + **Browse parking**
 - Host booking detail uses the same **Match · Pay · Done** stepper for pending/payment/review
@@ -278,11 +278,11 @@ development; otherwise it is muted plain text. The same items feed the page's
 
 ## Testing
 
-| Layer | Path / spec                                                                                               | Manual             |
-| ----- | --------------------------------------------------------------------------------------------------------- | ------------------ |
-| Unit  | `parkingStatusMachine_test.ts`                                                                            | —                  |
-| E2E   | [`parking-playwright.md`](../testing/parking-playwright.md)                                               | PayMongo `@live`   |
-| E2E   | `ui/e2e/features/parking/guest/parkingGuestManualPayment.spec.ts` (bank transfer, under review, rejected) | Real bank transfer |
+| Layer | Path / spec                                                                                                                                 | Manual             |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| Unit  | `parkingStatusMachine_test.ts`                                                                                                              | —                  |
+| E2E   | [`parking-playwright.md`](../testing/parking-playwright.md)                                                                                 | PayMongo `@live`   |
+| E2E   | `ui/e2e/features/parking/guest/parkingGuestManualPayment.spec.ts` (bank transfer, under review, rejected, unsaved amount, PayMongo back on) | Real bank transfer |
 
 ---
 

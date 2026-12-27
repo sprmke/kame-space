@@ -100,25 +100,34 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const initialAmount = checkout ? String(checkout.amountPhp) : '';
+  const [initialPaidOn, setInitialPaidOn] = useState(paidOn);
+
   useEffect(() => {
     if (!open) return;
+    const today = manilaTodayIso();
     setReference('');
-    setPaidOn(manilaTodayIso());
-    setAmount(checkout ? String(checkout.amountPhp) : '');
+    setPaidOn(today);
+    setInitialPaidOn(today);
+    setAmount(initialAmount);
     setNote('');
     setFile(null);
     setError(null);
-  }, [open, checkout]);
+  }, [open, initialAmount]);
 
-  const isDirty = reference.trim() !== '' || file !== null || note.trim() !== '';
+  const isDirty =
+    reference.trim() !== '' ||
+    file !== null ||
+    note.trim() !== '' ||
+    amount !== initialAmount ||
+    paidOn !== initialPaidOn;
   const accounts = checkout?.payment.accounts ?? [];
   const rejected = checkout?.receipt?.status === 'rejected' ? checkout.receipt : null;
 
-  const validate = ():
-    | { ok: true; file: File; amount: number }
-    | { ok: false; error: string } => {
+  const validate = (): { ok: true; file: File; amount: number } | { ok: false; error: string } => {
     const amountValue = Number(amount);
-    if (!reference.trim()) return { ok: false, error: 'Enter the reference number from your receipt.' };
+    if (!reference.trim())
+      return { ok: false, error: 'Enter the reference number from your receipt.' };
     if (!file) return { ok: false, error: 'Attach a photo or PDF of your receipt.' };
     if (!Number.isFinite(amountValue) || amountValue <= 0) {
       return { ok: false, error: 'Enter the amount you sent.' };
@@ -130,7 +139,7 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
   };
 
   const submit = async (): Promise<boolean> => {
-    if (!checkout) return false;
+    if (!checkout || submitting) return false;
     const valid = validate();
     if (!valid.ok) {
       setError(valid.error);

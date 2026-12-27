@@ -45,18 +45,18 @@ Routes:
 - **Layout:** pinned subscription summary card above the tab strip (**Plans** / Billing / Compare / FAQs). Default tab is **Plans**. Money deep-links (`?tab=billing`, checkout return, notification "open Billing") still land on **Billing**. Section titles live **inside** each tab's card (**Choose your plan**, **Payment history**, **Compare features**, **Frequently asked questions**). The Billing tab shows **Payment history**, then a collapsed **Billing details** card.
 - **Summary card states** (`describeBillingState` in `billingState.ts`):
 
-  | State                          | Line under the plan name               | Strip and actions                                                                     |
-  | ------------------------------ | -------------------------------------- | ------------------------------------------------------------------------------------- |
-  | Free                           | -                                      | -                                                                                     |
-  | Active                         | `Renews {date} · ₱{next} next payment` | -                                                                                     |
-  | Active, renewal link open      | `Renews {date}`                        | Your renewal payment is ready. **Pay renewal**                                        |
-  | Downgrade scheduled            | `Changes to {plan} on {date}`          | You keep {current} until {date}. **Keep {current}**                                   |
-  | Cancel scheduled               | `Ends {date}`                          | Moves to Free on {date}. **Resume plan**                                              |
-  | Trial (reward)                 | `Trial ends {date}`                    | Keep {plan} after your trial. **Keep {plan}**                                         |
-  | Past due                       | `Payment due since {date}`             | Pay by {grace end} to keep paid features. **Pay now**, **Cancel plan**                |
-  | Suspended                      | `Paid features paused since {date}`    | Pay to turn them back on. Ends on {auto-cancel date}. **Pay now**, **Switch to Free** |
-  | Bank transfer receipt sent     | (the state's own line)                 | We got your receipt and are checking it. No actions                                   |
-  | Bank transfer receipt rejected | (the state's own line)                 | Your last receipt was not accepted. **Upload a new receipt**                          |
+  | State                          | Line under the plan name               | Strip and actions                                                                          |
+  | ------------------------------ | -------------------------------------- | ------------------------------------------------------------------------------------------ |
+  | Free                           | -                                      | -                                                                                          |
+  | Active                         | `Renews {date} · ₱{next} next payment` | -                                                                                          |
+  | Active, renewal link open      | `Renews {date}`                        | Your renewal payment is ready. **Pay renewal**                                             |
+  | Downgrade scheduled            | `Changes to {plan} on {date}`          | You keep {current} until {date}. **Keep {current}**                                        |
+  | Cancel scheduled               | `Ends {date}`                          | Moves to Free on {date}. **Resume plan**                                                   |
+  | Trial (reward)                 | `Trial ends {date}`                    | Keep {plan} after your trial. **Keep {plan}**                                              |
+  | Past due                       | `Payment due since {date}`             | Pay by {grace end} to keep paid features. **Pay now**, **Cancel plan**                     |
+  | Suspended                      | `Paid features paused since {date}`    | Pay to turn them back on. Ends on {auto-cancel date}. **Pay now**, **Switch to Free**      |
+  | Bank transfer receipt sent     | (the state's own line)                 | We got your receipt and are checking it. No actions                                        |
+  | Bank transfer receipt rejected | (the state's own line)                 | Your last receipt was not accepted. **Upload a new receipt**, then the state's own actions |
 
   Members see the same lines with no actions and "Only the organization owner can change billing." An **account credit** chip shows when the balance is above zero; "₱X for new properties is added to your next payment" shows when a true-up is owed.
 

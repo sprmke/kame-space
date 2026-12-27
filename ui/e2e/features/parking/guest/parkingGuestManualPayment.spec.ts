@@ -92,4 +92,35 @@ test.describe('@ci parking guest bank transfer payment', () => {
     const sheet = page.getByRole('dialog', { name: 'Pay by bank transfer' });
     await expect(sheet.getByText('Your last receipt was not accepted')).toBeVisible();
   });
+
+  test('closing the sheet after changing only the amount asks before dropping it', async ({
+    page,
+  }) => {
+    const state = createParkingFlowState();
+    state.manualPayments = true;
+    await installParkingFlowMocks(page, state);
+    await openPaymentStep(page, state);
+
+    await page.getByRole('button', { name: 'Pay now' }).click({ timeout: 20_000 });
+    const sheet = page.getByRole('dialog', { name: 'Pay by bank transfer' });
+    await sheet.getByLabel('Amount sent').fill('1');
+    await page.keyboard.press('Escape');
+
+    const prompt = page.getByRole('alertdialog');
+    await expect(prompt).toBeVisible();
+    await prompt.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(sheet.getByLabel('Amount sent')).toHaveValue('1');
+  });
+
+  test('once online payment is back, an old rejected receipt no longer shows', async ({ page }) => {
+    const state = createParkingFlowState();
+    state.manualPayments = false;
+    state.manualReceipt = manualReceiptSummary('rejected');
+    await installParkingFlowMocks(page, state);
+    await openPaymentStep(page, state);
+
+    await expect(page.getByRole('button', { name: 'Pay now' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('Your last receipt was not accepted')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Upload a new receipt' })).toHaveCount(0);
+  });
 });

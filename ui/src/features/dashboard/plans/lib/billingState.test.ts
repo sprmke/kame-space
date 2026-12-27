@@ -170,6 +170,18 @@ describe('describeBillingState', () => {
     expect(describe_(sub(), { ...extra, canManage: false }).strip?.actions).toEqual([]);
   });
 
+  it('a rejected receipt keeps the owner actions the state already offers', () => {
+    const extra = { openCheckout: { purpose: 'renewal', manualReceipt: 'rejected' } };
+    const suspended = describe_(sub({ status: 'suspended' }), extra);
+    const plain = describe_(sub({ status: 'suspended' }));
+    expect(suspended.strip?.actions[0]).toBe('pay_now');
+    for (const action of plain.strip?.actions ?? []) {
+      expect(suspended.strip?.actions).toContain(action);
+    }
+    expect(suspended.strip?.actions).toContain('switch_to_free');
+    expect(new Set(suspended.strip?.actions).size).toBe(suspended.strip?.actions.length);
+  });
+
   it('a Free org paying for its first plan by bank transfer still sees the receipt state', () => {
     const checking = describe_(null, {
       openCheckout: { purpose: 'initial', manualReceipt: 'submitted' },

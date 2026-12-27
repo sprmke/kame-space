@@ -47,9 +47,18 @@ export type ManualCheckout = {
 
 const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
 export const RECEIPT_UPLOAD_FAILED = 'Could not upload your receipt. Try again.';
-export const RECEIPT_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf';
+const RECEIPT_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/heic',
+  'image/heif',
+  'application/pdf',
+];
 
-const RECEIPT_TYPES = new Set(RECEIPT_ACCEPT.split(','));
+export const RECEIPT_ACCEPT = [...RECEIPT_MIME_TYPES, '.heic', '.heif'].join(',');
+
+const RECEIPT_TYPES = new Set(RECEIPT_MIME_TYPES);
 
 /** Client-side pre-check only; the server checks the file bytes again. */
 export function receiptFileError(file: File): string | null {
