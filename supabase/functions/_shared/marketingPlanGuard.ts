@@ -148,7 +148,7 @@ function withoutPropertyName(text: string, propertyName: string | undefined): st
   const name = propertyName?.trim();
   if (!name) return text;
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return text.replace(new RegExp(escaped, 'gi'), ' ');
+  return text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'giu'), ' ');
 }
 
 /**

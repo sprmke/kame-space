@@ -132,3 +132,10 @@ Deno.test('guard: a month in the property name is not a claimed month', () => {
     guardPlanCopy('May Residences has two nights open.', claims).some((v) => v.kind === 'month')
   );
 });
+
+Deno.test('guard: the name is only removed as a whole word', () => {
+  assertEquals(
+    guardPlanCopy('Unit 12 nights open.', claims, { propertyName: 'Unit 1' }).map((v) => v.value),
+    ['12', '12']
+  );
+});
