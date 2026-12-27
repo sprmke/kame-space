@@ -34,7 +34,10 @@ import {
   notifyOrgBillingOnce,
 } from './orgBillingNotify.ts';
 import { createOrgSubscriptionCheckoutLink } from './orgSubscriptionCheckout.ts';
-import { orgHasManualReceiptUnderReview } from './manualPaymentDetails.ts';
+import {
+  orgHasManualReceiptUnderReview,
+  settleStrandedOrgReceipts,
+} from './manualPaymentDetails.ts';
 import {
   fulfillOrgSubscriptionPayment,
   retryUnappliedOrgPayments,
@@ -560,6 +563,12 @@ export async function runPlatformBillingCycle(
       counters.errors += retry.errors;
     } catch (err) {
       console.error('[platform-billing-cron] unapplied retry', err);
+      counters.errors += 1;
+    }
+    try {
+      await settleStrandedOrgReceipts();
+    } catch (err) {
+      console.error('[platform-billing-cron] stranded manual receipts', err);
       counters.errors += 1;
     }
   }

@@ -172,7 +172,7 @@ first data load. Both use the same page chrome, so nothing jumps when the chunk 
 | `/admin/ops-reports/:reportId`            | `SuperAdminOpsReportDetailRouteSkeleton`   | real title + back link, four severity labels, finding cards                                                 |
 | `/admin` settings pages                   | `SuperAdminSettingsRouteSkeleton`          | `SuperAdminSettingsBodySkeleton`                                                                            |
 | `/admin/parking/payouts`                  | `SuperAdminParkingPayoutsRouteSkeleton`    | settings card + payout ledger                                                                               |
-| `/admin/pricing/payment-reviews`          | `SuperAdminPaymentReviewsRouteSkeleton`    | status tabs + type select + receipt rows                                                                    |
+| `/admin/pricing/payment-reviews`          | `SuperAdminPaymentReviewsRouteSkeleton`    | fixed tab and filter labels + receipt rows (in-page: live toolbar, rows skeleton)                           |
 | `/admin/hosts/:hostId`                    | `SuperAdminHostShellRouteSkeleton`         | `SuperAdminHostShellBodySkeleton`                                                                           |
 | `/admin/orgs/:orgSlug`                    | `SuperAdminOrgShellRouteSkeleton`          | `SuperAdminOrgHubBodySkeleton`                                                                              |
 | `/admin/developments/:slug`               | `SuperAdminDevelopmentDetailRouteSkeleton` | `AppSettingsNavLayoutSkeleton`                                                                              |

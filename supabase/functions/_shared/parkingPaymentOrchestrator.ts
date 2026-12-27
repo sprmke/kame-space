@@ -240,11 +240,14 @@ export async function createParkingPaymentTransaction(
     } else if (sameSlot && existing.checkout_url && mode === 'online') {
       return { mode: 'online', checkoutUrl: String(existing.checkout_url) };
     }
+    const modeChanged = (existing.provider === 'manual') !== (mode === 'manual');
     await expirePendingParkingTransactions(
       bookingId,
-      sameSlot
-        ? 'Replaced after the payment method changed'
-        : 'Superseded by a new claim or a different parking slot'
+      !sameSlot
+        ? 'Superseded by a new claim or a different parking slot'
+        : modeChanged
+          ? 'Replaced after the payment method changed'
+          : 'Replaced with a new payment link'
     );
   }
 

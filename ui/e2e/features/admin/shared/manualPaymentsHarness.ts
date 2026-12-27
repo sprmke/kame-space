@@ -77,8 +77,12 @@ const mockPaymentSettings = {
 type ReviewRequest = Record<string, unknown>;
 
 /** Super-admin session with mocked receipts queue, receipt detail, review POST and settings. */
-export async function installManualPaymentsMocks(page: Page) {
+export async function installManualPaymentsMocks(
+  page: Page,
+  options: { reviewedElsewhere?: boolean } = {}
+) {
   const reviewRequests: ReviewRequest[] = [];
+  let reviewedElsewhere = false;
   await seedSupabaseAuthSession(page, 'host');
 
   await page.route('**/receipt-file.png', (route) =>
@@ -103,6 +107,19 @@ export async function installManualPaymentsMocks(page: Page) {
       if (request.method() === 'POST') {
         const body = request.postDataJSON() as ReviewRequest;
         reviewRequests.push(body);
+        if (options.reviewedElsewhere) {
+          reviewedElsewhere = true;
+          await fulfillJson(
+            route,
+            {
+              success: false,
+              error: 'This receipt was already reviewed.',
+              code: 'already_reviewed',
+            },
+            409
+          );
+          return;
+        }
         await fulfillJson(route, {
           success: true,
           data: body.action === 'approve' ? { outcome: 'confirmed' } : { status: 'rejected' },
@@ -115,7 +132,19 @@ export async function installManualPaymentsMocks(page: Page) {
         await fulfillJson(route, {
           success: true,
           data: {
-            receipt: { ...receipt, fileUrl: `${url.origin}/storage/v1/receipt-file.png` },
+            receipt: {
+              ...receipt,
+              ...(reviewedElsewhere
+                ? {
+                    status: 'approved',
+                    outcome: 'confirmed',
+                    amountReceived: 650,
+                    reviewedAt: '2026-12-26T03:00:00.000Z',
+                    reviewerEmail: 'admin@example.com',
+                  }
+                : {}),
+              fileUrl: `${url.origin}/storage/v1/receipt-file.png`,
+            },
           },
         });
         return;
