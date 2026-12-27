@@ -1,0 +1,115 @@
+import { useState } from 'react';
+
+import { Loader2 } from 'lucide-react';
+
+import type { Decision, DeclineReason } from '@/features/dashboard/agents/lib/agentDecisionsApi';
+import { DECLINE_REASON_OPTIONS } from '@/features/dashboard/agents/lib/decisionLabels';
+
+import { AdminDialogShell } from '@/components/AdminDialogShell';
+import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { useGuardedClose } from '@/hooks/useGuardedClose';
+import { cn } from '@/lib/utils';
+
+type Props = {
+  decision: Decision | null;
+  onOpenChange: (open: boolean) => void;
+  onDecline: (decision: Decision, reason: DeclineReason, note: string) => Promise<boolean>;
+  saving: boolean;
+};
+
+export function DecisionDeclineDialog({ decision, onOpenChange, onDecline, saving }: Props) {
+  const open = !!decision;
+  const [reason, setReason] = useState<DeclineReason | null>(null);
+  const [note, setNote] = useState('');
+
+  const handleSave = async (): Promise<boolean> => {
+    if (!decision || !reason) return false;
+    return onDecline(decision, reason, note.trim());
+  };
+
+  const {
+    onOpenChange: guardedOpenChange,
+    requestClose,
+    dialogProps,
+  } = useGuardedClose({
+    open,
+    onOpenChange,
+    isDirty: note.trim().length > 0,
+    onSave: handleSave,
+    onDiscard: () => {
+      setReason(null);
+      setNote('');
+    },
+  });
+
+  return (
+    <>
+      <AdminDialogShell
+        open={open}
+        onOpenChange={guardedOpenChange}
+        title="Decline"
+        sizeClassName="max-w-[min(calc(100vw-1.5rem),28rem)] sm:max-w-[28rem]"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-[44px] sm:min-h-10"
+              disabled={saving}
+              onClick={requestClose}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="min-h-[44px] sm:min-h-10"
+              disabled={saving || !reason}
+              onClick={() => void handleSave()}
+            >
+              {saving ? <Loader2 className="size-4 animate-spin" aria-hidden /> : 'Decline'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Reason">
+            {DECLINE_REASON_OPTIONS.map((option) => {
+              const selected = reason === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setReason(option.value)}
+                  className={cn(
+                    'min-h-[44px] rounded-full border px-3.5 text-sm font-medium transition-colors',
+                    selected
+                      ? 'border-primary-strong bg-primary-strong text-primary-foreground'
+                      : 'border-border bg-card text-foreground hover:bg-muted'
+                  )}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="decision-decline-note">Note (optional)</Label>
+            <Textarea
+              id="decision-decline-note"
+              value={note}
+              maxLength={500}
+              rows={3}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </div>
+        </div>
+      </AdminDialogShell>
+      <UnsavedChangesDialog {...dialogProps} />
+    </>
+  );
+}

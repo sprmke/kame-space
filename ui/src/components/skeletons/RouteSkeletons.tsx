@@ -7,13 +7,17 @@ import type { ReactNode } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 
 import { HOST_ANNOUNCEMENTS_PAGE_SUBTITLE } from '@/features/dashboard/announcements/lib/hostAnnouncementCopy';
+import { AdminPageHeader } from '@/features/dashboard/bookings/components/AdminPageHeader';
 import {
   ADMIN_MODULE_INBOX_LABEL,
   ADMIN_MODULE_PRICING_LABEL,
 } from '@/features/dashboard/bookings/lib/adminModuleLabels';
-import { AdminPageHeader } from '@/features/dashboard/bookings/components/AdminPageHeader';
 import { helpSupportSectionFromPath } from '@/features/dashboard/help-support/lib/helpSupportPaths';
 import { isMarketingStudioTab } from '@/features/dashboard/marketing/lib/theme/marketingStudioNav';
+import {
+  MARKETING_STUDIO_TAB_LABELS,
+  MARKETING_STUDIO_TABS,
+} from '@/features/dashboard/marketing/lib/theme/marketingStudioNav';
 import { useOptionalParkingContext } from '@/features/dashboard/org/components/RequireParkingContext';
 import { useOrgListingSkeletonView } from '@/features/dashboard/org/hooks/useOrgListingSkeletonView';
 import { PLANS_PAGE_SUBTITLE } from '@/features/dashboard/plans/lib/plansPageCopy';
@@ -49,6 +53,7 @@ import {
   BookingsKanbanSkeleton,
   BookingsStageSummarySkeleton,
 } from '@/components/skeletons/BookingsExtrasSkeleton';
+import { DecisionsPageBodySkeleton } from '@/components/skeletons/DecisionsSkeletons';
 import {
   FinancePageBodySkeleton,
   MaintenancePageBodySkeleton,
@@ -76,6 +81,7 @@ import { NotificationsPageBodySkeleton } from '@/components/skeletons/Notificati
 import { OrgListingPageSkeleton } from '@/components/skeletons/OrgListingSkeleton';
 import { ParkingDashboardSkeleton } from '@/components/skeletons/ParkingSkeleton';
 import { PricingPageBodySkeleton } from '@/components/skeletons/PricingSkeleton';
+import { SlidingTabsListSkeleton } from '@/components/skeletons/SlidingTabsListSkeleton';
 import {
   SuperAdminAdminListBodySkeleton,
   SuperAdminAuditBodySkeleton,
@@ -89,12 +95,6 @@ import {
 import { TemplateWorkbenchSkeleton } from '@/components/skeletons/TemplateWorkbenchSkeleton';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  MARKETING_STUDIO_TAB_LABELS,
-  MARKETING_STUDIO_TABS,
-} from '@/features/dashboard/marketing/lib/theme/marketingStudioNav';
-
-import { SlidingTabsListSkeleton } from '@/components/skeletons/SlidingTabsListSkeleton';
 import { cn } from '@/lib/utils';
 
 /** Reviews `?tab=` → skeleton variant. Legacy `properties` maps to received. */
@@ -342,6 +342,14 @@ export function OrgReviewsRouteSkeleton() {
   );
 }
 
+export function OrgDecisionsRouteSkeleton() {
+  return (
+    <AdminMobilePage title="Decisions" titleId="org-decisions-heading">
+      <DecisionsPageBodySkeleton />
+    </AdminMobilePage>
+  );
+}
+
 export function OrgAnalyticsRouteSkeleton() {
   const view = useOrgListingSkeletonView('listings');
   return (
@@ -537,6 +545,14 @@ export function PropertyMaintenanceRouteSkeleton() {
       desktopActionsClassName="w-full sm:w-auto"
     >
       <MaintenancePageBodySkeleton view={ledgerView} />
+    </AdminMobilePage>
+  );
+}
+
+export function PropertyDecisionsRouteSkeleton() {
+  return (
+    <AdminMobilePage title="Decisions" titleId="decisions-heading">
+      <DecisionsPageBodySkeleton />
     </AdminMobilePage>
   );
 }

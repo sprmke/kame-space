@@ -175,6 +175,12 @@ export const CONTEXT_PICKER_REGISTRY: Record<ContextPickerModuleId, ContextPicke
     singular: 'reminder',
     plural: 'reminders',
   },
+  decisions: {
+    picker: 'maintenance_item',
+    entityTypes: ['maintenance_item'],
+    singular: 'reminder',
+    plural: 'reminders',
+  },
   marketing: {
     picker: 'marketing_template',
     entityTypes: ['marketing_template', 'marketing_theme'],

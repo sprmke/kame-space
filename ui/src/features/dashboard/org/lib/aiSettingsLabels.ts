@@ -17,3 +17,7 @@ export const AI_SETTINGS_ORG_MASTER_LABEL = 'Enable AI for organization';
 export const AI_SETTINGS_ASSISTANT_TOGGLE_LABEL = 'Enable dashboard assistant';
 
 export const AI_SETTINGS_VOICE_TOGGLE_LABEL = 'Enable voice receptionist';
+
+export const AI_SETTINGS_AGENTS_GROUP_TITLE = 'AI agents';
+
+export const AI_SETTINGS_AGENTS_TOGGLE_LABEL = 'Enable AI agents';

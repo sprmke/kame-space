@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import { Route } from 'react-router-dom';
 
+import { decisionsOrgRoute } from '@/features/dashboard/agents/routes';
 import { hostAnnouncementsOrgRoute } from '@/features/dashboard/announcements/routes';
 import { HelpSupportLayout } from '@/features/dashboard/help-support/components/HelpSupportLayout';
 import { helpSupportOrgNestedRoutes } from '@/features/dashboard/help-support/routes';
@@ -146,6 +147,7 @@ export function orgAdminRoutes(orgRoute: OrgRouteFn): ReactNode {
         element={orgRoute('plans', <OrgPlansPage />, <OrgPlansRouteSkeleton />)}
       />
       {hostAnnouncementsOrgRoute(orgRoute)}
+      {decisionsOrgRoute(orgRoute)}
       <Route
         path="analytics"
         element={orgRoute('analytics', <OrgAnalyticsPage />, <OrgAnalyticsRouteSkeleton />)}
