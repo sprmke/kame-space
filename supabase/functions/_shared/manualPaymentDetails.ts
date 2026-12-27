@@ -86,10 +86,12 @@ export type ManualReceiptSummary = {
 };
 
 export const RECEIPT_SUMMARY_SELECT =
-  'id, status, reference_number, amount_claimed, paid_on, created_at, reviewed_at, review_note';
+  'id, status, outcome, reference_number, amount_claimed, paid_on, created_at, reviewed_at, review_note';
 
+/** An approval still being applied is money in flight, so payers keep seeing it as being checked. */
 export function toManualReceiptSummary(row: Record<string, unknown>): ManualReceiptSummary {
-  const status = row.status as ManualReceiptStatus;
+  const stored = row.status as ManualReceiptStatus;
+  const status = stored === 'approved' && row.outcome == null ? 'submitted' : stored;
   return {
     id: row.id as string,
     status,

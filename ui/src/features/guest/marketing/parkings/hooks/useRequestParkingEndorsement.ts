@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { guestEdgeAuthHeaders } from '@/features/guest/auth/lib/guestEdgeAuthHeaders';
+import { parkingBookingStatusKey } from '@/features/guest/marketing/parkings/hooks/useParkingBookingStatus';
 
 const FUNCTIONS_URL = import.meta.env.VITE_SUPABASE_URL as string;
 
@@ -28,7 +29,7 @@ export function useRequestParkingEndorsement(bookingId: string) {
   return useMutation({
     mutationFn: () => requestParkingEndorsement(bookingId),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['parking-booking-status', bookingId] });
+      void queryClient.invalidateQueries({ queryKey: parkingBookingStatusKey(bookingId) });
     },
   });
 }
