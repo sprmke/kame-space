@@ -31,15 +31,18 @@ Deno.test('summarizeAgentHealth: runs, failures and latency', () => {
   const h = summarizeAgentHealth([
     row('run_status', 'proposed', '6', { credits: '1.25' }),
     row('run_status', 'noop', 3, { credits: '0.5' }),
-    row('run_status', 'failed', 1),
-    row('run_status', 'skipped', 10),
-    row('model_runs', 'all', 10, { latency_p50_ms: 700, latency_p95_ms: 2400 }),
+    row('run_status', 'failed', 2),
+    row('run_status', 'skipped', 9),
+    row('triage_runs', 'all', 8, { latency_p50_ms: 700, latency_p95_ms: 2400 }),
+    row('triage_runs', 'failed', 1, { latency_p50_ms: 700, latency_p95_ms: 2400 }),
     row('skip_reason', 'trivial', 7),
     row('skip_reason', 'no_property', 3),
     row('error_code', 'model_error', 1),
   ]);
   assertEquals(h.runs, 20);
-  assertEquals(h.failureRatePct, 10);
+  assertEquals(h.failedRuns, 2);
+  assertEquals([h.triageRuns, h.triageFailed], [8, 1]);
+  assertEquals(h.failureRatePct, 12.5);
   assertEquals(h.latencyP50Ms, 700);
   assertEquals(h.latencyP95Ms, 2400);
   assertEquals(h.credits, 1.75);

@@ -1,7 +1,8 @@
 -- Super-admin rollup for the agent health card on /admin/ai?tab=usage.
 -- One row per (dimension, key) so the edge function never pages raw agent rows:
 --   run_status        agent_runs by status, with credits
---   model_runs        runs that called the model (key 'all'), with latency percentiles
+--   triage_runs       guest message triage runs, the ones that call the model (keys 'all' and
+--                     'failed'), with percentiles of the model step ('extract') time
 --   skip_reason       skipped runs by reason
 --   error_code        failed runs by error code
 --   suggestion_status agent_suggestions created in the range, by status
@@ -32,15 +33,28 @@ AS $$
   GROUP BY r.status
   UNION ALL
   SELECT
-    'model_runs'::TEXT,
-    'all',
-    COUNT(*),
-    (percentile_disc(0.5) WITHIN GROUP (ORDER BY r.latency_ms))::INT,
-    (percentile_disc(0.95) WITHIN GROUP (ORDER BY r.latency_ms))::INT,
+    'triage_runs'::TEXT,
+    k.key,
+    COUNT(*) FILTER (WHERE k.key = 'all' OR t.status = 'failed'),
+    (percentile_disc(0.5) WITHIN GROUP (ORDER BY t.extract_ms))::INT,
+    (percentile_disc(0.95) WITHIN GROUP (ORDER BY t.extract_ms))::INT,
     0::NUMERIC
-  FROM public.agent_runs r
-  WHERE r.created_at >= p_since
-    AND r.status IN ('proposed', 'auto_executed', 'noop', 'failed')
+  FROM (
+    -- A failed run is recorded under the event type, not the skill (agentWorker.ts).
+    SELECT r.status,
+      (
+        SELECT (step ->> 'ms')::INT
+        FROM jsonb_array_elements(r.steps) AS step
+        WHERE step ->> 'name' = 'extract'
+        LIMIT 1
+      ) AS extract_ms
+    FROM public.agent_runs r
+    WHERE r.created_at >= p_since
+      AND r.skill_id IN ('guest_message_triage', 'inbox.guest_message')
+      AND r.status <> 'skipped'
+  ) t
+  CROSS JOIN (VALUES ('all'), ('failed')) AS k (key)
+  GROUP BY k.key
   UNION ALL
   SELECT 'skip_reason'::TEXT, COALESCE(r.skip_reason, 'unknown'), COUNT(*), NULL::INT, NULL::INT, 0::NUMERIC
   FROM public.agent_runs r

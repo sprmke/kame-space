@@ -477,3 +477,71 @@ Deno.test({
     }
   },
 });
+
+Deno.test({
+  name: 'agent health rollup: triage runs only, model time from the extract step',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const { orgId } = await setup();
+    const since = new Date(Date.now() - 1000).toISOString();
+    const { data: rows, error } = await sb
+      .from('agent_runs')
+      .insert([
+        {
+          organization_id: orgId,
+          skill_id: 'guest_message_triage',
+          status: 'proposed',
+          latency_ms: 2500,
+          steps: [
+            { name: 'load', ms: 40, outcome: 'ok' },
+            { name: 'extract', ms: 400, outcome: 'ok' },
+          ],
+        },
+        {
+          organization_id: orgId,
+          skill_id: 'inbox.guest_message',
+          status: 'failed',
+          latency_ms: 90,
+          steps: [],
+        },
+        {
+          organization_id: orgId,
+          skill_id: 'maintenance_repeat',
+          status: 'noop',
+          latency_ms: 5,
+          steps: [],
+        },
+        {
+          organization_id: orgId,
+          skill_id: 'guest_message_triage',
+          status: 'skipped',
+          latency_ms: 3,
+          steps: [],
+        },
+      ])
+      .select('id');
+    if (error) throw new Error(error.message);
+    try {
+      const { data, error: rpcError } = await sb.rpc('super_admin_agent_health', {
+        p_since: since,
+      });
+      if (rpcError) throw new Error(rpcError.message);
+      const triage = (
+        data as { dimension: string; key: string; total: number; latency_p50_ms: number }[]
+      ).filter((r) => r.dimension === 'triage_runs');
+      const all = triage.find((r) => r.key === 'all');
+      assertEquals(Number(all?.total), 2);
+      assertEquals(Number(triage.find((r) => r.key === 'failed')?.total), 1);
+      assertEquals(all?.latency_p50_ms, 400);
+    } finally {
+      await sb
+        .from('agent_runs')
+        .delete()
+        .in(
+          'id',
+          (rows ?? []).map((r) => r.id)
+        );
+    }
+  },
+});

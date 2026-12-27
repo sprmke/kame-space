@@ -305,6 +305,12 @@ serveSuperAdmin('super-admin-ai-usage', async (req) => {
   ).getUTCDate();
   const projectedMonthEndUsd = (monthToDateUsd / now.getUTCDate()) * daysInMonth;
 
+  if (agentHealthRes.error) {
+    console.warn(
+      '[super-admin-ai-usage] agent health rollup failed:',
+      agentHealthRes.error.message
+    );
+  }
   return jsonSuccess(req, {
     range,
     generatedAt: now.toISOString(),

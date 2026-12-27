@@ -20,8 +20,12 @@ export type AgentHealthCount = { key: string; count: number };
 export type AgentHealth = {
   runs: number;
   failedRuns: number;
-  /** Failed share of the runs that called the model. */
+  /** Guest message triage runs: the runs that call the model. */
+  triageRuns: number;
+  triageFailed: number;
+  /** Failed share of the triage runs. */
   failureRatePct: number | null;
+  /** Model step (`extract`) time of triage runs. */
   latencyP50Ms: number | null;
   latencyP95Ms: number | null;
   credits: number;
@@ -33,7 +37,10 @@ export type AgentHealth = {
   autoDone: number;
   undone: number;
   expired: number;
-  /** Approved / (approved + declined + undone): how often hosts agree with the AI. */
+  /**
+   * Approved / (approved + declined + undone): how often hosts agree with the AI. Undone counts
+   * host-approved and AI-run actions a host reversed.
+   */
   acceptRatePct: number | null;
   /** Share of approvals the host edited first. */
   editRatePct: number | null;
@@ -56,9 +63,9 @@ export function summarizeAgentHealth(rows: AgentHealthRow[]): AgentHealth {
 
   const runRows = of('run_status');
   const runs = runRows.reduce((sum, r) => sum + num(r.total), 0);
-  const model = of('model_runs')[0];
-  const modelRuns = num(model?.total);
-  const failedRuns = count('run_status', 'failed');
+  const triage = of('triage_runs').find((r) => r.key === 'all');
+  const triageRuns = num(triage?.total);
+  const triageFailed = count('triage_runs', 'failed');
 
   const approved = count('suggestion_status', 'executed');
   const declined = count('suggestion_status', 'declined');
@@ -67,10 +74,12 @@ export function summarizeAgentHealth(rows: AgentHealthRow[]): AgentHealth {
 
   return {
     runs,
-    failedRuns,
-    failureRatePct: pct(failedRuns, modelRuns),
-    latencyP50Ms: model?.latency_p50_ms ?? null,
-    latencyP95Ms: model?.latency_p95_ms ?? null,
+    failedRuns: count('run_status', 'failed'),
+    triageRuns,
+    triageFailed,
+    failureRatePct: pct(triageFailed, triageRuns),
+    latencyP50Ms: triage?.latency_p50_ms ?? null,
+    latencyP95Ms: triage?.latency_p95_ms ?? null,
     credits: Math.round(runRows.reduce((sum, r) => sum + num(r.credits), 0) * 100) / 100,
     skipReasons: ranked('skip_reason'),
     errorCodes: ranked('error_code'),
