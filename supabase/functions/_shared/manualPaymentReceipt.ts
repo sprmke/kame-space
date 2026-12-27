@@ -87,8 +87,8 @@ export function parseManualPaymentAccount(entry: unknown): ManualPaymentAccount 
   const id = cleanText(row.id, 40).toLowerCase();
   const type = cleanText(row.type, 10).toLowerCase() as ManualPaymentAccountType;
   const label = cleanText(row.label, 40);
-  const accountName = cleanText(row.accountName, 80);
-  const accountNumber = cleanText(row.accountNumber, 40);
+  const accountName = collapseSpaces(row.accountName);
+  const accountNumber = collapseSpaces(row.accountNumber);
   const qrPathRaw = row.qrPath == null ? '' : cleanText(row.qrPath, 120);
 
   if (!ACCOUNT_ID_RE.test(id)) throw new ManualPaymentInputError('Account id is invalid');
@@ -97,6 +97,9 @@ export function parseManualPaymentAccount(entry: unknown): ManualPaymentAccount 
   }
   if (!label) throw new ManualPaymentInputError('Add the bank or wallet name');
   if (!accountName) throw new ManualPaymentInputError('Add the account name');
+  if (accountName.length > 80) {
+    throw new ManualPaymentInputError('Account name can be at most 80 characters');
+  }
   if (!/^[0-9A-Za-z -]{4,40}$/.test(accountNumber)) {
     throw new ManualPaymentInputError('Account number can only use letters, digits and spaces');
   }
@@ -167,10 +170,11 @@ export function validatePaidOn(value: unknown, now: Date = new Date()): string {
 
 export function validateAmountClaimed(value: unknown): number {
   const amount = typeof value === 'number' ? value : Number(String(value ?? '').trim());
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) {
+  const rounded = Math.round(amount * 100) / 100;
+  if (!Number.isFinite(rounded) || rounded <= 0 || rounded > 10_000_000) {
     throw new ManualPaymentInputError('Enter the amount you sent', 'invalid_amount');
   }
-  return Math.round(amount * 100) / 100;
+  return rounded;
 }
 
 export type ReceiptMime =

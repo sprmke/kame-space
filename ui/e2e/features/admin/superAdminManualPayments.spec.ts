@@ -127,6 +127,19 @@ test.describe('@ci super admin manual payments', () => {
     await expect(dialog.getByText(mockWaitingReceipt.referenceNumber)).toBeVisible();
   });
 
+  test('a receipt image that does not load still offers the file', async ({ page }) => {
+    await installManualPaymentsMocks(page, { failReceiptImage: true });
+    await page.goto('/admin/pricing/payment-reviews');
+
+    await page.getByRole('button', { name: /Test Guest/ }).click({ timeout: 20_000 });
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('Could not show the receipt image.')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(dialog.getByRole('link', { name: /Open receipt/ })).toBeVisible();
+    await expect(dialog.getByRole('img', { name: 'Payment receipt' })).toHaveCount(0);
+  });
+
   test('a failed Load more keeps the loaded receipts', async ({ page }) => {
     await installManualPaymentsMocks(page, { failNextPage: true });
     await page.goto('/admin/pricing/payment-reviews');
@@ -169,6 +182,26 @@ test.describe('@ci super admin manual payments', () => {
     await expect(dialog.getByRole('button', { name: 'Approve' })).toHaveCount(0);
   });
 
+  test('an already reviewed receipt hides the buttons even when the refresh fails', async ({
+    page,
+  }) => {
+    await installManualPaymentsMocks(page, {
+      reviewedElsewhere: true,
+      failRefreshAfterReview: true,
+    });
+    await page.goto('/admin/pricing/payment-reviews');
+
+    await page.getByRole('button', { name: /Test Guest/ }).click({ timeout: 20_000 });
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Approve' }).click();
+    await dialog.getByRole('button', { name: 'Confirm payment' }).click();
+
+    await expect(dialog.getByRole('alert')).toHaveText('This receipt was already reviewed.');
+    await expect(dialog.getByRole('button', { name: 'Refresh' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Reject' })).toHaveCount(0);
+  });
+
   test('closing with an edited amount asks to discard, never to approve', async ({ page }) => {
     const { reviewRequests } = await installManualPaymentsMocks(page);
     await page.goto('/admin/pricing/payment-reviews');
@@ -185,6 +218,43 @@ test.describe('@ci super admin manual payments', () => {
     await prompt.getByRole('button', { name: 'Discard' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(reviewRequests).toEqual([]);
+  });
+
+  test('phone actions are big enough to tap and the high amount warning is linked', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await installManualPaymentsMocks(page, { paymongoConfigured: true });
+    await page.goto('/admin/pricing/payment-settings');
+    await page.getByRole('switch', { name: 'PayMongo checkout' }).click({ timeout: 20_000 });
+    const confirm = page.getByRole('alertdialog');
+    for (const name of ['Cancel', 'Turn on']) {
+      const button = confirm.getByRole('button', { name });
+      await expect
+        .poll(async () => (await button.boundingBox())?.height ?? 0)
+        .toBeGreaterThanOrEqual(44);
+    }
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+
+    await page.route('**/functions/v1/manual-payment-reviews**', (route) =>
+      route.fulfill({ status: 500, json: { success: false, error: 'Server error' } })
+    );
+    await page.goto('/admin/pricing/payment-reviews');
+    const retry = page.getByRole('button', { name: 'Retry' });
+    await expect(retry).toBeVisible({ timeout: 20_000 });
+    await expect
+      .poll(async () => (await retry.boundingBox())?.height ?? 0)
+      .toBeGreaterThanOrEqual(44);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+    await installManualPaymentsMocks(page);
+    await page.goto('/admin/pricing/payment-reviews');
+    await page.getByRole('button', { name: /Test Guest/ }).click({ timeout: 20_000 });
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Approve' }).click();
+    const amount = dialog.getByLabel('Amount received');
+    await amount.fill('2000');
+    await expect(amount).toHaveAccessibleDescription(/much more than/);
   });
 
   test('review queue fits a phone screen', async ({ page }) => {

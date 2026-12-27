@@ -655,7 +655,7 @@ export function SuperAdminPaymentReviewsBodySkeleton() {
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="bg-muted text-muted-foreground inline-flex h-10 w-fit items-center gap-1 rounded-xl p-1 text-sm">
+        <div className="bg-muted text-muted-foreground inline-flex h-12 lg:h-9 w-fit items-center gap-1 rounded-xl p-1 text-sm">
           {['Waiting', 'Approved', 'Rejected', 'All'].map((label) => (
             <span key={label} className="px-3">
               {label}

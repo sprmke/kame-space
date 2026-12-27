@@ -167,7 +167,7 @@ export function ManualPaymentReviewDialog({
                     <Skeleton className="mt-1 h-7 w-24" />
                   </div>
                 </div>
-                <Skeleton className="h-48 w-full rounded-xl" />
+                <Skeleton className="h-80 w-full rounded-xl" />
                 <div className="space-y-2.5">
                   {['For', 'Organization', 'Reference', 'Paid on', 'Uploaded', 'Payer'].map(
                     (label) => (
@@ -195,9 +195,22 @@ export function ManualPaymentReviewDialog({
             ) : (
               <div className="space-y-5">
                 {alreadyReviewed ? (
-                  <p role="alert" className="bg-muted/50 rounded-xl p-3 text-sm">
-                    This receipt was already reviewed.
-                  </p>
+                  <div className="bg-muted/50 flex items-center justify-between gap-3 rounded-xl p-3">
+                    <p role="alert" className="text-sm">
+                      This receipt was already reviewed.
+                    </p>
+                    {receipt.status === 'submitted' ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="min-h-[44px] shrink-0"
+                        disabled={isRefetching}
+                        onClick={() => void refetch()}
+                      >
+                        Refresh
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : null}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-muted/50 rounded-xl p-3">
@@ -221,18 +234,7 @@ export function ManualPaymentReviewDialog({
 
                 {receipt.fileUrl ? (
                   isImage ? (
-                    <a
-                      href={receipt.fileUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="border-border bg-muted/30 block overflow-hidden rounded-xl border"
-                    >
-                      <img
-                        src={receipt.fileUrl}
-                        alt="Payment receipt"
-                        className="mx-auto max-h-80 w-auto max-w-full object-contain"
-                      />
-                    </a>
+                    <ReceiptImage key={receipt.fileUrl} url={receipt.fileUrl} />
                   ) : (
                     <Button asChild variant="outline" className="min-h-[44px] w-full">
                       <a href={receipt.fileUrl} target="_blank" rel="noreferrer">
@@ -313,7 +315,13 @@ export function ManualPaymentReviewDialog({
                         step="0.01"
                         value={amount}
                         aria-invalid={!amountOk}
-                        aria-describedby={amountOk ? undefined : 'manual-amount-error'}
+                        aria-describedby={
+                          amountOk
+                            ? amountUnusual
+                              ? 'manual-amount-warning'
+                              : undefined
+                            : 'manual-amount-error'
+                        }
                         onChange={(event) => setAmountInput(event.target.value)}
                       />
                       {!amountOk ? (
@@ -327,7 +335,11 @@ export function ManualPaymentReviewDialog({
                         </p>
                       ) : null}
                       {amountUnusual ? (
-                        <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                        <p
+                          id="manual-amount-warning"
+                          role="status"
+                          className="text-xs font-medium text-amber-800 dark:text-amber-300"
+                        >
                           That is much more than the {formatMoney(receipt.amountExpected)} due.
                           Check the amount before you confirm.
                         </p>
@@ -376,7 +388,7 @@ export function ManualPaymentReviewDialog({
             )}
           </div>
 
-          {receipt?.status === 'submitted' ? (
+          {receipt?.status === 'submitted' && !alreadyReviewed ? (
             <ResponsiveModalFooter className={superAdminApprovalDialogFooterClass}>
               {mode === 'view' ? (
                 <>
@@ -427,5 +439,39 @@ export function ManualPaymentReviewDialog({
       </ResponsiveModal>
       <UnsavedChangesDialog {...dialogProps} />
     </>
+  );
+}
+
+function ReceiptImage({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <div className="border-border bg-muted/30 flex h-80 flex-col items-center justify-center gap-3 rounded-xl border p-4 text-center">
+        <p className="text-muted-foreground text-sm">Could not show the receipt image.</p>
+        <Button asChild variant="outline" className="min-h-[44px]">
+          <a href={url} target="_blank" rel="noreferrer">
+            Open receipt
+            <ExternalLink className="size-3.5" aria-hidden />
+          </a>
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      className="border-border bg-muted/30 flex h-80 items-center justify-center overflow-hidden rounded-xl border"
+    >
+      <img
+        src={url}
+        alt="Payment receipt"
+        onError={() => setFailed(true)}
+        className="max-h-full w-auto max-w-full object-contain"
+      />
+    </a>
   );
 }

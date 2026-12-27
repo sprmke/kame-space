@@ -104,7 +104,7 @@ export async function cancelParkingBooking(
     // the receipt review instead of cancelling mid-check (#857).
     if (await bookingsWithManualReceiptUnderReview([bookingId]).then((ids) => ids.has(bookingId))) {
       throw new ParkingCancellationError(
-        'Your payment receipt is being checked. You can cancel after it is reviewed.',
+        'Your payment receipt is being checked. If it is not accepted, you can cancel then.',
         409
       );
     }

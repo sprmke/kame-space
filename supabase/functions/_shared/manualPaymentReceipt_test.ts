@@ -87,6 +87,8 @@ Deno.test('validateAmountClaimed rounds to centavos and rejects non-positive', (
   assertEquals(validateAmountClaimed(250), 250);
   assertThrows(() => validateAmountClaimed(0), ManualPaymentInputError);
   assertThrows(() => validateAmountClaimed('abc'), ManualPaymentInputError);
+  assertThrows(() => validateAmountClaimed(0.004), ManualPaymentInputError);
+  assertEquals(validateAmountClaimed(0.005), 0.01);
 });
 
 Deno.test('amountCoversExpected compares in centavos', () => {
@@ -123,6 +125,21 @@ Deno.test('parseManualPaymentAccountsStrict validates every account', () => {
       ),
     ManualPaymentInputError
   );
+});
+
+Deno.test('parseManualPaymentAccountsStrict rejects a long number or name instead of cutting it', () => {
+  assertThrows(
+    () => parseManualPaymentAccountsStrict([{ ...gcash, accountNumber: '1'.repeat(41) }]),
+    ManualPaymentInputError
+  );
+  assertThrows(
+    () => parseManualPaymentAccountsStrict([{ ...gcash, accountName: 'A'.repeat(81) }]),
+    ManualPaymentInputError
+  );
+  const [account] = parseManualPaymentAccountsStrict([
+    { ...gcash, accountName: `  ${'A'.repeat(80)}  ` },
+  ]);
+  assertEquals(account.accountName, 'A'.repeat(80));
 });
 
 Deno.test('readManualPaymentAccounts skips bad rows instead of failing', () => {
