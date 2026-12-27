@@ -15,12 +15,15 @@ import {
   evidenceFile,
   insideDir,
   isLocalUrl,
+  isPhone,
   nthWithin,
+  onUi,
   parseArgs,
   prEvidenceDir,
   sameOrigin,
   VIEWPORTS,
   uiOwned,
+  viewportHeight,
 } from './control.mjs';
 
 const CLI = fileURLToPath(new URL('./control.mjs', import.meta.url));
@@ -127,6 +130,14 @@ describe('local-only guards', () => {
     expect(sameOrigin('https://kamespace.com/', base)).toBe(false);
   });
 
+  test('onUi allows only the blank page and the UI origin', () => {
+    const ui = 'http://127.0.0.1:5200';
+    expect(onUi('about:blank', ui)).toBe(true);
+    expect(onUi('http://127.0.0.1:5200/org/x', ui)).toBe(true);
+    expect(onUi('https://accounts.google.com/o/oauth2', ui)).toBe(false);
+    expect(onUi('http://127.0.0.1:5201/', ui)).toBe(false);
+  });
+
   test('insideDir does not match a sibling with the same prefix', () => {
     expect(insideDir('/w/721', '/w/721')).toBe(true);
     expect(insideDir('/w/721', '/w/721/ui')).toBe(true);
@@ -219,6 +230,16 @@ describe('viewports', () => {
       'utf8'
     );
     expect(VIEWPORTS).toEqual(widths(rule));
+  });
+
+  test('each width uses its device height, and only phones get touch', () => {
+    expect(VIEWPORTS.map((w) => [w, viewportHeight(w), isPhone(w)])).toEqual([
+      [375, 667, true],
+      [390, 844, true],
+      [768, 1024, false],
+      [1024, 768, false],
+      [1440, 900, false],
+    ]);
   });
 
   test('the evidence loop in SKILL.md covers every width', () => {

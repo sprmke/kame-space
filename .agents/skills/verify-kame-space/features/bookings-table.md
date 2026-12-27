@@ -27,13 +27,13 @@ Preconditions: `up`, `doctor` all `ok`, `node $C login owner`.
 | ------------------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | Open the list            | `node $C open /org/kame-homes/property/kame-home/bookings`                              | title `Monaco 2604 - Bookings`; `snapshot` has a `table` with seeded rows   |
 | Search by guest          | `node $C fill "Search bookings" "Tomas"`, then `wait-settle`                            | `url` gains `q=Tomas`; `snapshot` rows all contain "Tomas"                  |
-| Clear the search         | `node $C click button "Clear search"`                                                   | `q=` leaves the `url`; all rows return                                      |
+| Clear the search         | `node $C click button "Clear search" --nth 0` (two match until #726 is fixed)           | `q=` leaves the `url`; all rows return                                      |
 | Open a booking (desktop) | `node $C click link "Tomas Tan"`                                                        | `url` is `/bookings/5eed1000-...`, title `Monaco 2604 - Booking: Tomas Tan` |
 | Open a booking (phone)   | `--width 375` on `open`, then `click button "Open booking for Tomas Tan"`               | same detail `url` and title                                                 |
 | Evidence                 | `node $C screenshot --pr <n> --name bookings --width <w>` for 375, 390, 768, 1024, 1440 | five PNGs in the evidence folder                                            |
 
-Verified end to end on Dec 27, 2026: login owner, open, search "Tomas", open the detail at 375, screenshots at
-375, 390, 768, 1024 and 1440.
+Verified end to end on Dec 15, 2026: login owner, open, search "Tomas", open the detail at 375, screenshot at 1280.
+The five-width evidence loop (375, 390, 768, 1024, 1440) is not yet driven on seed data.
 
 ## Gotchas
 

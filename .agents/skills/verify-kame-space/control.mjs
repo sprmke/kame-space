@@ -26,7 +26,9 @@ const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const PORT_RANGE = [5200, 5299];
 export const VIEWPORTS = [375, 390, 768, 1024, 1440];
 const DESKTOP = VIEWPORTS.at(-1);
-const viewportHeight = (width) => (width < 768 ? 812 : 900);
+const DEVICE_HEIGHTS = { 375: 667, 390: 844, 768: 1024, 1024: 768, 1440: 900 };
+export const viewportHeight = (width) => DEVICE_HEIGHTS[width] ?? (width < 768 ? 812 : 900);
+export const isPhone = (width) => width < 768;
 
 const LOCAL_ONLY_VITE_ENV = {
   VITE_SUPABASE_URL: `${STACK_API}/functions/v1`,
@@ -474,6 +476,7 @@ async function startInstance({ fresh, port, theme, executable, vite }) {
 }
 
 async function startBrowser({ ui, reuseSkipped, theme, executable }) {
+  const head = gitHead();
   const cdpPort = await freePort();
   const profile = resolve(STATE_DIR, 'profile');
   const browserLog = resolve(STATE_DIR, 'browser.log');
@@ -493,7 +496,7 @@ async function startBrowser({ ui, reuseSkipped, theme, executable }) {
 
   const state = {
     worktree: ROOT,
-    head: gitHead(),
+    head,
     startedAt: new Date().toISOString(),
     theme: theme ?? 'light',
     viewport: DESKTOP,
@@ -565,7 +568,9 @@ async function down() {
   } else {
     stopped.push({ what: 'ui', pid: state.ui.pid, result: await stopGroup(state.ui, /vite/) });
   }
-  rmSync(state.browser.profile, { recursive: true, force: true });
+  if (insideDir(STATE_DIR, state.browser.profile)) {
+    rmSync(state.browser.profile, { recursive: true, force: true });
+  }
   rmSync(STATE_FILE);
   return { ok: true, stopped, stack: 'shared local Supabase left running' };
 }
@@ -674,7 +679,7 @@ async function assertUiOurs(state) {
   }
 }
 
-async function withPage(width, action) {
+async function withPage(width, action, { navigates = false } = {}) {
   const state = readState();
   if (!alive(state.browser.pid)) {
     throw new CliError('the browser from up is gone', 'run `node control.mjs down`, then up');
@@ -684,8 +689,25 @@ async function withPage(width, action) {
   const viewportWidth = width ?? state.viewport;
   const { browser, page: openPage } = await connect(state);
   const page = openPage ?? (await browser.contexts()[0].newPage());
-  const resized = await page.evaluate((w) => innerWidth !== w, viewportWidth);
-  await page.setViewportSize({ width: viewportWidth, height: viewportHeight(viewportWidth) });
+  const height = viewportHeight(viewportWidth);
+  const phone = isPhone(viewportWidth);
+  const resized = await page.evaluate(
+    ([w, h, touch]) =>
+      innerWidth !== w || innerHeight !== h || matchMedia('(pointer: coarse)').matches !== touch,
+    [viewportWidth, height, phone]
+  );
+  await page.setViewportSize({ width: viewportWidth, height });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: viewportWidth,
+    height,
+    deviceScaleFactor: 0,
+    mobile: phone,
+  });
+  await cdp.send('Emulation.setTouchEmulationEnabled', {
+    enabled: phone,
+    maxTouchPoints: phone ? 5 : 1,
+  });
   if (resized) await waitForStableLayout(page);
   const betweenCommands = await drainErrors(page);
 
@@ -701,6 +723,7 @@ async function withPage(width, action) {
   });
 
   try {
+    if (!navigates) await assertOnUi(page, state);
     const result = await action(page, state).catch((error) => {
       error.context = {
         url: page.url(),
@@ -710,6 +733,7 @@ async function withPage(width, action) {
       };
       throw error;
     });
+    await assertOnUi(page, state);
     const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
     return {
       ok: true,
@@ -732,6 +756,18 @@ async function withPage(width, action) {
     await page.evaluate(collectErrorsBetweenCommands).catch(() => {});
     await browser.close();
   }
+}
+
+export const onUi = (url, uiUrl) => url === 'about:blank' || sameOrigin(url, uiUrl);
+
+async function assertOnUi(page, state) {
+  if (onUi(page.url(), state.ui.url)) return;
+  const left = new URL(page.url()).origin;
+  await page.goto('about:blank').catch(() => {});
+  throw new CliError(
+    `the page left ${state.ui.url} for ${left}; it is now blank`,
+    "open a path of this worktree's UI"
+  );
 }
 
 async function connect(state) {
@@ -885,7 +921,16 @@ function evidencePath({ file, pr, name, width }) {
     }
     return path;
   }
-  if (pr) return evidenceFile(prEvidenceDir(KAME_OPS_EVIDENCE, pr, gitHead()), { name, width });
+  if (pr) {
+    const dirty = execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' });
+    if (dirty.trim()) {
+      throw new CliError(
+        '--pr evidence must show the committed HEAD, and the worktree has uncommitted changes',
+        'commit and push first, or drop --pr'
+      );
+    }
+    return evidenceFile(prEvidenceDir(KAME_OPS_EVIDENCE, pr, gitHead()), { name, width });
+  }
   const root = execFileSync('bash', [resolve(ROOT, 'scripts/dev/local-evidence.sh'), 'path'], {
     encoding: 'utf8',
   }).trim();
@@ -905,18 +950,22 @@ async function run({ command, args, flags }) {
     case 'doctor':
       return doctor();
     case 'open':
-      return withPage(flags.width, async (page, state) => {
-        if (!sameOrigin(args.path, state.ui.url)) {
-          throw new CliError(
-            `open only drives ${state.ui.url}`,
-            'pass a path such as /properties/kame-home'
-          );
-        }
-        const res = await page.goto(new URL(args.path, state.ui.url).href, {
-          waitUntil: 'domcontentloaded',
-        });
-        return { status: res?.status() ?? null, settled: await settle(page) };
-      });
+      return withPage(
+        flags.width,
+        async (page, state) => {
+          if (!sameOrigin(args.path, state.ui.url)) {
+            throw new CliError(
+              `open only drives ${state.ui.url}`,
+              'pass a path such as /properties/kame-home'
+            );
+          }
+          const res = await page.goto(new URL(args.path, state.ui.url).href, {
+            waitUntil: 'domcontentloaded',
+          });
+          return { status: res?.status() ?? null, settled: await settle(page) };
+        },
+        { navigates: true }
+      );
     case 'snapshot':
       return withPage(flags.width, async (page) => ({
         snapshot: await page.locator('body').ariaSnapshot(),

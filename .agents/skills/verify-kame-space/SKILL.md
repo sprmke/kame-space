@@ -46,7 +46,8 @@ node $C up --theme dark
 node $C doctor
 ```
 
-Read-only. Answers "is this instance worth driving". Each check has `ok`, `detail` and, when it fails, `hint`:
+Changes nothing in the app or the database; `seed-owner-signs-in` does one password sign-in against local Auth,
+which only adds a session row. Answers "is this instance worth driving". Each check has `ok`, `detail` and, when it fails, `hint`:
 
 | Check                 | Passes when                                                                      |
 | --------------------- | -------------------------------------------------------------------------------- |
@@ -84,7 +85,8 @@ node $C open / --width 375                # phone layout; the width is saved and
   `node $C console` lists all of them since `up`, including errors still waiting on the page (`--clear` resets
   both). A failed command still returns its `url` and these error lists next to `error` and `hint`. Errors on a page that was replaced between
   commands are not seen.
-- `open` only drives this worktree's UI; it refuses any other origin.
+- `open` only drives this worktree's UI; it refuses any other origin. When a click or redirect leaves that origin,
+  the command fails, the page is set to `about:blank`, and the next command refuses to run until you `open` a path.
 - Test users: `owner` = `seed-owner@example.com` (org owner, platform super admin), `guest` = `guest.demo@example.com`.
   `login` signs out the previous seeded session first.
 
@@ -96,7 +98,7 @@ for w in 375 390 768 1024 1440; do node $C screenshot --pr <n> --name bookings -
 ```
 
 `--pr` writes to `~/Projects/personal-projects/kame-ops/state/evidence/kame-space-<n>/<HEAD 12>/`, where
-`st-agent evidence upload` finds it (commit and push first so HEAD is the PR head); without that folder `--pr` stops
+`st-agent evidence upload` finds it (commit and push first so HEAD is the PR head); without that folder, or with uncommitted changes in the worktree, `--pr` stops
 and says to drop it. `--name` is a plain file name: letters, digits, `-` and `_`. Without `--pr` files go to the
 repo's durable local evidence root (`bun run evidence:path`, outside the worktree) under `verify-kame-space/`; a
 positional path writes exactly there and must be outside the worktree. Never commit media to the branch
@@ -104,7 +106,9 @@ positional path writes exactly there and must be outside the worktree. Never com
 `stable`; when it is `false`, take the shot again before using it.
 A layout change needs all five widths: 375 (iPhone SE), 390 (iPhone 15), 768 (iPad), 1024 (laptop, where the
 shell switches to the sidebar) and 1440 (desktop), as `.cursor/rules/mobile-responsive.mdc` requires. Without
-`--width` pages open at 1440.
+`--width` pages open at 1440. Each width uses its device height (375x667, 390x844, 768x1024, 1024x768, 1440x900);
+below 768 the page also gets mobile emulation and touch (`pointer: coarse`, `hover: none`, five touch points) while
+each command runs. Pass the phone `--width` on `open` too, so the page loads as a touch document (`ontouchstart`).
 
 Proof standards:
 
