@@ -78,8 +78,13 @@ export async function transcribeSpeech(input: {
   let json: { words?: unknown; language?: unknown; duration?: unknown };
   try {
     json = await response.json();
-  } catch {
-    throw new SpeechProviderError('Speech service sent an unreadable answer', false);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    const timedOut = error instanceof DOMException && error.name === 'TimeoutError';
+    throw new SpeechProviderError(
+      timedOut ? 'Speech service timed out' : 'Speech service sent an unreadable answer',
+      timedOut
+    );
   }
   return {
     words: json.words,

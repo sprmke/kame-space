@@ -157,13 +157,13 @@ function failsOver(error: unknown): boolean {
   );
 }
 
+/** Two steps fit inside the handler's 60 s budget, so a hung Groq still falls back. */
+const CAPTION_STEP_TIMEOUT_MS = 25_000;
+
 /**
  * Speech to clean caption words, through the AI gateway's speech transport: the first configured
  * step in CAPTION_STEPS, then the next one when it fails over.
  */
-/** Two steps fit inside the handler's 60 s budget, so a hung Groq still falls back. */
-const CAPTION_STEP_TIMEOUT_MS = 25_000;
-
 export async function transcribeCaptions(input: {
   bytes: Uint8Array;
   mime: string;

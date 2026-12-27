@@ -31,6 +31,12 @@ import {
 } from './aiModelRouter.ts';
 import { extractGeminiUsage } from './aiGeminiKeys.ts';
 import { PROPERTY_MEDIA_BUCKET } from './propertyMedia.ts';
+import {
+  estimateImageCostUsd,
+  IMAGE_SIZES,
+  isGenerationTier,
+  type ImageSize,
+} from './marketingGenerationPricing.ts';
 import { readImageDimensions } from './marketingGenerationStorage.ts';
 import { IMAGE_SYSTEM_INSTRUCTION } from './marketingImagePromptBuilder.ts';
 
@@ -80,8 +86,6 @@ export type GeneratedImage = {
   provider: AiProvider;
   model: string;
   estimatedCostUsd: number;
-  /** What the host's credits pay: the tier's Gemini price for the same tokens. */
-  creditCostUsd: number;
 };
 
 export type ReferenceInlineData = { mimeType: string; data: string };
@@ -141,6 +145,9 @@ function buildSystemInstruction(negativePrompt?: string | null): string {
  *  also gives each key one same-key retry on 429/5xx before rotating (Phase 4a). */
 const PROVIDER_TIMEOUT_MS = 45_000;
 
+/** OpenAI's larger and `high` quality images take longer than Gemini's. */
+const OPENAI_TIMEOUT_MS = 90_000;
+
 /** All steps together stay under the edge function's 150 s wall clock. */
 const IMAGE_DEADLINE_MS = 120_000;
 
@@ -179,7 +186,7 @@ export async function generateMarketingImage(
   let lastError: GenerationProviderError | null = null;
   for (const [index, step] of steps.entries()) {
     const transport: TransportOptions = {
-      timeoutMs: PROVIDER_TIMEOUT_MS,
+      timeoutMs: step === 'openai' ? OPENAI_TIMEOUT_MS : PROVIDER_TIMEOUT_MS,
       deadlineAt,
       attemptsPerKey: index < steps.length - 1 ? 1 : 2,
     };
@@ -193,7 +200,7 @@ export async function generateMarketingImage(
         if (
           step === 'openai' &&
           err.code === 'bad_request' &&
-          /safety|moderation/i.test(err.message)
+          (err.vendorCode === 'moderation_blocked' || /safety|moderation/i.test(err.message))
         ) {
           throw new GenerationSafetyError();
         }
@@ -270,7 +277,6 @@ async function generateWithGemini(
   const dimensions = readImageDimensions(bytes);
   const { inputTokens, outputTokens } = extractGeminiUsage(json);
 
-  const costUsd = estimateTokenCostUsd(input.config, inputTokens, outputTokens);
   return {
     bytes,
     mimeType: imagePart.inlineData.mimeType ?? 'image/png',
@@ -280,8 +286,7 @@ async function generateWithGemini(
     outputTokens,
     provider: 'gemini',
     model: input.config.model,
-    estimatedCostUsd: costUsd,
-    creditCostUsd: costUsd,
+    estimatedCostUsd: estimateTokenCostUsd(input.config, inputTokens, outputTokens),
   };
 }
 
@@ -371,6 +376,21 @@ async function generateWithOpenAi(
     provider: 'openai',
     model: OPENAI_IMAGE_MODEL.model,
     estimatedCostUsd: Math.round(costUsd * 1_000_000) / 1_000_000,
-    creditCostUsd: estimateTokenCostUsd(input.config, inputTokens, outputTokens),
   };
+}
+
+const isImageSize = (value: string): value is ImageSize =>
+  (IMAGE_SIZES as readonly string[]).includes(value);
+
+/**
+ * Host credits for an image a fallback provider answered: at most the estimate the host saw
+ * before generating, so a fallback never raises what hosts pay (as #856 does for text).
+ */
+export function imageCreditCapUsd(
+  provider: string,
+  tier: string,
+  size: string
+): number | undefined {
+  if (provider === 'gemini' || !isGenerationTier(tier) || !isImageSize(size)) return undefined;
+  return estimateImageCostUsd(tier, size);
 }

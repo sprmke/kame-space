@@ -63,6 +63,7 @@ import {
 import {
   GenerationOutputError,
   generateMarketingImage,
+  imageCreditCapUsd,
   isGenerationSafetyError,
   loadReferenceInlineData,
   type ReferenceInlineData,
@@ -466,6 +467,7 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
       outputWidth: generated.width,
       outputHeight: generated.height,
       estimatedCostUsd: generated.estimatedCostUsd,
+      provider: generated.provider,
       model: generated.model,
     });
     if (!completed) {
@@ -487,7 +489,7 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
         inputTokens: generated.inputTokens,
         outputTokens: generated.outputTokens,
         estimatedCostUsd: generated.estimatedCostUsd,
-        creditCostUsd: generated.creditCostUsd,
+        creditCostUsd: imageCreditCapUsd(generated.provider, options.tier, options.imageSize),
         actorUserId,
         actorType: 'staff',
       });

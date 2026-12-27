@@ -12,9 +12,11 @@ import {
   GenerationProviderError,
   GenerationSafetyError,
   generateMarketingImage,
+  imageCreditCapUsd,
   isGenerationSafetyError,
   openAiImageSize,
 } from './marketingImageGenerationAi.ts';
+import { estimateImageCostUsd } from './marketingGenerationPricing.ts';
 import { isDegenerateGeneratedImage } from './marketingGenerationStorage.ts';
 import { buildSolidColorPng } from './pngTestFixtures.ts';
 import { resetKeyRotationForTests } from './ai/llmTransport.ts';
@@ -280,7 +282,6 @@ Deno.test('generateMarketingImage: Gemini 503 fails over to OpenAI generations',
       assertEquals(result.model, 'gpt-image-2.6-flare');
       // 600 text * $5 + 400 image * $8 + 2000 output * $30, per 1M tokens.
       assertEquals(result.estimatedCostUsd, 0.0662);
-      assertEquals(result.creditCostUsd, 0.1205);
     } finally {
       restoreFetch();
     }
@@ -352,6 +353,45 @@ Deno.test('generateMarketingImage: an OpenAI safety rejection ends the call', ()
     }
   )
 );
+
+Deno.test('generateMarketingImage: an OpenAI moderation_blocked code alone ends the call', () =>
+  withEnv(BOTH_KEYS, async () => {
+    const urls: string[] = [];
+    globalThis.fetch = ((u: string) => {
+      urls.push(String(u));
+      if (String(u).includes('generativelanguage')) {
+        return Promise.resolve(jsonResponse({ error: { message: 'overloaded' } }, 503));
+      }
+      return Promise.resolve(
+        jsonResponse({ error: { code: 'moderation_blocked', message: 'Request blocked.' } }, 400)
+      );
+    }) as typeof fetch;
+
+    try {
+      await assertRejects(
+        () =>
+          generateMarketingImage({
+            config: CONFIG,
+            prompt: 'anything',
+            aspectRatio: '1:1',
+            imageSize: '1K',
+            references: [],
+          }),
+        GenerationSafetyError
+      );
+      assertEquals(urls.at(-1), 'https://api.openai.com/v1/images/generations');
+    } finally {
+      restoreFetch();
+    }
+  })
+);
+
+Deno.test('imageCreditCapUsd: a fallback image costs the host at most the shown estimate', () => {
+  assertEquals(imageCreditCapUsd('gemini', 'premium', '4K'), undefined);
+  assertEquals(imageCreditCapUsd('openai', 'premium', '4K'), estimateImageCostUsd('premium', '4K'));
+  assertEquals(imageCreditCapUsd('openai', 'draft', '1K'), estimateImageCostUsd('draft', '1K'));
+  assertEquals(imageCreditCapUsd('openai', 'unknown', '1K'), undefined);
+});
 
 Deno.test('generateMarketingImage: a Gemini safety block does not try OpenAI', () =>
   withEnv(BOTH_KEYS, async () => {

@@ -220,6 +220,28 @@ Deno.test(
   }
 );
 
+Deno.test('a Groq answer that stalls past its timeout still goes to OpenAI', async () => {
+  const urls: string[] = [];
+  const result = await transcribeCaptions({
+    bytes: bytes(...text('OggS')),
+    mime: 'audio/ogg',
+    language: 'auto',
+    keyFor: (provider) => `${provider}-key`,
+    fetchImpl: ((url: string) => {
+      urls.push(url);
+      if (!url.includes('groq')) return Promise.resolve(whisperAnswer());
+      const stalled = new ReadableStream({
+        pull(controller) {
+          controller.error(new DOMException('Signal timed out.', 'TimeoutError'));
+        },
+      });
+      return Promise.resolve(new Response(stalled, { status: 200 }));
+    }) as typeof fetch,
+  });
+  assertEquals(urls.length, 2);
+  assertEquals(result.step.provider, 'openai');
+});
+
 Deno.test('audio Groq rejects as invalid is not sent to OpenAI too', async () => {
   let calls = 0;
   await assertRejects(

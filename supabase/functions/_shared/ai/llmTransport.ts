@@ -47,13 +47,16 @@ export class AiProviderError extends Error {
   readonly retryAfter: string | null;
   /** Model of the chain step that failed (set by chainRunner), for failure metering. */
   model: string | null = null;
+  /** The provider's own error code (`error.code`), when it sends one. */
+  readonly vendorCode: string | null;
 
   constructor(
     provider: AiProvider,
     code: AiErrorCode,
     message: string,
     status: number | null = null,
-    retryAfter: string | null = null
+    retryAfter: string | null = null,
+    vendorCode: string | null = null
   ) {
     super(message);
     this.name = 'AiProviderError';
@@ -61,6 +64,7 @@ export class AiProviderError extends Error {
     this.code = code;
     this.status = status;
     this.retryAfter = retryAfter;
+    this.vendorCode = vendorCode;
   }
 
   get retryable(): boolean {
@@ -145,6 +149,11 @@ type HttpAttempt = {
   method?: 'POST' | 'GET';
 };
 
+function vendorErrorCode(json: Record<string, unknown>): string | null {
+  const code = (json.error as { code?: unknown } | undefined)?.code;
+  return typeof code === 'string' ? code : null;
+}
+
 /** One HTTP attempt with timeout + caller signal. Returns parsed JSON or throws AiProviderError. */
 async function attemptJson(
   provider: AiProvider,
@@ -207,7 +216,8 @@ async function attemptJson(
         : classifyStatus(res.status, message, json),
       message,
       res.status,
-      res.headers.get('retry-after')
+      res.headers.get('retry-after'),
+      vendorErrorCode(json)
     );
   }
   return json;
