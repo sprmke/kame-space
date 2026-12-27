@@ -79,9 +79,10 @@ type ReviewRequest = Record<string, unknown>;
 /** Super-admin session with mocked receipts queue, receipt detail, review POST and settings. */
 export async function installManualPaymentsMocks(
   page: Page,
-  options: { reviewedElsewhere?: boolean } = {}
+  options: { reviewedElsewhere?: boolean; failDetailRequests?: number } = {}
 ) {
   const reviewRequests: ReviewRequest[] = [];
+  let detailFailuresLeft = options.failDetailRequests ?? 0;
   let reviewedElsewhere = false;
   let settings = structuredClone(mockPaymentSettings);
   await seedSupabaseAuthSession(page, 'host');
@@ -129,6 +130,11 @@ export async function installManualPaymentsMocks(
       }
       const id = url.searchParams.get('id');
       if (id) {
+        if (detailFailuresLeft > 0) {
+          detailFailuresLeft -= 1;
+          await fulfillJson(route, { success: false, error: 'Server error' }, 500);
+          return;
+        }
         const receipt = [mockWaitingReceipt, mockPlanReceipt].find((row) => row.id === id);
         await fulfillJson(route, {
           success: true,

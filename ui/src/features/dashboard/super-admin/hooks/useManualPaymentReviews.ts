@@ -110,10 +110,11 @@ export function useReviewManualPayment() {
       }
     },
     onError: async (error: EdgeCallError) => {
-      toast.error(error.message || 'Could not save the review');
       if (error.code === 'already_reviewed') {
         await qc.invalidateQueries({ queryKey: REVIEWS_KEY });
+        return;
       }
+      toast.error(error.message || 'Could not save the review');
     },
   });
 }

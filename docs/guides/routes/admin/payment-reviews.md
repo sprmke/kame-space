@@ -41,6 +41,8 @@ When online payments are off ([Payment settings](payment-settings.md)), guests p
 - **Reject** — pick a preset reason or write one (at least 4 characters; the payer sees it). **Reject receipt** frees the reference number and file so the payer can upload again, restarts their payment window and emails (parking) or notifies (plans) them.
 - A receipt can be reviewed once. If another admin got there first, the dialog shows "This receipt was already reviewed." and reloads to show their result instead of the buttons.
 - Closing the dialog after typing a reason or note, or changing the amount received, asks to discard or keep editing. The prompt never approves or rejects; only **Confirm payment** and **Reject receipt** do.
+- **Back** returns to the receipt and keeps what you typed, so closing afterwards still asks first.
+- If a receipt fails to load, the dialog shows **Try again**.
 
 ---
 

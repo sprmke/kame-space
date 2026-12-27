@@ -34,6 +34,7 @@ import {
   ResponsiveModalHeader,
   ResponsiveModalTitle,
 } from '@/components/ui/responsive-modal';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { cn } from '@/lib/utils';
@@ -69,10 +70,16 @@ export function ManualPaymentReviewDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const open = receiptId != null;
-  const { data: receipt, isLoading, error } = useManualPaymentReceipt(receiptId);
+  const {
+    data: receipt,
+    isLoading,
+    error,
+    refetch,
+    isRefetching,
+  } = useManualPaymentReceipt(receiptId);
   const review = useReviewManualPayment();
   const [mode, setMode] = useState<Mode>('view');
-  const [amount, setAmount] = useState('');
+  const [amountInput, setAmountInput] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
   const [alreadyReviewed, setAlreadyReviewed] = useState(false);
@@ -80,19 +87,16 @@ export function ManualPaymentReviewDialog({
   useEffect(() => {
     if (!open) return;
     setMode('view');
+    setAmountInput(null);
     setNote('');
     setReason('');
     setAlreadyReviewed(false);
   }, [open, receiptId]);
 
   const expectedAmount = receipt ? String(receipt.amountExpected) : '';
-  useEffect(() => {
-    setAmount(expectedAmount);
-  }, [receipt?.id, expectedAmount]);
+  const amount = amountInput ?? expectedAmount;
 
-  const isDirty =
-    (mode === 'reject' && reason.trim() !== '') ||
-    (mode === 'approve' && (note.trim() !== '' || amount !== expectedAmount));
+  const isDirty = reason.trim() !== '' || note.trim() !== '' || amount !== expectedAmount;
 
   const submit = async () => {
     if (!receipt) return;
@@ -154,11 +158,42 @@ export function ManualPaymentReviewDialog({
 
           <div className={superAdminApprovalDialogBodyClass}>
             {isLoading ? (
-              <div className="flex justify-center py-10" role="status" aria-label="Loading">
-                <Loader2 className="text-muted-foreground size-5 animate-spin" aria-hidden />
+              <div className="space-y-5" role="status" aria-label="Loading">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-muted/50 rounded-xl p-3">
+                    <p className="text-muted-foreground text-xs">Amount due</p>
+                    <Skeleton className="mt-1 h-7 w-24" />
+                  </div>
+                  <div className="bg-muted/50 rounded-xl p-3">
+                    <p className="text-muted-foreground text-xs">Payer says they sent</p>
+                    <Skeleton className="mt-1 h-7 w-24" />
+                  </div>
+                </div>
+                <Skeleton className="h-48 w-full rounded-xl" />
+                <div className="space-y-2.5">
+                  {['For', 'Organization', 'Reference', 'Paid on', 'Uploaded', 'Payer'].map(
+                    (label) => (
+                      <div key={label} className="flex items-center justify-between gap-3">
+                        <span className="text-muted-foreground text-sm">{label}</span>
+                        <Skeleton className="h-4 w-32" />
+                      </div>
+                    )
+                  )}
+                </div>
               </div>
             ) : error || !receipt ? (
-              <p className="text-destructive-strong text-sm">Could not load this receipt.</p>
+              <div className="space-y-3">
+                <p className="text-destructive-strong text-sm">Could not load this receipt.</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-[44px]"
+                  disabled={isRefetching}
+                  onClick={() => void refetch()}
+                >
+                  Try again
+                </Button>
+              </div>
             ) : (
               <div className="space-y-5">
                 {alreadyReviewed ? (
@@ -281,7 +316,7 @@ export function ManualPaymentReviewDialog({
                         value={amount}
                         aria-invalid={!amountOk}
                         aria-describedby={amountOk ? undefined : 'manual-amount-error'}
-                        onChange={(event) => setAmount(event.target.value)}
+                        onChange={(event) => setAmountInput(event.target.value)}
                       />
                       {!amountOk ? (
                         <p
