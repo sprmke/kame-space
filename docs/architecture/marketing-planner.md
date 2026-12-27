@@ -96,8 +96,7 @@ claims do not support. Rejected or unavailable AI leaves rules copy in place, an
 
 Credits are derived rather than hand-priced: `recordAiUsage` divides the measured token cost by the
 platform credit unit (`credit_unit_usd`, default `$0.001`). A brief is roughly 2,000 input and 1,000
-output tokens, charged at the rate of the model that answered: **about 14 credits per AI plan on
-Claude Sonnet** (the first provider since #787), 6 on gpt-5.4-mini and 3 on Gemini 2.5 Flash. Changing the platform credit
+output tokens at Gemini Flash rates, so **about 3 credits per AI plan**. Changing the platform credit
 unit changes the number everywhere, with no per-feature price to maintain.
 
 The dashboard assistant exposes one read tool, `get_marketing_plan`, which returns this week's

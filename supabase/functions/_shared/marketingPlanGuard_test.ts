@@ -149,3 +149,16 @@ Deno.test('guard: a name that is only a number or a month is still checked', () 
     guardPlanCopy('Book May now.', claims, { propertyName: 'May' }).some((v) => v.kind === 'month')
   );
 });
+
+Deno.test('guard: a two-word name made of a month and a number is removed whole', () => {
+  assertEquals(
+    guardPlanCopy('May 1204 has two nights open.', claims, { propertyName: 'May 1204' }),
+    []
+  );
+  assertEquals(
+    guardPlanCopy('May 1204 is 2500 a night.', claims, { propertyName: 'May 1204' }).map(
+      (v) => v.value
+    ),
+    ['2500']
+  );
+});
