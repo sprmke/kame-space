@@ -35,7 +35,7 @@ export const MAX_INSTRUCTIONS_LENGTH = 600;
 
 const ACCOUNT_TYPES = new Set<ManualPaymentAccountType>(['gcash', 'maya', 'bank']);
 export const ACCOUNT_ID_RE = /^[a-z0-9-]{4,40}$/;
-const QR_PATH_RE = /^qr\/[a-z0-9-]{4,40}\.(?:png|jpg|webp)$/;
+const QR_PATH_RE = /^qr\/[a-z0-9-]{4,40}-[a-f0-9]{8}\.(?:png|jpg|webp)$/;
 
 export class ManualPaymentInputError extends Error {
   code: string;

@@ -86,10 +86,18 @@ Deno.test('amountCoversExpected compares in centavos', () => {
   assertEquals(amountCoversExpected(1000.004, 1000.001), true);
 });
 
+Deno.test('parseManualPaymentAccountsStrict accepts the QR path the upload writes for a max-length id', () => {
+  const id = 'a'.repeat(40);
+  const [account] = parseManualPaymentAccountsStrict([
+    { ...gcash, id, qrPath: `qr/${id}-1a2b3c4d.webp` },
+  ]);
+  assertEquals(account.qrPath, `qr/${id}-1a2b3c4d.webp`);
+});
+
 Deno.test('parseManualPaymentAccountsStrict validates every account', () => {
-  const [account] = parseManualPaymentAccountsStrict([{ ...gcash, qrPath: 'qr/acct-gcash.png' }]);
+  const [account] = parseManualPaymentAccountsStrict([{ ...gcash, qrPath: 'qr/acct-gcash-0f9e8d7c.png' }]);
   assertEquals(account.accountNumber, '0917 123 4567');
-  assertEquals(account.qrPath, 'qr/acct-gcash.png');
+  assertEquals(account.qrPath, 'qr/acct-gcash-0f9e8d7c.png');
   assertThrows(
     () => parseManualPaymentAccountsStrict([{ ...gcash, type: 'paypal' }]),
     ManualPaymentInputError
