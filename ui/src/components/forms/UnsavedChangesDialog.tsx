@@ -48,14 +48,20 @@ export function UnsavedChangesDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter className="gap-2 sm:gap-0">
-          <AlertDialogCancel disabled={isSaving} className="mt-0">
+          <AlertDialogCancel disabled={isSaving} className="mt-0 min-h-11">
             Keep editing
           </AlertDialogCancel>
-          <Button type="button" variant="outline" onClick={onDiscard} disabled={isSaving}>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            onClick={onDiscard}
+            disabled={isSaving}
+          >
             Discard
           </Button>
           {onSave ? (
-            <Button type="button" onClick={onSave} disabled={isSaving}>
+            <Button type="button" className="min-h-11" onClick={onSave} disabled={isSaving}>
               {isSaving ? 'Saving…' : action === 'close' ? 'Save & close' : 'Save & leave'}
             </Button>
           ) : null}

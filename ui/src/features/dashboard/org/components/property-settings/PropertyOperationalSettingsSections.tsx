@@ -14,6 +14,7 @@ import {
   type AppSettingsDto,
   type AppSettingsFormValues,
 } from '@/features/dashboard/bookings/hooks/useAppSettings';
+import { resolveAiKeyStatus } from '@/features/dashboard/bookings/lib/aiProviderDisplay';
 import { useUploadAppSettingsAsset } from '@/features/dashboard/bookings/hooks/useUploadAppSettingsAsset';
 import { storedAppSettingsMediaUrl } from '@/features/dashboard/lib/storedMediaDisplay';
 import { MarketingResetConfirmDialog } from '@/features/dashboard/marketing/components/shared/MarketingResetConfirmDialog';
@@ -536,10 +537,7 @@ export function PropertyOperationalSettingsSections({
           {data.propertyIntegrations ? (
             <PropertyIntegrationsPanel
               status={data.propertyIntegrations}
-              aiKeys={{
-                primaryKeysConfigured: data.platformSecrets.geminiApiKeyConfigured,
-                fallbackKeyConfigured: data.platformSecrets.groqApiKeyConfigured,
-              }}
+              ai={resolveAiKeyStatus(data.platformSecrets)}
             />
           ) : null}
         </AdminSection>

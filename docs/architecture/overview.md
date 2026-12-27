@@ -266,7 +266,7 @@ Payment settings PATCH needs org-owner email OTP. Rule: `.cursor/rules/admin-aut
 | Money    | `org_subscriptions`, PayMongo ledgers, `finance_line_items`                                                                                                                                                        | Service role                              |
 | Inbox    | `social_*` conversations and messages                                                                                                                                                                              | Service role                              |
 | AI       | credit wallet / ledger, assistant messages + feedback, guest web-chat AI thumbs (`guest_chat_ai_feedback`), per-user `user_ui_preferences` (dashboard mode), assistant golden eval runs, marketing generation jobs | Service role                              |
-| Audit    | `activity_log` (append-only), `notifications`, `notification_preferences`, `push_subscriptions`                                                                                                                    | Service role                              |
+| Audit    | `activity_log` (append-only), `notifications`, `notification_preferences`, `push_subscriptions`, `agent_tokens`, `agent_write_events`                                                                              | Service role                              |
 
 Schema: [`data-model.md`](data-model.md).
 
@@ -342,6 +342,8 @@ Until multi-tenant cutover, **two parallel stacks** share this git repo. Do not 
 | Multi-tenant prod   | `main` after cutover | `kame-space` Production     | `fworvijbrwpyngycotbz` | `kamespace.com`   |
 
 **2026-10-27:** `fworvijbrwpyngycotbz` is both the dev and the production project until a separate dev project is created after launch. The T0 cutover is [here](../archive/operations/legacy-to-mt-prod-migration.md).
+
+**Previews:** Vercel cancels a preview build at once when a push changes only paths the app never reads (docs, CI config, migrations, edge functions outside `_shared`), and `qa/**` branches never deploy. Production always builds. Detail: [`deployment.md`](deployment.md).
 
 **CI:** `.github/workflows/ci.yml` runs five parallel jobs into a required `quality` gate. `cd-dev.yml` adds Playwright `@ci` then deploys `develop`. Local parity: `bun run ci:quality`.
 
