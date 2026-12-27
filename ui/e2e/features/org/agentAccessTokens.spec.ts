@@ -165,13 +165,68 @@ test.describe('@ci agent access', () => {
     await page.mouse.click(5, 5);
     await expect(token).toHaveValue(TOKEN);
     await expect(page.getByRole('dialog').getByRole('button')).toHaveText(['Copy', 'Done']);
-    const confirm = page.getByRole('alertdialog', { name: 'Discard your changes?' });
+    const confirm = page.getByRole('alertdialog', { name: 'Leave this screen?' });
     await page.keyboard.press('F5');
-    await confirm.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(confirm).toContainText(
+      'You cannot see this token again. It works until it expires or you revoke it.'
+    );
+    await expect(confirm.getByRole('button')).toHaveText(['Stay', 'Leave']);
+    await expectTapHeight(confirm.getByRole('button'));
+    await confirm.getByRole('button', { name: 'Stay' }).click();
     await expect(confirm).toHaveCount(0);
     await expect(token).toHaveValue(TOKEN);
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(token).toHaveCount(0);
+  });
+
+  test('asks in its own words before another page opens, until the question is gone', async ({
+    page,
+  }) => {
+    await openNewToken(page);
+    await page.route('**/functions/v1/agent-tokens', (route) => {
+      const agentToken = { id: 'token-1', name: 'Draft', prefix: 'kame_agt_xxxxxx' };
+      const data =
+        route.request().method() === 'GET' ? { tokens: [] } : { token: TOKEN, agentToken };
+      return route.fulfill({ json: { success: true, data } });
+    });
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Draft');
+    await page.getByRole('button', { name: 'Create' }).click();
+    const token = page.getByRole('textbox', { name: 'Token' });
+    await expect(token).toHaveValue(TOKEN);
+
+    // Every title the question ever shows, also while it fades out.
+    const titles = await page.evaluateHandle(() => {
+      const seen = new Set<string>();
+      const note = () => {
+        const title = document.querySelector('[role="alertdialog"] h2')?.textContent;
+        if (title) seen.add(title);
+      };
+      new MutationObserver(note).observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+      return seen;
+    });
+    // The dialog covers the menu, so the link is followed from code.
+    const openAnotherPage = () =>
+      page.evaluate(() => {
+        const link = document.querySelector<HTMLAnchorElement>(
+          'a[href^="/org/"]:not([href*="/settings"])'
+        );
+        link?.click();
+        return link !== null;
+      });
+    const confirm = page.getByRole('alertdialog');
+    expect(await openAnotherPage()).toBe(true);
+    await confirm.getByRole('button', { name: 'Stay' }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(token).toHaveValue(TOKEN);
+    expect(await openAnotherPage()).toBe(true);
+    await confirm.getByRole('button', { name: 'Leave' }).click();
+    await expect(page).not.toHaveURL(/\/settings/);
+    await expect(confirm).toHaveCount(0);
+    expect(await titles.evaluate((seen) => [...seen])).toEqual(['Leave this screen?']);
   });
 
   test('Manage has a 44px tap area on tablets', async ({ page }) => {
