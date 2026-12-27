@@ -19,6 +19,7 @@ import {
   nthWithin,
   onUi,
   parseArgs,
+  parseServedEnv,
   prEvidenceDir,
   sameOrigin,
   VIEWPORTS,
@@ -122,6 +123,19 @@ describe('local-only guards', () => {
     ).toBe(false);
     expect(apiTargetsLocal({ VITE_API_URL: local })).toBe(false);
     expect(apiTargetsLocal(null)).toBe(false);
+  });
+
+  test('parseServedEnv reads the env Vite dev injects at the top of a module', () => {
+    const served = [
+      'import.meta.env = {"BASE_URL": "/", "DEV": true, "MODE": "development", "PROD": false, "SSR": false, "VITE_SUPABASE_URL": "http://127.0.0.1:54321/functions/v1", "VITE_SUPABASE_PROJECT_URL": "http://127.0.0.1:54321"};',
+      'import { createClient } from "/node_modules/.vite/deps/@supabase_supabase-js.js";',
+      'const url = import.meta.env.VITE_SUPABASE_PROJECT_URL;',
+    ].join('\n');
+    const env = parseServedEnv(served);
+    expect(env.VITE_SUPABASE_URL).toBe('http://127.0.0.1:54321/functions/v1');
+    expect(apiTargetsLocal(env)).toBe(true);
+    expect(parseServedEnv('export default 1;')).toBeNull();
+    expect(parseServedEnv('import.meta.env = {broken};')).toBeNull();
   });
 
   test('sameOrigin rejects other hosts and ports', () => {

@@ -46,8 +46,8 @@ node $C up --theme dark
 node $C doctor
 ```
 
-Changes nothing in the app or the database; `seed-owner-signs-in` does one password sign-in against local Auth,
-which only adds a session row. Answers "is this instance worth driving". Each check has `ok`, `detail` and, when it fails, `hint`:
+Leaves application data unchanged; `seed-owner-signs-in` does one password sign-in against local Auth, which
+creates local authentication state (a session). Answers "is this instance worth driving". Each check has `ok`, `detail` and, when it fails, `hint`:
 
 | Check                 | Passes when                                                                      |
 | --------------------- | -------------------------------------------------------------------------------- |
@@ -86,8 +86,8 @@ node $C open / --width 375                # phone layout; the width is saved and
   both). A failed command still returns its `url` and these error lists next to `error` and `hint`. Errors on a page that was replaced between
   commands are not seen.
 - `open` only drives this worktree's UI; it refuses any other origin. When a click or redirect leaves that origin,
-  the command fails (even when the action itself failed) and the page is set to `about:blank`; a popup or new tab
-  off the UI origin is closed at the end of the command. Only `open`, `login` and `up` run from a page that is blank or
+  the command fails (even when the action itself failed) and the page is set to `about:blank`; every other tab or popup
+  (even one on the UI origin) is closed at the end of the command, so commands always drive the one main tab. Only `open`, `login` and `up` run from a page that is blank or
   off the UI; every other command refuses until you `open` a path.
 - Test users: `owner` = `seed-owner@example.com` (org owner, platform super admin), `guest` = `guest.demo@example.com`.
   `login` signs out the previous seeded session first.

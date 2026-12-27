@@ -583,7 +583,11 @@ async function servedEnv(uiUrl) {
   const res = await fetch(`${uiUrl}/src/lib/supabase/client.ts`, {
     signal: AbortSignal.timeout(10_000),
   }).catch(() => null);
-  const match = res && (await res.text()).match(/import\.meta\.env = (\{.*?\});/);
+  return res ? parseServedEnv(await res.text()) : null;
+}
+
+export function parseServedEnv(moduleText) {
+  const match = moduleText.match(/import\.meta\.env = (\{.*?\});/);
   try {
     return match ? JSON.parse(match[1]) : null;
   } catch {
@@ -757,7 +761,7 @@ async function withPage(width, action, { navigates = false } = {}) {
       errorsBeforeCommand: betweenCommands,
     };
   } finally {
-    await closeOffUiPopups(page, state);
+    await closeOtherTabs(page);
     const at = new Date().toISOString();
     const lines = [
       ...markBetween(betweenCommands, at),
@@ -772,9 +776,9 @@ async function withPage(width, action, { navigates = false } = {}) {
 
 export const onUi = (url, uiUrl) => url !== 'about:blank' && sameOrigin(url, uiUrl);
 
-async function closeOffUiPopups(page, state) {
+async function closeOtherTabs(page) {
   for (const other of page.context().pages()) {
-    if (other !== page && !onUi(other.url(), state.ui.url)) await other.close().catch(() => {});
+    if (other !== page) await other.close().catch(() => {});
   }
 }
 
