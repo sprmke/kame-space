@@ -41,7 +41,11 @@ const initialGzipBytes = [...assetPaths].reduce((total, path) => total + gzipByt
 // measured entry 268.4 KiB. GitHub CI on the same commit measured 266.4 KiB, and
 // the previous preview sat exactly on 268.0. 269 KiB keeps the production build
 // inside the gate without treating a 0.4 KiB measurement gap as a product regression.
-const entryBudgetBytes = 269 * 1024;
+// Raised 2026-12-28 (#1001): manual bank transfer payments add the payment reviews admin
+// route, its route skeleton, the payment settings skeleton cards and the Checking payment
+// status label to the entry. Vercel then measured 269.0 KiB on both develop (pass) and main
+// (fail by bytes); local builds measure 266.2 KiB.
+const entryBudgetBytes = 270 * 1024;
 const initialBudgetBytes = 676 * 1024;
 const formatKiB = (bytes) => `${(bytes / 1024).toFixed(1)} KiB`;
 
