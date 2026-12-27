@@ -83,7 +83,10 @@ test.describe('@ci agent access', () => {
     await expect(confirm).toContainText('Revoke My agent?');
     expect(posted).toHaveLength(1);
     await expectTapHeight(confirm.getByRole('button'));
-    await expect(confirm.getByRole('button', { name: 'Revoke' })).toHaveClass(/bg-destructive/);
+    // The shared confirm button is a green gradient unless it is switched off.
+    const revoke = confirm.getByRole('button', { name: 'Revoke' });
+    await expect(revoke).toHaveCSS('background-image', 'none');
+    await expect(revoke).toHaveCSS('background-color', 'rgb(239, 67, 67)');
     await confirm.getByRole('button', { name: 'Revoke' }).click();
     await expect(dialog.getByText('No tokens yet')).toBeVisible();
     expect(posted[1]).toEqual({ action: 'revoke', id: 'token-1' });
