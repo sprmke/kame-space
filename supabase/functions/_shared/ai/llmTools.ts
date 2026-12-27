@@ -267,19 +267,27 @@ const NOT_IN_TOOL_LOOP: ReadonlySet<ChainStep['provider']> = new Set(['groq']);
 const canTakeForcedCall = (provider: ChainStep['provider']) =>
   providerVendor(provider) === 'gemini';
 
-function toolSteps(req: LlmToolRequest): ChainStep[] {
+/**
+ * `eligible`: configured steps this kind of call may use. `steps`: those that can also take this
+ * input. A step skipped for the input still makes a later answer a fallback, as in llmClient.
+ */
+function toolSteps(req: LlmToolRequest): { eligible: ChainStep[]; steps: ChainStep[] } {
   const mimeTypes = (req.history ?? []).flatMap((content) =>
     content.parts.flatMap((part) => ('inlineData' in part ? [part.inlineData.mimeType] : []))
   );
   const tooManyForChat = (req.tools?.length ?? 0) > CHAT_MAX_TOOLS;
-  return getModelConfig(req.feature).chain.filter(
+  const eligible = getModelConfig(req.feature).chain.filter(
     (step) =>
       !NOT_IN_TOOL_LOOP.has(step.provider) &&
       isProviderConfigured(step.provider) &&
-      mimeTypes.every((mimeType) => acceptsMimeType(step.provider, mimeType)) &&
-      !(tooManyForChat && isChatProvider(step.provider)) &&
       (req.toolMode !== 'any' || canTakeForcedCall(step.provider))
   );
+  const steps = eligible.filter(
+    (step) =>
+      mimeTypes.every((mimeType) => acceptsMimeType(step.provider, mimeType)) &&
+      !(tooManyForChat && isChatProvider(step.provider))
+  );
+  return { eligible, steps };
 }
 
 const isChatProvider = (provider: ChainStep['provider']) =>
@@ -352,10 +360,11 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
   }
 
   const turn = toolTurnRequest(req, config.defaultMaxOutputTokens);
+  const { eligible, steps } = toolSteps(req);
   let result: ChainResult<ToolTurn>;
   try {
     result = await runChain(
-      toolSteps(req),
+      steps,
       (step, ctx) =>
         attempt(
           step,
@@ -382,9 +391,7 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
 
   const { value, step, fallbackUsed } = result;
   trace.latencyMs = Date.now() - started;
-  trace.fallbackUsed =
-    fallbackUsed ||
-    config.chain.findIndex((s) => s.provider === step.provider && s.model === step.model) > 0;
+  trace.fallbackUsed = fallbackUsed || eligible.indexOf(step) > 0;
   const raw = {
     provider: providerVendor(step.provider),
     model: step.model,

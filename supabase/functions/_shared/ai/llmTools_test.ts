@@ -359,6 +359,35 @@ Deno.test('a forced tool call stays on Gemini', async () => {
   );
 });
 
+/** Runs `fn` and returns the `fallbackUsed` flags the gateway logged on success. */
+async function loggedFallbacks(fn: () => Promise<unknown>): Promise<boolean[]> {
+  const lines: string[] = [];
+  const saved = { log: console.log, info: console.info };
+  console.log = console.info = (...args: unknown[]) => lines.push(args.map(String).join(' '));
+  try {
+    await fn();
+  } finally {
+    Object.assign(console, saved);
+  }
+  return lines
+    .filter((line) => line.includes('.success'))
+    .map((line) => JSON.parse(line).meta.fallbackUsed);
+}
+
+Deno.test('fallbackUsed counts only steps this call could use', async () => {
+  await withKeys(
+    { ANTHROPIC_API_KEY: 'a1', GEMINI_API_KEY: 'g1', OPENAI_API_KEY: 'o1' },
+    async () => {
+      globalThis.fetch = (() => Promise.resolve(withCall({ ok: true }))) as typeof fetch;
+      assertEquals(await loggedFallbacks(() => generateStructuredViaTool(request)), [false]);
+    }
+  );
+  await withGemini(async () => {
+    globalThis.fetch = (() => Promise.resolve(withCall({ ok: true }))) as typeof fetch;
+    assertEquals(await loggedFallbacks(() => generateStructuredViaTool(request)), [false]);
+  });
+});
+
 Deno.test('deadlineMs caps a round: a hung Claude does not start OpenAI late', async () => {
   await withKeys({ ANTHROPIC_API_KEY: 'a1', OPENAI_API_KEY: 'o1' }, async () => {
     Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'anthropic,openai');
