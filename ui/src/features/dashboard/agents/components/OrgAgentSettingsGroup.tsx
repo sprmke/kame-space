@@ -3,7 +3,7 @@ import * as React from 'react';
 import { Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { AutonomyPicker } from '@/features/dashboard/agents/components/AutonomyPicker';
+import { ChoicePicker } from '@/features/dashboard/agents/components/ChoicePicker';
 import {
   useAgentSettings,
   useUpdateAgentSettings,
@@ -161,7 +161,7 @@ export function OrgAgentSettingsGroup({ properties, readOnly }: Props) {
                   >
                     {ACTION_LABEL[action.type] ?? action.label}
                   </label>
-                  <AutonomyPicker
+                  <ChoicePicker
                     id={`agent-autonomy-${action.type}`}
                     label={ACTION_LABEL[action.type] ?? action.label}
                     value={mode}

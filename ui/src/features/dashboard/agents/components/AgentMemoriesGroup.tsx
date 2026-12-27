@@ -1,0 +1,249 @@
+import * as React from 'react';
+
+import { BookMarked, Pencil, Plus, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+
+import {
+  AgentMemoryDialog,
+  type MemoryDialogSave,
+  type MemoryDialogTarget,
+} from '@/features/dashboard/agents/components/AgentMemoryDialog';
+import {
+  useAgentMemories,
+  useAgentMemoryMutation,
+} from '@/features/dashboard/agents/hooks/useAgentMemories';
+import { useAgentSettings } from '@/features/dashboard/agents/hooks/useAgentSettings';
+import type { AgentMemory } from '@/features/dashboard/agents/lib/agentMemoriesApi';
+import { MEMORY_KIND_LABEL } from '@/features/dashboard/agents/lib/memoryLabels';
+import {
+  AiSettingsFeatureGroup,
+  AiSettingsStatusNote,
+} from '@/features/dashboard/org/components/settings/AiSettingsChrome';
+import { useOrgSlugParam } from '@/features/dashboard/org/lib/adminApiScope';
+import { AI_SETTINGS_MEMORY_GROUP_TITLE } from '@/features/dashboard/org/lib/aiSettingsLabels';
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { friendlyToastError } from '@/lib/feedback/toastMessages';
+
+type Props = {
+  properties: { id: string; name: string }[];
+};
+
+type Section = { key: string; title: string; memories: AgentMemory[] };
+
+function groupMemories(
+  memories: AgentMemory[],
+  propertyName: (id: string | null) => string
+): Section[] {
+  const sections = new Map<string, Section>();
+  const add = (key: string, title: string, memory: AgentMemory) => {
+    const section = sections.get(key) ?? { key, title, memories: [] };
+    section.memories.push(memory);
+    sections.set(key, section);
+  };
+  for (const memory of memories) {
+    if (memory.scope === 'organization') add('org', 'All properties', memory);
+    else if (memory.scope === 'property') {
+      add(`p:${memory.propertyId}`, propertyName(memory.propertyId), memory);
+    } else add(`g:${memory.propertyId}`, `Guests at ${propertyName(memory.propertyId)}`, memory);
+  }
+  return [...sections.values()].sort((a, b) =>
+    a.key === 'org' ? -1 : b.key === 'org' ? 1 : a.title.localeCompare(b.title)
+  );
+}
+
+export function AgentMemoriesGroup({ properties }: Props) {
+  const orgSlug = useOrgSlugParam();
+  const settings = useAgentSettings(orgSlug);
+  const agentsOn = settings.data?.settings?.enabled === true;
+  const { data, isLoading, isError, refetch, isFetching } = useAgentMemories(orgSlug, agentsOn);
+  const mutation = useAgentMemoryMutation(orgSlug);
+  const [target, setTarget] = React.useState<MemoryDialogTarget | null>(null);
+  const [removing, setRemoving] = React.useState<AgentMemory | null>(null);
+
+  if (!agentsOn) return null;
+
+  const propertyName = (id: string | null) =>
+    properties.find((p) => p.id === id)?.name ?? 'A property';
+  const scopeLabel = (memory: AgentMemory) =>
+    memory.scope === 'organization'
+      ? 'All properties'
+      : memory.scope === 'property'
+        ? propertyName(memory.propertyId)
+        : `One guest at ${propertyName(memory.propertyId)}`;
+
+  const canEdit = data?.canEdit === true && settings.data?.planEligible === true;
+  const atLimit = !!data && data.memories.length >= data.limit;
+
+  const handleSave = async (save: MemoryDialogSave): Promise<boolean> => {
+    try {
+      if (save.mode === 'new') await mutation.mutateAsync({ kind: 'create', input: save.input });
+      else {
+        await mutation.mutateAsync({
+          kind: 'update',
+          id: save.id,
+          patch: { content: save.content, kind: save.kind },
+        });
+      }
+      toast.success('Note saved');
+      setTarget(null);
+      return true;
+    } catch (err) {
+      toast.error(friendlyToastError(err, 'Could not save the note'));
+      return false;
+    }
+  };
+
+  const handleRemove = async () => {
+    if (!removing) return;
+    try {
+      await mutation.mutateAsync({ kind: 'archive', id: removing.id });
+      toast.success('Note removed');
+    } catch (err) {
+      toast.error(friendlyToastError(err, 'Could not remove the note'));
+    } finally {
+      setRemoving(null);
+    }
+  };
+
+  const addButton =
+    canEdit && !atLimit ? (
+      <Button
+        type="button"
+        variant="outline"
+        className="min-h-[44px] lg:min-h-9"
+        onClick={() => setTarget({ mode: 'new' })}
+      >
+        <Plus className="size-4" aria-hidden />
+        Add note
+      </Button>
+    ) : null;
+
+  return (
+    <AiSettingsFeatureGroup
+      title={AI_SETTINGS_MEMORY_GROUP_TITLE}
+      icon={BookMarked}
+      headerAction={addButton}
+    >
+      <AiSettingsStatusNote>
+        The AI adds these notes to the decisions it prepares.
+      </AiSettingsStatusNote>
+
+      {isError ? (
+        <div className="space-y-2">
+          <AiSettingsStatusNote>Could not load notes.</AiSettingsStatusNote>
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-[44px] lg:min-h-10"
+            disabled={isFetching}
+            onClick={() => void refetch()}
+          >
+            Try again
+          </Button>
+        </div>
+      ) : isLoading || !data ? (
+        <div className="space-y-2" aria-hidden>
+          <Skeleton className="h-14 w-full rounded-lg" />
+          <Skeleton className="h-14 w-full rounded-lg" />
+        </div>
+      ) : data.memories.length === 0 ? (
+        <p className="text-muted-foreground text-sm">No notes yet</p>
+      ) : (
+        <div className="space-y-4">
+          {groupMemories(data.memories, propertyName).map((section) => (
+            <section key={section.key} className="space-y-2" aria-label={section.title}>
+              <h4 className="text-muted-foreground text-xs font-medium">{section.title}</h4>
+              <ul className="space-y-2">
+                {section.memories.map((memory) => (
+                  <li
+                    key={memory.id}
+                    className="border-border/60 flex items-start gap-2 rounded-lg border p-3"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <p className="text-foreground whitespace-pre-line break-words text-sm">
+                        {memory.content}
+                      </p>
+                      <Badge variant="outline">{MEMORY_KIND_LABEL[memory.kind]}</Badge>
+                    </div>
+                    {canEdit ? (
+                      <div className="flex shrink-0 gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-11 lg:size-9"
+                          aria-label="Edit note"
+                          onClick={() => setTarget({ mode: 'edit', memory })}
+                        >
+                          <Pencil className="size-4" aria-hidden />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="size-11 lg:size-9"
+                          aria-label="Remove note"
+                          onClick={() => setRemoving(memory)}
+                        >
+                          <Trash2 className="size-4" aria-hidden />
+                        </Button>
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {atLimit && canEdit ? (
+        <AiSettingsStatusNote>
+          You have {data?.limit} notes. Remove one to add another.
+        </AiSettingsStatusNote>
+      ) : null}
+
+      <AgentMemoryDialog
+        target={target}
+        properties={properties}
+        scopeLabel={scopeLabel}
+        saving={mutation.isPending}
+        onOpenChange={(open) => {
+          if (!open) setTarget(null);
+        }}
+        onSave={handleSave}
+      />
+
+      <AlertDialog open={!!removing} onOpenChange={(open) => (open ? null : setRemoving(null))}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove this note?</AlertDialogTitle>
+            <AlertDialogDescription>The AI stops using it.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-[44px] lg:min-h-10">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="min-h-[44px] lg:min-h-10"
+              onClick={() => void handleRemove()}
+            >
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </AiSettingsFeatureGroup>
+  );
+}

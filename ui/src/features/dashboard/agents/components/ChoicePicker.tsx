@@ -2,8 +2,6 @@ import * as React from 'react';
 
 import { ChevronDown } from 'lucide-react';
 
-import type { AutonomyMode } from '@/features/dashboard/agents/lib/agentDecisionsApi';
-
 import { MobileChoiceItem, MobileChoiceSheet } from '@/components/mobile/MobileChoiceSheet';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,18 +12,29 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useIsBelowLg } from '@/hooks/useMediaQuery';
+import { cn } from '@/lib/utils';
 
-type Props = {
+type Props<T extends string> = {
   id: string;
   label: string;
-  value: AutonomyMode;
-  options: { value: AutonomyMode; label: string }[];
+  value: T;
+  options: { value: T; label: string }[];
   disabled: boolean;
-  onChange: (value: AutonomyMode) => void;
+  onChange: (value: T) => void;
+  /** Width of the dropdown trigger above `lg`. */
+  triggerClassName?: string;
 };
 
 /** Bottom sheet below `lg`, dropdown above. */
-export function AutonomyPicker({ id, label, value, options, disabled, onChange }: Props) {
+export function ChoicePicker<T extends string>({
+  id,
+  label,
+  value,
+  options,
+  disabled,
+  onChange,
+  triggerClassName = 'w-56',
+}: Props<T>) {
   const isBelowLg = useIsBelowLg();
   const [open, setOpen] = React.useState(false);
   const current = options.find((o) => o.value === value)?.label ?? value;
@@ -63,8 +72,8 @@ export function AutonomyPicker({ id, label, value, options, disabled, onChange }
   }
 
   return (
-    <Select value={value} disabled={disabled} onValueChange={(v) => onChange(v as AutonomyMode)}>
-      <SelectTrigger id={id} className="h-10 w-56">
+    <Select value={value} disabled={disabled} onValueChange={(v) => onChange(v as T)}>
+      <SelectTrigger id={id} className={cn('h-10', triggerClassName)}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

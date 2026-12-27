@@ -21,3 +21,5 @@ export const AI_SETTINGS_VOICE_TOGGLE_LABEL = 'Enable voice receptionist';
 export const AI_SETTINGS_AGENTS_GROUP_TITLE = 'AI agents';
 
 export const AI_SETTINGS_AGENTS_TOGGLE_LABEL = 'Enable AI agents';
+
+export const AI_SETTINGS_MEMORY_GROUP_TITLE = 'What the AI knows';

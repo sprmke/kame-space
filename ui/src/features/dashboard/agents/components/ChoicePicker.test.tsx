@@ -5,13 +5,13 @@ import { AUTONOMY_OPTIONS } from '@/features/dashboard/agents/lib/decisionLabels
 
 vi.mock('@/hooks/useMediaQuery', () => ({ useIsBelowLg: () => true }));
 
-const { AutonomyPicker } = await import('@/features/dashboard/agents/components/AutonomyPicker');
+const { ChoicePicker } = await import('@/features/dashboard/agents/components/ChoicePicker');
 
-describe('AutonomyPicker below lg', () => {
+describe('ChoicePicker below lg', () => {
   it('opens a bottom sheet and picks a mode', async () => {
     const onChange = vi.fn();
     render(
-      <AutonomyPicker
+      <ChoicePicker
         id="agent-autonomy-test"
         label="Maintenance items from guest reports"
         value="suggest"

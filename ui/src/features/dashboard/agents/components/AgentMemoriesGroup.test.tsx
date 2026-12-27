@@ -1,0 +1,139 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type {
+  AgentMemoriesResponse,
+  AgentMemory,
+} from '@/features/dashboard/agents/lib/agentMemoriesApi';
+
+let agentsEnabled = true;
+let memories: AgentMemoriesResponse | undefined;
+const mutateAsync = vi.fn();
+
+vi.mock('@/features/dashboard/org/lib/adminApiScope', () => ({ useOrgSlugParam: () => 'org-a' }));
+vi.mock('@/features/dashboard/agents/hooks/useAgentSettings', () => ({
+  useAgentSettings: () => ({
+    data: { settings: { enabled: agentsEnabled }, planEligible: true },
+  }),
+}));
+vi.mock('@/features/dashboard/agents/hooks/useAgentMemories', () => ({
+  useAgentMemories: () => ({
+    data: memories,
+    isLoading: !memories,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  }),
+  useAgentMemoryMutation: () => ({ mutateAsync, isPending: false }),
+}));
+vi.mock('@/hooks/useMediaQuery', () => ({ useIsBelowLg: () => false }));
+
+const { AgentMemoriesGroup } =
+  await import('@/features/dashboard/agents/components/AgentMemoriesGroup');
+
+const PROPERTIES = [
+  { id: 'p1', name: 'Azure Tower' },
+  { id: 'p2', name: 'Beach House' },
+];
+
+function memory(partial: Partial<AgentMemory>): AgentMemory {
+  return {
+    id: crypto.randomUUID(),
+    scope: 'organization',
+    propertyId: null,
+    conversationId: null,
+    kind: 'fact',
+    content: 'A note',
+    createdAt: '2026-12-27T00:00:00Z',
+    updatedAt: '2026-12-27T00:00:00Z',
+    ...partial,
+  };
+}
+
+describe('AgentMemoriesGroup', () => {
+  beforeEach(() => {
+    agentsEnabled = true;
+    memories = { memories: [], limit: 200, canEdit: true };
+    mutateAsync.mockReset();
+  });
+
+  it('stays hidden while AI agents are off', () => {
+    agentsEnabled = false;
+    const { container } = render(<AgentMemoriesGroup properties={PROPERTIES} />);
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('groups notes: all properties first, then each property and its guests', () => {
+    memories = {
+      limit: 200,
+      canEdit: true,
+      memories: [
+        memory({ scope: 'property', propertyId: 'p2', content: 'Beach plumber is Ana' }),
+        memory({ content: 'Photos after every repair', kind: 'procedure' }),
+        memory({
+          scope: 'guest',
+          propertyId: 'p1',
+          conversationId: 'c1',
+          content: 'Prefers mornings',
+          kind: 'preference',
+        }),
+      ],
+    };
+    render(<AgentMemoriesGroup properties={PROPERTIES} />);
+    const sections = screen.getAllByRole('region').map((s) => s.getAttribute('aria-label'));
+    expect(sections).toEqual(['All properties', 'Beach House', 'Guests at Azure Tower']);
+    expect(
+      within(screen.getByRole('region', { name: 'All properties' })).getByText('How to')
+    ).toBeTruthy();
+  });
+
+  it('read-only members see notes without add, edit or remove', () => {
+    memories = { limit: 200, canEdit: false, memories: [memory({ content: 'Gate code is 1234' })] };
+    render(<AgentMemoriesGroup properties={PROPERTIES} />);
+    expect(screen.getByText('Gate code is 1234')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add note' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit note' })).toBeNull();
+  });
+
+  it('adds a property note with the chosen type', async () => {
+    mutateAsync.mockResolvedValue({ memory: memory({}) });
+    render(<AgentMemoriesGroup properties={PROPERTIES} />);
+    expect(screen.getByText('No notes yet')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    fireEvent.change(await screen.findByLabelText('Note'), {
+      target: { value: '  Call Mang Jun first for leaks  ' },
+    });
+    fireEvent.click(screen.getByRole('radio', { name: 'How to' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith({
+        kind: 'create',
+        input: {
+          scope: 'organization',
+          propertyId: null,
+          kind: 'procedure',
+          content: 'Call Mang Jun first for leaks',
+        },
+      })
+    );
+  });
+
+  it('keeps Save off until the note has three characters', async () => {
+    render(<AgentMemoriesGroup properties={PROPERTIES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    fireEvent.change(await screen.findByLabelText('Note'), { target: { value: 'ok' } });
+    expect(screen.getByRole('button', { name: 'Save note' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('removes a note after the confirm', async () => {
+    const note = memory({ content: 'Old wifi password' });
+    memories = { limit: 200, canEdit: true, memories: [note] };
+    mutateAsync.mockResolvedValue({ memory: note });
+    render(<AgentMemoriesGroup properties={PROPERTIES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove note' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ kind: 'archive', id: note.id }));
+  });
+});
