@@ -14,6 +14,7 @@ import {
 } from '@/features/guest/chat/components/GuestChatHeaderBar';
 import { GuestChatThread } from '@/features/guest/chat/components/GuestChatThread';
 import { VoiceSessionPanel } from '@/features/guest/chat/components/voice/VoiceSessionPanel';
+import { useFocusOnClose } from '@/features/guest/chat/hooks/useFocusOnClose';
 import {
   GUEST_CHAT_MESSAGES_KEY,
   GUEST_CHAT_RESUME_KEY,
@@ -321,10 +322,8 @@ export function ContactHostSheet({
     setVoiceSessionOpen(true);
   }, [threadSearch.close]);
 
-  const closeVoiceSession = useCallback(() => {
-    setVoiceSessionOpen(false);
-    window.requestAnimationFrame(() => voiceButtonRef.current?.focus());
-  }, []);
+  const closeVoiceSession = useCallback(() => setVoiceSessionOpen(false), []);
+  useFocusOnClose(voiceSessionOpen, voiceButtonRef);
 
   const hostAvatarNode = (
     <div className="from-primary to-primary/80 ring-background relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-gradient-to-br ring-2">

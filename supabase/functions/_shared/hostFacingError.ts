@@ -53,6 +53,7 @@ function isTechnicalHostMessage(message: string): boolean {
 function isProviderBusyMessage(lower: string): boolean {
   return (
     /\b(quota exceeded|resource_exhausted|free_tier|rate[- ]limits?|retry in \d)/i.test(lower) ||
+    /\b(credit balance|current quota|insufficient_quota)\b/i.test(lower) ||
     lower.includes('generativelanguage') ||
     lower.includes('googleapis.com')
   );

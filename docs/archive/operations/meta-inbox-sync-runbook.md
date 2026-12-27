@@ -61,6 +61,9 @@ Two invariants worth remembering:
 or `missing_fields` per object, then captures the problem to Sentry. App-level and Page-level
 subscriptions are separate settings, and the app-level one is what actually gates delivery: a
 Page can look perfectly subscribed while the app points at an ngrok tunnel or is switched off.
+`page` must have every field in `META_WEBHOOK_SUBSCRIBED_FIELDS`; `instagram` is checked
+against Instagram's own names in `META_INSTAGRAM_APP_WEBHOOK_FIELDS` (`messaging_seen`,
+`messaging_handover`, `messaging_referral`).
 
 Fix the app-level subscription in the Meta console, then run the same check again. A
 re-subscribe now asks reconciliation for a **72-hour look-back** on that connection, so the
