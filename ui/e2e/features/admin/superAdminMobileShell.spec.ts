@@ -7,7 +7,7 @@ import {
 } from '../../shared/layoutAssertions';
 
 /**
- * Phone shell for the super admin console: summary cards, list rows and the More sheet.
+ * Phone shell for the super admin console: summary cards, list rows and the Console hub.
  * Runs in the @smoke lane so the 375px project covers it on every PR.
  */
 test.describe('@smoke super admin mobile shell', () => {
@@ -28,7 +28,7 @@ test.describe('@smoke super admin mobile shell', () => {
     await expectNoUnnamedInteractiveControls(page);
   });
 
-  test('More sheet reaches a destination that is not in the tab bar', async ({ page }) => {
+  test('Console hub reaches a destination that is not in the tab bar', async ({ page }) => {
     await installSuperAdminConsoleMocks(page);
     await page.goto('/admin/orgs');
 
@@ -37,7 +37,10 @@ test.describe('@smoke super admin mobile shell', () => {
     });
 
     const tabBar = page.locator('nav[aria-label="Admin"]');
-    await tabBar.getByRole('button', { name: 'More' }).click();
+    await tabBar.getByRole('listitem', { name: 'Console' }).click();
+    await expect(page.getByRole('heading', { name: 'Console' })).toBeVisible({
+      timeout: 20_000,
+    });
 
     const destination = page.getByRole('link', { name: 'Platform settings' }).first();
     await expect(destination).toBeVisible({ timeout: 10_000 });

@@ -335,13 +335,16 @@ test.describe('@ci maintenance workspace', () => {
     await openMaintenance(page);
 
     await expect(
-      page.getByRole('button', { name: 'Edit reminder Aircon filter service' })
+      page.getByRole('button', { name: /^Aircon filter service/ }).first()
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Actions for Aircon filter service' })
     ).toBeVisible();
     await expect(page.locator('table')).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'Calendar', exact: true })).toBeVisible();
     await expect(page.getByText('Overdue').first()).toBeVisible();
 
-    // The card is an article with sibling buttons: no nested interactive controls.
+    // Check rows keep trailing actions as siblings: no nested interactive controls.
     const results = await new AxeBuilder({ page })
       .include('[data-admin-mobile-page]')
       .withTags(WCAG_TAGS)

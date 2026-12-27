@@ -17,15 +17,31 @@ import { RouteGuardLoading } from '@/components/skeletons/RouteGuardLoading';
 type Props = {
   section: ParkingSection;
   children: ReactNode;
+  /** Only require active parking membership (used by Work / You hubs). */
+  membershipOnly?: boolean;
 };
 
-export function RequireParkingPermission({ section, children }: Props) {
+export function RequireParkingPermission({ section, children, membershipOnly = false }: Props) {
   const { orgSlug, parking } = useParkingContext();
   const { data, isLoading, isError } = useParkingPermissions();
   const required = PARKING_SECTION_VIEW_PERMISSION[section];
 
   if (isLoading) {
     return <RouteGuardLoading />;
+  }
+
+  if (membershipOnly) {
+    if (isError || !data) {
+      return (
+        <TenantAccessDenied
+          scope="property"
+          orgSlug={orgSlug}
+          propertySlug={parking.slug}
+          propertyName={data?.parkingName ?? parking.name}
+        />
+      );
+    }
+    return children;
   }
 
   if (isError || !data || !hasParkingPermission(data.permissions, required)) {

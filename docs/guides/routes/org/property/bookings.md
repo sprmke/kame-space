@@ -227,7 +227,7 @@ Kanban card open still works without workflow permission (Progress rail read-onl
 | Filters               | `ui/src/features/dashboard/bookings/components/BookingFilters.tsx`                                                                   |
 | Chat shortcut         | `ui/src/features/dashboard/bookings/components/BookingListQuickActions.tsx`, `BookingChatPickerDialog.tsx`, `lib/bookingChatLink.ts` |
 | Calendar view         | `ui/src/features/dashboard/bookings/components/BookingCalendarView.tsx` (+ shared `calendar/` month grid, day sheet, pill labels)    |
-| Mobile page shell     | `ui/src/components/mobile/MobileBrandHero.tsx` (`AdminMobilePage`)                                                                   |
+| Mobile page shell     | `ui/src/components/mobile/AdminMobilePage.tsx` + `components/mobile/native/AppBar`                                                   |
 | Routes                | `ui/src/features/dashboard/routes/index.tsx`                                                                                         |
 
 ---

@@ -23,9 +23,11 @@ import { RouteGuardLoading } from '@/components/skeletons/RouteGuardLoading';
 type Props = {
   section: keyof typeof ORG_SECTION_VIEW_PERMISSION;
   children: ReactNode;
+  /** Only require active org membership (used by Work / You hubs). */
+  membershipOnly?: boolean;
 };
 
-export function RequireOrgPermission({ section, children }: Props) {
+export function RequireOrgPermission({ section, children, membershipOnly = false }: Props) {
   const location = useLocation();
   const orgSlug = useOrgSlugParam();
   const { status: sessionStatus } = useAdminSession();
@@ -54,6 +56,24 @@ export function RequireOrgPermission({ section, children }: Props) {
 
   if (data && isPropertyOnlyOrgAccess(data.accessKind) && orgSlug) {
     return <PropertyMemberOrgRedirect orgSlug={orgSlug} />;
+  }
+
+  if (membershipOnly) {
+    if (isError || !data || !orgSlug) {
+      return (
+        <TenantAccessDenied
+          scope="org"
+          reason={resolveAccessDenialReason({
+            planLimited: data?.planLimited === true,
+            checkFailed: isError || !data,
+            error: isError ? error : undefined,
+          })}
+          orgSlug={orgSlug ?? undefined}
+          orgName={data?.orgName}
+        />
+      );
+    }
+    return children;
   }
 
   if (isError || !data || !orgSlug || !hasOrgPermission(data.permissions, required)) {

@@ -25,7 +25,7 @@ Route: `/org/:orgSlug/property/:propertySlug`
 | Marketing / Reviews   | —        | —          | Documented | Marketing Planner today + guest review pulse, even 2-up row     |
 | Maintenance reminders | —        | —          | Documented | Board cell; pending/done + next reminders                       |
 | View Property         | —        | —          | Documented | Opens the public listing in a new tab                           |
-| Mobile shell          | —        | —          | Documented | Sticky collapsing brand hero + overlap (`max-lg`)               |
+| Mobile shell          | —        | —          | Documented | v3 `AdminMobilePage` + AppBar, Today body, overlap date filter  |
 
 ---
 
@@ -45,13 +45,23 @@ Layout order:
 
 Every row from the KPI strip down is an even `lg:grid-cols-2` pair — no card spans both columns, so the board reads as one consistent rhythm top to bottom.
 
-### Mobile layout (`max-lg`)
+### Mobile (`max-lg`)
 
-- **Brand hero** — teal band with tenant/property switcher (light-on-primary) and page title. Subtitle is `lg+` only. On scroll the hero **sticks**; title compresses/fades and the arc flattens while switcher + **View Property** stay visible (`useMobileHeroCollapseProgress`). In-app alerts are **not** in the hero — use the Quick Access FAB (bottom-right).
-- **Bottom tabs** — Dashboard, Bookings, Inbox, More. Quick Access is a floating FAB above the tab bar (and bottom-right on desktop): click expands it into a vertical pill for **Theme** (single icon toggle), Notifications, AI assistant when enabled, Messages, and Help & Support. Finance and other pages live under More. The desktop sidebar no longer hosts the Light/Dark segmented control; the same segmented toggle lives in the Profile modal (Theme above App). More sheet and the expanded desktop sidebar share the same labelled module groups (**Operations**, **Guests**, **Growth** with Analytics + Marketing + Public Pages, **Manage**). More sheet nav labels use the dense admin scale (`text-[13px]`, `size-4` icons) so they match list/toolbar chrome rather than oversized body type. The sheet footer also holds the **Advanced / AI** mode switch (pages with their own phone header hide the top bar switch).
-- **Overlap toolbar** — first floating white card pulled up over the hero lower edge: date range. **View Property** is the hero trailing action (icon-only).
-- **Canvas** — denser KPI cards, then board cards with **Needs attention before Calendar** (`max-lg:order-*`). Chart/calendar headers use a compact icon + centered title (`AdminSurfaceCardHeader`; descriptions `lg+` only). Section/card gaps stay comfortable (`gap-2.5`–`3.5`, `p-3`+), not cramped.
-- **Desktop (`lg+`)** — standard `AdminPageHeader` with inline date filter and **View Property**; Cash flow/Breakdown and the board are both `lg:grid-cols-2`, every cell equal-width.
+v3 native shell (`AdminMobilePage` + brand `AppBar`). Title is **Today**. Scope chip switches listing; Ask Kame is the app-bar trailing entry. **View Property** stays on the app bar. Tabs: **Today · Bookings · Inbox · Work · You** (Alerts under Inbox; modules under Work; account under You). No More sheet, no teal hero.
+
+| Desktop capability         | Phone home                                                                           |
+| -------------------------- | ------------------------------------------------------------------------------------ |
+| Date range (`?from`/`to`)  | Overlap `FloatingToolbar` + `BookingDateRangeFilter` (bottom sheet presets / custom) |
+| KPI cards                  | `TodayMobileBody` → `MetricStrip` (revenue, occupancy, bookings, ADR)                |
+| Today summary              | `TodaySummaryCard` (arrivals, checkouts, active, due)                                |
+| Marketing today            | `PlannerTodayCard`                                                                   |
+| Needs attention / recent   | `DashboardFinanceCalendarSection` → `DashboardAttentionCard` (full-width stack)      |
+| Mini calendar              | Same section calendar card; **Open calendar** link to Pricing                        |
+| Cash / breakdown charts    | Same section finance charts when `finance:view`                                      |
+| Maintenance / transactions | Same section cards when permitted                                                    |
+| Ask Kame                   | App-bar Kame button                                                                  |
+
+Canvas order: summary + metric strip + planner, then the ops board stacked full-width (same reading order as desktop). Desktop (`lg+`) keeps `AdminPageHeader`, KPI cards, and `lg:grid-cols-2` board.
 
 **Deep links:** KPI “Nights booked”, Needs attention / Recent bookings “View”, Rates cells, Finance chart “View”, Maintenance “View”, and Transactions “View” / “Add” must target **`propertySectionPath`** (`/org/:orgSlug/property/:propertySlug/…`), never bare `/bookings`, `/finance`, `/maintenance`, or `/analytics`.
 
@@ -268,7 +278,8 @@ This is the home page for a single property. It starts with your period KPIs, th
 | Mini calendar                                  | `ui/src/features/dashboard/bookings/components/BookingCalendarView.tsx`               |
 | Calendar day sheet                             | `ui/src/features/dashboard/bookings/components/calendar/CalendarDaySheet.tsx`         |
 | Pill label modes                               | `ui/src/features/dashboard/bookings/components/calendar/calendarPillLabel.ts`         |
-| Mobile page shell                              | `ui/src/components/mobile/MobileBrandHero.tsx` (`AdminMobilePage`)                    |
+| Mobile page shell                              | `ui/src/components/mobile/AdminMobilePage.tsx` + `components/mobile/native/AppBar`    |
+| Today phone body                               | `ui/src/features/dashboard/property/components/TodayMobileBody.tsx`                   |
 
 ---
 

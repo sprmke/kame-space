@@ -51,12 +51,14 @@ import type {
   ThreadPlatformFilter,
   ThreadStatusFilter,
 } from '@/features/dashboard/inbox/types/inbox';
+import { NotificationsActivityView } from '@/features/dashboard/notifications/components/NotificationsActivityView';
 import { useUpgradeModal } from '@/features/dashboard/plans/components/UpgradeModalProvider';
 import { useFeatureGate } from '@/features/dashboard/plans/hooks/useFeatureGate';
 
 import { FeatureUnavailableNotice } from '@/components/feature-availability/FeatureUnavailableNotice';
 import { bottomTabBarAndNoticeOffsetClassName } from '@/components/mobile/BottomTabBar';
-import { AdminMobilePage } from '@/components/mobile/MobileBrandHero';
+import { AdminMobilePage } from '@/components/mobile/AdminMobilePage';
+import { SegmentedTabs } from '@/components/mobile/native/SegmentedTabs';
 import { PullToRefreshIndicator } from '@/components/pwa/PullToRefreshIndicator';
 import { StaleDataLabel } from '@/components/pwa/StaleDataLabel';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -98,8 +100,24 @@ export function InboxPage({
   const allowChannels = canManageChannels ?? canManage;
   const allowQuickReplies = canManageQuickReplies ?? canManage;
   const allowAutomation = canManageAutomation ?? canManage;
+  const isMobileLayout = useIsBelowLg();
   useAdminLayoutFillMain(true);
   const [searchParams, setSearchParams] = useSearchParams();
+  const inboxSegment = searchParams.get('segment') === 'alerts' ? 'alerts' : 'messages';
+  const setInboxSegment = useCallback(
+    (key: string) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (key === 'alerts') next.set('segment', 'alerts');
+          else next.delete('segment');
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
 
   const [manageModal, setManageModal] = useState<InboxManageModal>(null);
   const [pagePickerState, setPagePickerState] = useState<string | null>(null);
@@ -461,6 +479,7 @@ export function InboxPage({
       title={ADMIN_MODULE_INBOX_LABEL}
       subtitle="View and reply to guest messages from connected channels."
       titleId="inbox-heading"
+      hideMobileChrome={isMobileLayout && mobileShowConversation}
       heroTrailing={
         <InboxManageToolbar
           canManage={canManage}
@@ -494,198 +513,231 @@ export function InboxPage({
           bottomTabBarAndNoticeOffsetClassName()
         )}
       >
-        {mockActive && (
-          <div
-            className="shrink-0 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-950 dark:text-amber-100"
-            role="status"
-          >
-            Preview data - not connected to live platforms. Remove{' '}
-            <code className="bg-background/60 rounded px-1">VITE_INBOX_MOCK_DATA</code> or{' '}
-            <code className="bg-background/60 rounded px-1">?mock=true</code>.
-          </div>
-        )}
-
-        <PullToRefreshIndicator
-          pullDistance={pullToRefresh.pullDistance}
-          refreshing={pullToRefresh.refreshing}
-        />
-        <StaleDataLabel updatedAt={threadsDataUpdatedAt} className="px-1" />
-
-        <div
-          ref={inboxShellRef}
-          className="border-border/80 bg-card @container relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border shadow-sm"
-        >
-          {/* Inside a thread on phone the channel switch is not useful chrome. It returns
-              with the back button, and keeps the conversation taller. */}
-          <div className={cn('shrink-0', mobileShowConversation && '@2xl:block hidden')}>
-            <InboxPlatformTabs
-              value={platformFilter}
-              onChange={setPlatformFilter}
-              platforms={showChannelsTab ? undefined : ['web']}
-              metaFeatureOff={!metaAvailability.available}
-              trailing={
-                /* Hide idle "Not connected"; Channels manage still covers connect. */
-                syncStatus.state !== 'needs-attention' || syncStatus.action !== 'reconnect' ? (
-                  <InboxSyncStatusPill
-                    status={syncStatus}
-                    onAction={handleSyncAction}
-                    onHowItWorks={() => setHowItWorksOpen(true)}
-                  />
-                ) : null
-              }
-            />
-          </div>
-
-          {showChannelsTab &&
-          metaPlatformFilterActive &&
-          !metaAvailability.available &&
-          !metaAvailability.isLoading ? (
-            <FeatureUnavailableNotice
-              title={metaAvailability.label}
-              label={metaAvailability.message}
-              expectedBackLabel={metaAvailability.expectedBackLabel}
-              tone={metaAvailability.tone}
-              className="mx-2 mt-2 sm:mx-3"
-            />
-          ) : null}
-
-          <div className="flex min-h-0 flex-1">
-            <div
-              className={cn(
-                'border-border/80 @2xl:w-[17rem] @4xl:w-[400px] flex h-full min-h-0 w-full shrink-0 flex-col border-r',
-                mobileShowConversation ? '@2xl:flex hidden' : 'flex'
-              )}
-            >
-              {metaSyncInProgress && conversations.length > 0 ? (
-                <InboxImportBanner loadedCount={conversations.length} className="mx-3 mb-2" />
-              ) : null}
-              <InboxThreadList
-                conversations={conversations}
-                isLoading={(threadsLoading || metaSyncInProgress) && conversations.length === 0}
-                selectedId={selectedId}
-                platformFilter={platformFilter}
-                onSelect={selectConversation}
-                statusFilter={statusFilter}
-                search={searchInput}
-                onStatusFilter={setStatusFilter}
-                onSearch={setSearchInput}
-                emptyVariant={threadEmptyVariant}
-                featureUnavailableLabel={
-                  threadEmptyVariant === 'feature-unavailable' ? metaAvailability.label : undefined
-                }
-                featureUnavailableMessage={
-                  threadEmptyVariant === 'feature-unavailable'
-                    ? metaAvailability.message
-                    : undefined
-                }
-                featureUnavailableExpectedBack={
-                  threadEmptyVariant === 'feature-unavailable'
-                    ? metaAvailability.expectedBackLabel
-                    : undefined
-                }
-                syncError={metaSyncError}
-                loadError={threadsErrorValue instanceof Error ? threadsErrorValue.message : null}
-                canConnect={allowChannels}
-                onConnect={handleConnectMeta}
-                onRetryLoad={() => void refetchThreads()}
-                hasMore={!!hasMoreThreads}
-                loadingMore={loadingMoreThreads || loadingOlderFromMeta}
-                onLoadMore={() => void fetchMoreThreads()}
-                slowLoading={threadsSlow}
-                canLoadOlderFromMeta={canLoadOlderFromMeta}
-                onLoadOlderFromMeta={() =>
-                  void loadOlderFromMeta().catch((e) =>
-                    toast.error(e instanceof Error ? e.message : 'Could not load older messages')
-                  )
-                }
-              />
-            </div>
-            <div
-              className={cn(
-                'flex h-full min-h-0 min-w-0 flex-1 flex-col',
-                mobileShowConversation ? 'flex' : '@2xl:flex hidden'
-              )}
-            >
-              <InboxConversationView
-                conversation={selectedConversation}
-                messages={messages}
-                guestRequests={guestRequests}
-                onResolveGuestRequest={
-                  selectedId
-                    ? async (requestId, status) => {
-                        await resolveGuestRequest.mutateAsync({
-                          conversationId: selectedId,
-                          requestId,
-                          status,
-                        });
-                      }
-                    : undefined
-                }
-                resolvingGuestRequest={resolveGuestRequest.isPending}
-                isLoading={messagesLoading && !!selectedId}
-                canReply={canReply}
-                templates={templatesQuery.data ?? []}
-                usingOrgMeta={connectionsData?.usingOrgMeta}
-                onBack={() => setMobileShowConversation(false)}
-                hasOlderMessages={!!hasOlderMessages}
-                loadingOlder={loadingOlderMessages}
-                onLoadOlder={() => void fetchOlderMessages()}
-                loadError={messagesErrorValue instanceof Error ? messagesErrorValue.message : null}
-                onRetryLoad={() => void refetchMessages()}
-                onSend={async (text, opts) => {
-                  if (!selectedId) return;
-                  await sendReply.mutateAsync({
-                    conversationId: selectedId,
-                    text,
-                    replyToMessageId: opts?.replyToMessageId,
-                    useHumanAgentTag: opts?.useHumanAgentTag,
-                    attachments: opts?.attachments,
-                    templateKey: opts?.templateKey,
-                    bookingId: opts?.bookingId,
-                    aiDrafted: opts?.aiDrafted,
-                  });
-                }}
-                onUploadAttachment={
-                  selectedId
-                    ? (file) => uploadAttachment.mutateAsync({ conversationId: selectedId, file })
-                    : undefined
-                }
-                onEdit={async (messageId, text) => {
-                  if (!selectedId) return;
-                  await editMessage.mutateAsync({ conversationId: selectedId, messageId, text });
-                }}
-                onUnsend={async (messageId) => {
-                  if (!selectedId) return;
-                  await unsendMessage.mutateAsync({ conversationId: selectedId, messageId });
-                }}
-                onSuggest={async () => {
-                  if (!selectedId) throw new Error('No conversation selected');
-                  return aiSuggest.mutateAsync(selectedId);
-                }}
-                sending={sendReply.isPending}
-                uploadingAttachment={uploadAttachment.isPending}
-                editing={editMessage.isPending}
-                unsending={unsendMessage.isPending}
-                onRetrySend={async (message) => {
-                  await sendReply.mutateAsync({
-                    conversationId: message.conversation_id,
-                    text: message.body_text ?? '',
-                  });
-                }}
-                suggesting={aiSuggest.isPending}
-                slowLoading={messagesSlow}
-                focusMessageId={messageIdParam}
-                onFocusMessageHandled={clearFocusMessageParam}
-              />
-            </div>
-          </div>
-
-          <MetaInboxOperationModal
-            open={metaOperation !== null && metaOperation !== 'sync'}
-            operation={metaOperation === 'sync' ? 'connect' : (metaOperation ?? 'connect')}
-            loadedCount={conversations.length}
+        {isMobileLayout && !mobileShowConversation ? (
+          <SegmentedTabs
+            items={[
+              { key: 'messages', label: 'Messages' },
+              { key: 'alerts', label: 'Alerts' },
+            ]}
+            value={inboxSegment}
+            onChange={setInboxSegment}
+            className="shrink-0"
           />
-        </div>
+        ) : null}
+
+        {isMobileLayout && inboxSegment === 'alerts' ? (
+          <div className="min-h-0 flex-1 overflow-hidden">
+            <NotificationsActivityView />
+          </div>
+        ) : (
+          <>
+            {mockActive && (
+              <div
+                className="shrink-0 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-950 dark:text-amber-100"
+                role="status"
+              >
+                Preview data - not connected to live platforms. Remove{' '}
+                <code className="bg-background/60 rounded px-1">VITE_INBOX_MOCK_DATA</code> or{' '}
+                <code className="bg-background/60 rounded px-1">?mock=true</code>.
+              </div>
+            )}
+
+            <PullToRefreshIndicator
+              pullDistance={pullToRefresh.pullDistance}
+              refreshing={pullToRefresh.refreshing}
+            />
+            <StaleDataLabel updatedAt={threadsDataUpdatedAt} className="px-1" />
+
+            <div
+              ref={inboxShellRef}
+              className="border-border/80 bg-card @container relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border shadow-sm"
+            >
+              {/* Inside a thread on phone the channel switch is not useful chrome. It returns
+              with the back button, and keeps the conversation taller. */}
+              <div className={cn('shrink-0', mobileShowConversation && '@2xl:block hidden')}>
+                <InboxPlatformTabs
+                  value={platformFilter}
+                  onChange={setPlatformFilter}
+                  platforms={showChannelsTab ? undefined : ['web']}
+                  metaFeatureOff={!metaAvailability.available}
+                  trailing={
+                    /* Hide idle "Not connected"; Channels manage still covers connect. */
+                    syncStatus.state !== 'needs-attention' || syncStatus.action !== 'reconnect' ? (
+                      <InboxSyncStatusPill
+                        status={syncStatus}
+                        onAction={handleSyncAction}
+                        onHowItWorks={() => setHowItWorksOpen(true)}
+                      />
+                    ) : null
+                  }
+                />
+              </div>
+
+              {showChannelsTab &&
+              metaPlatformFilterActive &&
+              !metaAvailability.available &&
+              !metaAvailability.isLoading ? (
+                <FeatureUnavailableNotice
+                  title={metaAvailability.label}
+                  label={metaAvailability.message}
+                  expectedBackLabel={metaAvailability.expectedBackLabel}
+                  tone={metaAvailability.tone}
+                  className="mx-2 mt-2 sm:mx-3"
+                />
+              ) : null}
+
+              <div className="flex min-h-0 flex-1">
+                <div
+                  className={cn(
+                    'border-border/80 @2xl:w-[17rem] @4xl:w-[400px] flex h-full min-h-0 w-full shrink-0 flex-col border-r',
+                    mobileShowConversation ? '@2xl:flex hidden' : 'flex'
+                  )}
+                >
+                  {metaSyncInProgress && conversations.length > 0 ? (
+                    <InboxImportBanner loadedCount={conversations.length} className="mx-3 mb-2" />
+                  ) : null}
+                  <InboxThreadList
+                    conversations={conversations}
+                    isLoading={(threadsLoading || metaSyncInProgress) && conversations.length === 0}
+                    selectedId={selectedId}
+                    platformFilter={platformFilter}
+                    onSelect={selectConversation}
+                    statusFilter={statusFilter}
+                    search={searchInput}
+                    onStatusFilter={setStatusFilter}
+                    onSearch={setSearchInput}
+                    emptyVariant={threadEmptyVariant}
+                    featureUnavailableLabel={
+                      threadEmptyVariant === 'feature-unavailable'
+                        ? metaAvailability.label
+                        : undefined
+                    }
+                    featureUnavailableMessage={
+                      threadEmptyVariant === 'feature-unavailable'
+                        ? metaAvailability.message
+                        : undefined
+                    }
+                    featureUnavailableExpectedBack={
+                      threadEmptyVariant === 'feature-unavailable'
+                        ? metaAvailability.expectedBackLabel
+                        : undefined
+                    }
+                    syncError={metaSyncError}
+                    loadError={
+                      threadsErrorValue instanceof Error ? threadsErrorValue.message : null
+                    }
+                    canConnect={allowChannels}
+                    onConnect={handleConnectMeta}
+                    onRetryLoad={() => void refetchThreads()}
+                    hasMore={!!hasMoreThreads}
+                    loadingMore={loadingMoreThreads || loadingOlderFromMeta}
+                    onLoadMore={() => void fetchMoreThreads()}
+                    slowLoading={threadsSlow}
+                    canLoadOlderFromMeta={canLoadOlderFromMeta}
+                    onLoadOlderFromMeta={() =>
+                      void loadOlderFromMeta().catch((e) =>
+                        toast.error(
+                          e instanceof Error ? e.message : 'Could not load older messages'
+                        )
+                      )
+                    }
+                  />
+                </div>
+                <div
+                  className={cn(
+                    'flex h-full min-h-0 min-w-0 flex-1 flex-col',
+                    mobileShowConversation ? 'flex' : '@2xl:flex hidden'
+                  )}
+                >
+                  <InboxConversationView
+                    conversation={selectedConversation}
+                    messages={messages}
+                    guestRequests={guestRequests}
+                    onResolveGuestRequest={
+                      selectedId
+                        ? async (requestId, status) => {
+                            await resolveGuestRequest.mutateAsync({
+                              conversationId: selectedId,
+                              requestId,
+                              status,
+                            });
+                          }
+                        : undefined
+                    }
+                    resolvingGuestRequest={resolveGuestRequest.isPending}
+                    isLoading={messagesLoading && !!selectedId}
+                    canReply={canReply}
+                    templates={templatesQuery.data ?? []}
+                    usingOrgMeta={connectionsData?.usingOrgMeta}
+                    onBack={() => setMobileShowConversation(false)}
+                    hasOlderMessages={!!hasOlderMessages}
+                    loadingOlder={loadingOlderMessages}
+                    onLoadOlder={() => void fetchOlderMessages()}
+                    loadError={
+                      messagesErrorValue instanceof Error ? messagesErrorValue.message : null
+                    }
+                    onRetryLoad={() => void refetchMessages()}
+                    onSend={async (text, opts) => {
+                      if (!selectedId) return;
+                      await sendReply.mutateAsync({
+                        conversationId: selectedId,
+                        text,
+                        replyToMessageId: opts?.replyToMessageId,
+                        useHumanAgentTag: opts?.useHumanAgentTag,
+                        attachments: opts?.attachments,
+                        templateKey: opts?.templateKey,
+                        bookingId: opts?.bookingId,
+                        aiDrafted: opts?.aiDrafted,
+                      });
+                    }}
+                    onUploadAttachment={
+                      selectedId
+                        ? (file) =>
+                            uploadAttachment.mutateAsync({ conversationId: selectedId, file })
+                        : undefined
+                    }
+                    onEdit={async (messageId, text) => {
+                      if (!selectedId) return;
+                      await editMessage.mutateAsync({
+                        conversationId: selectedId,
+                        messageId,
+                        text,
+                      });
+                    }}
+                    onUnsend={async (messageId) => {
+                      if (!selectedId) return;
+                      await unsendMessage.mutateAsync({ conversationId: selectedId, messageId });
+                    }}
+                    onSuggest={async () => {
+                      if (!selectedId) throw new Error('No conversation selected');
+                      return aiSuggest.mutateAsync(selectedId);
+                    }}
+                    sending={sendReply.isPending}
+                    uploadingAttachment={uploadAttachment.isPending}
+                    editing={editMessage.isPending}
+                    unsending={unsendMessage.isPending}
+                    onRetrySend={async (message) => {
+                      await sendReply.mutateAsync({
+                        conversationId: message.conversation_id,
+                        text: message.body_text ?? '',
+                      });
+                    }}
+                    suggesting={aiSuggest.isPending}
+                    slowLoading={messagesSlow}
+                    focusMessageId={messageIdParam}
+                    onFocusMessageHandled={clearFocusMessageParam}
+                  />
+                </div>
+              </div>
+
+              <MetaInboxOperationModal
+                open={metaOperation !== null && metaOperation !== 'sync'}
+                operation={metaOperation === 'sync' ? 'connect' : (metaOperation ?? 'connect')}
+                loadedCount={conversations.length}
+              />
+            </div>
+          </>
+        )}
 
         <InboxHowItWorksSheet open={howItWorksOpen} onOpenChange={setHowItWorksOpen} />
 

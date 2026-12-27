@@ -12,6 +12,8 @@
 #
 # Layout under the root (mirrors repo-relative paths):
 #   <root>/docs/workflow/in-progress/public-pages-ux-review/comparisons/...
+# Different captures at the same path are kept under `<root>/.conflicts/` by
+# content hash instead of overwriting the first copy.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -58,16 +60,54 @@ cmd_path() {
   printf '%s\n' "$EVIDENCE_ROOT"
 }
 
+# Copy one repo-relative media file into the durable store. Identical bytes are
+# idempotent. A different capture at the same repo-relative path (e.g. another
+# worktree) is kept next to the original under `.conflicts/`, keyed by content
+# hash, so no capture is ever overwritten.
+sync_media_file() {
+  local rel="$1"
+  local src="$ROOT/$rel"
+  local target="$EVIDENCE_ROOT/$rel"
+  [[ -f "$src" ]] || return 0
+
+  if [[ ! -f "$target" ]]; then
+    mkdir -p "$(dirname "$target")"
+    cp -p "$src" "$target"
+    return 0
+  fi
+
+  if cmp -s "$src" "$target"; then
+    return 0
+  fi
+
+  local hash
+  hash="$(shasum -a 256 "$src" | awk '{print substr($1, 1, 12)}')"
+  local conflict="$EVIDENCE_ROOT/.conflicts/$rel.$hash"
+  mkdir -p "$(dirname "$conflict")"
+  if [[ ! -f "$conflict" ]] || ! cmp -s "$src" "$conflict"; then
+    cp -p "$src" "$conflict"
+  fi
+}
+
+media_is_preserved() {
+  local rel="$1"
+  local src="$ROOT/$rel"
+  if [[ -f "$EVIDENCE_ROOT/$rel" ]] && cmp -s "$src" "$EVIDENCE_ROOT/$rel"; then
+    return 0
+  fi
+  local hash conflict
+  hash="$(shasum -a 256 "$src" | awk '{print substr($1, 1, 12)}')"
+  conflict="$EVIDENCE_ROOT/.conflicts/$rel.$hash"
+  [[ -f "$conflict" ]] && cmp -s "$src" "$conflict"
+}
+
 cmd_migrate() {
   mkdir -p "$EVIDENCE_ROOT"
   local count=0
 
   # Tracked media
   while IFS= read -r -d '' f; do
-    mkdir -p "$EVIDENCE_ROOT/$(dirname "$f")"
-    if [[ ! -f "$EVIDENCE_ROOT/$f" ]] || ! cmp -s "$f" "$EVIDENCE_ROOT/$f" 2>/dev/null; then
-      cp -p "$f" "$EVIDENCE_ROOT/$f"
-    fi
+    sync_media_file "$f"
     count=$((count + 1))
   done < <(git ls-files -z "${MEDIA_GLOBS[@]}" 2>/dev/null || true)
 
@@ -76,10 +116,7 @@ cmd_migrate() {
     while IFS= read -r -d '' f; do
       rel="${f#./}"
       is_media_path "$rel" || continue
-      mkdir -p "$EVIDENCE_ROOT/$(dirname "$rel")"
-      if [[ ! -f "$EVIDENCE_ROOT/$rel" ]] || ! cmp -s "$rel" "$EVIDENCE_ROOT/$rel" 2>/dev/null; then
-        cp -p "$rel" "$EVIDENCE_ROOT/$rel"
-      fi
+      sync_media_file "$rel"
       count=$((count + 1))
     done < <(find docs/workflow \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.webp' -o -name '*.gif' -o -name '*.webm' -o -name '*.mp4' \) -print0 2>/dev/null || true)
   fi
@@ -94,8 +131,29 @@ cmd_rm_tracked() {
     echo "local-evidence: no tracked workflow media to remove"
     return 0
   fi
-  # Ensure a copy exists before deleting from the worktree
+  # Staged bytes must match the working tree before we drop the index entry;
+  # otherwise `cmd_migrate` would only save the working-tree version and the
+  # staged blob would be lost. Refuse the whole run before touching the index.
+  while IFS= read -r f; do
+    [[ -z "$f" ]] && continue
+    if [[ ! -f "$f" ]] || ! git diff --quiet -- "$f" 2>/dev/null; then
+      echo "local-evidence: staged and working-tree bytes differ for $f" >&2
+      echo "local-evidence: stage or restore the file, then re-run evidence:rm-tracked" >&2
+      return 1
+    fi
+  done <<<"$list"
+
+  # Ensure a copy of every file exists before deleting it from the worktree
   cmd_migrate
+
+  while IFS= read -r f; do
+    [[ -z "$f" ]] && continue
+    if ! media_is_preserved "$f"; then
+      echo "local-evidence: could not verify a durable copy of $f" >&2
+      return 1
+    fi
+  done <<<"$list"
+
   # shellcheck disable=SC2086
   printf '%s\n' "$list" | git update-index --force-remove --stdin
   # Also remove from the working tree when still present

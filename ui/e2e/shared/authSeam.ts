@@ -33,6 +33,7 @@ export async function seedSupabaseAuthSession(page: Page, role: E2eAuthRole) {
   await page.addInitScript(
     ({ key, session }) => {
       window.localStorage.setItem(key, JSON.stringify(session));
+      window.sessionStorage.setItem('kame-first-entry-welcome', '1');
     },
     { key: SUPABASE_AUTH_STORAGE_KEY, session: buildSupabaseSession(role) }
   );
@@ -45,6 +46,7 @@ export async function seedSupabaseSession(page: Page, session: SupabaseSession) 
   await page.addInitScript(
     ({ key, value }) => {
       window.localStorage.setItem(key, JSON.stringify(value));
+      window.sessionStorage.setItem('kame-first-entry-welcome', '1');
     },
     { key: SUPABASE_AUTH_STORAGE_KEY, value: session }
   );

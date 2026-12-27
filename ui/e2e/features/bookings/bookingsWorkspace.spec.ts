@@ -42,10 +42,21 @@ async function openList(page: Page) {
   await expect(page.getByRole('heading', { name: 'Bookings', level: 1 })).toBeVisible({
     timeout: 30_000,
   });
-  // Wait for the real cards, not the skeleton that renders the same titles.
-  await expect(page.getByRole('button', { name: 'Action Required: 5', exact: true })).toBeVisible({
-    timeout: 20_000,
-  });
+  const phone = (page.viewportSize()?.width ?? 1440) < 1024;
+  if (phone) {
+    // v3 phone list: stage summary strip + booking cards.
+    await expect(page.getByRole('group', { name: 'Summary' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: /Open booking for Maria Santos/ })).toBeVisible({
+      timeout: 20_000,
+    });
+  } else {
+    // Wait for the real cards, not the skeleton that renders the same titles.
+    await expect(page.getByRole('button', { name: 'Action Required: 5', exact: true })).toBeVisible(
+      {
+        timeout: 20_000,
+      }
+    );
+  }
 }
 
 async function openDetail(page: Page, id: string = BOOKINGS_PRIMARY_ID) {
@@ -388,15 +399,15 @@ test.describe('bookings list — phone @ci', () => {
     ).toBeGreaterThanOrEqual(44);
   });
 
-  test('quick access pill stays off the booking detail actions', async ({ page }) => {
+  test('retired quick access pill stays off the booking detail actions', async ({ page }) => {
     await openList(page);
-    await expect(page.getByRole('toolbar', { name: /Quick access/ })).toHaveCount(1);
+    // v3 retired the floating Quick Access hub; phone navigation lives in the tab bar.
+    await expect(page.getByRole('toolbar', { name: /Quick access/ })).toHaveCount(0);
 
     await page.getByRole('button', { name: /Open booking for Maria Santos/ }).click();
-    await expect(page.getByRole('heading', { name: 'Maria Santos' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Maria Santos' }).first()).toBeVisible({
       timeout: 30_000,
     });
-    // The rail's primary CTA occupies the same corner (review P2-10).
     await expect(page.getByRole('toolbar', { name: /Quick access/ })).toHaveCount(0);
   });
 
@@ -404,7 +415,7 @@ test.describe('bookings list — phone @ci', () => {
     await installBookingsWorkspaceMocks(page);
     await page.goto(bookingsPaths.detail());
     await dismissCookieConsent(page);
-    await expect(page.getByRole('heading', { name: 'Maria Santos' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Maria Santos' }).first()).toBeVisible({
       timeout: 30_000,
     });
     await expectNoPageHorizontalOverflow(page);
@@ -423,7 +434,7 @@ test.describe('bookings list — phone @ci', () => {
     await installBookingsWorkspaceMocks(page);
     await page.goto(bookingsPaths.detail());
     await dismissCookieConsent(page);
-    await expect(page.getByRole('heading', { name: 'Maria Santos' })).toBeVisible({
+    await expect(page.getByRole('heading', { name: 'Maria Santos' }).first()).toBeVisible({
       timeout: 30_000,
     });
     const cta = page

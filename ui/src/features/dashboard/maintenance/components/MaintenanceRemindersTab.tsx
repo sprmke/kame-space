@@ -519,6 +519,13 @@ export function MaintenanceRemindersTab({
             onDelete={canDelete ? setDeleting : undefined}
             onOpenSeries={openSeries}
             onMarkDone={canEdit ? (item) => void markDone(item) : undefined}
+            onToggleComplete={
+              canEdit
+                ? (item) => {
+                    void setDone.mutateAsync({ item, done: !item.completed_at });
+                  }
+                : undefined
+            }
           />
         )
       ) : null}

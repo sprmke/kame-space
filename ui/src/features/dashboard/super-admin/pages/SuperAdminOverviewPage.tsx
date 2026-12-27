@@ -1,14 +1,12 @@
 import { useState } from 'react';
 
-import { RotateCw } from 'lucide-react';
-
-import { AdminPageHeader } from '@/features/dashboard/bookings/components/AdminPageHeader';
 import { SuperAdminAiCostChart } from '@/features/dashboard/super-admin/components/super-admin-overview/SuperAdminAiCostChart';
 import { SuperAdminAttentionPanel } from '@/features/dashboard/super-admin/components/super-admin-overview/SuperAdminAttentionPanel';
 import { SuperAdminGrowthChart } from '@/features/dashboard/super-admin/components/super-admin-overview/SuperAdminGrowthChart';
 import { SuperAdminOverviewKpis } from '@/features/dashboard/super-admin/components/super-admin-overview/SuperAdminOverviewKpis';
 import { SuperAdminPlanMixDonut } from '@/features/dashboard/super-admin/components/super-admin-overview/SuperAdminPlanMixDonut';
 import { SuperAdminRecentActivity } from '@/features/dashboard/super-admin/components/super-admin-overview/SuperAdminRecentActivity';
+import { SuperAdminPage } from '@/features/dashboard/super-admin/components/shared/SuperAdminPage';
 import { useFeatureAvailabilityAdmin } from '@/features/dashboard/super-admin/hooks/useFeatureAvailabilityAdmin';
 import {
   useSuperAdminOverview,
@@ -17,7 +15,6 @@ import {
 import { countFeaturesOff } from '@/features/dashboard/super-admin/lib/featureAvailabilityAdmin';
 
 import { SuperAdminOverviewBodySkeleton } from '@/components/skeletons/SuperAdminSkeletons';
-import { Button } from '@/components/ui/button';
 import { SegmentedControl } from '@/components/ui/sliding-tabs';
 
 const RANGE_LABELS: Record<SuperAdminOverviewRange, string> = {
@@ -33,39 +30,32 @@ export function SuperAdminOverviewPage() {
   const featuresOff = featureAvailability ? countFeaturesOff(featureAvailability.resolved) : 0;
 
   return (
-    <div className="space-y-3 sm:space-y-4">
-      <AdminPageHeader
-        title="Overview"
-        subtitle="Platform health across organizations, billing, operations, and AI."
-        actions={
-          <SegmentedControl
-            value={range}
-            onChange={setRange}
-            size="dense"
-            equalSegments
-            aria-label="Time range"
-            options={[
-              { value: '30d', label: '30d' },
-              { value: '90d', label: '90d' },
-              { value: '12mo', label: '12mo' },
-            ]}
-          />
-        }
-      />
-
-      {isLoading && !data ? (
-        <SuperAdminOverviewBodySkeleton metricCount={12} />
-      ) : error ? (
-        <div className="border-border bg-card flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
-          <p className="text-destructive-strong text-sm">
-            {error instanceof Error ? error.message : 'Could not load the platform overview.'}
-          </p>
-          <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>
-            <RotateCw className="size-4" aria-hidden />
-            Retry
-          </Button>
-        </div>
-      ) : data ? (
+    <SuperAdminPage
+      title="Overview"
+      subtitle="Platform health across organizations, billing, operations, and AI."
+      actions={
+        <SegmentedControl
+          value={range}
+          onChange={setRange}
+          size="dense"
+          equalSegments
+          aria-label="Time range"
+          options={[
+            { value: '30d', label: '30d' },
+            { value: '90d', label: '90d' },
+            { value: '12mo', label: '12mo' },
+          ]}
+        />
+      }
+      isLoading={isLoading && !data}
+      loadingBody={<SuperAdminOverviewBodySkeleton metricCount={12} />}
+      error={error}
+      errorMessage={
+        error instanceof Error ? error.message : 'Could not load the platform overview.'
+      }
+      onRetry={() => void refetch()}
+    >
+      {data ? (
         <div className="space-y-3 sm:space-y-4">
           <SuperAdminOverviewKpis
             kpis={data.kpis}
@@ -90,6 +80,6 @@ export function SuperAdminOverviewPage() {
           <SuperAdminRecentActivity recent={data.recent} />
         </div>
       ) : null}
-    </div>
+    </SuperAdminPage>
   );
 }
