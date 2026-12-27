@@ -6,6 +6,7 @@
  *   bun run eval:ai                          # all suites
  *   bun run eval:ai -- --suite inbox         # one suite: inbox | import | assistant | documents
  *                                            #            | blocks | quality | guest | trajectory
+ *                                            #            | any suite in featureSuites.ts
  *   bun run eval:ai -- --threshold 0.9       # override the default pass-rate gate
  *   bun run eval:ai -- --latency-budget 9000 # p95 model-call budget (ms) for assistant/blocks
  *   bun run eval:ai -- --suite assistant --routed          # send only the router's modules
@@ -59,7 +60,8 @@ import {
   resolveFixtures,
   scoreBlockShape,
 } from './assistantBlockShape.ts';
-import type { AnswerQualityRow, GuestToolRow } from './evalRowTypes.ts';
+import type { AnswerQualityRow, CaseResult, GuestToolRow } from './evalRowTypes.ts';
+import { FEATURE_SUITES } from './featureSuites.ts';
 import { buildInboxReplyPrompt, INBOX_REPLY_PROMPT } from '../../_shared/ai/prompts/inboxReply.ts';
 import {
   averageToolsSent,
@@ -86,17 +88,6 @@ import {
   scoreTrajectory,
 } from './trajectoryEval.ts';
 
-type CaseResult = {
-  id: string;
-  pass: boolean;
-  latencyMs: number;
-  note?: string;
-  /** Assistant suite: router module of the expected tool, and how many tools were sent. */
-  module?: string;
-  toolsSent?: number;
-  /** Blocks suite: target shape depends on a later plan phase; reported, never gated. */
-  pending?: string;
-};
 type SuiteResult = { suite: string; gate: number; cases: CaseResult[] };
 
 const DEFAULT_GATES: Record<string, number> = {
@@ -638,6 +629,7 @@ const SUITES: Record<string, () => Promise<CaseResult[]>> = {
   quality: qualitySuite,
   guest: guestSuite,
   trajectory: trajectorySuite,
+  ...Object.fromEntries(Object.entries(FEATURE_SUITES).map(([name, s]) => [name, s.run])),
 };
 
 function percentile(values: number[], p: number): number {
@@ -673,7 +665,7 @@ for (const [suite, run] of Object.entries(SUITES)) {
   const cases = await run();
   results.push({
     suite,
-    gate: thresholdOverride ?? DEFAULT_GATES[suite],
+    gate: thresholdOverride ?? DEFAULT_GATES[suite] ?? FEATURE_SUITES[suite].gate,
     cases,
   });
 }
