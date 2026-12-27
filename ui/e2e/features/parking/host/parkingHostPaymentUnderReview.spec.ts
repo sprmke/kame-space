@@ -35,6 +35,20 @@ test.describe('parking host payment under review @ci', () => {
     await expect(page.getByRole('button', { name: /Awaiting payment/ })).toHaveCount(0);
   });
 
+  test('the phone booking card names the payment status', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const state = createParkingFlowState();
+    state.status = 'PENDING_PAYMENT';
+    state.paymentExpiresAt = new Date(Date.now() + 45 * 60_000).toISOString();
+    state.manualReceipt = manualReceiptSummary('submitted');
+    await installParkingFlowMocks(page, state);
+
+    await page.goto(parkingFlowPaths.hostBookings);
+    await expect(
+      page.getByRole('button', { name: /Open booking for .*Checking payment/ }).first()
+    ).toBeVisible({ timeout: 10_000 });
+  });
+
   test('without a receipt the host still sees the payment countdown', async ({ page }) => {
     const state = createParkingFlowState();
     state.status = 'PENDING_PAYMENT';

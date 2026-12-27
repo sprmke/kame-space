@@ -108,7 +108,7 @@ function BookingCard({
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={handleKey}
-      aria-label={`Open booking for ${name}${row.guest_email ? `, ${row.guest_email}` : ''}`}
+      aria-label={`Open booking for ${name}${row.guest_email ? `, ${row.guest_email}` : ''}, ${bookingRowStatusLabel(row)}`}
       className={cn(
         'surface-card-interactive group relative cursor-pointer overflow-hidden',
         'outline-none',
