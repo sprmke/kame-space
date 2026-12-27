@@ -147,8 +147,8 @@ const MONTH_WORDS = new Set([...MONTHS, ...Object.keys(MONTH_ABBREVIATIONS)]);
 
 /**
  * The property's own name, removed so a unit number in it ("Azure North 1204") is not a claim.
- * A name that is one bare number or month ("1204", "May") is kept, since removing it would hide
- * a price or a month; "May 1204" is removed whole.
+ * A name made only of numbers ("1204", "12-04") or one month ("May") is kept, since removing it
+ * would hide a price or a month; "May 1204" is removed whole.
  */
 function withoutPropertyName(text: string, propertyName: string | undefined): string {
   const name = propertyName?.trim();
@@ -157,7 +157,8 @@ function withoutPropertyName(text: string, propertyName: string | undefined): st
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
-  const bare = tokens.length === 1 && (/^\p{N}+$/u.test(tokens[0]) || MONTH_WORDS.has(tokens[0]));
+  const allNumbers = tokens.every((token) => /^\p{N}+$/u.test(token));
+  const bare = allNumbers || (tokens.length === 1 && MONTH_WORDS.has(tokens[0]));
   if (tokens.length === 0 || bare) return text;
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'giu'), ' ');

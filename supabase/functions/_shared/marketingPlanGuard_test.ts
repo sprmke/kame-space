@@ -162,3 +162,10 @@ Deno.test('guard: a two-word name made of a month and a number is removed whole'
     ['2500']
   );
 });
+
+Deno.test('guard: a name made only of numbers in several parts is still checked', () => {
+  assertEquals(
+    guardPlanCopy('Only 12-04 tonight.', claims, { propertyName: '12-04' }).map((v) => v.value),
+    ['12', '04']
+  );
+});
