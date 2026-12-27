@@ -42,7 +42,7 @@ test.describe('@ci parking guest bank transfer payment', () => {
 
     const sheet = page.getByRole('dialog', { name: 'Pay by bank transfer' });
     await expect(sheet).toBeVisible();
-    await expect(sheet.getByRole('radio', { name: /Pay online/ })).toHaveAttribute(
+    await expect(sheet.getByRole('listitem').filter({ hasText: 'Pay online' })).toHaveAttribute(
       'aria-disabled',
       'true'
     );

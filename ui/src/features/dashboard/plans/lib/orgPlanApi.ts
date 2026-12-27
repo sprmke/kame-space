@@ -119,7 +119,9 @@ export type OrgPlanResponse = {
   pendingCheckoutPurpose?: OrgPaymentPurpose | null;
   transactions: OrgPaymentTransactionDto[];
   transactionsNextCursor?: string | null;
-  /** The open bank transfer payment while online payments are off. */
+  /** `manual` while PayMongo is off and a payee account exists. */
+  paymentMode?: 'online' | 'manual';
+  /** The open bank transfer payment, if any. */
   manualPayment?: OrgManualPayment | null;
 };
 

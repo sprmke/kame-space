@@ -33,10 +33,7 @@ import {
   useOrgPlan,
 } from '@/features/dashboard/plans/hooks/useOrgPlan';
 import { useOrgPlanCheckoutConfirmation } from '@/features/dashboard/plans/hooks/useOrgPlanCheckoutConfirmation';
-import {
-  manualReceiptState,
-  resolvePlanChange,
-} from '@/features/dashboard/plans/lib/billingState';
+import { manualReceiptState, resolvePlanChange } from '@/features/dashboard/plans/lib/billingState';
 import { openOrgPlanCheckout } from '@/features/dashboard/plans/lib/openOrgPlanCheckout';
 import type {
   CancelReason,
@@ -173,10 +170,17 @@ export function OrgPlansPage() {
     });
   };
 
+  // A receipt under review always shows; otherwise the bank transfer row is only reused in manual mode.
+  const activeManualPayment =
+    data?.manualPayment &&
+    (data.paymentMode === 'manual' || data.manualPayment.receipt?.status === 'submitted')
+      ? data.manualPayment
+      : null;
+
   /** Pay what is due: reopen the open checkout, or start the renewal / reactivation payment. */
   const payNow = async () => {
-    if (data?.manualPayment) {
-      setManualCheckout(data.manualPayment);
+    if (activeManualPayment) {
+      setManualCheckout(activeManualPayment);
       return;
     }
     const targetPlanId =
@@ -380,10 +384,10 @@ export function OrgPlansPage() {
               amountOwedPhp={data?.amountOwedPhp ?? 0}
               canManage={canManageBilling}
               openCheckout={
-                data?.manualPayment
+                activeManualPayment
                   ? {
-                      purpose: data.manualPayment.purpose,
-                      manualReceipt: manualReceiptState(data.manualPayment.receipt?.status),
+                      purpose: activeManualPayment.purpose,
+                      manualReceipt: manualReceiptState(activeManualPayment.receipt?.status),
                     }
                   : data?.pendingCheckoutUrl
                     ? { purpose: data.pendingCheckoutPurpose ?? null }

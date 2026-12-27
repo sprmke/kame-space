@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { useSearchParams } from 'react-router-dom';
 
-import { AlertTriangle, ChevronRight, FileCheck } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, FileCheck } from 'lucide-react';
 
 import { SuperAdminEmptyState } from '@/features/dashboard/super-admin/components/shared/SuperAdminEmptyState';
 import { SuperAdminPage } from '@/features/dashboard/super-admin/components/shared/SuperAdminPage';
@@ -16,7 +16,8 @@ import {
 } from '@/features/dashboard/super-admin/hooks/useManualPaymentReviews';
 import { formatSuperAdminDateTime } from '@/features/dashboard/super-admin/lib/superAdminDates';
 
-import { SuperAdminPaymentReviewsBodySkeleton } from '@/components/skeletons/SuperAdminSkeletons';
+import { MobileChoiceItem, MobileChoiceSheet } from '@/components/mobile/MobileChoiceSheet';
+import { SuperAdminPaymentReviewsRowsSkeleton } from '@/components/skeletons/SuperAdminSkeletons';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -26,6 +27,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { SegmentedControl } from '@/components/ui/sliding-tabs';
+import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { appPageTitle, usePageTitle } from '@/lib/pageTitle';
 import { formatMoney } from '@/utils/format/currency';
 
@@ -46,11 +48,69 @@ function pick<T extends string>(value: string | null, allowed: readonly T[], fal
   return isOneOf(value, allowed) ? value : fallback;
 }
 
+function KindFilter({
+  value,
+  onChange,
+}: {
+  value: ManualReceiptKindFilter;
+  onChange: (value: ManualReceiptKindFilter) => void;
+}) {
+  const isMobile = useIsBelowLg();
+  const [sheetOpen, setSheetOpen] = useState(false);
+
+  if (isMobile) {
+    return (
+      <>
+        <Button
+          type="button"
+          variant="outline"
+          aria-label="Payment type"
+          className="min-h-11 justify-between"
+          onClick={() => setSheetOpen(true)}
+        >
+          {KIND_LABELS[value]}
+          <ChevronDown className="size-4" aria-hidden />
+        </Button>
+        <MobileChoiceSheet open={sheetOpen} onOpenChange={setSheetOpen} title="Payment type">
+          {KIND_VALUES.map((option) => (
+            <MobileChoiceItem
+              key={option}
+              label={KIND_LABELS[option]}
+              selected={value === option}
+              onSelect={() => {
+                onChange(option);
+                setSheetOpen(false);
+              }}
+            />
+          ))}
+        </MobileChoiceSheet>
+      </>
+    );
+  }
+
+  return (
+    <Select value={value} onValueChange={(next) => onChange(pick(next, KIND_VALUES, 'all'))}>
+      <SelectTrigger aria-label="Payment type" className="min-h-11 sm:w-44">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {KIND_VALUES.map((option) => (
+          <SelectItem key={option} value={option}>
+            {KIND_LABELS[option]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 function ReceiptRow({
   receipt,
+  showStatus,
   onSelect,
 }: {
   receipt: ManualPaymentReceipt;
+  showStatus: boolean;
   onSelect: () => void;
 }) {
   const short = receipt.amountClaimed < receipt.amountExpected;
@@ -73,9 +133,7 @@ function ReceiptRow({
             <span className="text-muted-foreground text-xs">
               {receipt.kind === 'org_subscription' ? 'Plan' : 'Parking'}
             </span>
-            {receipt.status === 'submitted' ? null : (
-              <ManualReceiptStatusBadge status={receipt.status} />
-            )}
+            {showStatus ? <ManualReceiptStatusBadge status={receipt.status} /> : null}
             {short && receipt.status === 'submitted' ? (
               <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400">
                 <AlertTriangle className="size-3.5" aria-hidden />
@@ -99,16 +157,16 @@ export function SuperAdminPaymentReviewsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const status = pick(searchParams.get('status'), STATUS_VALUES, 'submitted');
   const kind = pick(searchParams.get('kind'), KIND_VALUES, 'all');
-  const [selectedId, setSelectedId] = useState<string | null>(searchParams.get('receipt'));
+  const selectedId = searchParams.get('receipt');
   const query = useManualPaymentReviews(status, kind);
   const receipts = query.data?.pages.flatMap((page) => page.receipts) ?? [];
   const pendingCount = query.data?.pages[0]?.pendingCount ?? 0;
 
-  const setParam = (key: 'status' | 'kind', value: string, fallback: string) => {
+  const setParam = (key: 'status' | 'kind' | 'receipt', value: string | null, fallback = '') => {
     setSearchParams(
       (prev) => {
         const sp = new URLSearchParams(prev);
-        if (value === fallback) sp.delete(key);
+        if (value == null || value === fallback) sp.delete(key);
         else sp.set(key, value);
         return sp;
       },
@@ -120,8 +178,6 @@ export function SuperAdminPaymentReviewsPage() {
     <SuperAdminPage
       title="Payment reviews"
       subtitle="Bank transfer and e-wallet receipts from guests and hosts."
-      isLoading={query.isLoading}
-      loadingBody={<SuperAdminPaymentReviewsBodySkeleton />}
       error={query.error}
       errorMessage="Could not load payment receipts."
       onRetry={() => void query.refetch()}
@@ -141,22 +197,13 @@ export function SuperAdminPaymentReviewsPage() {
               { value: 'all', label: 'All' },
             ]}
           />
-          <Select value={kind} onValueChange={(next) => setParam('kind', next, 'all')}>
-            <SelectTrigger aria-label="Payment type" className="min-h-11 sm:w-44">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {KIND_VALUES.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {KIND_LABELS[value]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <KindFilter value={kind} onChange={(next) => setParam('kind', next, 'all')} />
         </div>
       }
     >
-      {receipts.length === 0 ? (
+      {query.isLoading ? (
+        <SuperAdminPaymentReviewsRowsSkeleton />
+      ) : receipts.length === 0 ? (
         <SuperAdminEmptyState
           icon={FileCheck}
           title={status === 'submitted' ? 'No receipts waiting' : 'No receipts here'}
@@ -167,7 +214,8 @@ export function SuperAdminPaymentReviewsPage() {
             <ReceiptRow
               key={receipt.id}
               receipt={receipt}
-              onSelect={() => setSelectedId(receipt.id)}
+              showStatus={status !== 'submitted'}
+              onSelect={() => setParam('receipt', receipt.id)}
             />
           ))}
         </ul>
@@ -190,7 +238,7 @@ export function SuperAdminPaymentReviewsPage() {
       <ManualPaymentReviewDialog
         receiptId={selectedId}
         onOpenChange={(open) => {
-          if (!open) setSelectedId(null);
+          if (!open) setParam('receipt', null);
         }}
       />
     </SuperAdminPage>

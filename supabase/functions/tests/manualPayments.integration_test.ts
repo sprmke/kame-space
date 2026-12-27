@@ -110,15 +110,16 @@ async function cleanup(s: Seed) {
 }
 
 async function loadModules() {
-  const [checkout, manual, reconcile, orchestrator, expire, cancellation, details] = await Promise.all([
-    import('../_shared/orgSubscriptionCheckout.ts'),
-    import('../_shared/manualPayments.ts'),
-    import('../_shared/orgPaymentReconcile.ts'),
-    import('../_shared/subscriptionOrchestrator.ts'),
-    import('../_shared/parkingBroadcastExpireCron.ts'),
-    import('../_shared/parkingCancellation.ts'),
-    import('../_shared/manualPaymentDetails.ts'),
-  ]);
+  const [checkout, manual, reconcile, orchestrator, expire, cancellation, details] =
+    await Promise.all([
+      import('../_shared/orgSubscriptionCheckout.ts'),
+      import('../_shared/manualPayments.ts'),
+      import('../_shared/orgPaymentReconcile.ts'),
+      import('../_shared/subscriptionOrchestrator.ts'),
+      import('../_shared/parkingBroadcastExpireCron.ts'),
+      import('../_shared/parkingCancellation.ts'),
+      import('../_shared/manualPaymentDetails.ts'),
+    ]);
   return { checkout, manual, reconcile, orchestrator, expire, cancellation, details };
 }
 
@@ -140,7 +141,10 @@ async function withSwitchOff(run: () => Promise<void>) {
   );
   await rest('platform_payment_settings?id=eq.1', {
     method: 'PATCH',
-    body: JSON.stringify({ paymongo_enabled: false, manual_payment_accounts: [TEST_PAYEE_ACCOUNT] }),
+    body: JSON.stringify({
+      paymongo_enabled: false,
+      manual_payment_accounts: [TEST_PAYEE_ACCOUNT],
+    }),
   });
   try {
     await run();
@@ -259,6 +263,12 @@ Deno.test({
         (await txn('org_payment_transactions', checkout.transactionId)).status,
         'pending'
       );
+      // A caller that looked before the receipt arrived still cannot expire the row.
+      await m.reconcile.expireOrgCheckout(checkout.transactionId);
+      assertEquals(
+        (await txn('org_payment_transactions', checkout.transactionId)).status,
+        'pending'
+      );
 
       await m.manual.rejectManualPayment({
         receiptId: first.id,
@@ -295,6 +305,14 @@ Deno.test({
         m.manual.ManualPaymentError,
         'already reviewed'
       );
+
+      // An outcome that never got written is settled by the billing cron from the ledger row.
+      await rest(`manual_payment_receipts?id=eq.${second.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ outcome: null, reviewed_at: iso(-1) }),
+      });
+      assert((await m.details.settleStrandedOrgReceipts()) >= 1);
+      assertEquals((await txn('manual_payment_receipts', second.id)).outcome, 'confirmed');
 
       const paid = await txn('org_payment_transactions', checkout.transactionId);
       assertEquals(paid.status, 'paid');

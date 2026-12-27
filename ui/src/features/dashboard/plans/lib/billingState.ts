@@ -69,7 +69,7 @@ const OWNER_ONLY = 'Only the organization owner can change billing.';
 export function describeBillingState(input: DescribeInput): BillingStateView {
   const view = describeSubscriptionState(input);
   const receipt = input.openCheckout?.manualReceipt;
-  if (!input.subscription || !receipt) return view;
+  if (!receipt) return view;
   if (receipt === 'submitted') {
     return {
       ...view,

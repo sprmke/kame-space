@@ -124,7 +124,7 @@ export async function hasOpenManualReceipt(
   kind: ManualPaymentKind,
   transactionId: string
 ): Promise<boolean> {
-  const { data } = await createServiceClient()
+  const { data, error } = await createServiceClient()
     .from('manual_payment_receipts')
     .select('id')
     .eq('kind', kind)
@@ -132,6 +132,7 @@ export async function hasOpenManualReceipt(
     .or(OPEN_RECEIPT_FILTER)
     .limit(1)
     .maybeSingle();
+  if (error) throw new Error(error.message);
   return Boolean(data);
 }
 
@@ -190,4 +191,59 @@ export async function orgTransactionsUnderReview(transactionIds: string[]): Prom
     .in('transaction_id', transactionIds);
   if (error) throw new Error(error.message);
   return new Set((data ?? []).map((row) => String(row.transaction_id)));
+}
+
+/**
+ * Billing cron: an approved plan receipt whose payment was applied later (retry cron) or whose
+ * outcome write failed would stay open forever and hold the org's billing. Settle it from the
+ * ledger row once that row is applied or kept as credit.
+ */
+export async function settleStrandedOrgReceipts(): Promise<number> {
+  const db = createServiceClient();
+  const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+  const { data: receipts, error } = await db
+    .from('manual_payment_receipts')
+    .select('id, transaction_id')
+    .eq('kind', 'org_subscription')
+    .eq('status', 'approved')
+    .is('outcome', null)
+    .lte('reviewed_at', tenMinutesAgo)
+    .limit(50);
+  if (error) throw new Error(error.message);
+  if (!receipts?.length) return 0;
+
+  const { data: txns, error: txnError } = await db
+    .from('org_payment_transactions')
+    .select('id, applied, review_reason')
+    .in(
+      'id',
+      receipts.map((row) => String(row.transaction_id))
+    )
+    .eq('status', 'paid');
+  if (txnError) throw new Error(txnError.message);
+  const outcomeByTxn = new Map<string, 'confirmed' | 'kept_as_credit'>();
+  for (const txn of txns ?? []) {
+    if (txn.applied === true) outcomeByTxn.set(String(txn.id), 'confirmed');
+    else if (
+      txn.applied === false &&
+      !String(txn.review_reason ?? '').startsWith('fulfillment_error')
+    ) {
+      outcomeByTxn.set(String(txn.id), 'kept_as_credit');
+    }
+  }
+
+  let settled = 0;
+  for (const receipt of receipts) {
+    const outcome = outcomeByTxn.get(String(receipt.transaction_id));
+    if (!outcome) continue;
+    const { error: updateError } = await db
+      .from('manual_payment_receipts')
+      .update({ outcome })
+      .eq('id', receipt.id)
+      .eq('status', 'approved')
+      .is('outcome', null);
+    if (updateError) throw new Error(updateError.message);
+    settled += 1;
+  }
+  return settled;
 }

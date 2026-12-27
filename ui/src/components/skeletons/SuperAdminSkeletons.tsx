@@ -634,30 +634,39 @@ export function SuperAdminOrgHubBodySkeleton() {
 }
 
 /** Payment reviews: status tabs + type select, then receipt rows. */
+export function SuperAdminPaymentReviewsRowsSkeleton() {
+  return (
+    <ul role="status" aria-busy="true" aria-label="Loading receipts" className="space-y-2">
+      {Array.from({ length: 4 }).map((_, index) => (
+        <li key={index} className="surface-card flex min-h-[64px] items-center gap-3 p-3 sm:p-4">
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-4 w-48 max-w-full" />
+            <Skeleton className="h-3 w-40 max-w-full" />
+          </div>
+          <Skeleton className="size-4 shrink-0" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function SuperAdminPaymentReviewsBodySkeleton() {
   return (
-    <div
-      role="status"
-      aria-busy="true"
-      aria-label="Loading receipts"
-      className="space-y-3 sm:space-y-4"
-    >
+    <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <Skeleton className="h-10 w-full max-w-[22rem] rounded-xl" />
-        <Skeleton className="h-11 w-full rounded-md sm:w-44" />
+        <div className="bg-muted text-muted-foreground inline-flex h-10 w-fit items-center gap-1 rounded-xl p-1 text-sm">
+          {['Waiting', 'Approved', 'Rejected', 'All'].map((label) => (
+            <span key={label} className="px-3">
+              {label}
+            </span>
+          ))}
+        </div>
+        <div className="border-input flex h-11 items-center rounded-md border px-3 text-sm sm:w-44">
+          All payments
+        </div>
       </div>
-      <ul className="space-y-2">
-        {Array.from({ length: 4 }).map((_, index) => (
-          <li key={index} className="surface-card flex min-h-[64px] items-center gap-3 p-3 sm:p-4">
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-4 w-28" />
-              <Skeleton className="h-4 w-48 max-w-full" />
-              <Skeleton className="h-3 w-40 max-w-full" />
-            </div>
-            <Skeleton className="size-4 shrink-0" />
-          </li>
-        ))}
-      </ul>
+      <SuperAdminPaymentReviewsRowsSkeleton />
     </div>
   );
 }

@@ -502,6 +502,16 @@ export async function approveManualPayment(input: {
     targetLabel: receipt.kind === 'parking_booking' ? 'a parking booking' : 'the organization',
     metadata: { amount: Math.round(amountReceived), outcome, receipt_id: receipt.id },
   });
+  if (outcome === 'needs_refund') {
+    await raiseOpsAlertAfterResponse({
+      key: `${opsAlertKey(receipt.id)}:refund`,
+      tier: 'p1',
+      source: 'edge',
+      title: 'Parking payment approved after the slot was released',
+      summary: `Receipt ${receipt.id} was approved but the reservation could not be confirmed. Refund the guest from Parking payouts.`,
+      links: { review: reviewQueueUrl() },
+    });
+  }
   await resolveOpsAlert(opsAlertKey(receipt.id), 'Approved');
 
   return { outcome };
@@ -511,7 +521,9 @@ export async function approveManualPayment(input: {
 async function ledgerStillAwaitingPayment(receipt: ReceiptRow): Promise<boolean> {
   const sb = createServiceClient();
   const table =
-    receipt.kind === 'parking_booking' ? 'parking_payment_transactions' : 'org_payment_transactions';
+    receipt.kind === 'parking_booking'
+      ? 'parking_payment_transactions'
+      : 'org_payment_transactions';
   const { data: txn, error } = await sb
     .from(table)
     .select('status')

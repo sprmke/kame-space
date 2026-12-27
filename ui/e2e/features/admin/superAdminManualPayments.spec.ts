@@ -92,6 +92,56 @@ test.describe('@ci super admin manual payments', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
+  test('the open receipt lives in the URL and closing clears it', async ({ page }) => {
+    await installManualPaymentsMocks(page);
+    await page.goto(`/admin/pricing/payment-reviews?receipt=${mockPlanReceipt.id}`);
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText(mockPlanReceipt.referenceNumber)).toBeVisible({
+      timeout: 20_000,
+    });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page).not.toHaveURL(/receipt=/);
+
+    await page.getByRole('button', { name: /Test Guest/ }).click();
+    await expect(page).toHaveURL(new RegExp(`receipt=${mockWaitingReceipt.id}`));
+  });
+
+  test('a receipt reviewed by someone else shows its result instead of the buttons', async ({
+    page,
+  }) => {
+    await installManualPaymentsMocks(page, { reviewedElsewhere: true });
+    await page.goto('/admin/pricing/payment-reviews');
+
+    await page.getByRole('button', { name: /Test Guest/ }).click({ timeout: 20_000 });
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Approve' }).click();
+    await dialog.getByRole('button', { name: 'Confirm payment' }).click();
+
+    await expect(dialog.getByRole('alert')).toHaveText('This receipt was already reviewed.');
+    await expect(dialog.getByText('Payment applied')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  });
+
+  test('closing with an edited amount asks to discard, never to approve', async ({ page }) => {
+    const { reviewRequests } = await installManualPaymentsMocks(page);
+    await page.goto('/admin/pricing/payment-reviews');
+
+    await page.getByRole('button', { name: /Test Guest/ }).click({ timeout: 20_000 });
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Approve' }).click();
+    await dialog.getByLabel('Amount received').fill('700');
+    await page.keyboard.press('Escape');
+
+    const prompt = page.getByRole('alertdialog');
+    await expect(prompt.getByText('Discard your changes?')).toBeVisible();
+    await expect(prompt.getByRole('button', { name: /save/i })).toHaveCount(0);
+    await prompt.getByRole('button', { name: 'Discard' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(reviewRequests).toEqual([]);
+  });
+
   test('review queue fits a phone screen', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await installManualPaymentsMocks(page);
