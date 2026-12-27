@@ -5,7 +5,11 @@ import {
   assertStringIncludes,
 } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { maintenanceGuestNote, validateAgentEdit } from './agentActions.ts';
+import {
+  maintenanceGuestNote,
+  refreshAgentPayloadForToday,
+  validateAgentEdit,
+} from './agentActions.ts';
 
 const base = {
   label: 'Fix leaking sink',
@@ -59,4 +63,46 @@ Deno.test('maintenanceGuestNote: says today only when the fix is today', () => {
 Deno.test('validateAgentEdit: rejects an unknown field', () => {
   const out = validateAgentEdit('maintenance.create_item', base, { ...base, refund: 5000 });
   assertEquals(out.ok, false);
+});
+
+Deno.test('refreshAgentPayloadForToday: a past date moves to today with a today note', () => {
+  const dayOld = {
+    ...base,
+    scheduled_on: '2026-12-27',
+    guest_note: maintenanceGuestNote('2026-12-27', '2026-12-27'),
+  };
+  const out = refreshAgentPayloadForToday('maintenance.create_item', dayOld, '2026-12-28');
+  assertEquals(out.scheduled_on, '2026-12-28');
+  assertEquals(out.guest_note, maintenanceGuestNote('2026-12-28', '2026-12-28'));
+  assertStringIncludes(String(out.guest_note), 'for today (Mon, Dec 28)');
+});
+
+Deno.test('refreshAgentPayloadForToday: "today" becomes a date once the day passes', () => {
+  const proposed = {
+    ...base,
+    scheduled_on: '2026-12-29',
+    guest_note: maintenanceGuestNote('2026-12-29', '2026-12-29'),
+  };
+  const out = refreshAgentPayloadForToday('maintenance.create_item', proposed, '2026-12-28');
+  assertEquals(out.scheduled_on, '2026-12-29');
+  assertEquals(out.guest_note, maintenanceGuestNote('2026-12-29', '2026-12-28'));
+});
+
+Deno.test('refreshAgentPayloadForToday: keeps a note the host wrote', () => {
+  const custom = { ...base, scheduled_on: '2026-12-27', guest_note: 'Our handyman comes today.' };
+  const out = refreshAgentPayloadForToday('maintenance.create_item', custom, '2026-12-28');
+  assertEquals(out.scheduled_on, '2026-12-28');
+  assertEquals(out.guest_note, 'Our handyman comes today.');
+});
+
+Deno.test('refreshAgentPayloadForToday: a future proposal is left alone', () => {
+  const future = {
+    ...base,
+    scheduled_on: '2027-01-04',
+    guest_note: maintenanceGuestNote('2027-01-04', '2026-12-27'),
+  };
+  assertEquals(
+    refreshAgentPayloadForToday('maintenance.create_item', future, '2026-12-28'),
+    future
+  );
 });

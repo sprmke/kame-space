@@ -25,7 +25,13 @@ const {
   getSuggestion,
   SuggestionConflictError,
   editSuggestionPayload,
+  refreshSuggestionForToday,
+  expireStaleSuggestions,
+  reopenFailedSuggestion,
+  declineSuggestion,
 } = await import('../_shared/agents/agentSuggestions.ts');
+const { maintenanceGuestNote } = await import('../_shared/agents/agentActions.ts');
+const { manilaTodayYmd } = await import('../_shared/calendarAvailabilityManila.ts');
 const { getAgentOrgSettings, upsertAgentOrgSettings } =
   await import('../_shared/agents/agentSettings.ts');
 const { fileGuestMaintenanceReport } = await import('../_shared/agents/guestReportDecision.ts');
@@ -300,6 +306,7 @@ Deno.test({
         .from('agent_suggestions')
         .select('status')
         .eq('organization_id', orgId)
+        .like('dedupe_key', `maintenance:${propertyId}:${conversationId}:plumbing`)
         .gte('created_at', failedAt);
       assertEquals(
         (superseded ?? []).map((row) => row.status),
@@ -333,6 +340,87 @@ Deno.test({
         updatedBy: ownerId,
       });
       assertEquals(await fileGuestMaintenanceReport(report), 'filed');
+
+      // Approved a day later: the date moves to today and the code-built note says today.
+      const { data: reported } = await sb
+        .from('agent_suggestions')
+        .select('*')
+        .eq('organization_id', orgId)
+        .eq('status', 'pending')
+        .gte('created_at', startedAt)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .single();
+      const today = manilaTodayYmd();
+      const yesterday = new Date(Date.parse(`${today}T12:00:00+08:00`) - 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      const dayOld = await editSuggestionPayload(reported, {
+        ...reported.payload,
+        scheduled_on: yesterday,
+        notify_guest: true,
+        guest_note: maintenanceGuestNote(yesterday, yesterday),
+      });
+      await assertRejects(
+        () => refreshSuggestionForToday({ ...dayOld, payload_version: 0 }, today),
+        SuggestionConflictError
+      );
+      const refreshed = await refreshSuggestionForToday(dayOld, today);
+      assertEquals(refreshed.payload_version, dayOld.payload_version + 1);
+      assertEquals(refreshed.payload.scheduled_on, today);
+      assertEquals(refreshed.payload.guest_note, maintenanceGuestNote(today, today));
+      assertEquals(refreshed.edited, dayOld.edited);
+      const { row: approvedLate } = await executeSuggestion(
+        refreshed,
+        { approver },
+        { expectedVersion: refreshed.payload_version, mode: 'approved' }
+      );
+      const { data: lateItem } = await sb
+        .from('maintenance_items')
+        .select('scheduled_on')
+        .eq('id', String(approvedLate.result?.maintenance_item_id))
+        .single();
+      assertEquals(String(lateItem?.scheduled_on).slice(0, 10), today);
+
+      // A long burst: the newest messages reach the extractor, not the oldest sixteen.
+      for (let i = 1; i <= 20; i++) {
+        await sendGuestMessage(orgId, conversationId, i === 20 ? 'NEWEST the sink broke' : `m${i}`);
+      }
+      const burst = await processAgentEvent(await takeDueEvent(dedupeKey), deps(fake));
+      assert(burst.status !== 'failed', JSON.stringify(burst));
+      assert(fake.calls[fake.calls.length - 1].some((m) => m.includes('NEWEST')));
+
+      // A guest report never expires unseen; a failed automatic run comes back as pending.
+      const { data: guestPending } = await sb
+        .from('agent_suggestions')
+        .select('id')
+        .eq('organization_id', orgId)
+        .eq('status', 'pending')
+        .eq('skill_id', 'guest_message_triage')
+        .gte('created_at', startedAt)
+        .limit(1)
+        .single();
+      await sb
+        .from('agent_suggestions')
+        .update({ expires_at: new Date(Date.now() - 60_000).toISOString() })
+        .eq('id', guestPending!.id);
+      await expireStaleSuggestions();
+      assertEquals((await getSuggestion(guestPending!.id))!.status, 'pending');
+      await sb
+        .from('agent_suggestions')
+        .update({ status: 'failed', result: { error_code: 'execute_failed' } })
+        .eq('id', guestPending!.id);
+      const reopened = await reopenFailedSuggestion(guestPending!.id);
+      assertEquals(reopened?.status, 'pending');
+      assertEquals(reopened?.result, null);
+      const declined = await declineSuggestion(reopened!, {
+        userId: ownerId,
+        reason: 'not_an_issue',
+        note: 'Seed note',
+      });
+      assertEquals(declined.status, 'declined');
+      assertEquals(declined.decision_reason, 'not_an_issue');
+      assertEquals(declined.decided_by, ownerId);
 
       // Excluded property: the gate skips without calling the extractor.
       await upsertAgentOrgSettings({

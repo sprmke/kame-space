@@ -26,14 +26,13 @@ import { maintenanceGuestNote, type MaintenanceCreateItemPayload } from '../agen
 import {
   type AgentCertainty,
   clipText,
+  GUEST_MESSAGE_TRIAGE_SKILL,
   isTrivialGuestMessage,
   maintenanceDedupeKey,
   priorityForIssue,
   scheduledOnForPriority,
 } from '../agentPolicy.ts';
 import type { CreateSuggestionInput, SuggestionEvidence } from '../agentSuggestions.ts';
-
-export const GUEST_MESSAGE_TRIAGE_SKILL = 'guest_message_triage';
 
 export type TriageMessage = { id: string; body: string; sentAt: string; createdAt: string };
 
@@ -75,7 +74,7 @@ export function buildMaintenanceProposal(
   const notesFromHost = ctx.memories.filter((m) => m.kind === 'procedure' || m.kind === 'fact');
 
   const notes = [
-    `Guest reported in chat: "${clipText(source?.body ?? '', 400)}"`,
+    `Guest reported in chat: ${clipText(issue.summary || issue.title, 400)}`,
     issue.location ? `Location: ${clipText(issue.location, 80)}` : null,
     notesFromHost.length > 0
       ? `From your notes: ${notesFromHost.map((m) => clipText(m.content, 160)).join(' · ')}`
@@ -227,15 +226,17 @@ export async function loadTriageInput(input: {
     .eq('direction', 'inbound')
     .is('deleted_at', null)
     .gt('created_at', since)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })
     .limit(TRIAGE_MAX_MESSAGES * 2);
   if (error) throw new Error(`triage messages read failed: ${error.message}`);
-  const all = (rows ?? []) as Array<{
-    id: string;
-    body_text: string | null;
-    sent_at: string;
-    created_at: string;
-  }>;
+  const all = (
+    (rows ?? []) as Array<{
+      id: string;
+      body_text: string | null;
+      sent_at: string;
+      created_at: string;
+    }>
+  ).reverse();
   if (all.length === 0) return { kind: 'skip', reason: 'no_new_messages' };
   const cursor = all[all.length - 1].created_at;
   const messages: TriageMessage[] = all

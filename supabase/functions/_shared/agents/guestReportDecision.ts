@@ -12,6 +12,7 @@ import { resolvePropertyEntitlements } from '../planEntitlements.ts';
 import { maintenanceGuestNote, type MaintenanceCreateItemPayload } from './agentActions.ts';
 import {
   clipText,
+  GUEST_REPORT_SKILL,
   maintenanceCategoryFor,
   maintenanceDedupeKey,
   priorityForIssue,
@@ -21,8 +22,6 @@ import {
 import { agentsActiveForProperty, getAgentOrgSettings } from './agentSettings.ts';
 import type { CreateSuggestionInput } from './agentSuggestions.ts';
 import { fileProposals } from './agentWorker.ts';
-
-export const GUEST_REPORT_SKILL = 'guest_chat_report';
 
 export type GuestReportOutcome = 'filed' | 'auto_done' | 'autonomy_off' | 'agents_inactive';
 

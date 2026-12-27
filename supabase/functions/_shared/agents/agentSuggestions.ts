@@ -10,8 +10,10 @@ import {
   type AgentActionType,
   type AgentCertainty,
   type AgentPriority,
+  canonicalJson,
   clipText,
   type DeclineReason,
+  GUEST_REPORTED_SKILLS,
   isAgentActionType,
   payloadHash,
   SUGGESTION_TTL_DAYS,
@@ -20,6 +22,7 @@ import {
 import {
   type AgentExecutionContext,
   getAgentAction,
+  refreshAgentPayloadForToday,
   validateAgentEdit,
   validateAgentPayload,
 } from './agentActions.ts';
@@ -292,6 +295,36 @@ export async function editSuggestionPayload(
   return data as AgentSuggestionRow;
 }
 
+/**
+ * Re-dates a proposal made on an earlier day before it runs (see `refreshForToday`). A system
+ * change: the version and hash move, but it does not count as a host edit.
+ */
+export async function refreshSuggestionForToday(
+  row: AgentSuggestionRow,
+  todayYmd: string
+): Promise<AgentSuggestionRow> {
+  if (!isAgentActionType(row.action_type)) return row;
+  const payload = refreshAgentPayloadForToday(row.action_type, row.payload, todayYmd);
+  if (canonicalJson(payload) === canonicalJson(row.payload)) return row;
+  const { data, error } = await createServiceClient()
+    .from('agent_suggestions')
+    .update({
+      payload,
+      payload_hash: await payloadHash(payload),
+      payload_version: row.payload_version + 1,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', row.id)
+    .eq('status', 'pending')
+    .eq('payload_version', row.payload_version)
+    .select(SUGGESTION_COLUMNS)
+    .maybeSingle();
+  if (error) throw new Error(`refresh suggestion failed: ${error.message}`);
+  if (!data)
+    throw new SuggestionConflictError('stale', 'This decision changed. Refresh and try again.');
+  return data as AgentSuggestionRow;
+}
+
 /** Compare-and-set claim: exactly one approver (or the auto path) wins. */
 async function claimForExecution(
   row: AgentSuggestionRow,
@@ -481,15 +514,27 @@ export async function undoSuggestion(
   return data as AgentSuggestionRow;
 }
 
-/** Pending suggestions older than their TTL move to `expired`. */
+/** Pending suggestions older than their TTL move to `expired`, except guest reports. */
 export async function expireStaleSuggestions(): Promise<number> {
   const { count, error } = await createServiceClient()
     .from('agent_suggestions')
     .update({ status: 'expired', updated_at: new Date().toISOString() }, { count: 'exact' })
     .eq('status', 'pending')
+    .not('skill_id', 'in', `(${GUEST_REPORTED_SKILLS.join(',')})`)
     .lte('expires_at', new Date().toISOString());
   if (error) throw new Error(`expire suggestions failed: ${error.message}`);
   return count ?? 0;
+}
+
+/** An automatic run that failed goes back to the host instead of ending silently. */
+export async function reopenFailedSuggestion(id: string): Promise<AgentSuggestionRow | null> {
+  const { error } = await createServiceClient()
+    .from('agent_suggestions')
+    .update({ status: 'pending', result: null, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('status', 'failed');
+  if (error) throw new Error(`reopen suggestion failed: ${error.message}`);
+  return getSuggestion(id);
 }
 
 const STUCK_EXECUTING_MINUTES = 10;
@@ -554,7 +599,8 @@ export async function notifySuggestion(row: AgentSuggestionRow, kind: 'created' 
 }
 
 /** Host-facing shape. Never includes the payload hash or internal ids beyond what the UI needs. */
-export function serializeSuggestion(row: AgentSuggestionRow) {
+/** `showGuestText` is false for callers without `inbox:view`: evidence keeps its links, not the words. */
+export function serializeSuggestion(row: AgentSuggestionRow, showGuestText: boolean) {
   return {
     id: row.id,
     propertyId: row.property_id,
@@ -568,7 +614,7 @@ export function serializeSuggestion(row: AgentSuggestionRow) {
     certainty: row.certainty,
     payload: row.payload,
     payloadVersion: row.payload_version,
-    evidence: row.evidence ?? [],
+    evidence: (row.evidence ?? []).map((e) => (showGuestText ? e : { ...e, excerpt: null })),
     edited: row.edited,
     revisionCount: row.revision_count,
     decidedBy: row.decided_by,
