@@ -21,7 +21,6 @@ export const MEMORY_CONTENT_MIN = 3;
 export const MEMORY_CONTENT_MAX = 500;
 export const MAX_ACTIVE_MEMORIES_PER_ORG = 200;
 const RECALL_LIMIT = 3;
-const RECALL_CANDIDATES = 10;
 
 type MemoryScopeColumns =
   | { scope_type: 'organization'; property_id: null; conversation_id: null }
@@ -60,10 +59,14 @@ export function isMemoryKind(value: unknown): value is MemoryKind {
   return typeof value === 'string' && (MEMORY_KINDS as readonly string[]).includes(value);
 }
 
-/** Trimmed, single-spaced note text, or null when it is too short or too long. */
+/**
+ * Trimmed, single-spaced note text, or null when it is too short or too long. Counted in code
+ * points, like the database's `char_length`, so an emoji is one character.
+ */
 export function normalizeMemoryContent(value: string): string | null {
   const text = value.replace(/\s+/g, ' ').trim();
-  return text.length >= MEMORY_CONTENT_MIN && text.length <= MEMORY_CONTENT_MAX ? text : null;
+  const length = [...text].length;
+  return length >= MEMORY_CONTENT_MIN && length <= MEMORY_CONTENT_MAX ? text : null;
 }
 
 function requireMemoryContent(value: string): string {
@@ -148,7 +151,7 @@ type MatchRow = { id: string; scope_type: MemoryScope; kind: MemoryKind; content
 export async function recallMemories(
   scope: RecallScope,
   query: string,
-  limit = RECALL_LIMIT
+  kinds: readonly MemoryKind[] | null = null
 ): Promise<HostNote[]> {
   const text = memoryQueryText(query);
   const embedding = await embedText(text, 'RETRIEVAL_QUERY', scope.organizationId);
@@ -158,7 +161,8 @@ export async function recallMemories(
     p_conversation_id: scope.conversationId,
     p_query: text,
     p_embedding: toPgVector(embedding),
-    p_limit: limit,
+    p_limit: RECALL_LIMIT,
+    p_kinds: kinds,
   });
   if (error) throw new Error(`match_agent_memories: ${error.message}`);
   return ((data ?? []) as MatchRow[]).map((m) => ({ id: m.id, kind: m.kind, content: m.content }));
@@ -173,12 +177,10 @@ export async function recallHostNotes(input: {
   propertyId: string;
   query: string;
 }): Promise<HostNote[]> {
-  const recalled = await recallMemories(
-    buildRecallScope({ ...input, conversationId: null }),
-    input.query,
-    RECALL_CANDIDATES
-  );
-  return recalled.filter((note) => note.kind !== 'preference').slice(0, RECALL_LIMIT);
+  return recallMemories(buildRecallScope({ ...input, conversationId: null }), input.query, [
+    'fact',
+    'procedure',
+  ]);
 }
 
 export async function listAgentMemories(input: {

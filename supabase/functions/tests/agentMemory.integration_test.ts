@@ -94,7 +94,11 @@ async function note(
   ctx: Ctx,
   scope: 'organization' | 'property' | 'guest',
   content: string,
-  extra: { embedding?: number[]; foreign?: boolean } = {}
+  extra: {
+    embedding?: number[];
+    foreign?: boolean;
+    kind?: 'fact' | 'preference' | 'procedure';
+  } = {}
 ) {
   const row = await createAgentMemory({
     organizationId: extra.foreign ? ctx.foreignOrgId : ctx.orgId,
@@ -102,7 +106,7 @@ async function note(
     propertyId:
       scope === 'organization' ? null : extra.foreign ? ctx.foreignPropertyId : ctx.propertyId,
     conversationId: scope === 'guest' ? ctx.tempConversationId : null,
-    kind: 'fact',
+    kind: extra.kind ?? 'fact',
     content: `${content} ${TAG}`,
     userId: extra.foreign ? ctx.foreignOwnerId : ctx.ownerId,
   });
@@ -223,6 +227,49 @@ Deno.test({
           embedding: axis(2),
         });
         assertEquals(far, []);
+      });
+
+      await t.step('maintenance recall skips preferences before the limit', async () => {
+        const preferences = [];
+        for (const word of ['one', 'two', 'three', 'four']) {
+          preferences.push(
+            await note(ctx, 'property', `Prefers faucet faucet faucet leak checks ${word}`, {
+              kind: 'preference',
+            })
+          );
+        }
+        const fact = await note(ctx, 'property', 'Faucet parts are in the blue cabinet');
+        const recalled = await recallHostNotes({
+          organizationId: ctx.orgId,
+          propertyId: ctx.propertyId,
+          query: 'faucet leak',
+        });
+        assert(
+          recalled.some((m) => m.id === fact),
+          JSON.stringify(recalled)
+        );
+        assert(recalled.every((m) => m.kind !== 'preference'));
+        await sb
+          .from('agent_memories')
+          .delete()
+          .in('id', [...preferences, fact]);
+      });
+
+      await t.step('a query word is stemmed once ("agreed" matches)', async () => {
+        const agreed = await note(ctx, 'property', 'We agreed the plumber visits on Mondays');
+        const recalled = await recallMemories(
+          buildRecallScope({
+            organizationId: ctx.orgId,
+            propertyId: ctx.propertyId,
+            conversationId: null,
+          }),
+          'agreed'
+        );
+        assert(
+          recalled.some((m) => m.id === agreed),
+          JSON.stringify(recalled)
+        );
+        await sb.from('agent_memories').delete().eq('id', agreed);
       });
 
       await t.step('the code path builds the same scopes from the event', async () => {
