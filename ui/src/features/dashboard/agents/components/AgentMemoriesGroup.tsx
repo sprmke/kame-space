@@ -152,10 +152,11 @@ export function AgentMemoriesGroup({ properties }: Props) {
       <Button
         type="button"
         variant="outline"
-        className="min-h-[44px] lg:min-h-9"
+        size="sm"
+        className="settings-action gap-1.5"
         onClick={() => setTarget({ mode: 'new' })}
       >
-        <Plus className="size-4" aria-hidden />
+        <Plus className="size-3.5" aria-hidden />
         Add note
       </Button>
     ) : null;
@@ -186,11 +187,22 @@ export function AgentMemoriesGroup({ properties }: Props) {
       ) : isLoading || !data ? (
         <div className="space-y-2" role="status" aria-busy="true">
           <span className="sr-only">Loading notes</span>
-          <Skeleton className="h-14 w-full rounded-lg" aria-hidden />
-          <Skeleton className="h-14 w-full rounded-lg" aria-hidden />
+          <Skeleton className="h-4 w-24" aria-hidden />
+          {[0, 1].map((row) => (
+            <div
+              key={row}
+              className="border-border/60 space-y-1.5 rounded-lg border p-3"
+              aria-hidden
+            >
+              <Skeleton className="h-5 w-3/4" />
+              <Skeleton className="h-[22px] w-16 rounded-full" />
+            </div>
+          ))}
         </div>
       ) : data.memories.length === 0 ? (
-        <p className="text-muted-foreground text-sm">No notes yet</p>
+        atLimit ? null : (
+          <p className="text-muted-foreground text-sm">No notes yet</p>
+        )
       ) : (
         <div className="space-y-4">
           {groupMemories(data.memories, propertyName).map((section) => (
@@ -214,7 +226,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-11 lg:size-9"
+                          className="admin-overflow-trigger"
                           aria-label="Edit note"
                           disabled={mutation.isPending}
                           onClick={() =>
@@ -233,7 +245,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="size-11 lg:size-9"
+                          className="admin-overflow-trigger"
                           aria-label="Remove note"
                           disabled={mutation.isPending}
                           onClick={() => setRemoving(memory)}
@@ -252,7 +264,10 @@ export function AgentMemoriesGroup({ properties }: Props) {
 
       {atLimit && canEdit ? (
         <AiSettingsStatusNote>
-          Your organization has {data.limit} notes. Remove one to add another.
+          Your organization has {data.limit} notes.{' '}
+          {data.memories.some(canEditNote)
+            ? 'Remove one to add another.'
+            : 'Ask an admin to remove one.'}
         </AiSettingsStatusNote>
       ) : null}
 

@@ -220,6 +220,29 @@ describe('AgentMemoriesGroup', () => {
     expect(screen.getByText('At least 3 characters')).toBeTruthy();
   });
 
+  it('counts an emoji as one character, like the server', async () => {
+    render(<AgentMemoriesGroup properties={PROPERTIES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    fireEvent.change(await screen.findByLabelText('Note'), { target: { value: '👍a' } });
+    expect(screen.getByRole('button', { name: 'Save note' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('2/500')).toBeTruthy();
+  });
+
+  it('at the cap with nothing this member can remove, says who can', () => {
+    memories = {
+      atLimit: true,
+      limit: 200,
+      editablePropertyIds: ['p1'],
+      canEdit: true,
+      memories: [],
+    };
+    render(<AgentMemoriesGroup properties={PROPERTIES} />);
+    expect(screen.queryByText('No notes yet')).toBeNull();
+    expect(
+      screen.getByText('Your organization has 200 notes. Ask an admin to remove one.')
+    ).toBeTruthy();
+  });
+
   it('removes a note after the confirm', async () => {
     const note = memory({ content: 'Old wifi password' });
     memories = {

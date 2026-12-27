@@ -1,8 +1,9 @@
 /**
  * agent-memories — the notes AI agents read when they prepare a decision (#846, Phase 4).
  *
- * GET    ?org_slug=<slug>          org.settings:view: active notes (guest notes only for
- *                                  properties where the caller can read the inbox)
+ * GET    ?org_slug=<slug>          org.settings:view: active notes (property notes only where the
+ *                                  caller has maintenance:view, guest notes only where they can
+ *                                  read the inbox), plus atLimit and editablePropertyIds
  * POST   ?org_slug=<slug>          org.settings.aiAssistant:edit: add a note
  *                                  { scope, propertyId?, conversationId?, kind, content }
  * PATCH  ?org_slug=<slug>&id=<id>  org.settings.aiAssistant:edit: { content?, kind? }
