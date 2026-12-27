@@ -58,7 +58,10 @@ async function installAgentMemoryMocks(page: Page, { canEdit = true } = {}) {
     if (method === 'GET') {
       await route.fulfill({
         contentType: 'application/json',
-        body: JSON.stringify({ success: true, data: { memories: NOTES, limit: 200, canEdit } }),
+        body: JSON.stringify({
+          success: true,
+          data: { memories: NOTES, activeCount: NOTES.length, limit: 200, canEdit },
+        }),
       });
       return;
     }
