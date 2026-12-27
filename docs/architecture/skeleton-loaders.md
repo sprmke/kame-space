@@ -118,7 +118,8 @@ skeleton instead of the old tab's rows (`reviews.data.tab !== tab && isFetching`
 | Known dates/months/day numbers, fixed static list counts         | —                                                             |
 
 `StatCardSkeleton` accepts `title`, `icon`, `changeLabel` and `footer` so KPI labels and icons are
-real text from the first paint. `AppSettingsNavLayoutSkeleton` accepts `navLabels`;
+real text from the first paint. `AppSettingsNavLayoutSkeleton` accepts `navLabels`
+(add a new settings section there too, such as organization **Agent access**);
 `SuperAdminAdminListBodySkeleton` accepts `metricTitles`; pricing/marketing skeletons render
 month labels, day numbers, tab names and editor rail labels immediately.
 
