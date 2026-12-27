@@ -139,3 +139,13 @@ Deno.test('guard: the name is only removed as a whole word', () => {
     ['12', '12']
   );
 });
+
+Deno.test('guard: a name that is only a number or a month is still checked', () => {
+  assertEquals(
+    guardPlanCopy('Only 1204 a night.', claims, { propertyName: '1204' }).map((v) => v.value),
+    ['1204']
+  );
+  assert(
+    guardPlanCopy('Book May now.', claims, { propertyName: 'May' }).some((v) => v.kind === 'month')
+  );
+});

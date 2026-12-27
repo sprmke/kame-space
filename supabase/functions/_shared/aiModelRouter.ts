@@ -445,8 +445,8 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
   },
   marketing_plan_brief: {
     // Credits are derived, not hand-priced: recordAiUsage divides the measured token cost by
-    // the platform credit unit (default $0.001). A plan brief is roughly 2k in / 1k out, so
-    // about 3 credits per generation. Same text tier as smart_pricing.
+    // the platform credit unit (default $0.001). A plan brief is roughly 2k in / 1k out: about
+    // 14 credits on Claude Sonnet, 6 on gpt-5.4-mini, 3 on Gemini 2.5 Flash.
     model: 'gemini-2.5-flash',
     tier: 'flash',
     inputUsdPer1M: 0.3,

@@ -43,6 +43,8 @@ export type PlanBriefAiResult = {
   copies: Map<string, PlanBriefCopy>;
   creditsConsumed: number;
   rejected: number;
+  /** Model that answered (the chain may move past the first provider). */
+  model: string;
 };
 
 const ResponseSchema = z
@@ -172,6 +174,7 @@ export async function draftPlanBriefs(
     copies: accepted,
     creditsConsumed: result.creditsConsumed,
     rejected: guarded.rejected.length,
+    model: result.model,
   };
 }
 

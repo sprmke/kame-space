@@ -143,10 +143,21 @@ function monthsIn(text: string): { month: number; label: string }[] {
   return found;
 }
 
-/** The property's own name, removed so a unit number in it ("Azure North 1204") is not a claim. */
+const MONTH_WORDS = new Set([...MONTHS, ...Object.keys(MONTH_ABBREVIATIONS)]);
+
+/**
+ * The property's own name, removed so a unit number in it ("Azure North 1204") is not a claim.
+ * Only a name with a word other than a month is removed: "1204" or "May" alone would hide a
+ * price or a month.
+ */
 function withoutPropertyName(text: string, propertyName: string | undefined): string {
   const name = propertyName?.trim();
   if (!name) return text;
+  const words = name
+    .toLowerCase()
+    .split(/[^\p{L}]+/u)
+    .filter(Boolean);
+  if (!words.some((word) => !MONTH_WORDS.has(word))) return text;
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'giu'), ' ');
 }
