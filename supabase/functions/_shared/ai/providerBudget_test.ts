@@ -8,6 +8,7 @@ import { AiProviderError } from './llmTransport.ts';
 import {
   creditCycleStart,
   providerBudgetCapUsd,
+  recordProviderSpend,
   resetProviderBudgetForTests,
   setProviderBudgetTimeoutForTests,
   setProviderSpendReaderForTests,
@@ -259,6 +260,41 @@ Deno.test(
       assertEquals((rpcs[0].body.p_cost_usd as number) > 0, true);
     } finally {
       globalThis.fetch = realFetch;
+      for (const k of keys) {
+        const v = saved[k];
+        if (v === undefined) Deno.env.delete(k);
+        else Deno.env.set(k, v);
+      }
+    }
+  }
+);
+
+Deno.test(
+  'recordProviderSpend - a rollup write that hangs gives up and a free tier writes nothing',
+  async () => {
+    const keys = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'];
+    const saved = Object.fromEntries(keys.map((k) => [k, Deno.env.get(k)]));
+    const realFetch = globalThis.fetch;
+    let writes = 0;
+    Deno.env.set('SUPABASE_URL', 'http://supabase.test');
+    Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'service-role-test');
+    resetProviderBudgetForTests();
+    setProviderBudgetTimeoutForTests(20);
+    globalThis.fetch = ((_input: string | URL | Request, init?: RequestInit) => {
+      writes += 1;
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      });
+    }) as typeof fetch;
+    try {
+      await recordProviderSpend('groq', 1);
+      await recordProviderSpend('gemini', 1);
+      assertEquals(writes, 0);
+      await recordProviderSpend('anthropic', 1);
+      assertEquals(writes, 1);
+    } finally {
+      globalThis.fetch = realFetch;
+      resetProviderBudgetForTests();
       for (const k of keys) {
         const v = saved[k];
         if (v === undefined) Deno.env.delete(k);

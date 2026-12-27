@@ -1,6 +1,6 @@
 -- Provider-scoped daily AI spend (issue #754). `ai_platform_usage_daily` is per organization and
 -- has no provider column, so the per-provider budget cap (AI_BUDGET_USD_<PROVIDER>) reads this
--- rollup instead. The AI gateway adds every non-cached call here with the answering provider,
+-- rollup instead. The AI gateway adds every non-cached call to Anthropic, OpenAI or OpenCode Go here,
 -- including platform-only and unbilled (mode 'none') calls.
 
 CREATE TABLE IF NOT EXISTS public.ai_provider_usage_daily (

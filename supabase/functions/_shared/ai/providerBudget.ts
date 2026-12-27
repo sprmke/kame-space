@@ -8,7 +8,7 @@
  * Claude and OpenAI credits refill on the plan renewal date, not on the 1st.
  *
  * Spend is the sum of `ai_provider_usage_daily` since the cycle start, which the gateway
- * increments with the answering provider on every non-cached call (`recordProviderSpend`). It is
+ * increments with the answering provider on every non-cached call to a cappable provider (`recordProviderSpend`). It is
  * cached per isolate for CACHE_TTL_MS, so a cap can be overshot by about a minute of spend. A
  * failed or slow (over 2 s) read lets the call through (with a warning): a broken table must not
  * turn AI off. OpenCode Go is a flat plan priced at 0, so its recorded spend stays 0 and its cap
@@ -46,6 +46,9 @@ const cache = new Map<
   string,
   { at: number; cycleStart: string; spentUsd: Promise<number | null> }
 >();
+
+/** Providers with a cap; free-tier Gemini and Groq calls skip the rollup write. */
+const CAPPABLE = new Set<AiProvider>(['anthropic', 'openai', 'opencode_go']);
 
 const envSuffix = (provider: AiProvider) => provider.toUpperCase();
 
@@ -130,25 +133,28 @@ export async function stepsWithinBudget<T extends { provider: ProviderId }>(
   steps: T[],
   now = Date.now()
 ): Promise<T[]> {
-  const isOver = new Map<AiProvider, boolean>();
+  const capped = new Map<AiProvider, number>();
   for (const { provider: id } of steps) {
     const vendor = providerVendor(id);
     const capUsd = providerBudgetCapUsd(vendor);
-    if (capUsd === null || isOver.has(vendor)) continue;
-    const cycleStart = creditCycleStart(vendor, new Date(now));
-    const spentUsd = await spendThisCycle(vendor, cycleStart, now);
-    const over = spentUsd !== null && spentUsd >= capUsd;
-    isOver.set(vendor, over);
-    if (over) {
+    if (capUsd !== null) capped.set(vendor, capUsd);
+  }
+  const over = new Set<AiProvider>();
+  await Promise.all(
+    [...capped].map(async ([vendor, capUsd]) => {
+      const cycleStart = creditCycleStart(vendor, new Date(now));
+      const spentUsd = await spendThisCycle(vendor, cycleStart, now);
+      if (spentUsd === null || spentUsd < capUsd) return;
+      over.add(vendor);
       logEvent('warn', {
         fn: 'ai-gateway',
         requestId: 'none',
         event: 'ai.provider.budget_skipped',
         meta: { provider: vendor, capUsd, spentUsd, cycleStart },
       });
-    }
-  }
-  return steps.filter((s) => !isOver.get(providerVendor(s.provider)));
+    })
+  );
+  return steps.filter((s) => !over.has(providerVendor(s.provider)));
 }
 
 /**
@@ -156,6 +162,7 @@ export async function stepsWithinBudget<T extends { provider: ProviderId }>(
  * never fails the caller's finished generation.
  */
 export async function recordProviderSpend(provider: AiProvider, costUsd: number): Promise<void> {
+  if (!CAPPABLE.has(provider)) return;
   const sb = db();
   if (!sb) return;
   let failure: string | null = null;
