@@ -11,6 +11,7 @@ import {
   FileText,
   Globe,
   CalendarRange,
+  ClipboardCheck,
   HelpCircle,
   LayoutDashboard,
   Megaphone,
@@ -63,10 +64,15 @@ export type SidebarNavSection = {
   hideLabel?: boolean;
 };
 
+/** Shown only while the org has AI agents on (`agent-suggestions?counts=1` says `enabled`). */
+function decisionsNavItem(href: string): SidebarNavItem {
+  return { label: 'Decisions', href, Icon: ClipboardCheck };
+}
+
 /** Organization context — mirrors property-management-app org nav. */
 export function buildOrgNavSections(
   orgSlug: string,
-  options?: { showProperties?: boolean; showParkings?: boolean }
+  options?: { showProperties?: boolean; showParkings?: boolean; showDecisions?: boolean }
 ): SidebarNavSection[] {
   const showProperties = options?.showProperties !== false;
   const showParkings = options?.showParkings !== false;
@@ -77,6 +83,7 @@ export function buildOrgNavSections(
       href: orgDashboardPath(orgSlug),
       Icon: LayoutDashboard,
     },
+    ...(options?.showDecisions ? [decisionsNavItem(orgSectionPath(orgSlug, 'decisions'))] : []),
     {
       label: 'Bookings',
       href: orgBookingsPath(orgSlug),
@@ -146,7 +153,8 @@ export function buildOrgNavSections(
 /** Property context — guest-form operational sections. */
 export function buildPropertyNavSections(
   orgSlug: string,
-  propertySlug: string
+  propertySlug: string,
+  options?: { showDecisions?: boolean }
 ): SidebarNavSection[] {
   return [
     {
@@ -157,6 +165,9 @@ export function buildPropertyNavSections(
           href: propertySectionPath(orgSlug, propertySlug, 'dashboard'),
           Icon: LayoutDashboard,
         },
+        ...(options?.showDecisions
+          ? [decisionsNavItem(propertySectionPath(orgSlug, propertySlug, 'decisions'))]
+          : []),
         {
           label: 'Bookings',
           href: propertySectionPath(orgSlug, propertySlug, 'bookings'),

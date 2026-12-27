@@ -43,6 +43,7 @@ type Props = {
   parkingSettingsHasIssues: boolean;
   orgSettingsHasIssues: boolean;
   hostAnnouncementsHaveUnread: boolean;
+  pendingDecisionCount?: number;
   displayName: string;
   avatarUrl: string | null;
   initials: string;
@@ -61,6 +62,7 @@ function moreNavLink(
   parkingSettingsHasIssues: boolean,
   orgSettingsHasIssues: boolean,
   hostAnnouncementsHaveUnread: boolean,
+  pendingDecisionCount: number,
   onNavigate: () => void
 ) {
   const { label, href, Icon } = item;
@@ -71,7 +73,9 @@ function moreNavLink(
     ((propertySettingsHasIssues && isPropertyAdminPath(pathname)) ||
       (parkingSettingsHasIssues && isParkingAdminPath(pathname)) ||
       (orgSettingsHasIssues && isOrgAdminPath(pathname)));
-  const showAnnouncementsBadge = label === 'Announcements' && hostAnnouncementsHaveUnread;
+  const showAnnouncementsBadge =
+    (label === 'Announcements' && hostAnnouncementsHaveUnread) ||
+    (label === 'Decisions' && pendingDecisionCount > 0);
 
   return (
     <Link
@@ -110,6 +114,7 @@ export function AdminMoreSheet({
   parkingSettingsHasIssues,
   orgSettingsHasIssues,
   hostAnnouncementsHaveUnread,
+  pendingDecisionCount = 0,
   displayName,
   avatarUrl,
   initials,
@@ -176,6 +181,7 @@ export function AdminMoreSheet({
                       parkingSettingsHasIssues,
                       orgSettingsHasIssues,
                       hostAnnouncementsHaveUnread,
+                      pendingDecisionCount,
                       () => onOpenChange(false)
                     )
                   )}

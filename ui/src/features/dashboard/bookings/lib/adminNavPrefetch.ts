@@ -21,6 +21,7 @@
 export const ORG_NAV_PREFETCH: Record<string, () => Promise<unknown>> = {
   dashboard: () => import('@/features/dashboard/org/pages/OrgDashboardPage'),
   bookings: () => import('@/features/dashboard/org/pages/OrgBookingsPage'),
+  decisions: () => import('@/features/dashboard/agents/pages/OrgDecisionsPage'),
   reviews: () => import('@/features/reviews/pages/OrgReviewsPage'),
   settings: () => import('@/features/dashboard/org/pages/OrgSettingsPage'),
   properties: () => import('@/features/dashboard/org/pages/OrgPropertiesPage'),
@@ -39,6 +40,7 @@ export const PROPERTY_NAV_PREFETCH: Record<string, () => Promise<unknown>> = {
   notifications: () => import('@/features/dashboard/bookings/pages/NotificationsPage'),
   finance: () => import('@/features/dashboard/finance/pages/FinancePage'),
   maintenance: () => import('@/features/dashboard/maintenance/pages/MaintenancePage'),
+  decisions: () => import('@/features/dashboard/agents/pages/PropertyDecisionsPage'),
   pricing: () => import('@/features/dashboard/pricing/pages/PropertyPricingPage'),
   marketing: () => import('@/features/dashboard/marketing/pages/MarketingStudioPage'),
   /** Public path is `/messages`; section id stays `inbox` for RBAC. */

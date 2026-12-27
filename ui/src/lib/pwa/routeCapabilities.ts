@@ -109,7 +109,7 @@ export const ROUTE_CAPABILITIES: readonly RouteCapability[] = [
   {
     id: 'property-operations',
     test: new RegExp(
-      `^${PROPERTY}/(?:finance|pricing|maintenance|reviews|analytics|activity|announcements)(?:/|$)`
+      `^${PROPERTY}/(?:finance|pricing|maintenance|decisions|reviews|analytics|activity|announcements)(?:/|$)`
     ),
     audience: 'host',
     installOffer: 'proactive',

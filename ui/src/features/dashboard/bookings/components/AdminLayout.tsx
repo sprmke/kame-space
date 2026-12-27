@@ -23,6 +23,7 @@ import { useAccountIdentity } from '@/features/guest/account/hooks/useAccountIde
 import { hostLoginPath } from '@/features/guest/auth/lib/hostAuthPaths';
 import { ModeSwitcher } from '@/features/guest/marketing/shared/components/ModeSwitcher';
 
+import { useDecisionCounts } from '@/features/dashboard/agents/hooks/useDecisions';
 import { AiAssistantLauncherButton } from '@/features/dashboard/ai-assistant/components/AiAssistantLauncherButton';
 import { AiAssistantSessionProvider } from '@/features/dashboard/ai-assistant/components/AiAssistantSessionProvider';
 import { AiAssistantUnavailableDialog } from '@/features/dashboard/ai-assistant/components/AiAssistantUnavailableDialog';
@@ -372,6 +373,19 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
   const parkingPermissionsQuery = useParkingPermissions();
   const orgPermissionsQuery = useOrgPermissions();
 
+  const decisionsScope = isSuperAdminPath(location.pathname)
+    ? null
+    : tenant?.property.id && isPropertyAdminPath(location.pathname)
+      ? { propertyId: tenant.property.id }
+      : orgSlugForLists && isOrgAdminPath(location.pathname)
+        ? { orgSlug: orgSlugForLists }
+        : null;
+  const { data: decisionCounts } = useDecisionCounts(decisionsScope, {
+    enabled: afterFirstPaint,
+  });
+  const showDecisions = decisionCounts?.enabled === true;
+  const pendingDecisionCount = showDecisions ? (decisionCounts?.total ?? 0) : 0;
+
   const navSections = useMemo(() => {
     if (isSuperAdminPath(location.pathname)) {
       return buildSuperAdminNavSections();
@@ -382,7 +396,7 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
     const parkingSlug = parkingTenant?.parkingSlug ?? routeParkingSlug;
 
     if (orgSlug && propertySlug && isPropertyAdminPath(location.pathname)) {
-      const sections = buildPropertyNavSections(orgSlug, propertySlug);
+      const sections = buildPropertyNavSections(orgSlug, propertySlug, { showDecisions });
       if (propertyPermissionsQuery.isPending && !propertyPermissionsQuery.data) {
         return sections;
       }
@@ -405,6 +419,7 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
       const sections = buildOrgNavSections(orgSlug, {
         showProperties: hostModes.includes('property') || propertiesCount > 0,
         showParkings: hostModes.includes('parking') || parkingsCount > 0,
+        showDecisions,
       });
       if (orgPermissionsQuery.isPending && !orgPermissionsQuery.data) {
         return sections;
@@ -436,6 +451,7 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
     orgsData?.organizations,
     propertiesData?.properties.length,
     parkingsData?.parkings.length,
+    showDecisions,
   ]);
 
   const navHrefs = navSections.flatMap((section) =>
@@ -674,8 +690,10 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
 
   const tabItemsWithBadges = useMemo(() => {
     const announcementsInMore = moreItems.some((item) => item.label === 'Announcements');
+    const decisionsInMore = moreItems.some((item) => item.label === 'Decisions');
     const moreNeedsDot =
       (announcementsInMore && hostAnnouncementsHaveUnread) ||
+      (decisionsInMore && pendingDecisionCount > 0) ||
       (settingsIssueOnTabs && moreItems.some((m) => m.label === 'Settings'));
 
     return tabItems.map((item) => {
@@ -685,7 +703,7 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
       if (item.label === 'Settings' && settingsIssueOnTabs) return { ...item, badge: true };
       return item;
     });
-  }, [tabItems, moreItems, settingsIssueOnTabs, hostAnnouncementsHaveUnread]);
+  }, [tabItems, moreItems, settingsIssueOnTabs, hostAnnouncementsHaveUnread, pendingDecisionCount]);
 
   const toggleSidebarCollapsed = () => {
     setSidebarCollapsed((prev) => {
@@ -789,6 +807,7 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
                   parkingSettingsHasIssues={parkingSettingsHasIssues}
                   orgSettingsHasIssues={orgSettingsHasIssues}
                   hostAnnouncementsHaveUnread={hostAnnouncementsHaveUnread}
+                  pendingDecisionCount={pendingDecisionCount}
                   displayName={displayName}
                   avatarUrl={avatarUrl}
                   initials={initials}
@@ -927,6 +946,7 @@ function AdminLayoutShell({ children, fillMain = false }: Props) {
             parkingSettingsHasIssues={parkingSettingsHasIssues}
             orgSettingsHasIssues={orgSettingsHasIssues}
             hostAnnouncementsHaveUnread={hostAnnouncementsHaveUnread}
+            pendingDecisionCount={pendingDecisionCount}
             displayName={displayName}
             avatarUrl={avatarUrl}
             initials={initials}
@@ -1105,6 +1125,8 @@ type AdminSidebarContentProps = {
   parkingSettingsHasIssues: boolean;
   orgSettingsHasIssues: boolean;
   hostAnnouncementsHaveUnread: boolean;
+  /** Pending AI decisions; 0 hides the count. */
+  pendingDecisionCount: number;
   displayName: string;
   avatarUrl: string | null;
   initials: string;
@@ -1186,6 +1208,7 @@ type AdminSidebarNavProps = Pick<
   | 'parkingSettingsHasIssues'
   | 'orgSettingsHasIssues'
   | 'hostAnnouncementsHaveUnread'
+  | 'pendingDecisionCount'
   | 'onClose'
 > & { collapsed: boolean; superAdmin: boolean };
 
@@ -1199,6 +1222,7 @@ function AdminSidebarNav({
   parkingSettingsHasIssues,
   orgSettingsHasIssues,
   hostAnnouncementsHaveUnread,
+  pendingDecisionCount,
   onClose,
   collapsed,
   superAdmin,
@@ -1280,11 +1304,15 @@ function AdminSidebarNav({
                         (orgSettingsHasIssues && isOrgAdminPath(pathname)));
                     const showAnnouncementsBadge =
                       label === 'Announcements' && hostAnnouncementsHaveUnread;
+                    const decisionCount =
+                      label === 'Decisions' && pendingDecisionCount > 0 ? pendingDecisionCount : 0;
                     const collapsedNavHint = showSettingsIssue
                       ? `${label}: items need attention`
                       : showAnnouncementsBadge
                         ? `${label}: unread announcements`
-                        : label;
+                        : decisionCount
+                          ? `${label}: ${decisionCount} to review`
+                          : label;
 
                     if (disabled || !href) {
                       return (
@@ -1343,9 +1371,23 @@ function AdminSidebarNav({
                             {showAnnouncementsBadge || showSettingsIssue ? (
                               <SectionNavIssueDot className="ml-auto" />
                             ) : null}
+                            {decisionCount ? (
+                              <span
+                                className={cn(
+                                  'ml-auto min-w-5 rounded-full px-1.5 text-center text-xs font-semibold tabular-nums',
+                                  active
+                                    ? 'bg-primary-foreground/20 text-primary-foreground'
+                                    : 'bg-primary-strong text-primary-foreground'
+                                )}
+                                aria-label={`${decisionCount} to review`}
+                              >
+                                {decisionCount > 99 ? '99+' : decisionCount}
+                              </span>
+                            ) : null}
                           </span>
                         )}
-                        {collapsed && (showAnnouncementsBadge || showSettingsIssue) ? (
+                        {collapsed &&
+                        (showAnnouncementsBadge || showSettingsIssue || decisionCount) ? (
                           <SectionNavIssueDot className="absolute right-1.5 top-1.5" />
                         ) : null}
                       </Link>

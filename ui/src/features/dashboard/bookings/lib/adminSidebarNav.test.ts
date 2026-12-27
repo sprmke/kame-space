@@ -84,3 +84,21 @@ describe('buildParkingNavSections', () => {
     ]);
   });
 });
+
+describe('Decisions nav item', () => {
+  it('is hidden until AI agents are on', () => {
+    expect(flatItemLabels(buildPropertyNavSections('acme', 'monaco'))).not.toContain('Decisions');
+    expect(flatItemLabels(buildOrgNavSections('acme'))).not.toContain('Decisions');
+  });
+
+  it('follows Dashboard and links to the decisions route when agents are on', () => {
+    const property = buildPropertyNavSections('acme', 'monaco', { showDecisions: true });
+    expect(property[0].items.slice(0, 2).map((item) => [item.label, item.href])).toEqual([
+      ['Dashboard', '/org/acme/property/monaco'],
+      ['Decisions', '/org/acme/property/monaco/decisions'],
+    ]);
+
+    const org = buildOrgNavSections('acme', { showDecisions: true });
+    expect(org[0].items[1]).toMatchObject({ label: 'Decisions', href: '/org/acme/decisions' });
+  });
+});
