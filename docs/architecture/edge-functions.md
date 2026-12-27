@@ -198,7 +198,7 @@ Rules:
 
 ## Agent access
 
-A host can create a personal token and give it to their own AI agent. The agent calls the same edge functions as the dashboard with `Authorization: Bearer kame_agt_…`. Code: `_shared/agentAccess/`.
+A host can create a personal token in **Settings → Agent access** and give it to their own AI agent. The agent calls the same edge functions as the dashboard with `Authorization: Bearer kame_agt_…`. Code: `_shared/agentAccess/`.
 
 - **Listed operations only.** `registry.ts` names every operation: function, method, query keys, body fields, `read` or `write`, and a risk. Every `serve*` wrapper sends a request with an agent token through it first. A function, method, query key or body field that is not listed is 403, and so is a value of the wrong type or a repeated query key. A cancellation always follows the refund policy: a token cannot set the refund amount. It cannot change a guest's email or phone either, because the app sends stay details there.
 - **The helpers refuse too.** `verifyAuthenticatedUser` resolves an agent token only for a listed operation. `verifyAdminJwt`, `verifySuperAdminJwt` and `tryGetAuthenticatedUser` always refuse it with 403.
