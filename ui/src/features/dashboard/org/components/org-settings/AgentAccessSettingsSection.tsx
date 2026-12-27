@@ -236,6 +236,8 @@ export function AgentAccessSettingsSection() {
       <AdminDialogShell
         open={open}
         onOpenChange={(next) => {
+          // The answer holds the token, and it shows only once.
+          if (createToken.isPending) return;
           backToList.current = false;
           guard.onOpenChange(next);
         }}
@@ -349,7 +351,7 @@ export function AgentAccessSettingsSection() {
             <NoticeCallout tone={draft.access === 'write' ? 'warning' : 'info'}>
               {draft.access === 'write'
                 ? 'Can change and cancel bookings, change prices, add finance entries and message guests in every organization you belong to.'
-                : 'Can read bookings and guest messages in every organization you belong to.'}
+                : 'Can read bookings, prices, finance, maintenance, reviews and guest messages in every organization you belong to.'}
             </NoticeCallout>
           </form>
         ) : (
@@ -375,7 +377,9 @@ export function AgentAccessSettingsSection() {
                 </Button>
               </div>
             </div>
-            <NoticeCallout tone="warning">You will not see this token again.</NoticeCallout>
+            <NoticeCallout tone="warning">
+              Copy it before you close. You will not see this token again.
+            </NoticeCallout>
           </div>
         )}
       </AdminDialogShell>

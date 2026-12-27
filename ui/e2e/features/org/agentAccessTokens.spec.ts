@@ -41,6 +41,7 @@ test.describe('@ci agent access', () => {
     await dialog.getByRole('button', { name: 'New token' }).click();
     await expect(dialog.getByRole('button', { name: 'Create' })).toBeDisabled();
     await dialog.getByRole('textbox', { name: 'Name' }).fill('My agent');
+    await expect(dialog.getByRole('note')).toContainText('finance, maintenance');
     await dialog.getByRole('combobox', { name: 'Access' }).click();
     await page.getByRole('option', { name: 'Read and write' }).click();
     await expect(dialog.getByRole('note')).toContainText('Can change and cancel bookings');
@@ -107,6 +108,24 @@ test.describe('@ci agent access', () => {
     await confirm.getByRole('button', { name: 'Discard' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(posted).toEqual([]);
+  });
+
+  test('stays open while a token is being created', async ({ page }) => {
+    await openNewToken(page);
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/functions/v1/agent-tokens', async (route) => {
+      await answered;
+      const agentToken = { id: 'token-1', name: 'Draft', prefix: 'kame_agt_xxxxxx' };
+      await route.fulfill({ json: { success: true, data: { token: TOKEN, agentToken } } });
+    });
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Draft');
+    await page.getByRole('button', { name: 'Create' }).click();
+    await expect(page.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    answer();
+    await expect(page.getByRole('textbox', { name: 'Token' })).toHaveValue(TOKEN);
   });
 
   test('picks access and expiry from a sheet on a phone', async ({ page }) => {
