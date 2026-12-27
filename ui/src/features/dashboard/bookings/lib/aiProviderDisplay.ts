@@ -1,3 +1,4 @@
+/** Vendor names the server reports; keep in sync with `AiProvider` in `_shared/ai/providers.ts`. */
 export type AiProviderName = 'gemini' | 'groq' | 'anthropic' | 'openai' | 'opencode_go';
 
 export type AiProviderDisplay = AiProviderName | 'none';

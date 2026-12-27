@@ -2,8 +2,8 @@
  * Per-property integration readiness (DB) + platform-only env secrets.
  */
 
-import { isAiVerifyChainConfigured } from './ai/providerHealth.ts';
 import { type AiProvider, configuredAiProviders } from './ai/providers.ts';
+import { isAiVerifyChainConfigured } from './aiModelRouter.ts';
 import { createServiceClient } from './orgAuth.ts';
 
 import {

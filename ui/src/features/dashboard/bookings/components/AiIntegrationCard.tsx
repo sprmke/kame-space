@@ -41,6 +41,8 @@ function formatConnectionDetail(v: AiIntegrationVerifyDto): string {
   return parts.join(' · ');
 }
 
+const NEUTRAL_TILE = { connected: 'border-border bg-muted/60', ready: 'border-border bg-muted/40' };
+
 const PROVIDER_TILE: Record<AiProviderName, { connected: string; ready: string }> = {
   gemini: {
     connected: 'border-blue-500/20 bg-blue-500/10',
@@ -50,15 +52,9 @@ const PROVIDER_TILE: Record<AiProviderName, { connected: string; ready: string }
     connected: 'border-[#F55036]/25 bg-[#F55036]/10',
     ready: 'border-[#F55036]/20 bg-[#F55036]/[0.06]',
   },
-  anthropic: {
-    connected: 'border-[#D97757]/25 bg-[#D97757]/10',
-    ready: 'border-[#D97757]/20 bg-[#D97757]/[0.06]',
-  },
-  openai: {
-    connected: 'border-[#10A37F]/25 bg-[#10A37F]/10',
-    ready: 'border-[#10A37F]/20 bg-[#10A37F]/[0.06]',
-  },
-  opencode_go: { connected: 'border-border bg-muted/60', ready: 'border-border bg-muted/40' },
+  anthropic: NEUTRAL_TILE,
+  openai: NEUTRAL_TILE,
+  opencode_go: NEUTRAL_TILE,
 };
 
 function AiProviderIcon({ provider }: { provider: AiProviderDisplay }) {
