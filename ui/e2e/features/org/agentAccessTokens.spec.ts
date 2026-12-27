@@ -177,6 +177,55 @@ test.describe('@ci agent access', () => {
     await expect(token).toHaveCount(0);
   });
 
+  test('asks in its own words before another page opens, until the question is gone', async ({
+    page,
+  }) => {
+    await openNewToken(page);
+    await page.route('**/functions/v1/agent-tokens', (route) => {
+      const agentToken = { id: 'token-1', name: 'Draft', prefix: 'kame_agt_xxxxxx' };
+      const data =
+        route.request().method() === 'GET' ? { tokens: [] } : { token: TOKEN, agentToken };
+      return route.fulfill({ json: { success: true, data } });
+    });
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Draft');
+    await page.getByRole('button', { name: 'Create' }).click();
+    const token = page.getByRole('textbox', { name: 'Token' });
+    await expect(token).toHaveValue(TOKEN);
+
+    // Every title the question ever shows, also while it fades out.
+    const titles = await page.evaluateHandle(() => {
+      const seen = new Set<string>();
+      const note = () => {
+        const title = document.querySelector('[role="alertdialog"] h2')?.textContent;
+        if (title) seen.add(title);
+      };
+      new MutationObserver(note).observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+      return seen;
+    });
+    // The dialog covers the menu, so the link is followed from code.
+    const openAnotherPage = () =>
+      page.evaluate(() => {
+        const link = document.querySelector<HTMLAnchorElement>(
+          'a[href^="/org/"]:not([href*="/settings"])'
+        );
+        link?.click();
+      });
+    const confirm = page.getByRole('alertdialog');
+    await openAnotherPage();
+    await confirm.getByRole('button', { name: 'Stay' }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(token).toHaveValue(TOKEN);
+    await openAnotherPage();
+    await confirm.getByRole('button', { name: 'Leave' }).click();
+    await expect(page).not.toHaveURL(/\/settings/);
+    await expect(confirm).toHaveCount(0);
+    expect(await titles.evaluate((seen) => [...seen])).toEqual(['Leave without the token?']);
+  });
+
   test('Manage has a 44px tap area on tablets', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 1024 });
     await installPropertyTeamRbacMocks(page, 'full_access', { orgHub: true });

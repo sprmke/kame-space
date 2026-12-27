@@ -39,6 +39,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { friendlyToastError } from '@/lib/feedback/toastMessages';
+import type { GuardQuestion } from '@/lib/unsavedChanges/registry';
 
 const EXPIRY_DAYS = [30, 90, 180, 365];
 const EMPTY_DRAFT = { name: '', access: 'read' as AgentTokenAccess, expiresInDays: 180 };
@@ -159,7 +160,7 @@ const LEAVE_TOKEN = {
   description: 'It shows only once. It stays active until you revoke it.',
   stay: 'Stay',
   leave: 'Leave',
-};
+} satisfies GuardQuestion;
 
 /** Personal tokens for the signed-in person's own AI agent: create, copy once, revoke. */
 export function AgentAccessSettingsSection() {

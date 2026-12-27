@@ -13,7 +13,7 @@ export type GuardNavigation = {
   nextSearch: string;
 };
 
-/** Replaces the "Discard your changes?" question for something that is not an edit. */
+/** Replaces the "Discard your changes?" question for something that is not an edit and cannot be saved. */
 export type GuardQuestion = { title: string; description: string; stay: string; leave: string };
 
 export type UnsavedGuardEntry = {

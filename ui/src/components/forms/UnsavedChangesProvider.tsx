@@ -4,7 +4,11 @@ import { useBlocker, type BlockerFunction } from 'react-router-dom';
 
 import { UnsavedChangesContext } from '@/components/forms/unsavedChangesContext';
 import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
-import { createUnsavedGuardRegistry, type GuardNavigation } from '@/lib/unsavedChanges/registry';
+import {
+  createUnsavedGuardRegistry,
+  type GuardNavigation,
+  type GuardQuestion,
+} from '@/lib/unsavedChanges/registry';
 import { isReloadShortcut } from '@/lib/unsavedChanges/reloadShortcut';
 
 const toGuardNavigation: (args: Parameters<BlockerFunction>[0]) => GuardNavigation = ({
@@ -30,6 +34,8 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
   const blockedNavRef = useRef<GuardNavigation | undefined>(undefined);
   const [isSaving, setIsSaving] = useState(false);
   const [reloadOpen, setReloadOpen] = useState(false);
+  // Taken when the dialog opens: its guard is gone while the dialog still fades out.
+  const [question, setQuestion] = useState<GuardQuestion>();
 
   const blocker = useBlocker(
     useCallback<BlockerFunction>(
@@ -73,6 +79,7 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
       if (!isReloadShortcut(event) || !registry.hasBlocking()) return;
       event.preventDefault();
       event.stopPropagation();
+      setQuestion(registry.getQuestion());
       setReloadOpen(true);
     };
     window.addEventListener('keydown', onKeyDown, true);
@@ -89,8 +96,10 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
       setConfirmOpen(false);
       return;
     }
-    if (registry.hasBlocking(blockedNavRef.current)) setConfirmOpen(true);
-    else blocker.proceed();
+    if (registry.hasBlocking(blockedNavRef.current)) {
+      setQuestion(registry.getQuestion(blockedNavRef.current));
+      setConfirmOpen(true);
+    } else blocker.proceed();
   }, [blocker, registry]);
 
   const handleSave = async () => {
@@ -141,7 +150,7 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
       <UnsavedChangesDialog
         open={(isBlocked && confirmOpen) || showReloadConfirm}
         isSaving={isSaving}
-        question={registry.getQuestion(isBlocked ? blockedNavRef.current : undefined)}
+        question={question}
         onKeepEditing={() => {
           if (blocker.state === 'blocked') blocker.reset();
           else setReloadOpen(false);
