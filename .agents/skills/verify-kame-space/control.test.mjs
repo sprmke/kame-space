@@ -20,6 +20,8 @@ import {
   onUi,
   parseArgs,
   parseServedEnv,
+  redact,
+  upConflict,
   prEvidenceDir,
   sameOrigin,
   VIEWPORTS,
@@ -270,6 +272,66 @@ describe('--nth', () => {
     expect(nthWithin(3, 2, 'button "Save"')).toBe(2);
     expect(nthWithin(1, undefined, 'button "Save"')).toBe(0);
     expect(() => nthWithin(2, 2, 'button "Save"')).toThrow(/past the 2 matches/);
+  });
+});
+
+describe('redaction', () => {
+  test('hides token-like query and fragment values, keeps the rest', () => {
+    expect(
+      redact(
+        '500 GET http://127.0.0.1:5200/guest/complete?token=abc123&step=2#access_token=eyJx&type=magic'
+      )
+    ).toBe(
+      '500 GET http://127.0.0.1:5200/guest/complete?token=[redacted]&step=2#access_token=[redacted]&type=magic'
+    );
+    for (const name of [
+      'code',
+      'apikey',
+      'client_secret',
+      'password',
+      'sig',
+      'X-Amz-Signature',
+      'refresh_token',
+      'auth',
+    ]) {
+      expect(redact(`http://x.test/a?${name}=s3cr3t&ok=1`)).toBe(
+        `http://x.test/a?${name}=[redacted]&ok=1`
+      );
+    }
+    expect(redact('http://127.0.0.1:5200/bookings?q=Tomas&page=2')).toBe(
+      'http://127.0.0.1:5200/bookings?q=Tomas&page=2'
+    );
+  });
+
+  test('every reply the CLI prints is redacted', () => {
+    const script = `import { emit } from ${JSON.stringify(CLI)};
+      emit(JSON.stringify({ url: 'http://127.0.0.1:5200/x?token=s3cr3t' }), 0);`;
+    const run = spawnSync('node', ['--input-type=module', '-e', script], { encoding: 'utf8' });
+    expect(run.stdout).not.toContain('s3cr3t');
+    expect(run.stdout).toContain('token=[redacted]');
+  });
+});
+
+describe('up on a running instance', () => {
+  const state = { ui: { port: 5200, reused: false }, theme: 'light' };
+
+  test('refuses --fresh and a different --port instead of ignoring them', () => {
+    expect(upConflict(state, { fresh: true })).toMatch(/--fresh/);
+    expect(upConflict(state, { port: 5201 })).toMatch(/--port 5201/);
+    expect(upConflict(state, { port: 5200 })).toBeNull();
+    expect(upConflict(state, {})).toBeNull();
+  });
+});
+
+describe('flag checks', () => {
+  test('--width must be a real screen width', () => {
+    expect(() => parseArgs(['open', '/', '--width', '0'])).toThrow(/--width/);
+    expect(() => parseArgs(['open', '/', '--width', '9000'])).toThrow(/--width/);
+    expect(parseArgs(['open', '/', '--width', '320']).flags.width).toBe(320);
+  });
+
+  test('screenshot takes a file path or --pr, not both', () => {
+    expect(() => parseArgs(['screenshot', '/tmp/a.png', '--pr', '725'])).toThrow(/--pr/);
   });
 });
 

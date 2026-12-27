@@ -24,6 +24,11 @@ const KAME_OPS_EVIDENCE = resolve(homedir(), 'Projects/personal-projects/kame-op
 export const SEED_PASSWORD = 'seed-password';
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const PORT_RANGE = [5200, 5299];
+const WIDTH_RANGE = [320, 3840];
+const SECRET_PARAM =
+  /([?&#;][\w.-]*?(?:token|access|code|key|secret|password|passwd|pass|sig|signature|auth|session|jwt|otp|nonce)[\w.-]*=)[^&#\s"'\\]+/gi;
+
+export const redact = (text) => text.replace(SECRET_PARAM, '$1[redacted]');
 export const VIEWPORTS = [375, 390, 768, 1024, 1440];
 const DESKTOP = VIEWPORTS.at(-1);
 const DEVICE_HEIGHTS = { 375: 667, 390: 844, 768: 1024, 1024: 768, 1440: 900 };
@@ -171,6 +176,9 @@ export function parseArgs(argv) {
     }
   }
 
+  if (flags.width !== undefined && (flags.width < WIDTH_RANGE[0] || flags.width > WIDTH_RANGE[1])) {
+    throw new UsageError(`--width must be between ${WIDTH_RANGE[0]} and ${WIDTH_RANGE[1]}`);
+  }
   const required = spec.args.filter((name) => !name.endsWith('?'));
   if (positionals.length < required.length) {
     throw new UsageError(`${command} needs <${required.join('> <')}>; e.g. ${spec.example}`);
@@ -184,6 +192,9 @@ export function parseArgs(argv) {
   spec.args.forEach((name, i) => {
     if (positionals[i] !== undefined) args[name.replace('?', '')] = positionals[i];
   });
+  if (command === 'screenshot' && args.file !== undefined && flags.pr !== undefined) {
+    throw new UsageError('screenshot takes a file path or --pr <n>, not both');
+  }
   return { command, args, flags };
 }
 
@@ -392,6 +403,14 @@ async function stackHealthy() {
   return (await httpStatus(`${STACK_API}/functions/v1/get-health`)) === 200;
 }
 
+export function upConflict(state, { fresh, port }) {
+  if (fresh) return 'already up; --fresh only applies to a new instance';
+  if (port && port !== state.ui.port) {
+    return `already up on port ${state.ui.port}; --port ${port} only applies to a new instance`;
+  }
+  return null;
+}
+
 async function up({ fresh, port, theme }) {
   if (theme && !['light', 'dark'].includes(theme)) {
     throw new UsageError('--theme must be light or dark');
@@ -399,6 +418,8 @@ async function up({ fresh, port, theme }) {
   if (existsSync(STATE_FILE)) {
     const state = readState();
     if (alive(state.browser.pid) && uiOwned(state.ui, uiListener(state.ui.port), ROOT)) {
+      const conflict = upConflict(state, { fresh, port });
+      if (conflict) throw new CliError(conflict, 'run `node control.mjs down`, then up again');
       const note =
         theme && theme !== state.theme
           ? `already up with theme ${state.theme}; run down, then up --theme ${theme}`
@@ -768,7 +789,7 @@ async function withPage(width, action, { navigates = false } = {}) {
       ...consoleErrors.map((text) => ({ at, kind: 'console', text })),
       ...httpErrors.map((text) => ({ at, kind: 'http', text })),
     ];
-    for (const line of lines) appendFileSync(CONSOLE_FILE, `${JSON.stringify(line)}\n`);
+    for (const line of lines) appendFileSync(CONSOLE_FILE, `${redact(JSON.stringify(line))}\n`);
     await page.evaluate(collectErrorsBetweenCommands).catch(() => {});
     await browser.close();
   }
@@ -943,7 +964,7 @@ function evidencePath({ file, pr, name, width }) {
     }
     return path;
   }
-  if (pr) {
+  if (pr !== undefined) {
     const dirty = execFileSync('git', ['status', '--porcelain'], { cwd: ROOT, encoding: 'utf8' });
     if (dirty.trim()) {
       throw new CliError(
@@ -1043,7 +1064,7 @@ async function run({ command, args, flags }) {
       );
       writeFileSync(
         CONSOLE_FILE,
-        flags.clear ? '' : entries.map((e) => `${JSON.stringify(e)}\n`).join('')
+        flags.clear ? '' : entries.map((e) => `${redact(JSON.stringify(e))}\n`).join('')
       );
       return { ok: true, entries };
     }
@@ -1096,7 +1117,8 @@ async function run({ command, args, flags }) {
   }
 }
 
-export const emit = (text, code) => process.stdout.write(`${text}\n`, () => process.exit(code));
+export const emit = (text, code) =>
+  process.stdout.write(`${redact(text)}\n`, () => process.exit(code));
 
 async function main() {
   let parsed;
