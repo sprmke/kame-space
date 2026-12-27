@@ -19,6 +19,7 @@ import { SegmentedControl } from '@/components/ui/sliding-tabs';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 
 const ACCOUNT_NUMBER_RE = /^[0-9A-Za-z -]{4,40}$/;
+const collapseSpaces = (value: string) => value.replace(/\s+/g, ' ').trim();
 const QR_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 
 type Draft = Omit<ManualPaymentAccount, 'id'>;
@@ -98,9 +99,9 @@ export function ManualPaymentAccountDialog({
     onSave({
       id: accountId,
       ...draft,
-      label: draft.label.trim(),
-      accountName: draft.accountName.trim(),
-      accountNumber: draft.accountNumber.trim(),
+      label: collapseSpaces(draft.label),
+      accountName: collapseSpaces(draft.accountName),
+      accountNumber: collapseSpaces(draft.accountNumber),
     });
     onOpenChange(false);
     return true;

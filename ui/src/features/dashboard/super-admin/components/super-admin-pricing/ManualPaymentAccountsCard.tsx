@@ -42,17 +42,30 @@ export function ManualPaymentAccountsCard({ settings }: { settings: PlatformPaym
   const [instructions, setInstructions] = useState(settings.manualPaymentInstructions);
   const [editing, setEditing] = useState<ManualPaymentAccount | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [syncedSettings, setSyncedSettings] = useState(settings);
 
-  const isDirty =
-    !sameAccounts(accounts, settings.manualPaymentAccounts) ||
-    instructions.trim() !== settings.manualPaymentInstructions.trim();
+  const differsFrom = (base: PlatformPaymentSettings) =>
+    !sameAccounts(accounts, base.manualPaymentAccounts) ||
+    instructions.trim() !== base.manualPaymentInstructions.trim();
+  const isDirty = differsFrom(settings);
+
+  const applySaved = (saved: PlatformPaymentSettings) => {
+    setAccounts(saved.manualPaymentAccounts);
+    setInstructions(saved.manualPaymentInstructions);
+  };
+
+  if (settings !== syncedSettings) {
+    setSyncedSettings(settings);
+    if (!differsFrom(syncedSettings)) applySaved(settings);
+  }
 
   const persist = async (): Promise<boolean> => {
     try {
-      await save.mutateAsync({
+      const saved = await save.mutateAsync({
         manualPaymentAccounts: accounts.map(({ qrUrl: _qrUrl, ...account }) => account),
         manualPaymentInstructions: instructions.trim(),
       });
+      applySaved(saved);
       return true;
     } catch {
       return false;
@@ -62,10 +75,7 @@ export function ManualPaymentAccountsCard({ settings }: { settings: PlatformPaym
   useUnsavedChangesGuard({
     isDirty,
     onSave: persist,
-    onDiscard: () => {
-      setAccounts(settings.manualPaymentAccounts);
-      setInstructions(settings.manualPaymentInstructions);
-    },
+    onDiscard: () => applySaved(settings),
   });
 
   const openDialog = (account: ManualPaymentAccount | null) => {

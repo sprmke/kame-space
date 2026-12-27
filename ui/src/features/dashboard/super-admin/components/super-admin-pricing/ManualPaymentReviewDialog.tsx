@@ -135,7 +135,7 @@ export function ManualPaymentReviewDialog({
     receipt != null &&
     Number.isFinite(amountValue) &&
     Math.round(amountValue * 100) >= Math.round(receipt.amountExpected * 100);
-  const reasonOk = reason.trim().length >= 4;
+  const reasonOk = reason.replace(/\s+/g, ' ').trim().length >= 4;
   const isImage = receipt?.mimeType.startsWith('image/') ?? false;
 
   return (
