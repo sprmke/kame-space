@@ -91,6 +91,12 @@ export function isProviderConfigured(id: ProviderId): boolean {
   return providerKeys(id).length > 0;
 }
 
+/** Vendors with at least one key set, in registry order. Names only, never key values. */
+export function configuredAiProviders(): AiProvider[] {
+  const vendors = PROVIDER_IDS.filter(isProviderConfigured).map(providerVendor);
+  return [...new Set(vendors)];
+}
+
 export function acceptsMimeType(id: ProviderId, mimeType: string): boolean {
   const accepted = PROVIDERS[id].inputMimeTypes;
   return accepted === null || accepted.has(mimeType);

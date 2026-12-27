@@ -1,6 +1,6 @@
 import * as React from 'react';
 
-import { Activity } from 'lucide-react';
+import { Activity, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -8,16 +8,24 @@ import {
   type AiIntegrationVerifyDto,
 } from '@/features/dashboard/bookings/hooks/useAiIntegration';
 
+import {
+  AI_PROVIDER_LABEL,
+  resolveAiProviderDisplay,
+  type AiKeyStatus,
+  type AiProviderDisplay,
+  type AiProviderName,
+} from '@/features/dashboard/bookings/lib/aiProviderDisplay';
+
+import { ClaudeMark } from '@/components/branding/ClaudeMark';
 import { GeminiMark } from '@/components/branding/GeminiMark';
 import { GroqMark } from '@/components/branding/GroqMark';
+import { OpenAiMark } from '@/components/branding/OpenAiMark';
 import { friendlyToastError } from '@/lib/feedback/toastMessages';
 import { cn } from '@/lib/utils';
 
 type Props = {
-  /** Primary AI provider keys present in Edge env. */
-  primaryKeysConfigured: boolean;
-  /** Optional fallback provider key present in Edge env. */
-  fallbackKeyConfigured?: boolean;
+  /** Which AI providers have a key in Edge env (names only). */
+  ai: AiKeyStatus;
   variant?: 'default' | 'nested';
 };
 
@@ -33,37 +41,48 @@ function formatConnectionDetail(v: AiIntegrationVerifyDto): string {
   return parts.join(' · ');
 }
 
-type AiProviderKind = 'gemini' | 'groq' | 'none';
+const NEUTRAL_TILE = { connected: 'border-border bg-muted/60', ready: 'border-border bg-muted/40' };
 
-function resolveAiProvider(
-  primaryKeysConfigured: boolean,
-  fallbackKeyConfigured: boolean
-): AiProviderKind {
-  if (primaryKeysConfigured) return 'gemini';
-  if (fallbackKeyConfigured) return 'groq';
-  return 'none';
-}
+const PROVIDER_TILE: Record<AiProviderName, { connected: string; ready: string }> = {
+  gemini: {
+    connected: 'border-blue-500/20 bg-blue-500/10',
+    ready: 'border-blue-500/15 bg-blue-500/[0.06]',
+  },
+  groq: {
+    connected: 'border-[#F55036]/25 bg-[#F55036]/10',
+    ready: 'border-[#F55036]/20 bg-[#F55036]/[0.06]',
+  },
+  anthropic: NEUTRAL_TILE,
+  openai: NEUTRAL_TILE,
+  opencode_go: NEUTRAL_TILE,
+};
 
-function AiProviderIcon({ provider }: { provider: AiProviderKind }) {
-  if (provider === 'groq') {
-    return <GroqMark className="size-5 sm:size-[22px]" />;
+function AiProviderIcon({ provider }: { provider: AiProviderDisplay }) {
+  const className = 'size-5 sm:size-[22px]';
+  switch (provider) {
+    case 'groq':
+      return <GroqMark className={className} />;
+    case 'anthropic':
+      return <ClaudeMark className={className} />;
+    case 'openai':
+      return <OpenAiMark className={className} />;
+    case 'opencode_go':
+      return <Sparkles className={cn(className, 'text-muted-foreground')} aria-hidden />;
+    default:
+      return <GeminiMark className={className} />;
   }
-  return <GeminiMark className="size-5 sm:size-[22px]" />;
 }
 
-export function AiIntegrationCard({
-  primaryKeysConfigured,
-  fallbackKeyConfigured = false,
-  variant = 'default',
-}: Props) {
+export function AiIntegrationCard({ ai, variant = 'default' }: Props) {
   const verify = useVerifyAiIntegration();
   const [lastResult, setLastResult] = React.useState<AiIntegrationVerifyDto | null>(null);
 
-  const keysConfigured = primaryKeysConfigured || fallbackKeyConfigured;
+  const provider = resolveAiProviderDisplay(ai.providers);
+  const keysConfigured = provider !== 'none';
+  const canTest = ai.verifyReady;
   const connected = lastResult?.ok === true;
   const tested = lastResult != null;
   const busy = verify.isPending;
-  const provider = resolveAiProvider(primaryKeysConfigured, fallbackKeyConfigured);
 
   return (
     <div
@@ -76,20 +95,15 @@ export function AiIntegrationCard({
         <div
           className={cn(
             'border-border bg-background flex size-9 shrink-0 items-center justify-center rounded-lg border sm:size-10',
-            connected && provider === 'gemini' && 'border-blue-500/20 bg-blue-500/10',
-            connected && provider === 'groq' && 'border-[#F55036]/25 bg-[#F55036]/10',
-            !connected &&
-              keysConfigured &&
-              provider === 'gemini' &&
-              'border-blue-500/15 bg-blue-500/[0.06]',
-            !connected &&
-              keysConfigured &&
-              provider === 'groq' &&
-              'border-[#F55036]/20 bg-[#F55036]/[0.06]',
-            !keysConfigured && 'bg-muted/40'
+            provider !== 'none' &&
+              (connected ? PROVIDER_TILE[provider].connected : PROVIDER_TILE[provider].ready),
+            provider === 'none' && 'bg-muted/40'
           )}
         >
           <AiProviderIcon provider={provider} />
+          {provider !== 'none' ? (
+            <span className="sr-only">{AI_PROVIDER_LABEL[provider]} key configured</span>
+          ) : null}
         </div>
         <div className="min-w-0">
           <h3 className="text-card-title">AI services</h3>
@@ -101,9 +115,14 @@ export function AiIntegrationCard({
               No API keys configured - AI features are skipped when keys are missing.
             </p>
           ) : null}
-          {keysConfigured && !tested ? (
+          {canTest && !tested ? (
             <p className="text-muted-foreground mt-1.5 text-xs sm:text-[12px]">
               Run a connection test to confirm AI services are working.
+            </p>
+          ) : null}
+          {keysConfigured && !canTest ? (
+            <p className="text-muted-foreground mt-1.5 text-xs sm:text-[12px]">
+              The connection test does not cover the configured provider.
             </p>
           ) : null}
           {tested && connected ? (
@@ -121,7 +140,7 @@ export function AiIntegrationCard({
 
       <button
         type="button"
-        disabled={busy || !primaryKeysConfigured}
+        disabled={busy || !canTest}
         onClick={() =>
           verify.mutate(undefined, {
             onSuccess: (v) => {
@@ -137,9 +156,11 @@ export function AiIntegrationCard({
           })
         }
         title={
-          primaryKeysConfigured
+          canTest
             ? 'Ping configured AI providers'
-            : 'Set primary AI API keys in Edge secrets first'
+            : keysConfigured
+              ? 'The connection test does not cover the configured provider'
+              : 'Set an AI provider API key in Edge secrets first'
         }
         className={cn(
           'settings-action inline-flex items-center justify-center gap-1.5 rounded-lg',
