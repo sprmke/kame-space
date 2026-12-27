@@ -236,12 +236,13 @@ export function AgentAccessSettingsSection() {
       <AdminDialogShell
         open={open}
         onOpenChange={(next) => {
-          // The answer holds the token, and it shows only once.
-          if (createToken.isPending) return;
+          // The token shows only once, so a stray tap or Escape must not close it. Done does.
+          if (createToken.isPending || view.name === 'created') return;
           backToList.current = false;
           guard.onOpenChange(next);
         }}
         title={TITLES[view.name]}
+        showCloseButton={view.name !== 'created'}
         footer={
           view.name === 'list' ? (
             <Button
@@ -352,7 +353,7 @@ export function AgentAccessSettingsSection() {
             />
             <NoticeCallout tone={draft.access === 'write' ? 'warning' : 'info'}>
               {draft.access === 'write'
-                ? 'Reads the same as Read only. Can also change, move and cancel bookings, change prices, block dates, edit finance and maintenance entries, and message guests in every organization you belong to.'
+                ? 'Reads the same as Read only. Can also change, move and cancel bookings, change prices, block and open dates, add and edit finance and maintenance entries, and reply to guests in every organization you belong to.'
                 : 'Can read bookings, prices, parking, finance, maintenance, analytics, reviews, guest messages and the activity log in every organization you belong to.'}
             </NoticeCallout>
           </form>
@@ -381,7 +382,7 @@ export function AgentAccessSettingsSection() {
               </div>
             </div>
             <NoticeCallout tone="warning">
-              Copy it before you close. You will not see this token again.
+              Copy it before you choose Done. You will not see this token again.
             </NoticeCallout>
           </div>
         )}
@@ -389,7 +390,10 @@ export function AgentAccessSettingsSection() {
 
       <UnsavedChangesDialog {...guard.dialogProps} />
 
-      <AlertDialog open={revoking !== null} onOpenChange={(next) => !next && setRevoking(null)}>
+      <AlertDialog
+        open={revoking !== null}
+        onOpenChange={(next) => !next && !revokeToken.isPending && setRevoking(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Revoke {revoking?.name}?</AlertDialogTitle>

@@ -255,7 +255,7 @@ Personal tokens for the host's own AI agent. A token belongs to the signed-in pe
 2. **New token** → `POST agent-tokens { action: 'create' }`. The full token shows once with **Copy**. Only its hash is stored.
 3. **Revoke** asks first, then `POST agent-tokens { action: 'revoke' }`. The agent gets 401 on its next request.
 
-Limits: 20 active tokens per person, 10 new ones an hour. Leaving the form after any change asks before it drops the draft. Closing before you copy the token loses it: revoke it and create a new one.
+Limits: 20 active tokens per person, 10 new ones an hour. Leaving the form after any change asks before it drops the draft. The screen that shows the token closes only with **Done**. If you did not copy it, revoke it and create a new one.
 
 **Decisions.** No plan gate and no team permission: a token never does more than its owner can. No activity log entry for creating or revoking, because a token is personal; changes an agent makes are logged like any other change. What a token can reach: [Agent access](../../../architecture/edge-functions.md#agent-access).
 

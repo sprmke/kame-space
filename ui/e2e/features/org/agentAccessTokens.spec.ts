@@ -57,7 +57,15 @@ test.describe('@ci agent access', () => {
     await expect(dialog.getByRole('note')).toContainText('activity log');
     await dialog.getByRole('combobox', { name: 'Access' }).click();
     await page.getByRole('option', { name: 'Read and write' }).click();
-    await expect(dialog.getByRole('note')).toContainText('Can also change, move and cancel bookings');
+    for (const change of [
+      'change, move and cancel bookings',
+      'change prices',
+      'block and open dates',
+      'add and edit finance and maintenance entries',
+      'reply to guests',
+    ]) {
+      await expect(dialog.getByRole('note')).toContainText(change);
+    }
     await dialog.getByRole('button', { name: 'Create' }).click();
 
     await expect(dialog.getByRole('textbox', { name: 'Token' })).toHaveValue(TOKEN);
@@ -150,7 +158,16 @@ test.describe('@ci agent access', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
     answer();
-    await expect(page.getByRole('textbox', { name: 'Token' })).toHaveValue(TOKEN);
+    const token = page.getByRole('textbox', { name: 'Token' });
+    await expect(token).toHaveValue(TOKEN);
+
+    // The token shows only once: nothing but Done closes it.
+    await page.keyboard.press('Escape');
+    await page.mouse.click(5, 5);
+    await expect(token).toHaveValue(TOKEN);
+    await expect(page.getByRole('dialog').getByRole('button')).toHaveText(['Copy', 'Done']);
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(token).toHaveCount(0);
   });
 
   for (const width of [375, 768]) {
