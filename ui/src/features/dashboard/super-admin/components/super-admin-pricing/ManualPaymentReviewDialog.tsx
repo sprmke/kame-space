@@ -70,13 +70,7 @@ export function ManualPaymentReviewDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const open = receiptId != null;
-  const {
-    data: receipt,
-    isLoading,
-    error,
-    refetch,
-    isRefetching,
-  } = useManualPaymentReceipt(receiptId);
+  const { data: receipt, isLoading, refetch, isRefetching } = useManualPaymentReceipt(receiptId);
   const review = useReviewManualPayment();
   const [mode, setMode] = useState<Mode>('view');
   const [amountInput, setAmountInput] = useState<string | null>(null);
@@ -121,6 +115,9 @@ export function ManualPaymentReviewDialog({
       if ((error as EdgeCallError).code === 'already_reviewed') {
         setAlreadyReviewed(true);
         setMode('view');
+        setAmountInput(null);
+        setNote('');
+        setReason('');
       }
       return;
     }
@@ -139,6 +136,7 @@ export function ManualPaymentReviewDialog({
     receipt != null &&
     Number.isFinite(amountValue) &&
     Math.round(amountValue * 100) >= Math.round(receipt.amountExpected * 100);
+  const amountUnusual = receipt != null && amountOk && amountValue > receipt.amountExpected * 1.5;
   const reasonOk = reason.replace(/\s+/g, ' ').trim().length >= 4;
   const isImage = receipt?.mimeType.startsWith('image/') ?? false;
 
@@ -181,7 +179,7 @@ export function ManualPaymentReviewDialog({
                   )}
                 </div>
               </div>
-            ) : error || !receipt ? (
+            ) : !receipt ? (
               <div className="space-y-3">
                 <p className="text-destructive-strong text-sm">Could not load this receipt.</p>
                 <Button
@@ -232,7 +230,7 @@ export function ManualPaymentReviewDialog({
                       <img
                         src={receipt.fileUrl}
                         alt="Payment receipt"
-                        className="mx-auto max-h-80 w-auto object-contain"
+                        className="mx-auto max-h-80 w-auto max-w-full object-contain"
                       />
                     </a>
                   ) : (
@@ -326,6 +324,12 @@ export function ManualPaymentReviewDialog({
                         >
                           Must be at least {formatMoney(receipt.amountExpected)}. If less arrived,
                           reject it.
+                        </p>
+                      ) : null}
+                      {amountUnusual ? (
+                        <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                          That is much more than the {formatMoney(receipt.amountExpected)} due.
+                          Check the amount before you confirm.
                         </p>
                       ) : null}
                     </div>

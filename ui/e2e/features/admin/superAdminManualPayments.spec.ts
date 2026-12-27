@@ -127,6 +127,16 @@ test.describe('@ci super admin manual payments', () => {
     await expect(dialog.getByText(mockWaitingReceipt.referenceNumber)).toBeVisible();
   });
 
+  test('a failed Load more keeps the loaded receipts', async ({ page }) => {
+    await installManualPaymentsMocks(page, { failNextPage: true });
+    await page.goto('/admin/pricing/payment-reviews');
+
+    await page.getByRole('button', { name: 'Load more' }).click({ timeout: 20_000 });
+    await expect(page.getByText('Could not load more receipts.')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: /Test Guest/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  });
+
   test('the open receipt lives in the URL and closing clears it', async ({ page }) => {
     await installManualPaymentsMocks(page);
     await page.goto(`/admin/pricing/payment-reviews?receipt=${mockPlanReceipt.id}`);

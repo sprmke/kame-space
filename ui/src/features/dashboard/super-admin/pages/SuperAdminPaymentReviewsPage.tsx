@@ -64,7 +64,9 @@ function KindFilter({
         <Button
           type="button"
           variant="outline"
-          aria-label="Payment type"
+          aria-label={`Payment type: ${KIND_LABELS[value]}`}
+          aria-haspopup="dialog"
+          aria-expanded={sheetOpen}
           className="min-h-11 justify-between"
           onClick={() => setSheetOpen(true)}
         >
@@ -135,7 +137,7 @@ function ReceiptRow({
             </span>
             {showStatus ? <ManualReceiptStatusBadge status={receipt.status} /> : null}
             {short && receipt.status === 'submitted' ? (
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-800 dark:text-amber-300">
                 <AlertTriangle className="size-3.5" aria-hidden />
                 Says {formatMoney(receipt.amountClaimed)}
               </span>
@@ -178,13 +180,14 @@ export function SuperAdminPaymentReviewsPage() {
     <SuperAdminPage
       title="Payment reviews"
       subtitle="Bank transfer and e-wallet receipts from guests and hosts."
-      error={query.error}
+      error={query.data ? null : query.error}
       errorMessage="Could not load payment receipts."
       onRetry={() => void query.refetch()}
       toolbar={
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <SegmentedControl
             aria-label="Receipt status"
+            listClassName="max-lg:h-12"
             value={status}
             onChange={(next) => setParam('status', next, 'submitted')}
             options={[
@@ -221,6 +224,12 @@ export function SuperAdminPaymentReviewsPage() {
         </ul>
       )}
 
+      {query.isFetchNextPageError ? (
+        <p role="alert" className="text-destructive-strong text-center text-sm">
+          Could not load more receipts.
+        </p>
+      ) : null}
+
       {query.hasNextPage ? (
         <div className="flex justify-center">
           <Button
@@ -230,7 +239,11 @@ export function SuperAdminPaymentReviewsPage() {
             disabled={query.isFetchingNextPage}
             onClick={() => void query.fetchNextPage()}
           >
-            {query.isFetchingNextPage ? 'Loading…' : 'Load more'}
+            {query.isFetchingNextPage
+              ? 'Loading…'
+              : query.isFetchNextPageError
+                ? 'Try again'
+                : 'Load more'}
           </Button>
         </div>
       ) : null}

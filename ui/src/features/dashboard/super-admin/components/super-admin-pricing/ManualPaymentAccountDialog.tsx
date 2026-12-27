@@ -67,7 +67,7 @@ export function ManualPaymentAccountDialog({
 }) {
   const upload = useUploadManualPaymentQr();
   const fileInput = useRef<HTMLInputElement>(null);
-  const [accountId, setAccountId] = useState(account?.id ?? newAccountId());
+  const [accountId, setAccountId] = useState(() => account?.id ?? newAccountId());
   const [draft, setDraft] = useState<Draft>(account ?? EMPTY_DRAFT);
   const [showError, setShowError] = useState(false);
 
@@ -160,6 +160,7 @@ export function ManualPaymentAccountDialog({
             <p className="text-sm font-medium">Type</p>
             <SegmentedControl
               aria-label="Account type"
+              listClassName="max-lg:h-12"
               value={draft.type}
               onChange={setType}
               fullWidth

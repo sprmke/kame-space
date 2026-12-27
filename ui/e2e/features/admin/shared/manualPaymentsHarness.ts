@@ -79,7 +79,7 @@ type ReviewRequest = Record<string, unknown>;
 /** Super-admin session with mocked receipts queue, receipt detail, review POST and settings. */
 export async function installManualPaymentsMocks(
   page: Page,
-  options: { reviewedElsewhere?: boolean; failDetailRequests?: number } = {}
+  options: { reviewedElsewhere?: boolean; failDetailRequests?: number; failNextPage?: boolean } = {}
 ) {
   const reviewRequests: ReviewRequest[] = [];
   let detailFailuresLeft = options.failDetailRequests ?? 0;
@@ -156,13 +156,17 @@ export async function installManualPaymentsMocks(
         });
         return;
       }
+      if (url.searchParams.get('cursor')) {
+        await fulfillJson(route, { success: false, error: 'Server error' }, 500);
+        return;
+      }
       const kind = url.searchParams.get('kind');
       const receipts = [mockWaitingReceipt, mockPlanReceipt].filter(
         (row) => !kind || kind === 'all' || row.kind === kind
       );
       await fulfillJson(route, {
         success: true,
-        data: { receipts, nextCursor: null, pendingCount: 2 },
+        data: { receipts, nextCursor: options.failNextPage ? 'next-page' : null, pendingCount: 2 },
       });
       return;
     }
