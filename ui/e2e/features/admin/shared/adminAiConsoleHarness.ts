@@ -256,6 +256,8 @@ const aiUsage = {
     agentHealth: {
       runs: 40,
       failedRuns: 2,
+      triageRuns: 24,
+      triageFailed: 2,
       failureRatePct: 8.3,
       latencyP50Ms: 720,
       latencyP95Ms: 2400,

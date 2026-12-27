@@ -69,7 +69,7 @@ test.describe('super admin AI console', () => {
     const health = page.getByRole('region', { name: 'AI agent health' });
     await expect(health).toBeVisible({ timeout: 20_000 });
     await expect(health.getByText('40 runs · 3.5 credits')).toBeVisible();
-    await expect(health.getByText('2 (8%)')).toHaveClass(/text-destructive-strong/);
+    await expect(health.getByText('2 of 24 (8.3%)')).toHaveClass(/text-destructive-strong/);
     await expect(health.getByText('p50 720ms · p95 2.4s')).toBeVisible();
     await expect(health.getByText('80%')).toHaveClass(/text-destructive-strong/);
     await expect(health.getByText('Thanks or greetings')).toBeVisible();

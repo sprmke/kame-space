@@ -7,6 +7,8 @@ import type { AgentHealth } from '@/features/dashboard/super-admin/hooks/useSupe
 const empty: AgentHealth = {
   runs: 0,
   failedRuns: 0,
+  triageRuns: 0,
+  triageFailed: 0,
   failureRatePct: null,
   latencyP50Ms: null,
   latencyP95Ms: null,
@@ -34,7 +36,22 @@ describe('AgentHealthCard', () => {
   it('shows an empty line and no rows before any run', () => {
     render(<AgentHealthCard health={empty} />);
     expect(screen.getByText('No agent runs yet')).toBeTruthy();
-    expect(screen.queryByText('Failed runs')).toBeNull();
+    expect(screen.queryByText('Triage failures')).toBeNull();
+  });
+
+  it('shows dead and queued events even with no runs in the range', () => {
+    render(<AgentHealthCard health={{ ...empty, deadEvents: 2, queuedEvents: 5 }} />);
+    expect(screen.getByText('2 · 5').className).toContain('text-destructive-strong');
+    expect(screen.getByText('(needs attention)')).toBeTruthy();
+  });
+
+  it('keeps one decimal so a rate just over the bar does not read as on it', () => {
+    render(
+      <AgentHealthCard
+        health={{ ...empty, runs: 10, triageRuns: 98, triageFailed: 5, failureRatePct: 5.1 }}
+      />
+    );
+    expect(screen.getByText('5 of 98 (5.1%)').className).toContain('text-destructive-strong');
   });
 
   it('flags a high failure rate and low host agreement, not healthy numbers', () => {
@@ -44,12 +61,14 @@ describe('AgentHealthCard', () => {
           ...empty,
           runs: 10,
           failedRuns: 1,
+          triageRuns: 10,
+          triageFailed: 1,
           failureRatePct: 10,
           acceptRatePct: 70,
         }}
       />
     );
-    expect(screen.getByText('1 (10%)').className).toContain('text-destructive-strong');
+    expect(screen.getByText('1 of 10 (10%)').className).toContain('text-destructive-strong');
     expect(screen.getByText('70%').className).toContain('text-destructive-strong');
 
     rerender(
@@ -58,12 +77,13 @@ describe('AgentHealthCard', () => {
           ...empty,
           runs: 10,
           failedRuns: 0,
+          triageRuns: 10,
           failureRatePct: 0,
           acceptRatePct: 90,
         }}
       />
     );
-    expect(screen.getByText('0 (0%)').className).not.toContain('text-destructive-strong');
+    expect(screen.getByText('0 of 10 (0%)').className).not.toContain('text-destructive-strong');
     expect(screen.getByText('90%').className).not.toContain('text-destructive-strong');
   });
 

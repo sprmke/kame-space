@@ -1,8 +1,10 @@
 import type { AgentHealth } from '@/features/dashboard/super-admin/hooks/useSuperAdminAiUsage';
 
 import { AdminSurfaceCardHeader } from '@/components/shared/AdminSurfaceCardHeader';
+import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 
+const CARD_TITLE = 'AI agent health';
 const FAILURE_RATE_FLAG_ABOVE_PCT = 5;
 /** Same bar as agentPolicy.ts#PROMOTION_MIN_UNCHANGED_RATE. */
 const HOST_AGREEMENT_FLAG_BELOW_PCT = 85;
@@ -20,26 +22,60 @@ function formatMs(ms: number | null): string {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`;
 }
 
-const formatPct = (value: number | null) => (value == null ? '-' : `${Math.round(value)}%`);
+/** One decimal, so 5.1% never reads as 5% next to a flag set above 5%. */
+const formatPct = (value: number | null) =>
+  value == null ? '-' : `${Number.isInteger(value) ? value : value.toFixed(1)}%`;
 
 function Row({ label, value, flagged }: { label: string; value: string; flagged?: boolean }) {
   return (
     <li className="flex min-w-0 items-center justify-between gap-2 text-sm">
       <span className="text-muted-foreground truncate">{label}</span>
       <span
-        className={cn('shrink-0 tabular-nums', flagged ? 'text-destructive-strong' : undefined)}
+        className={cn(
+          'shrink-0 tabular-nums',
+          flagged ? 'text-destructive-strong font-medium' : undefined
+        )}
       >
         {value}
+        {flagged ? <span className="sr-only"> (needs attention)</span> : null}
       </span>
     </li>
   );
 }
 
+function CountList({
+  label,
+  items,
+  format,
+}: {
+  label: string;
+  items: { key: string; count: number }[];
+  format: (key: string) => React.ReactNode;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <>
+      <p className="text-muted-foreground mt-4 text-xs font-medium">{label}</p>
+      <ul className="divide-border/60 mt-1 divide-y text-sm" aria-label={label}>
+        {items.map((item) => (
+          <li key={item.key} className="flex min-w-0 items-center gap-3 py-1.5">
+            {format(item.key)}
+            <span className="text-muted-foreground shrink-0 tabular-nums">{item.count}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /** AI agent runs, failures, latency and host decisions in the range (AI Usage tab). */
 export function AgentHealthCard({ health }: { health: AgentHealth | null }) {
+  const hasNumbers =
+    health != null &&
+    (health.runs > 0 || health.prepared > 0 || health.deadEvents > 0 || health.queuedEvents > 0);
   return (
-    <section className="surface-card min-w-0 p-3 sm:p-4" aria-label="AI agent health">
-      <AdminSurfaceCardHeader title="AI agent health" />
+    <section className="surface-card min-w-0 p-3 sm:p-4" aria-label={CARD_TITLE}>
+      <AdminSurfaceCardHeader title={CARD_TITLE} />
       {health == null ? (
         <p className="text-muted-foreground mt-1 text-xs">Could not load agent numbers.</p>
       ) : (
@@ -49,17 +85,18 @@ export function AgentHealthCard({ health }: { health: AgentHealth | null }) {
               ? `${health.runs} runs · ${health.credits} credits`
               : 'No agent runs yet'}
           </p>
-          {health.runs > 0 || health.prepared > 0 ? (
+          {hasNumbers ? (
             <ul className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
               <Row
-                label="Failed runs"
-                value={`${health.failedRuns} (${formatPct(health.failureRatePct)})`}
+                label="Triage failures"
+                value={`${health.triageFailed} of ${health.triageRuns} (${formatPct(health.failureRatePct)})`}
                 flagged={(health.failureRatePct ?? 0) > FAILURE_RATE_FLAG_ABOVE_PCT}
               />
               <Row
                 label="Model time"
                 value={`p50 ${formatMs(health.latencyP50Ms)} · p95 ${formatMs(health.latencyP95Ms)}`}
               />
+              <Row label="Failed runs, all skills" value={String(health.failedRuns)} />
               <Row label="Decisions prepared" value={String(health.prepared)} />
               <Row label="Waiting for a host" value={String(health.waiting)} />
               <Row
@@ -81,34 +118,37 @@ export function AgentHealthCard({ health }: { health: AgentHealth | null }) {
               />
             </ul>
           ) : null}
-          {health.skipReasons.length > 0 ? (
-            <>
-              <h3 className="text-muted-foreground mt-4 text-xs font-medium">Skipped</h3>
-              <ul className="divide-border/60 mt-1 divide-y text-sm">
-                {health.skipReasons.map((s) => (
-                  <li key={s.key} className="flex min-w-0 items-center gap-3 py-1.5">
-                    <span className="min-w-0 flex-1 truncate">{SKIP_LABEL[s.key] ?? s.key}</span>
-                    <span className="text-muted-foreground shrink-0 tabular-nums">{s.count}</span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : null}
-          {health.errorCodes.length > 0 ? (
-            <>
-              <h3 className="text-muted-foreground mt-4 text-xs font-medium">Failures</h3>
-              <ul className="divide-border/60 mt-1 divide-y text-sm">
-                {health.errorCodes.map((e) => (
-                  <li key={e.key} className="flex min-w-0 items-center gap-3 py-1.5">
-                    <span className="min-w-0 flex-1 truncate font-mono text-xs">{e.key}</span>
-                    <span className="text-muted-foreground shrink-0 tabular-nums">{e.count}</span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : null}
+          <CountList
+            label="Skipped"
+            items={health.skipReasons}
+            format={(key) => (
+              <span className="min-w-0 flex-1 truncate">{SKIP_LABEL[key] ?? key}</span>
+            )}
+          />
+          <CountList
+            label="Failures"
+            items={health.errorCodes}
+            format={(key) => (
+              <span className="min-w-0 flex-1 truncate font-mono text-xs">{key}</span>
+            )}
+          />
         </>
       )}
+    </section>
+  );
+}
+
+/** Same chrome as the card, title shown while the usage numbers load. */
+export function AgentHealthCardSkeleton() {
+  return (
+    <section className="surface-card min-w-0 p-3 sm:p-4" aria-label={CARD_TITLE} aria-busy="true">
+      <AdminSurfaceCardHeader title={CARD_TITLE} />
+      <Skeleton className="mt-1 h-3 w-32" aria-hidden />
+      <div className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2" aria-hidden>
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} className="h-4 w-full" />
+        ))}
+      </div>
     </section>
   );
 }

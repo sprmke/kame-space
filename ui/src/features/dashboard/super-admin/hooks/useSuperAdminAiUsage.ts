@@ -83,6 +83,8 @@ export type SuperAdminAiUsage = {
 export type AgentHealth = {
   runs: number;
   failedRuns: number;
+  triageRuns: number;
+  triageFailed: number;
   failureRatePct: number | null;
   latencyP50Ms: number | null;
   latencyP95Ms: number | null;
