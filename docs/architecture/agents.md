@@ -128,7 +128,7 @@ as instructions.
   fact about the property ("call Mang Jun, he's our plumber"), the revise call also returns
   `remember` (prompt `agent_revise` `2026-12-27.2`, taken from the instruction only) and
   `proposeRememberedNote` files it as its own pending decision (skill `host_instruction`, property
-  scope, kind fact). The draft can quote the guest, so `rememberFromInstruction` keeps the note only when every word that carries meaning (names, numbers, negations such as "not") comes from what the host typed, and drops it when the host said "not" and the note does not, so a guest's code, name or detail never rides along and the meaning never flips. It is skipped when the host could not save it
+  scope, kind fact). The draft can quote the guest, so `rememberFromInstruction` keeps the note only when every word that carries meaning (names, numbers, negations such as "not") comes from what the host typed, and drops it when the host said "not" and the note does not, so a guest's code, name or detail never rides along and the meaning never flips. It is strict on purpose: any "not" in the instruction that the note drops, even an unrelated one ("No rush, Mang Jun is our plumber"), means no note is offered, and it does not catch reordered words; the host still saves every note. Activity rows for note decisions log the label `an AI note`, never the text. It is skipped when the host could not save it
   (`maintenance.reminders:add` on the property plus `org.settings.aiAssistant:edit`), agents are
   off for the property, the org set **Notes from what you tell the AI** to Off, or the property
   or the whole organization already has that note (same text, ignoring case and spaces); the same
