@@ -338,7 +338,6 @@ Deno.test(
   'generateText - a working key that failed transiently is not reported as out of credit',
   async () => {
     for (const keys of ['revoked,out-of-credit,broken', 'broken,out-of-credit,revoked']) {
-      resetKeyRotationForTests();
       await withEnv(
         { OPENAI_API_KEY: keys, AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'openai' },
         async () => {
@@ -360,6 +359,40 @@ Deno.test(
           });
           const err = await assertRejects(() => generateText(baseRequest), AiProviderError);
           assertEquals(err.code, 'provider_error', keys);
+        }
+      );
+    }
+  }
+);
+
+Deno.test(
+  'generateText - a timeout outranks another transient failure in a pool with a revoked key',
+  async () => {
+    for (const keys of ['revoked,slow,broken', 'broken,slow,revoked']) {
+      await withEnv(
+        { OPENAI_API_KEY: keys, AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'openai' },
+        async () => {
+          globalThis.fetch = ((_input: unknown, init?: RequestInit) => {
+            const auth = (init?.headers as Record<string, string>).Authorization;
+            if (auth === 'Bearer slow') {
+              return new Promise((_resolve, reject) => {
+                init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+              });
+            }
+            return Promise.resolve(
+              auth === 'Bearer broken'
+                ? Response.json(
+                    { error: { message: 'Upstream error' } },
+                    { status: 500, headers: { 'retry-after': '0' } }
+                  )
+                : Response.json({ error: { message: 'Incorrect API key' } }, { status: 401 })
+            );
+          }) as typeof fetch;
+          const err = await assertRejects(
+            () => generateText({ ...baseRequest, timeoutMs: 20 }),
+            AiProviderError
+          );
+          assertEquals(err.code, 'timeout', keys);
         }
       );
     }
