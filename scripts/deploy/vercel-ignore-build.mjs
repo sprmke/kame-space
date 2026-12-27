@@ -4,6 +4,9 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+// Any path that does not reach the verdict below builds: exit 0 would skip, production included.
+process.exitCode = 1;
+
 const NO_BUILD = [
   /^docs\//,
   /^[^/]+\.md$/,

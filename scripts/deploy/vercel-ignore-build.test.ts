@@ -51,9 +51,23 @@ describe('vercel ignore build step', () => {
   test('a file moved from the app into docs/ still builds', () => {
     const repo = mkdtempSync(join(tmpdir(), 'ignore-build-'));
     const git = (...args: string[]) =>
-      execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
-        encoding: 'utf8',
-      }).trim();
+      execFileSync(
+        'git',
+        [
+          '-C',
+          repo,
+          '-c',
+          'user.name=t',
+          '-c',
+          'user.email=t@t',
+          '-c',
+          'commit.gpgsign=false',
+          ...args,
+        ],
+        {
+          encoding: 'utf8',
+        }
+      ).trim();
     git('init', '-q');
     mkdirSync(join(repo, 'ui'));
     writeFileSync(join(repo, 'ui', 'guide.ts'), 'export const guide = "a long enough body";\n');
