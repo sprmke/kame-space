@@ -226,7 +226,6 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
     open,
     onOpenChange,
     isDirty,
-    onSave: submit,
   });
 
   const pickFile = (next: File | undefined) => {

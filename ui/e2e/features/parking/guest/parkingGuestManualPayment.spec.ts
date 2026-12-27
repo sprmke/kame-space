@@ -110,6 +110,7 @@ test.describe('@ci parking guest bank transfer payment', () => {
 
     const prompt = page.getByRole('alertdialog');
     await expect(prompt).toBeVisible();
+    await expect(prompt.getByRole('button', { name: /save/i })).toHaveCount(0);
     await prompt.getByRole('button', { name: 'Keep editing' }).click();
     await expect(sheet.getByLabel('Amount sent')).toHaveValue('1');
   });
