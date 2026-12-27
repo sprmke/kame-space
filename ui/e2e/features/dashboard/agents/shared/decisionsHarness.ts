@@ -116,7 +116,7 @@ export type DecisionsMockState = {
 
 export async function installDecisionsMocks(
   page: Page,
-  opts: { rows?: DecisionFixture[]; enabled?: boolean } = {}
+  opts: { rows?: DecisionFixture[]; enabled?: boolean; notesFull?: boolean } = {}
 ): Promise<DecisionsMockState> {
   const state: DecisionsMockState = { rows: opts.rows ?? [decisionFixture()], posts: [] };
   const enabled = opts.enabled ?? true;
@@ -145,6 +145,16 @@ export async function installDecisionsMocks(
     if (!row) return json({ success: false, error: 'Decision not found' }, 404);
     const now = new Date().toISOString();
 
+    if (body.action === 'approve' && opts.notesFull && row.actionType === 'memory.remember') {
+      return json(
+        {
+          success: false,
+          error: 'You can keep up to 200 notes. Remove one in Settings first.',
+          code: 'memory_limit',
+        },
+        409
+      );
+    }
     if (body.action === 'approve') {
       if (body.payload && typeof body.payload === 'object') {
         row.payload = body.payload as Record<string, unknown>;

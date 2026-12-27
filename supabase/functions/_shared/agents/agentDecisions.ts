@@ -13,7 +13,7 @@ import type { PropertyAccessContext } from '../orgAuth.ts';
 import { capturePostHogEvent } from '../posthog.ts';
 import { hasPropertyPermission } from '../propertyTeamPermissions.ts';
 import { getConversationById } from '../socialInboxService.ts';
-import { memoryRememberSchema, propertyHasNote } from './agentActions.ts';
+import { memoryRememberSchema, propertyHasNote, sameNoteKey } from './agentActions.ts';
 import { canonicalJson, type DeclineReason, payloadHash, resolveAutonomy } from './agentPolicy.ts';
 import { reviseSuggestionPayload } from './agentRevise.ts';
 import { agentsActiveForProperty, getAgentOrgSettings } from './agentSettings.ts';
@@ -198,8 +198,8 @@ export async function proposeRememberedNote(input: {
     return null;
   }
   const { content } = parsed.data;
-  if (await propertyHasNote(propertyId, content)) return null;
-  const hash = (await payloadHash(content.toLowerCase())).slice(0, 16);
+  if (await propertyHasNote({ organizationId, propertyId }, content)) return null;
+  const hash = (await payloadHash(sameNoteKey(content))).slice(0, 16);
   const { row } = await createSuggestion({
     organizationId,
     propertyId,
@@ -216,29 +216,44 @@ export async function proposeRememberedNote(input: {
   return row;
 }
 
-export async function reviseSuggestionAsHost(input: {
-  row: AgentSuggestionRow;
-  access: PropertyAccessContext;
-  req: Request;
-  instruction: string;
-  /** The host may save AI notes (`org.settings.aiAssistant:edit`). */
-  canRemember: boolean;
-}): Promise<{ row: AgentSuggestionRow; note: AgentSuggestionRow | null }> {
-  const { payload: revisedPayload, remember } = await reviseSuggestionPayload({
+const reviseDeps = { revisePayload: reviseSuggestionPayload, proposeNote: proposeRememberedNote };
+
+/** The note is a side proposal: if it fails, the revision still stands. */
+async function proposeNoteSafely(
+  propose: typeof proposeRememberedNote,
+  input: Parameters<typeof proposeRememberedNote>[0],
+  suggestionId: string
+): Promise<AgentSuggestionRow | null> {
+  try {
+    return await propose(input);
+  } catch (err) {
+    console.warn('[agent-revise] note proposal failed', {
+      suggestion_id: suggestionId,
+      property_id: input.propertyId,
+      error: err instanceof Error ? err.name : 'unknown',
+    });
+    return null;
+  }
+}
+
+export async function reviseSuggestionAsHost(
+  input: {
+    row: AgentSuggestionRow;
+    access: PropertyAccessContext;
+    req: Request;
+    instruction: string;
+    /** The host may save AI notes (`org.settings.aiAssistant:edit`). */
+    canRemember: boolean;
+  },
+  deps = reviseDeps
+): Promise<{ row: AgentSuggestionRow; note: AgentSuggestionRow | null }> {
+  const { payload: revisedPayload, remember } = await deps.revisePayload({
     row: input.row,
     instruction: input.instruction,
     todayYmd: manilaTodayYmd(),
     actorUserId: input.access.user.id,
   });
   const revised = await editSuggestionPayload(input.row, revisedPayload, { revised: true });
-  const note =
-    remember && input.canRemember
-      ? await proposeRememberedNote({
-          organizationId: revised.organization_id,
-          propertyId: input.access.property.id,
-          content: remember,
-        })
-      : null;
   await logActivity({
     action: 'agent.suggestion_revised',
     organizationId: revised.organization_id,
@@ -248,7 +263,21 @@ export async function reviseSuggestionAsHost(input: {
     targetLabel: revised.title,
     metadata: { action_type: revised.action_type, revision_count: revised.revision_count },
   });
-  await track(revised, input.access, input.req, 'revised', { note_proposed: !!note });
+  await track(revised, input.access, input.req, 'revised', {
+    note_suggested: !!remember && input.canRemember,
+  });
+  const note =
+    remember && input.canRemember
+      ? await proposeNoteSafely(
+          deps.proposeNote,
+          {
+            organizationId: revised.organization_id,
+            propertyId: input.access.property.id,
+            content: remember,
+          },
+          revised.id
+        )
+      : null;
   return { row: revised, note };
 }
 

@@ -367,6 +367,12 @@ export async function executeSuggestion(
     throw new SuggestionConflictError('unknown_action', 'This decision cannot be run.');
   }
   const action = getAgentAction(row.action_type);
+  const draft = action.schema.safeParse(row.payload);
+  const hold =
+    draft.success && action.hold
+      ? await action.hold(draft.data, { organizationId: row.organization_id })
+      : null;
+  if (hold) throw new SuggestionConflictError(hold.code, hold.message);
   const claimed = await claimForExecution(row, opts.expectedVersion);
   const sb = createServiceClient();
   const fail = async (code: string) => {
@@ -392,7 +398,10 @@ export async function executeSuggestion(
     await fail('invalid_payload');
     throw new SuggestionConflictError('invalid_payload', 'This decision has invalid details.');
   }
-  const blocker = await action.preconditions(parsed.data, { propertyId: claimed.property_id! });
+  const blocker = await action.preconditions(parsed.data, {
+    organizationId: claimed.organization_id,
+    propertyId: claimed.property_id!,
+  });
   if (blocker) {
     await sb
       .from('agent_suggestions')

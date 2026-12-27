@@ -109,8 +109,8 @@ export function buildRevisePrompt(input: {
 }
 
 /**
- * The draft can quote a guest, so a note is kept only when it shares a meaningful word with what
- * the host typed. Guest words never become a note on their own.
+ * The draft can quote a guest, so a note is kept only when at least half of its meaningful words
+ * come from what the host typed. Guest words never become a note on their own.
  */
 export function rememberFromInstruction(
   remember: string | null,
@@ -119,11 +119,9 @@ export function rememberFromInstruction(
   const note = remember?.trim();
   if (!note) return null;
   const hostWords = new Set(memoryQueryText(instruction).split(' ').filter(Boolean));
-  return memoryQueryText(note)
-    .split(' ')
-    .some((word) => hostWords.has(word))
-    ? note
-    : null;
+  const noteWords = memoryQueryText(note).split(' ').filter(Boolean);
+  const shared = noteWords.filter((word) => hostWords.has(word)).length;
+  return shared >= Math.max(1, Math.ceil(noteWords.length / 2)) ? note : null;
 }
 
 export async function reviseSuggestionPayload(input: {

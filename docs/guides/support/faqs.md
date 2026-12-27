@@ -767,7 +767,7 @@ Yes, with AI agents on (Settings > AI features > AI agents, Pro and Business pla
 
 Yes. Go to Settings > AI features > What the AI knows and add a note, such as "Our plumber is Mang Jun. Call him first for leaks." A note can apply to all properties or one. When the AI prepares a maintenance task that fits, it adds your note to the task so you see it before you approve. Remove a note and the AI stops using it. You need AI agents on.
 
-You can also say it while using Tell AI on a decision ("call Mang Jun, he's our plumber"). The AI then shows a Remember this card in Decisions, and the note is kept once you press Save note.
+You can also say it while using Tell AI on a decision ("call Mang Jun, he's our plumber"). The AI then shows a Remember this card in Decisions, and the note is kept once you press Save note. You can keep up to 200 notes; at the limit, remove one in Settings and save again.
 
 ### What can I ask the AI assistant?
 

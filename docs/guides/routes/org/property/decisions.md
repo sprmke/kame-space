@@ -51,7 +51,8 @@ moves a past date to today, and the guest update says the right day.
   the note the AI wants to keep for this property, and a short message says so.
 - **Remember this** cards: **Save note** adds it to Settings > AI features > What the AI knows,
   **Edit** changes the text or type first, **Decline** drops it. Undo on the Done tab removes the
-  note again. Members who cannot change AI settings see the card without buttons. Turn these off
+  note again. At 200 notes, **Save note** says to remove one in Settings first and the card
+  stays in To review. Members who cannot change AI settings see the card without buttons. Turn these off
   with **Notes from what you tell the AI** in Settings > AI features > AI agents.
 - **Decline** asks for a reason (Not an issue, Already handled, Duplicate, Wrong details, Other)
   and an optional note. Declines teach the agent: a recent decline stops the same repeat-issue

@@ -11,7 +11,7 @@
  * never trusted for scope.
  */
 
-import { getAgentAction } from '../_shared/agents/agentActions.ts';
+import { getAgentAction, MEMORY_LIMIT_MESSAGE } from '../_shared/agents/agentActions.ts';
 import {
   capabilityCheck,
   type CapabilityCheck,
@@ -24,6 +24,7 @@ import {
   reviseSuggestionAsHost,
   undoSuggestionAsHost,
 } from '../_shared/agents/agentDecisions.ts';
+import { AgentMemoryError } from '../_shared/agents/agentMemory.ts';
 import {
   DECLINE_REASONS,
   type DeclineReason,
@@ -223,6 +224,16 @@ async function handlePost(req: Request, user: AuthenticatedUser): Promise<Respon
     return jsonError(req, 'Unknown action', 400);
   } catch (err) {
     if (err instanceof SuggestionConflictError) return conflict(req, err);
+    if (err instanceof AgentMemoryError) {
+      const limit = err.code === 'limit_reached';
+      return conflict(
+        req,
+        new SuggestionConflictError(
+          limit ? 'memory_limit' : err.code,
+          limit ? MEMORY_LIMIT_MESSAGE : err.message
+        )
+      );
+    }
     const planResponse = catchPlanFeatureError(req, err);
     if (planResponse) return planResponse;
     throw err;

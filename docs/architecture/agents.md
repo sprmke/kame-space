@@ -127,15 +127,20 @@ as instructions.
   `remember` (prompt `agent_revise` `2026-12-27.2`, taken from the instruction only) and
   `proposeRememberedNote` files it as its own pending decision (skill `host_instruction`, property
   scope, kind fact). The draft can quote the guest, so `rememberFromInstruction` keeps the note
-  only when it shares a meaningful word with what the host typed; guest words never become a
-  note on their own. It is skipped when the host could not save it (`maintenance.reminders:add`
-  on the property plus `org.settings.aiAssistant:edit`), agents are off for the property, the org set
-  **Notes from what you tell the AI** to Off, or the property already has that note; the same
-  text merges into one pending decision. The action never runs alone (`autoAllowed: false`).
-  Approving creates the active note (`result.memory_id`, an `agent.memory_changed` row with
-  `via: agent` and `suggestion_id`), a second decision for the same text is closed as
-  `memory_exists`, and Undo archives the note and logs `agent.memory_changed` with
-  `change: archived`. Provenance lives on the decision, not on
+  only when at least half of its meaningful words come from what the host typed; guest words
+  never become a note on their own. It is skipped when the host could not save it
+  (`maintenance.reminders:add` on the property plus `org.settings.aiAssistant:edit`), agents are
+  off for the property, the org set **Notes from what you tell the AI** to Off, or the property
+  or the whole organization already has that note (same text, ignoring case and spaces); the same
+  text merges into one pending decision. The note proposal runs after the revision is saved and
+  logged, and is best effort: if it fails, the revision still stands and no note is offered.
+  The action never runs alone (`autoAllowed: false`). Approving creates the active note
+  (`result.memory_id`, an `agent.memory_changed` row with `via: agent` and `suggestion_id`), a
+  second decision for the same text is closed as `memory_exists`, and Undo archives the note and
+  logs `agent.memory_changed` with `change: archived`. At 200 active notes approval answers 409
+  `memory_limit` ("You can keep up to 200 notes. Remove one in Settings first.") and the decision
+  stays pending (the action's `hold` check runs before the row is claimed), so the host can remove
+  a note and approve again. Provenance lives on the decision, not on
   `agent_memories`. A note decision stuck in `executing` (a crash between the write and the
   status update) is settled as failed by `settleStuckExecutions`; the note itself stays.
 

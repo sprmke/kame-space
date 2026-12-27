@@ -20,7 +20,9 @@ import type { TeamPermissionId } from '../propertyTeamPermissions.ts';
 import {
   AgentMemoryError,
   archiveAgentMemory,
+  countActiveMemories,
   createAgentMemory,
+  MAX_ACTIVE_MEMORIES_PER_ORG,
   MEMORY_CONTENT_MAX,
   MEMORY_CONTENT_MIN,
   MEMORY_KINDS,
@@ -57,7 +59,15 @@ export type AgentActionDef<P> = {
   schema: z.ZodType<P>;
   targetLabel: (payload: P) => string;
   /** Returns a blocker code when the world changed since the proposal, else null. */
-  preconditions: (payload: P, ctx: { propertyId: string }) => Promise<string | null>;
+  preconditions: (
+    payload: P,
+    ctx: { organizationId: string; propertyId: string }
+  ) => Promise<string | null>;
+  /** A blocker the host can clear; the decision stays pending (a full notes list). */
+  hold?: (
+    payload: P,
+    ctx: { organizationId: string }
+  ) => Promise<{ code: string; message: string } | null>;
   execute: (payload: P, ctx: AgentExecutionContext) => Promise<Record<string, unknown>>;
   undo?: (result: Record<string, unknown>, ctx: AgentExecutionContext) => Promise<boolean>;
   /** Keeps code-built fields in step with an edit (the guest note names the scheduled date). */
@@ -231,21 +241,28 @@ export const memoryRememberSchema = z
 
 export type MemoryRememberPayload = z.infer<typeof memoryRememberSchema>;
 
-const sameNoteKey = (content: string) => content.replace(/\s+/g, ' ').trim().toLowerCase();
+export const sameNoteKey = (content: string) => content.replace(/\s+/g, ' ').trim().toLowerCase();
 
-/** True when the property already has an active note with the same text. */
-export async function propertyHasNote(propertyId: string, content: string): Promise<boolean> {
-  const target = sameNoteKey(content);
+/** True when the property, or its whole organization, already has an active note with this text. */
+export async function propertyHasNote(
+  target: { organizationId: string; propertyId: string },
+  content: string
+): Promise<boolean> {
+  const key = sameNoteKey(content);
   const { data, error } = await createServiceClient()
     .from('agent_memories')
     .select('content')
-    .eq('property_id', propertyId)
-    .eq('scope_type', 'property')
+    .eq('organization_id', target.organizationId)
     .eq('status', 'active')
-    .limit(200);
+    .or(
+      `scope_type.eq.organization,and(scope_type.eq.property,property_id.eq.${target.propertyId})`
+    )
+    .limit(MAX_ACTIVE_MEMORIES_PER_ORG);
   if (error) throw new Error(`agent_memories lookup: ${error.message}`);
-  return (data ?? []).some((row) => sameNoteKey(String(row.content)) === target);
+  return (data ?? []).some((row) => sameNoteKey(String(row.content)) === key);
 }
+
+export const MEMORY_LIMIT_MESSAGE = `You can keep up to ${MAX_ACTIVE_MEMORIES_PER_ORG} notes. Remove one in Settings first.`;
 
 /** Org leaf for saving AI notes, the same one the notes card in Org settings needs. */
 export const AI_NOTES_PERMISSION: OrgPermissionId = 'org.settings.aiAssistant:edit';
@@ -288,10 +305,14 @@ const memoryRemember: AgentActionDef<MemoryRememberPayload> = {
   planFeature: 'aiDashboardAssistant',
   schema: memoryRememberSchema,
   targetLabel: (p) => p.content,
-  async preconditions(payload, { propertyId }) {
-    const blocker = await propertyBlocker(propertyId);
+  async preconditions(payload, target) {
+    const blocker = await propertyBlocker(target.propertyId);
     if (blocker) return blocker;
-    return (await propertyHasNote(propertyId, payload.content)) ? 'memory_exists' : null;
+    return (await propertyHasNote(target, payload.content)) ? 'memory_exists' : null;
+  },
+  async hold(_payload, { organizationId }) {
+    if ((await countActiveMemories(organizationId)) < MAX_ACTIVE_MEMORIES_PER_ORG) return null;
+    return { code: 'memory_limit', message: MEMORY_LIMIT_MESSAGE };
   },
   async execute(payload, ctx) {
     const host = noteApprover(ctx);

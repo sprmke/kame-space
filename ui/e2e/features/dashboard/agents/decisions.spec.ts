@@ -162,6 +162,15 @@ test.describe('@ci decisions', () => {
     await expect(card(page).getByRole('button', { name: 'Save note' })).toHaveCount(0);
   });
 
+  test('a full notes list keeps the note waiting', async ({ page }) => {
+    await openDecisions(page, { rows: [noteDecisionFixture()], notesFull: true });
+    await card(page).getByRole('button', { name: 'Save note' }).click();
+    await expect(
+      page.getByText('You can keep up to 200 notes. Remove one in Settings first.')
+    ).toBeVisible();
+    await expect(card(page)).toContainText('Our plumber is Mang Jun.');
+  });
+
   test('undoes an automatic action from Done', async ({ page }) => {
     const auto = decisionFixture({
       status: 'auto_executed',

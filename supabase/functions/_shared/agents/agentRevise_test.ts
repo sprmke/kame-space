@@ -34,6 +34,11 @@ Deno.test('rememberFromInstruction: drops a note taken from the guest text in th
     rememberFromInstruction('The wifi password is guest1234.', 'Move it to Monday'),
     null
   );
+  assertEquals(
+    rememberFromInstruction('The wifi password is 1234', 'Call the guest about the wifi'),
+    null,
+    'one shared word out of three is not enough'
+  );
   assertEquals(rememberFromInstruction(null, 'Move it to Monday'), null);
   assertEquals(rememberFromInstruction('   ', 'Call Mang Jun'), null);
 });
