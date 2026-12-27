@@ -25,10 +25,14 @@ export const SEED_PASSWORD = 'seed-password';
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const PORT_RANGE = [5200, 5299];
 const WIDTH_RANGE = [320, 3840];
+const PORT_LIMITS = [1, 65535];
 const SECRET_PARAM =
   /([?&#;][\w.-]*?(?:token|access|code|key|secret|password|passwd|pass|sig|signature|auth|session|jwt|otp|nonce)[\w.-]*=)[^&#\s"'\\]+/gi;
 
-export const redact = (text) => text.replace(SECRET_PARAM, '$1[redacted]');
+const JWT = /\beyJ[\w-]+\.[\w-]+\.[\w-]+/g;
+
+export const redact = (text) =>
+  text.replace(SECRET_PARAM, '$1[redacted]').replace(JWT, '[redacted-jwt]');
 export const VIEWPORTS = [375, 390, 768, 1024, 1440];
 const DESKTOP = VIEWPORTS.at(-1);
 const DEVICE_HEIGHTS = { 375: 667, 390: 844, 768: 1024, 1024: 768, 1440: 900 };
@@ -68,7 +72,7 @@ export const COMMANDS = {
   doctor: {
     args: [],
     flags: {},
-    help: 'Read-only: is the instance ours, local-only, answering, and can the seed owner sign in.',
+    help: 'Is the instance ours, local-only and answering; signs the seed owner in once (a local session).',
     example: 'node control.mjs doctor',
   },
   open: {
@@ -176,6 +180,9 @@ export function parseArgs(argv) {
     }
   }
 
+  if (flags.port !== undefined && (flags.port < PORT_LIMITS[0] || flags.port > PORT_LIMITS[1])) {
+    throw new UsageError(`--port must be between ${PORT_LIMITS[0]} and ${PORT_LIMITS[1]}`);
+  }
   if (flags.width !== undefined && (flags.width < WIDTH_RANGE[0] || flags.width > WIDTH_RANGE[1])) {
     throw new UsageError(`--width must be between ${WIDTH_RANGE[0]} and ${WIDTH_RANGE[1]}`);
   }
@@ -245,6 +252,11 @@ function readState() {
   }
   return state;
 }
+
+export const claimOf = (pid) => ({ claimedBy: pid, claimedStart: psField(pid, 'lstart') });
+
+export const claimLive = ({ claimedBy, claimedStart }) =>
+  alive(claimedBy) && psField(claimedBy, 'lstart') === claimedStart;
 
 export function claimFile(path, content) {
   try {
@@ -405,7 +417,7 @@ async function stackHealthy() {
 
 export function upConflict(state, { fresh, port }) {
   if (fresh) return 'already up; --fresh only applies to a new instance';
-  if (port && port !== state.ui.port) {
+  if (port !== undefined && port !== state.ui.port) {
     return `already up on port ${state.ui.port}; --port ${port} only applies to a new instance`;
   }
   return null;
@@ -448,11 +460,12 @@ async function up({ fresh, port, theme }) {
     );
   }
   mkdirSync(STATE_DIR, { recursive: true });
-  claimFile(STATE_FILE, `${JSON.stringify({ claimedBy: process.pid })}\n`);
+  claimFile(STATE_FILE, `${JSON.stringify(claimOf(process.pid))}\n`);
   try {
     return await startInstance({ fresh, port, theme, executable, vite });
   } catch (error) {
-    if (!readStateFile().browser) rmSync(STATE_FILE, { force: true });
+    const left = readStateFile();
+    if (!left.browser && left.claimedBy === process.pid) rmSync(STATE_FILE, { force: true });
     throw error;
   }
 }
@@ -530,10 +543,18 @@ async function startBrowser({ ui, reuseSkipped, theme, executable }) {
       log: browserLog,
     },
   };
+  if (readStateFile().claimedBy !== process.pid) {
+    throw new CliError('the state file is no longer claimed by this up', 'run down, then up again');
+  }
   writeState(state);
   writeFileSync(CONSOLE_FILE, '');
 
-  const uiReady = await waitFor(async () => (await httpStatus(ui.url)) === 200, 90_000, ui.pid);
+  const uiReady = await waitFor(
+    async () =>
+      (await httpStatus(ui.url)) === 200 && (ui.reused || uiOwned(ui, uiListener(ui.port), ROOT)),
+    90_000,
+    ui.pid
+  );
   if (!uiReady) {
     throw new CliError(
       `UI did not answer on ${ui.url}`,
@@ -579,6 +600,12 @@ async function down() {
   if (!existsSync(STATE_FILE)) return { ok: true, stopped: [], note: 'nothing to stop' };
   const state = readStateFile();
   if (!state.browser) {
+    if (claimLive(state)) {
+      throw new CliError(
+        `up (pid ${state.claimedBy}) is still starting in this worktree`,
+        'wait for it to finish, then run down'
+      );
+    }
     rmSync(STATE_FILE);
     return { ok: true, stopped: [], note: 'removed the claim of an up that did not finish' };
   }

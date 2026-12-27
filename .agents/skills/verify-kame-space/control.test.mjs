@@ -11,6 +11,8 @@ import {
   UsageError,
   apiTargetsLocal,
   claimFile,
+  claimLive,
+  claimOf,
   consoleEntries,
   evidenceFile,
   insideDir,
@@ -183,6 +185,14 @@ describe('instance ownership', () => {
     expect(uiOwned({ pid: 40 }, { pid: 77, pgid: 77, cwd: '/w/721/ui' }, root)).toBe(false);
   });
 
+  test('a claim is live only while the up that wrote it runs', () => {
+    expect(claimLive(claimOf(process.pid))).toBe(true);
+    expect(claimLive({ ...claimOf(process.pid), claimedStart: 'Mon Jan  1 00:00:00 2001' })).toBe(
+      false
+    );
+    expect(claimLive({ claimedBy: 2 ** 22 + 1, claimedStart: 'x' })).toBe(false);
+  });
+
   test('a second claim on the state file fails', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'verify-claim-')), 'state.json');
     claimFile(file, '{"claimedBy":1}\n');
@@ -298,6 +308,9 @@ describe('redaction', () => {
         `http://x.test/a?${name}=[redacted]&ok=1`
       );
     }
+    expect(
+      redact('pageerror: bad jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl here')
+    ).toBe('pageerror: bad jwt [redacted-jwt] here');
     expect(redact('http://127.0.0.1:5200/bookings?q=Tomas&page=2')).toBe(
       'http://127.0.0.1:5200/bookings?q=Tomas&page=2'
     );
@@ -324,6 +337,12 @@ describe('up on a running instance', () => {
 });
 
 describe('flag checks', () => {
+  test('--port must be a real port', () => {
+    expect(() => parseArgs(['up', '--port', '0'])).toThrow(/--port/);
+    expect(() => parseArgs(['up', '--port', '70000'])).toThrow(/--port/);
+    expect(parseArgs(['up', '--port', '5201']).flags.port).toBe(5201);
+  });
+
   test('--width must be a real screen width', () => {
     expect(() => parseArgs(['open', '/', '--width', '0'])).toThrow(/--width/);
     expect(() => parseArgs(['open', '/', '--width', '9000'])).toThrow(/--width/);

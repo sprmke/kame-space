@@ -41,7 +41,8 @@ node $C up --theme dark
   by side without touching each other.
 
 Run again while up, it returns the running instance (`alreadyUp`); `--fresh` or a different `--port` then refuses
-with "run down, then up again" instead of being ignored.
+with "run down, then up again" instead of being ignored. While an `up` is still starting, `down` refuses ("wait for it
+to finish"); it only clears the claim of an `up` that died.
 
 ## Doctor
 
@@ -89,8 +90,9 @@ node $C open / --width 375                # phone layout; the width is saved and
   both). A failed command still returns its `url` and these error lists next to `error` and `hint`. Errors on a page that was replaced between
   commands are not seen.
 - Every printed reply and `console.jsonl` hide token-like query and fragment values (`token`, `access_token`, `code`,
-  `key`, `secret`, `password`, `sig` and similar) as `[redacted]`.
-- `--width` takes 320 to 3840. `screenshot` takes a file path or `--pr <n>`, not both.
+  `key`, `secret`, `password`, `sig` and similar) as `[redacted]`, and any JWT as `[redacted-jwt]`. Tokens inside a URL
+  path are not hidden.
+- `--width` takes 320 to 3840 and `--port` 1 to 65535. `screenshot` takes a file path or `--pr <n>`, not both.
 - `open` only drives this worktree's UI; it refuses any other origin. When a click or redirect leaves that origin,
   the command fails (even when the action itself failed) and the page is set to `about:blank`; every other tab or popup
   (even one on the UI origin) is closed at the end of the command, so commands always drive the one main tab. Only `open`, `login` and `up` run from a page that is blank or
