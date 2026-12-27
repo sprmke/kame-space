@@ -20,11 +20,11 @@ export function decide(env, files) {
   return files.every((file) => NO_BUILD.some((re) => re.test(file))) ? 'skip' : 'build';
 }
 
-function changedFiles(previousSha) {
+export function changedFiles(previousSha, cwd = fileURLToPath(new URL('../..', import.meta.url))) {
   try {
-    const out = execFileSync('git', ['diff', '--name-only', previousSha, 'HEAD'], {
+    const out = execFileSync('git', ['diff', '--name-only', '--no-renames', previousSha, 'HEAD'], {
       encoding: 'utf8',
-      cwd: fileURLToPath(new URL('../..', import.meta.url)),
+      cwd,
     });
     return out.split('\n').filter(Boolean);
   } catch {

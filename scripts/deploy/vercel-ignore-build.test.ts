@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-import { decide } from './vercel-ignore-build.mjs';
+import { changedFiles, decide } from './vercel-ignore-build.mjs';
 
 const preview = { VERCEL_ENV: 'preview', VERCEL_GIT_PREVIOUS_SHA: 'abc123' };
 
@@ -42,5 +46,25 @@ describe('vercel ignore build step', () => {
     expect(decide({ VERCEL_ENV: 'preview' }, ['docs/a.md'])).toBe('build');
     expect(decide(preview, null)).toBe('build');
     expect(decide(preview, [])).toBe('build');
+  });
+
+  test('a file moved from the app into docs/ still builds', () => {
+    const repo = mkdtempSync(join(tmpdir(), 'ignore-build-'));
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+        encoding: 'utf8',
+      }).trim();
+    git('init', '-q');
+    mkdirSync(join(repo, 'ui'));
+    writeFileSync(join(repo, 'ui', 'guide.ts'), 'export const guide = "a long enough body";\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'one');
+    const previous = git('rev-parse', 'HEAD');
+    mkdirSync(join(repo, 'docs'));
+    git('mv', 'ui/guide.ts', 'docs/guide.ts');
+    git('commit', '-q', '-m', 'two');
+    const files = changedFiles(previous, repo);
+    expect(files).toContain('ui/guide.ts');
+    expect(decide(preview, files)).toBe('build');
   });
 });
