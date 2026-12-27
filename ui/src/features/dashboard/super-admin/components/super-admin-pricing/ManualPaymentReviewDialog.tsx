@@ -221,18 +221,7 @@ export function ManualPaymentReviewDialog({
 
                 {receipt.fileUrl ? (
                   isImage ? (
-                    <a
-                      href={receipt.fileUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="border-border bg-muted/30 block overflow-hidden rounded-xl border"
-                    >
-                      <img
-                        src={receipt.fileUrl}
-                        alt="Payment receipt"
-                        className="mx-auto max-h-80 w-auto max-w-full object-contain"
-                      />
-                    </a>
+                    <ReceiptImage key={receipt.fileUrl} url={receipt.fileUrl} />
                   ) : (
                     <Button asChild variant="outline" className="min-h-[44px] w-full">
                       <a href={receipt.fileUrl} target="_blank" rel="noreferrer">
@@ -427,5 +416,39 @@ export function ManualPaymentReviewDialog({
       </ResponsiveModal>
       <UnsavedChangesDialog {...dialogProps} />
     </>
+  );
+}
+
+function ReceiptImage({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <div className="border-border bg-muted/30 flex h-80 flex-col items-center justify-center gap-3 rounded-xl border p-4 text-center">
+        <p className="text-muted-foreground text-sm">Could not show the receipt image.</p>
+        <Button asChild variant="outline" className="min-h-[44px]">
+          <a href={url} target="_blank" rel="noreferrer">
+            Open receipt
+            <ExternalLink className="size-3.5" aria-hidden />
+          </a>
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      className="border-border bg-muted/30 flex h-80 items-center justify-center overflow-hidden rounded-xl border"
+    >
+      <img
+        src={url}
+        alt="Payment receipt"
+        onError={() => setFailed(true)}
+        className="max-h-full w-auto max-w-full object-contain"
+      />
+    </a>
   );
 }

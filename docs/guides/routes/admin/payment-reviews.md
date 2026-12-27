@@ -43,6 +43,7 @@ When online payments are off ([Payment settings](payment-settings.md)), guests p
 - Closing the dialog after typing a reason or note, or changing the amount received, asks to discard or keep editing. The prompt never approves or rejects; only **Confirm payment** and **Reject receipt** do.
 - **Back** returns to the receipt and keeps what you typed, so closing afterwards still asks first.
 - If a receipt fails to load, the dialog shows **Try again**.
+- If the receipt image itself does not show (for example the 10 minute link expired), the dialog says so and offers **Open receipt** instead.
 
 ---
 

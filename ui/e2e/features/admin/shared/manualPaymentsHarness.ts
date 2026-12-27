@@ -79,7 +79,12 @@ type ReviewRequest = Record<string, unknown>;
 /** Super-admin session with mocked receipts queue, receipt detail, review POST and settings. */
 export async function installManualPaymentsMocks(
   page: Page,
-  options: { reviewedElsewhere?: boolean; failDetailRequests?: number; failNextPage?: boolean } = {}
+  options: {
+    reviewedElsewhere?: boolean;
+    failDetailRequests?: number;
+    failNextPage?: boolean;
+    failReceiptImage?: boolean;
+  } = {}
 ) {
   const reviewRequests: ReviewRequest[] = [];
   let detailFailuresLeft = options.failDetailRequests ?? 0;
@@ -88,11 +93,13 @@ export async function installManualPaymentsMocks(
   await seedSupabaseAuthSession(page, 'host');
 
   await page.route('**/receipt-file.png', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'image/png',
-      body: Buffer.from(ONE_PIXEL_PNG_BASE64, 'base64'),
-    })
+    options.failReceiptImage
+      ? route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' })
+      : route.fulfill({
+          status: 200,
+          contentType: 'image/png',
+          body: Buffer.from(ONE_PIXEL_PNG_BASE64, 'base64'),
+        })
   );
 
   await page.route('**/functions/v1/**', async (route) => {

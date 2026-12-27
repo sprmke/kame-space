@@ -127,6 +127,19 @@ test.describe('@ci super admin manual payments', () => {
     await expect(dialog.getByText(mockWaitingReceipt.referenceNumber)).toBeVisible();
   });
 
+  test('a receipt image that does not load still offers the file', async ({ page }) => {
+    await installManualPaymentsMocks(page, { failReceiptImage: true });
+    await page.goto('/admin/pricing/payment-reviews');
+
+    await page.getByRole('button', { name: /Test Guest/ }).click({ timeout: 20_000 });
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('Could not show the receipt image.')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(dialog.getByRole('link', { name: /Open receipt/ })).toBeVisible();
+    await expect(dialog.getByRole('img', { name: 'Payment receipt' })).toHaveCount(0);
+  });
+
   test('a failed Load more keeps the loaded receipts', async ({ page }) => {
     await installManualPaymentsMocks(page, { failNextPage: true });
     await page.goto('/admin/pricing/payment-reviews');
