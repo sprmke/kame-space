@@ -90,6 +90,15 @@ type Props = {
  * Bank transfer / e-wallet payment while online payments are off: where to send the money,
  * then the reference number and receipt the reviewer needs. Bottom sheet on phones.
  */
+type PaymentField = 'reference' | 'amount' | 'date' | 'file';
+
+const FIELD_CONTROL_IDS: Record<PaymentField, string> = {
+  reference: 'manual-pay-reference',
+  amount: 'manual-pay-amount',
+  date: 'manual-pay-date',
+  file: 'manual-pay-file-button',
+};
+
 export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmitted }: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [reference, setReference] = useState('');
@@ -98,6 +107,7 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
   const [note, setNote] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [invalidField, setInvalidField] = useState<PaymentField | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const initialAmount = checkout ? String(checkout.amountPhp) : '';
@@ -113,6 +123,7 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
     setNote('');
     setFile(null);
     setError(null);
+    setInvalidField(null);
   }, [open, initialAmount]);
 
   const isDirty =
@@ -124,29 +135,68 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
   const accounts = checkout?.payment.accounts ?? [];
   const rejected = checkout?.receipt?.status === 'rejected' ? checkout.receipt : null;
 
-  const validate = (): { ok: true; file: File; amount: number } | { ok: false; error: string } => {
+  const validate = ():
+    | { ok: true; file: File; amount: number }
+    | { ok: false; field: PaymentField; error: string } => {
     const amountValue = Number(amount);
-    if (!reference.trim())
-      return { ok: false, error: 'Enter the reference number from your receipt.' };
-    if (!file) return { ok: false, error: 'Attach a photo or PDF of your receipt.' };
+    if (!reference.trim()) {
+      return {
+        ok: false,
+        field: 'reference',
+        error: 'Enter the reference number from your receipt.',
+      };
+    }
     if (!Number.isFinite(amountValue) || amountValue <= 0) {
-      return { ok: false, error: 'Enter the amount you sent.' };
+      return { ok: false, field: 'amount', error: 'Enter the amount you sent.' };
     }
     if (!paidOn || paidOn > manilaTodayIso()) {
-      return { ok: false, error: 'Pick the date you sent the payment.' };
+      return { ok: false, field: 'date', error: 'Pick the date you sent the payment.' };
     }
+    if (!file) return { ok: false, field: 'file', error: 'Attach a photo or PDF of your receipt.' };
     return { ok: true, file, amount: amountValue };
   };
+
+  const showFieldError = (field: PaymentField, message: string | null) => {
+    setError(message);
+    setInvalidField(message ? field : null);
+    if (!message) return;
+    const control = document.getElementById(FIELD_CONTROL_IDS[field]);
+    control?.scrollIntoView({ block: 'center' });
+    control?.focus({ preventScroll: true });
+  };
+
+  const clearFieldError = (field: PaymentField) => {
+    if (invalidField !== field) return;
+    setInvalidField(null);
+    setError(null);
+  };
+
+  const fieldProps = (field: PaymentField) =>
+    invalidField === field
+      ? { 'aria-invalid': true, 'aria-describedby': `${FIELD_CONTROL_IDS[field]}-error` }
+      : {};
+
+  const fieldError = (field: PaymentField) =>
+    invalidField === field && error ? (
+      <p
+        id={`${FIELD_CONTROL_IDS[field]}-error`}
+        role="alert"
+        className="text-destructive-strong text-xs"
+      >
+        {error}
+      </p>
+    ) : null;
 
   const submit = async (): Promise<boolean> => {
     if (!checkout || submitting) return false;
     const valid = validate();
     if (!valid.ok) {
-      setError(valid.error);
+      showFieldError(valid.field, valid.error);
       return false;
     }
     setSubmitting(true);
     setError(null);
+    setInvalidField(null);
     try {
       await submitManualPayment({
         kind,
@@ -179,7 +229,7 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
   const pickFile = (next: File | undefined) => {
     if (!next) return;
     const problem = receiptFileError(next);
-    setError(problem);
+    showFieldError('file', problem);
     setFile(problem ? null : next);
   };
 
@@ -243,8 +293,13 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
                   autoComplete="off"
                   maxLength={64}
                   value={reference}
-                  onChange={(event) => setReference(event.target.value)}
+                  {...fieldProps('reference')}
+                  onChange={(event) => {
+                    setReference(event.target.value);
+                    clearFieldError('reference');
+                  }}
                 />
+                {fieldError('reference')}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
@@ -256,8 +311,13 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
                     min={0}
                     step="0.01"
                     value={amount}
-                    onChange={(event) => setAmount(event.target.value)}
+                    {...fieldProps('amount')}
+                    onChange={(event) => {
+                      setAmount(event.target.value);
+                      clearFieldError('amount');
+                    }}
                   />
+                  {fieldError('amount')}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="manual-pay-date">Date sent</Label>
@@ -266,8 +326,13 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
                     type="date"
                     max={manilaTodayIso()}
                     value={paidOn}
-                    onChange={(event) => setPaidOn(event.target.value)}
+                    {...fieldProps('date')}
+                    onChange={(event) => {
+                      setPaidOn(event.target.value);
+                      clearFieldError('date');
+                    }}
                   />
+                  {fieldError('date')}
                 </div>
               </div>
               <div className="space-y-1.5">
@@ -300,15 +365,18 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
                   </div>
                 ) : (
                   <Button
+                    id={FIELD_CONTROL_IDS.file}
                     type="button"
                     variant="outline"
                     className="min-h-[44px] w-full"
+                    {...fieldProps('file')}
                     onClick={() => fileInput.current?.click()}
                   >
                     <FileUp className="size-4" aria-hidden />
                     Add photo or PDF
                   </Button>
                 )}
+                {fieldError('file')}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="manual-pay-note">Note (optional)</Label>
@@ -320,7 +388,7 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
                   onChange={(event) => setNote(event.target.value)}
                 />
               </div>
-              {error ? (
+              {error && !invalidField ? (
                 <p className="text-destructive-strong text-sm" role="alert">
                   {error}
                 </p>

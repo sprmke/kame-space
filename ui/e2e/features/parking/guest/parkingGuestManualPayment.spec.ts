@@ -53,6 +53,8 @@ test.describe('@ci parking guest bank transfer payment', () => {
     await expect(sheet.getByRole('alert')).toHaveText(
       'Enter the reference number from your receipt.'
     );
+    await expect(sheet.getByLabel('Reference number')).toBeFocused();
+    await expect(sheet.getByLabel('Reference number')).toHaveAttribute('aria-invalid', 'true');
 
     await sheet.getByLabel('Reference number').fill(MANUAL_RECEIPT_REFERENCE);
     await sheet.locator('#manual-pay-file').setInputFiles(RECEIPT_PNG);
