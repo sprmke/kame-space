@@ -121,6 +121,18 @@ Deno.test('stepsWithinBudget - spend is cached for 60 seconds, then read again',
   });
 });
 
+Deno.test('stepsWithinBudget - a failed spend read is retried after 5 seconds', async () => {
+  const spend: Record<string, number | Error> = { anthropic: new Error('db down') };
+  await withBudget({ AI_BUDGET_USD_ANTHROPIC: '10' }, spend, async (reads) => {
+    const t0 = Date.parse('2026-12-21T01:00:00Z');
+    await stepsWithinBudget([CLAUDE], t0);
+    spend.anthropic = 10;
+    await stepsWithinBudget([CLAUDE], t0 + 4_000);
+    assertEquals(reads.length, 1);
+    assertEquals(providersOf(await stepsWithinBudget([CLAUDE, GROQ], t0 + 6_000)), ['groq']);
+  });
+});
+
 Deno.test('creditCycleStart - the cycle runs from the renewal day', () => {
   const saved = Deno.env.get('AI_BUDGET_CYCLE_DAY_ANTHROPIC');
   try {
@@ -396,3 +408,73 @@ Deno.test(
     }
   }
 );
+
+Deno.test("metering - a failed step's slow spend write does not delay the failover", async () => {
+  const keys = [
+    'ANTHROPIC_API_KEY',
+    'OPENAI_API_KEY',
+    'AI_CHAIN_OVERRIDE_AI_INTEGRATION_VERIFY',
+    'SUPABASE_URL',
+    'SUPABASE_SERVICE_ROLE_KEY',
+  ];
+  const saved = Object.fromEntries(keys.map((k) => [k, Deno.env.get(k)]));
+  const realFetch = globalThis.fetch;
+  Deno.env.set('ANTHROPIC_API_KEY', 'sk-ant-test');
+  Deno.env.set('OPENAI_API_KEY', 'sk-openai-test');
+  Deno.env.set('AI_CHAIN_OVERRIDE_AI_INTEGRATION_VERIFY', 'anthropic,openai');
+  Deno.env.set('SUPABASE_URL', 'http://supabase.test');
+  Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'service-role-test');
+  resetProviderBudgetForTests();
+  resetBreakersForTests();
+  setProviderBudgetTimeoutForTests(1_000);
+  const written = () => new Response(null, { status: 204 });
+  let finishSlowWrite: (() => void) | null = null;
+  let failoverMs = Number.POSITIVE_INFINITY;
+  const startedAt = Date.now();
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/rest/v1/rpc/')) {
+      if (JSON.parse(String(init?.body)).p_provider !== 'anthropic') {
+        return Promise.resolve(written());
+      }
+      return new Promise<Response>((resolve) => {
+        finishSlowWrite = () => resolve(written());
+      });
+    }
+    if (url.includes('anthropic')) {
+      return Promise.resolve(
+        Response.json({
+          type: 'message',
+          content: [],
+          usage: { input_tokens: 1_000, output_tokens: 0 },
+        })
+      );
+    }
+    failoverMs = Date.now() - startedAt;
+    finishSlowWrite?.();
+    return Promise.resolve(
+      Response.json({
+        choices: [{ message: { content: 'ok' } }],
+        usage: { prompt_tokens: 1_000, completion_tokens: 0 },
+      })
+    );
+  }) as typeof fetch;
+  try {
+    await generateText({
+      feature: 'ai_integration_verify',
+      prompt: { id: 'budget_test', version: '2026-12-21.1' },
+      system: '',
+      user: 'hi',
+      billing: { organizationId: null, mode: 'none' },
+    });
+    assertEquals(failoverMs < 1_000, true, `failover took ${failoverMs} ms`);
+  } finally {
+    globalThis.fetch = realFetch;
+    resetProviderBudgetForTests();
+    for (const k of keys) {
+      const v = saved[k];
+      if (v === undefined) Deno.env.delete(k);
+      else Deno.env.set(k, v);
+    }
+  }
+});

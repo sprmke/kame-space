@@ -11,9 +11,9 @@
  * increments with the answering provider on every non-cached call to a cappable provider (`recordProviderSpend`),
  * and with a failed step's provider when it reported usage on an empty answer. It is
  * cached per isolate for CACHE_TTL_MS, so a cap can be overshot by about a minute of spend. A
- * failed or slow (over 2 s) read lets the call through (with a warning): a broken table must not
- * turn AI off. OpenCode Go is a flat plan priced at 0, so its recorded spend stays 0 and its cap
- * never trips unless a price is configured.
+ * failed or slow (over 2 s) read lets the call through (with a warning) and is retried after
+ * FAILED_READ_TTL_MS: a broken table must not turn AI off. OpenCode Go is a flat plan priced at 0,
+ * so its recorded spend stays 0 and its cap never trips unless a price is configured.
  */
 
 import { logEvent } from '../requestLog.ts';
@@ -21,6 +21,7 @@ import { createClient } from '../supabaseJs.ts';
 import { type AiProvider, type ProviderId, providerVendor } from './providers.ts';
 
 const CACHE_TTL_MS = 60_000;
+const FAILED_READ_TTL_MS = 5_000;
 const DEFAULT_DB_TIMEOUT_MS = 2_000;
 let dbTimeoutMs = DEFAULT_DB_TIMEOUT_MS;
 
@@ -128,6 +129,9 @@ function spendThisCycle(provider: AiProvider, cycleStart: string, now: number) {
       event: 'ai.provider.budget_read_failed',
       meta: { provider, error: err.message },
     });
+    // Back-date the entry so a short database error does not lift the cap for a whole minute.
+    const at = now - CACHE_TTL_MS + FAILED_READ_TTL_MS;
+    cache.set(provider, { at, cycleStart, spentUsd: Promise.resolve(null) });
     return null;
   });
   cache.set(provider, { at: now, cycleStart, spentUsd });

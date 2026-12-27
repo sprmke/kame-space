@@ -175,10 +175,11 @@ function callStep(
 }
 
 /** Adds a failed step's reported tokens to its provider rollup, then rethrows the error. */
-async function meterFailedStep(step: ChainStep, err: unknown): Promise<never> {
+function meterFailedStep(step: ChainStep, err: unknown): never {
   if (err instanceof AiProviderError && err.usage) {
     const { inputTokens, outputTokens } = err.usage;
-    await runAfterResponse('ai-provider-spend', () =>
+    // Not awaited: the next provider must not wait on the spend write.
+    void runAfterResponse('ai-provider-spend', () =>
       recordProviderSpend(
         providerVendor(step.provider),
         estimateTokenCostUsd(step, inputTokens, outputTokens)
