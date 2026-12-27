@@ -220,6 +220,43 @@ test.describe('@ci super admin manual payments', () => {
     expect(reviewRequests).toEqual([]);
   });
 
+  test('phone actions are big enough to tap and the high amount warning is linked', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await installManualPaymentsMocks(page, { paymongoConfigured: true });
+    await page.goto('/admin/pricing/payment-settings');
+    await page.getByRole('switch', { name: 'PayMongo checkout' }).click({ timeout: 20_000 });
+    const confirm = page.getByRole('alertdialog');
+    for (const name of ['Cancel', 'Turn on']) {
+      const button = confirm.getByRole('button', { name });
+      await expect
+        .poll(async () => (await button.boundingBox())?.height ?? 0)
+        .toBeGreaterThanOrEqual(44);
+    }
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+
+    await page.route('**/functions/v1/manual-payment-reviews**', (route) =>
+      route.fulfill({ status: 500, json: { success: false, error: 'Server error' } })
+    );
+    await page.goto('/admin/pricing/payment-reviews');
+    const retry = page.getByRole('button', { name: 'Retry' });
+    await expect(retry).toBeVisible({ timeout: 20_000 });
+    await expect
+      .poll(async () => (await retry.boundingBox())?.height ?? 0)
+      .toBeGreaterThanOrEqual(44);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+
+    await installManualPaymentsMocks(page);
+    await page.goto('/admin/pricing/payment-reviews');
+    await page.getByRole('button', { name: /Test Guest/ }).click({ timeout: 20_000 });
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Approve' }).click();
+    const amount = dialog.getByLabel('Amount received');
+    await amount.fill('2000');
+    await expect(amount).toHaveAccessibleDescription(/much more than/);
+  });
+
   test('review queue fits a phone screen', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await installManualPaymentsMocks(page);

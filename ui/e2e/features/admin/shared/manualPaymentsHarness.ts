@@ -85,12 +85,16 @@ export async function installManualPaymentsMocks(
     failNextPage?: boolean;
     failReceiptImage?: boolean;
     failRefreshAfterReview?: boolean;
+    paymongoConfigured?: boolean;
   } = {}
 ) {
   const reviewRequests: ReviewRequest[] = [];
   let detailFailuresLeft = options.failDetailRequests ?? 0;
   let reviewedElsewhere = false;
-  let settings = structuredClone(mockPaymentSettings);
+  let settings = {
+    ...structuredClone(mockPaymentSettings),
+    paymongoConfigured: options.paymongoConfigured ?? false,
+  };
   await seedSupabaseAuthSession(page, 'host');
 
   await page.route('**/receipt-file.png', (route) =>

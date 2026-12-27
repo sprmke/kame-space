@@ -167,7 +167,7 @@ export function ManualPaymentReviewDialog({
                     <Skeleton className="mt-1 h-7 w-24" />
                   </div>
                 </div>
-                <Skeleton className="h-48 w-full rounded-xl" />
+                <Skeleton className="h-80 w-full rounded-xl" />
                 <div className="space-y-2.5">
                   {['For', 'Organization', 'Reference', 'Paid on', 'Uploaded', 'Payer'].map(
                     (label) => (
@@ -315,7 +315,13 @@ export function ManualPaymentReviewDialog({
                         step="0.01"
                         value={amount}
                         aria-invalid={!amountOk}
-                        aria-describedby={amountOk ? undefined : 'manual-amount-error'}
+                        aria-describedby={
+                          amountOk
+                            ? amountUnusual
+                              ? 'manual-amount-warning'
+                              : undefined
+                            : 'manual-amount-error'
+                        }
                         onChange={(event) => setAmountInput(event.target.value)}
                       />
                       {!amountOk ? (
@@ -329,7 +335,11 @@ export function ManualPaymentReviewDialog({
                         </p>
                       ) : null}
                       {amountUnusual ? (
-                        <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                        <p
+                          id="manual-amount-warning"
+                          role="status"
+                          className="text-xs font-medium text-amber-800 dark:text-amber-300"
+                        >
                           That is much more than the {formatMoney(receipt.amountExpected)} due.
                           Check the amount before you confirm.
                         </p>
