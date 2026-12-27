@@ -776,6 +776,14 @@ Yes. Use the paperclip next to the message box for a photo or PDF, up to three f
 
 It reads your live dashboard data and the help guides for the page you are on. It should say when it cannot find an answer instead of guessing. If it is unsure, open the relevant page or file a ticket.
 
+### Can I connect my own AI agent to Kame Space?
+
+- category: AI Assistant
+- audience: host
+- source: docs/guides/routes/org/settings.md
+
+Yes. Go to **Settings → Agent access**, choose **Manage**, then **New token**. Pick **Read only** or **Read and write** and paste the token into your agent. The token is shown once, and you can revoke it at any time.
+
 ### Is billing per property or per organization?
 
 - category: Plans & Billing

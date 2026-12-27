@@ -20,6 +20,7 @@ Route: `/org/:orgSlug/settings`
 | Superhost         | Read-only | Server       | Done | Earned Superhost badge progress (four criteria, next assessment). No save path                                                                 |
 | AI features       | Yes       | Server       | Done | Org master syncs all properties; Usage + Dashboard assistant + Voice receptionist with progressive disclosure                                  |
 | Activity          | Read-only | n/a          | Done | Summary row + **Manage** → modal with full org activity feed (`ActivityLogPanel`). Section shown only with `org.activity:view` (owners always) |
+| Agent access      | Yes       | Server       | Done | Summary row + **Manage** → modal: create a token, copy it once, revoke with a confirm                                                          |
 | Danger zone       | Partial   | Slug confirm | Done | Delete when no bookings; finance/maintenance can block; see § Danger zone                                                                      |
 
 ---
@@ -43,15 +44,16 @@ Logo upload is immediate via `upload-org-settings-asset` (`team_logo` → `org_s
 
 ### Permissions
 
-| Section / action         | Permission                      |
-| ------------------------ | ------------------------------- |
-| Open Settings            | `org.settings:view`             |
-| Basic information + logo | `org.settings.basic:edit`       |
-| Socials                  | `org.settings.socials:edit`     |
-| AI usage (platform)      | `org.settings.aiPlatform:edit`  |
-| Voice receptionist       | `org.settings.aiPlatform:edit`  |
-| AI assistant             | `org.settings.aiAssistant:edit` |
-| Danger zone (delete org) | Owner / platform admin only     |
+| Section / action         | Permission                                                   |
+| ------------------------ | ------------------------------------------------------------ |
+| Open Settings            | `org.settings:view`                                          |
+| Basic information + logo | `org.settings.basic:edit`                                    |
+| Socials                  | `org.settings.socials:edit`                                  |
+| AI usage (platform)      | `org.settings.aiPlatform:edit`                               |
+| Voice receptionist       | `org.settings.aiPlatform:edit`                               |
+| AI assistant             | `org.settings.aiAssistant:edit`                              |
+| Agent access             | Any signed-in person who can open Settings (own tokens only) |
+| Danger zone (delete org) | Owner / platform admin only                                  |
 
 UI locks sections without the matching edit leaf (`org-access` exposes `canEditBasicSettings` / `canEditSocials` / `canEditAiPlatform` / `canEditAiAssistant`). Save chrome only appears for dirty sections the user can edit. Danger zone is hidden unless the user is the org owner or a platform admin.
 
@@ -93,6 +95,12 @@ Organization settings control your brand identity and public presence: logo, nam
   A: When the answer comes from the help guides, the assistant links the pages it used so you can open them directly.
 - Q: Can I delete an old assistant chat?
   A: Yes. Open History (clock), then the trash on that conversation. That chat is gone for good.
+- Q: Can my own AI agent use my account?
+  A: Yes. Go to **Settings → Agent access**, choose **Manage**, then **New token**. Pick **Read only** or **Read and write**, copy the token and paste it into your agent. The token is shown once.
+- Q: What can an agent do with my token?
+  A: It works with the same organizations and listings you can open, with your own permissions. Read only covers bookings, pricing, finance, maintenance, reviews and guest messages. Read and write can also update bookings and prices, block dates and reply to guests. It never reaches your team, plan, payment details, ID documents or refund accounts, and it cannot delete a listing.
+- Q: How do I stop an agent from using my account?
+  A: Go to **Settings → Agent access → Manage** and choose **Revoke** next to its token. It stops working right away. Tokens also expire on the date shown.
 - Q: What is the Superhost section?
   A: It shows your progress toward the Superhost badge. Tap or hover the ? next to Superhost or any goal for a short explanation. Each goal shows Met, Needs work, or Keep going. The badge updates on the next quarterly check.
 - Q: How do I earn Superhost?
@@ -233,6 +241,24 @@ The dashboard assistant can read and change this config (`get_voice_receptionist
 
 Read-only. Summary: "Who did what across your organization." **Manage** opens a large modal (`ActivitySettingsSection` → `ActivityLogPanel`) with the full org-wide activity feed: search, destructive filter, category/date filters, infinite scroll, an in-place sliding detail view (Back / Esc, no second modal), and CSV export (owner / org-admin, `activityLogExport` plan gate). Legacy `/org/:orgSlug/activity` redirects here with `?open=activity` so the modal opens automatically. See [activity.md](./activity.md). No save path.
 
+### Agent access
+
+Personal tokens for the host's own AI agent. A token belongs to the signed-in person, not to this organization, so the same list shows in every organization's settings. Shown to everyone who can open Settings.
+
+| Field         | Values                                | Validation              |
+| ------------- | ------------------------------------- | ----------------------- |
+| Name          | Free text                             | Required, 60 characters |
+| Access        | Read only (default) or Read and write | One of the two          |
+| Expires after | 30, 90, 180 (default) or 365 days     | 1 to 365 days           |
+
+1. **Manage** lists active tokens: name, first characters, access, expiry and last use.
+2. **New token** → `POST agent-tokens { action: 'create' }`. The full token shows once with **Copy**. Only its hash is stored.
+3. **Revoke** asks first, then `POST agent-tokens { action: 'revoke' }`. The agent gets 401 on its next request.
+
+Limits: 20 active tokens per person, 10 new ones an hour. Closing the form with a name typed asks before it drops the draft.
+
+**Decisions.** No plan gate and no team permission: a token never does more than its owner can. No activity log entry for creating or revoking, because a token is personal; changes an agent makes are logged like any other change. What a token can reach: [Agent access](../../../architecture/edge-functions.md#agent-access).
+
 ### Danger zone — delete organization
 
 **Route UI:** Danger zone section → confirm dialog → type org **slug** → `delete-organization`.
@@ -324,6 +350,7 @@ Danger zone: slug confirmation + `delete-organization`; blocked when booking his
 | Basic + socials + email sections    | `ui/src/features/dashboard/org/components/org-settings/OrgProfileSettingsSections.tsx`                                                                                                                                                                                                                                                                                                                                                                                                  |
 | AI section (platform + assistant)   | `ui/src/features/dashboard/org/components/org-settings/OrgAiSettingsSection.tsx`                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Superhost progress                  | `ui/src/features/dashboard/org/components/org-settings/OrgSuperhostProgressSection.tsx`, `useOrgSuperhostProgress.ts`, `GET get-org-superhost-progress`                                                                                                                                                                                                                                                                                                                                 |
+| Agent access                        | `ui/src/features/dashboard/org/components/org-settings/AgentAccessSettingsSection.tsx`, `ui/src/features/dashboard/org/hooks/useAgentTokens.ts`; edge `agent-tokens`, `_shared/agentAccess/`                                                                                                                                                                                                                                                                                            |
 | Assistant chat panel                | `ui/src/features/dashboard/ai-assistant/components/AiAssistantPanel.tsx`, `ChatComposer.tsx`, `ChatComposerContextHub.tsx`, `ChatContextPickerPanel.tsx`, `ChatContextCommandPalette.tsx`, `ChatCanvasOverlay.tsx`, `ChatBlockRenderer.tsx`, `blocks/{ImageBlock,StepperBlock,QuickActionsBlock,ChatCanvasCompactCard}.tsx`, `ConversationHistoryList.tsx`, `lib/assistantSuggestions.ts`, `lib/chatAttachments.ts`, `lib/contextPickerRegistry.ts`, `ui/src/components/ui/command.tsx` |
 | Client validation                   | `ui/src/features/dashboard/org/lib/orgSettingsCompletion.ts`, `ui/src/features/dashboard/org/lib/orgSettingsFieldError.ts`, `ui/src/features/dashboard/org/lib/orgSettingsSave.ts`                                                                                                                                                                                                                                                                                                      |
 | Sidebar issue sync                  | `ui/src/features/dashboard/org/components/OrgSettingsIssuesSync.tsx`, `ui/src/features/dashboard/org/lib/orgSettingsIssuesStore.ts`                                                                                                                                                                                                                                                                                                                                                     |
@@ -355,11 +382,12 @@ Danger zone: slug confirmation + `delete-organization`; blocked when booking his
 
 ## Testing
 
-| Layer | Path / spec                                                              | Manual                           |
-| ----- | ------------------------------------------------------------------------ | -------------------------------- |
-| Unit  | Org settings completion helpers when changed                             | —                                |
-| E2E   | `ui/e2e/features/org/orgSettingsSave.spec.ts` socials PATCH save (`@ci`) | Logo upload, org delete, AI save |
-| N/A   | —                                                                        | —                                |
+| Layer | Path / spec                                                                                      | Manual                           |
+| ----- | ------------------------------------------------------------------------------------------------ | -------------------------------- |
+| Unit  | Org settings completion helpers when changed                                                     | —                                |
+| E2E   | `ui/e2e/features/org/orgSettingsSave.spec.ts` socials PATCH save (`@ci`)                         | Logo upload, org delete, AI save |
+| E2E   | `ui/e2e/features/org/agentAccessTokens.spec.ts` create, copy once, revoke, unsaved draft (`@ci`) | —                                |
+| N/A   | —                                                                                                | —                                |
 
 ---
 
