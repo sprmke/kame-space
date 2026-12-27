@@ -154,6 +154,32 @@ Deno.test('generateMarketingImage: finishReason IMAGE_SAFETY -> GenerationSafety
   })
 );
 
+Deno.test('generateMarketingImage: a Gemini BLOCKLIST stop is a safety block, not a retry', () =>
+  withEnv(BOTH_KEYS, async () => {
+    let calls = 0;
+    globalThis.fetch = (() => {
+      calls += 1;
+      return Promise.resolve(
+        jsonResponse({ candidates: [{ finishReason: 'BLOCKLIST', content: { parts: [] } }] })
+      );
+    }) as typeof fetch;
+
+    try {
+      const err = await generateMarketingImage({
+        config: CONFIG,
+        prompt: 'anything',
+        aspectRatio: '1:1',
+        imageSize: '1K',
+        references: [],
+      }).catch((e) => e);
+      assertEquals(isGenerationSafetyError(err), true);
+      assertEquals(calls, 1);
+    } finally {
+      restoreFetch();
+    }
+  })
+);
+
 Deno.test('generateMarketingImage: no image part -> GenerationProviderError', () =>
   withEnv({ GEMINI_API_KEY: 'test-key', GEMINI_API_KEYS: undefined }, async () => {
     globalThis.fetch = (() =>
@@ -312,6 +338,7 @@ Deno.test('generateMarketingImage: reference images go to OpenAI edits as multip
         const form = body as FormData;
         assertEquals(form.get('model'), 'gpt-image-2.6-flare');
         assertEquals(form.getAll('image[]').length, 1);
+        assertEquals((form.get('image[]') as File).name, 'reference-0.png');
       } finally {
         restoreFetch();
       }

@@ -37,7 +37,7 @@ import {
   isGenerationTier,
   type ImageSize,
 } from './marketingGenerationPricing.ts';
-import { readImageDimensions } from './marketingGenerationStorage.ts';
+import { extensionForVisualMime, readImageDimensions } from './marketingGenerationStorage.ts';
 import { IMAGE_SYSTEM_INSTRUCTION } from './marketingImagePromptBuilder.ts';
 
 /** Google's own wording for a safety stop, surfaced to the host as rephrase-and-retry. */
@@ -168,6 +168,16 @@ const IMAGE_STEPS = [
 
 type ImageStep = (typeof IMAGE_STEPS)[number];
 
+/** Gemini stopped for content: the same prompt would be blocked again elsewhere. */
+const GEMINI_SAFETY_FINISH_REASONS: ReadonlySet<string> = new Set([
+  'SAFETY',
+  'PROHIBITED_CONTENT',
+  'IMAGE_SAFETY',
+  'IMAGE_PROHIBITED_CONTENT',
+  'BLOCKLIST',
+  'SPII',
+]);
+
 /** The model could not produce an image this time; another provider may. */
 class NoImageError extends GenerationProviderError {}
 
@@ -260,11 +270,7 @@ async function generateWithGemini(
 
   const candidate = json.candidates?.[0];
   const finishReason = candidate?.finishReason ?? '';
-  if (
-    finishReason === 'SAFETY' ||
-    finishReason === 'PROHIBITED_CONTENT' ||
-    finishReason === 'IMAGE_SAFETY'
-  ) {
+  if (GEMINI_SAFETY_FINISH_REASONS.has(finishReason)) {
     throw new GenerationSafetyError();
   }
 
@@ -333,7 +339,8 @@ async function generateWithOpenAi(
     const form = new FormData();
     for (const [name, value] of Object.entries(fields)) form.append(name, value);
     for (const [i, reference] of input.references.entries()) {
-      const file = new File([base64ToBytes(reference.data)], `reference-${i}`, {
+      const name = `reference-${i}${extensionForVisualMime(reference.mimeType)}`;
+      const file = new File([base64ToBytes(reference.data)], name, {
         type: reference.mimeType,
       });
       form.append('image[]', file);
