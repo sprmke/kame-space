@@ -247,6 +247,7 @@ export function OrgSettingsRouteSkeleton() {
           'Superhost',
           'AI features',
           'Activity',
+          'Agent access',
           'Danger zone',
         ]}
       />

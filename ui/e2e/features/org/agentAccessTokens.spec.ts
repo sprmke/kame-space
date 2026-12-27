@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 import {
   installPropertyTeamRbacMocks,
@@ -6,6 +6,15 @@ import {
 } from '../team/shared/propertyTeamRbacHarness';
 
 const TOKEN = `kame_agt_${'x'.repeat(43)}`;
+
+/** Read from the layout, so an opening animation does not change the answer. */
+async function expectTapHeight(buttons: Locator) {
+  const heights = await buttons.evaluateAll((all) =>
+    all.map((button) => (button as HTMLElement).offsetHeight)
+  );
+  expect(heights.length).toBeGreaterThan(0);
+  expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+}
 
 test.describe('@ci agent access', () => {
   test('creates a token, shows it once and revokes it after a confirm', async ({ page }) => {
@@ -40,7 +49,10 @@ test.describe('@ci agent access', () => {
 
     await dialog.getByRole('button', { name: 'New token' }).click();
     await expect(dialog.getByRole('button', { name: 'Create' })).toBeDisabled();
-    await dialog.getByRole('textbox', { name: 'Name' }).fill('My agent');
+    const name = dialog.getByRole('textbox', { name: 'Name' });
+    await expect(name).toBeFocused();
+    await expect(name).toHaveAttribute('required');
+    await name.fill('My agent');
     await expect(dialog.getByRole('note')).toContainText('finance, maintenance');
     await dialog.getByRole('combobox', { name: 'Access' }).click();
     await page.getByRole('option', { name: 'Read and write' }).click();
@@ -48,6 +60,7 @@ test.describe('@ci agent access', () => {
     await dialog.getByRole('button', { name: 'Create' }).click();
 
     await expect(dialog.getByRole('textbox', { name: 'Token' })).toHaveValue(TOKEN);
+    await expect(dialog.getByRole('textbox', { name: 'Token' })).toBeFocused();
     expect(posted).toEqual([
       { action: 'create', name: 'My agent', access: 'write', expiresInDays: 180 },
     ]);
@@ -60,6 +73,12 @@ test.describe('@ci agent access', () => {
     const confirm = page.getByRole('alertdialog');
     await expect(confirm).toContainText('Revoke My agent?');
     expect(posted).toHaveLength(1);
+    await expectTapHeight(confirm.getByRole('button'));
+    // The shared confirm button is a green gradient unless it is switched off.
+    await expect(confirm.getByRole('button', { name: 'Revoke' })).toHaveCSS(
+      'background-image',
+      'none'
+    );
     await confirm.getByRole('button', { name: 'Revoke' }).click();
     await expect(dialog.getByText('No tokens yet')).toBeVisible();
     expect(posted[1]).toEqual({ action: 'revoke', id: 'token-1' });
@@ -88,6 +107,7 @@ test.describe('@ci agent access', () => {
     await name.fill('Draft');
     await page.keyboard.press('Escape');
     await expect(confirm.getByRole('button')).toHaveText(['Keep editing', 'Discard']);
+    await expectTapHeight(confirm.getByRole('button'));
     await confirm.getByRole('button', { name: 'Keep editing' }).click();
     await expect(name).toHaveValue('Draft');
 
@@ -115,6 +135,10 @@ test.describe('@ci agent access', () => {
     let answer = () => {};
     const answered = new Promise<void>((resolve) => (answer = resolve));
     await page.route('**/functions/v1/agent-tokens', async (route) => {
+      if (route.request().method() === 'GET') {
+        await route.fulfill({ json: { success: true, data: { tokens: [] } } });
+        return;
+      }
       await answered;
       const agentToken = { id: 'token-1', name: 'Draft', prefix: 'kame_agt_xxxxxx' };
       await route.fulfill({ json: { success: true, data: { token: TOKEN, agentToken } } });
@@ -128,16 +152,23 @@ test.describe('@ci agent access', () => {
     await expect(page.getByRole('textbox', { name: 'Token' })).toHaveValue(TOKEN);
   });
 
-  test('picks access and expiry from a sheet on a phone', async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 });
-    await openNewToken(page);
-    await page.getByRole('button', { name: 'Access Read only' }).click();
-    const sheet = page.getByRole('dialog', { name: 'Access' });
-    const option = sheet.getByRole('option', { name: 'Read and write' });
-    expect((await option.boundingBox())!.height).toBeGreaterThanOrEqual(48);
-    await option.click();
-    await expect(sheet).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Access Read and write' })).toBeVisible();
-    await expect(page.getByRole('note')).toContainText('cancel bookings');
-  });
+  for (const width of [375, 768]) {
+    test(`picks access and expiry from a sheet at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1024 });
+      await openNewToken(page);
+      for (const [label, from, to] of [
+        ['Access', 'Read only', 'Read and write'],
+        ['Expires after', '180 days', '30 days'],
+      ]) {
+        await page.getByRole('button', { name: `${label} ${from}` }).click();
+        const sheet = page.getByRole('dialog', { name: label });
+        const option = sheet.getByRole('option', { name: to });
+        expect((await option.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+        await option.click();
+        await expect(sheet).toHaveCount(0);
+        await expect(page.getByRole('button', { name: `${label} ${to}` })).toBeVisible();
+      }
+      await expect(page.getByRole('note')).toContainText('cancel bookings');
+    });
+  }
 });

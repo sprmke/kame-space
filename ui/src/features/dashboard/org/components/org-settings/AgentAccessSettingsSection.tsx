@@ -26,7 +26,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -303,7 +303,7 @@ export function AgentAccessSettingsSection() {
                 Try again
               </Button>
             </div>
-          ) : tokens.data.length === 0 ? (
+          ) : !tokens.data?.length ? (
             <p className="text-muted-foreground py-6 text-center text-sm">No tokens yet</p>
           ) : (
             <ul className="divide-border/60 divide-y">
@@ -322,9 +322,11 @@ export function AgentAccessSettingsSection() {
             }}
           >
             <div className="space-y-1.5">
-              <FieldLabel htmlFor="agent-token-name" label="Name" />
+              <FieldLabel htmlFor="agent-token-name" label="Name" required />
               <Input
                 id="agent-token-name"
+                autoFocus
+                required
                 value={draft.name}
                 maxLength={60}
                 autoComplete="off"
@@ -361,6 +363,7 @@ export function AgentAccessSettingsSection() {
               <div className="flex gap-2">
                 <Input
                   id="agent-token-value"
+                  autoFocus
                   readOnly
                   value={view.token}
                   className="min-w-0 font-mono"
@@ -395,9 +398,9 @@ export function AgentAccessSettingsSection() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel className="min-h-11">Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className={buttonVariants({ variant: 'destructive' })}
+              className="!bg-destructive text-destructive-foreground hover:!bg-destructive/90 min-h-11 [background-image:none]"
               disabled={revokeToken.isPending}
               onClick={(event) => {
                 event.preventDefault();
