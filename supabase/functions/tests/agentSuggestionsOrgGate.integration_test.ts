@@ -200,6 +200,14 @@ Deno.test({
       assertEquals((await getSuggestion(toApprove.id))?.status, 'executed');
       assertEquals((await getSuggestion(toDecline.id))?.status, 'declined');
       assertEquals((await getSuggestion(saved.id))?.status, 'undone');
+
+      const logs = await rest(
+        `activity_log?select=action,target_label,metadata&target_id=in.(${toApprove.id},${toDecline.id},${saved.id})`
+      );
+      assert(logs.length >= 3, JSON.stringify(logs));
+      for (const log of logs) {
+        assert(!JSON.stringify(log).includes('Gate note'), `note text in ${log.action}`);
+      }
     } finally {
       await rest(`agent_memories?content=like.*${TAG}*`, { method: 'DELETE' });
       await rest(

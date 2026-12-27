@@ -1,7 +1,12 @@
 import '../testSupabaseEnv.ts';
 import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { AGENT_REVISE_PROMPT, buildRevisePrompt, rememberFromInstruction } from './agentRevise.ts';
+import {
+  AGENT_REVISE_PROMPT,
+  buildRevisePrompt,
+  rememberFromInstruction,
+  revisableSchema,
+} from './agentRevise.ts';
 
 Deno.test('buildRevisePrompt: asks for a lasting fact and keeps guest fields out', () => {
   const prompt = buildRevisePrompt({
@@ -75,4 +80,16 @@ Deno.test('rememberFromInstruction: keeps the host meaning and short names', () 
     rememberFromInstruction('Jo is our plumber', "Call Jo, she's our plumber"),
     'Jo is our plumber'
   );
+});
+
+Deno.test('revise output without remember still parses (a model may leave it out)', () => {
+  const parsed = revisableSchema.safeParse({
+    label: 'Fix the leak',
+    category: 'Plumbing',
+    priority: 'high',
+    scheduled_on: '2026-12-28',
+    notes: null,
+    recurrence_interval: null,
+  });
+  assertEquals(parsed.success, true);
 });

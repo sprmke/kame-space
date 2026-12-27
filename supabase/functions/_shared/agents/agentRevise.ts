@@ -20,7 +20,7 @@ import type { AgentSuggestionRow } from './agentSuggestions.ts';
 export const AGENT_REVISE_PROMPT = definePrompt({ id: 'agent_revise', version: '2026-12-27.2' });
 
 /** Fields the AI may change. Conversation link and guest-note switch stay as the host set them. */
-const revisableSchema = z.object({
+export const revisableSchema = z.object({
   label: z.string(),
   category: z.enum(MAINTENANCE_CATEGORIES),
   priority: z.enum(AGENT_PRIORITIES),
@@ -38,7 +38,7 @@ const revisableSchema = z.object({
       'yearly',
     ])
     .nullable(),
-  remember: z.string().nullable(),
+  remember: z.string().nullish(),
 });
 
 const REVISE_JSON_SCHEMA: Record<string, unknown> = {
@@ -69,15 +69,7 @@ const REVISE_JSON_SCHEMA: Record<string, unknown> = {
       description: 'A lasting fact about the property the host stated, as one short note',
     },
   },
-  required: [
-    'label',
-    'category',
-    'priority',
-    'scheduled_on',
-    'notes',
-    'recurrence_interval',
-    'remember',
-  ],
+  required: ['label', 'category', 'priority', 'scheduled_on', 'notes', 'recurrence_interval'],
 };
 
 const SYSTEM = `You edit a draft maintenance item for a short-term rental host. Apply the host's
@@ -214,6 +206,6 @@ export async function reviseSuggestionPayload(input: {
   const { remember, ...revised } = result.data;
   return {
     payload: { ...input.row.payload, ...revised },
-    remember: rememberFromInstruction(remember, input.instruction),
+    remember: rememberFromInstruction(remember ?? null, input.instruction),
   };
 }

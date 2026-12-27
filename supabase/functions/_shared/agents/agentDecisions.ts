@@ -45,6 +45,12 @@ function hoursSince(iso: string): number {
 }
 
 /** Sends the fixed, code-built note to the guest as the approving host. Never throws. */
+
+/** The activity log is append-only, so a note's text (a code, a number) never goes into it. */
+function activityLabel(row: AgentSuggestionRow): string {
+  return row.action_type === 'memory.remember' ? 'an AI note' : row.title;
+}
+
 export async function sendGuestNote(
   row: AgentSuggestionRow,
   access: PropertyAccessContext
@@ -135,7 +141,7 @@ export async function approveSuggestion(input: {
     propertyId: done.property_id,
     actor: approver.actor,
     targetId: done.id,
-    targetLabel: done.title,
+    targetLabel: activityLabel(done),
     metadata: {
       action_type: done.action_type,
       skill_id: done.skill_id,
@@ -168,7 +174,7 @@ export async function declineSuggestionAsHost(input: {
     propertyId: declined.property_id,
     actor: buildActorContext('dashboard', { propertyAccess: input.access }, input.req),
     targetId: declined.id,
-    targetLabel: declined.title,
+    targetLabel: activityLabel(declined),
     metadata: { action_type: declined.action_type, reason: input.reason },
   });
   await track(declined, input.access, input.req, 'declined', { reason: input.reason });
@@ -260,7 +266,7 @@ export async function reviseSuggestionAsHost(
     propertyId: revised.property_id,
     actor: buildActorContext('dashboard', { propertyAccess: input.access }, input.req),
     targetId: revised.id,
-    targetLabel: revised.title,
+    targetLabel: activityLabel(revised),
     metadata: { action_type: revised.action_type, revision_count: revised.revision_count },
   });
   await track(revised, input.access, input.req, 'revised', {
@@ -294,7 +300,7 @@ export async function undoSuggestionAsHost(input: {
     propertyId: undone.property_id,
     actor: approver.actor,
     targetId: undone.id,
-    targetLabel: undone.title,
+    targetLabel: activityLabel(undone),
     metadata: { action_type: undone.action_type, was_auto: input.row.status === 'auto_executed' },
   });
   await track(undone, input.access, input.req, 'undone', {

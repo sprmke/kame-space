@@ -436,7 +436,7 @@ export async function executeSuggestion(
       if (!backError && back) throw new SuggestionConflictError(held.code, held.message);
     }
     await fail('execute_failed');
-    throw err;
+    throw held ? new Error(`execute failed and could not return to pending: ${held.code}`) : err;
   }
 
   const now = new Date();
