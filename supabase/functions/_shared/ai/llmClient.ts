@@ -174,6 +174,20 @@ function callStep(
   }
 }
 
+/** Adds a failed step's reported tokens to its provider rollup, then rethrows the error. */
+async function meterFailedStep(step: ChainStep, err: unknown): Promise<never> {
+  if (err instanceof AiProviderError && err.usage) {
+    const { inputTokens, outputTokens } = err.usage;
+    await runAfterResponse('ai-provider-spend', () =>
+      recordProviderSpend(
+        providerVendor(step.provider),
+        estimateTokenCostUsd(step, inputTokens, outputTokens)
+      )
+    );
+  }
+  throw err;
+}
+
 async function callProviders(
   req: LlmRequest,
   parts: LlmPart[],
@@ -208,7 +222,10 @@ async function callProviders(
         attemptsPerKey: req.attemptsPerKey,
         deadlineAt: ctx.deadlineAt,
         sessionId: requestId,
-      }).then((completion) => ({ ...completion, model: step.model })),
+      }).then(
+        (completion) => ({ ...completion, model: step.model }),
+        (err) => meterFailedStep(step, err)
+      ),
     {
       deadlineMs: config.deadlineMs,
       notConfigured: () =>

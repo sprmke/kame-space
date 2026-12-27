@@ -303,3 +303,96 @@ Deno.test(
     }
   }
 );
+
+Deno.test('stepsWithinBudget - rows that add up to the cap exactly skip the provider', async () => {
+  const keys = ['AI_BUDGET_USD_OPENAI', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'];
+  const saved = Object.fromEntries(keys.map((k) => [k, Deno.env.get(k)]));
+  const realFetch = globalThis.fetch;
+  Deno.env.set('AI_BUDGET_USD_OPENAI', '0.8');
+  Deno.env.set('SUPABASE_URL', 'http://supabase.test');
+  Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'service-role-test');
+  resetProviderBudgetForTests();
+  globalThis.fetch = (() =>
+    Promise.resolve(Response.json([{ cost_usd: 0.7 }, { cost_usd: 0.1 }]))) as typeof fetch;
+  try {
+    assertEquals(providersOf(await stepsWithinBudget([OPENAI, GROQ])), ['groq']);
+  } finally {
+    globalThis.fetch = realFetch;
+    resetProviderBudgetForTests();
+    for (const k of keys) {
+      const v = saved[k];
+      if (v === undefined) Deno.env.delete(k);
+      else Deno.env.set(k, v);
+    }
+  }
+});
+
+Deno.test(
+  'metering - an empty paid answer that reports usage still adds its cost before failover',
+  async () => {
+    const keys = [
+      'ANTHROPIC_API_KEY',
+      'OPENAI_API_KEY',
+      'AI_CHAIN_OVERRIDE_AI_INTEGRATION_VERIFY',
+      'SUPABASE_URL',
+      'SUPABASE_SERVICE_ROLE_KEY',
+    ];
+    const saved = Object.fromEntries(keys.map((k) => [k, Deno.env.get(k)]));
+    const realFetch = globalThis.fetch;
+    const rpcs: Record<string, unknown>[] = [];
+    Deno.env.set('ANTHROPIC_API_KEY', 'sk-ant-test');
+    Deno.env.set('OPENAI_API_KEY', 'sk-openai-test');
+    Deno.env.set('AI_CHAIN_OVERRIDE_AI_INTEGRATION_VERIFY', 'anthropic,openai');
+    Deno.env.set('SUPABASE_URL', 'http://supabase.test');
+    Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'service-role-test');
+    resetProviderBudgetForTests();
+    resetBreakersForTests();
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/rest/v1/rpc/')) {
+        rpcs.push(JSON.parse(String(init?.body)));
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url.includes('anthropic')) {
+        return Promise.resolve(
+          Response.json({
+            type: 'message',
+            content: [],
+            usage: { input_tokens: 1_000_000, output_tokens: 0 },
+          })
+        );
+      }
+      return Promise.resolve(
+        Response.json({
+          choices: [{ message: { content: 'ok' } }],
+          usage: { prompt_tokens: 1_000_000, completion_tokens: 0 },
+        })
+      );
+    }) as typeof fetch;
+    try {
+      const out = await generateText({
+        feature: 'ai_integration_verify',
+        prompt: { id: 'budget_test', version: '2026-12-21.1' },
+        system: '',
+        user: 'hi',
+        billing: { organizationId: null, mode: 'none' },
+      });
+      assertEquals(out.provider, 'openai');
+      assertEquals(
+        rpcs.map((r) => [r.p_provider, r.p_call_count, (r.p_cost_usd as number) > 0]),
+        [
+          ['anthropic', 1, true],
+          ['openai', 1, true],
+        ]
+      );
+    } finally {
+      globalThis.fetch = realFetch;
+      resetProviderBudgetForTests();
+      for (const k of keys) {
+        const v = saved[k];
+        if (v === undefined) Deno.env.delete(k);
+        else Deno.env.set(k, v);
+      }
+    }
+  }
+);

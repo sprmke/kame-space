@@ -8,7 +8,8 @@
  * Claude and OpenAI credits refill on the plan renewal date, not on the 1st.
  *
  * Spend is the sum of `ai_provider_usage_daily` since the cycle start, which the gateway
- * increments with the answering provider on every non-cached call to a cappable provider (`recordProviderSpend`). It is
+ * increments with the answering provider on every non-cached call to a cappable provider (`recordProviderSpend`),
+ * and with a failed step's provider when it reported usage on an empty answer. It is
  * cached per isolate for CACHE_TTL_MS, so a cap can be overshot by about a minute of spend. A
  * failed or slow (over 2 s) read lets the call through (with a warning): a broken table must not
  * turn AI off. OpenCode Go is a flat plan priced at 0, so its recorded spend stays 0 and its cap
@@ -91,7 +92,12 @@ const readSpendFromDb: SpendReader = async (provider, sinceDate) => {
     .gte('usage_date', sinceDate)
     .limit(40);
   if (error) throw new Error(error.message);
-  return (data ?? []).reduce((sum, row) => sum + Number(row.cost_usd), 0);
+  // Summed in whole micro-dollars (cost_usd is NUMERIC(14, 6)) so 0.7 + 0.1 reaches a 0.8 cap.
+  const micros = (data ?? []).reduce(
+    (sum, row) => sum + Math.round(Number(row.cost_usd) * 1_000_000),
+    0
+  );
+  return micros / 1_000_000;
 };
 
 let readSpend: SpendReader = readSpendFromDb;

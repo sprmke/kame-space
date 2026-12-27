@@ -46,6 +46,8 @@ export class AiProviderError extends Error {
   readonly retryAfter: string | null;
   /** Model of the chain step that failed (set by chainRunner), for failure metering. */
   model: string | null = null;
+  /** Tokens the provider reported on a failed answer (empty text), so its spend is still metered. */
+  usage: { inputTokens: number; outputTokens: number } | null = null;
 
   constructor(
     provider: AiProvider,
