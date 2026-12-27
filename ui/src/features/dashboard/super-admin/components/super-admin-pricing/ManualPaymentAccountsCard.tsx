@@ -12,11 +12,11 @@ import {
   type PlatformPaymentSettings,
   useUpdatePlatformPaymentSettings,
 } from '@/features/dashboard/super-admin/hooks/usePlatformPaymentSettings';
-import { ACCOUNT_TYPE_LABELS } from '@/features/dashboard/super-admin/lib/manualPaymentAccounts';
 
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
+import { MANUAL_ACCOUNT_TYPE_LABELS } from '@/lib/payments/manualPayment';
 
 const MAX_ACCOUNTS = 6;
 const MAX_INSTRUCTIONS = 600;
@@ -130,10 +130,10 @@ export function ManualPaymentAccountsCard({ settings }: { settings: PlatformPaym
                 <p className="truncate text-sm font-medium">
                   {account.label}
                   {account.type === 'bank' ||
-                  account.label === ACCOUNT_TYPE_LABELS[account.type] ? null : (
+                  account.label === MANUAL_ACCOUNT_TYPE_LABELS[account.type] ? null : (
                     <span className="text-muted-foreground font-normal">
                       {' '}
-                      · {ACCOUNT_TYPE_LABELS[account.type]}
+                      · {MANUAL_ACCOUNT_TYPE_LABELS[account.type]}
                     </span>
                   )}
                 </p>

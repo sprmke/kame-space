@@ -3,15 +3,10 @@ import { toast } from 'sonner';
 
 import { callEdgeFunction } from '@/features/dashboard/org/lib/edgeClient';
 
-export const MANUAL_PAYMENT_ACCOUNT_TYPES = ['gcash', 'maya', 'bank'] as const;
-export type ManualPaymentAccountType = (typeof MANUAL_PAYMENT_ACCOUNT_TYPES)[number];
+import type { ManualPaymentAccount as PayerManualPaymentAccount } from '@/lib/payments/manualPayment';
 
-export type ManualPaymentAccount = {
-  id: string;
-  type: ManualPaymentAccountType;
-  label: string;
-  accountName: string;
-  accountNumber: string;
+/** The payer's view of an account plus where its QR image is stored. */
+export type ManualPaymentAccount = Omit<PayerManualPaymentAccount, 'qrUrl'> & {
   qrPath: string | null;
   qrUrl?: string | null;
 };

@@ -9,15 +9,15 @@ import { toast } from 'sonner';
 
 import { callEdgeFunction, type EdgeCallError } from '@/features/dashboard/org/lib/edgeClient';
 
-export type ManualReceiptStatus = 'submitted' | 'approved' | 'rejected';
+import type { ManualPaymentKind, ManualReceiptStatus } from '@/lib/payments/manualPayment';
+
 export type ManualReceiptStatusFilter = ManualReceiptStatus | 'all';
-export type ManualReceiptKind = 'parking_booking' | 'org_subscription';
-export type ManualReceiptKindFilter = ManualReceiptKind | 'all';
+export type ManualReceiptKindFilter = ManualPaymentKind | 'all';
 export type ManualReceiptOutcome = 'confirmed' | 'needs_refund' | 'kept_as_credit';
 
 export type ManualPaymentReceipt = {
   id: string;
-  kind: ManualReceiptKind;
+  kind: ManualPaymentKind;
   transactionId: string;
   status: ManualReceiptStatus;
   outcome: ManualReceiptOutcome | null;
