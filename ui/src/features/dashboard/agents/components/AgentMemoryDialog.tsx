@@ -13,6 +13,7 @@ import {
 } from '@/features/dashboard/agents/lib/agentMemoriesApi';
 import {
   ALL_PROPERTIES_SCOPE,
+  isMemoryKind,
   MEMORY_KIND_OPTIONS,
 } from '@/features/dashboard/agents/lib/memoryLabels';
 
@@ -62,19 +63,24 @@ export function AgentMemoryDialog({
   onSave,
 }: Props) {
   const open = !!target;
+  const [shown, setShown] = useState(target);
   const [draft, setDraft] = useState<Draft>(() => initialDraft(target));
   const [baseline, setBaseline] = useState<Draft>(() => initialDraft(target));
 
   useEffect(() => {
+    if (!target) return;
     const next = initialDraft(target);
+    setShown(target);
     setDraft(next);
     setBaseline(next);
   }, [target]);
 
+  const view = target ?? shown;
+
   const trimmed = draft.content.trim();
   const valid = trimmed.length >= AGENT_MEMORY_MIN_LENGTH;
   const dirty =
-    draft.content !== baseline.content ||
+    trimmed !== baseline.content ||
     draft.kind !== baseline.kind ||
     draft.appliesTo !== baseline.appliesTo;
 
@@ -117,7 +123,7 @@ export function AgentMemoryDialog({
       <AdminDialogShell
         open={open}
         onOpenChange={guardedOpenChange}
-        title={target?.mode === 'edit' ? 'Edit note' : 'Add note'}
+        title={view?.mode === 'edit' ? 'Edit note' : 'Add note'}
         sizeClassName="max-w-[min(calc(100vw-1.5rem),32rem)] sm:max-w-[32rem]"
         footer={
           <>
@@ -133,7 +139,7 @@ export function AgentMemoryDialog({
             <Button
               type="button"
               className="min-h-[44px] lg:min-h-10"
-              disabled={saving || !valid || (target?.mode === 'edit' && !dirty)}
+              disabled={saving || !valid || (view?.mode === 'edit' && !dirty)}
               onClick={() => void handleSave()}
             >
               {saving ? (
@@ -156,6 +162,7 @@ export function AgentMemoryDialog({
               value={draft.content}
               maxLength={AGENT_MEMORY_MAX_LENGTH}
               rows={4}
+              disabled={saving}
               placeholder="Our plumber is Mang Jun. Call him first for leaks."
               onChange={(e) => setDraft((d) => ({ ...d, content: e.target.value }))}
             />
@@ -169,7 +176,10 @@ export function AgentMemoryDialog({
             <RadioGroup
               aria-labelledby="agent-memory-kind-label"
               value={draft.kind}
-              onValueChange={(value) => setDraft((d) => ({ ...d, kind: value as AgentMemoryKind }))}
+              disabled={saving}
+              onValueChange={(value) => {
+                if (isMemoryKind(value)) setDraft((d) => ({ ...d, kind: value }));
+              }}
               className="flex flex-wrap gap-2"
             >
               {MEMORY_KIND_OPTIONS.map((option) => (
@@ -190,21 +200,24 @@ export function AgentMemoryDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="agent-memory-scope">Applies to</Label>
-            {target?.mode === 'edit' ? (
-              <p id="agent-memory-scope" className="text-foreground text-sm">
-                {scopeLabel(target.memory)}
-              </p>
+            {view?.mode === 'edit' ? (
+              <>
+                <p className="text-foreground text-sm font-medium leading-snug">Applies to</p>
+                <p className="text-foreground text-sm">{scopeLabel(view.memory)}</p>
+              </>
             ) : (
-              <ChoicePicker
-                id="agent-memory-scope"
-                label="Applies to"
-                value={draft.appliesTo}
-                options={scopeOptions}
-                disabled={saving}
-                triggerClassName="w-full"
-                onChange={(appliesTo) => setDraft((d) => ({ ...d, appliesTo }))}
-              />
+              <>
+                <Label htmlFor="agent-memory-scope">Applies to</Label>
+                <ChoicePicker
+                  id="agent-memory-scope"
+                  label="Applies to"
+                  value={draft.appliesTo}
+                  options={scopeOptions}
+                  disabled={saving}
+                  triggerClassName="w-full"
+                  onChange={(appliesTo) => setDraft((d) => ({ ...d, appliesTo }))}
+                />
+              </>
             )}
           </div>
         </div>

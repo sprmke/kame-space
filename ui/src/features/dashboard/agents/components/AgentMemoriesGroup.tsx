@@ -41,27 +41,41 @@ type Props = {
   properties: { id: string; name: string }[];
 };
 
-type Section = { key: string; title: string; memories: AgentMemory[] };
+type Section = {
+  key: string;
+  title: string;
+  propertyName: string;
+  memories: AgentMemory[];
+};
+
+/** All properties first, then each property by name with its guests right after it. */
+function sectionOrder(a: Section, b: Section): number {
+  if (a.key === 'org' || b.key === 'org') return a.key === 'org' ? -1 : 1;
+  return a.propertyName.localeCompare(b.propertyName) || a.key.localeCompare(b.key);
+}
 
 function groupMemories(
   memories: AgentMemory[],
   propertyName: (id: string | null) => string
 ): Section[] {
   const sections = new Map<string, Section>();
-  const add = (key: string, title: string, memory: AgentMemory) => {
-    const section = sections.get(key) ?? { key, title, memories: [] };
+  for (const memory of memories) {
+    const name = memory.scope === 'organization' ? '' : propertyName(memory.propertyId);
+    const key =
+      memory.scope === 'organization'
+        ? 'org'
+        : `${memory.scope === 'property' ? 'p' : 'q'}:${memory.propertyId}`;
+    const title =
+      memory.scope === 'organization'
+        ? 'All properties'
+        : memory.scope === 'property'
+          ? name
+          : `Guests at ${name}`;
+    const section = sections.get(key) ?? { key, title, propertyName: name, memories: [] };
     section.memories.push(memory);
     sections.set(key, section);
-  };
-  for (const memory of memories) {
-    if (memory.scope === 'organization') add('org', 'All properties', memory);
-    else if (memory.scope === 'property') {
-      add(`p:${memory.propertyId}`, propertyName(memory.propertyId), memory);
-    } else add(`g:${memory.propertyId}`, `Guests at ${propertyName(memory.propertyId)}`, memory);
   }
-  return [...sections.values()].sort((a, b) =>
-    a.key === 'org' ? -1 : b.key === 'org' ? 1 : a.title.localeCompare(b.title)
-  );
+  return [...sections.values()].sort(sectionOrder);
 }
 
 export function AgentMemoriesGroup({ properties }: Props) {
@@ -186,6 +200,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
                           size="icon"
                           className="size-11 lg:size-9"
                           aria-label="Edit note"
+                          disabled={mutation.isPending}
                           onClick={() => setTarget({ mode: 'edit', memory })}
                         >
                           <Pencil className="size-4" aria-hidden />
@@ -196,6 +211,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
                           size="icon"
                           className="size-11 lg:size-9"
                           aria-label="Remove note"
+                          disabled={mutation.isPending}
                           onClick={() => setRemoving(memory)}
                         >
                           <Trash2 className="size-4" aria-hidden />
@@ -212,7 +228,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
 
       {atLimit && canEdit ? (
         <AiSettingsStatusNote>
-          You have {data?.limit} notes. Remove one to add another.
+          You have {data.limit} notes. Remove one to add another.
         </AiSettingsStatusNote>
       ) : null}
 

@@ -11,7 +11,7 @@ import {
   updateAgentMemory,
 } from '@/features/dashboard/agents/lib/agentMemoriesApi';
 
-export const AGENT_MEMORIES_KEY = ['agent-memories'] as const;
+const AGENT_MEMORIES_KEY = ['agent-memories'] as const;
 
 export function useAgentMemories(orgSlug: string | null, enabled = true) {
   return useQuery({

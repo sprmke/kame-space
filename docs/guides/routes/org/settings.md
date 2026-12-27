@@ -248,7 +248,7 @@ Save path: **Save AI agent settings** → `PATCH agent-settings?org_slug=` (`org
 
 **What the AI knows (nested)**
 
-Short notes the AI adds to the decisions it prepares ("Our plumber is Mang Jun. Call him first for leaks."). Shown only while AI agents are on (saved). Notes are grouped: **All properties** first, then each property, then **Guests at** a property (guest notes, listed only for members who can read that property's inbox).
+Short notes the AI adds to the decisions it prepares ("Our plumber is Mang Jun. Call him first for leaks."). Shown only while AI agents are on (saved). Notes are grouped: **All properties** first, then each property by name, each followed by **Guests at** that property (guest notes, listed only for members who can read that property's inbox).
 
 | Field      | Storage                                    | Notes                                                        |
 | ---------- | ------------------------------------------ | ------------------------------------------------------------ |

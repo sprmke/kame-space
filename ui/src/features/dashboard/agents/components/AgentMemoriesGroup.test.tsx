@@ -34,6 +34,7 @@ const { AgentMemoriesGroup } =
 const PROPERTIES = [
   { id: 'p1', name: 'Azure Tower' },
   { id: 'p2', name: 'Beach House' },
+  { id: 'p3', name: 'Zebra Villa' },
 ];
 
 function memory(partial: Partial<AgentMemory>): AgentMemory {
@@ -68,7 +69,9 @@ describe('AgentMemoriesGroup', () => {
       limit: 200,
       canEdit: true,
       memories: [
+        memory({ scope: 'property', propertyId: 'p3', content: 'Zebra gate sticks' }),
         memory({ scope: 'property', propertyId: 'p2', content: 'Beach plumber is Ana' }),
+        memory({ scope: 'property', propertyId: 'p1', content: 'Azure lobby closes at 10' }),
         memory({ content: 'Photos after every repair', kind: 'procedure' }),
         memory({
           scope: 'guest',
@@ -81,7 +84,13 @@ describe('AgentMemoriesGroup', () => {
     };
     render(<AgentMemoriesGroup properties={PROPERTIES} />);
     const sections = screen.getAllByRole('region').map((s) => s.getAttribute('aria-label'));
-    expect(sections).toEqual(['All properties', 'Beach House', 'Guests at Azure Tower']);
+    expect(sections).toEqual([
+      'All properties',
+      'Azure Tower',
+      'Guests at Azure Tower',
+      'Beach House',
+      'Zebra Villa',
+    ]);
     expect(
       within(screen.getByRole('region', { name: 'All properties' })).getByText('How to')
     ).toBeTruthy();
@@ -95,7 +104,7 @@ describe('AgentMemoriesGroup', () => {
     expect(screen.queryByRole('button', { name: 'Edit note' })).toBeNull();
   });
 
-  it('adds a property note with the chosen type', async () => {
+  it('adds an all-properties note with the chosen type', async () => {
     mutateAsync.mockResolvedValue({ memory: memory({}) });
     render(<AgentMemoriesGroup properties={PROPERTIES} />);
     expect(screen.getByText('No notes yet')).toBeTruthy();
@@ -116,6 +125,30 @@ describe('AgentMemoriesGroup', () => {
           kind: 'procedure',
           content: 'Call Mang Jun first for leaks',
         },
+      })
+    );
+  });
+
+  it('edits a note and ignores changes that only add spaces', async () => {
+    const note = memory({ scope: 'property', propertyId: 'p1', content: 'Gate code is 1234' });
+    memories = { limit: 200, canEdit: true, memories: [note] };
+    mutateAsync.mockResolvedValue({ memory: note });
+    render(<AgentMemoriesGroup properties={PROPERTIES} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit note' }));
+    const field = await screen.findByLabelText('Note');
+    const save = screen.getByRole('button', { name: 'Save note' });
+
+    fireEvent.change(field, { target: { value: 'Gate code is 1234  ' } });
+    expect(save.hasAttribute('disabled')).toBe(true);
+
+    fireEvent.change(field, { target: { value: 'Gate code is 5678' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Preference' }));
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(mutateAsync).toHaveBeenCalledWith({
+        kind: 'update',
+        id: note.id,
+        patch: { content: 'Gate code is 5678', kind: 'preference' },
       })
     );
   });
