@@ -168,7 +168,7 @@ test.describe('@ci agent access', () => {
     const confirm = page.getByRole('alertdialog', { name: 'Leave this screen?' });
     await page.keyboard.press('F5');
     await expect(confirm).toContainText(
-      'You cannot see this token again. It stays active until you revoke it.'
+      'You cannot see this token again. It works until it expires or you revoke it.'
     );
     await expect(confirm.getByRole('button')).toHaveText(['Stay', 'Leave']);
     await expectTapHeight(confirm.getByRole('button'));

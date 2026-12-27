@@ -16,7 +16,7 @@ export type UnsavedChangesGuardOptions = {
   onDiscard?: () => void;
   /** `pathname` (default) ignores in-page `?tab=` changes; `location` blocks any URL change. */
   blocksOn?: 'pathname' | 'location';
-  /** Own wording for the question, for something that is not an edit. */
+  /** Own wording for the question, for something that is not an edit. Ignored when `onSave` is set. */
   question?: GuardQuestion;
   /** Turn the guard off (read-only, autosave active, no permission to edit). Default true. */
   enabled?: boolean;

@@ -12,7 +12,7 @@ type Options = {
   onSave?: () => Promise<GuardSaveResult> | GuardSaveResult;
   /** Reset the draft when the user discards. */
   onDiscard?: () => void;
-  /** Own wording for the question, for something that is not an edit. */
+  /** Own wording for the question, for something that is not an edit. Ignored when `onSave` is set. */
   question?: GuardQuestion;
   enabled?: boolean;
 };
