@@ -28,12 +28,12 @@ const ITEMS: PlanBriefItemInput[] = [
   },
 ];
 
-/** Answers like Gemini did in the live eval: every key it was given, cut at the first colon. */
-function stubModelThatCutsKeys(): void {
+/** A stub model that answers each item with `answerKey(key it was given)`. */
+function stubModel(answerKey: (key: string) => string): void {
   globalThis.fetch = ((_input: string | URL | Request, init?: RequestInit) => {
     const keys = [...String(init?.body ?? '').matchAll(/itemKey=([^\s|\\]+)/g)].map((m) => m[1]);
     const items = keys.map((key) => ({
-      itemKey: key.split(':')[0],
+      itemKey: answerKey(key),
       title: 'Open this weekend',
       hook: 'Two nights open',
       message: 'Book a quiet stay with us.',
@@ -49,18 +49,20 @@ function stubModelThatCutsKeys(): void {
   }) as typeof fetch;
 }
 
-Deno.test('draftPlanBriefs - keeps every brief when the model shortens item keys', async () => {
+const ENV_KEYS = ['GEMINI_API_KEYS', 'AI_RESPONSE_CACHE_DISABLED'] as const;
+
+async function draftWith(answerKey: (key: string) => string) {
   const realFetch = globalThis.fetch;
-  const savedKeys = Deno.env.get('GEMINI_API_KEYS');
+  const saved = ENV_KEYS.map((k) => [k, Deno.env.get(k)] as const);
   Deno.env.set('GEMINI_API_KEYS', 'free1');
   Deno.env.set('AI_RESPONSE_CACHE_DISABLED', '1');
   resetKeyRotationForTests();
   resetBreakersForTests();
-  stubModelThatCutsKeys();
+  stubModel(answerKey);
   try {
-    const result = await draftPlanBriefs(
+    return await draftPlanBriefs(
       {
-        propertyName: 'Casa Azul 1204',
+        propertyName: 'Casa Azul',
         area: 'Tagaytay',
         amenities: ['Pool'],
         language: 'en',
@@ -70,15 +72,27 @@ Deno.test('draftPlanBriefs - keeps every brief when the model shortens item keys
       },
       { organizationId: null }
     );
-    assertEquals(
-      [...result.copies.keys()],
-      ITEMS.map((item) => item.key)
-    );
-    assertEquals(result.rejected, 0);
   } finally {
     globalThis.fetch = realFetch;
-    if (savedKeys === undefined) Deno.env.delete('GEMINI_API_KEYS');
-    else Deno.env.set('GEMINI_API_KEYS', savedKeys);
-    Deno.env.delete('AI_RESPONSE_CACHE_DISABLED');
+    for (const [k, v] of saved) {
+      if (v === undefined) Deno.env.delete(k);
+      else Deno.env.set(k, v);
+    }
   }
+}
+
+Deno.test('draftPlanBriefs - keeps every brief when the model shortens item keys', async () => {
+  // Gemini's answer in the live eval: every key it was given, cut at the first colon.
+  const result = await draftWith((key) => key.split(':')[0]);
+  assertEquals(
+    [...result.copies.keys()],
+    ITEMS.map((item) => item.key)
+  );
+  assertEquals(result.rejected, 0);
+});
+
+Deno.test('draftPlanBriefs - an id the model made up is still rejected', async () => {
+  const result = await draftWith((key) => (key === 'item1' ? 'item9' : key));
+  assertEquals([...result.copies.keys()], [ITEMS[1].key]);
+  assertEquals(result.rejected, 1);
 });
