@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils';
 
 const CARD_TITLE = 'AI agent health';
 const FAILURE_RATE_FLAG_ABOVE_PCT = 5;
-/** Same bar as agentPolicy.ts#PROMOTION_MIN_UNCHANGED_RATE. */
 const HOST_AGREEMENT_FLAG_BELOW_PCT = 85;
 
 const SKIP_LABEL: Record<string, string> = {
@@ -26,7 +25,15 @@ function formatMs(ms: number | null): string {
 const formatPct = (value: number | null) =>
   value == null ? '-' : `${Number.isInteger(value) ? value : value.toFixed(1)}%`;
 
-function Row({ label, value, flagged }: { label: string; value: string; flagged?: boolean }) {
+function Row({
+  label,
+  value,
+  flagged,
+}: {
+  label: string;
+  value: React.ReactNode;
+  flagged?: boolean;
+}) {
   return (
     <li className="flex min-w-0 items-center justify-between gap-2 text-sm">
       <span className="text-muted-foreground truncate">{label}</span>
@@ -42,6 +49,41 @@ function Row({ label, value, flagged }: { label: string; value: string; flagged?
     </li>
   );
 }
+
+const METRICS: {
+  label: string;
+  value: (health: AgentHealth) => string;
+  flagged?: (health: AgentHealth) => boolean;
+}[] = [
+  {
+    label: 'Triage failures',
+    value: (h) => `${h.triageFailed} of ${h.triageRuns} (${formatPct(h.failureRatePct)})`,
+    flagged: (h) => (h.failureRatePct ?? 0) > FAILURE_RATE_FLAG_ABOVE_PCT,
+  },
+  {
+    label: 'Model time',
+    value: (h) => `p50 ${formatMs(h.latencyP50Ms)} · p95 ${formatMs(h.latencyP95Ms)}`,
+  },
+  { label: 'Failed runs, all skills', value: (h) => String(h.failedRuns) },
+  { label: 'Decisions prepared', value: (h) => String(h.prepared) },
+  { label: 'Waiting for a host', value: (h) => String(h.waiting) },
+  {
+    label: 'Hosts agreed',
+    value: (h) => formatPct(h.acceptRatePct),
+    flagged: (h) => h.acceptRatePct != null && h.acceptRatePct < HOST_AGREEMENT_FLAG_BELOW_PCT,
+  },
+  { label: 'Edited before approving', value: (h) => formatPct(h.editRatePct) },
+  { label: 'Declined', value: (h) => String(h.declined) },
+  { label: 'Done by AI · undone', value: (h) => `${h.autoDone} · ${h.undone}` },
+  { label: 'Expired', value: (h) => String(h.expired) },
+  {
+    label: 'Dead events · queued',
+    value: (h) => `${h.deadEvents} · ${h.queuedEvents}`,
+    flagged: (h) => h.deadEvents > 0,
+  },
+];
+
+const METRIC_GRID = 'mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2';
 
 function CountList({
   label,
@@ -86,36 +128,15 @@ export function AgentHealthCard({ health }: { health: AgentHealth | null }) {
               : 'No agent runs yet'}
           </p>
           {hasNumbers ? (
-            <ul className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
-              <Row
-                label="Triage failures"
-                value={`${health.triageFailed} of ${health.triageRuns} (${formatPct(health.failureRatePct)})`}
-                flagged={(health.failureRatePct ?? 0) > FAILURE_RATE_FLAG_ABOVE_PCT}
-              />
-              <Row
-                label="Model time"
-                value={`p50 ${formatMs(health.latencyP50Ms)} · p95 ${formatMs(health.latencyP95Ms)}`}
-              />
-              <Row label="Failed runs, all skills" value={String(health.failedRuns)} />
-              <Row label="Decisions prepared" value={String(health.prepared)} />
-              <Row label="Waiting for a host" value={String(health.waiting)} />
-              <Row
-                label="Hosts agreed"
-                value={formatPct(health.acceptRatePct)}
-                flagged={
-                  health.acceptRatePct != null &&
-                  health.acceptRatePct < HOST_AGREEMENT_FLAG_BELOW_PCT
-                }
-              />
-              <Row label="Edited before approving" value={formatPct(health.editRatePct)} />
-              <Row label="Declined" value={String(health.declined)} />
-              <Row label="Done by AI · undone" value={`${health.autoDone} · ${health.undone}`} />
-              <Row label="Expired" value={String(health.expired)} />
-              <Row
-                label="Dead events · queued"
-                value={`${health.deadEvents} · ${health.queuedEvents}`}
-                flagged={health.deadEvents > 0}
-              />
+            <ul className={METRIC_GRID}>
+              {METRICS.map((metric) => (
+                <Row
+                  key={metric.label}
+                  label={metric.label}
+                  value={metric.value(health)}
+                  flagged={metric.flagged?.(health)}
+                />
+              ))}
             </ul>
           ) : null}
           <CountList
@@ -138,17 +159,21 @@ export function AgentHealthCard({ health }: { health: AgentHealth | null }) {
   );
 }
 
-/** Same chrome as the card, title shown while the usage numbers load. */
+/** The card's fixed labels with skeleton values, while the usage numbers load. */
 export function AgentHealthCardSkeleton() {
   return (
     <section className="surface-card min-w-0 p-3 sm:p-4" aria-label={CARD_TITLE} aria-busy="true">
       <AdminSurfaceCardHeader title={CARD_TITLE} />
       <Skeleton className="mt-1 h-3 w-32" aria-hidden />
-      <div className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2" aria-hidden>
-        {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} className="h-4 w-full" />
+      <ul className={METRIC_GRID}>
+        {METRICS.map((metric) => (
+          <Row
+            key={metric.label}
+            label={metric.label}
+            value={<Skeleton className="inline-block h-4 w-12 align-middle" aria-hidden />}
+          />
         ))}
-      </div>
+      </ul>
     </section>
   );
 }
