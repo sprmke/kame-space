@@ -73,6 +73,7 @@ type StatusData = {
   viewerOwnsBooking?: boolean;
   supportEscalationPhone: string | null;
   payment: ParkingPaymentPreview | null;
+  paymentMode?: 'online' | 'manual';
   manualReceipt?: ManualReceiptSummary | null;
 };
 
@@ -224,7 +225,8 @@ export function ParkingRequestStatusView({ bookingId, data, countdown, isRefetch
   const isPayment = data.status === 'PENDING_PAYMENT';
   const receipt = isPayment ? (data.manualReceipt ?? null) : null;
   const reviewReceipt = receipt?.status === 'submitted' ? receipt : null;
-  const rejectedReceipt = receipt?.status === 'rejected' ? receipt : null;
+  const rejectedReceipt =
+    receipt?.status === 'rejected' && data.paymentMode === 'manual' ? receipt : null;
   const meta = parkingStatusGuest(data.status, { paymentUnderReview: reviewReceipt !== null });
   const isSearching = data.status === 'PENDING_HOST_ACCEPTANCE';
   const isWaiting = isSearching || isPayment;
@@ -459,8 +461,8 @@ export function ParkingRequestStatusView({ bookingId, data, countdown, isRefetch
             >
               <FileCheck className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <p className="text-muted-foreground text-sm">
-                Receipt {reviewReceipt.referenceNumber} is being checked. Your slot stays held
-                until then.
+                Receipt {reviewReceipt.referenceNumber} is being checked. Your slot stays held until
+                then.
               </p>
             </div>
           ) : returnedFromPayment ? (
