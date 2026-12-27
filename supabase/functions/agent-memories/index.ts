@@ -103,9 +103,14 @@ serveAuthenticated('agent-memories', async (req, user) => {
   }
 
   const ctx = await resolveOrgAccessContext(req, 'org.settings.aiAssistant:edit');
-  const guestPropertyIds = new Set(
-    await resolvePropertyIdsWithPermissionForOrgUser(user.id, ctx.org.id, 'inbox:view')
+  const [guestPropertyIds, workablePropertyIds] = await Promise.all(
+    (['inbox:view', 'maintenance:view'] as const).map(
+      async (leaf) =>
+        new Set(await resolvePropertyIdsWithPermissionForOrgUser(user.id, ctx.org.id, leaf))
+    )
   );
+  const cannotWorkOn = (propertyId: string | null) =>
+    propertyId !== null && !workablePropertyIds.has(propertyId);
 
   if (req.method === 'POST') {
     const body = await readJsonBody(req);
@@ -118,6 +123,7 @@ serveAuthenticated('agent-memories', async (req, user) => {
     if (body.scope !== 'organization') {
       const own = new Set(await listPropertyIdsForOrganization(ctx.org.id));
       if (!propertyId || !own.has(propertyId)) return jsonError(req, 'Unknown property', 400);
+      if (cannotWorkOn(propertyId)) return jsonError(req, 'No access to this property', 403);
     }
     if (body.scope === 'guest') {
       if (
@@ -159,6 +165,9 @@ serveAuthenticated('agent-memories', async (req, user) => {
   if (!existing || !canReadMemory(existing, guestPropertyIds)) {
     return jsonError(req, 'Note not found', 404);
   }
+  if (cannotWorkOn(existing.property_id)) {
+    return jsonError(req, 'No access to this property', 403);
+  }
 
   try {
     if (req.method === 'DELETE') {
@@ -169,6 +178,9 @@ serveAuthenticated('agent-memories', async (req, user) => {
 
     const body = await readJsonBody(req);
     const { kind, content } = body;
+    if (kind === undefined && content === undefined) {
+      return jsonError(req, 'Nothing to change', 400);
+    }
     if (kind !== undefined && !isMemoryKind(kind)) return jsonError(req, 'Unknown kind', 400);
     if (content !== undefined && typeof content !== 'string') {
       return jsonError(req, 'content must be text', 400);
