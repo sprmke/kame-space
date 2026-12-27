@@ -30,9 +30,9 @@ card names its property. Cards, tabs, sheets and rules are the same as the
 **Property filter:** a select next to the title on desktop and above the tabs on phone. It narrows
 the list already loaded; the server only returns properties the member can open.
 
-**Permissions per card:** the server checks the action's permission on that card's own property.
-A member who can approve at one property but not another gets a plain "no permission" message on
-the other one.
+**Permissions per card:** each card shows only the actions the member has on that card's own
+property. A member who can approve at one property but only view another sees the second card
+without buttons. The server checks the same permission again on every action.
 
 ---
 

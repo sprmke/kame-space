@@ -92,8 +92,9 @@ in chat. You decide: approve it, change it first, tell the AI what to change, or
 | ---------------------- | ----------------------------------------------------------- |
 | Open Decisions         | `maintenance:view`                                          |
 | Approve, edit, Tell AI | `maintenance.reminders:add` (+ `aiDashboardAssistant` plan) |
-| Decline                | `maintenance:view`                                          |
+| Decline                | `maintenance.reminders:add`                                 |
 | Undo                   | `maintenance.reminders:delete`                              |
+| Open chat link         | `inbox:view`                                                |
 | Guest update sent      | approver also has `inbox.messages:edit`                     |
 | Turn agents on         | `org.settings.aiAssistant:edit` (org settings)              |
 
