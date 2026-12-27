@@ -59,6 +59,16 @@ Deno.test('agent-tokens stops at 20 active tokens', async () => {
   assertEquals((await create({ name: 'A', access: 'read' })).status, 409);
 });
 
+Deno.test('creates at the same moment never pass 20 active tokens', async () => {
+  resetDb();
+  for (let i = 0; i < 18; i++) await addToken();
+  const answers = await Promise.all(
+    Array.from({ length: 5 }, () => create({ name: 'A', access: 'read' }))
+  );
+  assert(db.tokens.length <= 20, `${db.tokens.length} tokens`);
+  assertEquals(answers.filter((answer) => answer.status === 200).length, db.tokens.length - 18);
+});
+
 Deno.test('agent-tokens revokes only the caller tokens', async () => {
   resetDb();
   const mine = crypto.randomUUID();

@@ -48,6 +48,8 @@ export const db = {
   tokens: [] as Row[],
   events: [] as Row[],
   bookings: [] as Row[],
+  threads: [] as Row[],
+  channels: [] as Row[],
   calls: [] as Call[],
   rateCount: 1,
   failEventInsert: false,
@@ -57,6 +59,8 @@ export function resetDb(): void {
   db.tokens = [];
   db.events = [];
   db.bookings = [booking(OWN_BOOKING, OWN.property), booking(OTHER_BOOKING, OTHER.property)];
+  db.threads = [];
+  db.channels = [];
   db.calls = [];
   db.rateCount = 1;
   db.failEventInsert = false;
@@ -89,11 +93,13 @@ const ORGANIZATIONS: Row[] = [
   { id: OTHER.org, owner_id: 'someone-else', name: 'Other', slug: 'other', settings: {} },
 ];
 
-/** `col=eq.value` filters, the only ones these tables are asked for here. */
+/** `eq`, `neq`, `is.null` and `in` filters, the only ones these tables are asked for here. */
 function filtered(rows: Row[], query: URLSearchParams): Row[] {
   return rows.filter((row) =>
     [...query].every(([column, filter]) => {
       if (filter.startsWith('eq.') && column in row) return String(row[column]) === filter.slice(3);
+      if (filter.startsWith('neq.') && column in row)
+        return String(row[column]) !== filter.slice(4);
       if (filter === 'is.null' && column in row) return row[column] === null;
       if (filter.startsWith('in.(') && column in row) {
         return filter.slice(4, -1).replaceAll('"', '').split(',').includes(String(row[column]));
@@ -125,6 +131,7 @@ function answer(call: Call, single: boolean): { status: number; body: unknown; c
       }
       const found = filtered(db.tokens, query);
       if (method === 'PATCH') found.forEach((row) => Object.assign(row, body));
+      if (method === 'DELETE') db.tokens = db.tokens.filter((row) => !found.includes(row));
       return rows(found);
     }
     case 'agent_write_events': {
@@ -142,6 +149,12 @@ function answer(call: Call, single: boolean): { status: number; body: unknown; c
       return rows(filtered(ORGANIZATIONS, query));
     case 'properties':
       return rows(filtered(PROPERTIES, query));
+    case 'social_conversations': {
+      const limit = Number(query.get('limit') ?? Infinity);
+      return rows(filtered(db.threads, query).slice(0, limit));
+    }
+    case 'social_channel_connections':
+      return rows(filtered(db.channels, query));
     case 'guest_submissions':
       return rows(filtered(db.bookings, query));
     case 'rpc/bump_rate_limit':

@@ -51,6 +51,7 @@ CREATE INDEX IF NOT EXISTS idx_agent_write_events_user
 
 ALTER TABLE public.agent_write_events ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.agent_write_events FROM PUBLIC, anon, authenticated;
+-- `id` is an identity column, so inserts need no grant on its sequence.
 GRANT ALL ON TABLE public.agent_write_events TO service_role;
 
 COMMENT ON TABLE public.agent_write_events IS

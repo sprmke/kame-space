@@ -183,6 +183,17 @@ Deno.test('redactForAgent removes nested secrets in either case style and keeps 
   );
 });
 
+Deno.test('redactForAgent hides how a refund is paid out, not how much', () => {
+  assertEquals(
+    redactForAgent({
+      sd_refund_method: 'cash',
+      sd_refund_cash_pickup_note: 'x',
+      sd_refund_amount: 1500,
+    }),
+    { sd_refund_amount: 1500 }
+  );
+});
+
 Deno.test('redactForAgent leaves the manifest untouched', () => {
   const manifest = JSON.parse(JSON.stringify(AGENT_OPERATIONS.map(manifestOperation)));
   assertEquals(redactForAgent(manifest), manifest);
