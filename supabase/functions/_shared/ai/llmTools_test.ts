@@ -5,28 +5,44 @@
 import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 import { z } from 'zod';
 
+import { resetBreakersForTests } from './chainRunner.ts';
 import {
   generateStructuredViaTool,
   generateWithTools,
-  shouldTryFallbackModel,
+  generateWithToolsStream,
 } from './llmTools.ts';
-import { AiProviderError, resetKeyRotationForTests } from './llmTransport.ts';
+import { resetKeyRotationForTests } from './llmTransport.ts';
 
 const realFetch = globalThis.fetch;
 
-async function withGemini(fn: () => Promise<void>) {
-  const saved = Deno.env.get('GEMINI_API_KEY');
-  Deno.env.set('GEMINI_API_KEY', 'k1');
-  Deno.env.delete('GEMINI_API_KEYS');
+const KEY_ENVS = [
+  'GEMINI_API_KEY',
+  'GEMINI_API_KEYS',
+  'GROQ_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'OPENAI_API_KEY',
+  'OPENCODE_GO_API_KEY',
+];
+
+/** Runs `fn` with only the given provider keys set (default: one paid Gemini key). */
+async function withKeys(keys: Record<string, string>, fn: () => Promise<void>) {
+  const saved = Object.fromEntries(KEY_ENVS.map((name) => [name, Deno.env.get(name)]));
+  for (const name of KEY_ENVS) Deno.env.delete(name);
+  for (const [name, value] of Object.entries(keys)) Deno.env.set(name, value);
   resetKeyRotationForTests();
+  resetBreakersForTests();
   try {
     await fn();
   } finally {
     globalThis.fetch = realFetch;
-    if (saved === undefined) Deno.env.delete('GEMINI_API_KEY');
-    else Deno.env.set('GEMINI_API_KEY', saved);
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) Deno.env.delete(name);
+      else Deno.env.set(name, value);
+    }
   }
 }
+
+const withGemini = (fn: () => Promise<void>) => withKeys({ GEMINI_API_KEY: 'k1' }, fn);
 
 const noCall = () =>
   Response.json({
@@ -106,31 +122,6 @@ Deno.test('a good first answer costs a single call', async () => {
     assert(result.data?.ok);
   });
 });
-
-Deno.test(
-  'shouldTryFallbackModel - only a retryable error on a configured, different model',
-  () => {
-    const retryable = new AiProviderError('gemini', 'provider_error', 'boom', 503);
-    const badRequest = new AiProviderError('gemini', 'bad_request', 'nope', 400);
-    assertEquals(
-      shouldTryFallbackModel(retryable, 'gemini-2.5-flash', 'gemini-3.1-flash-lite'),
-      true
-    );
-    assertEquals(
-      shouldTryFallbackModel(badRequest, 'gemini-2.5-flash', 'gemini-3.1-flash-lite'),
-      false
-    );
-    assertEquals(shouldTryFallbackModel(retryable, undefined, 'gemini-3.1-flash-lite'), false);
-    assertEquals(
-      shouldTryFallbackModel(retryable, 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite'),
-      false
-    );
-    assertEquals(
-      shouldTryFallbackModel(new Error('plain'), 'gemini-2.5-flash', 'gemini-3.1-flash-lite'),
-      false
-    );
-  }
-);
 
 Deno.test(
   'generateWithTools falls back to a different Gemini model on a retryable provider error',
@@ -274,3 +265,143 @@ Deno.test('generateWithTools never falls back for a non-retryable error', async 
     );
   });
 });
+
+const lookup = {
+  name: 'get_booking',
+  description: 'Look up a booking.',
+  parameters: { type: 'OBJECT', properties: { bookingId: { type: 'STRING' } } },
+};
+
+Deno.test('the tool loop fails over from a rate-limited Claude to OpenAI tool calls', async () => {
+  await withKeys(
+    { ANTHROPIC_API_KEY: 'a1', OPENAI_API_KEY: 'o1', GEMINI_API_KEY: 'g1' },
+    async () => {
+      Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'anthropic,openai,gemini_paid');
+      const urls: string[] = [];
+      let openAiBody: Record<string, unknown> = {};
+      globalThis.fetch = ((url: string, init?: RequestInit) => {
+        urls.push(String(url));
+        if (String(url).includes('anthropic')) {
+          return Promise.resolve(
+            Response.json(
+              { type: 'error', error: { type: 'rate_limit_error', message: 'slow down' } },
+              { status: 429 }
+            )
+          );
+        }
+        openAiBody = JSON.parse(String(init?.body));
+        return Promise.resolve(
+          Response.json({
+            choices: [
+              {
+                message: {
+                  content: null,
+                  tool_calls: [
+                    {
+                      id: 'call_x',
+                      type: 'function',
+                      function: { name: 'get_booking', arguments: '{"bookingId":"B1"}' },
+                    },
+                  ],
+                },
+                finish_reason: 'tool_calls',
+              },
+            ],
+            usage: { prompt_tokens: 700, completion_tokens: 20 },
+          })
+        );
+      }) as typeof fetch;
+      try {
+        const result = await generateWithTools({
+          feature: 'dashboard_assistant',
+          prompt: { id: 'test_tools_failover', version: '1' },
+          system: 'You help hosts.',
+          user: 'Check B1',
+          tools: [lookup],
+          billing: { organizationId: null },
+        });
+        assertEquals(result.toolCalls, [{ name: 'get_booking', arguments: { bookingId: 'B1' } }]);
+        assertEquals(result.model, 'gpt-5.4-mini');
+        assert(urls.filter((u) => u.includes('anthropic')).length <= 2, 'one retry at most');
+        assert(
+          urls.every((u) => !u.includes('googleapis')),
+          'Gemini is never called'
+        );
+        assertEquals((openAiBody.tools as unknown[]).length, 1);
+      } finally {
+        Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT');
+      }
+    }
+  );
+});
+
+/** A Gemini SSE stream that sends `events`, then fails when `fail` is set. */
+function sseResponse(events: unknown[], fail: boolean): Response {
+  const encoder = new TextEncoder();
+  const chunks = events.map((event) => encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+  return new Response(
+    new ReadableStream({
+      pull(controller) {
+        const chunk = chunks.shift();
+        if (chunk) controller.enqueue(chunk);
+        else if (fail) controller.error(new Error('connection reset'));
+        else controller.close();
+      },
+    })
+  );
+}
+
+const textEvent = (text: string) => ({
+  candidates: [{ content: { parts: [{ text }] } }],
+  usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2 },
+});
+
+const streamRequest = (deltas: string[]) => ({
+  feature: 'dashboard_assistant' as const,
+  prompt: { id: 'test_stream', version: '1' },
+  system: 'You help hosts.',
+  user: 'Hi',
+  tools: [lookup],
+  billing: { organizationId: null },
+  onTextDelta: (delta: string) => deltas.push(delta),
+});
+
+Deno.test(
+  'a stream that fails after text reached the caller ends the call, no failover',
+  async () => {
+    await withKeys({ GEMINI_API_KEY: 'g1', GEMINI_API_KEYS: 'f1' }, async () => {
+      let calls = 0;
+      globalThis.fetch = (() => {
+        calls++;
+        return Promise.resolve(sseResponse([textEvent('Your booking')], true));
+      }) as typeof fetch;
+      const deltas: string[] = [];
+      await assertRejects(() => generateWithToolsStream(streamRequest(deltas)));
+      assertEquals(deltas, ['Your booking']);
+      assertEquals(calls, 1, 'no second provider or retry after the first streamed token');
+    });
+  }
+);
+
+Deno.test(
+  'a stream that fails before any text retries the same step without streaming',
+  async () => {
+    await withGemini(async () => {
+      const urls: string[] = [];
+      globalThis.fetch = ((url: string) => {
+        urls.push(String(url));
+        return Promise.resolve(
+          String(url).includes('streamGenerateContent')
+            ? sseResponse([], true)
+            : Response.json(textEvent('All set.'))
+        );
+      }) as typeof fetch;
+      const deltas: string[] = [];
+      const result = await generateWithToolsStream(streamRequest(deltas));
+      assertEquals(result.text, 'All set.');
+      assertEquals(deltas, []);
+      assertEquals(urls.length, 2);
+      assert(urls[1].includes(':generateContent'));
+    });
+  }
+);

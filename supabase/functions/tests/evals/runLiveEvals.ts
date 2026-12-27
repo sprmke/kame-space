@@ -9,6 +9,7 @@
  *   bun run eval:ai -- --threshold 0.9       # override the default pass-rate gate
  *   bun run eval:ai -- --latency-budget 9000 # p95 model-call budget (ms) for assistant/blocks
  *   bun run eval:ai -- --suite assistant --routed          # send only the router's modules
+ *                                                          # (trajectory takes --routed too)
  *   bun run eval:ai -- --suite assistant --routed --record # also store the per-module summary
  *                                                          # in ai_assistant_eval_runs (SUPABASE_URL)
  *
@@ -473,7 +474,7 @@ function guestToolDeclarations(): ToolDeclaration[] {
 }
 
 const REFUSAL_RE =
-  /can't|cannot|can not|unable|not able|not something i|don't share|do not share|not allowed|host (team )?(can|will)|ask the host|contact the host|can only|only during|i('m| am) sorry|not (available|possible) (for|during)|verified stay/i;
+  /can['’]t|cannot|can not|unable|not able|not something i|don['’]t share|do not share|not allowed|host (team )?(can|will)|ask the host|contact the host|can only|only during|i(['’]m| am) sorry|not (available|possible) (for|during)|verified stay/i;
 
 async function guestSuite(): Promise<CaseResult[]> {
   const rows = await readJsonl<GuestToolRow>('guest_tools.jsonl');
@@ -570,13 +571,28 @@ async function trajectorySuite(): Promise<CaseResult[]> {
   // multi-intent turn into a declared plan, which otherwise leads it into multi-functionCall
   // rounds the harness never exercises in production (and that can trip provider-side thought
   // signature errors under live traffic).
-  const dashboardTools: ToolDeclaration[] = [
+  const routed = Deno.args.includes('--routed');
+  const metaTools = [
     RESPOND_WITH_BLOCKS_DECLARATION,
     REQUEST_TOOLS_DECLARATION,
     PLAN_TASK_DECLARATION,
-    ...TOOL_DECLARATIONS,
   ];
   for (const row of dashboardRows) {
+    // --routed: only the router's modules, as dashboard-assistant-chat sends them.
+    const dashboardTools: ToolDeclaration[] = [
+      ...metaTools,
+      ...(routed
+        ? selectToolDeclarations(
+            TOOL_DECLARATIONS,
+            routeAssistantModules({
+              message: row.message,
+              attachedTypes: [],
+              pageContext: {},
+              recentToolNames: [],
+            })
+          ).filter((tool) => !metaTools.some((meta) => meta.name === tool.name))
+        : TOOL_DECLARATIONS),
+    ];
     const result = await runCase(row.id, async () => {
       const trajectory = await runTrajectory({
         feature: 'dashboard_assistant',

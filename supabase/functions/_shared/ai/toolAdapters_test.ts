@@ -1,0 +1,220 @@
+import { assertEquals, assertThrows } from 'https://deno.land/std@0.208.0/assert/mod.ts';
+
+import { toolParametersToJsonSchema } from './jsonSchema.ts';
+import type { GeminiContent } from './llmTools.ts';
+import { AiProviderError } from './llmTransport.ts';
+import {
+  buildAnthropicToolBody,
+  buildChatToolBody,
+  MISSING_THOUGHT_SIGNATURE_PLACEHOLDER,
+  parseAnthropicToolResponse,
+  parseChatToolResponse,
+  type ToolTurnRequest,
+} from './toolAdapters.ts';
+
+const tools = [
+  {
+    name: 'get_booking',
+    description: 'Look up a booking.',
+    parameters: {
+      type: 'OBJECT',
+      properties: { bookingId: { type: 'STRING' }, filters: { type: 'OBJECT' } },
+      required: ['bookingId'],
+    },
+  },
+  { name: 'get_rates', description: 'Rates.', parameters: { type: 'OBJECT', properties: {} } },
+];
+
+/** Two calls in one round, answered in the opposite order, plus a photo the host attached. */
+const history: GeminiContent[] = [
+  {
+    role: 'user',
+    parts: [
+      { text: 'Check booking B1 and the rates' },
+      { inlineData: { mimeType: 'image/png', data: 'aGk=' } },
+    ],
+  },
+  {
+    role: 'model',
+    parts: [
+      { text: '' },
+      { functionCall: { name: 'get_booking', args: { bookingId: 'B1' } }, thoughtSignature: 's' },
+      { functionCall: { name: 'get_rates', args: {} } },
+    ],
+  },
+  {
+    role: 'user',
+    parts: [
+      { functionResponse: { name: 'get_rates', response: { nightly: 3500 } } },
+      { functionResponse: { name: 'get_booking', response: { status: 'PENDING_REVIEW' } } },
+    ],
+  },
+];
+
+const turn = (overrides: Partial<ToolTurnRequest> = {}): ToolTurnRequest => ({
+  system: 'You help hosts.',
+  history,
+  tools,
+  toolMode: 'auto',
+  temperature: 0,
+  maxOutputTokens: 512,
+  ...overrides,
+});
+
+Deno.test('Claude body pairs each tool_result with its tool_use by name, results first', () => {
+  const body = buildAnthropicToolBody('claude-haiku-5-5', turn());
+  assertEquals(body.messages, [
+    {
+      role: 'user',
+      content: [
+        { type: 'text', text: 'Check booking B1 and the rates' },
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'aGk=' } },
+      ],
+    },
+    {
+      role: 'assistant',
+      content: [
+        { type: 'tool_use', id: 'call_1_1', name: 'get_booking', input: { bookingId: 'B1' } },
+        { type: 'tool_use', id: 'call_1_2', name: 'get_rates', input: {} },
+      ],
+    },
+    {
+      role: 'user',
+      content: [
+        { type: 'tool_result', tool_use_id: 'call_1_2', content: '{"nightly":3500}' },
+        { type: 'tool_result', tool_use_id: 'call_1_1', content: '{"status":"PENDING_REVIEW"}' },
+      ],
+    },
+  ]);
+  assertEquals(body.system, 'You help hosts.');
+  assertEquals(body.tool_choice, { type: 'auto' });
+  assertEquals(body.thinking, { type: 'disabled' });
+});
+
+Deno.test('a call the loop did not run still gets a result, so the next round is valid', () => {
+  const body = buildAnthropicToolBody(
+    'claude-haiku-5-5',
+    turn({ history: [history[0], history[1], { role: 'user', parts: [history[2].parts[1]] }] })
+  );
+  assertEquals(body.messages[2].content, [
+    { type: 'tool_result', tool_use_id: 'call_1_1', content: '{"status":"PENDING_REVIEW"}' },
+    {
+      type: 'tool_result',
+      tool_use_id: 'call_1_2',
+      content: '{"error":"This tool call was not run."}',
+    },
+  ]);
+});
+
+Deno.test('Sonnet 5.5 gets auto instead of a forced tool choice, and between_tools', () => {
+  const sonnet = buildAnthropicToolBody('claude-sonnet-5-5', turn({ toolMode: 'any' }));
+  assertEquals(sonnet.tool_choice, { type: 'auto' });
+  assertEquals(sonnet.thinking, { type: 'between_tools' });
+  const haiku = buildAnthropicToolBody('claude-haiku-5-5', turn({ toolMode: 'any' }));
+  assertEquals(haiku.tool_choice, { type: 'any' });
+});
+
+Deno.test('tool parameters convert to JSON Schema with open objects', () => {
+  assertEquals(toolParametersToJsonSchema(tools[0].parameters), {
+    type: 'object',
+    properties: { bookingId: { type: 'string' }, filters: { type: 'object' } },
+    required: ['bookingId'],
+  });
+});
+
+Deno.test('chat body: assistant tool_calls, then one tool message per call', () => {
+  const body = buildChatToolBody('openai', 'gpt-5.4-mini', turn({ toolMode: 'any' }));
+  assertEquals(body.messages.slice(1), [
+    {
+      role: 'user',
+      content: [
+        { type: 'text', text: 'Check booking B1 and the rates' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,aGk=' } },
+      ],
+    },
+    {
+      role: 'assistant',
+      content: null,
+      tool_calls: [
+        {
+          id: 'call_1_1',
+          type: 'function',
+          function: { name: 'get_booking', arguments: '{"bookingId":"B1"}' },
+        },
+        { id: 'call_1_2', type: 'function', function: { name: 'get_rates', arguments: '{}' } },
+      ],
+    },
+    { role: 'tool', tool_call_id: 'call_1_2', content: '{"nightly":3500}' },
+    { role: 'tool', tool_call_id: 'call_1_1', content: '{"status":"PENDING_REVIEW"}' },
+  ]);
+  assertEquals(body.messages[0], { role: 'system', content: 'You help hosts.' });
+  assertEquals(body.tool_choice, 'required');
+  assertEquals((body as Record<string, unknown>).max_completion_tokens, 512);
+  assertEquals((body as Record<string, unknown>).reasoning_effort, 'none');
+
+  const groq = buildChatToolBody('groq', 'llama', turn()) as Record<string, unknown>;
+  assertEquals(groq.max_tokens, 512);
+  assertEquals(groq.temperature, 0);
+  assertEquals(groq.tool_choice, 'auto');
+});
+
+Deno.test('Claude tool_use blocks come back as Gemini-shaped calls; thinking is ignored', () => {
+  const result = parseAnthropicToolResponse({
+    content: [
+      { type: 'thinking', thinking: 'Checking the booking.', signature: 'x' },
+      { type: 'text', text: 'Let me check.' },
+      { type: 'tool_use', id: 'toolu_01', name: 'get_booking', input: { bookingId: 'B1' } },
+    ],
+    stop_reason: 'tool_use',
+    usage: { input_tokens: 820, output_tokens: 41 },
+  });
+  assertEquals(result.toolCalls, [{ name: 'get_booking', arguments: { bookingId: 'B1' } }]);
+  assertEquals(result.text, 'Let me check.');
+  assertEquals(result.modelParts, [
+    { text: 'Let me check.' },
+    {
+      functionCall: { name: 'get_booking', args: { bookingId: 'B1' } },
+      thoughtSignature: MISSING_THOUGHT_SIGNATURE_PLACEHOLDER,
+    },
+  ]);
+  assertEquals([result.inputTokens, result.outputTokens], [820, 41]);
+});
+
+Deno.test('OpenAI tool_calls parse their JSON arguments; bad JSON becomes {}', () => {
+  const result = parseChatToolResponse('openai', {
+    choices: [
+      {
+        message: {
+          content: null,
+          tool_calls: [
+            {
+              id: 'call_a',
+              type: 'function',
+              function: { name: 'get_booking', arguments: '{"bookingId":"B1"}' },
+            },
+            { id: 'call_b', type: 'function', function: { name: 'get_rates', arguments: '{' } },
+          ],
+        },
+        finish_reason: 'tool_calls',
+      },
+    ],
+    usage: { prompt_tokens: 900, completion_tokens: 30 },
+  });
+  assertEquals(result.toolCalls, [
+    { name: 'get_booking', arguments: { bookingId: 'B1' } },
+    { name: 'get_rates', arguments: {} },
+  ]);
+  assertEquals(result.text, null);
+});
+
+Deno.test('a turn with neither text nor a call is an empty response (the chain may retry)', () => {
+  const err = assertThrows(
+    () => parseAnthropicToolResponse({ content: [], stop_reason: 'refusal' }),
+    AiProviderError
+  );
+  assertEquals(err.code, 'empty_response');
+  assertThrows(
+    () => parseChatToolResponse('openai', { choices: [{ message: { content: '' } }] }),
+    AiProviderError
+  );
+});

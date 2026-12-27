@@ -112,8 +112,8 @@ export type StepContext = {
   /** Epoch ms this step must finish by (the call deadline less the time later providers are
    * owed); pass to the transport as `deadlineAt`. */
   deadlineAt: number;
-  /** Call once output has reached the caller; later failures no longer fail over. No caller
-   * yet: the streaming tool loop in phase 3 (#788) owns it. */
+  /** Call once output has reached the caller; later failures no longer fail over (the
+   * streaming tool loop, llmTools.ts). */
   markStreamed: () => void;
 };
 

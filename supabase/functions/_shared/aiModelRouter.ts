@@ -77,9 +77,8 @@ export type ChainStep = {
   outputUsdPer1M: number;
   timeoutMs: number;
   /**
-   * Only the assistant tool loop (llmTools.ts) uses this step: its same-provider retry model when
-   * every key on the primary Gemini model fails with a retryable error (5xx/429/timeout). Never
-   * used for a 400/empty-response (those fail identically on any model). generateText skips it.
+   * Only the tool loop (llmTools.ts) uses this step: a second Gemini model after the primary
+   * one fails (chainRunner.ts decides when to move on). generateText skips it.
    */
   toolLoopOnly?: boolean;
 };
@@ -148,10 +147,15 @@ function withToolLoopRetry(retry: ModelPrice, recipe: ChainRecipe): ChainRecipe 
  * at call time.
  */
 const CREDITS_FIRST: ChainRecipe = (primary) => [
+  ...CREDITS_THEN_GEMINI(primary),
+  ...tierStep('groq', primary),
+];
+
+/** The credits-first chain without Groq, for features that never had a Groq fallback. */
+const CREDITS_THEN_GEMINI: ChainRecipe = (primary) => [
   ...tierStep('anthropic', primary),
   ...tierStep('openai', primary),
   ...geminiSteps(primary, primary.timeoutMs).reverse(),
-  ...tierStep('groq', primary),
 ];
 
 /** Room for a retried primary attempt plus one fallback attempt. */
@@ -369,7 +373,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 0,
     timeoutMs: 45000,
     pii: true,
-    chain: GEMINI_ONLY,
+    chain: CREDITS_THEN_GEMINI,
   },
   // Picked once at turn start by modelPolicy.ts for a complex multi-intent / write turn — same
   // Flash model, with real reasoning headroom (thinking budget + higher output cap) instead of an
@@ -383,7 +387,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 2048,
     timeoutMs: 45000,
     pii: true,
-    chain: GEMINI_ONLY,
+    chain: CREDITS_THEN_GEMINI,
   },
   smart_pricing: {
     model: 'gemini-2.5-flash',

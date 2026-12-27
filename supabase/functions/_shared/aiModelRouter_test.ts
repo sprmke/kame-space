@@ -66,8 +66,13 @@ function withEnv(env: Record<string, string>, fn: () => void) {
   }
 }
 
-/** Features moved to Claude and OpenAI first after passing their live evals (issue #787). */
-const CREDITS_FIRST: ReadonlySet<AiFeature> = new Set(['receipt_validation', 'import_column_map']);
+/** Features moved to Claude and OpenAI first after passing their live evals (#787, #788). */
+const CREDITS_FIRST: ReadonlySet<AiFeature> = new Set([
+  'receipt_validation',
+  'import_column_map',
+  'dashboard_assistant',
+  'dashboard_assistant_complex',
+]);
 
 const TIER_MODELS = {
   flash_lite: [
