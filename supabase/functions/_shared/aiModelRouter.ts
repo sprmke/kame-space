@@ -10,7 +10,12 @@
  * - live: native audio (voice receptionist).
  */
 
-import { allowsPii, isProviderId, type ProviderId } from './ai/providers.ts';
+import {
+  allowsPii,
+  isProviderConfigured,
+  isProviderId,
+  type ProviderId,
+} from './ai/providers.ts';
 import { GEMINI_LIVE_MODEL } from './geminiLiveEphemeral.ts';
 
 export const AI_FEATURES = [
@@ -513,6 +518,13 @@ export function getModelConfig(feature: AiFeature): AiModelConfig {
     chain: overridden.some((step) => !step.toolLoopOnly) ? overridden : chain,
     deadlineMs: base.timeoutMs * DEADLINE_ATTEMPTS,
   };
+}
+
+/** True when a step of the `ai_integration_verify` chain has a key, i.e. the probe can run. */
+export function isAiVerifyChainConfigured(): boolean {
+  return getModelConfig('ai_integration_verify').chain.some((step) =>
+    isProviderConfigured(step.provider)
+  );
 }
 
 function env(name: string): string | undefined {
