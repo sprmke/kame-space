@@ -73,6 +73,7 @@ type ChoiceFieldProps = {
 function ChoiceField({ id, label, value, options, onChange }: ChoiceFieldProps) {
   const [open, setOpen] = useState(false);
   const isMobileLayout = useIsBelowLg();
+  const selected = options.find((option) => option.value === value)?.label;
   return (
     <div className="space-y-1.5">
       <FieldLabel htmlFor={id} label={label} />
@@ -83,11 +84,11 @@ function ChoiceField({ id, label, value, options, onChange }: ChoiceFieldProps) 
             type="button"
             variant="outline"
             aria-haspopup="dialog"
-            aria-label={`${label} ${options.find((option) => option.value === value)?.label}`}
+            aria-label={`${label} ${selected}`}
             className="min-h-[44px] w-full justify-between font-normal"
             onClick={() => setOpen(true)}
           >
-            {options.find((option) => option.value === value)?.label}
+            {selected}
             <ChevronDown className="size-4 opacity-50" aria-hidden />
           </Button>
           <MobileChoiceSheet open={open} onOpenChange={setOpen} title={label}>
@@ -158,7 +159,9 @@ export function AgentAccessSettingsSection() {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>({ name: 'list' });
   const [draft, setDraft] = useState(EMPTY_DRAFT);
+  // Kept while the question closes, so its title never loses the name.
   const [revoking, setRevoking] = useState<AgentToken | null>(null);
+  const [revokeOpen, setRevokeOpen] = useState(false);
 
   const tokens = useAgentTokens(open);
   const createToken = useCreateAgentToken();
@@ -191,11 +194,13 @@ export function AgentAccessSettingsSection() {
       if (next || !backToList.current) setOpen(next);
       if (!next) showList();
     },
+    // Leaving the page while a new token shows would lose it for good.
     isDirty:
-      view.name === 'create' &&
-      (draft.name.trim() !== '' ||
-        draft.access !== EMPTY_DRAFT.access ||
-        draft.expiresInDays !== EMPTY_DRAFT.expiresInDays),
+      view.name === 'created' ||
+      (view.name === 'create' &&
+        (draft.name.trim() !== '' ||
+          draft.access !== EMPTY_DRAFT.access ||
+          draft.expiresInDays !== EMPTY_DRAFT.expiresInDays)),
   });
 
   const copy = async (token: string) => {
@@ -212,7 +217,7 @@ export function AgentAccessSettingsSection() {
     revokeToken.mutate(revoking.id, {
       onSuccess: () => toast.success('Token revoked'),
       onError: (error) => toast.error(friendlyToastError(error, 'Could not revoke the token')),
-      onSettled: () => setRevoking(null),
+      onSettled: () => setRevokeOpen(false),
     });
   };
 
@@ -226,7 +231,7 @@ export function AgentAccessSettingsSection() {
           type="button"
           variant="outline"
           size="sm"
-          className="settings-action shrink-0"
+          className="settings-action shrink-0 sm:before:content-[''] lg:before:content-none"
           onClick={() => setOpen(true)}
         >
           Manage
@@ -309,7 +314,14 @@ export function AgentAccessSettingsSection() {
           ) : (
             <ul className="divide-border/60 divide-y">
               {tokens.data.map((token) => (
-                <TokenRow key={token.id} token={token} onRevoke={() => setRevoking(token)} />
+                <TokenRow
+                  key={token.id}
+                  token={token}
+                  onRevoke={() => {
+                    setRevoking(token);
+                    setRevokeOpen(true);
+                  }}
+                />
               ))}
             </ul>
           )
@@ -391,8 +403,8 @@ export function AgentAccessSettingsSection() {
       <UnsavedChangesDialog {...guard.dialogProps} />
 
       <AlertDialog
-        open={revoking !== null}
-        onOpenChange={(next) => !next && !revokeToken.isPending && setRevoking(null)}
+        open={revokeOpen}
+        onOpenChange={(next) => !next && !revokeToken.isPending && setRevokeOpen(false)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
