@@ -136,6 +136,9 @@ export async function hasOpenManualReceipt(
   return Boolean(data);
 }
 
+/** One receipt waiting on the pending payment, plus one approval still being applied. */
+const MAX_OPEN_RECEIPTS_PER_BOOKING = 2;
+
 /** Booking ids (of the given ones) with a parking receipt under review. */
 export async function bookingsWithManualReceiptUnderReview(
   bookingIds: string[]
@@ -146,7 +149,8 @@ export async function bookingsWithManualReceiptUnderReview(
     .select('booking_id')
     .eq('kind', 'parking_booking')
     .or(OPEN_RECEIPT_FILTER)
-    .in('booking_id', bookingIds);
+    .in('booking_id', bookingIds)
+    .limit(bookingIds.length * MAX_OPEN_RECEIPTS_PER_BOOKING);
   if (error) throw new Error(error.message);
   return new Set((data ?? []).map((row) => String(row.booking_id)));
 }
@@ -193,7 +197,8 @@ export async function orgTransactionsUnderReview(transactionIds: string[]): Prom
     .select('transaction_id')
     .eq('kind', 'org_subscription')
     .or(OPEN_RECEIPT_FILTER)
-    .in('transaction_id', transactionIds);
+    .in('transaction_id', transactionIds)
+    .limit(transactionIds.length);
   if (error) throw new Error(error.message);
   return new Set((data ?? []).map((row) => String(row.transaction_id)));
 }
@@ -224,7 +229,8 @@ export async function settleStrandedOrgReceipts(): Promise<number> {
       'id',
       receipts.map((row) => String(row.transaction_id))
     )
-    .eq('status', 'paid');
+    .eq('status', 'paid')
+    .limit(receipts.length);
   if (txnError) throw new Error(txnError.message);
   const outcomeByTxn = new Map<string, 'confirmed' | 'kept_as_credit'>();
   for (const txn of txns ?? []) {
