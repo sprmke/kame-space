@@ -5,6 +5,8 @@ import {
   AI_FEATURES,
   getModelConfig,
   GROQ_FALLBACK_MODEL,
+  hostCostUsd,
+  estimateTokenCostUsd,
   type AiFeature,
   type ChainStep,
 } from './aiModelRouter.ts';
@@ -228,3 +230,29 @@ Deno.test(
 Deno.test('env schema keeps an AI_CHAIN_OVERRIDE key for every AI feature', () => {
   assertEquals([...AI_CHAIN_OVERRIDE_FEATURES].sort(), [...AI_FEATURES].sort());
 });
+
+Deno.test(
+  'hostCostUsd - a credits-first answer never costs hosts more than the feature price',
+  () => {
+    withEnv({}, () => {
+      const receipt = getModelConfig('receipt_validation');
+      const [claude, openai] = receipt.chain;
+      const gemini = estimateTokenCostUsd(receipt, 2000, 500);
+      assertEquals(claude.provider, 'anthropic');
+      assertEquals(hostCostUsd('receipt_validation', claude, 2000, 500), gemini);
+      assertEquals(hostCostUsd('receipt_validation', openai, 2000, 500), gemini);
+
+      const groq = receipt.chain.find((s) => s.provider === 'groq')!;
+      assertEquals(
+        hostCostUsd('receipt_validation', groq, 2000, 500),
+        estimateTokenCostUsd(groq, 2000, 500)
+      );
+
+      const haiku = { inputUsdPer1M: 0.1, outputUsdPer1M: 0.5 };
+      assertEquals(
+        hostCostUsd('import_column_map', haiku, 2000, 500),
+        estimateTokenCostUsd(haiku, 2000, 500)
+      );
+    });
+  }
+);
