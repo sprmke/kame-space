@@ -3,6 +3,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import {
   installPropertyTeamRbacMocks,
   TEAM_E2E_ORG_SLUG,
+  teamRbacPaths,
 } from '../team/shared/propertyTeamRbacHarness';
 
 const TOKEN = `kame_agt_${'x'.repeat(43)}`;
@@ -244,28 +245,44 @@ test.describe('@ci agent access', () => {
     expect(hits).toEqual([true, true]);
   });
 
-  test('every small settings button has a 44px tap area up to desktop', async ({ page }) => {
-    await page.setViewportSize({ width: 768, height: 1024 });
-    await installPropertyTeamRbacMocks(page, 'full_access', { orgHub: true });
-    await page.goto(`/org/${TEAM_E2E_ORG_SLUG}/settings`);
-    const buttons = page.locator('.settings-action:visible');
-    await expect(page.locator('#section-agent-access .settings-action')).toBeVisible({
-      timeout: 20_000,
-    });
-    const tapHeights = () =>
-      buttons.evaluateAll((all) =>
-        all.map((button) => {
-          const pad = getComputedStyle(button, '::before');
-          const extra = pad.content === 'none' ? 0 : -parseFloat(pad.top) - parseFloat(pad.bottom);
-          return Math.max(button.clientHeight + extra, button.clientHeight);
-        })
-      );
-    const onTablet = await tapHeights();
-    expect(onTablet.length).toBeGreaterThan(1);
-    expect(Math.min(...onTablet)).toBeGreaterThanOrEqual(44);
-    await page.setViewportSize({ width: 1280, height: 900 });
-    expect(Math.min(...(await tapHeights()))).toBeLessThan(44);
-  });
+  for (const [name, path, lastButton] of [
+    ['organization', `/org/${TEAM_E2E_ORG_SLUG}/settings`, 'Delete organization'],
+    ['property', teamRbacPaths.settings, 'Copy Google Maps link'],
+  ])
+    for (const width of [375, 768, 1440]) {
+      test(`every small ${name} settings button has a 44px tap area at ${width}px`, async ({
+        page,
+      }) => {
+        await page.addInitScript(() => localStorage.setItem('kh-cookie-consent', 'declined'));
+        await page.setViewportSize({ width, height: 1024 });
+        await installPropertyTeamRbacMocks(page, 'full_access', { orgHub: true });
+        await page.goto(path);
+        await expect(page.getByRole('button', { name: lastButton })).toBeVisible({
+          timeout: 20_000,
+        });
+        const missed = await page
+          .locator('.settings-action:visible:not(:disabled)')
+          .evaluateAll((all) =>
+            all.flatMap((button) => {
+              button.scrollIntoView({ block: 'center', behavior: 'instant' });
+              const box = button.getBoundingClientRect();
+              const x = box.x + box.width / 2;
+              const y = box.y + box.height / 2;
+              const points = [
+                [x, y - 22],
+                [x, y + 22],
+                [x - 22, y],
+                [x + 22, y],
+              ];
+              const hit = points.every(([px, py]) =>
+                button.contains(document.elementFromPoint(px, py))
+              );
+              return hit ? [] : [button.textContent || button.getAttribute('aria-label')];
+            })
+          );
+        expect(missed).toEqual([]);
+      });
+    }
 
   for (const width of [375, 768]) {
     test(`picks access and expiry from a sheet at ${width}px`, async ({ page }) => {

@@ -1607,12 +1607,12 @@
   /**
    * Settings secondary actions (Manage, Customize link, Test connection, Archive).
    * Visual h-8 + text-xs — do NOT use min-h-[44px] on the chrome (that kept buttons looking huge).
-   * ≥44px hit via invisible pad below desktop (same idea as admin-overflow-trigger / hero actions).
+   * ≥44px hit via invisible pad at every width (same idea as admin-overflow-trigger / hero actions).
    */
   .settings-action {
     @apply relative !h-8 min-h-0 shrink-0 px-2.5 text-xs font-medium leading-none;
     @apply border; /* beat outline border-2 so chrome stays light */
-    @apply before:absolute before:-inset-x-1.5 before:-inset-y-2 before:content-[''] lg:before:content-none;
+    @apply before:absolute before:-inset-x-1.5 before:-inset-y-2 before:content-[''];
   }
 
   /**
