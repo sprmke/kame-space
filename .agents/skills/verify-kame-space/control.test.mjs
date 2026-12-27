@@ -260,6 +260,17 @@ describe('--nth', () => {
 });
 
 describe('control.mjs CLI', () => {
+  test('a large JSON reply reaches a pipe in full before the process exits', () => {
+    const script = `import { emit } from ${JSON.stringify(CLI)};
+      emit('x'.repeat(300000), 0);`;
+    const child = spawnSync('sh', ['-c', 'node --input-type=module -e "$S" | wc -c'], {
+      encoding: 'utf8',
+      env: { ...process.env, S: script },
+    });
+    expect(child.status).toBe(0);
+    expect(Number(child.stdout.trim())).toBe(300001);
+  });
+
   test('--help exits 0 and lists every subcommand', () => {
     const run = spawnSync('node', [CLI, '--help'], { encoding: 'utf8' });
     expect(run.status).toBe(0);

@@ -86,7 +86,8 @@ node $C open / --width 375                # phone layout; the width is saved and
   both). A failed command still returns its `url` and these error lists next to `error` and `hint`. Errors on a page that was replaced between
   commands are not seen.
 - `open` only drives this worktree's UI; it refuses any other origin. When a click or redirect leaves that origin,
-  the command fails and the page is set to `about:blank`. Only `open`, `login` and `up` run from a page that is blank or
+  the command fails (even when the action itself failed) and the page is set to `about:blank`; a popup or new tab
+  off the UI origin is closed at the end of the command. Only `open`, `login` and `up` run from a page that is blank or
   off the UI; every other command refuses until you `open` a path.
 - Test users: `owner` = `seed-owner@example.com` (org owner, platform super admin), `guest` = `guest.demo@example.com`.
   `login` signs out the previous seeded session first.

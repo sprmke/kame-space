@@ -732,9 +732,13 @@ async function withPage(width, action, { navigates = false } = {}) {
       const value = await action(page, state);
       await assertOnUi(page, state);
       return value;
-    })().catch((error) => {
+    })().catch(async (error) => {
+      const url = page.url();
+      if (url !== 'about:blank' && !onUi(url, state.ui.url)) {
+        await page.goto('about:blank').catch(() => {});
+      }
       error.context = {
-        url: page.url(),
+        url,
         consoleErrors,
         httpErrors,
         errorsBeforeCommand: betweenCommands,
@@ -753,6 +757,7 @@ async function withPage(width, action, { navigates = false } = {}) {
       errorsBeforeCommand: betweenCommands,
     };
   } finally {
+    await closeOffUiPopups(page, state);
     const at = new Date().toISOString();
     const lines = [
       ...markBetween(betweenCommands, at),
@@ -766,6 +771,12 @@ async function withPage(width, action, { navigates = false } = {}) {
 }
 
 export const onUi = (url, uiUrl) => url !== 'about:blank' && sameOrigin(url, uiUrl);
+
+async function closeOffUiPopups(page, state) {
+  for (const other of page.context().pages()) {
+    if (other !== page && !onUi(other.url(), state.ui.url)) await other.close().catch(() => {});
+  }
+}
 
 async function assertOnUi(page, state) {
   if (onUi(page.url(), state.ui.url)) return;
@@ -1081,15 +1092,15 @@ async function run({ command, args, flags }) {
   }
 }
 
+export const emit = (text, code) => process.stdout.write(`${text}\n`, () => process.exit(code));
+
 async function main() {
   let parsed;
   try {
     parsed = parseArgs(process.argv.slice(2));
   } catch (error) {
-    process.stdout.write(
-      `${JSON.stringify({ ok: false, error: error.message, hint: 'run --help' })}\n`
-    );
-    process.exit(2);
+    emit(JSON.stringify({ ok: false, error: error.message, hint: 'run --help' }), 2);
+    return;
   }
   if (parsed.command === 'help') {
     process.stdout.write(`${helpText()}\n`);
@@ -1097,13 +1108,22 @@ async function main() {
   }
   try {
     const result = await run(parsed);
-    process.stdout.write(`${JSON.stringify({ command: parsed.command, ...result }, null, 2)}\n`);
-    process.exit(result.ok ? 0 : 1);
+    emit(JSON.stringify({ command: parsed.command, ...result }, null, 2), result.ok ? 0 : 1);
   } catch (error) {
-    process.stdout.write(
-      `${JSON.stringify({ ok: false, command: parsed.command, error: error.message, hint: error.hint ?? null, ...error.context }, null, 2)}\n`
+    emit(
+      JSON.stringify(
+        {
+          ok: false,
+          command: parsed.command,
+          error: error.message,
+          hint: error.hint ?? null,
+          ...error.context,
+        },
+        null,
+        2
+      ),
+      1
     );
-    process.exit(1);
   }
 }
 
