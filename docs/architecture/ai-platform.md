@@ -129,7 +129,7 @@ Every call writes one `ai_platform_usage_events` row (success or failure) with `
 
 ## 7a. Agents
 
-Event-driven agents (outbox, worker, Decisions inbox) use two features: `agent_triage` (extractor over fenced guest messages, no tools, schema output) and `agent_revise` (rewrites a draft from a host instruction). Both are flash-lite with the Gemini then Groq chain and count as guest data. Host notes (agent memory) are recalled with `embeddings.ts` plus full text, inside scopes built from the event. Full design: [`agents.md`](agents.md).
+Event-driven agents (outbox, worker, Decisions inbox) use two features: `agent_triage` (extractor over fenced guest messages, no tools, schema output) and `agent_revise` (rewrites a draft from a host instruction and picks out a lasting fact to propose as a note). Both are flash-lite with the Gemini then Groq chain and count as guest data. Host notes (agent memory) are recalled with `embeddings.ts` plus full text, inside scopes built from the event. Full design: [`agents.md`](agents.md).
 
 ## 8. Evals
 

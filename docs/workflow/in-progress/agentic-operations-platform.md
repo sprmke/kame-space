@@ -302,6 +302,7 @@ Filled in as phases land.
 | ----- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1 + 2 | Built, one PR   | `bun run test:edge:agents` 23 pass (integration test against the local DB: message, worker, suggestion, approve, maintenance row, activity row, auto + undo, decline, dedupe merge, repeat skill); `test:edge` 2410 pass; `test:edge:handlers` pass        |
 | 4a    | Built (backend) | `bun run test:edge:agents` green, including `agentMemory.integration_test.ts` (cross-org, cross-property and cross-guest recall return nothing; seen failing with the guest filter removed); `agentMemoriesApiLocal.integration_test.ts` against `dev:api` |
+| 4c    | Built           | `bun run test:edge:agents` green, including `agentRemember.integration_test.ts` (propose, merge, approve, `memory_exists`, Off, undo); `agentCapabilities_test.ts` (org leaf); Playwright `decisions.spec.ts` (Tell AI to note, edit and save; read-only)  |
 
 Changes from the plan while building:
 
@@ -313,4 +314,6 @@ Changes from the plan while building:
 - Vector matches need cosine similarity 0.58 or more (live `gemini-embedding-001`, 768 d: related pairs 0.62 to 0.70, unrelated 0.50 to 0.53). Full text uses the english config so filler words do not match every note.
 - Guest notes describe the person, so they are always recalled for their own conversation, ahead of issue matches.
 - `agent_memories.status` is active or archived. A note the agent wants to keep is a Decision (`memory.remember`, 4c), not a `proposed` row, so there is one review queue.
+- 4c needs no migration: a note decision keeps its provenance (`result.memory_id`, activity `suggestion_id`), so `agent_memories` gets no source columns. Notes come only from Tell AI for now, always property scope, kind fact (the host can change it before saving).
+- Note decisions show in the property's Decisions list (`maintenance:view`) and need `org.settings.aiAssistant:edit` to save, edit, decline or undo, the same leaf as the notes card.
 - Parking scope is left out: agents run on properties only.

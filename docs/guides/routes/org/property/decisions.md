@@ -19,6 +19,7 @@ Route: `/org/:orgSlug/property/:propertySlug/decisions`
 | Approve        | ✅       | —          | Documented | Creates the maintenance item; optional guest update       |
 | Edit + approve | ✅       | ✅         | Documented | Task, category, priority, date, notes, let the guest know |
 | Tell AI        | ✅       | ✅         | Documented | 2 to 500 characters; the draft updates and still waits    |
+| Note to save   | ✅       | ✅         | Documented | A fact told to the AI becomes a Remember this card        |
 | Decline        | ✅       | ✅         | Documented | Reason required, note optional                            |
 | Undo           | ✅       | —          | Documented | 24 hours after an approval or an automatic action         |
 
@@ -45,7 +46,13 @@ moves a past date to today, and the guest update says the right day.
   Changing the date or priority rewrites the guest update so it names the new date, unless the host
   wrote their own.
 - **Tell AI** sends a short instruction ("move it to Monday"); the AI rewrites the draft, which
-  still waits for approval. The AI cannot change who gets messaged.
+  still waits for approval. The AI cannot change who gets messaged. When the instruction states a
+  lasting fact ("call Mang Jun, he's our plumber"), a second card, **Remember this**, appears with
+  the note the AI wants to keep for this property.
+- **Remember this** cards: **Save note** adds it to Settings > AI features > What the AI knows,
+  **Edit** changes the text or type first, **Decline** drops it. Undo on the Done tab removes the
+  note again. Members who cannot change AI settings see the card without buttons. Turn these off
+  with **Notes from what you tell the AI** in Settings > AI features > AI agents.
 - **Decline** asks for a reason (Not an issue, Already handled, Duplicate, Wrong details, Other)
   and an optional note. Declines teach the agent: a recent decline stops the same repeat-issue
   suggestion.
@@ -83,6 +90,8 @@ in chat. You decide: approve it, change it first, tell the AI what to change, or
   A: The item is not created. Pick a reason so the AI learns what you do not want; it stops suggesting the same repeat check for a while.
 - Q: How do I turn AI agents on or off?
   A: In Settings > AI features, under AI agents. You can also turn them off for specific properties. AI agents are part of the Pro and Business plans.
+- Q: Why did a "Remember this" card appear after I used Tell AI?
+  A: Your instruction included something worth keeping, like who to call for repairs. Save the note and the AI uses it on future maintenance items for this property. Decline it if you do not want it kept.
 - Q: Can I undo an approval?
   A: Yes, for 24 hours. Open the Done tab and press Undo. It removes the maintenance item unless it was already marked done.
 
@@ -90,15 +99,16 @@ in chat. You decide: approve it, change it first, tell the AI what to change, or
 
 ## Permissions
 
-| Capability             | Required permission                                         |
-| ---------------------- | ----------------------------------------------------------- |
-| Open Decisions         | `maintenance:view`                                          |
-| Approve, edit, Tell AI | `maintenance.reminders:add` (+ `aiDashboardAssistant` plan) |
-| Decline                | `maintenance.reminders:add`                                 |
-| Undo                   | `maintenance.reminders:delete`                              |
-| Open chat link         | `inbox:view`                                                |
-| Guest update sent      | approver also has `inbox.messages:edit`                     |
-| Turn agents on         | `org.settings.aiAssistant:edit` (org settings)              |
+| Capability                         | Required permission                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------------ |
+| Open Decisions                     | `maintenance:view`                                                                   |
+| Approve, edit, Tell AI             | `maintenance.reminders:add` (+ `aiDashboardAssistant` plan)                          |
+| Decline                            | `maintenance.reminders:add`                                                          |
+| Undo                               | `maintenance.reminders:delete`                                                       |
+| Open chat link                     | `inbox:view`                                                                         |
+| Save, edit, decline or undo a note | `maintenance:view` + `org.settings.aiAssistant:edit` (+ `aiDashboardAssistant` plan) |
+| Guest update sent                  | approver also has `inbox.messages:edit`                                              |
+| Turn agents on                     | `org.settings.aiAssistant:edit` (org settings)                                       |
 
 ---
 

@@ -239,6 +239,7 @@ Opt-in switch for event-driven agents that prepare work for the host in **Decisi
 | ---------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------- |
 | Enabled                | `agent_org_settings.enabled`               | Turns the agents on for the whole org                                                  |
 | Per action             | `agent_org_settings.autonomy`              | Off / Ask me (default) / Do it automatically; automatic only for actions that allow it |
+| Notes from Tell AI     | `autonomy["memory.remember"]`              | Off / Ask me (default): **Notes from what you tell the AI**; never automatic           |
 | Let guests know        | `agent_org_settings.notify_guest`          | Approving a guest-reported fix sends a fixed update with the date                      |
 | Turn off on properties | `agent_org_settings.disabled_property_ids` | Per-property opt-out; ids must belong to the org                                       |
 
