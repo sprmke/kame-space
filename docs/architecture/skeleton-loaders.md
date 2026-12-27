@@ -124,6 +124,8 @@ month labels, day numbers, tab names and editor rail labels immediately.
 
 Org AI settings → What the AI knows (`AgentMemoriesGroup`) loads as a group heading bar and two
 note rows the size of a loaded note (a text line and the type badge), inside the real group title.
+The AI agents card above it (`OrgAgentSettingsGroup`) loads with the real Enable toggle label and
+each action's real label, and skeletons only the switch and the pickers.
 
 ## Route → skeleton map (dashboard + super admin)
 
