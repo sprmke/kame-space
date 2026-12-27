@@ -47,6 +47,12 @@ test.describe('parking host payment under review @ci', () => {
     await expect(
       page.getByRole('button', { name: /Open booking for .*Checking payment/ }).first()
     ).toBeVisible({ timeout: 10_000 });
+
+    await page.goto(`${parkingFlowPaths.hostBookings}&view=calendar`);
+    await page.getByText('26', { exact: true }).last().click({ force: true });
+    await expect(
+      page.getByRole('button', { name: /Open details for .*Checking payment/ }).first()
+    ).toBeVisible({ timeout: 10_000 });
   });
 
   test('without a receipt the host still sees the payment countdown', async ({ page }) => {

@@ -73,7 +73,7 @@ export function CalendarDayBookingCard({ row, amount, showProperty = false, onOp
           onOpen();
         }
       }}
-      aria-label={`Open details for ${name}`}
+      aria-label={`Open details for ${name}, ${bookingRowStatusLabel(row)}`}
       className={cn(
         'group flex w-full cursor-pointer items-start gap-3 rounded-lg p-2.5 text-left transition-colors',
         'border-border/50 border',
