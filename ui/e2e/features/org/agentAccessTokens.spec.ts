@@ -260,26 +260,26 @@ test.describe('@ci agent access', () => {
         await expect(page.getByRole('button', { name: lastButton })).toBeVisible({
           timeout: 20_000,
         });
-        const missed = await page
-          .locator('.settings-action:visible:not(:disabled)')
-          .evaluateAll((all) =>
-            all.flatMap((button) => {
-              button.scrollIntoView({ block: 'center', behavior: 'instant' });
-              const box = button.getBoundingClientRect();
-              const x = box.x + box.width / 2;
-              const y = box.y + box.height / 2;
-              const points = [
-                [x, y - 22],
-                [x, y + 22],
-                [x - 22, y],
-                [x + 22, y],
-              ];
-              const hit = points.every(([px, py]) =>
-                button.contains(document.elementFromPoint(px, py))
-              );
-              return hit ? [] : [button.textContent || button.getAttribute('aria-label')];
-            })
-          );
+        // A disabled button lets taps through; here each one must answer as if enabled.
+        await page.addStyleTag({ content: '.settings-action{pointer-events:auto!important}' });
+        const missed = await page.locator('.settings-action:visible').evaluateAll((all) =>
+          all.flatMap((button) => {
+            button.scrollIntoView({ block: 'center', behavior: 'instant' });
+            const box = button.getBoundingClientRect();
+            const x = box.x + box.width / 2;
+            const y = box.y + box.height / 2;
+            const points = [
+              [x, y - 22],
+              [x, y + 22],
+              [x - 22, y],
+              [x + 22, y],
+            ];
+            const hit = points.every(([px, py]) =>
+              button.contains(document.elementFromPoint(px, py))
+            );
+            return hit ? [] : [button.textContent || button.getAttribute('aria-label')];
+          })
+        );
         expect(missed).toEqual([]);
       });
     }

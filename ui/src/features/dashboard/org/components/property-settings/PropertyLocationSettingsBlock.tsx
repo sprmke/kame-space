@@ -194,7 +194,7 @@ export function PropertyLocationSettingsBlock({
     <>
       <div className="bg-muted/40 flex min-h-0 w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-2 sm:gap-3 sm:px-4 sm:py-3">
         <p className="min-w-0 truncate text-xs font-medium sm:text-sm">{summaryAddress}</p>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-3.5">
           {canOpenMaps ? (
             <>
               <Button
