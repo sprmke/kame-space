@@ -44,7 +44,9 @@ const initialGzipBytes = [...assetPaths].reduce((total, path) => total + gzipByt
 // Raised 2026-12-28 (#1001): manual bank transfer payments add the payment reviews admin
 // route, its route skeleton, the payment settings skeleton cards and the Checking payment
 // status label to the entry. Vercel then measured 269.0 KiB on both develop (pass) and main
-// (fail by bytes); local builds measure 266.2 KiB.
+// (fail by bytes); local builds measure 266.2 KiB. The 1 KiB headroom is tight on purpose:
+// the next entry growth should trim something (super-admin route skeletons are the first
+// candidate) or come with its own reason here.
 const entryBudgetBytes = 270 * 1024;
 const initialBudgetBytes = 676 * 1024;
 const formatKiB = (bytes) => `${(bytes / 1024).toFixed(1)} KiB`;
