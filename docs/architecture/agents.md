@@ -42,7 +42,8 @@ maintenance_items INSERT (non-recurring)       ──trigger──┤ enqueue_ag
 | Skills               | `_shared/agents/skills/guestMessageTriage.ts` (`agent_triage` prompt), `skills/maintenanceRepeat.ts`          |
 | Guest chat tool      | `_shared/agents/guestReportDecision.ts`, called by `report_maintenance_issue` in `guestReceptionistTools.ts`  |
 | Settings and numbers | `_shared/agents/agentSettings.ts`, `agentStats.ts`, `agent-settings/index.ts`                                 |
-| Host API             | `agent-suggestions/index.ts`                                                                                  |
+| Host API             | `agent-suggestions/index.ts`, `agent-memories/index.ts`                                                       |
+| Memory               | `_shared/agents/agentMemory.ts`, `_shared/ai/embeddings.ts`, `20261352000400_agent_memories.sql`              |
 
 ## 3. Data
 
@@ -51,8 +52,9 @@ maintenance_items INSERT (non-recurring)       ──trigger──┤ enqueue_ag
 - **`agent_runs`**: one row per skill run: status, skip reason, prompt id and version, tokens, latency, steps. No guest text.
 - **`agent_suggestions`**: the Decisions list. `payload` + `payload_hash` (sha256 of canonical JSON) + `payload_version`; `evidence` (message excerpts, max 280 chars; the API returns `excerpt: null` to callers without `inbox:view`); `status` pending, executing, executed, auto_executed, declined, expired, failed, superseded, undone; `undo_until`; `expires_at` (7 days, applied only to proposals no guest reported: `GUEST_REPORTED_SKILLS` in `agentPolicy.ts` never expire, because the guest was told their host has it). Proposal notes carry the extractor's summary (no names, phones or payment details), never the raw guest message.
 - **`maintenance_items`** gains `priority` (urgent, high, normal, low) and `source_suggestion_id`.
+- **`agent_memories`**: host notes for the AI (section 5a). `scope_type` organization, property or guest (`property_id`, `conversation_id`), `kind` fact, preference or procedure, `content` 3 to 500 characters, `status` active or archived, `source` host or agent, `embedding vector(768)`, generated `fts` (english config).
 
-All four tables have RLS on and no policies: only edge functions with the service role read them.
+All of these tables have RLS on and no policies: only edge functions with the service role read them.
 `prune_agent_outbox()` runs daily: settled events go after 14 days, dead and failed ones after 30, runs after 90.
 
 ## 4. Gates
@@ -79,6 +81,39 @@ A message with no property (an org-level Meta page) is skipped with `no_property
 - **Scope** is never taken from the request body: the API loads the suggestion, then checks the action's permission leaf on the suggestion's own property and that the property belongs to the caller's org.
 - **Auto** needs autonomy `auto`, certainty `clear`, and an action marked `autoAllowed`. An open item in the same category makes a triage proposal `unsure`, so it always waits for the host.
 
+## 5a. Memory (what the AI knows)
+
+Hosts keep short notes for the AI ("Our plumber is Mang Jun, call him first for leaks"). When an
+agent prepares a maintenance item, it looks up the notes that fit the issue and adds them to the
+item's notes as "From your notes: ...", lists their ids in `memory_refs`, and says so in the
+"why" line. Notes are host-written, so they are trusted data; they are never sent to the extractor
+as instructions.
+
+- **Scopes.** A note belongs to the whole organization, one property, or one guest conversation.
+  Recall scopes come from the event (`buildRecallScope`: its organization, its property, its own
+  conversation), never from model output. `match_agent_memories` (service role only) filters on
+  them in SQL: another organization, another property or another guest's conversation returns
+  nothing.
+- **Ranking.** Hybrid: a full-text rank (any query word, english config) and a vector rank
+  (Gemini `gemini-embedding-001`, 768 dimensions, cosine similarity at least 0.58), fused by
+  reciprocal rank fusion (k = 50); a note matched by neither is left out. Guest notes describe
+  the person, not the issue, so the guest's own notes always come back, first. Top 3 per issue.
+  Measured on the live model: related note and issue pairs scored 0.62 to 0.70, unrelated pairs
+  0.50 to 0.53.
+- **No ANN index.** Search is an exact scan inside one organization's notes, capped at 200
+  active notes per organization; a filtered HNSW scan would lose recall on sets this small.
+- **Degrades, never breaks.** An embedding failure (or no key) stores the note without a vector
+  and recalls on full text only (`ai.embedding.failed` log line, ids only). A recall error is a
+  `recall` step with outcome `error` in the run trace, and the proposal is filed without notes.
+- **Embeddings** go through the gateway (`_shared/ai/embeddings.ts`, `geminiRequest`), are
+  normalised to unit length, and are not metered (a fraction of a credit, inside work that is).
+- **Erasure.** A guest note references its conversation `ON DELETE CASCADE`, so deleting the
+  conversation (the guest erasure runbook) deletes the note. Archived notes stay until then.
+- **Permissions.** Reading needs `org.settings:view`; guest notes only for properties where the
+  caller has `inbox:view`. Adding, editing and archiving need `org.settings.aiAssistant:edit`
+  (and `inbox:view` on the property for a guest note); adding needs a property on Pro or
+  Business (`aiDashboardAssistant`).
+
 ## 6. Host API
 
 | Function            | Method | Auth                                                                                        | Shape                                                                                                                                                                                          |
@@ -87,6 +122,10 @@ A message with no property (an org-level Meta page) is skipped with `no_property
 | `agent-suggestions` | POST   | approve, revise, decline: `maintenance.reminders:add`; undo: `maintenance.reminders:delete` | `{action:'approve', suggestion_id, expected_version, payload?}`, `{action:'decline', reason, note?}`, `{action:'revise', instruction}`, `{action:'undo'}`                                      |
 | `agent-settings`    | GET    | `org.settings:view`                                                                         | `{settings, planEligible, aiBlocker, actions, stats}` (stats: 30 days per action: prepared, approved unchanged, edited, declined, undone, canPromote)                                          |
 | `agent-settings`    | PATCH  | `org.settings.aiAssistant:edit`                                                             | `{enabled?, autonomy?, notifyGuest?, disabledPropertyIds?}`; turning on without the plan returns the upgrade hook                                                                              |
+| `agent-memories`    | GET    | `org.settings:view` (guest notes need `inbox:view` on their property)                       | `{memories: [{id, scope, propertyId, conversationId, kind, content, source, createdAt, updatedAt}], limit, canEdit}`                                                                           |
+| `agent-memories`    | POST   | `org.settings.aiAssistant:edit`                                                             | `{scope, propertyId?, conversationId?, kind, content}`; 400 for an unknown property or conversation, 409 at 200 notes, upgrade hook without the plan                                           |
+| `agent-memories`    | PATCH  | `org.settings.aiAssistant:edit`                                                             | `?id=` with `{content?, kind?}`; a new text is embedded again                                                                                                                                  |
+| `agent-memories`    | DELETE | `org.settings.aiAssistant:edit`                                                             | `?id=`: archives the note                                                                                                                                                                      |
 | `agent-worker-cron` | POST   | `x-agent-worker-cron-secret` (`AGENT_WORKER_CRON_SECRET`, Vault `agent_worker_cron_secret`) | pg_cron every 30 s through `sync_agent_worker_cron()`, only while `agent_events_due()`                                                                                                         |
 
 Decline reasons: `not_an_issue`, `already_handled`, `duplicate`, `wrong_details`, `other`.
@@ -108,7 +147,7 @@ message ("Someone already handled this." or "This decision changed. Refresh and 
 
 ## 7. Observability
 
-- `activity_log`: `agent.suggestion_approved`, `agent.suggestion_declined`, `agent.suggestion_revised`, `agent.action_auto_executed`, `agent.suggestion_undone`, `agent.settings_changed`. The executed action keeps its own row (`maintenance.task_created`, actor `ai_assistant`, `approved_by`). The worker writes one `system.cron_run` row per org per busy run.
+- `activity_log`: `agent.suggestion_approved`, `agent.suggestion_declined`, `agent.suggestion_revised`, `agent.action_auto_executed`, `agent.suggestion_undone`, `agent.settings_changed`, `agent.memory_changed` (metadata: change, scope, kind; never the note text). The executed action keeps its own row (`maintenance.task_created`, actor `ai_assistant`, `approved_by`). The worker writes one `system.cron_run` row per org per busy run.
 - PostHog (server): `agent_suggestion_created`, `agent_suggestion_decided` (enums and counts only).
 - Notifications: `agent_decision_needed`, `agent_action_done` (maintenance group, `maintenance:view`, deep link to Decisions).
 - Jobs registry: `agent-worker-cron`.
@@ -116,6 +155,8 @@ message ("Someone already handled this." or "This decision changed. Refresh and 
 ## 8. Tests
 
 - `bun run test:edge:agents`: policy and skill unit tests plus `tests/agentPlatform.integration_test.ts`, which runs against the local database: message, worker, suggestion, approve, maintenance row, activity row, auto mode with undo, dedupe merge, a failed automatic run, guest chat report modes, a day-old approval moving to today, a long burst reaching the newest message, guest reports that never expire, a failed automatic run reopening, and decline. The repeat-issue skill is covered by unit tests (`skills/agentSkills_test.ts`), not this run. It injects a fake extractor and AI blocker, so it needs no model key.
+- `tests/agentMemory.integration_test.ts` (also in `test:edge:agents`): recall stays inside the organization, the property and the guest's own conversation; full-text and vector ranking; archived notes stay out; deleting the conversation deletes the guest note; a worker run adds a host note to the decision.
+- `tests/agentMemoriesApiLocal.integration_test.ts` (needs `bun run dev:api`, `LOCAL_GATES_LIVE=1`): view and edit leaves, the guest note inbox gate, another org's property id, edit, archive and the activity rows.
 - Handler contract tests: `tests/handlers/agent-*.test.ts` (in `test:edge:handlers`).
 
 ## 9. Turning it off
