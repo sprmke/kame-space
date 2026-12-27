@@ -75,6 +75,33 @@ export type SuperAdminAiUsage = {
   /** Phase 7 telemetry: rounds/credits per turn, plan size + approval outcome, completion-check
    * misses, step-failure rate (absent on older deploys). */
   assistantTurnTelemetry?: AssistantTurnTelemetry;
+  /** AI agent runs and host decisions in the range; null when the rollup failed. */
+  agentHealth?: AgentHealth | null;
+};
+
+/** Mirror of `supabase/functions/_shared/agents/agentHealthSummary.ts#AgentHealth`. */
+export type AgentHealth = {
+  runs: number;
+  modelRuns: number;
+  failedRuns: number;
+  failureRatePct: number | null;
+  latencyP50Ms: number | null;
+  latencyP95Ms: number | null;
+  credits: number;
+  skipReasons: Array<{ key: string; count: number }>;
+  errorCodes: Array<{ key: string; count: number }>;
+  prepared: number;
+  waiting: number;
+  approved: number;
+  approvedEdited: number;
+  declined: number;
+  autoDone: number;
+  undone: number;
+  expired: number;
+  acceptRatePct: number | null;
+  editRatePct: number | null;
+  deadEvents: number;
+  queuedEvents: number;
 };
 
 export type AssistantLatencyBucket = {

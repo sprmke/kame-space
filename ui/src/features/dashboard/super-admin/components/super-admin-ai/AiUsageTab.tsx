@@ -15,6 +15,7 @@ import {
   YAxis,
 } from 'recharts';
 
+import { AgentHealthCard } from '@/features/dashboard/super-admin/components/super-admin-ai/AgentHealthCard';
 import { AiGenerationOutcomesCard } from '@/features/dashboard/super-admin/components/super-admin-ai/AiGenerationOutcomesCard';
 import { AiPlanUsageCard } from '@/features/dashboard/super-admin/components/super-admin-ai/AiPlanUsageCard';
 import { AssistantEvalRunsCard } from '@/features/dashboard/super-admin/components/super-admin-ai/AssistantEvalRunsCard';
@@ -418,6 +419,8 @@ export function AiUsageTab() {
           ) : null}
 
           {data.assistantEvalRuns ? <AssistantEvalRunsCard runs={data.assistantEvalRuns} /> : null}
+
+          {data.agentHealth !== undefined ? <AgentHealthCard health={data.agentHealth} /> : null}
         </>
       ) : null}
     </div>
