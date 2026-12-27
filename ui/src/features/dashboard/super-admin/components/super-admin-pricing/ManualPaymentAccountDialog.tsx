@@ -4,6 +4,7 @@ import { ImagePlus, X } from 'lucide-react';
 
 import {
   type ManualPaymentAccount,
+  MANUAL_PAYMENT_ACCOUNT_TYPES,
   type ManualPaymentAccountType,
   useUploadManualPaymentQr,
 } from '@/features/dashboard/super-admin/hooks/usePlatformPaymentSettings';
@@ -122,8 +123,13 @@ export function ManualPaymentAccountDialog({
 
   const pickQr = async (file: File | undefined) => {
     if (!file) return;
-    const result = await upload.mutateAsync({ accountId, file }).catch(() => null);
-    if (result) setDraft((current) => ({ ...current, qrPath: result.qrPath, qrUrl: result.qrUrl }));
+    upload.mutate(
+      { accountId, file },
+      {
+        onSuccess: (result) =>
+          setDraft((current) => ({ ...current, qrPath: result.qrPath, qrUrl: result.qrUrl })),
+      }
+    );
   };
 
   return (
@@ -148,13 +154,16 @@ export function ManualPaymentAccountDialog({
             <Label htmlFor="manual-account-type">Type</Label>
             <Select
               value={draft.type}
-              onValueChange={(value) => setType(value as ManualPaymentAccountType)}
+              onValueChange={(value) => {
+                const next = MANUAL_PAYMENT_ACCOUNT_TYPES.find((type) => type === value);
+                if (next) setType(next);
+              }}
             >
               <SelectTrigger id="manual-account-type" className="min-h-11">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(ACCOUNT_TYPE_LABELS) as ManualPaymentAccountType[]).map((type) => (
+                {MANUAL_PAYMENT_ACCOUNT_TYPES.map((type) => (
                   <SelectItem key={type} value={type}>
                     {ACCOUNT_TYPE_LABELS[type]}
                   </SelectItem>

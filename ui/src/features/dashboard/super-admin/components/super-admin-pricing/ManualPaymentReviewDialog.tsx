@@ -86,7 +86,8 @@ export function ManualPaymentReviewDialog({
     if (receipt) setAmount(String(receipt.amountExpected));
   }, [receipt]);
 
-  const isDirty = (mode === 'reject' && reason.trim() !== '') || note.trim() !== '';
+  const isDirty =
+    (mode === 'reject' && reason.trim() !== '') || (mode === 'approve' && note.trim() !== '');
 
   const submit = async (): Promise<boolean> => {
     if (!receipt) return false;

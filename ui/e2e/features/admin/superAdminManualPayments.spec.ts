@@ -77,6 +77,21 @@ test.describe('@ci super admin manual payments', () => {
     await expect(page.getByRole('button', { name: 'Add account' })).toBeVisible();
   });
 
+  test('backing out of approve closes without an unsaved changes prompt', async ({ page }) => {
+    await installManualPaymentsMocks(page);
+    await page.goto('/admin/pricing/payment-reviews');
+
+    await page.getByRole('button', { name: /Test Guest/ }).click({ timeout: 20_000 });
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Approve' }).click();
+    await dialog.getByLabel('Note (optional)').fill('Checked against the bank app');
+    await dialog.getByRole('button', { name: 'Back' }).click();
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
   test('review queue fits a phone screen', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await installManualPaymentsMocks(page);

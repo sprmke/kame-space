@@ -3,7 +3,8 @@ import { toast } from 'sonner';
 
 import { callEdgeFunction } from '@/features/dashboard/org/lib/edgeClient';
 
-export type ManualPaymentAccountType = 'gcash' | 'maya' | 'bank';
+export const MANUAL_PAYMENT_ACCOUNT_TYPES = ['gcash', 'maya', 'bank'] as const;
+export type ManualPaymentAccountType = (typeof MANUAL_PAYMENT_ACCOUNT_TYPES)[number];
 
 export type ManualPaymentAccount = {
   id: string;
