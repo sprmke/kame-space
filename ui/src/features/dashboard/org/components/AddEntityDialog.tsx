@@ -6,11 +6,14 @@ import { AlertCircle, Car, Home, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { AddPropertyBillingNote } from '@/features/dashboard/org/components/AddPropertyBillingNote';
+import { ListedOnChips } from '@/features/dashboard/org/components/listing-details/ListedOnChips';
+import { UnitTypeChips } from '@/features/dashboard/org/components/listing-details/UnitTypeChips';
 import { TowerUnitConflictAlert } from '@/features/dashboard/org/components/TowerUnitConflictAlert';
 import { useCheckPropertyName } from '@/features/dashboard/org/hooks/useCheckPropertyName';
 import { useCreateParking } from '@/features/dashboard/org/hooks/useCreateParking';
 import { useCreateProperty } from '@/features/dashboard/org/hooks/useCreateProperty';
 import { useParkingSlotConflict } from '@/features/dashboard/org/hooks/useParkingSlotConflict';
+import { useResidenceUnitTypes } from '@/features/dashboard/org/hooks/useResidenceUnitTypes';
 import { useTowerUnitConflict } from '@/features/dashboard/org/hooks/useTowerUnitConflict';
 import { newListingDialogTitle } from '@/features/dashboard/org/lib/newListingCopy';
 import {
@@ -31,6 +34,7 @@ import {
   isValidParkingSlotNumber,
   sanitizeParkingSlotNumber,
 } from '@/features/dashboard/org/lib/parkingSlotDisplay';
+import type { ListingChannelId } from '@/features/dashboard/org/lib/propertyListingDetails';
 import {
   formatTowerAndUnit,
   isPropertyTowerForResidence,
@@ -157,6 +161,12 @@ export function AddEntityDialog({
   const [unitTouched, setUnitTouched] = useState(false);
   const [propertyDisplayName, setPropertyDisplayName] = useState('');
   const [developmentName, setDevelopmentName] = useState(DEFAULT_DEVELOPMENT_NAME);
+  const [unitTypeId, setUnitTypeId] = useState('');
+  const [listedOn, setListedOn] = useState<ListingChannelId[] | null>(null);
+  const { data: unitTypes = [] } = useResidenceUnitTypes(developmentName);
+  const effectiveUnitTypeId = unitTypes.some((entry) => entry.id === unitTypeId)
+    ? unitTypeId
+    : (unitTypes[0]?.id ?? '');
   const propertyTowerOptions = getPropertyTowersForDevelopment(developmentName);
   const {
     conflict,
@@ -243,6 +253,8 @@ export function AddEntityDialog({
     setUnitTouched(false);
     setPropertyDisplayName('');
     setDevelopmentName(DEFAULT_DEVELOPMENT_NAME);
+    setUnitTypeId('');
+    setListedOn(null);
     setParkingTower(DEFAULT_PARKING_TOWER);
     setLevel(DEFAULT_PARKING_LEVEL);
     setSlotNumber('');
@@ -258,6 +270,8 @@ export function AddEntityDialog({
     (tower !== '' ||
       unitNumber !== '' ||
       propertyDisplayName !== '' ||
+      unitTypeId !== '' ||
+      listedOn !== null ||
       slotNumber !== '' ||
       developmentName !== DEFAULT_DEVELOPMENT_NAME ||
       parkingTower !== DEFAULT_PARKING_TOWER ||
@@ -275,6 +289,7 @@ export function AddEntityDialog({
 
   const handleDevelopmentChange = (name: string) => {
     setDevelopmentName(name);
+    setUnitTypeId('');
     setTower('');
     setUnitNumber('');
     setUnitTouched(false);
@@ -313,6 +328,8 @@ export function AddEntityDialog({
           tower,
           unitNumber,
           residenceName: developmentName,
+          unitTypeId: effectiveUnitTypeId || undefined,
+          listedOn: listedOn ?? undefined,
         });
         runUnguarded(() => {
           onOpenChange(false);
@@ -494,6 +511,30 @@ export function AddEntityDialog({
                       {propertyNameBlockMessage}
                     </p>
                   ) : null}
+                </div>
+
+                <div className="space-y-1.5">
+                  <div id="add-entity-unit-type-label" className="text-sm font-medium leading-none">
+                    Unit type
+                  </div>
+                  <UnitTypeChips
+                    unitTypes={unitTypes}
+                    value={effectiveUnitTypeId}
+                    onChange={setUnitTypeId}
+                    labelledBy="add-entity-unit-type-label"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div id="add-entity-listed-on-label" className="text-sm font-medium leading-none">
+                    Also listed on{' '}
+                    <span className="text-muted-foreground font-normal">(optional)</span>
+                  </div>
+                  <ListedOnChips
+                    value={listedOn}
+                    onChange={setListedOn}
+                    labelledBy="add-entity-listed-on-label"
+                  />
                 </div>
 
                 <AddPropertyBillingNote

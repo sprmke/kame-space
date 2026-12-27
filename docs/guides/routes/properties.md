@@ -2,7 +2,7 @@
 title: 'Properties (guest marketing) — operator guide'
 status: active
 tags: [guides, routes, properties]
-updated: 2026-11-15
+updated: 2026-12-21
 ---
 
 # Properties (guest marketing) — operator guide
@@ -163,7 +163,7 @@ Gap analysis (ratings, nearby POIs, etc.): **[[public-property-catalog|Public pr
 
 **Loading** — `PropertyDetailPageSkeleton` (also the marketing route fallback for `/properties/:propertySlug`) uses the same shell, gallery height, breadcrumb bar, and section spacing as the loaded page. The overview placeholder is a title with the type pill beside it, one fact panel (`ListingFactPanel`), and a host card with its trust line. The booking column appears at `@5xl`. Below `lg`, the reserve dock claims the same bottom bar as the loaded page.
 
-**Content grouping (2026-12-14)** — the main column has exactly two container styles: a bordered `bg-card` panel for grouped facts, and unboxed prose for everything else. Guests, bedrooms, bathrooms, floors, check-in, check-out and the cancellation name are **one** `ListingFactPanel` (1 / 2 / 3 columns by container width), not three stacked boxes. House rules and safety features are plain icon rows, never one bordered card per item. House rules drop `check_in_after` / `check_out_before`, since the fact panel already states those times. Each heading in the rules section (House rules, Safety & property, Cancellation policy) is separated by the same `<hr>` the top-level sections use.
+**Content grouping (2026-12-14)** — the main column has exactly two container styles: a bordered `bg-card` panel for grouped facts, and unboxed prose for everything else. Guests, bedrooms, bathrooms, floors, check-in, check-out and the cancellation name are **one** `ListingFactPanel` (1 / 2 / 3 columns by container width), not three stacked boxes. When the host has set beds, the bedrooms fact carries a note with the bed summary ("1 queen bed · 1 sofa bed"), from the DTO's `beds`. House rules and safety features are plain icon rows, never one bordered card per item. House rules drop `check_in_after` / `check_out_before`, since the fact panel already states those times. Each heading in the rules section (House rules, Safety & property, Cancellation policy) is separated by the same `<hr>` the top-level sections use.
 
 **Mobile Reserve bar (2026-09-10)** — real end-user usage claims the shared bottom band via `ContextualActionBar` (the same floating pill dock as the marketing bottom tab bar; auto-hides it while open). The Page Editor's simulated mobile-frame preview keeps a literal `sticky` bar instead — a real `fixed` bar would escape the preview iframe and dock to the actual browser viewport.
 

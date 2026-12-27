@@ -21,6 +21,8 @@ const PROFILE_SETTINGS_KEYS: Record<string, TeamPermissionId> = {
   checkInTime: 'settings.propertyDetails:edit',
   checkOutTime: 'settings.propertyDetails:edit',
   selfCheckIn: 'settings.propertyDetails:edit',
+  beds: 'settings.propertyDetails:edit',
+  listedOn: 'settings.propertyDetails:edit',
   enabledAmenities: 'settings.amenities:edit',
   customAmenities: 'settings.amenities:edit',
   enabledHouseRules: 'settings.houseRules:edit',

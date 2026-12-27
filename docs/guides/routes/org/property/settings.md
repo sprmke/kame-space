@@ -2,7 +2,7 @@
 title: 'Property Settings — operator guide'
 status: active
 tags: [guides, routes, org, property]
-updated: 2026-11-18
+updated: 2026-12-21
 ---
 
 # Property Settings — operator guide
@@ -105,6 +105,12 @@ Property Settings is where you complete operational setup: basic info, capacity,
   A: Open **Verification** from the property sidebar, or upload listing docs in org **Get Verified → Listings**. Listing go-live needs your Property Rights (and contract end when you are an Authorized Representative or Sublessee) plus proof of ownership or authorization on listing **Verified**. Additional proof and the Azure Property Management email confirmation are for listing **Recommended**. Submitting listing **Recommended** waits until listing Verified is approved and needs a paid plan that includes the Recommended badge.
 - Q: My contract is ending - what should I do?
   A: A renewal reminder may appear when you log in. Tap **Submit renewal contract** or use **Verification** in the sidebar to upload an updated contract before the grace period ends.
+- Q: Where do I set the beds in my unit?
+  A: **Property Settings → Property details → Beds → Manage**. Add each bed type with the plus button. Guests see the beds under the bedroom count on your listing, and the receptionist uses them to answer bed questions.
+- Q: What does "Also listed on" change?
+  A: Nothing for guests. It tells Kame where else you sell the unit so the Setup Guide can remind you to block those dates and avoid double bookings. It does not connect to Airbnb or Agoda; use Calendar sync for that.
+- Q: Why can't I edit max adults or bedrooms directly?
+  A: They come from the unit type set for your building. Pick the right unit type and the numbers update.
 - Q: What does the Cleaning Time setting do?
   A: It's the shortest gap your cleaner needs between one guest checking out and the next guest checking in **on the same day**. Set it under **Property Details → Cleaning Time** - it's required and always at least 1 hour. Guests can't pick a check-in or check-out time on the booking form that leaves less than that gap.
 - Q: Why is **Free parking on your own slots** grayed out?
@@ -200,17 +206,17 @@ property except for the listing-status leaf, so they can restore but not edit ot
 
 When residence is **Azure North Residences**, the app applies:
 
-| Field         | Default                | Allowed range              |
-| ------------- | ---------------------- | -------------------------- |
-| Tower options | Monaco, Bali, Barbados | From residence catalog     |
-| Bedrooms      | 1                      | 1–2                        |
-| Bathrooms     | 1                      | 1                          |
-| Floor         | 1                      | 1–29                       |
-| Max adults    | 4 (Studio unit type)   | From development unit type |
-| Max children  | 1 (Studio unit type)   | From development unit type |
-| Unit type     | `studio`               | Dropdown from development  |
-| Check-in      | 2:00 PM (`14:00`)      | —                          |
-| Check-out     | 12:00 PM (`12:00`)     | —                          |
+| Field         | Default                | Allowed range                |
+| ------------- | ---------------------- | ---------------------------- |
+| Tower options | Monaco, Bali, Barbados | From residence catalog       |
+| Bedrooms      | 1                      | 1–2                          |
+| Bathrooms     | 1                      | 1                            |
+| Floor         | 1                      | 1–29                         |
+| Max adults    | 4 (Studio unit type)   | 1–8 (covers every unit type) |
+| Max children  | 1 (Studio unit type)   | From development unit type   |
+| Unit type     | `studio`               | Dropdown from development    |
+| Check-in      | 2:00 PM (`14:00`)      | —                            |
+| Check-out     | 12:00 PM (`12:00`)     | —                            |
 
 Defaults apply when creating a new property with that residence (not when editing an existing property — location fields are read-only after creation). New Azure North properties default to **Studio** unit type.
 
@@ -220,19 +226,25 @@ Defaults apply when creating a new property with that residence (not when editin
 
 Stored in `properties.settings` (+ `properties.max_guests` derived from adults + children).
 
-| Field         | Key            | Default                | Guest-facing use                                      |
-| ------------- | -------------- | ---------------------- | ----------------------------------------------------- |
-| Unit type     | `unitTypeId`   | `studio` (Azure North) | Sets bedrooms, bathrooms, max adults/children         |
-| Bedrooms      | `bedrooms`     | from unit type         | Read-only; from development unit type config          |
-| Bathrooms     | `bathrooms`    | from unit type         | Read-only; from development unit type config          |
-| Floor         | `floors`       | residence limits       | Listing detail                                        |
-| Check-in      | `checkInTime`  | `14:00`                | Guest form default + early-arrival warning threshold  |
-| Check-out     | `checkOutTime` | `12:00`                | Guest form default + late-departure warning threshold |
-| Max adults    | `maxAdults`    | from unit type         | Read-only; guest form occupancy limit                 |
-| Max children  | `maxChildren`  | from unit type         | Read-only; guest form occupancy limit                 |
-| Self check-in | `selfCheckIn`  | `false`                | Public listing + stay guide                           |
+| Field          | Key            | Default                | Guest-facing use                                      |
+| -------------- | -------------- | ---------------------- | ----------------------------------------------------- |
+| Unit type      | `unitTypeId`   | `studio` (Azure North) | Sets bedrooms, bathrooms, max adults/children         |
+| Bedrooms       | `bedrooms`     | from unit type         | Read-only; from development unit type config          |
+| Bathrooms      | `bathrooms`    | from unit type         | Read-only; from development unit type config          |
+| Floor          | `floors`       | residence limits       | Listing detail                                        |
+| Check-in       | `checkInTime`  | `14:00`                | Guest form default + early-arrival warning threshold  |
+| Check-out      | `checkOutTime` | `12:00`                | Guest form default + late-departure warning threshold |
+| Max adults     | `maxAdults`    | from unit type         | Read-only; guest form occupancy limit                 |
+| Max children   | `maxChildren`  | from unit type         | Read-only; guest form occupancy limit                 |
+| Self check-in  | `selfCheckIn`  | `false`                | Public listing + stay guide                           |
+| Beds           | `beds`         | `null` (not set)       | Listing bedroom line note, AI receptionist answers    |
+| Also listed on | `listedOn`     | `null` (not answered)  | Setup Guide pricing double-booking reminder           |
 
-**Layout:** row 1 — Unit type, Bedrooms, Bathrooms; row 2 — Floor, Max adults, Max children; then check-in / check-out times, **Cleaning Time**, and self check-in.
+**Layout:** row 1 — Unit type, Bedrooms, Bathrooms; row 2 — Floor, Max adults, Max children; then check-in / check-out times, **Cleaning Time**, self check-in, **Beds** and **Also listed on**.
+
+**Beds** — summary row ("1 queen bed · 1 sofa bed" or "Not set") with **Manage**, which opens a sheet (bottom sheet on phone) with a minus/plus counter per type: single, double, queen, king, sofa bed, bunk bed, floor mattress. When beds are not set, the sheet starts from a suggestion for the unit type (studio: 1 double; 1 bedroom: 1 queen + 1 sofa bed; 2 bedroom: 2 single + 1 queen). **Done** writes to the draft; the card's Save persists. A "Sleeps about N" hint shows, and says when it is under max guests; it never blocks. Rules (server and client, `propertyListingDetails.ts`): one entry per type, 1 to 10 each, 30 in total; all zero clears to "Not set". In the Setup Guide (embedded) the counters render inline after **Add beds**.
+
+**Also listed on** — chips: Airbnb, Agoda, Booking.com, Facebook, Nowhere yet. Intent only: it never connects a calendar. Any of Airbnb, Agoda or Booking.com shows a double-booking reminder on the Setup Guide pricing step. Not copied by **Copy settings** (beds are, with Property details).
 
 **Unit type** options come from the property's development/residence via **`GET get-residence-unit-types`**. Changing unit type updates `bedrooms`, `bathrooms`, `maxAdults`, `maxChildren`, and `max_guests` (computed sum) on save. Super admin configures per-type bedrooms/bathrooms/max guests under **Development → Unit types**.
 

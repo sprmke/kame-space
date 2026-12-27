@@ -62,6 +62,7 @@ export type HostVerificationState = {
     identitySubmit: number;
   };
   lastSubmitOrgBody: Record<string, unknown> | null;
+  lastCreateOrgBody: Record<string, unknown> | null;
   lastRejectBody: Record<string, unknown> | null;
 };
 
@@ -107,6 +108,7 @@ export function createHostVerificationState(
       identitySubmit: 0,
     },
     lastSubmitOrgBody: null,
+    lastCreateOrgBody: null,
     lastRejectBody: null,
     ...overrides,
   };
@@ -449,6 +451,10 @@ export async function installHostVerificationMocks(
 
       case 'create-organization': {
         state.calls.createOrg += 1;
+        state.lastCreateOrgBody = JSON.parse(route.request().postData() ?? '{}') as Record<
+          string,
+          unknown
+        >;
         await fulfillJson(route, {
           success: true,
           data: {

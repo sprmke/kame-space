@@ -163,7 +163,7 @@ export async function answerGuestSafeVoiceTopic(
     case 'guides':
       return renderGuidesAnswer(development);
     case 'capacity':
-      return `This property sleeps up to ${property.maxGuests} guests, with ${property.bedrooms} bedroom(s) and ${property.bathrooms} bathroom(s).`;
+      return `This property sleeps up to ${property.maxGuests} guests, with ${property.bedrooms} bedroom(s) and ${property.bathrooms} bathroom(s).${property.bedSummary ? ` Beds: ${property.bedSummary}.` : ''}`;
     case 'amenities':
       return amenities.length
         ? `Amenities include: ${amenities.join(', ')}.`

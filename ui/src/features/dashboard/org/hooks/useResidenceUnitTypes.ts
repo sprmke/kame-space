@@ -21,7 +21,9 @@ export function useResidenceUnitTypes(residenceName: string) {
         const data = await callEdgeFunction<{ unitTypes: DevelopmentUnitType[] }>(
           `get-residence-unit-types?residenceName=${encodeURIComponent(normalized)}`
         );
-        return data.unitTypes;
+        return Array.isArray(data?.unitTypes) && data.unitTypes.length > 0
+          ? data.unitTypes
+          : defaultUnitTypesForResidence(normalized);
       } catch {
         return defaultUnitTypesForResidence(normalized);
       }

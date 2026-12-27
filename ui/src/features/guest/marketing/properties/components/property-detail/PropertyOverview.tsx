@@ -34,6 +34,8 @@ interface PropertyOverviewProps {
   };
   stats: {
     bedrooms?: number | null;
+    /** "1 queen bed · 1 sofa bed", shown under the bedroom count. */
+    bedSummary?: string | null;
     bathrooms?: number | null;
     maxGuests?: number | null;
     floors?: number | null;
@@ -115,6 +117,7 @@ export function PropertyOverview({
       icon: Bed,
       label: stats.bedrooms === 1 ? 'Bedroom' : 'Bedrooms',
       value: String(stats.bedrooms),
+      note: stats.bedSummary || null,
     });
   }
   if (stats.bathrooms) {

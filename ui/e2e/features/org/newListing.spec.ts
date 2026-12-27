@@ -26,8 +26,8 @@ async function openDialog(page: Page, kind: 'property' | 'parking' = 'property')
 async function fillProperty(page: Page, dialog: Locator, unit = '1204') {
   await dialog.getByLabel('Tower').click();
   await page.getByRole('option', { name: 'Monaco', exact: true }).click();
-  await dialog.getByLabel('Unit').fill(unit);
-  await dialog.getByLabel('Unit').blur();
+  await dialog.getByLabel('Unit', { exact: true }).fill(unit);
+  await dialog.getByLabel('Unit', { exact: true }).blur();
 }
 
 function submitButton(dialog: Locator, label: string) {
@@ -45,6 +45,8 @@ test.describe('@ci new listing flow', () => {
     await expect(dialog.getByRole('heading', { name: 'Add property' })).toBeVisible();
 
     await fillProperty(page, dialog);
+    await dialog.getByRole('button', { name: '1 bedroom' }).click();
+    await dialog.getByRole('button', { name: 'Agoda' }).click();
     await expect(dialog.getByRole('note')).toContainText('Business');
     await expect(dialog.getByRole('note')).toContainText('₱399');
     await expect(submitButton(dialog, 'Add property')).toBeEnabled({ timeout: 10_000 });
@@ -57,6 +59,8 @@ test.describe('@ci new listing flow', () => {
       tower: 'Monaco',
       unitNumber: '1204',
       residenceName: 'Azure North Residences',
+      unitTypeId: '1br',
+      listedOn: ['agoda'],
     });
   });
 

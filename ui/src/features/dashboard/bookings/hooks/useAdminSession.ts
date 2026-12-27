@@ -4,6 +4,10 @@ import {
   clearLegacyOrgRenewalSessionStorage,
   clearOrgRenewalAutoShownForUser,
 } from '@/features/dashboard/org/lib/listingContractRenewalSession';
+import {
+  clearOnboardingDraft,
+  onboardingDraftStorage,
+} from '@/features/dashboard/org/lib/onboardingDraft';
 
 import { clearE2EAdminSession, readE2EAdminSession } from '@/lib/e2e/adminSession';
 import { captureError } from '@/lib/sentry/capture';
@@ -105,6 +109,8 @@ export function useAdminSession(): AdminSessionState {
       const userId = hydratedSession?.user?.id;
       if (userId) {
         clearOrgRenewalAutoShownForUser(userId);
+        const draftStorage = onboardingDraftStorage();
+        if (draftStorage) clearOnboardingDraft(draftStorage, userId);
       }
       clearLegacyOrgRenewalSessionStorage();
       if (readE2EAdminSession()) {

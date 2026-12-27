@@ -4,11 +4,14 @@ import { Navigate, useNavigate } from 'react-router-dom';
 
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Car, Check, Home, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { hostLoginPath } from '@/features/guest/auth/lib/hostAuthPaths';
 
 import { RequireAdmin } from '@/features/dashboard/bookings/components/RequireAdmin';
 import { useAdminSession } from '@/features/dashboard/bookings/hooks/useAdminSession';
+import { ListedOnChips } from '@/features/dashboard/org/components/listing-details/ListedOnChips';
+import { UnitTypeChips } from '@/features/dashboard/org/components/listing-details/UnitTypeChips';
 import { OnboardingFeatureShowcase } from '@/features/dashboard/org/components/onboarding/OnboardingFeatureShowcase';
 import { OnboardingHostVerificationSection } from '@/features/dashboard/org/components/onboarding/OnboardingHostVerificationSection';
 import { HostIdentityVerifyButton } from '@/features/verification/components/HostIdentityVerifyButton';
@@ -29,9 +32,17 @@ import {
   useOrganizations,
 } from '@/features/dashboard/org/hooks/useOrganizations';
 import { useParkingSlotConflict } from '@/features/dashboard/org/hooks/useParkingSlotConflict';
+import { useResidenceUnitTypes } from '@/features/dashboard/org/hooks/useResidenceUnitTypes';
 import { useTowerUnitConflict } from '@/features/dashboard/org/hooks/useTowerUnitConflict';
 import { callEdgeFunction, getSessionJwt } from '@/features/dashboard/org/lib/edgeClient';
 import { submitListingAuthorization } from '@/features/dashboard/org/lib/listingAuthorizationApi';
+import {
+  clearOnboardingDraft,
+  onboardingDraftStorage,
+  readOnboardingDraft,
+  writeOnboardingDraft,
+  type OnboardingDraft,
+} from '@/features/dashboard/org/lib/onboardingDraft';
 import {
   HOST_VERIFICATION_REJECTED_PATH,
   resolveOrgLandingPath,
@@ -39,6 +50,7 @@ import {
 } from '@/features/dashboard/org/lib/orgLanding';
 import { DUPLICATE_ORGANIZATION_NAME_MESSAGE } from '@/features/dashboard/org/lib/orgSettingsValidation';
 import {
+  ORG_VERIFICATION_RIGHTS,
   type OrgVerificationRights,
   verificationRightsNeedsContractEnd,
   validateVerificationContractEndDate,
@@ -50,6 +62,8 @@ import {
   DEFAULT_PARKING_RESIDENCE_NAME,
   DEFAULT_PARKING_TOWER,
   getParkingLevelsForTower,
+  isAzureNorthParkingLevel,
+  isAzureNorthParkingTower,
   type AzureNorthParkingLevel,
   type AzureNorthParkingTower,
 } from '@/features/dashboard/org/lib/parkingResidences';
@@ -61,12 +75,14 @@ import {
   sanitizeParkingSlotNumber,
 } from '@/features/dashboard/org/lib/parkingSlotDisplay';
 import { DEFAULT_RESIDENCE_NAME } from '@/features/dashboard/org/lib/propertyDisplay';
+import type { ListingChannelId } from '@/features/dashboard/org/lib/propertyListingDetails';
 import {
   DEFAULT_PROPERTY_TOWER,
   getTowersForResidence,
 } from '@/features/dashboard/org/lib/propertyResidences';
 import {
   formatTowerAndUnit,
+  isPropertyTower,
   isPropertyTowerForResidence,
   isValidUnitNumber,
   sanitizeUnitNumberInput,
@@ -82,9 +98,11 @@ import {
 import type { Organization } from '@/features/dashboard/org/types';
 
 import { AvailabilityCheckInput } from '@/components/AvailabilityCheckInput';
+import { LegalLink } from '@/components/legal/LegalLink';
 import { RouteGuardSkeleton } from '@/components/skeletons/AdminSkeletons';
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -230,6 +248,14 @@ export function OnboardingPage() {
   const [tower, setTower] = useState<PropertyTower>(DEFAULT_PROPERTY_TOWER);
   const [unitNumber, setUnitNumber] = useState('');
   const [unitTouched, setUnitTouched] = useState(false);
+  const [unitTypeId, setUnitTypeId] = useState('');
+  const [listedOn, setListedOn] = useState<ListingChannelId[] | null>(null);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [termsTouched, setTermsTouched] = useState(false);
+  const { data: unitTypes = [] } = useResidenceUnitTypes(DEFAULT_RESIDENCE_NAME);
+  const effectiveUnitTypeId = unitTypes.some((entry) => entry.id === unitTypeId)
+    ? unitTypeId
+    : (unitTypes[0]?.id ?? '');
 
   const [parkingTower, setParkingTower] = useState<AzureNorthParkingTower>(DEFAULT_PARKING_TOWER);
   const [parkingLevel, setParkingLevel] = useState(DEFAULT_PARKING_LEVEL);
@@ -252,6 +278,128 @@ export function OnboardingPage() {
       setContactName((current) => (current.trim() ? current : sessionName));
     }
   }, [name]);
+
+  const userId = session?.user?.id ?? null;
+  const draftRestoredRef = useRef(false);
+
+  const resetOnboardingAnswers = () => {
+    setStep(1);
+    setOrgName('');
+    setContactName(name?.trim() ?? '');
+    setContactPhone('');
+    setContactNameTouched(false);
+    setContactPhoneTouched(false);
+    setHostProperty(false);
+    setHostParking(false);
+    setUserRole('');
+    setUserRoleTouched(false);
+    setUserContractEndDate('');
+    setPropertyName('');
+    setTower(DEFAULT_PROPERTY_TOWER);
+    setUnitNumber('');
+    setUnitTouched(false);
+    setUnitTypeId('');
+    setListedOn(null);
+    setParkingTower(DEFAULT_PARKING_TOWER);
+    setParkingLevel(DEFAULT_PARKING_LEVEL);
+    setSlotNumber('');
+    setError(null);
+  };
+  const resetOnboardingAnswersRef = useRef(resetOnboardingAnswers);
+  resetOnboardingAnswersRef.current = resetOnboardingAnswers;
+
+  useEffect(() => {
+    if (!userId || draftRestoredRef.current) return;
+    draftRestoredRef.current = true;
+    const storage = onboardingDraftStorage();
+    const draft = storage ? readOnboardingDraft(storage, userId) : null;
+    if (!draft) return;
+    setOrgName(draft.orgName);
+    if (draft.contactName.trim()) setContactName(draft.contactName);
+    setContactPhone(draft.contactPhone);
+    setHostProperty(draft.hostProperty);
+    setHostParking(draft.hostParking);
+    const restoredRole = ORG_VERIFICATION_RIGHTS.find((option) => option.value === draft.userRole);
+    if (restoredRole) setUserRole(restoredRole.value);
+    setUserContractEndDate(draft.userContractEndDate);
+    setPropertyName(draft.propertyName);
+    if (
+      isPropertyTower(draft.tower) &&
+      isPropertyTowerForResidence(draft.tower, DEFAULT_RESIDENCE_NAME)
+    ) {
+      setTower(draft.tower);
+    }
+    setUnitNumber(draft.unitNumber);
+    setUnitTouched(Boolean(draft.unitNumber));
+    setUnitTypeId(draft.unitTypeId);
+    setListedOn(draft.listedOn);
+    if (isAzureNorthParkingTower(draft.parkingTower)) {
+      setParkingTower(draft.parkingTower);
+      if (
+        isAzureNorthParkingLevel(draft.parkingLevel) &&
+        getParkingLevelsForTower(draft.parkingTower).includes(draft.parkingLevel)
+      ) {
+        setParkingLevel(draft.parkingLevel);
+      }
+    }
+    setSlotNumber(draft.slotNumber);
+    setStep(draft.step);
+    toast.message('Progress restored', {
+      action: {
+        label: 'Start over',
+        onClick: () => {
+          const current = onboardingDraftStorage();
+          if (current) clearOnboardingDraft(current, userId);
+          resetOnboardingAnswersRef.current();
+        },
+      },
+    });
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId || !draftRestoredRef.current || createdTenantRef.current) return;
+    const draft: OnboardingDraft = {
+      step: step >= 2 ? 2 : 1,
+      orgName,
+      contactName,
+      contactPhone,
+      hostProperty,
+      hostParking,
+      userRole,
+      userContractEndDate,
+      propertyName,
+      tower,
+      unitNumber,
+      unitTypeId,
+      listedOn,
+      parkingTower,
+      parkingLevel,
+      slotNumber,
+    };
+    const handle = window.setTimeout(() => {
+      const storage = onboardingDraftStorage();
+      if (storage && !createdTenantRef.current) writeOnboardingDraft(storage, userId, draft);
+    }, 500);
+    return () => window.clearTimeout(handle);
+  }, [
+    userId,
+    step,
+    orgName,
+    contactName,
+    contactPhone,
+    hostProperty,
+    hostParking,
+    userRole,
+    userContractEndDate,
+    propertyName,
+    tower,
+    unitNumber,
+    unitTypeId,
+    listedOn,
+    parkingTower,
+    parkingLevel,
+    slotNumber,
+  ]);
 
   const towerOptions = getTowersForResidence(DEFAULT_RESIDENCE_NAME);
   const orgNameReady = orgName.trim().length >= 2;
@@ -357,7 +505,7 @@ export function OnboardingPage() {
   const canAdvance =
     (step === 1 && orgNameReady && orgContactReady && !orgNameUnavailable && !orgNameChecking) ||
     (step === 2 && canAdvanceStep2) ||
-    (step === 3 && verificationFormOpen && verificationReady);
+    (step === 3 && verificationFormOpen && verificationReady && termsAccepted);
 
   const markOrgContactTouched = () => {
     setContactNameTouched(true);
@@ -386,7 +534,8 @@ export function OnboardingPage() {
     }
     if (step === 3) {
       setVerificationTouched(true);
-      if (!verificationReady) return;
+      setTermsTouched(true);
+      if (!verificationReady || !termsAccepted) return;
       captureAppEvent('onboarding_step_completed', {
         step_id: 3,
         step_name: 'verification',
@@ -432,7 +581,14 @@ export function OnboardingPage() {
   };
 
   const submitOnboarding = async () => {
-    if (!orgNameReady || !orgContactReady || !hostModeReady || !userRoleReady || !verificationReady)
+    if (
+      !orgNameReady ||
+      !orgContactReady ||
+      !hostModeReady ||
+      !userRoleReady ||
+      !verificationReady ||
+      !termsAccepted
+    )
       return;
     if (validIdFile) {
       const err = validateVerificationFile(validIdFile);
@@ -463,12 +619,15 @@ export function OnboardingPage() {
       contactPhone: contactPhone.trim(),
       hostModes,
       residenceName: DEFAULT_RESIDENCE_NAME,
+      termsAccepted: true,
     };
 
     if (showPropertyBlock && propertyReady) {
       body.tower = tower;
       body.unitNumber = unitNumber;
       body.propertyName = propertyNameTrimmed;
+      if (effectiveUnitTypeId) body.unitTypeId = effectiveUnitTypeId;
+      if (listedOn) body.listedOn = listedOn;
     }
 
     if (showParkingBlock && parkingSlotReady) {
@@ -508,6 +667,10 @@ export function OnboardingPage() {
           throw createErr;
         }
         createdTenantRef.current = data;
+        if (userId) {
+          const storage = onboardingDraftStorage();
+          if (storage) clearOnboardingDraft(storage, userId);
+        }
         await queryClient.invalidateQueries({ queryKey: ORGANIZATIONS_QUERY_KEY });
       }
 
@@ -594,6 +757,7 @@ export function OnboardingPage() {
         userContractEndDate !== '' ||
         propertyName.trim() !== '' ||
         unitNumber !== '' ||
+        listedOn !== null ||
         slotNumber !== '' ||
         validIdFile !== null ||
         socialProofFile !== null),
@@ -911,6 +1075,35 @@ export function OnboardingPage() {
                               </p>
                             ) : null}
                           </div>
+                          <div className="space-y-1.5">
+                            <div
+                              id="onboarding-unit-type-label"
+                              className="text-sm font-medium leading-none"
+                            >
+                              Unit type
+                              <RequiredMark />
+                            </div>
+                            <UnitTypeChips
+                              unitTypes={unitTypes}
+                              value={effectiveUnitTypeId}
+                              onChange={setUnitTypeId}
+                              labelledBy="onboarding-unit-type-label"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <div
+                              id="onboarding-listed-on-label"
+                              className="text-sm font-medium leading-none"
+                            >
+                              Also listed on{' '}
+                              <span className="text-muted-foreground font-normal">(optional)</span>
+                            </div>
+                            <ListedOnChips
+                              value={listedOn}
+                              onChange={setListedOn}
+                              labelledBy="onboarding-listed-on-label"
+                            />
+                          </div>
                           {rightsFields}
                         </div>
                       ) : null}
@@ -1053,7 +1246,9 @@ export function OnboardingPage() {
                             file={validIdFile}
                             previewUrl={validIdPreview}
                             error={
-                              verificationTouched && !validIdFile && !liveValidId ? 'Required' : null
+                              verificationTouched && !validIdFile && !liveValidId
+                                ? 'Required'
+                                : null
                             }
                             onFileChange={(file, preview) => {
                               setValidIdFile(file);
@@ -1081,6 +1276,41 @@ export function OnboardingPage() {
                               ) : null
                             }
                           />
+                          <div className="space-y-1.5">
+                            <div className="flex min-h-[44px] items-start gap-3">
+                              <Checkbox
+                                id="onboarding-terms"
+                                checked={termsAccepted}
+                                onCheckedChange={(value) => {
+                                  setTermsTouched(true);
+                                  setTermsAccepted(value === true);
+                                }}
+                                aria-invalid={termsTouched && !termsAccepted}
+                                aria-describedby={
+                                  termsTouched && !termsAccepted
+                                    ? 'onboarding-terms-error'
+                                    : undefined
+                                }
+                                className="mt-0.5 size-5"
+                              />
+                              <Label
+                                htmlFor="onboarding-terms"
+                                className="cursor-pointer text-sm font-normal leading-snug"
+                              >
+                                I agree to the <LegalLink doc="terms">Terms</LegalLink> and I have
+                                the right to rent out this listing.
+                              </Label>
+                            </div>
+                            {termsTouched && !termsAccepted ? (
+                              <p
+                                id="onboarding-terms-error"
+                                role="alert"
+                                className="text-destructive text-xs"
+                              >
+                                Accept the Terms to finish
+                              </p>
+                            ) : null}
+                          </div>
                         </>
                       )}
                     </div>

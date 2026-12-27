@@ -3,6 +3,7 @@
  * Excludes operator secrets (OAuth tokens, Telegram, contact email/phone).
  */
 
+import { normalizeBeds, type PropertyBed } from './propertyListingDetails.ts';
 import { loadAuthUserProfile } from './authUserProfile.ts';
 import { createServiceClient } from './orgAuth.ts';
 import {
@@ -95,6 +96,8 @@ export type PublicPropertyDetailDto = {
   bedrooms: number;
   bathrooms: number;
   floors: number;
+  /** `null` = the host has not set beds. */
+  beds: PropertyBed[] | null;
   maxGuests: number;
   maxAdults: number;
   maxChildren: number;
@@ -500,6 +503,7 @@ export async function loadPublicPropertyById(
     bedrooms: readNumber(settings, 'bedrooms', 1),
     bathrooms: readNumber(settings, 'bathrooms', 1),
     floors: readNumber(settings, 'floors', 1),
+    beds: normalizeBeds(settings.beds),
     maxGuests,
     maxAdults,
     maxChildren,

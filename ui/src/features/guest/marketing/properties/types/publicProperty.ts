@@ -1,6 +1,7 @@
 import type { ResolvedPublicDevelopment } from '@/features/guest/marketing/developments/lib/resolvePublicDevelopment';
 
 import type { ResolvedCancellationPolicyDisplay } from '@/features/dashboard/org/lib/cancellationPolicy';
+import type { PropertyBed } from '@/features/dashboard/org/lib/propertyListingDetails';
 
 export type PublicPropertyMedia = {
   id: string;
@@ -64,6 +65,8 @@ export type PublicPropertyDetailDto = {
   bedrooms: number;
   bathrooms: number;
   floors: number;
+  /** Missing on responses from before beds existed. */
+  beds?: PropertyBed[] | null;
   maxGuests: number;
   maxAdults: number;
   maxChildren: number;
@@ -183,6 +186,8 @@ export type ResolvedPropertyDetail = {
   selfCheckIn: boolean;
   bedrooms: number;
   bathrooms: number;
+  /** "1 queen bed · 1 sofa bed", or '' when not set. */
+  bedSummary: string;
   guests: number;
   maxAdults: number;
   maxChildren: number;

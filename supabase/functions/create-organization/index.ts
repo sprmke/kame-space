@@ -54,6 +54,14 @@ import { serveAuthenticated } from '../_shared/serveEdge.ts';
 import { seedOrgSettings } from '../_shared/orgSettingsSeed.ts';
 import { seedOrgTeamTemplates } from '../_shared/orgTeamTemplates.ts';
 import { seedPropertySettings } from '../_shared/propertySettingsSeed.ts';
+import { buildNewPropertySeed, loadResidenceUnitTypes } from '../_shared/propertyCreateSeed.ts';
+import { normalizeListedOn, validateListedOn } from '../_shared/propertyListingDetails.ts';
+import {
+  buildOnboardingOrgSettings,
+  buildTermsAcceptance,
+  hostAcceptedTerms,
+  TERMS_VERSION,
+} from '../_shared/onboardingTerms.ts';
 import { seedPropertyTeamTemplates } from '../_shared/propertyTeamTemplates.ts';
 
 function parseHostModes(body: Record<string, unknown>): string[] {
@@ -113,6 +121,14 @@ serveAuthenticated('create-organization', async (req, user) => {
     contactPhone,
   });
   if (contactErr) return jsonError(req, contactErr);
+
+  // Optional until the UI that sends it is live on main; see the plan's D14.
+  const termsAcceptance = hostAcceptedTerms(body) ? buildTermsAcceptance(user.id) : null;
+
+  if (body.listedOn !== undefined) {
+    const listedOnErr = validateListedOn(body.listedOn);
+    if (listedOnErr) return jsonError(req, listedOnErr);
+  }
 
   const hostModes = parseHostModes(body);
   const propertyName = typeof body.propertyName === 'string' ? body.propertyName.trim() : '';
@@ -218,11 +234,12 @@ serveAuthenticated('create-organization', async (req, user) => {
   const { error: contactSettingsError } = await supabase
     .from('organizations')
     .update({
-      settings: {
-        contactName,
-        contactRole,
-        contactPhone,
-      },
+      settings: buildOnboardingOrgSettings(
+        org.settings && typeof org.settings === 'object' && !Array.isArray(org.settings)
+          ? (org.settings as Record<string, unknown>)
+          : {},
+        { contactName, contactRole, contactPhone, termsAcceptance }
+      ),
     })
     .eq('id', org.id);
 
@@ -232,7 +249,26 @@ serveAuthenticated('create-organization', async (req, user) => {
     return jsonError(req, 'Failed to save organization contact details', 500);
   }
 
+  // Guests see the owner's team contact (guestContactInfo.ts), so carry the signup name and phone
+  // there. Owner rows never count as seats. A failure here only costs the prefill.
+  const { error: ownerContactError } = await supabase.from('organization_members').upsert(
+    {
+      organization_id: org.id,
+      user_id: user.id,
+      role_id: 'ADMIN',
+      status: 'active',
+      assigned_at: new Date().toISOString(),
+      display_name: contactName,
+      contact_phone: contactPhone,
+    },
+    { onConflict: 'organization_id,user_id' }
+  );
+  if (ownerContactError) {
+    console.error('[create-organization] owner contact:', ownerContactError.message);
+  }
+
   let property = null;
+  let propertyUnitTypeId: string | null = null;
   const createProperty =
     wantsProperty && (propertyName.length >= 2 || hasTowerUnitFields || residenceName);
 
@@ -273,6 +309,13 @@ serveAuthenticated('create-organization', async (req, user) => {
     }
 
     const propSlug = await allocatePropertySlug(supabase, resolvedPropertyName);
+    const seed = buildNewPropertySeed({
+      residenceName,
+      unitTypes: await loadResidenceUnitTypes(supabase, residenceName),
+      unitTypeId: typeof body.unitTypeId === 'string' ? body.unitTypeId : null,
+      listedOn: normalizeListedOn(body.listedOn),
+    });
+    propertyUnitTypeId = seed.unitTypeId;
 
     const { data: prop, error: propError } = await supabase
       .from('properties')
@@ -286,6 +329,9 @@ serveAuthenticated('create-organization', async (req, user) => {
         unit_number: unitNumber,
         tower_and_unit: towerAndUnit,
         residence_name: residenceName,
+        address: seed.address,
+        max_guests: seed.maxGuests,
+        settings: seed.settings,
       })
       .select('*')
       .single();
@@ -300,7 +346,7 @@ serveAuthenticated('create-organization', async (req, user) => {
     }
 
     try {
-      await seedPropertySettings(prop.id as string);
+      await seedPropertySettings(prop.id as string, { residenceName });
       await seedPropertyTeamTemplates(supabase, prop.id as string);
     } catch (e) {
       console.error('[create-organization] property settings seed:', e);
@@ -410,7 +456,11 @@ serveAuthenticated('create-organization', async (req, user) => {
     targetType: 'organization',
     targetId: org.id,
     targetLabel: name,
-    metadata: { with_property: !!property, with_parking: !!parking },
+    metadata: {
+      with_property: !!property,
+      with_parking: !!parking,
+      terms_version: termsAcceptance ? TERMS_VERSION : null,
+    },
   });
   if (property && typeof (property as { id?: string }).id === 'string') {
     await logActivity({
@@ -448,6 +498,8 @@ serveAuthenticated('create-organization', async (req, user) => {
       org_id: org.id,
       with_property: Boolean(property),
       with_parking: Boolean(parking),
+      unit_type_selected: Boolean(propertyUnitTypeId),
+      listed_on_count: normalizeListedOn(body.listedOn)?.length ?? null,
     },
   });
   if (property && typeof (property as { id?: string }).id === 'string') {
