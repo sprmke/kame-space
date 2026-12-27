@@ -2,7 +2,8 @@
  * manual-payment-reviews — super-admin queue for bank transfer / e-wallet receipts (issue #857).
  *
  * GET  ?status=submitted|approved|rejected|all&kind=parking_booking|org_subscription&cursor=
- *      Paginated list, newest first, plus the number waiting for review.
+ *      Paginated list (waiting receipts oldest first, the rest newest first), plus the number
+ *      waiting for review.
  * GET  ?id=<receiptId>  One receipt with a 10-minute signed link to the file.
  * POST { action: 'approve', receiptId, amountReceived, note? }   (step-up)
  * POST { action: 'reject', receiptId, reason }                   (step-up)
