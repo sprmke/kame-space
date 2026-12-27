@@ -399,6 +399,8 @@ export type CompleteMarketingGenerationJobInput = {
   outputWidth?: number | null;
   outputHeight?: number | null;
   estimatedCostUsd: number;
+  /** The model that answered, when a fallback provider replaced the one the job started with. */
+  model?: string;
 };
 
 /**
@@ -425,6 +427,7 @@ export async function completeMarketingGenerationJob(
       output_width: input.outputWidth ?? null,
       output_height: input.outputHeight ?? null,
       estimated_cost_usd: input.estimatedCostUsd,
+      ...(input.model ? { model: input.model } : {}),
       finalize_claim_token: null,
       error_code: null,
       error_message: null,

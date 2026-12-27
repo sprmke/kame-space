@@ -466,6 +466,7 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
       outputWidth: generated.width,
       outputHeight: generated.height,
       estimatedCostUsd: generated.estimatedCostUsd,
+      model: generated.model,
     });
     if (!completed) {
       return jsonError(req, 'Generation could not be saved', 500);

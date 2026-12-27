@@ -16,8 +16,14 @@ import {
   geminiRequest,
   openAiImages,
   type AiProvider,
+  type TransportOptions,
 } from './ai/llmTransport.ts';
-import { isProviderConfigured, providerKeys, type ProviderId } from './ai/providers.ts';
+import {
+  acceptsMimeType,
+  isProviderConfigured,
+  providerKeys,
+  type ProviderId,
+} from './ai/providers.ts';
 import {
   type AiImageModelConfig,
   estimateTokenCostUsd,
@@ -135,6 +141,9 @@ function buildSystemInstruction(negativePrompt?: string | null): string {
  *  also gives each key one same-key retry on 429/5xx before rotating (Phase 4a). */
 const PROVIDER_TIMEOUT_MS = 45_000;
 
+/** All steps together stay under the edge function's 150 s wall clock. */
+const IMAGE_DEADLINE_MS = 120_000;
+
 export type GenerateMarketingImageInput = {
   config: AiImageModelConfig;
   prompt: string;
@@ -158,16 +167,26 @@ class NoImageError extends GenerationProviderError {}
 export async function generateMarketingImage(
   input: GenerateMarketingImageInput
 ): Promise<GeneratedImage> {
-  const steps = IMAGE_STEPS.filter((step) => isProviderConfigured(step));
+  const steps = IMAGE_STEPS.filter(
+    (step) =>
+      isProviderConfigured(step) &&
+      input.references.every((reference) => acceptsMimeType(step, reference.mimeType))
+  );
   if (steps.length === 0) {
     throw new GenerationProviderError('Image generation is not configured');
   }
+  const deadlineAt = Date.now() + IMAGE_DEADLINE_MS;
   let lastError: GenerationProviderError | null = null;
-  for (const step of steps) {
+  for (const [index, step] of steps.entries()) {
+    const transport: TransportOptions = {
+      timeoutMs: PROVIDER_TIMEOUT_MS,
+      deadlineAt,
+      attemptsPerKey: index < steps.length - 1 ? 1 : 2,
+    };
     try {
       return step === 'openai'
-        ? await generateWithOpenAi(input)
-        : await generateWithGemini(step, input);
+        ? await generateWithOpenAi(input, transport)
+        : await generateWithGemini(step, input, transport);
     } catch (err) {
       if (err instanceof AiProviderError) {
         if (err.code === 'aborted') throw new GenerationProviderError(err.message);
@@ -193,7 +212,8 @@ export async function generateMarketingImage(
 
 async function generateWithGemini(
   step: Exclude<ImageStep, 'openai'>,
-  input: GenerateMarketingImageInput
+  input: GenerateMarketingImageInput,
+  transport: TransportOptions
 ): Promise<GeneratedImage> {
   const body = {
     systemInstruction: { parts: [{ text: buildSystemInstruction(input.negativePrompt) }] },
@@ -216,7 +236,7 @@ async function generateWithGemini(
   };
 
   const raw = await geminiRequest(geminiModelPath(input.config.model, 'generateContent'), body, {
-    timeoutMs: PROVIDER_TIMEOUT_MS,
+    ...transport,
     keys: providerKeys(step),
   });
 
@@ -292,7 +312,10 @@ export function openAiImageSize(aspectRatio: string, imageSize: string): string 
   return `${width}x${height}`;
 }
 
-async function generateWithOpenAi(input: GenerateMarketingImageInput): Promise<GeneratedImage> {
+async function generateWithOpenAi(
+  input: GenerateMarketingImageInput,
+  transport: TransportOptions
+): Promise<GeneratedImage> {
   const fields: Record<string, string> = {
     model: OPENAI_IMAGE_MODEL.model,
     prompt: `${buildSystemInstruction(input.negativePrompt)}\n\n${input.prompt.trim()}`,
@@ -316,7 +339,7 @@ async function generateWithOpenAi(input: GenerateMarketingImageInput): Promise<G
     providerKeys('openai'),
     input.references.length > 0 ? 'edits' : 'generations',
     body,
-    { timeoutMs: PROVIDER_TIMEOUT_MS }
+    transport
   )) as {
     data?: Array<{ b64_json?: string }>;
     usage?: {

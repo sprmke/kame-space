@@ -5,7 +5,7 @@
  * `fetch` is stubbed so no network is hit — same pattern as captcha_test.ts.
  */
 
-import { assertEquals, assertRejects } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import type { AiImageModelConfig } from './aiModelRouter.ts';
 import {
@@ -269,6 +269,7 @@ Deno.test('generateMarketingImage: Gemini 503 fails over to OpenAI generations',
         imageSize: '1K',
         references: [],
       });
+      assertEquals(seen.filter((call) => call.url.includes('generativelanguage')).length, 1);
       const openAiCall = seen.at(-1)!;
       assertEquals(openAiCall.url, 'https://api.openai.com/v1/images/generations');
       const sent = JSON.parse(String(openAiCall.body));
@@ -373,6 +374,96 @@ Deno.test('generateMarketingImage: a Gemini safety block does not try OpenAI', (
         GenerationSafetyError
       );
       assertEquals(calls, 1);
+    } finally {
+      restoreFetch();
+    }
+  })
+);
+
+Deno.test('generateMarketingImage: OpenAI 503 falls through to the free Gemini pool', () =>
+  withEnv(
+    { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'free-key', OPENAI_API_KEY: 'oa' },
+    async () => {
+      const urls: string[] = [];
+      globalThis.fetch = ((u: string) => {
+        urls.push(String(u));
+        return Promise.resolve(
+          String(u).includes('openai')
+            ? jsonResponse({ error: { message: 'overloaded' } }, 503)
+            : jsonResponse(imageResponseBody())
+        );
+      }) as typeof fetch;
+
+      try {
+        const result = await generateMarketingImage({
+          config: CONFIG,
+          prompt: 'anything',
+          aspectRatio: '1:1',
+          imageSize: '1K',
+          references: [],
+        });
+        assertEquals(result.provider, 'gemini');
+        assertEquals(urls.filter((u) => u.includes('openai')).length, 1);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
+);
+
+Deno.test(
+  'generateMarketingImage: the paid key goes straight to the free pool without OpenAI',
+  () =>
+    withEnv({ GEMINI_API_KEY: 'paid-key', GEMINI_API_KEYS: 'free-key' }, async () => {
+      const keys: string[] = [];
+      globalThis.fetch = ((_u: string, init?: RequestInit) => {
+        const key = new Headers(init?.headers).get('x-goog-api-key') ?? '';
+        keys.push(key);
+        return Promise.resolve(
+          key === 'paid-key'
+            ? jsonResponse({ error: { message: 'overloaded' } }, 503)
+            : jsonResponse(imageResponseBody())
+        );
+      }) as typeof fetch;
+
+      try {
+        const result = await generateMarketingImage({
+          config: CONFIG,
+          prompt: 'anything',
+          aspectRatio: '1:1',
+          imageSize: '1K',
+          references: [],
+        });
+        assertEquals(result.provider, 'gemini');
+        assertEquals(keys, ['paid-key', 'free-key']);
+      } finally {
+        restoreFetch();
+      }
+    })
+);
+
+Deno.test('generateMarketingImage: a HEIC reference skips OpenAI', () =>
+  withEnv(BOTH_KEYS, async () => {
+    const urls: string[] = [];
+    globalThis.fetch = ((u: string) => {
+      urls.push(String(u));
+      return Promise.resolve(jsonResponse({ error: { message: 'overloaded' } }, 503));
+    }) as typeof fetch;
+
+    try {
+      await assertRejects(
+        () =>
+          generateMarketingImage({
+            config: CONFIG,
+            prompt: 'anything',
+            aspectRatio: '1:1',
+            imageSize: '1K',
+            references: [{ mimeType: 'image/heic', data: TINY_PNG_BASE64 }],
+          }),
+        GenerationProviderError
+      );
+      assert(urls.length > 0);
+      assert(urls.every((u) => !u.includes('openai')));
     } finally {
       restoreFetch();
     }
