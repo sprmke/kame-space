@@ -266,7 +266,7 @@ Payment settings PATCH needs org-owner email OTP. Rule: `.cursor/rules/admin-aut
 | Money    | `org_subscriptions`, PayMongo ledgers, `finance_line_items`                                                                                                                                                        | Service role                              |
 | Inbox    | `social_*` conversations and messages                                                                                                                                                                              | Service role                              |
 | AI       | credit wallet / ledger, assistant messages + feedback, guest web-chat AI thumbs (`guest_chat_ai_feedback`), per-user `user_ui_preferences` (dashboard mode), assistant golden eval runs, marketing generation jobs | Service role                              |
-| Audit    | `activity_log` (append-only), `notifications`, `notification_preferences`, `push_subscriptions`                                                                                                                    | Service role                              |
+| Audit    | `activity_log` (append-only), `notifications`, `notification_preferences`, `push_subscriptions`, `agent_tokens`, `agent_write_events`                                                                              | Service role                              |
 
 Schema: [`data-model.md`](data-model.md).
 
