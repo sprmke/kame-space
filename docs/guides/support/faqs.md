@@ -782,7 +782,7 @@ It reads your live dashboard data and the help guides for the page you are on. I
 - audience: host
 - source: docs/guides/routes/org/settings.md
 
-Yes. Go to **Settings → Agent access**, choose **Manage**, then **New token**. Pick **Read only** or **Read and write** and paste the token into your agent. The token is shown once, and you can revoke it at any time.
+Yes. Go to **Settings → Agent access**, choose **Manage**, then **New token**. Pick **Read only** or **Read and write** and paste the token into your agent. Read and write can also change and cancel bookings, change prices, add finance entries and message guests. The token is shown once, and you can revoke it at any time.
 
 ### Is billing per property or per organization?
 

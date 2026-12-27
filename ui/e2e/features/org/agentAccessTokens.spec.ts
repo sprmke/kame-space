@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 import {
   installPropertyTeamRbacMocks,
@@ -43,7 +43,7 @@ test.describe('@ci agent access', () => {
     await dialog.getByRole('textbox', { name: 'Name' }).fill('My agent');
     await dialog.getByRole('combobox', { name: 'Access' }).click();
     await page.getByRole('option', { name: 'Read and write' }).click();
-    await expect(dialog.getByRole('note')).toContainText('Can change bookings');
+    await expect(dialog.getByRole('note')).toContainText('Can change and cancel bookings');
     await dialog.getByRole('button', { name: 'Create' }).click();
 
     await expect(dialog.getByRole('textbox', { name: 'Token' })).toHaveValue(TOKEN);
@@ -64,20 +64,61 @@ test.describe('@ci agent access', () => {
     expect(posted[1]).toEqual({ action: 'revoke', id: 'token-1' });
   });
 
-  test('asks before it drops a half-filled token form', async ({ page }) => {
+  async function openNewToken(page: Page) {
     await installPropertyTeamRbacMocks(page, 'full_access', { orgHub: true });
-    await page.route('**/functions/v1/agent-tokens', (route) =>
-      route.fulfill({ json: { success: true, data: { tokens: [] } } })
-    );
+    const posted: unknown[] = [];
+    await page.route('**/functions/v1/agent-tokens', (route) => {
+      if (route.request().method() === 'POST') posted.push(route.request().postDataJSON());
+      return route.fulfill({ json: { success: true, data: { tokens: [] } } });
+    });
     await page.goto(`/org/${TEAM_E2E_ORG_SLUG}/settings`);
     await page
       .locator('#section-agent-access')
       .getByRole('button', { name: 'Manage' })
       .click({ timeout: 20_000 });
     await page.getByRole('button', { name: 'New token' }).click();
-    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Draft');
+    return posted;
+  }
+
+  test('asks before it drops a half-filled token form', async ({ page }) => {
+    const posted = await openNewToken(page);
+    const name = page.getByRole('textbox', { name: 'Name', exact: true });
+    const confirm = page.getByRole('alertdialog', { name: 'Discard your changes?' });
+    await name.fill('Draft');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Keep editing' }).click();
-    await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Draft');
+    await expect(confirm.getByRole('button')).toHaveText(['Keep editing', 'Discard']);
+    await confirm.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(name).toHaveValue('Draft');
+
+    // The guard ignores a close right after Keep editing, so try until it asks again.
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Cancel' }).click();
+      await expect(confirm).toBeVisible({ timeout: 300 });
+    }).toPass();
+    await confirm.getByRole('button', { name: 'Discard' }).click();
+    await expect(page.getByRole('dialog').getByText('No tokens yet')).toBeVisible();
+
+    await page.getByRole('button', { name: 'New token' }).click();
+    await expect(name).toHaveValue('');
+    await page.getByRole('combobox', { name: 'Expires after' }).click();
+    await page.getByRole('option', { name: '30 days' }).click();
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await confirm.getByRole('button', { name: 'Discard' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(posted).toEqual([]);
+  });
+
+  test('picks access and expiry from a sheet on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openNewToken(page);
+    await page.getByRole('button', { name: 'Access Read only' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Access' });
+    const option = sheet.getByRole('option', { name: 'Read and write' });
+    expect((await option.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    await option.click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Access Read and write' })).toBeVisible();
+    await expect(page.getByRole('note')).toContainText('cancel bookings');
   });
 });

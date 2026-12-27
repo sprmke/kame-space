@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
-import { Copy, Loader2, Plus } from 'lucide-react';
+import { ChevronDown, Copy, Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -15,6 +15,7 @@ import { AdminDialogShell } from '@/components/AdminDialogShell';
 import { FieldLabel } from '@/components/forms/FieldLabel';
 import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
 import { NoticeCallout } from '@/components/help/NoticeCallout';
+import { MobileChoiceItem, MobileChoiceSheet } from '@/components/mobile/MobileChoiceSheet';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,6 +37,7 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
+import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { friendlyToastError } from '@/lib/feedback/toastMessages';
 
 const EXPIRY_DAYS = [30, 90, 180, 365];
@@ -58,6 +60,69 @@ const formatDay = (iso: string) =>
   });
 
 const accessLabel = (canWrite: boolean) => (canWrite ? 'Read and write' : 'Read only');
+
+type ChoiceFieldProps = {
+  id: string;
+  label: string;
+  value: string;
+  options: Array<{ value: string; label: string }>;
+  onChange: (value: string) => void;
+};
+
+/** One value from a short list: a sheet on phones and tablets, a select on desktop. */
+function ChoiceField({ id, label, value, options, onChange }: ChoiceFieldProps) {
+  const [open, setOpen] = useState(false);
+  const isMobileLayout = useIsBelowLg();
+  return (
+    <div className="space-y-1.5">
+      <FieldLabel htmlFor={id} label={label} />
+      {isMobileLayout ? (
+        <>
+          <Button
+            id={id}
+            type="button"
+            variant="outline"
+            aria-haspopup="dialog"
+            aria-label={`${label} ${options.find((option) => option.value === value)?.label}`}
+            className="min-h-[44px] w-full justify-between font-normal"
+            onClick={() => setOpen(true)}
+          >
+            {options.find((option) => option.value === value)?.label}
+            <ChevronDown className="size-4 opacity-50" aria-hidden />
+          </Button>
+          <MobileChoiceSheet open={open} onOpenChange={setOpen} title={label}>
+            <div role="listbox" aria-label={label}>
+              {options.map((option) => (
+                <MobileChoiceItem
+                  key={option.value}
+                  selected={option.value === value}
+                  label={option.label}
+                  onSelect={() => {
+                    onChange(option.value);
+                    setOpen(false);
+                  }}
+                />
+              ))}
+            </div>
+          </MobileChoiceSheet>
+        </>
+      ) : (
+        <Select value={value} onValueChange={onChange}>
+          <SelectTrigger id={id} className="min-h-10">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    </div>
+  );
+}
 
 function TokenRow({ token, onRevoke }: { token: AgentToken; onRevoke: () => void }) {
   const expired = new Date(token.expiresAt).getTime() <= Date.now();
@@ -99,17 +164,18 @@ export function AgentAccessSettingsSection() {
   const createToken = useCreateAgentToken();
   const revokeToken = useRevokeAgentToken();
 
+  // Cancel goes back to the list. Every other way out closes the dialog.
+  const backToList = useRef(false);
+
   const showList = () => {
     setView({ name: 'list' });
     setDraft(EMPTY_DRAFT);
+    // Drops the token from memory too.
+    createToken.reset();
   };
 
-  const create = async (): Promise<false> => {
+  const create = async () => {
     const name = draft.name.trim();
-    if (!name) {
-      toast.error('Enter a name');
-      return false;
-    }
     try {
       const { token } = await createToken.mutateAsync({ ...draft, name });
       setView({ name: 'created', token });
@@ -117,18 +183,19 @@ export function AgentAccessSettingsSection() {
     } catch (error) {
       toast.error(friendlyToastError(error, 'Could not create the token'));
     }
-    // Stay open either way: the token still has to be copied.
-    return false;
   };
 
   const guard = useGuardedClose({
     open,
     onOpenChange: (next) => {
-      setOpen(next);
+      if (next || !backToList.current) setOpen(next);
       if (!next) showList();
     },
-    isDirty: view.name === 'create' && draft.name.trim() !== '',
-    onSave: create,
+    isDirty:
+      view.name === 'create' &&
+      (draft.name.trim() !== '' ||
+        draft.access !== EMPTY_DRAFT.access ||
+        draft.expiresInDays !== EMPTY_DRAFT.expiresInDays),
   });
 
   const copy = async (token: string) => {
@@ -168,7 +235,10 @@ export function AgentAccessSettingsSection() {
 
       <AdminDialogShell
         open={open}
-        onOpenChange={guard.onOpenChange}
+        onOpenChange={(next) => {
+          backToList.current = false;
+          guard.onOpenChange(next);
+        }}
         title={TITLES[view.name]}
         footer={
           view.name === 'list' ? (
@@ -187,7 +257,10 @@ export function AgentAccessSettingsSection() {
                 variant="outline"
                 className={actionClass}
                 disabled={createToken.isPending}
-                onClick={showList}
+                onClick={() => {
+                  backToList.current = true;
+                  guard.requestClose();
+                }}
               >
                 Cancel
               </Button>
@@ -256,44 +329,26 @@ export function AgentAccessSettingsSection() {
                 onChange={(event) => setDraft({ ...draft, name: event.target.value })}
               />
             </div>
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="agent-token-access" label="Access" />
-              <Select
-                value={draft.access}
-                onValueChange={(access) =>
-                  setDraft({ ...draft, access: access as AgentTokenAccess })
-                }
-              >
-                <SelectTrigger id="agent-token-access" className="min-h-[44px] lg:min-h-10">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="read">{accessLabel(false)}</SelectItem>
-                  <SelectItem value="write">{accessLabel(true)}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="agent-token-expiry" label="Expires after" />
-              <Select
-                value={String(draft.expiresInDays)}
-                onValueChange={(days) => setDraft({ ...draft, expiresInDays: Number(days) })}
-              >
-                <SelectTrigger id="agent-token-expiry" className="min-h-[44px] lg:min-h-10">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {EXPIRY_DAYS.map((days) => (
-                    <SelectItem key={days} value={String(days)}>
-                      {days} days
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <ChoiceField
+              id="agent-token-access"
+              label="Access"
+              value={draft.access}
+              options={[
+                { value: 'read', label: accessLabel(false) },
+                { value: 'write', label: accessLabel(true) },
+              ]}
+              onChange={(access) => setDraft({ ...draft, access: access as AgentTokenAccess })}
+            />
+            <ChoiceField
+              id="agent-token-expiry"
+              label="Expires after"
+              value={String(draft.expiresInDays)}
+              options={EXPIRY_DAYS.map((days) => ({ value: String(days), label: `${days} days` }))}
+              onChange={(days) => setDraft({ ...draft, expiresInDays: Number(days) })}
+            />
             <NoticeCallout tone={draft.access === 'write' ? 'warning' : 'info'}>
               {draft.access === 'write'
-                ? 'Can change bookings and message guests in every organization you belong to.'
+                ? 'Can change and cancel bookings, change prices, add finance entries and message guests in every organization you belong to.'
                 : 'Can read bookings and guest messages in every organization you belong to.'}
             </NoticeCallout>
           </form>

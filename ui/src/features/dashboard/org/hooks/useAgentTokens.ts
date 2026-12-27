@@ -48,6 +48,7 @@ export function useRevokeAgentToken() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => post<{ revoked: true }>({ action: 'revoke', id }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: AGENT_TOKENS_KEY }),
+    // Also after an error: the token may already be revoked in another tab.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: AGENT_TOKENS_KEY }),
   });
 }

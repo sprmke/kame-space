@@ -98,7 +98,7 @@ Organization settings control your brand identity and public presence: logo, nam
 - Q: Can my own AI agent use my account?
   A: Yes. Go to **Settings → Agent access**, choose **Manage**, then **New token**. Pick **Read only** or **Read and write**, copy the token and paste it into your agent. The token is shown once.
 - Q: What can an agent do with my token?
-  A: It works with the same organizations and listings you can open, with your own permissions. Read only covers bookings, pricing, finance, maintenance, reviews and guest messages. Read and write can also update bookings and prices, block dates and reply to guests. It never reaches your team, plan, payment details, ID documents or refund accounts, and it cannot delete a listing.
+  A: It works with the same organizations and listings you can open, with your own permissions. Read only covers bookings, pricing, finance, maintenance, reviews and guest messages. Read and write can also change and cancel bookings, change prices, block dates, add finance and maintenance entries and reply to guests. A cancellation follows your refund policy: the agent cannot set the refund amount. It never reaches your team, plan, payment details, ID documents or refund accounts, and it cannot delete a listing.
 - Q: How do I stop an agent from using my account?
   A: Go to **Settings → Agent access → Manage** and choose **Revoke** next to its token. It stops working right away. Tokens also expire on the date shown.
 - Q: What is the Superhost section?
@@ -251,11 +251,11 @@ Personal tokens for the host's own AI agent. A token belongs to the signed-in pe
 | Access        | Read only (default) or Read and write | One of the two          |
 | Expires after | 30, 90, 180 (default) or 365 days     | 1 to 365 days           |
 
-1. **Manage** lists active tokens: name, first characters, access, expiry and last use.
+1. **Manage** lists tokens that are not revoked: name, first characters, access, expiry and last use. An expired one says so.
 2. **New token** → `POST agent-tokens { action: 'create' }`. The full token shows once with **Copy**. Only its hash is stored.
 3. **Revoke** asks first, then `POST agent-tokens { action: 'revoke' }`. The agent gets 401 on its next request.
 
-Limits: 20 active tokens per person, 10 new ones an hour. Closing the form with a name typed asks before it drops the draft.
+Limits: 20 active tokens per person, 10 new ones an hour. Leaving the form after any change asks before it drops the draft. Closing before you copy the token loses it: revoke it and create a new one.
 
 **Decisions.** No plan gate and no team permission: a token never does more than its owner can. No activity log entry for creating or revoking, because a token is personal; changes an agent makes are logged like any other change. What a token can reach: [Agent access](../../../architecture/edge-functions.md#agent-access).
 
@@ -382,12 +382,12 @@ Danger zone: slug confirmation + `delete-organization`; blocked when booking his
 
 ## Testing
 
-| Layer | Path / spec                                                                                      | Manual                           |
-| ----- | ------------------------------------------------------------------------------------------------ | -------------------------------- |
-| Unit  | Org settings completion helpers when changed                                                     | —                                |
-| E2E   | `ui/e2e/features/org/orgSettingsSave.spec.ts` socials PATCH save (`@ci`)                         | Logo upload, org delete, AI save |
-| E2E   | `ui/e2e/features/org/agentAccessTokens.spec.ts` create, copy once, revoke, unsaved draft (`@ci`) | —                                |
-| N/A   | —                                                                                                | —                                |
+| Layer | Path / spec                                                                                                     | Manual                           |
+| ----- | --------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Unit  | Org settings completion helpers when changed                                                                    | —                                |
+| E2E   | `ui/e2e/features/org/orgSettingsSave.spec.ts` socials PATCH save (`@ci`)                                        | Logo upload, org delete, AI save |
+| E2E   | `ui/e2e/features/org/agentAccessTokens.spec.ts` create, copy once, revoke, unsaved draft, phone pickers (`@ci`) | —                                |
+| N/A   | —                                                                                                               | —                                |
 
 ---
 
