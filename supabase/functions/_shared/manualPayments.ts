@@ -256,7 +256,11 @@ export async function submitManualPayment(
 
   const { error: uploadError } = await sb.storage
     .from(MANUAL_PAYMENTS_BUCKET)
-    .upload(storagePath, input.file.bytes, { contentType: mime, upsert: false });
+    .upload(storagePath, input.file.bytes, {
+      contentType: mime,
+      upsert: false,
+      cacheControl: '31536000',
+    });
   if (uploadError) {
     console.error('[manualPayments] receipt upload failed:', uploadError.message);
     throw new ManualPaymentError('Could not save your receipt. Try again.', 500, 'upload_failed');
