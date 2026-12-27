@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 
 import type { UnsavedChangesDialogProps } from '@/components/forms/UnsavedChangesDialog';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
-import type { GuardSaveResult } from '@/lib/unsavedChanges/registry';
+import type { GuardQuestion, GuardSaveResult } from '@/lib/unsavedChanges/registry';
 
 type Options = {
   open: boolean;
@@ -12,6 +12,8 @@ type Options = {
   onSave?: () => Promise<GuardSaveResult> | GuardSaveResult;
   /** Reset the draft when the user discards. */
   onDiscard?: () => void;
+  /** Own wording for the question, for something that is not an edit. */
+  question?: GuardQuestion;
   enabled?: boolean;
 };
 
@@ -35,6 +37,7 @@ export function useGuardedClose({
   isDirty,
   onSave,
   onDiscard,
+  question,
   enabled = true,
 }: Options) {
   const [confirming, setConfirming] = useState(false);
@@ -43,7 +46,7 @@ export function useGuardedClose({
   // Radix can fire a stray outside-dismiss right after the confirm unmounts; ignore it.
   const ignoreCloseUntilRef = useRef(0);
 
-  useUnsavedChangesGuard({ isDirty: active && open, onSave, onDiscard });
+  useUnsavedChangesGuard({ isDirty: active && open, onSave, onDiscard, question });
 
   const close = useCallback(() => {
     setConfirming(false);
@@ -67,6 +70,7 @@ export function useGuardedClose({
   const dialogProps: UnsavedChangesDialogProps = {
     open: confirming && open,
     action: 'close',
+    question,
     isSaving,
     onKeepEditing: () => {
       ignoreCloseUntilRef.current = Date.now() + 400;

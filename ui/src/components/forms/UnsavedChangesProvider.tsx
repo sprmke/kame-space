@@ -141,6 +141,7 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
       <UnsavedChangesDialog
         open={(isBlocked && confirmOpen) || showReloadConfirm}
         isSaving={isSaving}
+        question={registry.getQuestion(isBlocked ? blockedNavRef.current : undefined)}
         onKeepEditing={() => {
           if (blocker.state === 'blocked') blocker.reset();
           else setReloadOpen(false);

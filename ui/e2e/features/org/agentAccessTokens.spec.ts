@@ -165,9 +165,12 @@ test.describe('@ci agent access', () => {
     await page.mouse.click(5, 5);
     await expect(token).toHaveValue(TOKEN);
     await expect(page.getByRole('dialog').getByRole('button')).toHaveText(['Copy', 'Done']);
-    const confirm = page.getByRole('alertdialog', { name: 'Discard your changes?' });
+    const confirm = page.getByRole('alertdialog', { name: 'Leave without the token?' });
     await page.keyboard.press('F5');
-    await confirm.getByRole('button', { name: 'Keep editing' }).click();
+    await expect(confirm).toContainText('It shows only once. It stays active until you revoke it.');
+    await expect(confirm.getByRole('button')).toHaveText(['Stay', 'Leave']);
+    await expectTapHeight(confirm.getByRole('button'));
+    await confirm.getByRole('button', { name: 'Stay' }).click();
     await expect(confirm).toHaveCount(0);
     await expect(token).toHaveValue(TOKEN);
     await page.getByRole('button', { name: 'Done' }).click();

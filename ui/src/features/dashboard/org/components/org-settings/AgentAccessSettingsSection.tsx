@@ -154,6 +154,13 @@ function TokenRow({ token, onRevoke }: { token: AgentToken; onRevoke: () => void
   );
 }
 
+const LEAVE_TOKEN = {
+  title: 'Leave without the token?',
+  description: 'It shows only once. It stays active until you revoke it.',
+  stay: 'Stay',
+  leave: 'Leave',
+};
+
 /** Personal tokens for the signed-in person's own AI agent: create, copy once, revoke. */
 export function AgentAccessSettingsSection() {
   const [open, setOpen] = useState(false);
@@ -201,6 +208,7 @@ export function AgentAccessSettingsSection() {
         (draft.name.trim() !== '' ||
           draft.access !== EMPTY_DRAFT.access ||
           draft.expiresInDays !== EMPTY_DRAFT.expiresInDays)),
+    question: view.name === 'created' ? LEAVE_TOKEN : undefined,
   });
 
   const copy = async (token: string) => {

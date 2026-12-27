@@ -22,6 +22,15 @@ describe('unsaved guard registry', () => {
     expect(registry.hasBlocking(nav())).toBe(false);
   });
 
+  it("uses an entry's own question only when it is the one thing to lose", () => {
+    const registry = createUnsavedGuardRegistry();
+    const question = { title: 'Leave?', description: 'Gone.', stay: 'Stay', leave: 'Leave' };
+    registry.register({ id: 'token', isDirty: () => true, question });
+    expect(registry.getQuestion(nav())).toEqual(question);
+    registry.register({ id: 'form', isDirty: () => true });
+    expect(registry.getQuestion(nav())).toBeUndefined();
+  });
+
   it('ignores search-only changes unless the entry blocks on location', () => {
     const registry = createUnsavedGuardRegistry();
     registry.register({ id: 'p', isDirty: () => true });

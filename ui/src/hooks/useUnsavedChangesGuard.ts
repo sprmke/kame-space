@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 
 import { useUnsavedChangesContext } from '@/components/forms/unsavedChangesContext';
-import type { GuardSaveResult } from '@/lib/unsavedChanges/registry';
+import type { GuardQuestion, GuardSaveResult } from '@/lib/unsavedChanges/registry';
 
 export type UnsavedChangesGuardOptions = {
   /** True while the form holds edits that are not persisted. */
@@ -16,6 +16,8 @@ export type UnsavedChangesGuardOptions = {
   onDiscard?: () => void;
   /** `pathname` (default) ignores in-page `?tab=` changes; `location` blocks any URL change. */
   blocksOn?: 'pathname' | 'location';
+  /** Own wording for the question, for something that is not an edit. */
+  question?: GuardQuestion;
   /** Turn the guard off (read-only, autosave active, no permission to edit). Default true. */
   enabled?: boolean;
 };
@@ -46,6 +48,9 @@ export function useUnsavedChangesGuard(options: UnsavedChangesGuardOptions): voi
       discard: () => optionsRef.current.onDiscard?.(),
       get blocksOn() {
         return optionsRef.current.blocksOn;
+      },
+      get question() {
+        return optionsRef.current.question;
       },
     });
   }, [registry, id]);
