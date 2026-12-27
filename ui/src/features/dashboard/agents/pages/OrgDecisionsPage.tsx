@@ -5,7 +5,10 @@ import { useSearchParams } from 'react-router-dom';
 import { DecisionsPanel } from '@/features/dashboard/agents/components/DecisionsPanel';
 import { useDecisionCounts } from '@/features/dashboard/agents/hooks/useDecisions';
 import type { DecisionFilter } from '@/features/dashboard/agents/lib/agentDecisionsApi';
-import { DECISIONS_TITLE } from '@/features/dashboard/agents/lib/decisionLabels';
+import {
+  DECISIONS_TITLE,
+  decisionConversationId,
+} from '@/features/dashboard/agents/lib/decisionLabels';
 import {
   agentSettingsHref,
   parseDecisionFilter,
@@ -87,7 +90,7 @@ export function OrgDecisionsPage() {
         }
         threadHref={(decision) => {
           const property = decision.propertyId ? byId.get(decision.propertyId) : null;
-          const conversationId = decision.payload.conversation_id;
+          const conversationId = decisionConversationId(decision);
           return property && conversationId
             ? `${propertyInboxPath(orgSlug, property.slug)}?conversationId=${conversationId}`
             : null;

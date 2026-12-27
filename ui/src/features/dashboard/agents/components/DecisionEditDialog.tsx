@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 
 import type {
-  Decision,
+  MaintenanceDecision,
   DecisionPriority,
   MaintenanceDecisionPayload,
 } from '@/features/dashboard/agents/lib/agentDecisionsApi';
@@ -30,10 +30,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 
 type Props = {
-  decision: Decision | null;
+  decision: MaintenanceDecision | null;
   onOpenChange: (open: boolean) => void;
   /** Resolves true when the approval went through. */
-  onApprove: (decision: Decision, payload: MaintenanceDecisionPayload) => Promise<boolean>;
+  onApprove: (
+    decision: MaintenanceDecision,
+    payload: MaintenanceDecisionPayload
+  ) => Promise<boolean>;
   saving: boolean;
 };
 

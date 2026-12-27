@@ -1,0 +1,94 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import { DecisionCard } from '@/features/dashboard/agents/components/DecisionCard';
+import type { MemoryDecision } from '@/features/dashboard/agents/lib/agentDecisionsApi';
+
+function noteDecision(patch: Partial<MemoryDecision> = {}): MemoryDecision {
+  return {
+    id: 'n1',
+    propertyId: 'p1',
+    actionType: 'memory.remember',
+    skillId: 'host_instruction',
+    status: 'pending',
+    title: 'Our plumber is Mang Jun.',
+    summary: 'From what you told the AI',
+    rationale: null,
+    priority: 'normal',
+    certainty: 'clear',
+    payload: { content: 'Our plumber is Mang Jun.', kind: 'fact' },
+    payloadVersion: 1,
+    evidence: [],
+    edited: false,
+    revisionCount: 0,
+    decidedBy: null,
+    decidedAt: null,
+    decisionReason: null,
+    result: null,
+    undoUntil: null,
+    expiresAt: '2027-01-03T00:00:00Z',
+    createdAt: '2026-12-27T00:00:00Z',
+    updatedAt: '2026-12-27T00:00:00Z',
+    can: { decide: true, undo: true, openChat: false },
+    ...patch,
+  };
+}
+
+function renderCard(decision: MemoryDecision, canDecide = true) {
+  const actions = {
+    onApprove: vi.fn(),
+    onEdit: vi.fn(),
+    onRevise: vi.fn(),
+    onDecline: vi.fn(),
+    onUndo: vi.fn(),
+  };
+  render(
+    <DecisionCard
+      decision={decision}
+      propertyName="Azure Tower"
+      canDecide={canDecide}
+      canUndoAction={canDecide}
+      busy={false}
+      {...actions}
+    />
+  );
+  return actions;
+}
+
+describe('DecisionCard for an AI note', () => {
+  it('shows the note with save, edit and decline, and no Tell AI', () => {
+    const decision = noteDecision();
+    const actions = renderCard(decision);
+    expect(screen.getByRole('heading', { name: 'Remember this' })).toBeTruthy();
+    expect(screen.getByText('Our plumber is Mang Jun.')).toBeTruthy();
+    expect(screen.getByText('Fact')).toBeTruthy();
+    expect(screen.getByText('Azure Tower')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Tell AI' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
+    expect(actions.onApprove).toHaveBeenCalledWith(decision);
+    expect(actions.onEdit).toHaveBeenCalledWith(decision);
+    expect(actions.onDecline).toHaveBeenCalledWith(decision);
+  });
+
+  it('hides the buttons for members who cannot save notes', () => {
+    renderCard(noteDecision(), false);
+    expect(screen.getByText('Our plumber is Mang Jun.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save note' })).toBeNull();
+  });
+
+  it('offers undo on a saved note inside the undo window', () => {
+    const decision = noteDecision({
+      status: 'executed',
+      decidedAt: new Date().toISOString(),
+      undoUntil: new Date(Date.now() + 3600_000).toISOString(),
+      result: { memory_id: 'm1' },
+    });
+    const actions = renderCard(decision);
+    expect(screen.queryByRole('button', { name: 'Save note' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(actions.onUndo).toHaveBeenCalledWith(decision);
+  });
+});

@@ -1,3 +1,4 @@
+import type { AgentMemoryKind } from '@/features/dashboard/agents/lib/agentMemoriesApi';
 import { callEdgeFunction } from '@/features/dashboard/org/lib/edgeClient';
 
 export type DecisionStatus =
@@ -17,7 +18,7 @@ export type DecisionFilter = 'pending' | 'done' | 'declined';
 export type DeclineReason =
   'not_an_issue' | 'already_handled' | 'duplicate' | 'wrong_details' | 'other';
 export type AutonomyMode = 'off' | 'suggest' | 'auto';
-export type AgentActionType = 'maintenance.create_item';
+export type AgentActionType = 'maintenance.create_item' | 'memory.remember';
 
 export type DecisionEvidence = {
   kind: 'message' | 'maintenance_item' | 'guest_report';
@@ -40,13 +41,17 @@ export type MaintenanceDecisionPayload = {
   guest_note?: string | null;
 };
 
+export type MemoryDecisionPayload = {
+  content: string;
+  kind: AgentMemoryKind;
+};
+
 /** What the caller may do with this decision, from their permissions on its property. */
 export type DecisionCapabilities = { decide: boolean; undo: boolean; openChat: boolean };
 
-export type Decision = {
+type DecisionBase = {
   id: string;
   propertyId: string | null;
-  actionType: AgentActionType;
   skillId: string;
   status: DecisionStatus;
   title: string;
@@ -54,7 +59,6 @@ export type Decision = {
   rationale: string | null;
   priority: DecisionPriority;
   certainty: DecisionCertainty;
-  payload: MaintenanceDecisionPayload;
   payloadVersion: number;
   evidence: DecisionEvidence[];
   edited: boolean;
@@ -69,6 +73,18 @@ export type Decision = {
   updatedAt: string;
   can: DecisionCapabilities;
 };
+
+export type MaintenanceDecision = DecisionBase & {
+  actionType: 'maintenance.create_item';
+  payload: MaintenanceDecisionPayload;
+};
+
+export type MemoryDecision = DecisionBase & {
+  actionType: 'memory.remember';
+  payload: MemoryDecisionPayload;
+};
+
+export type Decision = MaintenanceDecision | MemoryDecision;
 
 export type DecisionScope = { propertyId: string } | { orgSlug: string };
 
@@ -101,14 +117,14 @@ export type DecideInput =
       action: 'approve';
       suggestionId: string;
       expectedVersion: number;
-      payload?: MaintenanceDecisionPayload;
+      payload?: MaintenanceDecisionPayload | MemoryDecisionPayload;
     }
   | { action: 'decline'; suggestionId: string; reason: DeclineReason; note?: string }
   | { action: 'revise'; suggestionId: string; instruction: string }
   | { action: 'undo'; suggestionId: string };
 
 /** The updated row; `can` stays as listed. */
-export type DecidedRow = Omit<Decision, 'can'>;
+export type DecidedRow = Omit<MaintenanceDecision, 'can'> | Omit<MemoryDecision, 'can'>;
 
 export function decide(input: DecideInput): Promise<DecidedRow> {
   const { suggestionId, ...rest } = input;

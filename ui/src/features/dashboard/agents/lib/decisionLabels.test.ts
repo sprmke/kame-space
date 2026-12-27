@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Decision } from '@/features/dashboard/agents/lib/agentDecisionsApi';
+import type {
+  Decision,
+  MaintenanceDecision,
+} from '@/features/dashboard/agents/lib/agentDecisionsApi';
 import {
   canUndo,
   guestNoteOutcome,
@@ -11,7 +14,7 @@ import {
   writeDecisionFilter,
 } from '@/features/dashboard/agents/lib/decisionsPageState';
 
-function decision(patch: Partial<Decision>): Decision {
+function decision(patch: Partial<MaintenanceDecision>): Decision {
   return {
     id: 'd1',
     propertyId: 'p1',

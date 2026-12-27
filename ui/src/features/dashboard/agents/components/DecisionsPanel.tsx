@@ -9,13 +9,21 @@ import { DecisionCard } from '@/features/dashboard/agents/components/DecisionCar
 import { DecisionDeclineDialog } from '@/features/dashboard/agents/components/DecisionDeclineDialog';
 import { DecisionEditDialog } from '@/features/dashboard/agents/components/DecisionEditDialog';
 import { DecisionReviseDialog } from '@/features/dashboard/agents/components/DecisionReviseDialog';
+import {
+  AgentMemoryDialog,
+  type MemoryDialogSave,
+  type MemoryDialogTarget,
+} from '@/features/dashboard/agents/components/AgentMemoryDialog';
 import { useDecide, useDecisions } from '@/features/dashboard/agents/hooks/useDecisions';
 import type {
   Decision,
   DecisionFilter,
   DecisionScope,
   DeclineReason,
+  MaintenanceDecision,
   MaintenanceDecisionPayload,
+  MemoryDecision,
+  MemoryDecisionPayload,
 } from '@/features/dashboard/agents/lib/agentDecisionsApi';
 import {
   DECISION_FILTER_OPTIONS,
@@ -58,7 +66,8 @@ export function DecisionsPanel({
   const query = useDecisions(scope, filter);
   const decideMutation = useDecide();
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Decision | null>(null);
+  const [editing, setEditing] = useState<MaintenanceDecision | null>(null);
+  const [editingNote, setEditingNote] = useState<MemoryDecision | null>(null);
   const [declining, setDeclining] = useState<Decision | null>(null);
   const [revising, setRevising] = useState<Decision | null>(null);
 
@@ -86,7 +95,10 @@ export function DecisionsPanel({
     }
   };
 
-  const approve = (decision: Decision, payload?: MaintenanceDecisionPayload) =>
+  const approve = (
+    decision: Decision,
+    payload?: MaintenanceDecisionPayload | MemoryDecisionPayload
+  ) =>
     run(
       decision,
       {
@@ -95,14 +107,47 @@ export function DecisionsPanel({
         expectedVersion: decision.payloadVersion,
         payload,
       },
-      'Approved and added to maintenance'
+      decision.actionType === 'memory.remember' ? 'Note saved' : 'Approved and added to maintenance'
     );
 
-  const handleEditApprove = async (decision: Decision, payload: MaintenanceDecisionPayload) => {
+  const handleEditApprove = async (
+    decision: MaintenanceDecision,
+    payload: MaintenanceDecisionPayload
+  ) => {
     const ok = await approve(decision, payload);
     if (ok) setEditing(null);
     return ok;
   };
+
+  const noteTarget = useMemo<MemoryDialogTarget | null>(
+    () =>
+      editingNote
+        ? {
+            mode: 'edit',
+            memory: {
+              id: editingNote.id,
+              scope: 'property',
+              propertyId: editingNote.propertyId,
+              conversationId: null,
+              kind: editingNote.payload.kind,
+              content: editingNote.payload.content,
+              createdAt: editingNote.createdAt,
+              updatedAt: editingNote.updatedAt,
+            },
+          }
+        : null,
+    [editingNote]
+  );
+
+  const handleNoteSave = async (save: MemoryDialogSave) => {
+    if (!editingNote || save.mode !== 'edit') return false;
+    const ok = await approve(editingNote, { content: save.content, kind: save.kind });
+    if (ok) setEditingNote(null);
+    return ok;
+  };
+
+  const openEdit = (decision: Decision) =>
+    decision.actionType === 'memory.remember' ? setEditingNote(decision) : setEditing(decision);
 
   const handleDecline = async (decision: Decision, reason: DeclineReason, note: string) => {
     const ok = await run(
@@ -183,7 +228,7 @@ export function DecisionsPanel({
                 canUndoAction={decision.can.undo}
                 busy={busyId === decision.id}
                 onApprove={(d) => void approve(d)}
-                onEdit={setEditing}
+                onEdit={openEdit}
                 onRevise={setRevising}
                 onDecline={setDeclining}
                 onUndo={handleUndo}
@@ -199,6 +244,14 @@ export function DecisionsPanel({
         onOpenChange={(open) => (open ? null : setEditing(null))}
         onApprove={handleEditApprove}
         saving={!!editing && busyId === editing.id}
+      />
+      <AgentMemoryDialog
+        target={noteTarget}
+        properties={[]}
+        scopeLabel={() => (editingNote ? (propertyName?.(editingNote) ?? 'This property') : '')}
+        saving={!!editingNote && busyId === editingNote.id}
+        onOpenChange={(open) => (open ? null : setEditingNote(null))}
+        onSave={handleNoteSave}
       />
       <DecisionDeclineDialog
         key={declining ? `decline-${declining.id}` : 'decline-closed'}

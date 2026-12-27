@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { CalendarDays, MessageSquare, Repeat, Sparkles, Wrench } from 'lucide-react';
 
+import { MemoryDecisionCard } from '@/features/dashboard/agents/components/MemoryDecisionCard';
 import type { Decision } from '@/features/dashboard/agents/lib/agentDecisionsApi';
 import {
   CERTAINTY_LABEL,
@@ -42,19 +43,23 @@ function formatYmd(ymd: string): string {
   return Number.isNaN(date.getTime()) ? ymd : format(date, 'EEE, MMM d');
 }
 
-export function DecisionCard({
-  decision,
-  propertyName,
-  threadHref,
-  canDecide,
-  canUndoAction,
-  busy,
-  onApprove,
-  onEdit,
-  onRevise,
-  onDecline,
-  onUndo,
-}: Props) {
+export function DecisionCard(props: Props) {
+  const { decision } = props;
+  if (decision.actionType === 'memory.remember') {
+    return <MemoryDecisionCard {...props} decision={decision} />;
+  }
+  const {
+    propertyName,
+    threadHref,
+    canDecide,
+    canUndoAction,
+    busy,
+    onApprove,
+    onEdit,
+    onRevise,
+    onDecline,
+    onUndo,
+  } = props;
   const payload = decision.payload;
   const pending = decision.status === 'pending';
   const statusLabel = decisionStatusLabel(decision.status);

@@ -116,3 +116,10 @@ export function guestNoteOutcome(decision: Decision): 'sent' | 'failed' | null {
   const note = decision.result?.guest_note;
   return note === 'sent' || note === 'failed' ? note : null;
 }
+
+/** The guest chat a decision came from, for the "Open chat" link. Notes have none. */
+export function decisionConversationId(decision: Decision): string | null {
+  return decision.actionType === 'maintenance.create_item'
+    ? (decision.payload.conversation_id ?? null)
+    : null;
+}

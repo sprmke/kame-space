@@ -15,7 +15,7 @@ type Status = 'pending' | 'executed' | 'declined' | 'undone' | 'auto_executed';
 export type DecisionFixture = {
   id: string;
   propertyId: string;
-  actionType: 'maintenance.create_item';
+  actionType: 'maintenance.create_item' | 'memory.remember';
   skillId: string;
   status: Status;
   title: string;
@@ -86,6 +86,23 @@ export function decisionFixture(patch: Partial<DecisionFixture> = {}): DecisionF
   };
 }
 
+/** A note the AI proposes from what the host told it (`memory.remember`). */
+export function noteDecisionFixture(patch: Partial<DecisionFixture> = {}): DecisionFixture {
+  return decisionFixture({
+    id: 'decision-e2e-note',
+    actionType: 'memory.remember',
+    skillId: 'host_instruction',
+    title: 'Our plumber is Mang Jun.',
+    summary: 'From what you told the AI',
+    rationale: null,
+    priority: 'normal',
+    certainty: 'clear',
+    payload: { content: 'Our plumber is Mang Jun.', kind: 'fact' },
+    evidence: [],
+    ...patch,
+  });
+}
+
 const TABS: Record<string, Status[]> = {
   pending: ['pending'],
   done: ['executed', 'auto_executed', 'undone'],
@@ -131,13 +148,16 @@ export async function installDecisionsMocks(
     if (body.action === 'approve') {
       if (body.payload && typeof body.payload === 'object') {
         row.payload = body.payload as Record<string, unknown>;
-        row.title = String(row.payload.label);
+        row.title = String(row.payload.label ?? row.payload.content);
         row.edited = true;
       }
       row.status = 'executed';
       row.decidedAt = now;
       row.undoUntil = new Date(Date.now() + 24 * 3_600_000).toISOString();
-      row.result = { maintenance_item_id: 'maint-e2e-001', guest_note: 'sent' };
+      row.result =
+        row.actionType === 'memory.remember'
+          ? { memory_id: 'memory-e2e-001', guest_note: 'not_requested' }
+          : { maintenance_item_id: 'maint-e2e-001', guest_note: 'sent' };
     } else if (body.action === 'decline') {
       row.status = 'declined';
       row.decidedAt = now;
@@ -147,6 +167,9 @@ export async function installDecisionsMocks(
       row.priority = 'normal';
       row.payloadVersion += 1;
       row.revisionCount += 1;
+      if (/plumber/i.test(String(body.instruction))) {
+        state.rows.unshift(noteDecisionFixture({ propertyId: row.propertyId }));
+      }
     } else if (body.action === 'undo') {
       row.status = 'undone';
       row.undoUntil = null;

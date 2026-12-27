@@ -1,7 +1,11 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-import { decisionFixture, installDecisionsMocks } from './shared/decisionsHarness';
+import {
+  decisionFixture,
+  installDecisionsMocks,
+  noteDecisionFixture,
+} from './shared/decisionsHarness';
 import {
   installPropertyTeamRbacMocks,
   TEAM_E2E_ORG_SLUG,
@@ -113,6 +117,48 @@ test.describe('@ci decisions', () => {
     await expect.poll(() => state.posts.at(-1)).toMatchObject({ action: 'revise' });
     await expect(card(page)).toContainText('Normal');
     await expect(card(page).getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
+  });
+
+  test('a fact told to the AI becomes a note to save', async ({ page }) => {
+    await page.addInitScript(() => window.localStorage.setItem('kh-cookie-consent', 'declined'));
+    const state = await openDecisions(page);
+
+    await card(page).getByRole('button', { name: 'Tell AI' }).click();
+    await page.getByLabel('What should change?').fill("Call Mang Jun, he's our plumber");
+    await page.getByRole('button', { name: 'Update draft' }).click();
+    await expect(page.getByText('Draft updated')).toBeVisible();
+
+    const note = card(page).filter({ hasText: 'Remember this' });
+    await expect(note).toContainText('Our plumber is Mang Jun.');
+    await expect(note.getByRole('button', { name: 'Tell AI' })).toHaveCount(0);
+
+    await note.getByRole('button', { name: 'Edit' }).click();
+    await page
+      .getByRole('dialog')
+      .getByLabel('Note', { exact: true })
+      .fill('Our plumber is Mang Jun. Call him first for leaks.');
+    await page.getByRole('radio', { name: 'How to' }).click();
+    await page.getByRole('button', { name: 'Save note' }).click();
+
+    await expect(page.getByText('Note saved')).toBeVisible();
+    await expect
+      .poll(() => state.posts.at(-1))
+      .toMatchObject({
+        action: 'approve',
+        suggestion_id: 'decision-e2e-note',
+        payload: {
+          content: 'Our plumber is Mang Jun. Call him first for leaks.',
+          kind: 'procedure',
+        },
+      });
+  });
+
+  test('a member without the AI notes permission sees the note read-only', async ({ page }) => {
+    await openDecisions(page, {
+      rows: [noteDecisionFixture({ can: { decide: false, undo: false, openChat: false } })],
+    });
+    await expect(card(page)).toContainText('Our plumber is Mang Jun.');
+    await expect(card(page).getByRole('button', { name: 'Save note' })).toHaveCount(0);
   });
 
   test('undoes an automatic action from Done', async ({ page }) => {

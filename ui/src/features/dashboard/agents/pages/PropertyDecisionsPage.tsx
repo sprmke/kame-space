@@ -5,7 +5,10 @@ import { useSearchParams } from 'react-router-dom';
 import { DecisionsPanel } from '@/features/dashboard/agents/components/DecisionsPanel';
 import { useDecisionCounts } from '@/features/dashboard/agents/hooks/useDecisions';
 import type { DecisionFilter } from '@/features/dashboard/agents/lib/agentDecisionsApi';
-import { DECISIONS_TITLE } from '@/features/dashboard/agents/lib/decisionLabels';
+import {
+  DECISIONS_TITLE,
+  decisionConversationId,
+} from '@/features/dashboard/agents/lib/decisionLabels';
 import {
   agentSettingsHref,
   parseDecisionFilter,
@@ -39,11 +42,12 @@ export function PropertyDecisionsPage() {
         onFilterChange={setFilter}
         agentsEnabled={counts.data?.enabled ?? true}
         settingsHref={orgAccess?.canEditAiAssistant ? agentSettingsHref(orgSlug) : null}
-        threadHref={(decision) =>
-          decision.payload.conversation_id
-            ? `${propertyInboxPath(orgSlug, propertySlug)}?conversationId=${decision.payload.conversation_id}`
-            : null
-        }
+        threadHref={(decision) => {
+          const conversationId = decisionConversationId(decision);
+          return conversationId
+            ? `${propertyInboxPath(orgSlug, propertySlug)}?conversationId=${conversationId}`
+            : null;
+        }}
       />
     </AdminMobilePage>
   );

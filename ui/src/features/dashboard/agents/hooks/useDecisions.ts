@@ -11,6 +11,7 @@ import {
   type DecisionScope,
 } from '@/features/dashboard/agents/lib/agentDecisionsApi';
 import { MAINTENANCE_SUMMARY_KEY } from '@/features/dashboard/maintenance/hooks/useMaintenanceSummary';
+import { AGENT_MEMORIES_KEY } from '@/features/dashboard/agents/hooks/useAgentMemories';
 
 export const DECISIONS_KEY = ['agent-decisions'] as const;
 export const DECISION_COUNTS_KEY = ['agent-decision-counts'] as const;
@@ -55,6 +56,7 @@ export function useDecide() {
       void queryClient.invalidateQueries({ queryKey: DECISION_COUNTS_KEY });
       void queryClient.invalidateQueries({ queryKey: ['maintenance-items'] });
       void queryClient.invalidateQueries({ queryKey: MAINTENANCE_SUMMARY_KEY });
+      void queryClient.invalidateQueries({ queryKey: AGENT_MEMORIES_KEY });
     },
   });
 }

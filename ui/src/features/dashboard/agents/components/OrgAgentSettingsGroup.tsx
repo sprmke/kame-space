@@ -37,6 +37,7 @@ type Draft = Pick<AgentSettings, 'enabled' | 'autonomy' | 'notifyGuest' | 'disab
 
 const ACTION_LABEL: Record<AgentActionType, string> = {
   'maintenance.create_item': 'Maintenance items from guest reports',
+  'memory.remember': 'Notes from what you tell the AI',
 };
 
 function toDraft(settings: AgentSettings): Draft {
