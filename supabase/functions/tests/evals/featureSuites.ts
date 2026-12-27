@@ -324,9 +324,7 @@ async function posterSuite(): Promise<CaseResult[]> {
               (POSTER_ARCHETYPES as readonly string[]).includes(a)
             ),
             distinctArchetypes: new Set(archetypes).size === archetypes.length,
-            headline: copy.every(
-              (c) => typeof c.headline === 'string' && c.headline.trim() !== ''
-            ),
+            headline: copy.every((c) => typeof c.headline === 'string' && c.headline.trim() !== ''),
             ctas: copy.every((c) => typeof c.cta === 'string' && c.cta.trim() !== ''),
           },
           archetypes.join(', ')
