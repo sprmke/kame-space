@@ -49,13 +49,14 @@ async function runCase(id: string, fn: () => Promise<Check>): Promise<CaseResult
     const value = await fn();
     return { id, latencyMs: Date.now() - started, ...value };
   } catch (err) {
-    return caseError(id, err);
+    return caseError(id, err, Date.now() - started);
   }
 }
 
-function caseError(id: string, err: unknown): CaseResult {
+/** A failed call keeps its elapsed time, so timeouts count toward p95. */
+function caseError(id: string, err: unknown, latencyMs: number): CaseResult {
   const message = err instanceof Error ? err.message : String(err);
-  return { id, pass: false, latencyMs: 0, note: `error: ${message}` };
+  return { id, pass: false, latencyMs, note: `error: ${message}` };
 }
 
 /** Every failed check, by name, or a pass. */
@@ -261,7 +262,7 @@ async function trendsSuite(): Promise<CaseResult[]> {
   try {
     result = await runTrendClassify(candidates, {});
   } catch (err) {
-    return [caseError('classify', err)];
+    return [caseError('classify', err, Date.now() - started)];
   }
   const latencyMs = Date.now() - started;
   const kept = new Set([...result.topics.map((t) => t.key), ...result.merges.map((m) => m.from)]);
@@ -323,7 +324,7 @@ async function posterSuite(): Promise<CaseResult[]> {
               (POSTER_ARCHETYPES as readonly string[]).includes(a)
             ),
             distinctArchetypes: new Set(archetypes).size === archetypes.length,
-            noStockHeadline: copy.every(
+            headline: copy.every(
               (c) => typeof c.headline === 'string' && c.headline.trim() !== ''
             ),
             ctas: copy.every((c) => typeof c.cta === 'string' && c.cta.trim() !== ''),
@@ -472,7 +473,7 @@ async function smartPricingSuite(): Promise<CaseResult[]> {
           {
             rationales: output.seasonRationales.length >= 2,
             shortNotes: output.seasonRationales.every((r) => r.text.length <= 200),
-            boundsInRange:
+            boundsSuggested:
               !c.wantBounds ||
               (output.suggestedMinPrice != null && output.suggestedMaxPrice != null),
           },
