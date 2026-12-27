@@ -106,7 +106,8 @@ const GEMINI_2_5_FLASH: ModelPrice = {
 
 /**
  * The Gemini step: the free key pool (GEMINI_API_KEYS) first, then the paid key (GEMINI_API_KEY).
- * Free first keeps today's key choice, where GEMINI_API_KEYS wins when both are set.
+ * Free first keeps today's key choice, where GEMINI_API_KEYS wins when both are set. Credits-first
+ * chains reverse it: the paid key, then the free pool as the last Gemini stop.
  */
 function geminiSteps(
   { model, inputUsdPer1M, outputUsdPer1M }: ModelPrice,
