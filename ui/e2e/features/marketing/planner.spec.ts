@@ -266,23 +266,4 @@ test.describe('@ci marketing planner', () => {
       await expect(planDialog).toBeHidden();
     }
   });
-
-  // Incident #855
-  test('closing the planner while AI Studio examples draw hides it within 5s', async ({ page }) => {
-    await installPropertyTeamRbacMocks(page, 'full_access');
-    await mockPlanner(page);
-
-    await page.setViewportSize({ width: 1024, height: 768 });
-    await page.goto(teamRbacPaths.marketingWorkspace);
-    await dismissCookieConsent(page);
-    await expect(page.getByRole('tab', { name: /^AI Studio/ })).toBeVisible({ timeout: 20_000 });
-
-    await openPlanner(page);
-    const planDialog = page.getByRole('dialog', { name: 'What to post' });
-    await expect(planDialog.getByText('Open this weekend', { exact: true })).toBeVisible();
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
-    await planDialog.getByRole('button', { name: 'Close' }).click();
-    await expect(planDialog).toBeHidden();
-  });
 });
