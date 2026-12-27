@@ -33,7 +33,6 @@ type Props = {
  * Nested item / setup / share dialogs portal on top of this shell.
  */
 export function PlannerModal({ open, onOpenChange }: Props) {
-  // Example posters behind the modal would otherwise keep interrupting the close transition.
   useEffect(() => {
     if (!open) return;
     holdMarketingRenders();

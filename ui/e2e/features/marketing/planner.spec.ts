@@ -267,8 +267,7 @@ test.describe('@ci marketing planner', () => {
     }
   });
 
-  // Incident #855: on a loaded CI runner the AI Studio example posters draw behind the modal
-  // and kept the close transition from committing for about 5s.
+  // Incident #855
   test('closing the planner while AI Studio examples draw hides it within 5s', async ({ page }) => {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
