@@ -35,7 +35,6 @@ type Props = DecisionCardActions & {
   threadHref?: string | null;
   canDecide: boolean;
   canUndoAction: boolean;
-  /** The action running on this card, if any: its button spins and the rest disable. */
   busyAction: DecideInput['action'] | null;
 };
 

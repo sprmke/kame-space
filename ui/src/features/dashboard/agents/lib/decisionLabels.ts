@@ -50,7 +50,7 @@ const NOTE_DECLINE_REASON_OPTIONS: { value: DeclineReason; label: string }[] = [
 ];
 
 export function declineReasonOptions(
-  actionType: Decision['actionType']
+  actionType: Decision['actionType'] | undefined
 ): { value: DeclineReason; label: string }[] {
   return actionType === 'memory.remember' ? NOTE_DECLINE_REASON_OPTIONS : DECLINE_REASON_OPTIONS;
 }

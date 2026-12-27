@@ -23,8 +23,14 @@ const { proposeRememberedNote, REMEMBER_SKILL_ID, reviseSuggestionAsHost } =
   await import('../_shared/agents/agentDecisions.ts');
 const { createAgentMemory, countActiveMemories, MAX_ACTIVE_MEMORIES_PER_ORG } =
   await import('../_shared/agents/agentMemory.ts');
-const { createSuggestion, declineSuggestion, executeSuggestion, undoSuggestion, getSuggestion } =
-  await import('../_shared/agents/agentSuggestions.ts');
+const {
+  createSuggestion,
+  declineSuggestion,
+  executeSuggestion,
+  getSuggestion,
+  SuggestionConflictError,
+  undoSuggestion,
+} = await import('../_shared/agents/agentSuggestions.ts');
 const { getAgentOrgSettings, upsertAgentOrgSettings } =
   await import('../_shared/agents/agentSettings.ts');
 
@@ -281,14 +287,16 @@ Deno.test({
         userId: approver.userId,
         reason: 'other',
       });
-      const handled = await assertRejects(() =>
-        executeSuggestion(
-          declined,
-          { approver },
-          { expectedVersion: declined.payload_version, mode: 'approved' }
-        )
+      const handled = await assertRejects(
+        () =>
+          executeSuggestion(
+            declined,
+            { approver },
+            { expectedVersion: declined.payload_version, mode: 'approved' }
+          ),
+        SuggestionConflictError
       );
-      assertEquals((handled as { code?: string }).code, 'already_handled');
+      assertEquals(handled.code, 'already_handled');
     } finally {
       await sb.from('agent_memories').delete().like('content', `${fillerTag}%`);
       await sb
