@@ -8,6 +8,7 @@ import { createServiceClient } from './orgAuth.ts';
 import {
   deleteBlockedRangesCovering,
   insertBlockedRange,
+  isValidCalendarDateKey,
   loadBlockedDateKeys,
 } from './propertyBlockedDates.ts';
 import { ensurePropertySettings } from './propertySettingsSeed.ts';
@@ -539,9 +540,6 @@ export async function savePropertyPricing(
   patch: PropertyPricingPatch,
   options?: { userId?: string | null }
 ): Promise<PropertyPricingDto> {
-  await ensurePropertySettings(propertyId);
-  const supabase = createServiceClient();
-
   const settingsPatch: Record<string, unknown> = {};
   const fields: Array<[keyof PropertyPricingPatch, string, string]> = [
     ['weekdayNightlyRate', 'weekday_nightly_rate', 'Weekday rate'],
@@ -564,6 +562,26 @@ export async function savePropertyPricing(
     settingsPatch.pricing_holiday_rules = validateHolidayRules(patch.holidayRules);
   }
 
+  const savedAt = new Date().toISOString();
+  const overrideRows = Object.entries(patch.dateOverrides ?? {}).map(([date, rate]) => {
+    if (!isValidCalendarDateKey(date)) {
+      throw new Error('Override dates must be valid YYYY-MM-DD dates');
+    }
+    const validated = validateMoneyField(rate, 'Override rate');
+    if (typeof validated === 'string') throw new Error(validated);
+    if (validated === null) throw new Error('Override rate is required');
+    return {
+      property_id: propertyId,
+      pricing_date: date,
+      nightly_rate: validated,
+      updated_at: savedAt,
+    };
+  });
+
+  // Everything above only checks. Nothing is written until the whole patch is valid.
+  await ensurePropertySettings(propertyId);
+  const supabase = createServiceClient();
+
   if (Object.keys(settingsPatch).length > 0) {
     const { error } = await supabase
       .from('app_settings')
@@ -576,35 +594,25 @@ export async function savePropertyPricing(
   }
 
   if (patch.dateOverrides !== undefined) {
+    if (overrideRows.length > 0) {
+      const { error: saveError } = await supabase
+        .from('property_pricing_date_overrides')
+        .upsert(overrideRows, { onConflict: 'property_id,pricing_date' });
+
+      if (saveError) {
+        throw new Error(`Failed to save pricing overrides: ${saveError.message}`);
+      }
+    }
+
+    // After the save, so a failed save leaves the old overrides in place.
     const { error: deleteError } = await supabase
       .from('property_pricing_date_overrides')
       .delete()
-      .eq('property_id', propertyId);
+      .eq('property_id', propertyId)
+      .lt('updated_at', savedAt);
 
     if (deleteError) {
       throw new Error(`Failed to clear pricing overrides: ${deleteError.message}`);
-    }
-
-    const rows = Object.entries(patch.dateOverrides).map(([date, rate]) => {
-      const validated = validateMoneyField(rate, 'Override rate');
-      if (typeof validated === 'string') throw new Error(validated);
-      if (validated === null) throw new Error('Override rate is required');
-      return {
-        property_id: propertyId,
-        pricing_date: date,
-        nightly_rate: validated,
-        updated_at: new Date().toISOString(),
-      };
-    });
-
-    if (rows.length > 0) {
-      const { error: insertError } = await supabase
-        .from('property_pricing_date_overrides')
-        .insert(rows);
-
-      if (insertError) {
-        throw new Error(`Failed to save pricing overrides: ${insertError.message}`);
-      }
     }
   }
 

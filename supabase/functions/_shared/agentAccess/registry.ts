@@ -13,7 +13,7 @@
  *
  * Never listed: token management, team, roles, invites, billing, plans, integration settings,
  * secrets, identity and verification documents, guest endpoints, crons, webhooks, super admin,
- * refund amounts and deletes.
+ * refund amounts, a guest's email or phone, and deletes.
  */
 
 export type AgentScope = 'read' | 'write';
@@ -27,6 +27,8 @@ export type AgentField = {
   description?: string;
   /** Allowed keys of an object field. An object without it accepts any key. */
   properties?: AgentFields;
+  /** The type of every value, for an object whose keys are data. */
+  values?: AgentField['type'];
 };
 
 export type AgentFields = Readonly<Record<string, AgentField>>;
@@ -215,8 +217,6 @@ export const AGENT_OPERATIONS: readonly AgentOperation[] = [
         properties: {
           primary_guest_name: text(),
           guest_facebook_name: text(),
-          guest_email: text(),
-          guest_phone_number: text(),
           check_in_time: text(),
           check_out_time: text(),
           number_of_adults: amount,
@@ -294,7 +294,12 @@ export const AGENT_OPERATIONS: readonly AgentOperation[] = [
       petFee: amount,
       parkingRateGuest: amount,
       guestAdditionalFee: amount,
-      dateOverrides: { type: 'object', description: 'YYYY-MM-DD to nightly rate' },
+      dateOverrides: {
+        type: 'object',
+        values: 'number',
+        description:
+          'YYYY-MM-DD to nightly rate. Replaces every existing override, so send the ones to keep too',
+      },
     },
   },
   {
@@ -627,6 +632,11 @@ function fieldsProblem(value: unknown, fields: AgentFields, at = ''): string | n
     if (field.enum && !field.enum.includes(record[key] as string)) {
       return `${at}${key} must be one of ${field.enum.join(', ')}`;
     }
+    if (field.values) {
+      const { values } = field;
+      const wrong = Object.entries(record[key] as object).find(([, v]) => typeOf(v) !== values);
+      if (wrong) return `${at}${key}.${wrong[0]} must be ${TYPE_LABELS[values]}`;
+    }
     if (field.properties) {
       const nested = fieldsProblem(record[key], field.properties, `${at}${key}.`);
       if (nested) return nested;
@@ -651,8 +661,14 @@ export function matchOperation(
         field.const === undefined || (body as Record<string, unknown> | null)?.[key] === field.const
     )
   );
+  // The one that lists every field sent comes last, so its problem is the one reported.
+  const listsAll = (operation: AgentOperation) =>
+    Object.keys(body ?? {}).every((key) => Object.hasOwn(operation.body ?? {}, key));
+  const ordered = (named.length > 0 ? named : [...candidates]).sort(
+    (a, b) => Number(listsAll(a)) - Number(listsAll(b))
+  );
   let reason = 'This operation is not available to agent tokens';
-  for (const operation of named.length > 0 ? named : candidates) {
+  for (const operation of ordered) {
     const problem =
       queryProblem(query, operation.query) ??
       (operation.body ? fieldsProblem(body, operation.body) : null);

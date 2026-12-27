@@ -123,6 +123,28 @@ Deno.test(
   }
 );
 
+Deno.test('price overrides from a token must be numbers by date', () => {
+  const save = (dateOverrides: unknown) =>
+    match('property-pricing', 'PATCH', 'property_id=p', { dateOverrides });
+  assertEquals(save({ '2027-01-01': 3000 }), 'pricing.update');
+  assertEquals(save({ '2027-01-01': '3000' }), 'dateOverrides.2027-01-01 must be a number');
+  assertEquals(save({ '2027-01-01': [] }), 'dateOverrides.2027-01-01 must be a number');
+  assertEquals(save({ '2027-01-01': null }), 'dateOverrides.2027-01-01 must be a number');
+});
+
+Deno.test('a token cannot change where the messages for a guest go', () => {
+  for (const field of ['guest_email', 'guest_phone_number']) {
+    assertEquals(
+      match('update-booking-details', 'POST', 'property_id=p', {
+        bookingId: 'b',
+        operation: 'patch',
+        payload: { [field]: 'x' },
+      }),
+      `payload.${field} is not available to agent tokens`
+    );
+  }
+});
+
 Deno.test('a cancellation from a token always follows the refund policy', () => {
   const cancel = { bookingId: 'b', confirm: true };
   assertEquals(match('cancel-booking', 'POST', 'property_id=p', cancel), 'bookings.cancel');
