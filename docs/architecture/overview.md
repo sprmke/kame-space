@@ -343,6 +343,8 @@ Until multi-tenant cutover, **two parallel stacks** share this git repo. Do not 
 
 **2026-10-27:** `fworvijbrwpyngycotbz` is both the dev and the production project until a separate dev project is created after launch. The T0 cutover is [here](../archive/operations/legacy-to-mt-prod-migration.md).
 
+**Previews:** Vercel cancels a preview build at once when a push changes only paths the app never reads (docs, CI config, migrations, edge functions outside `_shared`), and `qa/**` branches never deploy. Production always builds. Detail: [`deployment.md`](deployment.md).
+
 **CI:** `.github/workflows/ci.yml` runs five parallel jobs into a required `quality` gate. `cd-dev.yml` adds Playwright `@ci` then deploys `develop`. Local parity: `bun run ci:quality`.
 
 Full matrix: [`deployment.md`](deployment.md).
