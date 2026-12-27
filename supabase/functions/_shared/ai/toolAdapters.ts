@@ -42,6 +42,12 @@ type Block =
 
 type Message = { role: 'user' | 'assistant'; blocks: Block[] };
 
+type BlockOf<K extends Block['kind']> = Extract<Block, { kind: K }>;
+
+function ofKind<K extends Block['kind']>(blocks: Block[], ...kinds: K[]): BlockOf<K>[] {
+  return blocks.filter((block): block is BlockOf<K> => (kinds as string[]).includes(block.kind));
+}
+
 const NOT_RUN = { error: 'This tool call was not run.' };
 
 function toMessages(history: GeminiContent[]): Message[] {
@@ -203,12 +209,11 @@ export function parseAnthropicToolResponse(json: unknown): ToolTurn {
       .map((block) => block.text ?? '')
       .join('')
       .trim() || null;
-  const toolCalls = blocks
-    .filter((block) => block.type === 'tool_use' && block.name)
-    .map((block) => ({
-      name: block.name as string,
-      arguments: (block.input ?? {}) as Record<string, unknown>,
-    }));
+  const toolCalls = blocks.flatMap((block) =>
+    block.type === 'tool_use' && block.name
+      ? [{ name: block.name, arguments: (block.input ?? {}) as Record<string, unknown> }]
+      : []
+  );
   if (!text && toolCalls.length === 0) throw emptyTurn('anthropic');
   return {
     toolCalls,
@@ -219,9 +224,11 @@ export function parseAnthropicToolResponse(json: unknown): ToolTurn {
   };
 }
 
-function chatContent(blocks: Block[]) {
+function chatContent(blocks: BlockOf<'text' | 'media'>[]) {
   if (!blocks.some((block) => block.kind === 'media')) {
-    return blocks.map((block) => (block.kind === 'text' ? block.text : '')).join('\n');
+    return ofKind(blocks, 'text')
+      .map((block) => block.text)
+      .join('\n');
   }
   return blocks.map((block) =>
     block.kind === 'media'
@@ -229,9 +236,20 @@ function chatContent(blocks: Block[]) {
           type: 'image_url',
           image_url: { url: `data:${block.mimeType};base64,${block.data}` },
         }
-      : { type: 'text', text: block.kind === 'text' ? block.text : '' }
+      : { type: 'text', text: block.text }
   );
 }
+
+type ChatToolBody = {
+  model: string;
+  messages: Record<string, unknown>[];
+  tools?: unknown[];
+  tool_choice?: string;
+  max_completion_tokens?: number;
+  reasoning_effort?: string;
+  temperature?: number;
+  max_tokens?: number;
+};
 
 /**
  * OpenAI-compatible chat body with `tools`. Tool results become `tool` messages right after the
@@ -241,16 +259,18 @@ export function buildChatToolBody(
   provider: ChatCompletionProvider,
   model: string,
   req: ToolTurnRequest
-) {
+): ChatToolBody {
   const messages: Record<string, unknown>[] = req.system.trim()
     ? [{ role: 'system', content: req.system }]
     : [];
   for (const message of toMessages(req.history)) {
-    const results = message.blocks.filter((block) => block.kind === 'result');
-    const calls = message.blocks.filter((block) => block.kind === 'call');
-    const rest = message.blocks.filter((block) => block.kind === 'text' || block.kind === 'media');
+    const results = ofKind(message.blocks, 'result');
+    const calls = ofKind(message.blocks, 'call');
+    const rest = ofKind(message.blocks, 'text', 'media');
     if (message.role === 'assistant') {
-      const text = rest.map((block) => (block.kind === 'text' ? block.text : '')).join('\n');
+      const text = ofKind(rest, 'text')
+        .map((block) => block.text)
+        .join('\n');
       messages.push({
         role: 'assistant',
         content: text || null,
@@ -334,12 +354,9 @@ export function parseChatToolResponse(provider: ChatCompletionProvider, json: un
   };
   const message = body.choices?.[0]?.message;
   const text = message?.content?.trim() || null;
-  const toolCalls = (message?.tool_calls ?? [])
-    .filter((call) => call.function?.name)
-    .map((call) => ({
-      name: call.function?.name as string,
-      arguments: parseArguments(call.function?.arguments),
-    }));
+  const toolCalls = (message?.tool_calls ?? []).flatMap(({ function: fn }) =>
+    fn?.name ? [{ name: fn.name, arguments: parseArguments(fn.arguments) }] : []
+  );
   if (!text && toolCalls.length === 0) throw emptyTurn(provider);
   return {
     toolCalls,

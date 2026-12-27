@@ -10,15 +10,15 @@
 import type { z } from 'zod';
 
 import { extractGeminiText, extractGeminiUsage } from '../aiGeminiKeys.ts';
-import { type AiFeature, type ChainStep, getModelConfig } from '../aiModelRouter.ts';
+import { getModelConfig, type AiFeature, type ChainStep } from '../aiModelRouter.ts';
 import {
   computePromptFingerprint,
   getCachedAiResponse,
   setCachedAiResponse,
 } from '../aiQuotaCache.ts';
-import { type AiCallTrace, assertOrgAndPropertyAiQuota } from '../aiUsageService.ts';
-import { type ChainResult, runChain, type StepContext } from './chainRunner.ts';
-import { type LlmBilling, logCall, meter, recordCallFailure } from './llmClient.ts';
+import { assertOrgAndPropertyAiQuota, type AiCallTrace } from '../aiUsageService.ts';
+import { runChain, type ChainResult, type StepContext } from './chainRunner.ts';
+import { logCall, meter, recordCallFailure, type LlmBilling } from './llmClient.ts';
 import {
   AiProviderError,
   anthropicMessages,
@@ -52,23 +52,14 @@ export type ToolDeclaration = {
 
 export type GeminiContentPart =
   | { text: string; thoughtSignature?: string }
-  | {
-      functionCall: { name: string; args: Record<string, unknown> };
-      thoughtSignature?: string;
-    }
+  | { functionCall: { name: string; args: Record<string, unknown> }; thoughtSignature?: string }
   | {
       functionResponse: { name: string; response: Record<string, unknown> };
       thoughtSignature?: string;
     }
-  | {
-      inlineData: { mimeType: string; data: string };
-      thoughtSignature?: string;
-    };
+  | { inlineData: { mimeType: string; data: string }; thoughtSignature?: string };
 
-export type GeminiContent = {
-  role: 'user' | 'model';
-  parts: GeminiContentPart[];
-};
+export type GeminiContent = { role: 'user' | 'model'; parts: GeminiContentPart[] };
 
 export type LlmToolRequest = {
   feature: AiFeature;
@@ -114,9 +105,7 @@ function buildToolRequestBody(
     maxOutputTokens: req.maxOutputTokens ?? maxOutputTokens,
   };
   // Some Gemini models reject thinkingBudget: 0 in tool mode — only send a non-zero budget.
-  if (thinkingBudget !== 0) {
-    generationConfig.thinkingConfig = { thinkingBudget };
-  }
+  if (thinkingBudget !== 0) generationConfig.thinkingConfig = { thinkingBudget };
 
   const contents =
     req.history && req.history.length > 0
@@ -134,11 +123,8 @@ function buildToolRequestBody(
         { name: t.name, description: t.description, parameters: t.parameters },
       ],
     }));
-    if (req.toolMode === 'any') {
-      body.toolConfig = { functionCallingConfig: { mode: 'ANY' } };
-    } else if (req.toolMode === 'none') {
-      body.toolConfig = { functionCallingConfig: { mode: 'NONE' } };
-    }
+    if (req.toolMode === 'any') body.toolConfig = { functionCallingConfig: { mode: 'ANY' } };
+    else if (req.toolMode === 'none') body.toolConfig = { functionCallingConfig: { mode: 'NONE' } };
   }
   return body;
 }
@@ -152,10 +138,7 @@ function parseToolCalls(json: unknown): LlmToolResult['toolCalls'] {
       functionCall?: { name?: string; args?: Record<string, unknown> };
     }>) {
       if (part.functionCall?.name) {
-        calls.push({
-          name: part.functionCall.name,
-          arguments: part.functionCall.args ?? {},
-        });
+        calls.push({ name: part.functionCall.name, arguments: part.functionCall.args ?? {} });
       }
     }
   }
@@ -187,10 +170,7 @@ function parseModelParts(json: unknown): GeminiContentPart[] {
       (typeof part.thought_signature === 'string' && part.thought_signature) ||
       undefined;
     if (part.functionCall && typeof part.functionCall === 'object') {
-      const fc = part.functionCall as {
-        name?: string;
-        args?: Record<string, unknown>;
-      };
+      const fc = part.functionCall as { name?: string; args?: Record<string, unknown> };
       // The field is typed as bytes (base64) server-side, so the placeholder must itself be valid
       // base64 — it does not claim to know the model's real reasoning state for that call, only
       // keeps the field present and well-formed for the no-signature-anywhere fallback case.
@@ -200,17 +180,9 @@ function parseModelParts(json: unknown): GeminiContentPart[] {
           : anyRealSignature
             ? {}
             : { thoughtSignature: MISSING_THOUGHT_SIGNATURE_PLACEHOLDER };
-      if (fc.name) {
-        out.push({
-          functionCall: { name: fc.name, args: fc.args ?? {} },
-          ...fcSig,
-        });
-      }
+      if (fc.name) out.push({ functionCall: { name: fc.name, args: fc.args ?? {} }, ...fcSig });
     } else if (typeof part.text === 'string') {
-      out.push({
-        text: part.text,
-        ...(signature ? { thoughtSignature: signature } : {}),
-      });
+      out.push({ text: part.text, ...(signature ? { thoughtSignature: signature } : {}) });
     } else if (part.inlineData && typeof part.inlineData === 'object') {
       const data = part.inlineData as { mimeType?: string; data?: string };
       if (data.mimeType && data.data) {
@@ -286,10 +258,6 @@ function callToolStep(
 /** OpenAI-compatible chat rejects more tools than this in one request. */
 const CHAT_MAX_TOOLS = 128;
 
-/**
- * Chain steps that can take this round: configured, every attachment's MIME type accepted, and
- * (chat format) no more tools than it allows.
- */
 function toolSteps(req: LlmToolRequest): ChainStep[] {
   const mimeTypes = (req.history ?? []).flatMap((content) =>
     content.parts.flatMap((part) => ('inlineData' in part ? [part.inlineData.mimeType] : []))
@@ -474,7 +442,6 @@ async function streamGeminiStep(
 ): Promise<ToolTurn | null> {
   const config = getModelConfig(req.feature);
   const key = providerKeys(step.provider)[0];
-  if (!key) return null;
   const url = `${GEMINI_API_BASE}/v1beta/${geminiModelPath(
     step.model,
     'streamGenerateContent'

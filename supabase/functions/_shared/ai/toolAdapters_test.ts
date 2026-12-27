@@ -149,10 +149,10 @@ Deno.test('chat body: assistant tool_calls, then one tool message per call', () 
   ]);
   assertEquals(body.messages[0], { role: 'system', content: 'You help hosts.' });
   assertEquals(body.tool_choice, 'required');
-  assertEquals((body as Record<string, unknown>).max_completion_tokens, 512);
-  assertEquals((body as Record<string, unknown>).reasoning_effort, 'none');
+  assertEquals(body.max_completion_tokens, 512);
+  assertEquals(body.reasoning_effort, 'none');
 
-  const groq = buildChatToolBody('groq', 'llama', turn()) as Record<string, unknown>;
+  const groq = buildChatToolBody('groq', 'llama', turn());
   assertEquals(groq.max_tokens, 512);
   assertEquals(groq.temperature, 0);
   assertEquals(groq.tool_choice, 'auto');
@@ -217,4 +217,17 @@ Deno.test('a turn with neither text nor a call is an empty response (the chain m
     () => parseChatToolResponse('openai', { choices: [{ message: { content: '' } }] }),
     AiProviderError
   );
+});
+
+Deno.test('a tool result whose call is no longer in history is sent as plain text', () => {
+  const body = buildAnthropicToolBody('claude-haiku-5-5', turn({ history: [history[2]] }));
+  assertEquals(body.messages, [
+    {
+      role: 'user',
+      content: [
+        { type: 'text', text: 'Result of get_rates: {"nightly":3500}' },
+        { type: 'text', text: 'Result of get_booking: {"status":"PENDING_REVIEW"}' },
+      ],
+    },
+  ]);
 });

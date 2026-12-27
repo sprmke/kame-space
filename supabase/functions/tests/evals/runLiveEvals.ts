@@ -243,6 +243,14 @@ async function importSuite(): Promise<CaseResult[]> {
   return out;
 }
 
+/** --routed: only the router's modules, as dashboard-assistant-chat sends them. */
+function routedTools(message: string) {
+  return selectToolDeclarations(
+    TOOL_DECLARATIONS,
+    routeAssistantModules({ message, attachedTypes: [], pageContext: {}, recentToolNames: [] })
+  );
+}
+
 async function assistantSuite(): Promise<CaseResult[]> {
   type Row = {
     id: string;
@@ -255,18 +263,7 @@ async function assistantSuite(): Promise<CaseResult[]> {
   const routed = Deno.args.includes('--routed');
   const out: CaseResult[] = [];
   for (const row of rows) {
-    // --routed: send only the router's modules (same as dashboard-assistant-chat).
-    const tools = routed
-      ? selectToolDeclarations(
-          TOOL_DECLARATIONS,
-          routeAssistantModules({
-            message: row.message,
-            attachedTypes: [],
-            pageContext: {},
-            recentToolNames: [],
-          })
-        )
-      : TOOL_DECLARATIONS;
+    const tools = routed ? routedTools(row.message) : TOOL_DECLARATIONS;
     const result = await runCase(row.id, async () => {
       const response = await generateWithTools({
         feature: 'dashboard_assistant',
@@ -578,19 +575,10 @@ async function trajectorySuite(): Promise<CaseResult[]> {
     PLAN_TASK_DECLARATION,
   ];
   for (const row of dashboardRows) {
-    // --routed: only the router's modules, as dashboard-assistant-chat sends them.
     const dashboardTools: ToolDeclaration[] = [
       ...metaTools,
       ...(routed
-        ? selectToolDeclarations(
-            TOOL_DECLARATIONS,
-            routeAssistantModules({
-              message: row.message,
-              attachedTypes: [],
-              pageContext: {},
-              recentToolNames: [],
-            })
-          ).filter((tool) => !metaTools.some((meta) => meta.name === tool.name))
+        ? routedTools(row.message).filter((tool) => !metaTools.some((m) => m.name === tool.name))
         : TOOL_DECLARATIONS),
     ];
     const result = await runCase(row.id, async () => {

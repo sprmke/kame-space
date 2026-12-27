@@ -28,9 +28,7 @@ const ANTHROPIC_UNSUPPORTED = new Set([
 const GEMINI_ONLY = new Set(['nullable', 'propertyOrdering', 'example', 'title']);
 
 function convertNode(node: unknown, dialect: JsonSchemaDialect, closeObjects = true): unknown {
-  if (Array.isArray(node)) {
-    return node.map((n) => convertNode(n, dialect, closeObjects));
-  }
+  if (Array.isArray(node)) return node.map((n) => convertNode(n, dialect, closeObjects));
   if (!node || typeof node !== 'object') return node;
   const src = node as Schema;
   const out: Schema = {};
@@ -61,12 +59,7 @@ function convertNode(node: unknown, dialect: JsonSchemaDialect, closeObjects = t
       const { type, enum: values, ...rest } = out;
       return {
         ...rest,
-        anyOf: [
-          { type, enum: values.filter((v) => v !== null) },
-          {
-            type: 'null',
-          },
-        ],
+        anyOf: [{ type, enum: values.filter((v) => v !== null) }, { type: 'null' }],
       };
     }
     out.type = [out.type, 'null'];
@@ -110,9 +103,7 @@ export function isStrictCompatible(schema: unknown): boolean {
     const names = Object.keys(node.properties as Schema);
     const required = new Set(Array.isArray(node.required) ? (node.required as string[]) : []);
     if (!names.every((n) => required.has(n))) return false;
-    if (!Object.values(node.properties as Schema).every(isStrictCompatible)) {
-      return false;
-    }
+    if (!Object.values(node.properties as Schema).every(isStrictCompatible)) return false;
   }
   if (node.items !== undefined && !isStrictCompatible(node.items)) return false;
   if (node.anyOf !== undefined && !isStrictCompatible(node.anyOf)) return false;
