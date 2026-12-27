@@ -86,16 +86,19 @@ export async function createAgentToken(
   const supabase = createServiceClient();
 
   const now = Date.now();
-  const { count, error: countError } = await supabase
-    .from('agent_tokens')
-    .select('id', { count: 'exact', head: true })
-    .eq('user_id', userId)
-    .is('revoked_at', null)
-    .gt('expires_at', new Date(now).toISOString());
-  if (countError) throw new EdgeError(500, 'Could not create the token');
-  if ((count ?? 0) >= MAX_ACTIVE_TOKENS) {
-    throw new EdgeError(409, 'Revoke a token before you create another one', 'agent_token_limit');
-  }
+  const activeTokens = async () => {
+    const { count, error } = await supabase
+      .from('agent_tokens')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .is('revoked_at', null)
+      .gt('expires_at', new Date(now).toISOString());
+    if (error || count === null) throw new EdgeError(500, 'Could not create the token');
+    return count;
+  };
+  const atLimit = () =>
+    new EdgeError(409, 'Revoke a token before you create another one', 'agent_token_limit');
+  if ((await activeTokens()) >= MAX_ACTIVE_TOKENS) throw atLimit();
 
   const { token, hash, prefix } = await generateAgentToken();
   const { data, error } = await supabase
@@ -114,6 +117,25 @@ export async function createAgentToken(
   if (error) {
     console.error('[agent-tokens] create failed:', error.message);
     throw new EdgeError(500, 'Could not create the token');
+  }
+
+  // Creates at the same moment can all pass the first count, so count again with this one in.
+  // Until this returns nobody has the token, so taking it back is safe.
+  const undo = () =>
+    supabase
+      .from('agent_tokens')
+      .delete()
+      .eq('id', (data as TokenRow).id);
+  let total: number;
+  try {
+    total = await activeTokens();
+  } catch (countError) {
+    await undo();
+    throw countError;
+  }
+  if (total > MAX_ACTIVE_TOKENS) {
+    await undo();
+    throw atLimit();
   }
   return { token, agentToken: serializeToken(data as TokenRow) };
 }

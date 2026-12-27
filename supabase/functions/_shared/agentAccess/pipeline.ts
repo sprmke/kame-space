@@ -58,13 +58,20 @@ function withOwnIdempotencyKey(req: Request, agent: AgentContext): Request {
   return carryAgentContext(req, new Request(req, { headers }));
 }
 
-async function redactResponse(req: Request, response: Response): Promise<Response> {
+async function redactResponse(
+  req: Request,
+  response: Response,
+  access: 'read' | 'write'
+): Promise<Response> {
   if (!response.ok) return response;
   let body: unknown;
   try {
     body = await response.json();
   } catch {
-    return jsonError(req, 'This response is not available to agent tokens', 403);
+    // A write has already run here, so its answer must not read as a refusal.
+    return access === 'write'
+      ? jsonError(req, 'The change was made, but its answer cannot be shown to agent tokens', 502)
+      : jsonError(req, 'This response is not available to agent tokens', 403);
   }
   const headers = new Headers(response.headers);
   headers.delete('content-length');
@@ -82,7 +89,9 @@ export async function runAgentRequest(
     const limited = await rateLimited(req, agent);
     if (limited) return limited;
 
-    if (agent.operation.access === 'read') return await redactResponse(req, await handler(req));
+    if (agent.operation.access === 'read') {
+      return await redactResponse(req, await handler(req), 'read');
+    }
 
     const eventId = await recordWriteStart(agent);
     if (eventId === null) {
@@ -90,7 +99,7 @@ export async function runAgentRequest(
     }
     const response = await handler(withOwnIdempotencyKey(req, agent));
     await recordWriteStatus(eventId, response.status);
-    return await redactResponse(req, response);
+    return await redactResponse(req, response, 'write');
   } catch (error) {
     return handleEdgeError(req, error, mountedName, 'Unauthorized');
   }

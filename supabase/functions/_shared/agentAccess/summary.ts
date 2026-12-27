@@ -16,8 +16,9 @@ const UPCOMING_DAYS = 14;
 const UPCOMING_LIMIT = 30;
 const THREAD_LIMIT = 20;
 const PROPERTIES_READ = 1000;
-/** Conversations read per organization before scoping them to the user's listings. */
+/** Conversations read per group of listings or channels the user can see. */
 const THREADS_READ = 500;
+const CHANNELS_READ = 500;
 /** Keeps an `id.in.(...)` filter inside the request URI limit. */
 const ID_CHUNK = 100;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -207,30 +208,51 @@ async function loadThreads(
   const organizationIds = [...new Set(listings.map((listing) => listing.organizationId))];
   const perOrg = await Promise.all(
     organizationIds.map(async (organizationId) => {
-      const [threads, channels] = await Promise.all([
-        supabase
+      const orgListings = listings.filter((row) => row.organizationId === organizationId);
+      const { data: channelRows, error: channelError } = await supabase
+        .from('social_channel_connections')
+        .select('id, property_id, parking_id')
+        .eq('organization_id', organizationId)
+        .in('platform', ['facebook', 'instagram'])
+        .in('status', ['connected', 'disconnected'])
+        .limit(CHANNELS_READ);
+      if (channelError) fail('channels', channelError.message);
+      const channels = (channelRows ?? []) as ChannelRow[];
+      const visibleChannels = channels.filter((channel) =>
+        threadListing(
+          { platform: 'meta', property_id: null, connection_id: channel.id },
+          channels,
+          orgListings
+        )
+      );
+
+      // Scoped in the query, so conversations of other listings cannot use up the limit.
+      const openThreads = async (column: 'property_id' | 'connection_id', ids: string[]) => {
+        const query = supabase
           .from('social_conversations')
           .select(
             'id, platform, property_id, connection_id, unread_count, reply_status, last_message_at'
           )
           .eq('organization_id', organizationId)
           .eq('conversation_type', 'dm')
+          .in(column, ids)
           .or('unread_count.gt.0,reply_status.eq.pending')
           .order('last_message_at', { ascending: false })
-          .limit(THREADS_READ),
-        supabase
-          .from('social_channel_connections')
-          .select('id, property_id, parking_id')
-          .eq('organization_id', organizationId)
-          .in('platform', ['facebook', 'instagram'])
-          .in('status', ['connected', 'disconnected'])
-          .limit(THREADS_READ),
+          .limit(THREADS_READ);
+        const { data, error } = await (column === 'property_id'
+          ? query.eq('platform', 'web')
+          : query.neq('platform', 'web'));
+        if (error) fail('threads', error.message);
+        return (data ?? []) as ThreadRow[];
+      };
+      const threads = await Promise.all([
+        ...chunks(orgListings.map((row) => row.id)).map((ids) => openThreads('property_id', ids)),
+        ...chunks(visibleChannels.map((row) => row.id)).map((ids) =>
+          openThreads('connection_id', ids)
+        ),
       ]);
-      if (threads.error) fail('threads', threads.error.message);
-      if (channels.error) fail('channels', channels.error.message);
-      const orgListings = listings.filter((row) => row.organizationId === organizationId);
-      return ((threads.data ?? []) as ThreadRow[]).flatMap((thread) => {
-        const listing = threadListing(thread, (channels.data ?? []) as ChannelRow[], orgListings);
+      return threads.flat().flatMap((thread) => {
+        const listing = threadListing(thread, channels, orgListings);
         return listing ? [{ thread, listing }] : [];
       });
     })

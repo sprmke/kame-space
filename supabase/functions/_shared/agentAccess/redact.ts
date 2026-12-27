@@ -33,6 +33,7 @@ const HIDDEN_FIELD = new RegExp(
     '^ip_prefix$',
     '^user_agent$',
     '^refund_reference$',
+    '^sd_refund_(method|cash_pickup_note)$',
   ].join('|')
 );
 

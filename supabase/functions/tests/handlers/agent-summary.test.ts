@@ -43,3 +43,38 @@ Deno.test('agent-summary covers only the user listings and names no guest', asyn
   );
   assert(!/name|email|phone|\*/.test(stays!.query.get('select')!));
 });
+
+Deno.test('threads the user cannot see never push out the ones they can', async () => {
+  resetDb();
+  const thread = (id: string, over: Record<string, unknown>) => ({
+    id,
+    organization_id: OWN.org,
+    conversation_type: 'dm',
+    platform: 'web',
+    property_id: null,
+    connection_id: null,
+    unread_count: 1,
+    reply_status: 'pending',
+    last_message_at: '2027-01-02T00:00:00Z',
+    ...over,
+  });
+  db.channels = [
+    { id: 'mine', organization_id: OWN.org, property_id: OWN.property, parking_id: null },
+    { id: 'parking', organization_id: OWN.org, property_id: null, parking_id: 'p' },
+  ].map((row) => ({ ...row, platform: 'facebook', status: 'connected' }));
+  db.threads = [
+    ...Array.from({ length: 300 }, (_, i) => thread(`hidden-web-${i}`, { property_id: 'gone' })),
+    ...Array.from({ length: 300 }, (_, i) =>
+      thread(`hidden-meta-${i}`, { platform: 'facebook', connection_id: 'parking' })
+    ),
+    thread('web', { property_id: OWN.property }),
+    thread('meta', { platform: 'facebook', connection_id: 'mine' }),
+  ];
+  const response = await callFunction('agent-summary', { token: await addToken() });
+  const summary = await response.json();
+  assertEquals(summary.needs_action.unread_threads, 2);
+  assertEquals(
+    summary.open_threads.map((row: { id: string }) => row.id),
+    ['web', 'meta']
+  );
+});
