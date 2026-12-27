@@ -42,8 +42,7 @@ import { catchPlanFeatureError, requirePropertyFeature } from '../_shared/planEn
 import { serveAuthenticated } from '../_shared/serveEdge.ts';
 
 const FILTERS: readonly SuggestionListFilter[] = ['pending', 'done', 'declined'];
-// Wave 1: every action type is maintenance work, so the view leaf is shared.
-const VIEW_PERMISSION = getAgentAction('maintenance.create_item').viewPermission;
+const MAINTENANCE_VIEW_PERMISSION = getAgentAction('maintenance.create_item').viewPermission;
 
 function readFilter(url: URL): SuggestionListFilter {
   const raw = url.searchParams.get('filter');
@@ -60,7 +59,7 @@ async function handleGet(req: Request, user: AuthenticatedUser): Promise<Respons
   let propertyIds: string[];
 
   if (propertyId) {
-    const access = await verifyPropertyAccess(req, propertyId, VIEW_PERMISSION, user);
+    const access = await verifyPropertyAccess(req, propertyId, MAINTENANCE_VIEW_PERMISSION, user);
     organizationId = access.org.id;
     propertyIds = [propertyId];
   } else if (orgSlug) {
@@ -69,7 +68,7 @@ async function handleGet(req: Request, user: AuthenticatedUser): Promise<Respons
     propertyIds = await resolvePropertyIdsWithPermissionForOrgUser(
       user.id,
       org.id,
-      VIEW_PERMISSION
+      MAINTENANCE_VIEW_PERMISSION
     );
   } else {
     return jsonError(req, 'property_id or org_slug is required', 400);

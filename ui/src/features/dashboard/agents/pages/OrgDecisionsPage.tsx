@@ -92,7 +92,6 @@ export function OrgDecisionsPage() {
         propertyFilter={propertyFilter}
         agentsEnabled={counts.data?.enabled ?? true}
         settingsHref={orgAccess?.canEditAiAssistant ? agentSettingsHref(orgSlug) : null}
-        // The server checks each property's permission on every decision.
         canDecide={() => true}
         canUndo={() => true}
         propertyName={(decision) =>

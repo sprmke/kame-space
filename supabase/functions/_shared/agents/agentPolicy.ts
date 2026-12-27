@@ -95,10 +95,6 @@ export function scheduledOnForPriority(priority: AgentPriority, todayYmd: string
   return addDaysYmd(todayYmd, SCHEDULE_OFFSET_DAYS[priority]);
 }
 
-export function priorityRank(priority: AgentPriority): number {
-  return AGENT_PRIORITIES.indexOf(priority);
-}
-
 /** Stable JSON: object keys sorted at every level, so equal payloads hash equally. */
 export function canonicalJson(value: unknown): string {
   if (value === null || typeof value !== 'object') return JSON.stringify(value ?? null);

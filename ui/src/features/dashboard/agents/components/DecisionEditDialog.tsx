@@ -50,7 +50,6 @@ function samePayload(a: MaintenanceDecisionPayload, b: MaintenanceDecisionPayloa
 
 export function DecisionEditDialog({ decision, onOpenChange, onApprove, saving }: Props) {
   const open = !!decision;
-  // The parent keys this dialog by decision id, so a refetch never resets an edit in progress.
   const [draft, setDraft] = useState<MaintenanceDecisionPayload | null>(() =>
     decision ? { ...decision.payload } : null
   );

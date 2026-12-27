@@ -152,7 +152,11 @@ export async function createSuggestion(
     run_id: input.runId ?? null,
     expires_at: new Date(Date.now() + SUGGESTION_TTL_DAYS * 86400_000).toISOString(),
   };
-  const { data, error } = await sb.from('agent_suggestions').insert(insert).select(SUGGESTION_COLUMNS).single();
+  const { data, error } = await sb
+    .from('agent_suggestions')
+    .insert(insert)
+    .select(SUGGESTION_COLUMNS)
+    .single();
   if (!error) return { row: data as AgentSuggestionRow, created: true };
   if (error.code !== '23505') throw new Error(`create suggestion failed: ${error.message}`);
 
@@ -541,5 +545,3 @@ export function serializeSuggestion(row: AgentSuggestionRow) {
     updatedAt: row.updated_at,
   };
 }
-
-export type SerializedSuggestion = ReturnType<typeof serializeSuggestion>;

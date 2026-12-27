@@ -979,7 +979,6 @@ export async function executeGuestReceptionistTool(input: {
       .maybeSingle();
     const reportOrgId = orgRow?.organization_id ? String(orgRow.organization_id) : null;
     if (reportOrgId) {
-      // Orgs with AI agents on get a decision (or an auto-run item) instead of a direct write.
       const outcome = await fileGuestMaintenanceReport({
         organizationId: reportOrgId,
         propertyId,

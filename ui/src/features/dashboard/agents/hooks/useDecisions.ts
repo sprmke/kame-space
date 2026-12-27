@@ -53,7 +53,6 @@ export function useDecide() {
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: DECISIONS_KEY });
       void queryClient.invalidateQueries({ queryKey: DECISION_COUNTS_KEY });
-      // Approving or undoing creates or removes a maintenance item.
       void queryClient.invalidateQueries({ queryKey: ['maintenance-items'] });
       void queryClient.invalidateQueries({ queryKey: MAINTENANCE_SUMMARY_KEY });
     },

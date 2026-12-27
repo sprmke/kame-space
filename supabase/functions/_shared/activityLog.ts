@@ -1028,7 +1028,9 @@ export const ACTIVITY_ACTION_CATALOG = {
     targetType: 'subscription',
     summary: (c) =>
       `${label(c, 'A property')} was added to the plan${
-        num(c.metadata, 'true_up_php') ? ` (₱${num(c.metadata, 'true_up_php')} added to the next payment)` : ''
+        num(c.metadata, 'true_up_php')
+          ? ` (₱${num(c.metadata, 'true_up_php')} added to the next payment)`
+          : ''
       }`,
   },
   'billing.property_uncovered': {
@@ -1056,15 +1058,17 @@ export const ACTIVITY_ACTION_CATALOG = {
     category: 'plans_billing',
     severity: 'warning',
     targetType: 'subscription',
-    summary: (c) => `${c.actorName} recorded a refund${
-      num(c.metadata, 'amount') ? ` of ₱${num(c.metadata, 'amount')}` : ''
-    }`,
+    summary: (c) =>
+      `${c.actorName} recorded a refund${
+        num(c.metadata, 'amount') ? ` of ₱${num(c.metadata, 'amount')}` : ''
+      }`,
   },
   'billing.price_change_scheduled': {
     category: 'plans_billing',
     severity: 'notice',
     targetType: 'subscription',
-    summary: (c) => `A new plan price takes effect on ${str(c.metadata, 'effective_on') ?? 'a set date'}`,
+    summary: (c) =>
+      `A new plan price takes effect on ${str(c.metadata, 'effective_on') ?? 'a set date'}`,
   },
 
   // ── Verification & trust ────────────────────────────────────────────────
@@ -1135,9 +1139,7 @@ export const ACTIVITY_ACTION_CATALOG = {
     severity: 'notice',
     targetType: 'identity_verification',
     summary: (c) =>
-      `${c.actorName} reviewed an identity check (${
-        str(c.metadata, 'decision') ?? 'decided'
-      })`,
+      `${c.actorName} reviewed an identity check (${str(c.metadata, 'decision') ?? 'decided'})`,
   },
   'identity.verification_deleted': {
     category: 'verification',
@@ -1342,8 +1344,7 @@ export const ACTIVITY_ACTION_CATALOG = {
       `${c.actorName} generated a ${str(c.metadata, 'mode') ?? 'rules'} marketing plan for ${label(
         c,
         'a listing'
-      )}` +
-      (num(c.metadata, 'count') ? ` (${num(c.metadata, 'count')} items)` : ''),
+      )}` + (num(c.metadata, 'count') ? ` (${num(c.metadata, 'count')} items)` : ''),
   },
   'marketing.prepare_week_started': {
     category: 'marketing',
@@ -1363,8 +1364,7 @@ export const ACTIVITY_ACTION_CATALOG = {
       `A ${str(c.metadata, 'type') ?? 'marketing'} opportunity was added for ${label(
         c,
         'a listing'
-      )}` +
-      (num(c.metadata, 'count') ? ` (${num(c.metadata, 'count')} nights)` : ''),
+      )}` + (num(c.metadata, 'count') ? ` (${num(c.metadata, 'count')} nights)` : ''),
   },
   'marketing.plan_item_scheduled': {
     category: 'marketing',
@@ -1400,16 +1400,15 @@ export const ACTIVITY_ACTION_CATALOG = {
     category: 'marketing',
     severity: 'info',
     targetType: 'settings',
-    summary: (c) => `${c.actorName} changed marketing planner settings for ${label(c, 'a listing')}`,
+    summary: (c) =>
+      `${c.actorName} changed marketing planner settings for ${label(c, 'a listing')}`,
   },
   'marketing.calendar_event_saved': {
     category: 'marketing',
     severity: 'info',
     targetType: 'marketing_calendar_event',
     summary: (c) =>
-      `${c.actorName} saved the marketing calendar event ${
-        str(c.metadata, 'name') ?? 'an event'
-      }`,
+      `${c.actorName} saved the marketing calendar event ${str(c.metadata, 'name') ?? 'an event'}`,
   },
   'inbox.chat_template_sent': {
     category: 'inbox',
@@ -1510,14 +1509,6 @@ export const ACTIVITY_ACTION_CATALOG = {
     summary: (c) =>
       `${c.actorName} changed AI agent settings` +
       (str(c.metadata, 'state') ? ` (${str(c.metadata, 'state')})` : ''),
-  },
-  'agent.memory_changed': {
-    category: 'settings',
-    severity: 'info',
-    targetType: 'agent_memory',
-    summary: (c) =>
-      `${c.actorName} ${str(c.metadata, 'change') ?? 'updated'} an AI note` +
-      (c.targetLabel ? `: ${c.targetLabel}` : ''),
   },
   'ai.assistant_action_executed': {
     category: 'system',
