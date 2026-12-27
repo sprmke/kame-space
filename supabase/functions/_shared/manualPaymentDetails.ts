@@ -157,6 +157,27 @@ export async function bookingsWithManualReceiptUnderReview(
   return new Set((data ?? []).map((row) => String(row.booking_id)));
 }
 
+type BookingListRow = { id: unknown; status?: unknown };
+
+export function awaitingPaymentBookingIds(rows: BookingListRow[]): string[] {
+  return rows.filter((row) => row.status === 'PENDING_PAYMENT').map((row) => String(row.id));
+}
+
+/** Adds `parking_payment_under_review: true` to rows whose guest sent a receipt being checked. */
+export async function markParkingPaymentsUnderReview<T extends BookingListRow>(
+  rows: T[],
+  lookup: (bookingIds: string[]) => Promise<Set<string>> = bookingsWithManualReceiptUnderReview
+): Promise<Array<T & { parking_payment_under_review?: true }>> {
+  // A label only: a failed lookup must not break the bookings list or detail page.
+  const underReview = await lookup(awaitingPaymentBookingIds(rows)).catch((error) => {
+    console.error('[manualPaymentDetails] receipt review flag lookup failed', error);
+    return new Set<string>();
+  });
+  return rows.map((row) =>
+    underReview.has(String(row.id)) ? { ...row, parking_payment_under_review: true as const } : row
+  );
+}
+
 export async function orgHasManualReceiptUnderReview(organizationId: string): Promise<boolean> {
   const { data, error } = await createServiceClient()
     .from('manual_payment_receipts')
