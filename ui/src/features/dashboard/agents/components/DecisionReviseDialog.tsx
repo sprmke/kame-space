@@ -68,7 +68,14 @@ export function DecisionReviseDialog({ decision, onOpenChange, onRevise, saving 
               disabled={saving || trimmed.length < 2}
               onClick={() => void handleSave()}
             >
-              {saving ? <Loader2 className="size-4 animate-spin" aria-hidden /> : 'Update draft'}
+              {saving ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                  <span className="sr-only">Saving</span>
+                </>
+              ) : (
+                'Update draft'
+              )}
             </Button>
           </>
         }

@@ -1,10 +1,11 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   decide,
   fetchDecisionCounts,
   fetchDecisions,
   type DecideInput,
+  type DecidedRow,
   type Decision,
   type DecisionFilter,
   type DecisionScope,
@@ -24,7 +25,6 @@ export function useDecisions(scope: DecisionScope | null, filter: DecisionFilter
     queryKey: [...DECISIONS_KEY, scopeKey(scope), filter],
     queryFn: () => fetchDecisions(scope as DecisionScope, filter),
     enabled: !!scope,
-    placeholderData: keepPreviousData,
     staleTime: 30_000,
   });
 }
@@ -43,11 +43,11 @@ export function useDecisionCounts(scope: DecisionScope | null, options?: { enabl
 
 export function useDecide() {
   const queryClient = useQueryClient();
-  return useMutation<Decision, Error, DecideInput>({
+  return useMutation<DecidedRow, Error, DecideInput>({
     mutationFn: decide,
     onSuccess: (updated) => {
       queryClient.setQueriesData<Decision[]>({ queryKey: DECISIONS_KEY }, (rows) =>
-        rows?.map((row) => (row.id === updated.id ? updated : row))
+        rows?.map((row) => (row.id === updated.id ? { ...row, ...updated } : row))
       );
     },
     onSettled: () => {

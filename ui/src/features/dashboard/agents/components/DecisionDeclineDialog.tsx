@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import * as RadioGroupPrimitive from '@radix-ui/react-radio-group';
 import { Loader2 } from 'lucide-react';
 
 import type { Decision, DeclineReason } from '@/features/dashboard/agents/lib/agentDecisionsApi';
@@ -9,6 +10,7 @@ import { AdminDialogShell } from '@/components/AdminDialogShell';
 import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { RadioGroup } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { cn } from '@/lib/utils';
@@ -37,7 +39,7 @@ export function DecisionDeclineDialog({ decision, onOpenChange, onDecline, savin
   } = useGuardedClose({
     open,
     onOpenChange,
-    isDirty: note.trim().length > 0,
+    isDirty: reason !== null || note.trim().length > 0,
     onSave: handleSave,
     onDiscard: () => {
       setReason(null);
@@ -69,34 +71,40 @@ export function DecisionDeclineDialog({ decision, onOpenChange, onDecline, savin
               disabled={saving || !reason}
               onClick={() => void handleSave()}
             >
-              {saving ? <Loader2 className="size-4 animate-spin" aria-hidden /> : 'Decline'}
+              {saving ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                  <span className="sr-only">Saving</span>
+                </>
+              ) : (
+                'Decline'
+              )}
             </Button>
           </>
         }
       >
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Reason">
-            {DECLINE_REASON_OPTIONS.map((option) => {
-              const selected = reason === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => setReason(option.value)}
-                  className={cn(
-                    'min-h-[44px] rounded-full border px-3.5 text-sm font-medium transition-colors',
-                    selected
-                      ? 'border-primary-strong bg-primary-strong text-primary-foreground'
-                      : 'border-border bg-card text-foreground hover:bg-muted'
-                  )}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
+          <RadioGroup
+            aria-label="Reason"
+            value={reason ?? ''}
+            onValueChange={(value) => setReason(value as DeclineReason)}
+            className="flex flex-wrap gap-2"
+          >
+            {DECLINE_REASON_OPTIONS.map((option) => (
+              <RadioGroupPrimitive.Item
+                key={option.value}
+                value={option.value}
+                className={cn(
+                  'min-h-[44px] rounded-full border px-3.5 text-sm font-medium transition-colors',
+                  'focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-2',
+                  'border-border bg-card text-foreground hover:bg-muted',
+                  'data-[state=checked]:border-primary-strong data-[state=checked]:bg-primary-strong data-[state=checked]:text-primary-foreground'
+                )}
+              >
+                {option.label}
+              </RadioGroupPrimitive.Item>
+            ))}
+          </RadioGroup>
           <div className="space-y-1.5">
             <Label htmlFor="decision-decline-note">Note (optional)</Label>
             <Textarea

@@ -67,7 +67,7 @@ type Props = {
 
 export function OrgAgentSettingsGroup({ properties, readOnly }: Props) {
   const orgSlug = useOrgSlugParam();
-  const { data, isLoading, isError } = useAgentSettings(orgSlug);
+  const { data, isLoading, isError, refetch, isFetching } = useAgentSettings(orgSlug);
   const update = useUpdateAgentSettings(orgSlug);
   const [draft, setDraft] = React.useState<Draft | null>(null);
   const [baseline, setBaseline] = React.useState<Draft | null>(null);
@@ -98,8 +98,22 @@ export function OrgAgentSettingsGroup({ properties, readOnly }: Props) {
 
   useUnsavedChangesGuard({ isDirty: dirty && !readOnly, onSave: handleSave });
 
-  // An optional group: a failed or malformed read hides it instead of breaking the settings page.
-  if (isError || (data && !data.settings)) return null;
+  if (isError || (data && !data.settings)) {
+    return (
+      <AiSettingsFeatureGroup title={AI_SETTINGS_AGENTS_GROUP_TITLE} icon={Sparkles}>
+        <AiSettingsStatusNote>Could not load AI agent settings.</AiSettingsStatusNote>
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-[44px] sm:min-h-10"
+          disabled={isFetching}
+          onClick={() => void refetch()}
+        >
+          Try again
+        </Button>
+      </AiSettingsFeatureGroup>
+    );
+  }
   if (isLoading || !data || !draft) {
     return (
       <AiSettingsFeatureGroup title={AI_SETTINGS_AGENTS_GROUP_TITLE} icon={Sparkles}>

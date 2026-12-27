@@ -109,7 +109,10 @@ export function DecisionEditDialog({ decision, onOpenChange, onApprove, saving }
               onClick={() => void handleSave()}
             >
               {saving ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden />
+                <>
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                  <span className="sr-only">Saving</span>
+                </>
               ) : (
                 'Approve with changes'
               )}

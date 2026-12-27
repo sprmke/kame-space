@@ -14,8 +14,6 @@ import {
 import { useOrgContext } from '@/features/dashboard/org/components/RequireOrgContext';
 import { propertyInboxPath } from '@/features/dashboard/org/lib/tenantPaths';
 import { useOrgPermissions } from '@/features/dashboard/team/hooks/useOrgPermissions';
-import { usePropertyPermissions } from '@/features/dashboard/team/hooks/usePropertyPermissions';
-import { hasPropertyPermission } from '@/features/dashboard/team/lib/propertyPermissions';
 
 import { AdminMobilePage } from '@/components/mobile/MobileBrandHero';
 
@@ -25,13 +23,7 @@ export function PropertyDecisionsPage() {
   const filter = parseDecisionFilter(searchParams.get('tab'));
   const scope = { propertyId: property.id };
   const counts = useDecisionCounts(scope);
-  const { data: access } = usePropertyPermissions();
   const { data: orgAccess } = useOrgPermissions();
-
-  const permissions = access?.permissions;
-  const canDecide = hasPropertyPermission(permissions, 'maintenance.reminders:add');
-  const canUndo = hasPropertyPermission(permissions, 'maintenance.reminders:delete');
-  const canOpenInbox = hasPropertyPermission(permissions, 'inbox:view');
 
   const setFilter = useCallback(
     (next: DecisionFilter) =>
@@ -47,10 +39,8 @@ export function PropertyDecisionsPage() {
         onFilterChange={setFilter}
         agentsEnabled={counts.data?.enabled ?? true}
         settingsHref={orgAccess?.canEditAiAssistant ? agentSettingsHref(orgSlug) : null}
-        canDecide={() => canDecide}
-        canUndo={() => canUndo}
         threadHref={(decision) =>
-          canOpenInbox && decision.payload.conversation_id
+          decision.payload.conversation_id
             ? `${propertyInboxPath(orgSlug, propertySlug)}?conversationId=${decision.payload.conversation_id}`
             : null
         }

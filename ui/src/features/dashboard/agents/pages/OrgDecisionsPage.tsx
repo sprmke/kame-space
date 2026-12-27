@@ -17,13 +17,7 @@ import { propertyInboxPath } from '@/features/dashboard/org/lib/tenantPaths';
 import { useOrgPermissions } from '@/features/dashboard/team/hooks/useOrgPermissions';
 
 import { AdminMobilePage } from '@/components/mobile/MobileBrandHero';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { AdminSingleSelectFilter } from '@/components/navigation/AdminSingleSelectFilter';
 
 const ALL = 'all';
 
@@ -59,22 +53,18 @@ export function OrgDecisionsPage() {
 
   const propertyPicker =
     properties.length > 1 ? (
-      <Select value={propertyFilter ?? ALL} onValueChange={setProperty}>
-        <SelectTrigger
-          className="h-10 min-h-[44px] w-full sm:min-h-10 sm:w-56"
-          aria-label="Property"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL}>All properties</SelectItem>
-          {properties.map((p) => (
-            <SelectItem key={p.id} value={p.id}>
-              {p.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <AdminSingleSelectFilter
+        ariaLabel="Property"
+        value={propertyFilter ?? ALL}
+        onChange={setProperty}
+        options={[
+          { value: ALL, label: 'All properties' },
+          ...properties.map((p) => ({ value: p.id, label: p.name })),
+        ]}
+        isActive={(value) => value !== ALL}
+        triggerWidthClassName="w-full sm:w-56"
+        panelAlign="right"
+      />
     ) : null;
 
   return (
@@ -92,8 +82,6 @@ export function OrgDecisionsPage() {
         propertyFilter={propertyFilter}
         agentsEnabled={counts.data?.enabled ?? true}
         settingsHref={orgAccess?.canEditAiAssistant ? agentSettingsHref(orgSlug) : null}
-        canDecide={() => true}
-        canUndo={() => true}
         propertyName={(decision) =>
           decision.propertyId ? (byId.get(decision.propertyId)?.name ?? null) : null
         }

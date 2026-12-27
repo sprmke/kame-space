@@ -40,6 +40,9 @@ export type MaintenanceDecisionPayload = {
   guest_note?: string | null;
 };
 
+/** What the caller may do with this decision, from their permissions on its property. */
+export type DecisionCapabilities = { decide: boolean; undo: boolean; openChat: boolean };
+
 export type Decision = {
   id: string;
   propertyId: string | null;
@@ -64,6 +67,7 @@ export type Decision = {
   expiresAt: string;
   createdAt: string;
   updatedAt: string;
+  can: DecisionCapabilities;
 };
 
 export type DecisionScope = { propertyId: string } | { orgSlug: string };
@@ -103,14 +107,17 @@ export type DecideInput =
   | { action: 'revise'; suggestionId: string; instruction: string }
   | { action: 'undo'; suggestionId: string };
 
-export function decide(input: DecideInput): Promise<Decision> {
+/** The updated row; `can` stays as listed. */
+export type DecidedRow = Omit<Decision, 'can'>;
+
+export function decide(input: DecideInput): Promise<DecidedRow> {
   const { suggestionId, ...rest } = input;
   const body: Record<string, unknown> = { ...rest, suggestion_id: suggestionId };
   if (input.action === 'approve') {
     delete body.expectedVersion;
     body.expected_version = input.expectedVersion;
   }
-  return callEdgeFunction<Decision>('agent-suggestions', {
+  return callEdgeFunction<DecidedRow>('agent-suggestions', {
     method: 'POST',
     body: JSON.stringify(body),
   });

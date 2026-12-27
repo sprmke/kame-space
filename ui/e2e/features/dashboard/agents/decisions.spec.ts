@@ -168,6 +168,18 @@ test.describe('@ci decisions', () => {
     expect(overflow).toBe(false);
   });
 
+  test('shows a view-only member the card without actions', async ({ page }) => {
+    await openDecisions(page, {
+      rows: [decisionFixture({ can: { decide: false, undo: false, openChat: false } })],
+    });
+
+    await expect(card(page)).toContainText('Fix leaking bathroom sink');
+    for (const name of ['Approve', 'Edit', 'Tell AI', 'Decline']) {
+      await expect(card(page).getByRole('button', { name })).toHaveCount(0);
+    }
+    await expect(card(page).getByRole('link', { name: 'Open chat' })).toHaveCount(0);
+  });
+
   test('has no serious accessibility violations', async ({ page }) => {
     await openDecisions(page);
     await expect(card(page)).toBeVisible();

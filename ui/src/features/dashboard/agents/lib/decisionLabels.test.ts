@@ -41,6 +41,7 @@ function decision(patch: Partial<Decision>): Decision {
     expiresAt: '2027-01-03T00:00:00Z',
     createdAt: '2026-12-27T00:00:00Z',
     updatedAt: '2026-12-27T00:00:00Z',
+    can: { decide: true, undo: true, openChat: true },
     ...patch,
   };
 }

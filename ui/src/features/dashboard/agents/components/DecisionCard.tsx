@@ -16,6 +16,7 @@ import { recurrenceIntervalLabel } from '@/features/dashboard/finance/lib/recurr
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { formatManilaDateTime } from '@/utils/format/dates';
 
 export type DecisionCardActions = {
   onApprove: (decision: Decision) => void;
@@ -39,11 +40,6 @@ type Props = DecisionCardActions & {
 function formatYmd(ymd: string): string {
   const date = new Date(`${ymd}T12:00:00`);
   return Number.isNaN(date.getTime()) ? ymd : format(date, 'EEE, MMM d');
-}
-
-function formatWhen(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? '' : format(date, 'MMM d, h:mm a');
 }
 
 export function DecisionCard({
@@ -122,7 +118,7 @@ export function DecisionCard({
           {threadHref ? (
             <Link
               to={threadHref}
-              className="text-primary mt-1 inline-flex min-h-[32px] items-center gap-1 text-xs font-semibold"
+              className="text-primary inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold"
             >
               <MessageSquare className="size-3.5" aria-hidden />
               Open chat
@@ -160,7 +156,7 @@ export function DecisionCard({
 
       {!pending && decision.decidedAt ? (
         <p className="text-muted-foreground text-xs">
-          {formatWhen(decision.decidedAt)}
+          {formatManilaDateTime(decision.decidedAt)}
           {note === 'sent' ? ' · Guest updated' : null}
           {note === 'failed' ? ' · Guest update did not send' : null}
         </p>

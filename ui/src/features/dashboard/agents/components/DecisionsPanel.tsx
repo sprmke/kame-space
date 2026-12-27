@@ -26,14 +26,9 @@ import { DecisionsListSkeleton } from '@/components/skeletons/DecisionsSkeletons
 import { SegmentedControl } from '@/components/ui/sliding-tabs';
 import { friendlyToastError } from '@/lib/feedback/toastMessages';
 
-export type DecisionPermissions = {
-  canDecide: (decision: Decision) => boolean;
-  canUndo: (decision: Decision) => boolean;
+type Props = {
   threadHref: (decision: Decision) => string | null;
   propertyName?: (decision: Decision) => string | null;
-};
-
-type Props = DecisionPermissions & {
   scope: DecisionScope | null;
   filter: DecisionFilter;
   onFilterChange: (filter: DecisionFilter) => void;
@@ -57,8 +52,6 @@ export function DecisionsPanel({
   propertyFilter,
   settingsHref,
   agentsEnabled,
-  canDecide,
-  canUndo,
   threadHref,
   propertyName,
 }: Props) {
@@ -185,9 +178,9 @@ export function DecisionsPanel({
               <DecisionCard
                 decision={decision}
                 propertyName={propertyName?.(decision) ?? null}
-                threadHref={threadHref(decision)}
-                canDecide={canDecide(decision)}
-                canUndoAction={canUndo(decision)}
+                threadHref={decision.can.openChat ? threadHref(decision) : null}
+                canDecide={decision.can.decide}
+                canUndoAction={decision.can.undo}
                 busy={busyId === decision.id}
                 onApprove={(d) => void approve(d)}
                 onEdit={setEditing}

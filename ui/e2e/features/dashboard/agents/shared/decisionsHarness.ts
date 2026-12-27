@@ -36,6 +36,7 @@ export type DecisionFixture = {
   expiresAt: string;
   createdAt: string;
   updatedAt: string;
+  can: { decide: boolean; undo: boolean; openChat: boolean };
 };
 
 export function decisionFixture(patch: Partial<DecisionFixture> = {}): DecisionFixture {
@@ -80,6 +81,7 @@ export function decisionFixture(patch: Partial<DecisionFixture> = {}): DecisionF
     expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
     createdAt: now,
     updatedAt: now,
+    can: { decide: true, undo: true, openChat: true },
     ...patch,
   };
 }
