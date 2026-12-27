@@ -720,8 +720,21 @@ async function sumPropertyMonthCostUsd(propertyId: string): Promise<number> {
   return Math.round(total * 1_000_000) / 1_000_000;
 }
 
+/**
+ * Today's spend as hosts see it and as the daily cost limit counts it: the real cost, or the
+ * credits charged when that is less because a dearer provider answered. Credits are whole, so this
+ * can sit up to one credit per call above the Gemini cost (#935). The platform ceiling
+ * (`assertPlatformSpendCeiling`) counts the real cost.
+ */
+export function limitCostUsd(costUsd: number, credits: number, creditUnitUsd: number): number {
+  return creditUnitUsd > 0 ? Math.min(costUsd, credits * creditUnitUsd) : costUsd;
+}
+
 export async function getOrgAiUsageSummary(organizationId: string): Promise<AiUsageSummary> {
-  const orgSettings = await getAiPlatformOrgSettings(organizationId);
+  const [orgSettings, { creditUnitUsd }] = await Promise.all([
+    getAiPlatformOrgSettings(organizationId),
+    getAiPlatformGlobalSettings(),
+  ]);
   const sb = db();
   const today = todayUtcDate();
 
@@ -734,8 +747,12 @@ export async function getOrgAiUsageSummary(organizationId: string): Promise<AiUs
   if (todayError) throw new Error(todayError.message);
 
   const todayCallCount = Number(todayRow?.call_count ?? 0);
-  const todayCostUsd = Number(todayRow?.estimated_cost_usd ?? 0);
   const todayCreditsConsumed = Number(todayRow?.credits_consumed ?? 0);
+  const todayCostUsd = limitCostUsd(
+    Number(todayRow?.estimated_cost_usd ?? 0),
+    todayCreditsConsumed,
+    creditUnitUsd
+  );
   const monthCallCount = await sumMonthCallCount(organizationId);
   const monthCostUsd = await sumMonthCostUsd(organizationId);
   const monthCreditsConsumed = await sumMonthCreditsConsumed(organizationId);
@@ -877,10 +894,10 @@ export async function getPropertyAiUsageSummary(
   const resolvedOrgId = organizationId ?? (await resolveOrgIdForProperty(propertyId));
   if (!resolvedOrgId) throw new Error(`Could not resolve organization for property ${propertyId}`);
 
-  const { limits: propertyLimits, planTier } = await resolvePropertyAiLimits(
-    resolvedOrgId,
-    propertyId
-  );
+  const [{ limits: propertyLimits, planTier }, { creditUnitUsd }] = await Promise.all([
+    resolvePropertyAiLimits(resolvedOrgId, propertyId),
+    getAiPlatformGlobalSettings(),
+  ]);
 
   const sb = db();
   const today = todayUtcDate();
@@ -894,8 +911,12 @@ export async function getPropertyAiUsageSummary(
   if (todayError) throw new Error(todayError.message);
 
   const todayCallCount = Number(todayRow?.call_count ?? 0);
-  const todayCostUsd = Number(todayRow?.estimated_cost_usd ?? 0);
   const todayCreditsConsumed = Number(todayRow?.credits_consumed ?? 0);
+  const todayCostUsd = limitCostUsd(
+    Number(todayRow?.estimated_cost_usd ?? 0),
+    todayCreditsConsumed,
+    creditUnitUsd
+  );
   const monthCallCount = await sumPropertyMonthCallCount(propertyId);
   const monthCostUsd = await sumPropertyMonthCostUsd(propertyId);
   const monthCreditsConsumed = await sumPropertyMonthCreditsConsumed(propertyId);

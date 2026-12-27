@@ -26,6 +26,8 @@ const ENV_KEYS = [
   'ANTHROPIC_API_KEY',
   'OPENAI_API_KEY',
   'OPENCODE_GO_API_KEY',
+  'SUPABASE_URL',
+  'SUPABASE_SERVICE_ROLE_KEY',
   'AI_RESPONSE_CACHE_DISABLED',
   ...AI_FEATURES.map((feature) => `AI_CHAIN_OVERRIDE_${feature.toUpperCase()}`),
 ];
@@ -493,3 +495,54 @@ Deno.test(
     }
   }
 );
+
+/** Credits and real cost recorded for one org-billed receipt check answered by `answer`. */
+async function billedReceipt(keys: Record<string, string>, answer: () => Response) {
+  let daily: Record<string, unknown> = {};
+  await withEnv(
+    { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'test', ...keys },
+    async () => {
+      stubFetch(({ url, body }) => {
+        if (!url.startsWith('https://db.test')) return answer();
+        if (url.includes('/rpc/increment_ai_platform_usage_daily')) daily = body;
+        // A small credit unit, so rounding up to whole credits hides no difference.
+        return Response.json(
+          url.includes('global_settings') ? [{ id: 1, credit_unit_usd: 0.000001 }] : []
+        );
+      });
+      await generateText({
+        ...baseRequest,
+        feature: 'receipt_validation',
+        system: 's'.repeat(1600),
+        user: [
+          { text: 't'.repeat(767) },
+          { inlineData: { mimeType: 'image/jpeg', data: 'aGk=' } },
+          { inlineData: { mimeType: 'image/jpeg', data: 'aGk=' } },
+        ],
+        billing: { organizationId: 'org-1', quotaChecked: true },
+      });
+    }
+  );
+  return { credits: Number(daily.p_credits_consumed), costUsd: Number(daily.p_estimated_cost_usd) };
+}
+
+Deno.test('generateText - an image-heavy receipt on Claude never costs a host more', async () => {
+  const text = 'v'.repeat(260);
+  // What Gemini counts for this request when each image is at its lowest rate.
+  const gemini = await billedReceipt({ GEMINI_API_KEYS: 'free' }, () =>
+    Response.json({
+      candidates: [{ content: { parts: [{ text }] } }],
+      usageMetadata: { promptTokenCount: 576 + 2 * 256, candidatesTokenCount: 84 },
+    })
+  );
+  const claude = await billedReceipt({ ANTHROPIC_API_KEY: 'key' }, () =>
+    Response.json({
+      type: 'message',
+      content: [{ type: 'text', text }],
+      usage: { input_tokens: 4200, output_tokens: 125 },
+    })
+  );
+  assertEquals(gemini.credits, 536);
+  assertEquals(claude.costUsd, 0.00965);
+  assert(claude.credits > 0 && claude.credits <= gemini.credits, `${claude.credits} credits`);
+});
