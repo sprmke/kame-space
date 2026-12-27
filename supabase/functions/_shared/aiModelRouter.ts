@@ -455,7 +455,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 0,
     timeoutMs: 45000,
     pii: false,
-    chain: GEMINI_THEN_GROQ,
+    chain: CREDITS_FIRST,
   },
   marketing_video_generate: {
     model: 'veo-3.1-fast-generate-preview',

@@ -143,31 +143,44 @@ function monthsIn(text: string): { month: number; label: string }[] {
   return found;
 }
 
+/** The property's own name, removed so a unit number in it ("Azure North 1204") is not a claim. */
+function withoutPropertyName(text: string, propertyName: string | undefined): string {
+  const name = propertyName?.trim();
+  if (!name) return text;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(new RegExp(escaped, 'gi'), ' ');
+}
+
 /**
  * Check one piece of copy. Empty copy is a violation too: a blank hook is worse than
  * the rules template it replaced.
  */
-export function guardPlanCopy(text: string, claims: PlannerClaims): GuardViolation[] {
+export function guardPlanCopy(
+  text: string,
+  claims: PlannerClaims,
+  facts: GuardFacts = {}
+): GuardViolation[] {
   const trimmed = text.trim();
   if (!trimmed) {
     return [{ kind: 'empty', value: '', reason: 'empty copy' }];
   }
 
+  const checked = withoutPropertyName(trimmed, facts.propertyName);
   const violations: GuardViolation[] = [];
   const allowed = allowedNumbers(claims);
-  for (const raw of numbersIn(trimmed)) {
+  for (const raw of numbersIn(checked)) {
     const value = parseNumber(raw);
     if (!Number.isFinite(value)) continue;
     if (isAllowedNumber(value, allowed)) continue;
     violations.push({ kind: 'number', value: raw, reason: 'number is not in the claims' });
   }
 
-  for (const raw of nightCountViolations(trimmed, claims)) {
+  for (const raw of nightCountViolations(checked, claims)) {
     violations.push({ kind: 'number', value: raw, reason: 'night count is not in the claims' });
   }
 
   const allowedMonthSet = allowedMonths(claims);
-  for (const { month, label } of monthsIn(trimmed)) {
+  for (const { month, label } of monthsIn(checked)) {
     if (allowedMonthSet.has(month)) continue;
     violations.push({ kind: 'month', value: label, reason: 'month is not in the claims' });
   }
@@ -194,7 +207,8 @@ export type GuardResult = {
  */
 export function guardPlanBriefs(
   copies: readonly GuardedItemCopy[],
-  claimsByKey: ReadonlyMap<string, PlannerClaims>
+  claimsByKey: ReadonlyMap<string, PlannerClaims>,
+  facts: GuardFacts = {}
 ): GuardResult {
   const accepted: GuardedItemCopy[] = [];
   const rejected: Array<{ itemKey: string; violations: GuardViolation[] }> = [];
@@ -209,10 +223,10 @@ export function guardPlanBriefs(
       continue;
     }
     const violations = [
-      ...guardPlanCopy(copy.title ?? '', claims),
-      ...guardPlanCopy(copy.hook ?? '', claims),
-      ...guardPlanCopy(copy.message ?? '', claims),
-      ...guardPlanCopy(copy.cta ?? '', claims),
+      ...guardPlanCopy(copy.title ?? '', claims, facts),
+      ...guardPlanCopy(copy.hook ?? '', claims, facts),
+      ...guardPlanCopy(copy.message ?? '', claims, facts),
+      ...guardPlanCopy(copy.cta ?? '', claims, facts),
     ];
     if (violations.length > 0) {
       rejected.push({ itemKey: copy.itemKey, violations });

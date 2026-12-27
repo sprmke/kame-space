@@ -74,6 +74,7 @@ const CREDITS_FIRST: Partial<
   receipt_validation: { credits: ['anthropic', 'openai'], groq: true },
   import_column_map: { credits: ['anthropic', 'openai'], groq: true },
   review_draft: { credits: ['anthropic', 'openai'], groq: true },
+  marketing_plan_brief: { credits: ['anthropic', 'openai'], groq: true },
   booking_ai_summary_pets: { credits: ['openai', 'anthropic'], groq: true },
   booking_ai_summary_guests: { credits: ['openai', 'anthropic'], groq: true },
   booking_ai_summary_pricing: { credits: ['openai', 'anthropic'], groq: true },

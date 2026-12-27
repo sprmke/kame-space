@@ -296,6 +296,7 @@ Deno.test(
       'import_column_map',
       'receipt_validation',
       'review_draft',
+      'marketing_plan_brief',
       'booking_ai_summary_guests',
       'booking_ai_summary_pets',
       'booking_ai_summary_pricing',

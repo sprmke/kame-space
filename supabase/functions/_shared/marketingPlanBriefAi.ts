@@ -155,7 +155,7 @@ export async function draftPlanBriefs(
     cta: clamp(item.cta, 40),
   }));
 
-  const guarded = guardPlanBriefs(copies, claimsByKey);
+  const guarded = guardPlanBriefs(copies, claimsByKey, { propertyName: input.propertyName });
   const accepted = new Map<string, PlanBriefCopy>();
   for (const copy of guarded.accepted) {
     if (!copy.title || !copy.hook || !copy.message || !copy.cta) continue;
@@ -258,7 +258,9 @@ export async function maybeRefreshPlanBrief(input: {
     message: clamp(first.message, 160),
     cta: clamp(first.cta, 40),
   };
-  const guarded = guardPlanBriefs([copy], new Map([[input.itemKey, input.claim]]));
+  const guarded = guardPlanBriefs([copy], new Map([[input.itemKey, input.claim]]), {
+    propertyName: input.propertyName,
+  });
   const accepted = guarded.accepted[0];
   if (!accepted?.title || !accepted.hook || !accepted.message || !accepted.cta) return null;
 

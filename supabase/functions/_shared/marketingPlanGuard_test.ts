@@ -87,3 +87,48 @@ Deno.test('guardPlanBriefs: any bad field rejects the whole item', () => {
   assertEquals(result.accepted.length, 0);
   assertEquals(result.rejected.length, 1);
 });
+
+Deno.test('guard: the number in the property name is a known fact (#900)', () => {
+  const facts = { propertyName: 'Azure North 1204' };
+  assertEquals(guardPlanCopy('Azure North 1204 is open in November from 3200.', claims, facts), []);
+  const invented = guardPlanCopy('Azure North 1204 is now 2500 a night.', claims, facts);
+  assertEquals(
+    invented.map((v) => v.value),
+    ['2500']
+  );
+  const result = guardPlanBriefs(
+    [
+      {
+        itemKey: 'weekend_open:2026-11-13',
+        title: 'Open this weekend',
+        hook: 'Two nights at Azure North 1204',
+        message: 'Azure North 1204 has Nov 13 and Nov 14 open from 3200.',
+        cta: 'Book the weekend',
+      },
+    ],
+    new Map([['weekend_open:2026-11-13', claims]]),
+    facts
+  );
+  assertEquals(result.rejected, []);
+});
+
+Deno.test('guard: a number elsewhere is still checked when it matches the name digits', () => {
+  assertEquals(
+    guardPlanCopy('Only 1204 a night.', claims, { propertyName: 'Azure North 1204' }).map(
+      (v) => v.value
+    ),
+    ['1204']
+  );
+});
+
+Deno.test('guard: a month in the property name is not a claimed month', () => {
+  assertEquals(
+    guardPlanCopy('May Residences has two nights open.', claims, {
+      propertyName: 'May Residences',
+    }),
+    []
+  );
+  assert(
+    guardPlanCopy('May Residences has two nights open.', claims).some((v) => v.kind === 'month')
+  );
+});

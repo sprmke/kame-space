@@ -399,8 +399,7 @@ async function planBriefSuite(): Promise<CaseResult[]> {
       await runCase(`three-items-${language}`, async () => {
         const result = await draftPlanBriefs(
           {
-            // A digit in the name trips the fact guard on its own (#900).
-            propertyName: 'Casa Azul',
+            propertyName: PROPERTY.name,
             area: 'Tagaytay',
             amenities: PROPERTY.amenities,
             language,
