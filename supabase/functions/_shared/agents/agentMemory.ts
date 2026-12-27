@@ -145,12 +145,20 @@ const QUERY_STOPWORDS = new Set([
   'wala',
 ]);
 
-/** Distinct, lower-case words worth matching on; short words and filler are dropped. */
-export function memoryQueryText(query: string): string {
-  const words = query
+export function memoryWords(text: string): string[] {
+  return text
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w.length >= 3 && !QUERY_STOPWORDS.has(w));
+    .filter(Boolean);
+}
+
+export function isMeaningfulWord(word: string): boolean {
+  return word.length >= 3 && !QUERY_STOPWORDS.has(word);
+}
+
+/** Distinct, lower-case words worth matching on; short words and filler are dropped. */
+export function memoryQueryText(query: string): string {
+  const words = memoryWords(query).filter(isMeaningfulWord);
   return [...new Set(words)].slice(0, 24).join(' ');
 }
 

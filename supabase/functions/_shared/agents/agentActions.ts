@@ -26,6 +26,7 @@ import {
   MEMORY_CONTENT_MAX,
   MEMORY_CONTENT_MIN,
   MEMORY_KINDS,
+  normalizeMemoryContent,
 } from './agentMemory.ts';
 import { AGENT_PRIORITIES, type AgentActionType, MAINTENANCE_CATEGORIES } from './agentPolicy.ts';
 
@@ -68,6 +69,8 @@ export type AgentActionDef<P> = {
     payload: P,
     ctx: { organizationId: string }
   ) => Promise<{ code: string; message: string } | null>;
+  /** The same kind of blocker found while executing (a race past `hold`): back to pending. */
+  holdOnError?: (err: unknown) => { code: string; message: string } | null;
   execute: (payload: P, ctx: AgentExecutionContext) => Promise<Record<string, unknown>>;
   undo?: (result: Record<string, unknown>, ctx: AgentExecutionContext) => Promise<boolean>;
   /** Keeps code-built fields in step with an edit (the guest note names the scheduled date). */
@@ -234,7 +237,17 @@ const maintenanceCreateItem: AgentActionDef<MaintenanceCreateItemPayload> = {
 
 export const memoryRememberSchema = z
   .object({
-    content: z.string().trim().min(MEMORY_CONTENT_MIN).max(MEMORY_CONTENT_MAX),
+    content: z.string().transform((value, ctx) => {
+      const text = normalizeMemoryContent(value);
+      if (text === null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `A note needs ${MEMORY_CONTENT_MIN} to ${MEMORY_CONTENT_MAX} characters`,
+        });
+        return z.NEVER;
+      }
+      return text;
+    }),
     kind: z.enum(MEMORY_KINDS),
   })
   .strict();
@@ -314,6 +327,10 @@ const memoryRemember: AgentActionDef<MemoryRememberPayload> = {
     if ((await countActiveMemories(organizationId)) < MAX_ACTIVE_MEMORIES_PER_ORG) return null;
     return { code: 'memory_limit', message: MEMORY_LIMIT_MESSAGE };
   },
+  holdOnError: (err) =>
+    err instanceof AgentMemoryError && err.code === 'limit_reached'
+      ? { code: 'memory_limit', message: MEMORY_LIMIT_MESSAGE }
+      : null,
   async execute(payload, ctx) {
     const host = noteApprover(ctx);
     const row = await createAgentMemory({

@@ -5,6 +5,8 @@ import {
   assertStringIncludes,
 } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
+import { AgentMemoryError } from './agentMemory.ts';
+
 import {
   AI_NOTES_PERMISSION,
   getAgentAction,
@@ -120,6 +122,8 @@ Deno.test('memory.remember: trims the note and checks its length and kind', () =
   assertEquals(ok.payload.content, 'Our plumber is Mang Jun.');
   assert(!validateAgentPayload('memory.remember', { content: 'ok', kind: 'fact' }).ok);
   assert(!validateAgentPayload('memory.remember', { content: 'x'.repeat(501), kind: 'fact' }).ok);
+  assert(!validateAgentPayload('memory.remember', { content: '👍a', kind: 'fact' }).ok);
+  assert(validateAgentPayload('memory.remember', { content: '👍'.repeat(500), kind: 'fact' }).ok);
   assert(
     !validateAgentPayload('memory.remember', { content: 'Gate code 1234', kind: 'secret' }).ok
   );
@@ -140,3 +144,16 @@ Deno.test('memory.remember: never runs alone and needs the AI notes org leaf', (
   assertEquals(resolveAutonomy({ 'memory.remember': 'auto' }, 'memory.remember', false), 'suggest');
   assertEquals(getAgentAction('maintenance.create_item').orgPermission, undefined);
 });
+
+Deno.test(
+  'memory.remember: a full notes list found while saving keeps the decision pending',
+  () => {
+    const action = getAgentAction('memory.remember');
+    assertEquals(
+      action.holdOnError?.(new AgentMemoryError('limit_reached', 'full'))?.code,
+      'memory_limit'
+    );
+    assertEquals(action.holdOnError?.(new Error('provider down')) ?? null, null);
+    assertEquals(getAgentAction('maintenance.create_item').holdOnError, undefined);
+  }
+);

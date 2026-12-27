@@ -424,6 +424,15 @@ export async function executeSuggestion(
   try {
     result = await action.execute(parsed.data, execCtx);
   } catch (err) {
+    const held = action.holdOnError?.(err);
+    if (held) {
+      await sb
+        .from('agent_suggestions')
+        .update({ status: 'pending', updated_at: new Date().toISOString() })
+        .eq('id', claimed.id)
+        .eq('status', 'executing');
+      throw new SuggestionConflictError(held.code, held.message);
+    }
     await fail('execute_failed');
     throw err;
   }

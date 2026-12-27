@@ -13,7 +13,7 @@ import { generateStructured } from '../ai/llmClient.ts';
 import { definePrompt } from '../ai/prompt.ts';
 import { withUntrustedDataRule, wrapUntrusted } from '../ai/untrusted.ts';
 import { assertOrgAndPropertyAiQuota } from '../aiUsageService.ts';
-import { memoryQueryText } from './agentMemory.ts';
+import { isMeaningfulWord, memoryWords } from './agentMemory.ts';
 import { AGENT_PRIORITIES, MAINTENANCE_CATEGORIES } from './agentPolicy.ts';
 import type { AgentSuggestionRow } from './agentSuggestions.ts';
 
@@ -109,8 +109,8 @@ export function buildRevisePrompt(input: {
 }
 
 /**
- * The draft can quote a guest, so a note is kept only when at least half of its meaningful words
- * come from what the host typed. Guest words never become a note on their own.
+ * The draft can quote a guest, so a note is kept only when every meaningful word and every
+ * number in it comes from what the host typed. A guest's code or name never rides along.
  */
 export function rememberFromInstruction(
   remember: string | null,
@@ -118,10 +118,9 @@ export function rememberFromInstruction(
 ): string | null {
   const note = remember?.trim();
   if (!note) return null;
-  const hostWords = new Set(memoryQueryText(instruction).split(' ').filter(Boolean));
-  const noteWords = memoryQueryText(note).split(' ').filter(Boolean);
-  const shared = noteWords.filter((word) => hostWords.has(word)).length;
-  return shared >= Math.max(1, Math.ceil(noteWords.length / 2)) ? note : null;
+  const hostWords = new Set(memoryWords(instruction));
+  const needed = memoryWords(note).filter((w) => isMeaningfulWord(w) || /\p{N}/u.test(w));
+  return needed.length > 0 && needed.every((w) => hostWords.has(w)) ? note : null;
 }
 
 export async function reviseSuggestionPayload(input: {

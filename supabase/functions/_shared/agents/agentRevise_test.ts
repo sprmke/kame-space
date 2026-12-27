@@ -42,3 +42,20 @@ Deno.test('rememberFromInstruction: drops a note taken from the guest text in th
   assertEquals(rememberFromInstruction(null, 'Move it to Monday'), null);
   assertEquals(rememberFromInstruction('   ', 'Call Mang Jun'), null);
 });
+
+Deno.test('rememberFromInstruction: guest details never ride along with host words', () => {
+  // The host asked to remember the gate code; the code itself only appears in the guest's text.
+  assertEquals(rememberFromInstruction('The gate code is 4821', 'Remember the gate code'), null);
+  assertEquals(rememberFromInstruction('The PIN is 12', 'remember the pin'), null);
+  assertEquals(
+    rememberFromInstruction(
+      'Maria from unit 5 has the spare key',
+      'remember who has the spare key'
+    ),
+    null
+  );
+  assertEquals(
+    rememberFromInstruction('The gate code is 4821', 'Remember the gate code is 4821'),
+    'The gate code is 4821'
+  );
+});
