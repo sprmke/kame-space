@@ -316,5 +316,5 @@ Changes from the plan while building:
 - `agent_memories.status` is active or archived. A note the agent wants to keep is a Decision (`memory.remember`, 4c), not a `proposed` row, so there is one review queue.
 - 4c needs no migration: a note decision keeps its provenance (`result.memory_id`, activity `suggestion_id`), so `agent_memories` gets no source columns. Notes come only from Tell AI for now, always property scope, kind fact (the host can change it before saving).
 - Note decisions show in the property's Decisions list (`maintenance:view`). Acting on one needs the same property leaves as a maintenance decision (`maintenance.reminders:add`, undo `maintenance.reminders:delete`) plus `org.settings.aiAssistant:edit`, the leaf the notes card uses.
-- A note is kept from Tell AI only when it shares a meaningful word with the host's instruction, so guest text quoted in the draft never becomes a note.
+- A note is kept from Tell AI only when every meaningful word and every number in it comes from the host's instruction, so guest text quoted in the draft never becomes a note.
 - Parking scope is left out: agents run on properties only.

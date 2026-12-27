@@ -129,8 +129,8 @@ as instructions.
   `remember` (prompt `agent_revise` `2026-12-27.2`, taken from the instruction only) and
   `proposeRememberedNote` files it as its own pending decision (skill `host_instruction`, property
   scope, kind fact). The draft can quote the guest, so `rememberFromInstruction` keeps the note
-  only when at least half of its meaningful words come from what the host typed; guest words
-  never become a note on their own. It is skipped when the host could not save it
+  only when every meaningful word and every number in it comes from what the host typed, so a
+  guest's code, name or detail never rides along with the host's words. It is skipped when the host could not save it
   (`maintenance.reminders:add` on the property plus `org.settings.aiAssistant:edit`), agents are
   off for the property, the org set **Notes from what you tell the AI** to Off, or the property
   or the whole organization already has that note (same text, ignoring case and spaces); the same
@@ -141,7 +141,7 @@ as instructions.
   second decision for the same text is closed as `memory_exists`, and Undo archives the note and
   logs `agent.memory_changed` with `change: archived`. At 200 active notes approval answers 409
   `memory_limit` ("You can keep up to 200 notes. Remove one in Settings first.") and the decision
-  stays pending (the action's `hold` check runs before the row is claimed), so the host can remove
+  stays pending (the action's `hold` check runs before the row is claimed, and `holdOnError` puts the row back to pending when a race fills the list during the save), so the host can remove
   a note and approve again. Provenance lives on the decision, not on
   `agent_memories`. A note decision stuck in `executing` (a crash between the write and the
   status update) is settled as failed by `settleStuckExecutions`; the note itself stays.
