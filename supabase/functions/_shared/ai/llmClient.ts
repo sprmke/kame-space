@@ -34,6 +34,7 @@ import {
   type AiActorType,
   type AiCallTrace,
 } from '../aiUsageService.ts';
+import { runAfterResponse } from '../backgroundTask.ts';
 import { logEvent } from '../requestLog.ts';
 import { runChain } from './chainRunner.ts';
 import { recordProviderSpend } from './providerBudget.ts';
@@ -247,7 +248,11 @@ export async function meter(
         raw.inputTokens,
         raw.outputTokens
       );
-  if (!cacheHit) await recordProviderSpend(raw.provider, estimatedCostUsd);
+  if (!cacheHit) {
+    await runAfterResponse('ai-provider-spend', () =>
+      recordProviderSpend(raw.provider, estimatedCostUsd)
+    );
+  }
   if (!organizationId || mode === 'none') return 0;
   const usage = {
     organizationId,

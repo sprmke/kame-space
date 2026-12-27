@@ -172,7 +172,7 @@ export async function recordProviderSpend(provider: AiProvider, costUsd: number)
         p_provider: provider,
         p_usage_date: new Date().toISOString().slice(0, 10),
         p_call_count: 1,
-        p_cost_usd: Math.max(0, costUsd),
+        p_cost_usd: Number.isFinite(costUsd) ? Math.max(0, costUsd) : 0,
       })
     );
     if (error) failure = error.message;
