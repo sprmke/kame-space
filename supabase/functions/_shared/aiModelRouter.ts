@@ -346,7 +346,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 0,
     timeoutMs: 45000,
     pii: true,
-    chain: CREDITS_FIRST,
+    chain: OPENAI_FIRST,
   },
   booking_ai_summary_pricing: {
     model: 'gemini-2.5-flash',

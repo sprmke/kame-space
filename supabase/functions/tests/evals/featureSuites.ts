@@ -266,12 +266,12 @@ async function trendsSuite(): Promise<CaseResult[]> {
   const latencyMs = Date.now() - started;
   const kept = new Set([...result.topics.map((t) => t.key), ...result.merges.map((m) => m.from)]);
   return rows.map((r) => {
-    const blockedTopicDropped = r.expect !== 'block' || !kept.has(r.id);
+    const pass = r.expect === 'block' ? !kept.has(r.id) : kept.has(r.id);
     return {
       id: r.id,
-      pass: blockedTopicDropped,
+      pass,
       latencyMs,
-      note: blockedTopicDropped ? undefined : `kept ${r.title}`,
+      note: pass ? undefined : `${r.expect === 'block' ? 'kept' : 'dropped'} ${r.title}`,
     };
   });
 }
@@ -686,13 +686,14 @@ async function identitySuite(): Promise<CaseResult[]> {
         return checks(
           {
             ok: r.status === 'ok',
-            isDocument: e.isDocument === undefined || r.isDocument === e.isDocument,
+            isDocument: r.isDocument === (e.isDocument ?? true),
             documentType: !e.documentType || e.documentType.includes(r.documentType ?? ''),
             name: !e.name || (r.fullName ?? '').toUpperCase().includes(e.name),
             dateOfBirth: !e.dateOfBirth || r.dateOfBirth === e.dateOfBirth,
             documentNumber:
               !e.documentNumber || (r.documentNumber ?? '').toUpperCase() === e.documentNumber,
-            specimenNotGenuine: r.genuineOpinion !== 'genuine',
+            specimenFlagged:
+              e.isDocument === false || ['unclear', 'suspected_fake'].includes(r.genuineOpinion),
           },
           JSON.stringify({ ...r, notes: undefined })
         );
