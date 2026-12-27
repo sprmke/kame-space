@@ -100,7 +100,7 @@ export function DecisionCard({
           </div>
           <h3
             id={`decision-${decision.id}-title`}
-            className="text-foreground text-[15px] font-semibold leading-snug"
+            className="text-foreground text-card-title leading-snug"
           >
             {decision.title}
           </h3>
@@ -166,7 +166,7 @@ export function DecisionCard({
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <Button
             type="button"
-            className="min-h-[44px] sm:min-h-10"
+            className="min-h-[44px] lg:min-h-10"
             disabled={busy}
             onClick={() => onApprove(decision)}
           >
@@ -176,7 +176,7 @@ export function DecisionCard({
             <Button
               type="button"
               variant="outline"
-              className="min-h-[44px] sm:min-h-10"
+              className="min-h-[44px] lg:min-h-10"
               disabled={busy}
               onClick={() => onEdit(decision)}
             >
@@ -185,7 +185,7 @@ export function DecisionCard({
             <Button
               type="button"
               variant="outline"
-              className="min-h-[44px] sm:min-h-10"
+              className="min-h-[44px] lg:min-h-10"
               disabled={busy}
               onClick={() => onRevise(decision)}
             >
@@ -194,7 +194,7 @@ export function DecisionCard({
             <Button
               type="button"
               variant="ghost"
-              className="min-h-[44px] sm:min-h-10"
+              className="min-h-[44px] lg:min-h-10"
               disabled={busy}
               onClick={() => onDecline(decision)}
             >
@@ -208,7 +208,7 @@ export function DecisionCard({
         <Button
           type="button"
           variant="outline"
-          className="min-h-[44px] sm:min-h-10"
+          className="min-h-[44px] lg:min-h-10"
           disabled={busy}
           onClick={() => onUndo(decision)}
         >

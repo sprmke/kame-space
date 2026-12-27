@@ -3,6 +3,7 @@ import * as React from 'react';
 import { Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { AutonomyPicker } from '@/features/dashboard/agents/components/AutonomyPicker';
 import {
   useAgentSettings,
   useUpdateAgentSettings,
@@ -28,13 +29,7 @@ import { PlanGatedText } from '@/features/dashboard/plans/components/PlanUpgrade
 
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { friendlyToastError } from '@/lib/feedback/toastMessages';
 
@@ -71,13 +66,15 @@ export function OrgAgentSettingsGroup({ properties, readOnly }: Props) {
   const update = useUpdateAgentSettings(orgSlug);
   const [draft, setDraft] = React.useState<Draft | null>(null);
   const [baseline, setBaseline] = React.useState<Draft | null>(null);
+  const [loadedFor, setLoadedFor] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    if (!data?.settings) return;
+    if (!data?.settings || loadedFor === orgSlug) return;
     const next = toDraft(data.settings);
-    setDraft((current) => current ?? next);
-    setBaseline((current) => current ?? next);
-  }, [data]);
+    setDraft(next);
+    setBaseline(next);
+    setLoadedFor(orgSlug);
+  }, [data, orgSlug, loadedFor]);
 
   const dirty = !!draft && !!baseline && draftKey(draft) !== draftKey(baseline);
 
@@ -105,7 +102,7 @@ export function OrgAgentSettingsGroup({ properties, readOnly }: Props) {
         <Button
           type="button"
           variant="outline"
-          className="min-h-[44px] sm:min-h-10"
+          className="min-h-[44px] lg:min-h-10"
           disabled={isFetching}
           onClick={() => void refetch()}
         >
@@ -114,10 +111,15 @@ export function OrgAgentSettingsGroup({ properties, readOnly }: Props) {
       </AiSettingsFeatureGroup>
     );
   }
-  if (isLoading || !data || !draft) {
+  if (isLoading || !data || !draft || loadedFor !== orgSlug) {
     return (
       <AiSettingsFeatureGroup title={AI_SETTINGS_AGENTS_GROUP_TITLE} icon={Sparkles}>
-        <div className="bg-muted h-11 animate-pulse rounded-lg" aria-hidden />
+        <div className="border-border/50 bg-muted/20 flex min-h-[44px] items-center justify-between gap-3 rounded-lg border px-3 py-2.5">
+          <span className="text-foreground text-sm font-medium leading-snug">
+            {AI_SETTINGS_AGENTS_TOGGLE_LABEL}
+          </span>
+          <Skeleton className="h-6 w-11 rounded-full" aria-hidden />
+        </div>
       </AiSettingsFeatureGroup>
     );
   }
@@ -152,36 +154,23 @@ export function OrgAgentSettingsGroup({ properties, readOnly }: Props) {
               : AUTONOMY_OPTIONS.filter((o) => o.value !== 'auto');
             return (
               <div key={action.type} className="space-y-2">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
                   <label
                     htmlFor={`agent-autonomy-${action.type}`}
                     className="text-foreground text-sm font-medium"
                   >
                     {ACTION_LABEL[action.type] ?? action.label}
                   </label>
-                  <Select
+                  <AutonomyPicker
+                    id={`agent-autonomy-${action.type}`}
+                    label={ACTION_LABEL[action.type] ?? action.label}
                     value={mode}
+                    options={options}
                     disabled={readOnly}
-                    onValueChange={(value) =>
-                      edit({
-                        autonomy: { ...draft.autonomy, [action.type]: value as AutonomyMode },
-                      })
+                    onChange={(value) =>
+                      edit({ autonomy: { ...draft.autonomy, [action.type]: value } })
                     }
-                  >
-                    <SelectTrigger
-                      id={`agent-autonomy-${action.type}`}
-                      className="h-10 min-h-[44px] w-full sm:min-h-10 sm:w-56"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {options.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  />
                 </div>
                 {stats && stats.prepared > 0 ? (
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

@@ -56,7 +56,7 @@ export function DecisionReviseDialog({ decision, onOpenChange, onRevise, saving 
             <Button
               type="button"
               variant="outline"
-              className="min-h-[44px] sm:min-h-10"
+              className="min-h-[44px] lg:min-h-10"
               disabled={saving}
               onClick={requestClose}
             >
@@ -64,7 +64,7 @@ export function DecisionReviseDialog({ decision, onOpenChange, onRevise, saving 
             </Button>
             <Button
               type="button"
-              className="min-h-[44px] sm:min-h-10"
+              className="min-h-[44px] lg:min-h-10"
               disabled={saving || trimmed.length < 2}
               onClick={() => void handleSave()}
             >

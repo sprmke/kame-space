@@ -36,7 +36,7 @@ export function useDecisionCounts(scope: DecisionScope | null, options?: { enabl
     queryFn: () => fetchDecisionCounts(scope as DecisionScope),
     enabled: !!scope && options?.enabled !== false,
     staleTime: 60_000,
-    refetchInterval: 120_000,
+    refetchInterval: (query) => (query.state.data?.enabled === false ? false : 120_000),
     refetchIntervalInBackground: false,
   });
 }

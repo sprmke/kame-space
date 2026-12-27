@@ -41,7 +41,7 @@ type Props = {
 
 const EMPTY_COPY: Record<DecisionFilter, string> = {
   pending: 'Nothing to review',
-  done: 'Nothing approved yet',
+  done: 'Nothing done yet',
   declined: 'Nothing declined',
 };
 
