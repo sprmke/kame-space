@@ -869,16 +869,21 @@ export async function reapStaleVoiceReceptionistSessions(): Promise<{
   const sb = db();
   const connectingBefore = new Date(Date.now() - 2 * 60_000).toISOString();
   const activeBefore = new Date(Date.now() - 90_000).toISOString();
-  const { data, error } = await sb
-    .from('voice_receptionist_sessions')
-    .select(
-      'id, property_id, guest_user_id, conversation_id, started_at, ended_at, status, usage_recorded_at'
-    )
-    .or(
-      `and(status.in.(reserved,connecting),last_activity_at.lt.${connectingBefore}),and(status.eq.active,last_activity_at.lt.${activeBefore})`
-    )
-    .order('last_activity_at', { ascending: true })
-    .limit(200);
+  const loadStaleSessions = () =>
+    sb
+      .from('voice_receptionist_sessions')
+      .select(
+        'id, property_id, guest_user_id, conversation_id, started_at, ended_at, status, usage_recorded_at'
+      )
+      .or(
+        `and(status.in.(reserved,connecting),last_activity_at.lt.${connectingBefore}),and(status.eq.active,last_activity_at.lt.${activeBefore})`
+      )
+      .order('last_activity_at', { ascending: true })
+      .limit(200);
+  let { data, error } = await loadStaleSessions();
+  if (error && /error sending request|connection reset/i.test(error.message)) {
+    ({ data, error } = await loadStaleSessions());
+  }
   if (error) {
     // Keep the database message: a missing column (unapplied migration) and a transient
     // connection failure need different responses, and a generic string hides both.

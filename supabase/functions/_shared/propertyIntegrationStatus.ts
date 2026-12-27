@@ -2,6 +2,8 @@
  * Per-property integration readiness (DB) + platform-only env secrets.
  */
 
+import { type AiProvider, configuredAiProviders } from './ai/providers.ts';
+import { isAiVerifyChainConfigured } from './aiModelRouter.ts';
 import { createServiceClient } from './orgAuth.ts';
 
 import {
@@ -32,6 +34,10 @@ export type PlatformSecretsStatus = {
   secretsEncryptionKeyConfigured: boolean;
   geminiApiKeyConfigured: boolean;
   groqApiKeyConfigured: boolean;
+  /** AI vendors with a key set in the Edge runtime (names only). */
+  aiProviders: AiProvider[];
+  /** The connection test can run: a key is set for a provider on its check chain. */
+  aiVerifyReady: boolean;
 };
 
 export function buildPlatformSecretsStatus(): PlatformSecretsStatus {
@@ -42,6 +48,8 @@ export function buildPlatformSecretsStatus(): PlatformSecretsStatus {
     geminiApiKeyConfigured:
       !!trim(Deno.env.get('GEMINI_API_KEYS')) || !!trim(Deno.env.get('GEMINI_API_KEY')),
     groqApiKeyConfigured: !!trim(Deno.env.get('GROQ_API_KEY')),
+    aiProviders: configuredAiProviders(),
+    aiVerifyReady: isAiVerifyChainConfigured(),
   };
 }
 

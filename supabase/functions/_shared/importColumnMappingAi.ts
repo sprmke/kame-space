@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { generateStructured, type LlmBilling } from './ai/llmClient.ts';
 import { definePrompt } from './ai/prompt.ts';
+import type { AiProvider } from './ai/providers.ts';
 import { withUntrustedDataRule, wrapUntrusted } from './ai/untrusted.ts';
 import { assertOrgAndPropertyAiQuota, type AiActorType } from './aiUsageService.ts';
 import {
@@ -33,7 +34,7 @@ export type ImportColumnMappingEntry = {
 
 export type ImportColumnMappingResult = {
   mappings: ImportColumnMappingEntry[];
-  provider: 'gemini' | 'groq' | 'none';
+  provider: AiProvider | 'none';
   degraded: boolean;
 };
 
@@ -297,7 +298,7 @@ function toMappingEntries(
 export async function mapColumnsWithModel(
   input: { headers: string[]; samplesByHeader: Record<string, string[]> },
   billing: LlmBilling
-): Promise<{ mappings: ImportColumnMappingEntry[]; provider: 'gemini' | 'groq' }> {
+): Promise<{ mappings: ImportColumnMappingEntry[]; provider: AiProvider }> {
   const aiHeaders = input.headers.slice(0, MAX_AI_HEADERS);
   const { system, user } = buildPrompt({
     organizationId: billing.organizationId ?? '',
