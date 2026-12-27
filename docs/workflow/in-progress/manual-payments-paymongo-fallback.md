@@ -45,7 +45,8 @@ verified. While it is off, the online option stays visible but shows **Coming so
 ## Decisions (agent defaults)
 
 1. **One switch**: `platform_payment_settings.paymongo_enabled boolean NOT NULL DEFAULT false`. Off
-   means new payments start as manual. The PayMongo webhook, reconcile and sweep keep running for
+   means new payments start as manual, but only once at least one payee account is saved; with
+   none, checkout stays online (review gate on PR #888: keeps phase 1 dark when merged alone). The PayMongo webhook, reconcile and sweep keep running for
    rows already created with PayMongo, so money that already arrived is always honored.
 2. **The platform is the payee for manual payments**, configured by the super admin
    (`manual_payment_accounts` JSONB: GCash / Maya / bank, account name, number, optional QR image,
@@ -169,7 +170,7 @@ verified. While it is off, the online option stays visible but shows **Coming so
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Switch flipped off with an open PayMongo link  | Parking: the link row is expired and a manual row created on the next Pay tap. Org: the pending checkout is expired at PayMongo first (existing `expireOrgCheckout`). Webhook still honors late payments. |
 | Switch flipped on with an open manual row      | Receipts already submitted are still reviewed. A manual row without a receipt is replaced by an online checkout on the next Pay tap.                                                                      |
-| Same receipt or reference used twice           | 409 `duplicate_receipt`, nothing stored. A rejected receipt frees its reference and hash.                                                                                                                 |
+| Same receipt or reference used twice           | 409 `duplicate_reference` / `duplicate_file`, nothing stored. A rejected receipt frees its reference and hash.                                                                                            |
 | Double submit / two tabs                       | One `submitted` receipt per transaction (partial unique index); the loser gets 409.                                                                                                                       |
 | Claimed amount lower than expected             | Shown to the reviewer in red; approve requires amount received at least the expected amount, else reject.                                                                                                 |
 | Price drifts after the row is created          | Amount stays the snapshot on the row (server-authoritative). Org: a stale row is replaced on the next checkout start only if no receipt is under review.                                                  |
@@ -198,8 +199,8 @@ verified. While it is off, the online option stays visible but shows **Coming so
 
 ## Rollout
 
-- Ship with `paymongo_enabled = false` (the migration default). Super admin fills the manual
-  accounts before announcing paid plans or parking.
+- Ship with `paymongo_enabled = false` (the migration default). Nothing changes for payers until
+  the super admin saves the first manual account; that is the moment payments go manual.
 - When PayMongo is verified: turn the switch on. Open manual rows keep working until reviewed;
   new payments go online.
 - Needs Mike: the real GCash / bank account details to enter on the settings page.

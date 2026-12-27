@@ -1,0 +1,61 @@
+import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
+
+import { resetBreakersForTests } from './chainRunner.ts';
+import { probeAiProviders } from './providerHealth.ts';
+
+const realFetch = globalThis.fetch;
+const ENV_KEYS = [
+  'GEMINI_API_KEYS',
+  'GEMINI_API_KEY',
+  'GROQ_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'AI_CHAIN_OVERRIDE_AI_INTEGRATION_VERIFY',
+] as const;
+
+async function withEnv(env: Record<string, string>, fn: () => Promise<void>) {
+  const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, Deno.env.get(k)]));
+  for (const k of ENV_KEYS) Deno.env.delete(k);
+  for (const [k, v] of Object.entries(env)) Deno.env.set(k, v);
+  resetBreakersForTests();
+  try {
+    await fn();
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const k of ENV_KEYS) {
+      const v = saved[k];
+      if (v === undefined) Deno.env.delete(k);
+      else Deno.env.set(k, v);
+    }
+  }
+}
+
+Deno.test(
+  'probeAiProviders - available when only a new provider serves the probe chain',
+  async () => {
+    await withEnv(
+      { ANTHROPIC_API_KEY: 'sk-ant-test', AI_CHAIN_OVERRIDE_AI_INTEGRATION_VERIFY: 'anthropic' },
+      async () => {
+        globalThis.fetch = (() =>
+          Promise.resolve(
+            Response.json({
+              type: 'message',
+              content: [{ type: 'text', text: 'ok' }],
+              usage: { input_tokens: 5, output_tokens: 1 },
+            })
+          )) as typeof fetch;
+        const health = await probeAiProviders({ force: true });
+        assertEquals(
+          [health.available, health.geminiConfigured, health.error],
+          [true, false, null]
+        );
+      }
+    );
+  }
+);
+
+Deno.test('probeAiProviders - not configured when no provider has a key', async () => {
+  await withEnv({}, async () => {
+    const health = await probeAiProviders({ force: true });
+    assertEquals([health.available, health.error], [false, 'AI is not configured']);
+  });
+});

@@ -30,7 +30,11 @@ export function aiErrorResponse(
   }
   if (err instanceof AiProviderError) {
     if (err.code === 'aborted') return jsonError(req, 'Request cancelled', 499);
-    const busy = err.code === 'rate_limited' || err.code === 'timeout' || err.retryable;
+    const busy =
+      err.code === 'rate_limited' ||
+      err.code === 'timeout' ||
+      err.code === 'quota_exhausted' ||
+      err.retryable;
     return jsonError(req, busy ? HOST_FACING_BUSY : toHostFacingError(err, fallback), 503);
   }
   if (err instanceof AiOutputValidationError) {

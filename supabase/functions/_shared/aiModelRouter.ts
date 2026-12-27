@@ -10,6 +10,7 @@
  * - live: native audio (voice receptionist).
  */
 
+import { allowsGuestData, isProviderId, type ProviderId } from './ai/providers.ts';
 import { GEMINI_LIVE_MODEL } from './geminiLiveEphemeral.ts';
 
 export const AI_FEATURES = [
@@ -57,15 +58,30 @@ export type AiModelConfig = {
   thinkingBudget: number;
   /** Per-attempt provider timeout (llmTransport). */
   timeoutMs: number;
-  /** Fall back to Groq (GROQ_FALLBACK_MODEL) when every Gemini key fails. */
-  groqFallback: boolean;
-  /**
-   * Same-provider Gemini model to retry once when every key on the primary model exhausts its
-   * attempts with a retryable error (5xx/429/timeout) — see `shouldTryFallbackModel` in
-   * llmTools.ts. Never used for a 400/empty-response (those fail identically on any model).
-   */
-  fallbackModel?: string;
+  /** Providers to try in order (llmClient runs the chain); see `ChainStep`. */
+  chain: ChainStep[];
+  /** Total time budget for one call across every step of the chain. */
+  deadlineMs: number;
 };
+
+/** One provider + model a feature may call, priced at that provider's own rates. */
+export type ChainStep = {
+  provider: ProviderId;
+  model: string;
+  inputUsdPer1M: number;
+  outputUsdPer1M: number;
+  timeoutMs: number;
+  /**
+   * Only the assistant tool loop (llmTools.ts) uses this step: its same-provider retry model when
+   * every key on the primary Gemini model fails with a retryable error (5xx/429/timeout). Never
+   * used for a 400/empty-response (those fail identically on any model). generateText skips it.
+   */
+  toolLoopOnly?: boolean;
+};
+
+type ModelPrice = { model: string; inputUsdPer1M: number; outputUsdPer1M: number };
+type ChainRecipe = (primary: ModelPrice & { timeoutMs: number }) => ChainStep[];
+type FeatureSpec = Omit<AiModelConfig, 'chain' | 'deadlineMs'> & { chain: ChainRecipe };
 
 /**
  * Groq fallback model (OpenAI-compatible API; text + vision). Priced separately so fallback
@@ -77,6 +93,91 @@ export const GROQ_FALLBACK_MODEL = {
   outputUsdPer1M: 0.34,
 } as const;
 
+const GEMINI_2_5_FLASH: ModelPrice = {
+  model: 'gemini-2.5-flash',
+  inputUsdPer1M: 0.3,
+  outputUsdPer1M: 2.5,
+};
+
+/**
+ * The Gemini step: the free key pool (GEMINI_API_KEYS) first, then the paid key (GEMINI_API_KEY).
+ * Free first keeps today's key choice, where GEMINI_API_KEYS wins when both are set.
+ */
+function geminiSteps(
+  { model, inputUsdPer1M, outputUsdPer1M }: ModelPrice,
+  timeoutMs: number,
+  extra: Pick<ChainStep, 'toolLoopOnly'> = {}
+): ChainStep[] {
+  return (['gemini_free', 'gemini_paid'] as const).map((provider) => ({
+    provider,
+    model,
+    inputUsdPer1M,
+    outputUsdPer1M,
+    timeoutMs,
+    ...extra,
+  }));
+}
+
+const GEMINI_ONLY: ChainRecipe = (primary) => geminiSteps(primary, primary.timeoutMs);
+
+const GEMINI_THEN_GROQ: ChainRecipe = (primary) => [
+  ...geminiSteps(primary, primary.timeoutMs),
+  { provider: 'groq', ...GROQ_FALLBACK_MODEL, timeoutMs: primary.timeoutMs },
+];
+
+function withToolLoopRetry(retry: ModelPrice, recipe: ChainRecipe): ChainRecipe {
+  return (primary) => {
+    const steps = recipe(primary);
+    const at = steps.findIndex((s) => !s.provider.startsWith('gemini_'));
+    const retrySteps = geminiSteps(retry, primary.timeoutMs, { toolLoopOnly: true });
+    return at < 0
+      ? [...steps, ...retrySteps]
+      : [...steps.slice(0, at), ...retrySteps, ...steps.slice(at)];
+  };
+}
+
+/** Room for a retried primary attempt plus one fallback attempt. */
+const DEADLINE_ATTEMPTS = 3;
+
+/**
+ * Models a chain override uses for a provider the feature's own chain does not list. Prices are
+ * USD per 1M tokens, checked Dec 20, 2026: Anthropic platform.claude.com/docs/en/about-claude/pricing
+ * (Haiku 5.5 rate for prompts up to 100k tokens), OpenAI developers.openai.com/api/docs/pricing
+ * (standard tier). OpenCode Go is a flat monthly plan with no per-token price, and its model list
+ * changes often, so its model comes from OPENCODE_GO_MODEL.
+ */
+const PROVIDER_TIER_MODELS: Partial<
+  Record<ProviderId, Record<'flash_lite' | 'flash', ModelPrice>>
+> = {
+  anthropic: {
+    flash_lite: { model: 'claude-haiku-5-5', inputUsdPer1M: 0.1, outputUsdPer1M: 0.5 },
+    flash: { model: 'claude-sonnet-5-5', inputUsdPer1M: 2, outputUsdPer1M: 10 },
+  },
+  openai: {
+    flash_lite: { model: 'gpt-5.4-nano', inputUsdPer1M: 0.2, outputUsdPer1M: 1.25 },
+    flash: { model: 'gpt-5.4-mini', inputUsdPer1M: 0.75, outputUsdPer1M: 4.5 },
+  },
+  groq: { flash_lite: GROQ_FALLBACK_MODEL, flash: GROQ_FALLBACK_MODEL },
+};
+
+/**
+ * Features whose prompts carry no guest personal data (listing content, aggregates, the probe).
+ * Every other feature, including new ones, counts as guest data and never reaches a provider
+ * without `guestDataAllowed`.
+ */
+const NO_GUEST_DATA_FEATURES: ReadonlySet<AiFeature> = new Set([
+  'ai_integration_verify',
+  'marketing_caption',
+  'marketing_template',
+  'marketing_image_prompt_enhance',
+  'marketing_video_prompt_enhance',
+  'marketing_image_generate',
+  'marketing_video_generate',
+  'marketing_plan_brief',
+  'marketing_trends_classify',
+  'smart_pricing',
+]);
+
 /** Voice-preview TTS models, tried in order (not host-billed; see geminiLiveVoicePreview.ts). */
 export const GEMINI_TTS_PREVIEW_MODELS = [
   'gemini-2.5-flash-preview-tts',
@@ -85,7 +186,7 @@ export const GEMINI_TTS_PREVIEW_MODELS = [
 ] as const;
 
 /** Authoritative feature → model map. */
-const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
+const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
   identity_extraction: {
     // Vision read of an ID plus an advisory face comparison. Same tier as the receipt /
     // ID checks, but a larger output budget because it returns structured fields.
@@ -96,7 +197,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 768,
     thinkingBudget: 0,
     timeoutMs: 60000,
-    groqFallback: true,
+    chain: GEMINI_THEN_GROQ,
   },
   receipt_validation: {
     model: 'gemini-2.5-flash',
@@ -106,7 +207,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    groqFallback: true,
+    chain: GEMINI_THEN_GROQ,
   },
   inbox_suggest: {
     model: 'gemini-3.1-flash-lite',
@@ -116,8 +217,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 25000,
-    groqFallback: true,
-    fallbackModel: 'gemini-2.5-flash',
+    chain: withToolLoopRetry(GEMINI_2_5_FLASH, GEMINI_THEN_GROQ),
   },
   inbox_auto_reply: {
     model: 'gemini-3.1-flash-lite',
@@ -127,8 +227,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 25000,
-    groqFallback: true,
-    fallbackModel: 'gemini-2.5-flash',
+    chain: withToolLoopRetry(GEMINI_2_5_FLASH, GEMINI_THEN_GROQ),
   },
   marketing_caption: {
     model: 'gemini-3.1-flash-lite',
@@ -138,7 +237,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 256,
     thinkingBudget: 0,
     timeoutMs: 20000,
-    groqFallback: true,
+    chain: GEMINI_THEN_GROQ,
   },
   marketing_template: {
     model: 'gemini-2.5-flash',
@@ -148,7 +247,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 1024,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    groqFallback: true,
+    chain: GEMINI_THEN_GROQ,
   },
   // Rewrites the host's short Generate-tab prompt into a full scene description
   // before it reaches the image model — see marketingImagePromptBuilder.ts. Billed
@@ -162,7 +261,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 8000,
-    groqFallback: false,
+    chain: GEMINI_ONLY,
   },
   // Writes the Veo shot description, looking at the start-frame photo when there is one —
   // see marketingVideoPromptBuilder.ts. Platform cost, same as the image enhancement.
@@ -174,7 +273,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 10000,
-    groqFallback: false,
+    chain: GEMINI_ONLY,
   },
   import_column_map: {
     model: 'gemini-3.1-flash-lite',
@@ -184,7 +283,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 1024,
     thinkingBudget: 0,
     timeoutMs: 18000,
-    groqFallback: true,
+    chain: GEMINI_THEN_GROQ,
   },
   voice_polish: {
     model: 'gemini-3.1-flash-lite',
@@ -194,7 +293,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 20000,
-    groqFallback: false,
+    chain: GEMINI_ONLY,
   },
   ai_integration_verify: {
     model: 'gemini-3.1-flash-lite',
@@ -204,7 +303,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 16,
     thinkingBudget: 0,
     timeoutMs: 10000,
-    groqFallback: false,
+    chain: GEMINI_ONLY,
   },
   booking_ai_summary_guests: {
     model: 'gemini-2.5-flash',
@@ -214,7 +313,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    groqFallback: true,
+    chain: GEMINI_THEN_GROQ,
   },
   booking_ai_summary_pets: {
     model: 'gemini-2.5-flash',
@@ -224,7 +323,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    groqFallback: true,
+    chain: GEMINI_THEN_GROQ,
   },
   booking_ai_summary_pricing: {
     model: 'gemini-2.5-flash',
@@ -234,7 +333,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    groqFallback: true,
+    chain: GEMINI_THEN_GROQ,
   },
   voice_receptionist: {
     model: GEMINI_LIVE_MODEL,
@@ -244,7 +343,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 1024,
     thinkingBudget: 0,
     timeoutMs: 15000,
-    groqFallback: false,
+    chain: GEMINI_ONLY,
   },
   dashboard_assistant: {
     model: 'gemini-2.5-flash',
@@ -254,7 +353,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 2048,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    groqFallback: false,
+    chain: GEMINI_ONLY,
   },
   // Picked once at turn start by modelPolicy.ts for a complex multi-intent / write turn — same
   // Flash model, with real reasoning headroom (thinking budget + higher output cap) instead of an
@@ -267,7 +366,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 4096,
     thinkingBudget: 2048,
     timeoutMs: 45000,
-    groqFallback: false,
+    chain: GEMINI_ONLY,
   },
   smart_pricing: {
     model: 'gemini-2.5-flash',
@@ -277,7 +376,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 768,
     thinkingBudget: 0,
     timeoutMs: 30000,
-    groqFallback: false,
+    chain: GEMINI_ONLY,
   },
   host_analytics: {
     model: 'gemini-2.5-flash',
@@ -287,7 +386,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 1024,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    groqFallback: false,
+    chain: GEMINI_ONLY,
   },
   review_draft: {
     model: 'gemini-3.1-flash-lite',
@@ -297,7 +396,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 256,
     thinkingBudget: 0,
     timeoutMs: 20000,
-    groqFallback: true,
+    chain: GEMINI_THEN_GROQ,
   },
   // Media generation is priced from MARKETING_IMAGE_MODELS / MARKETING_VIDEO_MODELS
   // below, not from these rows. They exist so getModelConfig() and the kill-switch
@@ -311,7 +410,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 8192,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    groqFallback: false,
+    chain: GEMINI_ONLY,
   },
   marketing_plan_brief: {
     // Credits are derived, not hand-priced: recordAiUsage divides the measured token cost by
@@ -324,7 +423,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 2048,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    groqFallback: true,
+    chain: GEMINI_THEN_GROQ,
   },
   marketing_video_generate: {
     model: 'veo-3.1-fast-generate-preview',
@@ -334,7 +433,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 0,
     thinkingBudget: 0,
     timeoutMs: 30000,
-    groqFallback: false,
+    chain: GEMINI_ONLY,
   },
   // Daily Marketing Trends classify pass: one ungrounded call a day over the
   // candidate feed. Platform cost, never a host credit (the job has no org).
@@ -347,7 +446,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 8192,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    groqFallback: true,
+    chain: GEMINI_THEN_GROQ,
   },
   // Speech to text for Videos auto captions (Groq Whisper, word timestamps). Priced per hour of
   // audio, not per token: callers pass `estimatedCostUsd` and `durationSeconds` to
@@ -360,7 +459,7 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
     defaultMaxOutputTokens: 0,
     thinkingBudget: 0,
     timeoutMs: 60000,
-    groqFallback: false,
+    chain: GEMINI_ONLY,
   },
 };
 
@@ -369,19 +468,63 @@ const FEATURE_MODELS: Record<AiFeature, AiModelConfig> = {
  * `GEMINI_MODEL_OVERRIDE_DASHBOARD_ASSISTANT=gemini-3.5-flash-lite`) or a global
  * `GEMINI_MODEL_OVERRIDE`. Used when free-tier quota is exhausted on the default model.
  * Does not change pricing metadata — only the model id sent to Gemini.
+ *
+ * `AI_CHAIN_OVERRIDE_<FEATURE>=anthropic,gemini_free` replaces the feature's chain with those
+ * providers in that order (local testing of one provider, or an emergency switch). A provider the
+ * chain does not list uses its tier model from PROVIDER_TIER_MODELS; unknown ids are ignored.
  */
 export function getModelConfig(feature: AiFeature): AiModelConfig {
-  const base = FEATURE_MODELS[feature];
+  const { chain: recipe, ...base } = FEATURE_MODELS[feature];
   const featureKey = `GEMINI_MODEL_OVERRIDE_${feature.toUpperCase()}`;
-  const override =
-    (typeof Deno !== 'undefined' ? Deno.env.get(featureKey) : undefined)?.trim() ||
-    (typeof Deno !== 'undefined' ? Deno.env.get('GEMINI_MODEL_OVERRIDE') : undefined)?.trim();
-  if (!override) return base;
-  return { ...base, model: override };
+  const override = env(featureKey) || env('GEMINI_MODEL_OVERRIDE');
+  const model = override ?? base.model;
+  const allowed = (steps: ChainStep[]) =>
+    steps.filter((step) => NO_GUEST_DATA_FEATURES.has(feature) || allowsGuestData(step.provider));
+  const chain = allowed(recipe({ ...base, model }));
+  const overridden = allowed(applyChainOverride(feature, { ...base, model }, chain));
+  return {
+    ...base,
+    model,
+    chain: overridden.some((step) => !step.toolLoopOnly) ? overridden : chain,
+    deadlineMs: base.timeoutMs * DEADLINE_ATTEMPTS,
+  };
+}
+
+function env(name: string): string | undefined {
+  return (typeof Deno !== 'undefined' ? Deno.env.get(name) : undefined)?.trim() || undefined;
+}
+
+function applyChainOverride(
+  feature: AiFeature,
+  primary: Omit<FeatureSpec, 'chain'>,
+  chain: ChainStep[]
+): ChainStep[] {
+  const raw = env(`AI_CHAIN_OVERRIDE_${feature.toUpperCase()}`);
+  if (!raw || primary.tier === 'live') return chain;
+  const steps = raw
+    .split(',')
+    .map((id) => id.trim())
+    .filter(isProviderId)
+    .flatMap((id) => {
+      const own = chain.filter((s) => s.provider === id && !s.toolLoopOnly);
+      return own.length > 0 ? own : tierStep(id, primary);
+    });
+  return steps.length > 0 ? [...steps, ...chain.filter((s) => s.toolLoopOnly)] : chain;
+}
+
+function tierStep(id: ProviderId, primary: Omit<FeatureSpec, 'chain'>): ChainStep[] {
+  const tier = primary.tier === 'flash_lite' ? 'flash_lite' : 'flash';
+  const { timeoutMs } = primary;
+  if (id === 'opencode_go') {
+    const model = env('OPENCODE_GO_MODEL');
+    return model ? [{ provider: id, model, inputUsdPer1M: 0, outputUsdPer1M: 0, timeoutMs }] : [];
+  }
+  const models = PROVIDER_TIER_MODELS[id];
+  return models ? [{ provider: id, ...models[tier], timeoutMs }] : [];
 }
 
 export function estimateTokenCostUsd(
-  config: AiModelConfig,
+  config: Pick<AiModelConfig, 'inputUsdPer1M' | 'outputUsdPer1M'>,
   inputTokens: number,
   outputTokens: number
 ): number {
@@ -407,7 +550,7 @@ export function isValidAiFeature(value: string): value is AiFeature {
 
 export type MarketingGenerationTier = 'draft' | 'standard' | 'premium';
 
-export type AiImageModelConfig = AiModelConfig & {
+export type AiImageModelConfig = Omit<AiModelConfig, 'chain' | 'deadlineMs'> & {
   /** Total reference images the model accepts in one request. */
   maxReferenceImages: number;
   allowedSizes: readonly string[];
@@ -446,7 +589,6 @@ export const MARKETING_IMAGE_MODELS: Record<MarketingGenerationTier, AiImageMode
     defaultMaxOutputTokens: 8192,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    groqFallback: false,
     maxReferenceImages: 14,
     allowedSizes: ['1K'],
     allowedAspectRatios: IMAGE_ASPECT_RATIOS,
@@ -459,7 +601,6 @@ export const MARKETING_IMAGE_MODELS: Record<MarketingGenerationTier, AiImageMode
     defaultMaxOutputTokens: 8192,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    groqFallback: false,
     maxReferenceImages: 10,
     allowedSizes: ['512px', '1K', '2K', '4K'],
     allowedAspectRatios: IMAGE_ASPECT_RATIOS,
@@ -472,7 +613,6 @@ export const MARKETING_IMAGE_MODELS: Record<MarketingGenerationTier, AiImageMode
     defaultMaxOutputTokens: 8192,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    groqFallback: false,
     maxReferenceImages: 6,
     allowedSizes: ['512px', '1K', '2K', '4K'],
     allowedAspectRatios: IMAGE_ASPECT_RATIOS,

@@ -69,10 +69,11 @@ CREATE TABLE IF NOT EXISTS public.manual_payment_receipts (
 COMMENT ON TABLE public.manual_payment_receipts IS
   'Bank transfer / e-wallet receipts for parking reservations and org plan billing while PayMongo is off. One submitted receipt per ledger row; a rejected receipt frees its reference and file hash.';
 
--- One open receipt per ledger row (double submit, two tabs).
+-- One open receipt per ledger row (double submit, two tabs). An approval still being applied
+-- (approved, no outcome yet) counts as open, so its rollback to submitted can never collide.
 CREATE UNIQUE INDEX IF NOT EXISTS manual_payment_receipts_one_open_per_txn_idx
   ON public.manual_payment_receipts (kind, transaction_id)
-  WHERE status = 'submitted';
+  WHERE status = 'submitted' OR (status = 'approved' AND outcome IS NULL);
 
 -- The same transfer can't pay for two things.
 CREATE UNIQUE INDEX IF NOT EXISTS manual_payment_receipts_reference_idx
