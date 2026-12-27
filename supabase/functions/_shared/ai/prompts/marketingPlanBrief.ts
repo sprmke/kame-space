@@ -10,7 +10,7 @@ import { UNTRUSTED_DATA_RULE, wrapUntrusted } from '../untrusted.ts';
 
 export const MARKETING_PLAN_BRIEF_PROMPT = definePrompt({
   id: 'marketing_plan_brief',
-  version: '2026-11-09.1',
+  version: '2026-12-27.1',
 });
 
 export const MARKETING_PLAN_BRIEF_SCHEMA = {

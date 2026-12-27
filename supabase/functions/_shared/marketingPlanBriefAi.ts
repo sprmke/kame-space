@@ -115,6 +115,9 @@ export async function draftPlanBriefs(
   input: PlanBriefDraftInput,
   billing: LlmBilling
 ): Promise<PlanBriefAiResult> {
+  // Planner keys carry a date after a colon (`weekend_open:2026-11-13`), which models shorten,
+  // so the model sees `item1`, `item2`, ... and the answer is mapped back (#885).
+  const plannerKeyById = new Map(input.items.map((item, i) => [`item${i + 1}`, item.key]));
   const { system, user } = buildMarketingPlanBriefPrompt({
     propertyName: input.propertyName,
     area: input.area,
@@ -122,8 +125,8 @@ export async function draftPlanBriefs(
     language: input.language,
     tone: input.tone,
     horizonEnd: input.horizonEnd,
-    items: input.items.map((item) => ({
-      key: item.key,
+    items: input.items.map((item, i) => ({
+      key: `item${i + 1}`,
       opportunityType: item.opportunityType,
       format: item.format,
       channel: item.channel,
@@ -145,7 +148,7 @@ export async function draftPlanBriefs(
 
   const claimsByKey = new Map(input.items.map((item) => [item.key, item.claims]));
   const copies: GuardedItemCopy[] = result.data.items.map((item) => ({
-    itemKey: item.itemKey,
+    itemKey: plannerKeyById.get(item.itemKey) ?? item.itemKey,
     title: clamp(item.title, 40),
     hook: clamp(item.hook, 80),
     message: clamp(item.message, 160),
