@@ -484,12 +484,13 @@ Deno.test({
   sanitizeResources: false,
   fn: async () => {
     const { orgId } = await setup();
-    const since = new Date(Date.now() - 1000).toISOString();
+    const seededAt = '2999-01-01T00:00:00Z';
     const { data: rows, error } = await sb
       .from('agent_runs')
       .insert([
         {
           organization_id: orgId,
+          created_at: seededAt,
           skill_id: 'guest_message_triage',
           status: 'proposed',
           latency_ms: 2500,
@@ -500,6 +501,7 @@ Deno.test({
         },
         {
           organization_id: orgId,
+          created_at: seededAt,
           skill_id: 'inbox.guest_message',
           status: 'failed',
           latency_ms: 90,
@@ -507,6 +509,7 @@ Deno.test({
         },
         {
           organization_id: orgId,
+          created_at: seededAt,
           skill_id: 'maintenance_repeat',
           status: 'noop',
           latency_ms: 5,
@@ -514,6 +517,7 @@ Deno.test({
         },
         {
           organization_id: orgId,
+          created_at: seededAt,
           skill_id: 'guest_message_triage',
           status: 'skipped',
           latency_ms: 3,
@@ -524,7 +528,7 @@ Deno.test({
     if (error) throw new Error(error.message);
     try {
       const { data, error: rpcError } = await sb.rpc('super_admin_agent_health', {
-        p_since: since,
+        p_since: seededAt,
       });
       if (rpcError) throw new Error(rpcError.message);
       const triage = (
