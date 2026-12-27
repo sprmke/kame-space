@@ -45,6 +45,7 @@ export type SuperAdminOverview = {
     unassignedSubscriptions: number;
     /** Payments collected but not applied to a plan. */
     heldPayments?: number;
+    paymentReceiptsToReview?: number;
     /** Orgs whose paid features have been paused for more than a week. */
     suspendedOverWeek?: number;
   };

@@ -84,6 +84,7 @@ import {
   SuperAdminHostShellBodySkeleton,
   SuperAdminOrgHubBodySkeleton,
   SuperAdminOverviewBodySkeleton,
+  SuperAdminPaymentReviewsBodySkeleton,
   SuperAdminSettingsBodySkeleton,
 } from '@/components/skeletons/SuperAdminSkeletons';
 import { TemplateWorkbenchSkeleton } from '@/components/skeletons/TemplateWorkbenchSkeleton';
@@ -1012,6 +1013,16 @@ export function SuperAdminAuditRouteSkeleton() {
       title="Audit log"
       subtitle="Every super-admin mutation: plan assigns, verification decisions, payouts, AI settings, credits."
       body={<SuperAdminAuditBodySkeleton />}
+    />
+  );
+}
+
+export function SuperAdminPaymentReviewsRouteSkeleton() {
+  return (
+    <SuperAdminPageShell
+      title="Payment reviews"
+      subtitle="Bank transfer and e-wallet receipts from guests and hosts."
+      body={<SuperAdminPaymentReviewsBodySkeleton />}
     />
   );
 }

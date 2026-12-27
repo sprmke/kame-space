@@ -7,6 +7,8 @@ import {
   SuperAdminSettingsCard,
   SuperAdminSettingsRow,
 } from '@/features/dashboard/super-admin/components/shared/SuperAdminSettingsCard';
+import { ManualPaymentAccountsCard } from '@/features/dashboard/super-admin/components/super-admin-pricing/ManualPaymentAccountsCard';
+import { OnlinePaymentsCard } from '@/features/dashboard/super-admin/components/super-admin-pricing/OnlinePaymentsCard';
 import {
   usePlatformPaymentSettings,
   useUpdatePlatformPaymentSettings,
@@ -84,12 +86,23 @@ export function SuperAdminPaymentSettingsPage() {
   return (
     <SuperAdminPage
       title="Payment settings"
-      subtitle="Subscription checkout rails and renewal timing for host billing."
+      subtitle="How hosts and guests pay, and renewal timing for host billing."
       isLoading={isLoading && !data}
-      loadingBody={<SuperAdminSettingsBodySkeleton cards={1} titles={['Enabled rails']} />}
+      loadingBody={
+        <SuperAdminSettingsBodySkeleton
+          cards={3}
+          titles={['Online payments', 'Bank transfer accounts', 'Enabled rails']}
+        />
+      }
       error={error}
       errorMessage="Could not load payment settings."
     >
+      {data ? (
+        <>
+          <OnlinePaymentsCard settings={data} />
+          <ManualPaymentAccountsCard settings={data} />
+        </>
+      ) : null}
       <SuperAdminSettingsCard
         title="Enabled rails"
         description="Payment methods offered at subscription checkout."
