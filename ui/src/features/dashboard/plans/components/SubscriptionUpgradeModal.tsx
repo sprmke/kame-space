@@ -110,17 +110,17 @@ export function SubscriptionUpgradeModal({ open, onOpenChange, feature }: Props)
   return (
     <>
       <PlanReviewDialog
-      open={open && Boolean(targetPlan)}
-      orgId={orgId}
-      plan={targetPlan}
-      currentPlan={currentPlan}
-      subscription={subscription}
-      onOpenChange={onOpenChange}
-      onScheduleDowngrade={async () => {
-        onOpenChange(false);
-      }}
-      onCheckoutPaid={handleContinueToPayment}
-      isSubmitting={createCheckout.isPending}
+        open={open && Boolean(targetPlan)}
+        orgId={orgId}
+        plan={targetPlan}
+        currentPlan={currentPlan}
+        subscription={subscription}
+        onOpenChange={onOpenChange}
+        onScheduleDowngrade={async () => {
+          onOpenChange(false);
+        }}
+        onCheckoutPaid={handleContinueToPayment}
+        isSubmitting={createCheckout.isPending}
       />
       <ManualPaymentSheet
         open={manualCheckout !== null}

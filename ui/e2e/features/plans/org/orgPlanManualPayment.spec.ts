@@ -68,4 +68,48 @@ test.describe('@ci org plan bank transfer payment', () => {
     await expect(sheet.getByText('The amount on the receipt does not match.')).toBeVisible();
     expect(state.checkoutCalls).toEqual([]);
   });
+
+  test('a Free org buying its first plan sees the receipt check on Billing', async ({ page }) => {
+    const state = await installPlansCheckoutMocks(page, {
+      subscriptionPlanId: null,
+      manualPayments: true,
+    });
+
+    await openOrgPlansBilling(page);
+    await page.getByRole('tab', { name: 'Plans' }).click();
+    await openUpgradeReview(page, 'Pro');
+    await continueToPayment(page);
+
+    const sheet = page.getByRole('dialog', { name: 'Pay by bank transfer' });
+    await sheet.getByLabel('Reference number').fill(MANUAL_RECEIPT_REFERENCE);
+    await sheet.locator('#manual-pay-file').setInputFiles(RECEIPT_PNG);
+    await sheet.getByRole('button', { name: 'Send receipt' }).click();
+    await expect(sheet).toBeHidden();
+
+    await expect(page.getByText('We got your receipt and are checking it.')).toBeVisible({
+      timeout: 15_000,
+    });
+    expect(state.manualPayment?.receipt?.status).toBe('submitted');
+  });
+
+  test('once PayMongo is back on, an old bank transfer row no longer drives Billing', async ({
+    page,
+  }) => {
+    const state = await installPlansCheckoutMocks(page, {
+      subscriptionPlanId: PLAN_STARTER,
+      manualPayments: false,
+    });
+    state.manualPayment = {
+      transactionId: 'txn-manual-e2e',
+      planId: PLAN_GROWTH,
+      amountPhp: 1000,
+      receipt: manualReceiptSummary('rejected'),
+    };
+
+    await openOrgPlansBilling(page);
+    await expect(page.getByRole('heading', { name: 'Payment history' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByText('Your last receipt was not accepted.')).toHaveCount(0);
+  });
 });
