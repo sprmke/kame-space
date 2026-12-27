@@ -195,7 +195,7 @@ export async function submitManualPayment(
   }
   if (target.status !== 'pending') {
     throw new ManualPaymentError(
-      'This payment is no longer open. Refresh the page.',
+      'This payment is no longer open. If you already sent the money, contact support with your reference number.',
       409,
       'not_pending'
     );
