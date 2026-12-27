@@ -34,6 +34,18 @@ export type NewAgentMemory = {
 export const AGENT_MEMORY_MAX_LENGTH = 500;
 export const AGENT_MEMORY_MIN_LENGTH = 3;
 
+/** Counts characters the way the server does, so an emoji is one, not two. */
+export function memoryLength(text: string): number {
+  return [...text].length;
+}
+
+export function clampMemory(text: string): string {
+  const chars = [...text];
+  return chars.length > AGENT_MEMORY_MAX_LENGTH
+    ? chars.slice(0, AGENT_MEMORY_MAX_LENGTH).join('')
+    : text;
+}
+
 function orgPath(orgSlug: string, id?: string): string {
   const params = new URLSearchParams({ org_slug: orgSlug });
   if (id) params.set('id', id);

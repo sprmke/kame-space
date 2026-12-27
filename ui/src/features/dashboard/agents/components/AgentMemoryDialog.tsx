@@ -7,6 +7,8 @@ import { ChoicePicker } from '@/features/dashboard/agents/components/ChoicePicke
 import {
   AGENT_MEMORY_MAX_LENGTH,
   AGENT_MEMORY_MIN_LENGTH,
+  clampMemory,
+  memoryLength,
   type AgentMemory,
   type AgentMemoryKind,
   type NewAgentMemory,
@@ -78,7 +80,7 @@ export function AgentMemoryDialog({
   const view = target ?? shown;
 
   const trimmed = draft.content.replace(/\s+/g, ' ').trim();
-  const valid = trimmed.length >= AGENT_MEMORY_MIN_LENGTH;
+  const valid = memoryLength(trimmed) >= AGENT_MEMORY_MIN_LENGTH;
   const dirty =
     trimmed !== baseline.content ||
     draft.kind !== baseline.kind ||
@@ -162,12 +164,14 @@ export function AgentMemoryDialog({
             <Textarea
               id="agent-memory-content"
               value={draft.content}
-              maxLength={AGENT_MEMORY_MAX_LENGTH}
               rows={4}
               disabled={saving}
               aria-describedby="agent-memory-content-help"
               placeholder="Our plumber is Mang Jun. Call him first for leaks."
-              onChange={(e) => setDraft((d) => ({ ...d, content: e.target.value }))}
+              onChange={(e) => {
+                const content = clampMemory(e.target.value);
+                setDraft((d) => ({ ...d, content }));
+              }}
             />
             <div
               id="agent-memory-content-help"
@@ -179,7 +183,7 @@ export function AgentMemoryDialog({
                   : ''}
               </span>
               <span className="tabular-nums">
-                {draft.content.length}/{AGENT_MEMORY_MAX_LENGTH}
+                {memoryLength(draft.content)}/{AGENT_MEMORY_MAX_LENGTH}
               </span>
             </div>
           </div>

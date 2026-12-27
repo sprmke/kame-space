@@ -110,7 +110,7 @@ test.describe('@ci org settings: what the AI knows', () => {
       .getByLabel('Note', { exact: true })
       .fill('Gate code changes every month.');
     await page.getByRole('radio', { name: 'Preference' }).click();
-    await page.getByRole('combobox', { name: 'Applies to' }).click();
+    await page.getByLabel('Applies to', { exact: true }).click();
     await page.getByRole('option', { name: 'Solea Mactan' }).click();
 
     const post = page.waitForRequest(
