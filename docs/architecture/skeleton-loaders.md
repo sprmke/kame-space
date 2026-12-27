@@ -122,6 +122,9 @@ real text from the first paint. `AppSettingsNavLayoutSkeleton` accepts `navLabel
 `SuperAdminAdminListBodySkeleton` accepts `metricTitles`; pricing/marketing skeletons render
 month labels, day numbers, tab names and editor rail labels immediately.
 
+Org AI settings → What the AI knows (`AgentMemoriesGroup`) loads as a group heading bar and two
+note rows the size of a loaded note (a text line and the type badge), inside the real group title.
+
 ## Route → skeleton map (dashboard + super admin)
 
 Every lazy dashboard route renders a route skeleton while its chunk loads and a body skeleton on
