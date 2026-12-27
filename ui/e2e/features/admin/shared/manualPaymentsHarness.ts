@@ -83,6 +83,7 @@ export async function installManualPaymentsMocks(
 ) {
   const reviewRequests: ReviewRequest[] = [];
   let reviewedElsewhere = false;
+  let settings = structuredClone(mockPaymentSettings);
   await seedSupabaseAuthSession(page, 'host');
 
   await page.route('**/receipt-file.png', (route) =>
@@ -161,7 +162,30 @@ export async function installManualPaymentsMocks(
     }
 
     if (endpoint === 'platform-payment-settings') {
-      await fulfillJson(route, { success: true, data: { settings: mockPaymentSettings } });
+      if (request.method() === 'PUT') {
+        const body = request.postDataJSON() as {
+          manualPaymentAccounts?: Array<Record<string, unknown>>;
+          manualPaymentInstructions?: string;
+        };
+        const clean = (value: unknown) =>
+          String(value ?? '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        settings = {
+          ...settings,
+          manualPaymentAccounts: (body.manualPaymentAccounts ?? []).map((account) => ({
+            id: clean(account.id),
+            type: clean(account.type),
+            label: clean(account.label),
+            accountName: clean(account.accountName),
+            accountNumber: clean(account.accountNumber),
+            qrPath: (account.qrPath as string | null) ?? null,
+            qrUrl: null,
+          })),
+          manualPaymentInstructions: (body.manualPaymentInstructions ?? '').trim(),
+        };
+      }
+      await fulfillJson(route, { success: true, data: { settings } });
       return;
     }
 

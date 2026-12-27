@@ -77,6 +77,25 @@ test.describe('@ci super admin manual payments', () => {
     await expect(page.getByRole('button', { name: 'Add account' })).toBeVisible();
   });
 
+  test('saving accounts leaves the card clean once the server tidies the text', async ({
+    page,
+  }) => {
+    await installManualPaymentsMocks(page);
+    await page.goto('/admin/pricing/payment-settings');
+    await page.getByRole('button', { name: 'Add account' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Account name').fill('Kame  Space   Test');
+    await dialog.getByLabel('Mobile number').fill('0917 111 2222');
+    await dialog.getByRole('button', { name: 'Add account' }).click();
+
+    const save = page
+      .locator('form', { has: page.locator('#manual-payment-instructions') })
+      .getByRole('button', { name: 'Save', exact: true });
+    await save.click();
+    await expect(page.getByText('Kame Space Test · 0917 111 2222')).toBeVisible();
+    await expect(save).toBeDisabled();
+  });
+
   test('backing out of approve closes without an unsaved changes prompt', async ({ page }) => {
     await installManualPaymentsMocks(page);
     await page.goto('/admin/pricing/payment-reviews');
