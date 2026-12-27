@@ -430,7 +430,7 @@ export async function approveManualPayment(input: {
   }
   if (!amountCoversExpected(amountReceived, expected)) {
     throw new ManualPaymentError(
-      'The amount received is less than what is due. Reject it and ask the payer to send the rest.',
+      'The amount received is less than what is due. Reject it, refund what arrived, and ask the payer to send the full amount.',
       400,
       'amount_short'
     );
