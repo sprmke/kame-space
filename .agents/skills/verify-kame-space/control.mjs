@@ -24,6 +24,9 @@ const KAME_OPS_EVIDENCE = resolve(homedir(), 'Projects/personal-projects/kame-op
 export const SEED_PASSWORD = 'seed-password';
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const PORT_RANGE = [5200, 5299];
+export const VIEWPORTS = [375, 390, 768, 1024, 1440];
+const DESKTOP = VIEWPORTS.at(-1);
+const viewportHeight = (width) => (width < 768 ? 812 : 900);
 
 const LOCAL_ONLY_VITE_ENV = {
   VITE_SUPABASE_URL: `${STACK_API}/functions/v1`,
@@ -462,6 +465,15 @@ async function startInstance({ fresh, port, theme, executable, vite }) {
     };
   }
 
+  try {
+    return await startBrowser({ ui, reuseSkipped, theme, executable });
+  } catch (error) {
+    if (!ui.reused && !readStateFile().browser) await stopGroup(ui, /vite/);
+    throw error;
+  }
+}
+
+async function startBrowser({ ui, reuseSkipped, theme, executable }) {
   const cdpPort = await freePort();
   const profile = resolve(STATE_DIR, 'profile');
   const browserLog = resolve(STATE_DIR, 'browser.log');
@@ -471,7 +483,7 @@ async function startInstance({ fresh, port, theme, executable, vite }) {
       '--headless=new',
       `--remote-debugging-port=${cdpPort}`,
       `--user-data-dir=${profile}`,
-      '--window-size=1280,800',
+      `--window-size=${DESKTOP},${viewportHeight(DESKTOP)}`,
       '--no-first-run',
       '--no-default-browser-check',
       'about:blank',
@@ -484,7 +496,7 @@ async function startInstance({ fresh, port, theme, executable, vite }) {
     head: gitHead(),
     startedAt: new Date().toISOString(),
     theme: theme ?? 'light',
-    viewport: 1280,
+    viewport: DESKTOP,
     ui,
     browser: {
       pid: browserPid,
@@ -511,7 +523,7 @@ async function startInstance({ fresh, port, theme, executable, vite }) {
   );
   if (!browserReady)
     throw new CliError('headless browser did not start', `read ${browserLog}, then run down`);
-  await withPage(1280, async (page) => {
+  await withPage(DESKTOP, async (page) => {
     await page.goto(ui.url, { waitUntil: 'domcontentloaded' });
     await page.evaluate((value) => localStorage.setItem('kame-ui-theme', value), state.theme);
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -647,10 +659,12 @@ async function doctor() {
   return { ok: checks.every((c) => c.ok), checks };
 }
 
-async function withPage(width, action) {
-  const state = readState();
-  if (!alive(state.browser.pid)) {
-    throw new CliError('the browser from up is gone', 'run `node control.mjs down`, then up');
+async function assertUiOurs(state) {
+  if (!uiOwned(state.ui, uiListener(state.ui.port), ROOT)) {
+    throw new CliError(
+      `the UI on ${state.ui.url} is no longer this worktree's`,
+      'run `node control.mjs down`, then up'
+    );
   }
   if (state.ui.reused && !apiTargetsLocal(await servedEnv(state.ui.url))) {
     throw new CliError(
@@ -658,12 +672,20 @@ async function withPage(width, action) {
       'run down, then up --fresh'
     );
   }
+}
+
+async function withPage(width, action) {
+  const state = readState();
+  if (!alive(state.browser.pid)) {
+    throw new CliError('the browser from up is gone', 'run `node control.mjs down`, then up');
+  }
+  await assertUiOurs(state);
   if (width && width !== state.viewport) writeState({ ...state, viewport: width });
   const viewportWidth = width ?? state.viewport;
   const { browser, page: openPage } = await connect(state);
   const page = openPage ?? (await browser.contexts()[0].newPage());
   const resized = await page.evaluate((w) => innerWidth !== w, viewportWidth);
-  await page.setViewportSize({ width: viewportWidth, height: viewportWidth < 768 ? 812 : 800 });
+  await page.setViewportSize({ width: viewportWidth, height: viewportHeight(viewportWidth) });
   if (resized) await waitForStableLayout(page);
   const betweenCommands = await drainErrors(page);
 
@@ -819,7 +841,17 @@ async function target(page, candidates, what, { nth }) {
   if (count > 1 && nth === undefined) {
     throw new CliError(`${count} matches for ${what}`, 'add --nth <i> (0-based), or --exact');
   }
-  return locator.nth(nth ?? 0);
+  return locator.nth(nthWithin(count, nth, what));
+}
+
+export function nthWithin(count, nth = 0, what = 'the target') {
+  if (nth >= count) {
+    throw new CliError(
+      `--nth ${nth} is past the ${count} matches for ${what}`,
+      `use 0 to ${count - 1}`
+    );
+  }
+  return nth;
 }
 
 export function evidenceFile(dir, { name = 'verify', width, prefix = '' }) {
@@ -932,6 +964,7 @@ async function run({ command, args, flags }) {
       return withPage(undefined, async (page) => ({ settled: await settle(page) }));
     case 'console': {
       const state = readState();
+      await assertUiOurs(state);
       const entries = consoleEntries(
         readFileSync(CONSOLE_FILE, 'utf8'),
         await pendingPageErrors(state),

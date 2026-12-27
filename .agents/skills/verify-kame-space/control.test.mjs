@@ -15,9 +15,11 @@ import {
   evidenceFile,
   insideDir,
   isLocalUrl,
+  nthWithin,
   parseArgs,
   prEvidenceDir,
   sameOrigin,
+  VIEWPORTS,
   uiOwned,
 } from './control.mjs';
 
@@ -205,6 +207,31 @@ describe('seed data', () => {
       'utf8'
     );
     expect(source.match(/LOCAL_TEST_PASSWORD = '([^']+)'/)?.[1]).toBe(SEED_PASSWORD);
+  });
+});
+
+describe('viewports', () => {
+  const widths = (text) => [...text.matchAll(/\*\*(\d+) px\*\*/g)].map((m) => Number(m[1]));
+
+  test('match the widths the repo mobile rules require', () => {
+    const rule = readFileSync(
+      new URL('../../../.cursor/rules/mobile-responsive.mdc', import.meta.url),
+      'utf8'
+    );
+    expect(VIEWPORTS).toEqual(widths(rule));
+  });
+
+  test('the evidence loop in SKILL.md covers every width', () => {
+    const skill = readFileSync(new URL('./SKILL.md', import.meta.url), 'utf8');
+    expect(skill).toContain(`for w in ${VIEWPORTS.join(' ')}; do`);
+  });
+});
+
+describe('--nth', () => {
+  test('stays within the matches', () => {
+    expect(nthWithin(3, 2, 'button "Save"')).toBe(2);
+    expect(nthWithin(1, undefined, 'button "Save"')).toBe(0);
+    expect(() => nthWithin(2, 2, 'button "Save"')).toThrow(/past the 2 matches/);
   });
 });
 

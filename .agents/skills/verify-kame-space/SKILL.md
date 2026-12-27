@@ -35,7 +35,7 @@ node $C up --theme dark
   local; otherwise (or with `--fresh`) starts `vite --host 127.0.0.1 --port <free> --strictPort` in `ui/` with the
   API forced to `http://127.0.0.1:54321`, so it never drives a hosted or production project (`reuseSkipped` says
   why it did not reuse). Every later command checks a reused UI is still local;
-- starts headless Chromium (the repo's Playwright build) with its own profile, 1280x800, and the app theme set to
+- starts headless Chromium (the repo's Playwright build) with its own profile, 1440x900, and the app theme set to
   `--theme` (the same setting the in-app theme toggle saves);
 - writes `.local/verify-kame-space/state.json` (PIDs, ports, HEAD) in this worktree only, so two worktrees run side
   by side without touching each other.
@@ -91,9 +91,7 @@ node $C open / --width 375                # phone layout; the width is saved and
 ## Evidence
 
 ```bash
-node $C screenshot --pr <n> --name bookings --width 1280  # desktop
-node $C screenshot --pr <n> --name bookings --width 768   # tablet
-node $C screenshot --pr <n> --name bookings --width 375   # phone
+for w in 375 390 768 1024 1440; do node $C screenshot --pr <n> --name bookings --width $w; done
 ~/Projects/personal-projects/kame-ops/bin/st-agent evidence upload <pr url>
 ```
 
@@ -104,7 +102,9 @@ repo's durable local evidence root (`bun run evidence:path`, outside the worktre
 positional path writes exactly there and must be outside the worktree. Never commit media to the branch
 (`.cursor/rules/local-evidence.mdc`). `screenshot` waits until the layout stops moving (up to 5s) and reports
 `stable`; when it is `false`, take the shot again before using it.
-A layout change needs all three widths (375, 768, 1280), as the repo's mobile rules require.
+A layout change needs all five widths: 375 (iPhone SE), 390 (iPhone 15), 768 (iPad), 1024 (laptop, where the
+shell switches to the sidebar) and 1440 (desktop), as `.cursor/rules/mobile-responsive.mdc` requires. Without
+`--width` pages open at 1440.
 
 Proof standards:
 
@@ -114,6 +114,9 @@ Proof standards:
 - Check side effects where the feature has one: the row in the host's bookings table, the status change, the
   toast. Show `consoleErrors` and `httpErrors` are empty, or explain each.
 - Seed data and test accounts only, in screenshots too.
+- For UI work also check what `.cursor/rules/mobile-responsive.mdc` and `ui-ux-pro-max` ask: no horizontal scroll,
+  touch targets of at least 44px on phones, a visible focus ring when you `press Tab`, readable contrast in both
+  themes (`up --theme dark`), and the loading, empty, error and disabled states the change touches.
 - When seed data or the local env lacks what a journey needs, the journey fails. Record the reason in the feature
   file's Gotchas and open an issue; never weaken the journey to make it pass.
 
