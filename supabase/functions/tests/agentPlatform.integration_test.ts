@@ -197,7 +197,10 @@ Deno.test({
         .single();
       assertEquals(pending.action_type, 'maintenance.create_item');
       // An open item in the same category (seed data) makes it "unsure" instead of "clear".
-      assertEquals(pending.certainty, (await hasOpenItem(propertyId, 'Plumbing')) ? 'unsure' : 'clear');
+      assertEquals(
+        pending.certainty,
+        (await hasOpenItem(propertyId, 'Plumbing')) ? 'unsure' : 'clear'
+      );
       assertEquals(pending.evidence.length, 1);
       const { data: run } = await sb
         .from('agent_runs')
@@ -282,6 +285,32 @@ Deno.test({
       await sendGuestMessage(orgId, conversationId, 'The outlet by the bed is sparking');
       const auto = await processAgentEvent(await takeDueEvent(dedupeKey), deps(autoFake));
       assertEquals(auto.status, 'auto_executed', JSON.stringify(auto));
+
+      // A failed automatic run must not tell the host a decision is waiting.
+      const failedAt = new Date().toISOString();
+      await sb.from('properties').update({ archived_at: failedAt }).eq('id', propertyId);
+      try {
+        await sendGuestMessage(orgId, conversationId, 'The kitchen tap is leaking now');
+        await processAgentEvent(await takeDueEvent(dedupeKey), deps(fakeExtractor(leak)));
+      } finally {
+        await sb.from('properties').update({ archived_at: null }).eq('id', propertyId);
+      }
+      const { data: superseded } = await sb
+        .from('agent_suggestions')
+        .select('status')
+        .eq('organization_id', orgId)
+        .gte('created_at', failedAt);
+      assertEquals(
+        (superseded ?? []).map((row) => row.status),
+        ['superseded']
+      );
+      const { count: waitingAlerts } = await sb
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .eq('organization_id', orgId)
+        .eq('type', 'agent_decision_needed')
+        .gte('created_at', failedAt);
+      assertEquals(waitingAlerts, 0);
 
       // Excluded property: the gate skips without calling the extractor.
       await upsertAgentOrgSettings({

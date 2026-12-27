@@ -25,6 +25,7 @@ import {
   createSuggestion,
   executeSuggestion,
   expireStaleSuggestions,
+  getSuggestion,
   notifySuggestion,
 } from './agentSuggestions.ts';
 import {
@@ -149,10 +150,9 @@ export async function fileProposals(
         await notifySuggestion(done, 'auto_done');
         continue;
       } catch (err) {
-        console.warn(
-          '[agentWorker] auto execute failed, left for the host:',
-          (err as Error).message
-        );
+        console.warn('[agentWorker] auto execute failed:', (err as Error).message);
+        const current = await getSuggestion(row.id);
+        if (current?.status !== 'pending') continue;
       }
     }
     await notifySuggestion(row, 'created');
@@ -350,18 +350,18 @@ async function settleEvent(
     createServiceClient()
       .from('agent_events')
       .update({
-      status: nextStatus,
-      payload: patch.payload ?? event.payload,
-      last_error: patch.lastError ? patch.lastError.slice(0, 200) : null,
-      locked_until: null,
-      available_at:
-        nextStatus === 'pending'
-          ? new Date(Date.now() + (patch.delaySeconds ?? 30) * 1000).toISOString()
-          : undefined,
-      processed_at: nextStatus === 'pending' ? null : new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', event.id);
+        status: nextStatus,
+        payload: patch.payload ?? event.payload,
+        last_error: patch.lastError ? patch.lastError.slice(0, 200) : null,
+        locked_until: null,
+        available_at:
+          nextStatus === 'pending'
+            ? new Date(Date.now() + (patch.delaySeconds ?? 30) * 1000).toISOString()
+            : undefined,
+        processed_at: nextStatus === 'pending' ? null : new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', event.id);
   const { error } = await update(status);
   // A newer pending event for the same conversation already exists: it re-reads these messages
   // (the cursor did not move), so this one can close as failed instead of retrying.
