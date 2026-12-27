@@ -9,12 +9,13 @@ import { toHostFacingError } from '../hostFacingError.ts';
 import { generateText } from './llmClient.ts';
 import { isGeminiConfigured, isGroqConfigured } from './llmTransport.ts';
 import { definePrompt } from './prompt.ts';
-import { isProviderConfigured } from './providers.ts';
+import { type AiProvider, configuredAiProviders, isProviderConfigured } from './providers.ts';
 
 export type AiProviderHealth = {
   available: boolean;
   geminiConfigured: boolean;
   groqConfigured: boolean;
+  configuredProviders: AiProvider[];
   latencyMs: number | null;
   error: string | null;
 };
@@ -31,6 +32,7 @@ export async function probeAiProviders(
 
   const geminiConfigured = isGeminiConfigured();
   const groqConfigured = isGroqConfigured();
+  const configuredProviders = configuredAiProviders();
   let value: AiProviderHealth;
 
   const probeChainConfigured = getModelConfig('ai_integration_verify').chain.some((step) =>
@@ -41,6 +43,7 @@ export async function probeAiProviders(
       available: false,
       geminiConfigured,
       groqConfigured,
+      configuredProviders,
       latencyMs: null,
       error: 'AI is not configured',
     };
@@ -59,6 +62,7 @@ export async function probeAiProviders(
         available: true,
         geminiConfigured,
         groqConfigured,
+        configuredProviders,
         latencyMs: result.latencyMs,
         error: null,
       };
@@ -67,6 +71,7 @@ export async function probeAiProviders(
         available: false,
         geminiConfigured,
         groqConfigured,
+        configuredProviders,
         latencyMs: null,
         error: toHostFacingError(err, 'AI is unavailable right now'),
       };

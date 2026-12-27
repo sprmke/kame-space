@@ -184,8 +184,8 @@ Get a key from [Google AI Studio](https://aistudio.google.com). Free tier is suf
 
 On **Property → Settings → Integrations → AI services**:
 
-- **`platformSecrets.geminiApiKeyConfigured`** / **`groqApiKeyConfigured`** — whether primary / fallback AI keys are present in the Edge runtime (no values exposed).
-- **Test connection** — `POST app-settings` with `{ "action": "verify_ai" }` (legacy alias `verify_gemini`). Pings the configured primary provider with a minimal text request.
+- **`platformSecrets.aiProviders`** — names of the AI vendors with a key in the Edge runtime (`anthropic`, `openai`, `opencode_go`, `gemini`, `groq`; names only, no values). The card reads this, so a Claude-only or OpenAI-only setup shows as configured and **Test connection** stays enabled. `geminiApiKeyConfigured` / `groqApiKeyConfigured` remain in the payload. `probeAiProviders` returns the same list as `configuredProviders`.
+- **Test connection** — `POST app-settings` with `{ "action": "verify_ai" }` (legacy alias `verify_gemini`). Pings the `ai_integration_verify` chain with a minimal text request.
 
 After changing secrets locally, restart **`functions serve`**. On hosted Supabase, redeploy is not required for secret-only changes — allow a minute for Dashboard secret propagation.
 

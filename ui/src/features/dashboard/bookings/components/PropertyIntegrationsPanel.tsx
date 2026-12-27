@@ -124,15 +124,12 @@ function TelegramChannelRow({
 
 export function PropertyIntegrationsPanel({
   status,
-  aiKeys,
+  aiProviders,
   notificationsPath,
   telegramLayout = 'property',
 }: {
   status: PropertyIntegrationStatus;
-  aiKeys: {
-    primaryKeysConfigured: boolean;
-    fallbackKeyConfigured: boolean;
-  };
+  aiProviders: readonly string[];
   notificationsPath?: (module: TelegramChannel['id']) => string;
   /** Parking slots use a single Telegram channel (bot + templates on notifications page). */
   telegramLayout?: 'property' | 'parking';
@@ -216,11 +213,7 @@ export function PropertyIntegrationsPanel({
           AI services
         </h4>
         <div className="border-border bg-card overflow-hidden rounded-xl border p-4 shadow-sm">
-          <AiIntegrationCard
-            variant="nested"
-            primaryKeysConfigured={aiKeys.primaryKeysConfigured}
-            fallbackKeyConfigured={aiKeys.fallbackKeyConfigured}
-          />
+          <AiIntegrationCard variant="nested" aiProviders={aiProviders} />
         </div>
       </div>
     </div>

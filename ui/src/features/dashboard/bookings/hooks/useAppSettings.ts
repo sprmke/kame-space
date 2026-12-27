@@ -69,6 +69,7 @@ export type PlatformSecretsStatus = {
   secretsEncryptionKeyConfigured: boolean;
   geminiApiKeyConfigured: boolean;
   groqApiKeyConfigured: boolean;
+  aiProviders: string[];
 };
 
 export type AppSettingsDto = {

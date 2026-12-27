@@ -536,10 +536,7 @@ export function PropertyOperationalSettingsSections({
           {data.propertyIntegrations ? (
             <PropertyIntegrationsPanel
               status={data.propertyIntegrations}
-              aiKeys={{
-                primaryKeysConfigured: data.platformSecrets.geminiApiKeyConfigured,
-                fallbackKeyConfigured: data.platformSecrets.groqApiKeyConfigured,
-              }}
+              aiProviders={data.platformSecrets.aiProviders}
             />
           ) : null}
         </AdminSection>

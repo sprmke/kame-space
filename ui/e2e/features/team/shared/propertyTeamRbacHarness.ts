@@ -761,6 +761,7 @@ function appSettingsPayload() {
       secretsEncryptionKeyConfigured: false,
       geminiApiKeyConfigured: false,
       groqApiKeyConfigured: false,
+      aiProviders: [],
     },
     externalReviews: [],
     vouchersEnabled: true,

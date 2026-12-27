@@ -318,10 +318,7 @@ export function ParkingIntegrationsSection({ controller }: { controller: Setting
       {settings.parkingIntegrations ? (
         <PropertyIntegrationsPanel
           status={settings.parkingIntegrations}
-          aiKeys={{
-            primaryKeysConfigured: settings.platformSecrets?.geminiApiKeyConfigured ?? false,
-            fallbackKeyConfigured: settings.platformSecrets?.groqApiKeyConfigured ?? false,
-          }}
+          aiProviders={settings.platformSecrets?.aiProviders ?? []}
           telegramLayout="parking"
           notificationsPath={(module) =>
             parkingNotificationsPath(
