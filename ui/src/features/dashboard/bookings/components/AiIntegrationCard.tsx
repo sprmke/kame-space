@@ -9,7 +9,9 @@ import {
 } from '@/features/dashboard/bookings/hooks/useAiIntegration';
 
 import {
+  AI_PROVIDER_LABEL,
   resolveAiProviderDisplay,
+  type AiKeyStatus,
   type AiProviderDisplay,
   type AiProviderName,
 } from '@/features/dashboard/bookings/lib/aiProviderDisplay';
@@ -22,8 +24,8 @@ import { friendlyToastError } from '@/lib/feedback/toastMessages';
 import { cn } from '@/lib/utils';
 
 type Props = {
-  /** AI providers with a key present in Edge env (names only). */
-  aiProviders: readonly AiProviderName[];
+  /** Which AI providers have a key in Edge env (names only). */
+  ai: AiKeyStatus;
   variant?: 'default' | 'nested';
 };
 
@@ -75,12 +77,13 @@ function AiProviderIcon({ provider }: { provider: AiProviderDisplay }) {
   }
 }
 
-export function AiIntegrationCard({ aiProviders, variant = 'default' }: Props) {
+export function AiIntegrationCard({ ai, variant = 'default' }: Props) {
   const verify = useVerifyAiIntegration();
   const [lastResult, setLastResult] = React.useState<AiIntegrationVerifyDto | null>(null);
 
-  const provider = resolveAiProviderDisplay(aiProviders);
+  const provider = resolveAiProviderDisplay(ai.providers);
   const keysConfigured = provider !== 'none';
+  const canTest = ai.verifyReady;
   const connected = lastResult?.ok === true;
   const tested = lastResult != null;
   const busy = verify.isPending;
@@ -102,6 +105,9 @@ export function AiIntegrationCard({ aiProviders, variant = 'default' }: Props) {
           )}
         >
           <AiProviderIcon provider={provider} />
+          {provider !== 'none' ? (
+            <span className="sr-only">{AI_PROVIDER_LABEL[provider]} key configured</span>
+          ) : null}
         </div>
         <div className="min-w-0">
           <h3 className="text-card-title">AI services</h3>
@@ -113,9 +119,14 @@ export function AiIntegrationCard({ aiProviders, variant = 'default' }: Props) {
               No API keys configured - AI features are skipped when keys are missing.
             </p>
           ) : null}
-          {keysConfigured && !tested ? (
+          {canTest && !tested ? (
             <p className="text-muted-foreground mt-1.5 text-xs sm:text-[12px]">
               Run a connection test to confirm AI services are working.
+            </p>
+          ) : null}
+          {keysConfigured && !canTest ? (
+            <p className="text-muted-foreground mt-1.5 text-xs sm:text-[12px]">
+              The connection test does not cover the configured provider.
             </p>
           ) : null}
           {tested && connected ? (
@@ -133,7 +144,7 @@ export function AiIntegrationCard({ aiProviders, variant = 'default' }: Props) {
 
       <button
         type="button"
-        disabled={busy || !keysConfigured}
+        disabled={busy || !canTest}
         onClick={() =>
           verify.mutate(undefined, {
             onSuccess: (v) => {
@@ -149,9 +160,11 @@ export function AiIntegrationCard({ aiProviders, variant = 'default' }: Props) {
           })
         }
         title={
-          keysConfigured
+          canTest
             ? 'Ping configured AI providers'
-            : 'Set an AI provider API key in Edge secrets first'
+            : keysConfigured
+              ? 'The connection test does not cover the configured provider'
+              : 'Set an AI provider API key in Edge secrets first'
         }
         className={cn(
           'settings-action inline-flex items-center justify-center gap-1.5 rounded-lg',

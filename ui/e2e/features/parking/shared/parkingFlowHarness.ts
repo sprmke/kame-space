@@ -974,6 +974,7 @@ export async function installParkingFlowMocks(page: Page, state: ParkingFlowStat
               geminiApiKeyConfigured: true,
               groqApiKeyConfigured: false,
               aiProviders: ['gemini'],
+              aiVerifyReady: true,
             },
           },
         });

@@ -70,7 +70,9 @@ export type PlatformSecretsStatus = {
   secretsEncryptionKeyConfigured: boolean;
   geminiApiKeyConfigured: boolean;
   groqApiKeyConfigured: boolean;
-  aiProviders: AiProviderName[];
+  /** Absent when an older server answers. */
+  aiProviders?: AiProviderName[];
+  aiVerifyReady?: boolean;
 };
 
 export type AppSettingsDto = {

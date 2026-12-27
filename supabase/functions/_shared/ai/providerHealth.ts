@@ -25,6 +25,13 @@ const MEMO_TTL_MS = 5 * 60_000;
 
 let memo: { at: number; value: AiProviderHealth } | null = null;
 
+/** True when a step of the `ai_integration_verify` chain has a key, i.e. the probe can run. */
+export function isAiVerifyChainConfigured(): boolean {
+  return getModelConfig('ai_integration_verify').chain.some((step) =>
+    isProviderConfigured(step.provider)
+  );
+}
+
 export async function probeAiProviders(
   options: { force?: boolean } = {}
 ): Promise<AiProviderHealth> {
@@ -35,10 +42,7 @@ export async function probeAiProviders(
   const configuredProviders = configuredAiProviders();
   let value: AiProviderHealth;
 
-  const probeChainConfigured = getModelConfig('ai_integration_verify').chain.some((step) =>
-    isProviderConfigured(step.provider)
-  );
-  if (!probeChainConfigured && !geminiConfigured && !groqConfigured) {
+  if (!isAiVerifyChainConfigured() && !geminiConfigured && !groqConfigured) {
     value = {
       available: false,
       geminiConfigured,

@@ -9,6 +9,7 @@ const ENV_KEYS = [
   'ANTHROPIC_API_KEY',
   'OPENAI_API_KEY',
   'OPENCODE_GO_API_KEY',
+  'AI_CHAIN_OVERRIDE_AI_INTEGRATION_VERIFY',
 ] as const;
 
 function withEnv(env: Record<string, string>, fn: () => void) {
@@ -41,5 +42,29 @@ Deno.test('buildPlatformSecretsStatus - lists every configured provider', () => 
 Deno.test('buildPlatformSecretsStatus - no keys means no providers', () => {
   withEnv({}, () => {
     assertEquals(buildPlatformSecretsStatus().aiProviders, []);
+  });
+});
+
+Deno.test(
+  'buildPlatformSecretsStatus - a Claude-only setup cannot run the Gemini-only check',
+  () => {
+    withEnv({ ANTHROPIC_API_KEY: 'sk-ant-test' }, () => {
+      assertEquals(buildPlatformSecretsStatus().aiVerifyReady, false);
+    });
+  }
+);
+
+Deno.test('buildPlatformSecretsStatus - a Claude key on the check chain is verifiable', () => {
+  withEnv(
+    { ANTHROPIC_API_KEY: 'sk-ant-test', AI_CHAIN_OVERRIDE_AI_INTEGRATION_VERIFY: 'anthropic' },
+    () => {
+      assertEquals(buildPlatformSecretsStatus().aiVerifyReady, true);
+    }
+  );
+});
+
+Deno.test('buildPlatformSecretsStatus - a Gemini key is verifiable by default', () => {
+  withEnv({ GEMINI_API_KEYS: 'a' }, () => {
+    assertEquals(buildPlatformSecretsStatus().aiVerifyReady, true);
   });
 });
