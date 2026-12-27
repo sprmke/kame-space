@@ -559,7 +559,8 @@ export async function runProbes(
   const { data: cached } = await ctx.supabase
     .from('system_health_probe_results')
     .select('probe_id, checked_at')
-    .in('probe_id', PROBE_IDS);
+    .in('probe_id', PROBE_IDS)
+    .limit(PROBE_IDS.length);
   const lastRun = new Map<string, number>(
     (cached ?? []).map((row) => [String(row.probe_id), Date.parse(String(row.checked_at))])
   );
@@ -577,7 +578,8 @@ export async function runProbes(
   const { data: all } = await ctx.supabase
     .from('system_health_probe_results')
     .select('*')
-    .in('probe_id', PROBE_IDS);
+    .in('probe_id', PROBE_IDS)
+    .limit(PROBE_IDS.length);
   return {
     results: (all ?? []) as ProbeResultRow[],
     ran: toRun.map((def) => def.id),
