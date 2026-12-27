@@ -293,6 +293,8 @@ function effectiveStatus(state: ParkingFlowState) {
 
 function bookingRow(state: ParkingFlowState) {
   const status = effectiveStatus(state);
+  const paymentUnderReview =
+    status === 'PENDING_PAYMENT' && state.manualReceipt?.status === 'submitted';
   return {
     id: state.bookingId,
     created_at: '2026-08-24T16:00:00.000Z',
@@ -336,7 +338,9 @@ function bookingRow(state: ParkingFlowState) {
     car_color: 'Gray',
     parking_endorsement_url: null,
     parking_broadcast_expires_at: status === 'PENDING_HOST_ACCEPTANCE' ? state.expiresAt : null,
-    parking_payment_expires_at: status === 'PENDING_PAYMENT' ? state.paymentExpiresAt : null,
+    parking_payment_expires_at:
+      status === 'PENDING_PAYMENT' && !paymentUnderReview ? state.paymentExpiresAt : null,
+    ...(paymentUnderReview ? { parking_payment_under_review: true } : {}),
     parking_claimed_at:
       status === 'PENDING_PAYMENT' ||
       status === 'PENDING_REVIEW' ||
