@@ -87,6 +87,53 @@ Deno.test('matchOperation refuses unknown keys, missing fields and odd bodies', 
   assertEquals(match('property-pricing', 'GET', ''), 'property_id is required');
 });
 
+Deno.test('matchOperation refuses a value of the wrong type', () => {
+  const property = 'property_id=p';
+  const patch = (payload: unknown) =>
+    match('update-booking-details', 'POST', property, {
+      bookingId: 'b',
+      operation: 'patch',
+      payload,
+    });
+  assertEquals(patch({ booking_rate: 5000, has_pets: true, pet_name: null }), 'bookings.update');
+  assertEquals(patch({ booking_rate: {} }), 'payload.booking_rate must be a number');
+  assertEquals(patch({ booking_rate: '5000' }), 'payload.booking_rate must be a number');
+  assertEquals(patch({ has_pets: 'yes' }), 'payload.has_pets must be a boolean');
+  assertEquals(patch({ pet_name: ['x'] }), 'payload.pet_name must be a string');
+  assertEquals(patch(null), 'payload is required');
+  assertEquals(patch([]), 'payload must be an object');
+  assertEquals(
+    match('property-pricing', 'PATCH', property, { unblockDateKeys: '2027-01-01' }),
+    'unblockDateKeys must be an array'
+  );
+});
+
+Deno.test(
+  'matchOperation checks numbers and booleans in the query, and refuses a repeated key',
+  () => {
+    const list = (query: string) => match('list-bookings', 'GET', `property_id=p&${query}`);
+    assertEquals(list('page=2&limit=50&has_pets=true'), 'bookings.list');
+    assertEquals(list('page=two'), 'page must be a number');
+    assertEquals(list('page='), 'page must be a number');
+    assertEquals(list('has_pets=1'), 'has_pets must be true or false');
+    assertEquals(
+      match('get-booking', 'GET', 'property_id=p&booking_id=b&format=x&format=row'),
+      'format is repeated'
+    );
+  }
+);
+
+Deno.test('a cancellation from a token always follows the refund policy', () => {
+  const cancel = { bookingId: 'b', confirm: true };
+  assertEquals(match('cancel-booking', 'POST', 'property_id=p', cancel), 'bookings.cancel');
+  for (const field of ['refundOverridePhp', 'overrideNote']) {
+    assertEquals(
+      match('cancel-booking', 'POST', 'property_id=p', { ...cancel, [field]: 1 }),
+      `${field} is not available to agent tokens`
+    );
+  }
+});
+
 Deno.test('redactForAgent removes nested secrets in either case style and keeps the rest', () => {
   assertEquals(
     redactForAgent({

@@ -13,7 +13,7 @@
  *
  * Never listed: token management, team, roles, invites, billing, plans, integration settings,
  * secrets, identity and verification documents, guest endpoints, crons, webhooks, super admin,
- * and deletes.
+ * refund amounts and deletes.
  */
 
 export type AgentScope = 'read' | 'write';
@@ -267,8 +267,6 @@ export const AGENT_OPERATIONS: readonly AgentOperation[] = [
       reasonCode: text(),
       reasonNote: text(),
       notifyGuest: flag,
-      refundOverridePhp: amount,
-      overrideNote: text('Required with refundOverridePhp'),
     },
   },
   {
@@ -584,6 +582,31 @@ export function operationsFor(fn: string, method: string): AgentOperation[] {
   return AGENT_OPERATIONS.filter((op) => op.fn === fn && op.method === method);
 }
 
+const TYPE_LABELS: Record<AgentField['type'], string> = {
+  string: 'a string',
+  number: 'a number',
+  boolean: 'a boolean',
+  object: 'an object',
+  array: 'an array',
+};
+
+function typeOf(value: unknown): string {
+  return Array.isArray(value) ? 'array' : typeof value;
+}
+
+/** First problem with the query. Its values are text, and a handler reads only one per key. */
+function queryProblem(query: URLSearchParams, fields: AgentFields): string | null {
+  const values: Record<string, unknown> = {};
+  for (const [key, value] of query) {
+    if (Object.hasOwn(values, key)) return `${key} is repeated`;
+    const type = Object.hasOwn(fields, key) ? fields[key].type : 'string';
+    if (type === 'number' && !/^-?\d+(\.\d+)?$/.test(value)) return `${key} must be a number`;
+    if (type === 'boolean' && !/^(true|false)$/.test(value)) return `${key} must be true or false`;
+    values[key] = type === 'number' ? Number(value) : type === 'boolean' ? value === 'true' : value;
+  }
+  return fieldsProblem(values, fields);
+}
+
 /** First problem with `value` against `fields`, or null when it fits. */
 function fieldsProblem(value: unknown, fields: AgentFields, at = ''): string | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -593,19 +616,24 @@ function fieldsProblem(value: unknown, fields: AgentFields, at = ''): string | n
   for (const key of Object.keys(record)) {
     if (!Object.hasOwn(fields, key)) return `${at}${key} is not available to agent tokens`;
     const field = fields[key];
+    // Null clears an optional field. For a required one it is the same as leaving it out.
+    if (record[key] == null) continue;
+    if (typeOf(record[key]) !== field.type) {
+      return `${at}${key} must be ${TYPE_LABELS[field.type]}`;
+    }
     if (field.const !== undefined && record[key] !== field.const) {
       return `${at}${key} must be ${String(field.const)}`;
     }
     if (field.enum && !field.enum.includes(record[key] as string)) {
       return `${at}${key} must be one of ${field.enum.join(', ')}`;
     }
-    if (field.properties && record[key] != null) {
+    if (field.properties) {
       const nested = fieldsProblem(record[key], field.properties, `${at}${key}.`);
       if (nested) return nested;
     }
   }
   for (const [key, field] of Object.entries(fields)) {
-    if (field.required && record[key] === undefined) return `${at}${key} is required`;
+    if (field.required && record[key] == null) return `${at}${key} is required`;
   }
   return null;
 }
@@ -626,7 +654,7 @@ export function matchOperation(
   let reason = 'This operation is not available to agent tokens';
   for (const operation of named.length > 0 ? named : candidates) {
     const problem =
-      fieldsProblem(Object.fromEntries(query), operation.query) ??
+      queryProblem(query, operation.query) ??
       (operation.body ? fieldsProblem(body, operation.body) : null);
     if (!problem) return { ok: true, operation };
     reason = problem;
