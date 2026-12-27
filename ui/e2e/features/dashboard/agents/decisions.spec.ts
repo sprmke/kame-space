@@ -129,7 +129,7 @@ test.describe('@ci decisions', () => {
     await expect(page.getByText('Draft updated')).toBeVisible();
     await expect(page.getByText('The AI also suggested a note')).toBeVisible();
 
-    const note = page.getByRole('article', { name: 'Note: Our plumber is Mang Jun.' });
+    const note = page.getByRole('article', { name: /^Note( for [^:]+)?: Our plumber is Mang Jun\.$/ });
     await expect(note).toContainText('Our plumber is Mang Jun.');
     await expect(note.getByRole('button', { name: 'Tell AI' })).toHaveCount(0);
 
@@ -169,6 +169,28 @@ test.describe('@ci decisions', () => {
       page.getByText('You can keep up to 200 notes. Remove one in Settings first.')
     ).toBeVisible();
     await expect(card(page)).toContainText('Our plumber is Mang Jun.');
+  });
+
+  test('saving again from the edit sheet after a full notes list uses the new version', async ({
+    page,
+  }) => {
+    const state = await openDecisions(page, { rows: [noteDecisionFixture()], notesFull: true });
+    await card(page).getByRole('button', { name: 'Edit' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog
+      .getByLabel('Note', { exact: true })
+      .fill('Our plumber is Mang Jun. Call him first.');
+    await dialog.getByRole('button', { name: 'Save note' }).click();
+    await expect(
+      page.getByText('You can keep up to 200 notes. Remove one in Settings first.')
+    ).toBeVisible();
+
+    state.notesFull = false;
+    await dialog.getByRole('button', { name: 'Save note' }).click();
+    await expect(page.getByText('Note saved')).toBeVisible();
+    await expect
+      .poll(() => state.posts.at(-1))
+      .toMatchObject({ action: 'approve', expected_version: 2 });
   });
 
   test('undoes an automatic action from Done', async ({ page }) => {

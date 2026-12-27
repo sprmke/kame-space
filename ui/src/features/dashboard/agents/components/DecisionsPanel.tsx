@@ -124,7 +124,8 @@ export function DecisionsPanel({
   const handleNoteSave = async (save: MemoryDialogSave) => {
     if (!editingNote) return false;
     const { content, kind } = save.mode === 'edit' ? save : save.input;
-    const ok = !!(await approve(editingNote, { content, kind }));
+    const latest = query.data?.find((d) => d.id === editingNote.id) ?? editingNote;
+    const ok = !!(await approve(latest, { content, kind }));
     if (ok) closeNote();
     return ok;
   };

@@ -112,13 +112,18 @@ const TABS: Record<string, Status[]> = {
 export type DecisionsMockState = {
   rows: DecisionFixture[];
   posts: Record<string, unknown>[];
+  notesFull: boolean;
 };
 
 export async function installDecisionsMocks(
   page: Page,
   opts: { rows?: DecisionFixture[]; enabled?: boolean; notesFull?: boolean } = {}
 ): Promise<DecisionsMockState> {
-  const state: DecisionsMockState = { rows: opts.rows ?? [decisionFixture()], posts: [] };
+  const state: DecisionsMockState = {
+    rows: opts.rows ?? [decisionFixture()],
+    posts: [],
+    notesFull: opts.notesFull ?? false,
+  };
   const enabled = opts.enabled ?? true;
 
   await page.route(AGENT_SUGGESTIONS_PATH, async (route: Route) => {
@@ -145,7 +150,17 @@ export async function installDecisionsMocks(
     if (!row) return json({ success: false, error: 'Decision not found' }, 404);
     const now = new Date().toISOString();
 
-    if (body.action === 'approve' && opts.notesFull && row.actionType === 'memory.remember') {
+    if (body.action === 'approve' && body.expected_version !== row.payloadVersion) {
+      return json(
+        { success: false, error: 'This decision changed. Refresh and try again.', code: 'stale' },
+        409
+      );
+    }
+    if (body.action === 'approve' && state.notesFull && row.actionType === 'memory.remember') {
+      if (body.payload && typeof body.payload === 'object') {
+        row.payload = body.payload as Record<string, unknown>;
+        row.payloadVersion += 1;
+      }
       return json(
         {
           success: false,
