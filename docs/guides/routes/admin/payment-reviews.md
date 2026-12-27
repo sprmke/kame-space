@@ -34,12 +34,13 @@ When online payments are off ([Payment settings](payment-settings.md)), guests p
 
 ## Behavior
 
-- **Tabs** — **Waiting** (default, oldest first, shows the count), **Approved**, **Rejected**, **All** (newest first). The type select narrows to **Parking** or **Plans**. Both live in the URL (`?status=`, `?kind=`). **Load more** pages 25 at a time.
-- **Rows** — amount due, payment type, the guest (parking) or organization (plans), reference number and upload time in Manila time. A waiting row whose payer says they sent less than is due shows the claimed amount in amber.
-- **Receipt dialog** (bottom sheet on phones) — amount due next to what the payer says they sent, the receipt image (tap to open full size) or an **Open receipt PDF** button, then what it is for, organization, reference, date paid, upload time, payer email and note. Reviewed receipts also show who reviewed it, the amount received, the result and the note or rejection reason. The file link is signed for 10 minutes.
+- **Tabs** — **Waiting** (default, oldest first, shows the count), **Approved**, **Rejected**, **All** (newest first). The type filter narrows to **Parking** or **Plans** (a select on desktop, a choice sheet on phones and tablets). Both live in the URL (`?status=`, `?kind=`). **Load more** pages 25 at a time. While the list loads, the tabs and filter stay usable and only the rows show placeholders.
+- **Rows** — amount due, payment type, a status badge outside the **Waiting** tab, the guest (parking) or organization (plans), reference number and upload time in Manila time. A waiting row whose payer says they sent less than is due shows the claimed amount in amber.
+- **Receipt dialog** (bottom sheet on phones, header and buttons stay put while the body scrolls) — the open receipt is in the URL (`?receipt=<id>`), so a link opens it directly and closing removes it. It shows amount due next to what the payer says they sent, the receipt image (tap to open full size) or an **Open receipt PDF** button, then what it is for, organization, reference, date paid, upload time, payer email and note. Reviewed receipts also show who reviewed it, the amount received, the result and the note or rejection reason. The file link is signed for 10 minutes.
 - **Approve** — asks for **Amount received** (prefilled with the amount due) and an optional note. It must be at least the amount due; if less arrived, reject instead. **Confirm payment** applies it. If the parking slot was already released before you approved, the money is recorded but the reservation is not confirmed, and a toast tells you to refund the guest.
 - **Reject** — pick a preset reason or write one (at least 4 characters; the payer sees it). **Reject receipt** frees the reference number and file so the payer can upload again, restarts their payment window and emails (parking) or notifies (plans) them.
-- A receipt can be reviewed once. If another admin got there first, the dialog shows "This receipt was already reviewed." Closing the dialog with a typed reason or note asks to save, discard or keep editing.
+- A receipt can be reviewed once. If another admin got there first, the dialog shows "This receipt was already reviewed." and reloads to show their result instead of the buttons.
+- Closing the dialog after typing a reason or note, or changing the amount received, asks to discard or keep editing. The prompt never approves or rejects; only **Confirm payment** and **Reject receipt** do.
 
 ---
 

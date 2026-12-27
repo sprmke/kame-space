@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { ExternalLink, FileText, Loader2 } from 'lucide-react';
 
+import type { EdgeCallError } from '@/features/dashboard/org/lib/edgeClient';
 import {
   superAdminApprovalDialogBodyClass,
   superAdminApprovalDialogContentClass,
@@ -74,23 +75,27 @@ export function ManualPaymentReviewDialog({
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
+  const [alreadyReviewed, setAlreadyReviewed] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setMode('view');
     setNote('');
     setReason('');
+    setAlreadyReviewed(false);
   }, [open, receiptId]);
 
+  const expectedAmount = receipt ? String(receipt.amountExpected) : '';
   useEffect(() => {
-    if (receipt) setAmount(String(receipt.amountExpected));
-  }, [receipt]);
+    setAmount(expectedAmount);
+  }, [receipt?.id, expectedAmount]);
 
   const isDirty =
-    (mode === 'reject' && reason.trim() !== '') || (mode === 'approve' && note.trim() !== '');
+    (mode === 'reject' && reason.trim() !== '') ||
+    (mode === 'approve' && (note.trim() !== '' || amount !== expectedAmount));
 
-  const submit = async (): Promise<boolean> => {
-    if (!receipt) return false;
+  const submit = async () => {
+    if (!receipt) return;
     try {
       if (mode === 'approve') {
         await review.mutateAsync({
@@ -106,20 +111,22 @@ export function ManualPaymentReviewDialog({
           reason: reason.trim(),
         });
       } else {
-        return false;
+        return;
       }
-    } catch {
-      return false;
+    } catch (error) {
+      if ((error as EdgeCallError).code === 'already_reviewed') {
+        setAlreadyReviewed(true);
+        setMode('view');
+      }
+      return;
     }
     onOpenChange(false);
-    return true;
   };
 
   const { onOpenChange: guardedOpenChange, dialogProps } = useGuardedClose({
     open,
     onOpenChange,
     isDirty,
-    onSave: submit,
   });
 
   const short = receipt ? receipt.amountClaimed < receipt.amountExpected : false;
@@ -134,7 +141,10 @@ export function ManualPaymentReviewDialog({
   return (
     <>
       <ResponsiveModal open={open} onOpenChange={guardedOpenChange}>
-        <ResponsiveModalContent className={superAdminApprovalDialogContentClass}>
+        <ResponsiveModalContent
+          className={superAdminApprovalDialogContentClass}
+          sheetLayout="split"
+        >
           <ResponsiveModalHeader className={superAdminApprovalDialogHeaderClass}>
             <div className="flex flex-wrap items-center gap-2">
               <ResponsiveModalTitle>Payment receipt</ResponsiveModalTitle>
@@ -151,6 +161,11 @@ export function ManualPaymentReviewDialog({
               <p className="text-destructive-strong text-sm">Could not load this receipt.</p>
             ) : (
               <div className="space-y-5">
+                {alreadyReviewed ? (
+                  <p role="alert" className="bg-muted/50 rounded-xl p-3 text-sm">
+                    This receipt was already reviewed.
+                  </p>
+                ) : null}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-muted/50 rounded-xl p-3">
                     <p className="text-muted-foreground text-xs">Amount due</p>
@@ -264,10 +279,16 @@ export function ManualPaymentReviewDialog({
                         min={0}
                         step="0.01"
                         value={amount}
+                        aria-invalid={!amountOk}
+                        aria-describedby={amountOk ? undefined : 'manual-amount-error'}
                         onChange={(event) => setAmount(event.target.value)}
                       />
                       {!amountOk ? (
-                        <p className="text-destructive-strong text-xs">
+                        <p
+                          id="manual-amount-error"
+                          role="alert"
+                          className="text-destructive-strong text-xs"
+                        >
                           Must be at least {formatMoney(receipt.amountExpected)}. If less arrived,
                           reject it.
                         </p>
@@ -296,7 +317,7 @@ export function ManualPaymentReviewDialog({
                           type="button"
                           variant={reason === preset ? 'default' : 'outline'}
                           size="sm"
-                          className="h-auto min-h-[36px] whitespace-normal text-left"
+                          className="h-auto min-h-[44px] whitespace-normal text-left"
                           onClick={() => setReason(preset)}
                         >
                           {preset}

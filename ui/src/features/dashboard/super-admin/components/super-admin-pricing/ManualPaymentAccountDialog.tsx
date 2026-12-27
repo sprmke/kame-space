@@ -15,13 +15,7 @@ import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { SegmentedControl } from '@/components/ui/sliding-tabs';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 
 const ACCOUNT_NUMBER_RE = /^[0-9A-Za-z -]{4,40}$/;
@@ -42,14 +36,21 @@ function newAccountId(): string {
   return `acct-${crypto.randomUUID().slice(0, 8)}`;
 }
 
-function draftError(draft: Draft): string | null {
-  if (!draft.label.trim()) return 'Add the bank or wallet name';
-  if (!draft.accountName.trim()) return 'Add the account name';
+type DraftField = 'label' | 'accountName' | 'accountNumber';
+
+function draftError(draft: Draft): { field: DraftField; message: string } | null {
+  if (!draft.label.trim()) return { field: 'label', message: 'Add the bank or wallet name' };
+  if (!draft.accountName.trim()) return { field: 'accountName', message: 'Add the account name' };
   if (!ACCOUNT_NUMBER_RE.test(draft.accountNumber.trim())) {
-    return 'Account number can only use letters, digits and spaces';
+    return {
+      field: 'accountNumber',
+      message: 'Use 4 to 40 letters, digits, spaces or hyphens',
+    };
   }
   return null;
 }
+
+const ERROR_ID = 'manual-account-error';
 
 export function ManualPaymentAccountDialog({
   open,
@@ -84,6 +85,10 @@ export function ManualPaymentAccountDialog({
     draft.accountNumber !== initial.accountNumber ||
     draft.qrPath !== initial.qrPath;
   const error = draftError(draft);
+  const invalid = (field: DraftField) =>
+    showError && error?.field === field
+      ? { 'aria-invalid': true, 'aria-describedby': ERROR_ID }
+      : {};
 
   const commit = (): boolean => {
     if (error) {
@@ -151,25 +156,18 @@ export function ManualPaymentAccountDialog({
       >
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="manual-account-type">Type</Label>
-            <Select
+            <p className="text-sm font-medium">Type</p>
+            <SegmentedControl
+              aria-label="Account type"
               value={draft.type}
-              onValueChange={(value) => {
-                const next = MANUAL_PAYMENT_ACCOUNT_TYPES.find((type) => type === value);
-                if (next) setType(next);
-              }}
-            >
-              <SelectTrigger id="manual-account-type" className="min-h-11">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {MANUAL_PAYMENT_ACCOUNT_TYPES.map((type) => (
-                  <SelectItem key={type} value={type}>
-                    {ACCOUNT_TYPE_LABELS[type]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onChange={setType}
+              fullWidth
+              equalSegments
+              options={MANUAL_PAYMENT_ACCOUNT_TYPES.map((type) => ({
+                value: type,
+                label: ACCOUNT_TYPE_LABELS[type],
+              }))}
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="manual-account-label">
@@ -179,6 +177,7 @@ export function ManualPaymentAccountDialog({
               id="manual-account-label"
               maxLength={40}
               placeholder={draft.type === 'bank' ? 'BPI' : undefined}
+              {...invalid('label')}
               value={draft.label}
               onChange={(event) => setDraft({ ...draft, label: event.target.value })}
             />
@@ -189,6 +188,7 @@ export function ManualPaymentAccountDialog({
               id="manual-account-name"
               maxLength={80}
               autoComplete="off"
+              {...invalid('accountName')}
               value={draft.accountName}
               onChange={(event) => setDraft({ ...draft, accountName: event.target.value })}
             />
@@ -202,6 +202,7 @@ export function ManualPaymentAccountDialog({
               maxLength={40}
               inputMode={draft.type === 'bank' ? 'text' : 'numeric'}
               autoComplete="off"
+              {...invalid('accountNumber')}
               value={draft.accountNumber}
               onChange={(event) => setDraft({ ...draft, accountNumber: event.target.value })}
             />
@@ -252,7 +253,11 @@ export function ManualPaymentAccountDialog({
               </Button>
             )}
           </div>
-          {showError && error ? <p className="text-destructive-strong text-sm">{error}</p> : null}
+          {showError && error ? (
+            <p id={ERROR_ID} role="alert" className="text-destructive-strong text-sm">
+              {error.message}
+            </p>
+          ) : null}
         </div>
       </AdminDialogShell>
       <UnsavedChangesDialog {...dialogProps} />

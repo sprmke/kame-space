@@ -7,7 +7,7 @@ import {
 } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
-import { callEdgeFunction } from '@/features/dashboard/org/lib/edgeClient';
+import { callEdgeFunction, type EdgeCallError } from '@/features/dashboard/org/lib/edgeClient';
 
 export type ManualReceiptStatus = 'submitted' | 'approved' | 'rejected';
 export type ManualReceiptStatusFilter = ManualReceiptStatus | 'all';
@@ -109,8 +109,11 @@ export function useReviewManualPayment() {
         toast.success('Payment approved.');
       }
     },
-    onError: (error: Error) => {
+    onError: async (error: EdgeCallError) => {
       toast.error(error.message || 'Could not save the review');
+      if (error.code === 'already_reviewed') {
+        await qc.invalidateQueries({ queryKey: REVIEWS_KEY });
+      }
     },
   });
 }
