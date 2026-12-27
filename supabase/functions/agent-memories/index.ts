@@ -95,18 +95,21 @@ serveAuthenticated('agent-memories', async (req, user) => {
   if (req.method === 'GET') {
     const ctx = await resolveOrgAccessContext(req, 'org.settings:view');
     const canEdit = hasOrgPermission(ctx.permissions, 'org.settings.aiAssistant:edit');
-    const [guestPropertyIds, editablePropertyIds, activeCount] = await Promise.all([
+    const [guestPropertyIds, propertyIds, activeCount] = await Promise.all([
       propertyIdsWith(ctx, 'inbox:view'),
-      canEdit ? propertyIdsWith(ctx, 'maintenance:view') : Promise.resolve([]),
+      propertyIdsWith(ctx, 'maintenance:view'),
       countActiveMemories(ctx.org.id),
     ]);
-    const rows = await listAgentMemories({ organizationId: ctx.org.id, guestPropertyIds });
+    const rows = await listAgentMemories({
+      organizationId: ctx.org.id,
+      access: { guestPropertyIds: new Set(guestPropertyIds), propertyIds: new Set(propertyIds) },
+    });
     return jsonSuccess(req, {
       memories: rows.map(serializeMemory),
       atLimit: activeCount >= MAX_ACTIVE_MEMORIES_PER_ORG,
       limit: MAX_ACTIVE_MEMORIES_PER_ORG,
       canEdit,
-      editablePropertyIds,
+      editablePropertyIds: canEdit ? propertyIds : [],
     });
   }
 
@@ -173,7 +176,10 @@ serveAuthenticated('agent-memories', async (req, user) => {
   const id = new URL(req.url).searchParams.get('id') ?? '';
   if (!UUID.test(id)) return jsonError(req, 'id is required', 400);
   const existing = await getAgentMemory(ctx.org.id, id);
-  if (!existing || !canReadMemory(existing, guestPropertyIds)) {
+  if (
+    !existing ||
+    !canReadMemory(existing, { guestPropertyIds, propertyIds: workablePropertyIds })
+  ) {
     return jsonError(req, 'Note not found', 404);
   }
   if (cannotWorkOn(existing.property_id)) {

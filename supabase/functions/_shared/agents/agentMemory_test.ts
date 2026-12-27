@@ -20,7 +20,7 @@ Deno.test('buildRecallScope: only the event organization, property and conversat
   );
 });
 
-Deno.test('canReadMemory: guest notes need the property inbox', () => {
+Deno.test('canReadMemory: guest notes need the inbox, property notes the listing', () => {
   const base = {
     id: 'm1',
     organization_id: 'org',
@@ -44,9 +44,21 @@ Deno.test('canReadMemory: guest notes need the property inbox', () => {
     property_id: 'p2',
     conversation_id: null,
   };
-  assertEquals(canReadMemory(guest, new Set(['p1'])), true);
-  assertEquals(canReadMemory(guest, new Set(['p2'])), false);
-  assertEquals(canReadMemory(property, new Set()), true);
+  const org = {
+    ...base,
+    scope_type: 'organization' as const,
+    property_id: null,
+    conversation_id: null,
+  };
+  const access = (guest: string[], listings: string[]) => ({
+    guestPropertyIds: new Set(guest),
+    propertyIds: new Set(listings),
+  });
+  assertEquals(canReadMemory(guest, access(['p1'], [])), true);
+  assertEquals(canReadMemory(guest, access(['p2'], ['p1'])), false);
+  assertEquals(canReadMemory(property, access([], ['p2'])), true);
+  assertEquals(canReadMemory(property, access(['p2'], ['p1'])), false);
+  assertEquals(canReadMemory(org, access([], [])), true);
 });
 
 Deno.test('memoryQueryText: drops filler and short words, keeps distinct terms', () => {
