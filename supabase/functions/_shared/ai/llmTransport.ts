@@ -1,5 +1,5 @@
 /**
- * The only module that talks HTTP to AI providers (Gemini + Groq). Everything that reaches a
+ * The only module that talks HTTP to AI providers (Gemini, Groq, Anthropic, OpenAI, OpenCode Go). Everything that reaches a
  * model goes through here, so reliability rules live in one place:
  *
  * - Hard timeout per attempt (AbortSignal.timeout) combined with the caller's signal.
@@ -13,17 +13,24 @@
  */
 
 import { getGeminiApiKeys, getGroqApiKey, providerError } from '../aiGeminiKeys.ts';
+import { logEvent } from '../requestLog.ts';
+import type { AiProvider } from './providers.ts';
+
+export type { AiProvider } from './providers.ts';
 
 export const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com';
 export const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
-
-export type AiProvider = 'gemini' | 'groq';
+const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
+const ANTHROPIC_MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
+const ANTHROPIC_VERSION = '2023-06-01';
+const OPENCODE_GO_DEFAULT_BASE_URL = 'https://opencode.ai/inference/go/openai/v1';
 
 export type AiErrorCode =
   | 'not_configured'
   | 'timeout'
   | 'aborted'
   | 'rate_limited'
+  | 'quota_exhausted'
   | 'auth'
   | 'bad_request'
   | 'provider_error'
@@ -37,6 +44,8 @@ export class AiProviderError extends Error {
   readonly status: number | null;
   /** Provider `retry-after` header on 429/503, when sent. */
   readonly retryAfter: string | null;
+  /** Model of the chain step that failed (set by chainRunner), for failure metering. */
+  model: string | null = null;
 
   constructor(
     provider: AiProvider,
@@ -75,6 +84,8 @@ export type TransportOptions = {
    * e.g. 404 when polling a long-running operation owned by another key's project.
    */
   keySpecificStatuses?: number[];
+  /** Epoch ms after which no new attempt starts; each attempt's timeout is capped to it. */
+  deadlineAt?: number;
 };
 
 const MAX_BACKOFF_MS = 4_000;
@@ -105,7 +116,18 @@ export function backoffDelayMs(attempt: number, retryAfterHeader: string | null)
   return Math.min(exp + Math.floor(Math.random() * BASE_BACKOFF_MS), MAX_BACKOFF_MS);
 }
 
-function classifyStatus(status: number, message: string): AiErrorCode {
+/** Prepaid credits or plan quota used up: Anthropic `credit balance`, OpenAI `insufficient_quota`. */
+function isQuotaExhausted(json: Record<string, unknown>, message: string): boolean {
+  const code = (json.error as { code?: unknown } | undefined)?.code;
+  return code === 'insufficient_quota' || /credit balance is too low/i.test(message);
+}
+
+function classifyStatus(
+  status: number,
+  message: string,
+  json: Record<string, unknown>
+): AiErrorCode {
+  if (isQuotaExhausted(json, message)) return 'quota_exhausted';
   if (status === 429) return 'rate_limited';
   if (status === 401 || status === 403) return 'auth';
   // Gemini reports a bad/expired key as 400 API_KEY_INVALID — key-specific, so rotate.
@@ -155,12 +177,29 @@ async function attemptJson(
     );
   }
 
-  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  let json: Record<string, unknown>;
+  try {
+    json = (await res.json()) as Record<string, unknown>;
+  } catch {
+    if (options.signal?.aborted) {
+      throw new AiProviderError(provider, 'aborted', 'AI request cancelled');
+    }
+    if (timeoutSignal.aborted) {
+      throw new AiProviderError(
+        provider,
+        'timeout',
+        `AI request timed out after ${options.timeoutMs}ms`
+      );
+    }
+    json = {};
+  }
   if (!res.ok) {
     const message = providerError(json, `${provider} API returned ${res.status}`);
     throw new AiProviderError(
       provider,
-      options.keySpecificStatuses?.includes(res.status) ? 'auth' : classifyStatus(res.status, message),
+      options.keySpecificStatuses?.includes(res.status)
+        ? 'auth'
+        : classifyStatus(res.status, message, json),
       message,
       res.status,
       res.headers.get('retry-after')
@@ -185,37 +224,67 @@ async function withRetries(
   const attemptsPerKey = Math.max(1, options.attemptsPerKey ?? 2);
   const start = nextKeyStartIndex(provider, keys.length);
   let lastError: AiProviderError | null = null;
+  let otherKeyError: AiProviderError | null = null;
+  // `auth` means every key was rejected (the breaker then parks the pool for an hour); a pool
+  // with some keys rejected and others failing for another reason counts as rate limited.
+  const poolError = (): AiProviderError | null =>
+    lastError?.code === 'auth' && otherKeyError
+      ? new AiProviderError(
+          provider,
+          'rate_limited',
+          otherKeyError.message,
+          otherKeyError.status,
+          otherKeyError.retryAfter
+        )
+      : lastError;
 
   for (let k = 0; k < keys.length; k++) {
     const key = keys[(start + k) % keys.length];
     for (let attempt = 0; attempt < attemptsPerKey; attempt++) {
+      const remainingMs = (options.deadlineAt ?? Infinity) - Date.now();
+      if (remainingMs <= 0) {
+        throw poolError() ?? new AiProviderError(provider, 'timeout', 'AI call deadline reached');
+      }
       try {
-        return await attemptJson(provider, buildAttempt(key), options);
+        return await attemptJson(provider, buildAttempt(key), {
+          ...options,
+          timeoutMs: Math.min(options.timeoutMs, remainingMs),
+        });
       } catch (err) {
         const error = err as AiProviderError;
         lastError = error;
+        if (error.code !== 'auth') otherKeyError = error;
         if (error.code === 'aborted' || error.code === 'bad_request') throw error;
         if (error.code === 'auth') break; // key-specific: next key, no retry
         if (!error.retryable) break;
         if (attempt < attemptsPerKey - 1) {
-          await sleep(backoffDelayMs(attempt, error.retryAfter), options.signal).catch(
-            () => {
-              throw new AiProviderError(provider, 'aborted', 'AI request cancelled');
-            }
+          const waitMs = Math.min(
+            backoffDelayMs(attempt, error.retryAfter),
+            (options.deadlineAt ?? Infinity) - Date.now()
           );
+          await sleep(Math.max(0, waitMs), options.signal).catch(() => {
+            throw new AiProviderError(provider, 'aborted', 'AI request cancelled');
+          });
         }
       }
     }
   }
-  throw lastError ?? new AiProviderError(provider, 'provider_error', `${provider} request failed`);
+  throw (
+    poolError() ?? new AiProviderError(provider, 'provider_error', `${provider} request failed`)
+  );
 }
 
-const keyCursor: Record<AiProvider, number> = { gemini: 0, groq: 0 };
+const keyCursor: Record<AiProvider, number> = {
+  gemini: 0,
+  groq: 0,
+  anthropic: 0,
+  openai: 0,
+  opencode_go: 0,
+};
 
 /** Test-only: make key rotation start at the first configured key again. */
 export function resetKeyRotationForTests(): void {
-  keyCursor.gemini = 0;
-  keyCursor.groq = 0;
+  for (const provider of Object.keys(keyCursor) as AiProvider[]) keyCursor[provider] = 0;
 }
 
 /** Round-robin starting key per isolate so free-tier load spreads across projects. */
@@ -232,6 +301,8 @@ export function geminiModelPath(model: string, method: string): string {
 type GeminiRequestOptions = TransportOptions & {
   apiVersion?: 'v1beta' | 'v1alpha';
   method?: 'POST' | 'GET';
+  /** Key pool for this call; defaults to getGeminiApiKeys(). */
+  keys?: string[];
 };
 
 /**
@@ -247,7 +318,7 @@ export async function geminiRequestWithKey(
   let usedKey = '';
   const json = await withRetries(
     'gemini',
-    getGeminiApiKeys(),
+    options.keys ?? getGeminiApiKeys(),
     (key) => {
       usedKey = key;
       return {
@@ -274,18 +345,74 @@ export async function geminiRequest(
   return (await geminiRequestWithKey(path, body, options)).json;
 }
 
-/** OpenAI-compatible Groq chat completion (fallback provider). */
-export function groqChatCompletion(
+export type ChatCompletionProvider = 'groq' | 'openai' | 'opencode_go';
+
+function chatCompletionUrl(provider: ChatCompletionProvider): string {
+  if (provider === 'groq') return GROQ_CHAT_URL;
+  if (provider === 'openai') return OPENAI_CHAT_URL;
+  return `${openCodeBaseUrl().replace(/\/+$/, '')}/chat/completions`;
+}
+
+let warnedInsecureOpenCodeUrl = false;
+
+/** OPENCODE_GO_BASE_URL when it is HTTPS; anything else would send the key in clear text. */
+function openCodeBaseUrl(): string {
+  const base = Deno.env.get('OPENCODE_GO_BASE_URL')?.trim();
+  if (!base) return OPENCODE_GO_DEFAULT_BASE_URL;
+  if (URL.canParse(base) && new URL(base).protocol === 'https:') return base;
+  if (!warnedInsecureOpenCodeUrl) {
+    warnedInsecureOpenCodeUrl = true;
+    logEvent('warn', {
+      fn: 'ai-gateway',
+      requestId: 'none',
+      event: 'ai.opencode_go.insecure_base_url',
+      meta: { fallback: OPENCODE_GO_DEFAULT_BASE_URL },
+    });
+  }
+  return OPENCODE_GO_DEFAULT_BASE_URL;
+}
+
+export function openCodeSessionId(id: string = crypto.randomUUID()): string {
+  return id.startsWith('ses_') ? id : `ses_${id.replace(/[^A-Za-z0-9]/g, '')}`;
+}
+
+/** OpenAI-compatible chat completion (OpenAI, OpenCode Go, Groq). */
+export function chatCompletion(
+  provider: ChatCompletionProvider,
+  keys: string[],
+  body: Record<string, unknown>,
+  options: TransportOptions & { sessionId?: string }
+): Promise<Record<string, unknown>> {
+  return withRetries(
+    provider,
+    keys,
+    (key) => ({
+      url: chatCompletionUrl(provider),
+      headers: {
+        Authorization: `Bearer ${key}`,
+        // OpenCode Go serves its models only to requests that carry a `ses_<id>` session id.
+        ...(provider === 'opencode_go'
+          ? { 'x-opencode-session': openCodeSessionId(options.sessionId) }
+          : {}),
+      },
+      body: JSON.stringify(body),
+    }),
+    options
+  );
+}
+
+/** Anthropic Messages API (`POST /v1/messages`). */
+export function anthropicMessages(
+  keys: string[],
   body: Record<string, unknown>,
   options: TransportOptions
 ): Promise<Record<string, unknown>> {
-  const key = getGroqApiKey();
   return withRetries(
-    'groq',
-    key ? [key] : [],
-    (k) => ({
-      url: GROQ_CHAT_URL,
-      headers: { Authorization: `Bearer ${k}` },
+    'anthropic',
+    keys,
+    (key) => ({
+      url: ANTHROPIC_MESSAGES_URL,
+      headers: { 'x-api-key': key, 'anthropic-version': ANTHROPIC_VERSION },
       body: JSON.stringify(body),
     }),
     options

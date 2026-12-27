@@ -54,7 +54,6 @@ const CONFIG: AiImageModelConfig = {
   defaultMaxOutputTokens: 8192,
   thinkingBudget: 0,
   timeoutMs: 45_000,
-  groqFallback: false,
   maxReferenceImages: 14,
   allowedSizes: ['1K'],
   allowedAspectRatios: ['1:1'],
