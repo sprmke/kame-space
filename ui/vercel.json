@@ -2,7 +2,7 @@
   "framework": "vite",
   "installCommand": "cd .. && rm -rf node_modules ui/node_modules && bun install && node ./scripts/dev/dedupe-react-types.mjs",
   "buildCommand": "bun run build",
-  "ignoreCommand": "node ../scripts/deploy/vercel-ignore-build.mjs",
+  "ignoreCommand": "node ../scripts/deploy/vercel-ignore-build-cli.mjs",
   "git": {
     "deploymentEnabled": {
       "qa/**": false

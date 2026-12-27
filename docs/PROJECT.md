@@ -42,7 +42,7 @@ This document is the entry point for the **guest-form-management** architecture 
 
 For booking status/transition/side-effect specifics, start at `.cursor/rules/booking-workflow.mdc` instead — it supersedes this doc for anything already implemented per that spec. See [`docs/README.md`](README.md) for the full documentation index.
 
-**Vercel previews** are skipped by `ui/vercel.json` `ignoreCommand` (`scripts/deploy/vercel-ignore-build.mjs`) when a push changes only paths the app never reads, and `qa/**` branches never deploy (`git.deploymentEnabled`). A skipped preview still counts toward Vercel's daily deployment limit. See [`docs/architecture/deployment.md`](architecture/deployment.md).
+**Vercel previews** are skipped by `ui/vercel.json` `ignoreCommand` (`scripts/deploy/vercel-ignore-build-cli.mjs`) when a push changes only paths the app never reads, and `qa/**` branches never deploy (`git.deploymentEnabled`). A skipped preview still counts toward Vercel's daily deployment limit. See [`docs/architecture/deployment.md`](architecture/deployment.md).
 
 **Regional placement** is not in this repo (no region in `vercel.json` / `config.toml` / env matrix). Confirm Supabase project region and Vercel POPs in the vendor dashboards before launch — see [`docs/architecture/deployment.md`](architecture/deployment.md) § Regional placement. Manila-centric users want the database in Singapore if the numbers agree.
 
