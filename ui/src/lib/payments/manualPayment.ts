@@ -1,11 +1,20 @@
 import { supabase } from '@/lib/supabase/client';
 
-export type PaymentMode = 'online' | 'manual';
 export type ManualPaymentKind = 'parking_booking' | 'org_subscription';
+export type ManualReceiptStatus = 'submitted' | 'approved' | 'rejected';
+
+export const MANUAL_PAYMENT_ACCOUNT_TYPES = ['gcash', 'maya', 'bank'] as const;
+export type ManualPaymentAccountType = (typeof MANUAL_PAYMENT_ACCOUNT_TYPES)[number];
+
+export const MANUAL_ACCOUNT_TYPE_LABELS: Record<ManualPaymentAccountType, string> = {
+  gcash: 'GCash',
+  maya: 'Maya',
+  bank: 'Bank',
+};
 
 export type ManualPaymentAccount = {
   id: string;
-  type: 'gcash' | 'maya' | 'bank';
+  type: ManualPaymentAccountType;
   label: string;
   accountName: string;
   accountNumber: string;
@@ -19,7 +28,7 @@ export type ManualPaymentDetails = {
 
 export type ManualReceiptSummary = {
   id: string;
-  status: 'submitted' | 'approved' | 'rejected';
+  status: ManualReceiptStatus;
   referenceNumber: string;
   amountClaimed: number;
   paidOn: string;
@@ -36,7 +45,8 @@ export type ManualCheckout = {
   receipt: ManualReceiptSummary | null;
 };
 
-export const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
+const MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
+export const RECEIPT_UPLOAD_FAILED = 'Could not upload your receipt. Try again.';
 export const RECEIPT_ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf';
 
 const RECEIPT_TYPES = new Set(RECEIPT_ACCEPT.split(','));
@@ -52,11 +62,6 @@ export function receiptFileError(file: File): string | null {
   return null;
 }
 
-/** Today in Manila as YYYY-MM-DD. */
-export function manilaToday(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(now);
-}
-
 export type SubmitManualPaymentInput = {
   kind: ManualPaymentKind;
   transactionId: string;
@@ -67,22 +72,13 @@ export type SubmitManualPaymentInput = {
   file: File;
 };
 
-export class ManualPaymentSubmitError extends Error {
-  readonly code: string | null;
-  constructor(message: string, code: string | null) {
-    super(message);
-    this.name = 'ManualPaymentSubmitError';
-    this.code = code;
-  }
-}
-
 export async function submitManualPayment(
   input: SubmitManualPaymentInput
 ): Promise<{ receipt: ManualReceiptSummary }> {
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) throw new ManualPaymentSubmitError('Sign in again to upload your receipt.', null);
+  if (!token) throw new Error('Sign in again to upload your receipt.');
 
   const body = new FormData();
   body.append('kind', input.kind);
@@ -102,13 +98,9 @@ export async function submitManualPayment(
     success?: boolean;
     data?: { receipt: ManualReceiptSummary };
     error?: string;
-    code?: string;
   };
   if (!res.ok || !json.success || !json.data) {
-    throw new ManualPaymentSubmitError(
-      json.error ?? 'Could not upload your receipt. Try again.',
-      json.code ?? null
-    );
+    throw new Error(json.error ?? RECEIPT_UPLOAD_FAILED);
   }
   return json.data;
 }

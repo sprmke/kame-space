@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 
-import type { ManualReceiptSummary, PaymentMode } from '@/lib/payments/manualPayment';
+import type { ManualReceiptSummary } from '@/lib/payments/manualPayment';
 import { supabase } from '@/lib/supabase/client';
 
 const FUNCTIONS_URL = import.meta.env.VITE_SUPABASE_URL as string;
+
+export const parkingBookingStatusKey = (bookingId: string | undefined) =>
+  ['parking-booking-status', bookingId] as const;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
 
 export type ParkingBookingStatusValue =
@@ -53,7 +56,6 @@ export type ParkingBookingStatus = {
   viewerOwnsBooking: boolean;
   /** Null while searching for a host (no rate assigned yet) or on a terminal/no-host status. */
   payment: ParkingPaymentPreview | null;
-  paymentMode?: PaymentMode;
   /** The guest's latest bank transfer receipt while payment is pending (owner only). */
   manualReceipt?: ManualReceiptSummary | null;
 };
@@ -104,7 +106,7 @@ async function fetchParkingBookingStatus(bookingId: string): Promise<ParkingBook
  */
 export function useParkingBookingStatus(bookingId: string) {
   return useQuery({
-    queryKey: ['parking-booking-status', bookingId],
+    queryKey: parkingBookingStatusKey(bookingId),
     queryFn: () => fetchParkingBookingStatus(bookingId),
     enabled: Boolean(bookingId),
     retry: 1,

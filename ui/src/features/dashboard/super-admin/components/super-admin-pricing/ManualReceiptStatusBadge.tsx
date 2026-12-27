@@ -1,6 +1,6 @@
 import type { StatusTone } from '@/features/dashboard/bookings/lib/bookingStatus';
-import type { ManualReceiptStatus } from '@/features/dashboard/super-admin/hooks/useManualPaymentReviews';
 
+import type { ManualReceiptStatus } from '@/lib/payments/manualPayment';
 import { toneBadgeClasses } from '@/lib/statusToneColors';
 import { cn } from '@/lib/utils';
 

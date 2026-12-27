@@ -19,9 +19,10 @@ import { toast } from 'sonner';
 import { ParkingChatSheet } from '@/features/guest/marketing/parkings/components/ParkingChatSheet';
 import { useCancelParkingBooking } from '@/features/guest/marketing/parkings/hooks/useCancelParkingBooking';
 import { useCreateParkingPaymentCheckout } from '@/features/guest/marketing/parkings/hooks/useCreateParkingPaymentCheckout';
-import type {
-  ParkingBookingStatusValue,
-  ParkingPaymentPreview,
+import {
+  parkingBookingStatusKey,
+  type ParkingBookingStatusValue,
+  type ParkingPaymentPreview,
 } from '@/features/guest/marketing/parkings/hooks/useParkingBookingStatus';
 import { useRequestParkingEndorsement } from '@/features/guest/marketing/parkings/hooks/useRequestParkingEndorsement';
 
@@ -33,6 +34,7 @@ import {
 } from '@/components/parking/ParkingFlowStepper';
 import { ParkingHostSearchVisual } from '@/components/parking/ParkingHostSearchVisual';
 import { ManualPaymentSheet } from '@/components/payments/ManualPaymentSheet';
+import { RejectedReceiptNotice } from '@/components/payments/RejectedReceiptNotice';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -220,13 +222,14 @@ export function ParkingRequestStatusView({ bookingId, data, countdown, isRefetch
   const payReturnKey = `parking-pay-return:${bookingId}`;
 
   const isPayment = data.status === 'PENDING_PAYMENT';
-  const receiptUnderReview = isPayment && data.manualReceipt?.status === 'submitted';
-  const receiptRejected = isPayment && data.manualReceipt?.status === 'rejected';
-  const meta = parkingStatusGuest(data.status, { paymentUnderReview: receiptUnderReview });
+  const receipt = isPayment ? (data.manualReceipt ?? null) : null;
+  const reviewReceipt = receipt?.status === 'submitted' ? receipt : null;
+  const rejectedReceipt = receipt?.status === 'rejected' ? receipt : null;
+  const meta = parkingStatusGuest(data.status, { paymentUnderReview: reviewReceipt !== null });
   const isSearching = data.status === 'PENDING_HOST_ACCEPTANCE';
   const isWaiting = isSearching || isPayment;
   const showCountdown = isWaiting && countdown.display && countdown.remainingMs > 0;
-  const canCancel = CANCELLABLE_STATUSES.has(data.status) && !receiptUnderReview;
+  const canCancel = CANCELLABLE_STATUSES.has(data.status) && !reviewReceipt;
   const isPaid = POST_PAYMENT_STATUSES.has(data.status);
   const isTerminal = data.status === 'CANCELLED' || data.status === 'NO_HOST_AVAILABLE';
   const endorsementPending = isPaid && !data.endorsementSentAt;
@@ -272,7 +275,7 @@ export function ParkingRequestStatusView({ bookingId, data, countdown, isRefetch
   const handleCancel = () => {
     cancelBooking.mutate(bookingId, {
       onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ['parking-booking-status', bookingId] });
+        queryClient.invalidateQueries({ queryKey: parkingBookingStatusKey(bookingId) });
       },
       onError: (err) => {
         toast.error(err instanceof Error ? err.message : 'Could not cancel request');
@@ -449,14 +452,14 @@ export function ParkingRequestStatusView({ bookingId, data, countdown, isRefetch
 
       <div className="border-border/60 flex flex-col gap-2 border-t pt-4">
         {isPayment ? (
-          receiptUnderReview ? (
+          reviewReceipt ? (
             <div
               className="bg-muted/40 flex items-start gap-2 rounded-xl px-3 py-3"
               aria-live="polite"
             >
               <FileCheck className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <p className="text-muted-foreground text-sm">
-                Receipt {data.manualReceipt?.referenceNumber} is being checked. Your slot stays held
+                Receipt {reviewReceipt.referenceNumber} is being checked. Your slot stays held
                 until then.
               </p>
             </div>
@@ -475,13 +478,8 @@ export function ParkingRequestStatusView({ bookingId, data, countdown, isRefetch
             </div>
           ) : (
             <>
-              {receiptRejected ? (
-                <div className="border-destructive/30 bg-destructive/5 space-y-1 rounded-xl border p-3 text-sm">
-                  <p className="text-foreground font-medium">Your receipt was not accepted</p>
-                  {data.manualReceipt?.rejectionReason ? (
-                    <p className="text-muted-foreground">{data.manualReceipt.rejectionReason}</p>
-                  ) : null}
-                </div>
+              {rejectedReceipt ? (
+                <RejectedReceiptNotice reason={rejectedReceipt.rejectionReason} />
               ) : null}
               <Button
                 className="min-h-[44px] w-full"
@@ -493,7 +491,7 @@ export function ParkingRequestStatusView({ bookingId, data, countdown, isRefetch
                 ) : (
                   <Wallet className="mr-2 h-4 w-4" aria-hidden />
                 )}
-                {receiptRejected ? 'Upload a new receipt' : 'Pay now'}
+                {rejectedReceipt ? 'Upload a new receipt' : 'Pay now'}
               </Button>
               {canCancel ? (
                 <CancelRequestButton
@@ -527,7 +525,7 @@ export function ParkingRequestStatusView({ bookingId, data, countdown, isRefetch
         kind="parking_booking"
         checkout={manualCheckout}
         onSubmitted={() =>
-          void queryClient.invalidateQueries({ queryKey: ['parking-booking-status', bookingId] })
+          void queryClient.invalidateQueries({ queryKey: parkingBookingStatusKey(bookingId) })
         }
       />
 

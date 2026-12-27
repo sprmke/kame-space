@@ -1,7 +1,7 @@
 import type { PlanFeatures } from '@/features/dashboard/plans/lib/planFeatures';
 import type { VolumeDiscountTier } from '@/features/dashboard/plans/lib/planPricing';
 
-import type { ManualCheckout, PaymentMode } from '@/lib/payments/manualPayment';
+import type { ManualCheckout } from '@/lib/payments/manualPayment';
 import { supabase } from '@/lib/supabase/client';
 
 function supabaseBaseUrl(): string {
@@ -119,7 +119,6 @@ export type OrgPlanResponse = {
   pendingCheckoutPurpose?: OrgPaymentPurpose | null;
   transactions: OrgPaymentTransactionDto[];
   transactionsNextCursor?: string | null;
-  paymentMode?: PaymentMode;
   /** The open bank transfer payment while online payments are off. */
   manualPayment?: OrgManualPayment | null;
 };

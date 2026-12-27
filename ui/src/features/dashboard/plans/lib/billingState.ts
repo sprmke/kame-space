@@ -10,6 +10,8 @@ import type {
   OrgUpcomingPaymentDto,
 } from '@/features/dashboard/plans/lib/orgPlanApi';
 
+import type { ManualReceiptStatus } from '@/lib/payments/manualPayment';
+
 export type BillingTone = 'neutral' | 'info' | 'warning' | 'danger';
 
 export type BillingStripAction =
@@ -52,13 +54,13 @@ type DescribeInput = {
 export type OpenCheckoutState = {
   purpose: string | null;
   /** Bank transfer receipt state while online payments are off. */
-  manualReceipt?: 'submitted' | 'rejected' | null;
+  manualReceipt?: 'submitted' | 'rejected';
 };
 
 export function manualReceiptState(
-  status: string | null | undefined
+  status: ManualReceiptStatus | undefined
 ): OpenCheckoutState['manualReceipt'] {
-  return status === 'submitted' || status === 'rejected' ? status : null;
+  return status === 'submitted' || status === 'rejected' ? status : undefined;
 }
 
 const OWNER_ONLY = 'Only the organization owner can change billing.';
@@ -66,7 +68,7 @@ const OWNER_ONLY = 'Only the organization owner can change billing.';
 /** A receipt under review replaces every pay or cancel prompt; a rejected one asks for a new one. */
 export function describeBillingState(input: DescribeInput): BillingStateView {
   const view = describeSubscriptionState(input);
-  const receipt = input.openCheckout?.manualReceipt ?? null;
+  const receipt = input.openCheckout?.manualReceipt;
   if (!input.subscription || !receipt) return view;
   if (receipt === 'submitted') {
     return {

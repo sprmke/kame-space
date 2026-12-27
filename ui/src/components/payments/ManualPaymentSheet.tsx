@@ -6,27 +6,24 @@ import { toast } from 'sonner';
 import { AdminDialogShell } from '@/components/AdminDialogShell';
 import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
 import { PaymentMethodChooser } from '@/components/payments/PaymentMethodChooser';
+import { RejectedReceiptNotice } from '@/components/payments/RejectedReceiptNotice';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
+import { manilaTodayIso } from '@/lib/date/manilaPeriod';
 import {
+  MANUAL_ACCOUNT_TYPE_LABELS,
   type ManualCheckout,
   type ManualPaymentAccount,
   type ManualPaymentKind,
-  manilaToday,
   RECEIPT_ACCEPT,
+  RECEIPT_UPLOAD_FAILED,
   receiptFileError,
   submitManualPayment,
 } from '@/lib/payments/manualPayment';
 import { formatMoney } from '@/utils/format/currency';
-
-const ACCOUNT_TYPE_LABELS: Record<ManualPaymentAccount['type'], string> = {
-  gcash: 'GCash',
-  maya: 'Maya',
-  bank: 'Bank',
-};
 
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -66,7 +63,7 @@ function AccountCard({ account }: { account: ManualPaymentAccount }) {
       ) : null}
       <div className="min-w-0 flex-1">
         <p className="text-muted-foreground text-xs">
-          {account.type === 'bank' ? account.label : ACCOUNT_TYPE_LABELS[account.type]}
+          {account.type === 'bank' ? account.label : MANUAL_ACCOUNT_TYPE_LABELS[account.type]}
         </p>
         <p className="text-foreground truncate text-sm font-medium">{account.accountName}</p>
         <div className="flex items-center gap-1">
@@ -96,7 +93,7 @@ type Props = {
 export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmitted }: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [reference, setReference] = useState('');
-  const [paidOn, setPaidOn] = useState(manilaToday());
+  const [paidOn, setPaidOn] = useState(manilaTodayIso());
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -106,7 +103,7 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
   useEffect(() => {
     if (!open) return;
     setReference('');
-    setPaidOn(manilaToday());
+    setPaidOn(manilaTodayIso());
     setAmount(checkout ? String(checkout.amountPhp) : '');
     setNote('');
     setFile(null);
@@ -117,20 +114,26 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
   const accounts = checkout?.payment.accounts ?? [];
   const rejected = checkout?.receipt?.status === 'rejected' ? checkout.receipt : null;
 
+  const validate = ():
+    | { ok: true; file: File; amount: number }
+    | { ok: false; error: string } => {
+    const amountValue = Number(amount);
+    if (!reference.trim()) return { ok: false, error: 'Enter the reference number from your receipt.' };
+    if (!file) return { ok: false, error: 'Attach a photo or PDF of your receipt.' };
+    if (!Number.isFinite(amountValue) || amountValue <= 0) {
+      return { ok: false, error: 'Enter the amount you sent.' };
+    }
+    if (!paidOn || paidOn > manilaTodayIso()) {
+      return { ok: false, error: 'Pick the date you sent the payment.' };
+    }
+    return { ok: true, file, amount: amountValue };
+  };
+
   const submit = async (): Promise<boolean> => {
     if (!checkout) return false;
-    const amountValue = Number(amount);
-    const problem = !reference.trim()
-      ? 'Enter the reference number from your receipt.'
-      : !file
-        ? 'Attach a photo or PDF of your receipt.'
-        : !Number.isFinite(amountValue) || amountValue <= 0
-          ? 'Enter the amount you sent.'
-          : !paidOn || paidOn > manilaToday()
-            ? 'Pick the date you sent the payment.'
-            : null;
-    if (problem || !file) {
-      setError(problem);
+    const valid = validate();
+    if (!valid.ok) {
+      setError(valid.error);
       return false;
     }
     setSubmitting(true);
@@ -141,12 +144,12 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
         transactionId: checkout.transactionId,
         reference: reference.trim(),
         paidOn,
-        amount: amountValue,
+        amount: valid.amount,
         note: note.trim() || undefined,
-        file,
+        file: valid.file,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not upload your receipt. Try again.');
+      setError(err instanceof Error ? err.message : RECEIPT_UPLOAD_FAILED);
       return false;
     } finally {
       setSubmitting(false);
@@ -202,14 +205,7 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
               </p>
             </div>
 
-            {rejected ? (
-              <div className="border-destructive/30 bg-destructive/5 space-y-1 rounded-xl border p-3 text-sm">
-                <p className="font-medium">Your last receipt was not accepted</p>
-                {rejected.rejectionReason ? (
-                  <p className="text-muted-foreground">{rejected.rejectionReason}</p>
-                ) : null}
-              </div>
-            ) : null}
+            {rejected ? <RejectedReceiptNotice reason={rejected.rejectionReason} /> : null}
 
             <div className="space-y-2">
               <p className="text-sm font-medium">1. Send it to one of these</p>
@@ -259,7 +255,7 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
                   <Input
                     id="manual-pay-date"
                     type="date"
-                    max={manilaToday()}
+                    max={manilaTodayIso()}
                     value={paidOn}
                     onChange={(event) => setPaidOn(event.target.value)}
                   />

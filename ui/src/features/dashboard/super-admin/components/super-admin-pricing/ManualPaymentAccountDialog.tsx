@@ -4,11 +4,8 @@ import { ImagePlus, X } from 'lucide-react';
 
 import {
   type ManualPaymentAccount,
-  MANUAL_PAYMENT_ACCOUNT_TYPES,
-  type ManualPaymentAccountType,
   useUploadManualPaymentQr,
 } from '@/features/dashboard/super-admin/hooks/usePlatformPaymentSettings';
-import { ACCOUNT_TYPE_LABELS } from '@/features/dashboard/super-admin/lib/manualPaymentAccounts';
 
 import { AdminDialogShell } from '@/components/AdminDialogShell';
 import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
@@ -23,6 +20,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
+import {
+  MANUAL_ACCOUNT_TYPE_LABELS,
+  MANUAL_PAYMENT_ACCOUNT_TYPES,
+  type ManualPaymentAccountType,
+} from '@/lib/payments/manualPayment';
 
 const ACCOUNT_NUMBER_RE = /^[0-9A-Za-z -]{4,40}$/;
 const QR_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -113,10 +115,10 @@ export function ManualPaymentAccountDialog({
       ...current,
       type,
       label:
-        current.label === ACCOUNT_TYPE_LABELS[current.type] || !current.label
+        current.label === MANUAL_ACCOUNT_TYPE_LABELS[current.type] || !current.label
           ? type === 'bank'
             ? ''
-            : ACCOUNT_TYPE_LABELS[type]
+            : MANUAL_ACCOUNT_TYPE_LABELS[type]
           : current.label,
     }));
   };
@@ -165,7 +167,7 @@ export function ManualPaymentAccountDialog({
               <SelectContent>
                 {MANUAL_PAYMENT_ACCOUNT_TYPES.map((type) => (
                   <SelectItem key={type} value={type}>
-                    {ACCOUNT_TYPE_LABELS[type]}
+                    {MANUAL_ACCOUNT_TYPE_LABELS[type]}
                   </SelectItem>
                 ))}
               </SelectContent>

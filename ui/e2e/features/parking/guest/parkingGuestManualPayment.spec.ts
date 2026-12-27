@@ -83,7 +83,9 @@ test.describe('@ci parking guest bank transfer payment', () => {
     await installParkingFlowMocks(page, state);
     await openPaymentStep(page, state);
 
-    await expect(page.getByText('Your receipt was not accepted')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('Your last receipt was not accepted')).toBeVisible({
+      timeout: 20_000,
+    });
     await expect(page.getByText('The amount on the receipt does not match.')).toBeVisible();
     await page.getByRole('button', { name: 'Upload a new receipt' }).click();
 

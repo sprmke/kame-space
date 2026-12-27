@@ -757,10 +757,10 @@ export async function installParkingFlowMocks(page: Page, state: ParkingFlowStat
   await page.route('**/functions/v1/**', async (route) => {
     const url = new URL(route.request().url());
     const endpoint = url.pathname.split('/').pop();
-    const body =
-      endpoint === 'submit-manual-payment'
-        ? undefined
-        : (route.request().postDataJSON?.() as Record<string, unknown> | undefined);
+    const isMultipart = (route.request().headers()['content-type'] ?? '').includes('multipart/');
+    const body = isMultipart
+      ? undefined
+      : (route.request().postDataJSON?.() as Record<string, unknown> | undefined);
 
     switch (endpoint) {
       case 'get-public-parking':
