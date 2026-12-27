@@ -347,7 +347,7 @@ export function GuestTripCancellationSection({
 
       {!nothingPaidYet && isDateChange ? (
         <NoticeCallout tone="warning" className="mt-3">
-          This booking is non-refundable. You can change your dates instead.
+          This booking is non-refundable. You can reschedule your stay instead.
         </NoticeCallout>
       ) : !nothingPaidYet && cancellation.nonRefundable ? (
         <NoticeCallout tone="warning" className="mt-3">
@@ -360,7 +360,7 @@ export function GuestTripCancellationSection({
           href="#change-dates"
           className="text-primary mt-3 inline-flex min-h-[44px] items-center text-sm font-medium underline-offset-4 hover:underline"
         >
-          Change dates instead
+          Reschedule instead
           <ChevronRight className="ml-1 size-4" aria-hidden />
         </a>
       ) : null}
@@ -452,7 +452,7 @@ export function GuestTripCancellationSection({
                   </div>
                   {isDateChange ? (
                     <p className="text-muted-foreground mt-2 text-xs">
-                      No refund under your date change policy.
+                      No refund. This booking can be rescheduled instead.
                     </p>
                   ) : null}
                 </div>

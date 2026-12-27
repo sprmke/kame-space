@@ -300,7 +300,7 @@ export const CONDO_TEMPLATE_DEFAULTS: Record<string, CondoTemplateDefault> = {
 <p><strong>{{date_change_request_title}}</strong></p>
 <p>{{date_change_detail_section}}</p>
 <p>{{email_signature_section}}</p>`,
-    subject: '{{tower_and_unit_number}} - Date change request',
+    subject: '{{tower_and_unit_number}} - Reschedule request',
   },
   'email-refund-sent-guest': {
     content: `<p>Hi {{guest_first_name}},</p>

@@ -46,6 +46,7 @@ export function cancellationPolicyWithMode(
   if (mode === 'reschedule') {
     extras.remedy = 'reschedule';
     extras.rescheduleWindowDays = policy.rescheduleWindowDays ?? DEFAULT_RESCHEDULE_WINDOW_DAYS;
+    if (policy.rescheduleFeePhp) extras.rescheduleFeePhp = policy.rescheduleFeePhp;
   }
   return buildCancellationPreset(presetId, extras);
 }

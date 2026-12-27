@@ -59,6 +59,19 @@ describe('totalGuestBalance', () => {
     ).toBe(200);
   });
 
+  it('adds retained reschedule excess without changing received payments', () => {
+    expect(
+      computeTotalGuestBalance({
+        ...baseFinance,
+        booking_rate: 7000,
+        down_payment: 10000,
+        security_deposit: 0,
+        date_change_fee_php: 500,
+        date_change_retained_excess_php: 3000,
+      })
+    ).toBe(500);
+  });
+
   it('receipt required when total due is non-zero', () => {
     expect(guestBalancePaymentReceiptRequired(0)).toBe(false);
     expect(guestBalancePaymentReceiptRequired(100)).toBe(true);

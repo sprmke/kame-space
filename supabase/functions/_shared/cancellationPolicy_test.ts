@@ -367,14 +367,14 @@ Deno.test('custom Date change keeps remedy and window through save', () => {
   assertEquals(validateCancellationPolicy(policy), null);
 });
 
-Deno.test('Date change display says date change, never free cancellation', () => {
+Deno.test('Reschedulable display says reschedule, never free cancellation', () => {
   const moderate = resolveCancellationPolicyDisplay(
     buildCancellationPreset('moderate', { remedy: 'reschedule' })
   );
   assertEquals(moderate.remedy, 'reschedule');
   assertEquals(moderate.windowDays, 180);
-  assertEquals(moderate.shortLabel, 'Free date change');
-  assertEquals(moderate.title, 'Free date change');
+  assertEquals(moderate.shortLabel, 'Free to reschedule');
+  assertEquals(moderate.title, 'Free to reschedule');
   assertEquals(moderate.description.includes('No refunds'), true);
   assertEquals(moderate.description.includes('3 days before check-in'), true);
   assertEquals(moderate.showListingHighlight, true);
@@ -382,7 +382,7 @@ Deno.test('Date change display says date change, never free cancellation', () =>
   const firm = resolveCancellationPolicyDisplay(
     buildCancellationPreset('firm', { remedy: 'reschedule' })
   );
-  assertEquals(firm.description.includes('change fee of 50%'), true);
+  assertEquals(firm.description.includes('50% reschedule fee'), true);
   assertEquals(firm.description.includes('14 days before check-in'), true);
 
   const custom = resolveCancellationPolicyDisplay(
@@ -394,8 +394,8 @@ Deno.test('Date change display says date change, never free cancellation', () =>
       remedy: 'reschedule',
     })
   );
-  assertEquals(custom.shortLabel, 'Free date change');
-  assertEquals(custom.description.includes('change fee of 75%'), true);
+  assertEquals(custom.shortLabel, 'Free to reschedule');
+  assertEquals(custom.description.includes('75% reschedule fee'), true);
 });
 
 Deno.test('refund display is unchanged and still reads Free cancellation', () => {
@@ -463,4 +463,46 @@ Deno.test('an old bundle that hashed the policy without Date change is client_ou
     false
   );
   assertEquals(isCancellationPolicyClientOutdated({ clientHash: null, currentPolicy: current }), false);
+});
+
+Deno.test('Reschedulable display with a flat fee and no limit window', () => {
+  const display = resolveCancellationPolicyDisplay(
+    buildCancellationPreset('moderate', {
+      remedy: 'reschedule',
+      rescheduleFeePhp: 500,
+      rescheduleWindowDays: 0,
+    })
+  );
+  assertEquals(display.windowDays, 0);
+  assertEquals(display.rescheduleFeePhp, 500);
+  assertEquals(display.title, 'Reschedulable');
+  assertEquals(display.showListingHighlight, false);
+  assertEquals(display.description.includes('₱500 reschedule fee'), true);
+  assertEquals(display.description.includes('any date'), true);
+  const oneMonth = resolveCancellationPolicyDisplay(
+    buildCancellationPreset('moderate', { remedy: 'reschedule', rescheduleWindowDays: 30 })
+  );
+  assertEquals(oneMonth.description.includes('up to 30 days after'), true);
+});
+
+Deno.test('a flat fee policy does not call a paid reschedule free', () => {
+  const display = resolveCancellationPolicyDisplay(
+    buildCancellationPreset('moderate', {
+      remedy: 'reschedule',
+      rescheduleFeePhp: 500,
+      rescheduleWindowDays: 180,
+    })
+  );
+  assertEquals(display.title, 'Reschedulable');
+  assertEquals(display.shortLabel, 'Reschedulable');
+  assertEquals(display.description.includes('free to reschedule'), false);
+  assertEquals(display.description.includes('your payment carries over until 3 days'), true);
+  assertEquals(display.description.includes('₱500 reschedule fee applies'), true);
+  assertEquals(display.description.includes('up to 180 days after'), true);
+
+  const freeDisplay = resolveCancellationPolicyDisplay(
+    buildCancellationPreset('moderate', { remedy: 'reschedule', rescheduleWindowDays: 30 })
+  );
+  assertEquals(freeDisplay.description.includes('free to reschedule until 3 days'), true);
+  assertEquals(freeDisplay.description.includes('up to 30 days after'), true);
 });

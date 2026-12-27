@@ -7,6 +7,7 @@ import {
 
 import { NoticeCallout } from '@/components/help/NoticeCallout';
 import { Checkbox } from '@/components/ui/checkbox';
+import { formatMoney } from '@/utils/format/currency';
 
 function daysLabel(days: number): string {
   if (days === 0) return 'check-in day';
@@ -46,6 +47,7 @@ export function GuestFormCancellationPolicy({
   const checkIn = parseISO(checkInDate);
   const validCheckIn = !Number.isNaN(checkIn.getTime());
   const isDateChange = policy.remedy === 'reschedule';
+  const flatFee = policy.rescheduleFeePhp ?? 0;
   const windowEnd =
     validCheckIn && isDateChange && policy.windowDays
       ? format(addDays(checkIn, policy.windowDays), 'MMM d, yyyy')
@@ -64,13 +66,13 @@ export function GuestFormCancellationPolicy({
         {policy.needsReview
           ? 'Your host will confirm cancellation terms.'
           : isDateChange
-            ? 'One change, approved by your host.'
+            ? 'You can reschedule once and your host approves it. Pet, parking and extra fees are paid again.'
             : 'Percentages apply to what you have paid.'}
       </p>
 
       {isDateChange ? (
         <NoticeCallout tone="warning" className="mt-3">
-          This booking is non-refundable. You can change your dates instead.
+          This booking is non-refundable. You can reschedule your stay instead.
         </NoticeCallout>
       ) : isCancellationPolicyNonRefundable(policy) ? (
         <NoticeCallout tone="warning" className="mt-3">
@@ -80,8 +82,10 @@ export function GuestFormCancellationPolicy({
 
       {windowEnd ? (
         <p className="text-muted-foreground mt-2 text-xs">
-          New dates must start by {windowEnd}.
+          Your new check-in must be on or before {windowEnd}.
         </p>
+      ) : isDateChange && policy.windowDays === 0 ? (
+        <p className="text-muted-foreground mt-2 text-xs">Your new check-in can be any date.</p>
       ) : null}
 
       {policy.timeline.length > 0 ? (
@@ -102,8 +106,12 @@ export function GuestFormCancellationPolicy({
                 <span className="text-foreground font-medium">
                   {isDateChange
                     ? row.refundPercent >= 100
-                      ? 'Free date change'
-                      : `Change fee of ${100 - row.refundPercent}% of paid`
+                      ? flatFee > 0
+                        ? `${formatMoney(flatFee)} reschedule fee`
+                        : 'Free to reschedule'
+                      : `${100 - row.refundPercent}% reschedule fee${
+                          flatFee > 0 ? ` + ${formatMoney(flatFee)}` : ''
+                        }`
                     : `${row.refundPercent}% of paid`}
                 </span>{' '}
                 until{' '}

@@ -208,7 +208,7 @@ test.describe('@demo date change screenshots (after)', () => {
       });
     });
     await page.goto(`/org/sample-stays-ph/property/${GUEST_FORM_PROPERTY_SLUG}/bookings`);
-    await expect(page.getByText('Date change requested').first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('Reschedule requested').first()).toBeVisible({ timeout: 20_000 });
     await page.screenshot({ animations: 'disabled', path: `${OUT}/bookings-list-1440.png` });
     await page.setViewportSize({ width: 375, height: 812 });
     await page.screenshot({ animations: 'disabled', path: `${OUT}/bookings-list-375.png`, fullPage: true });
@@ -217,9 +217,9 @@ test.describe('@demo date change screenshots (after)', () => {
   test('booking detail request card', async ({ page }) => {
     await hostHarness(page);
     await page.goto(propertyBookingParkingPaths.bookingDetail);
-    const card = page.locator('section').filter({ hasText: 'Guest asked to change dates' });
+    const card = page.locator('section').filter({ hasText: 'Guest asked to reschedule' });
     await expect(card).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText('Paid carries over', { exact: true })).toBeVisible();
+    await expect(page.getByText('Stay payment moved', { exact: true })).toBeVisible();
     await card.screenshot({ path: `${OUT}/booking-detail-card-1440.png`, animations: 'disabled' });
     await page.screenshot({ animations: 'disabled', path: `${OUT}/booking-detail-1440.png`, fullPage: true });
 
@@ -240,12 +240,22 @@ test.describe('@demo date change screenshots (after)', () => {
     await expect(page.getByText("If a guest can't make it")).toBeVisible();
     await page.screenshot({ animations: 'disabled', path: `${OUT}/settings-sheet-refund-1440.png` });
 
-    await page.getByRole('radio', { name: /Date change/ }).click();
-    await expect(page.getByRole('radio', { name: /Date change/ })).toHaveAttribute(
+    await page.getByRole('radio', { name: /Reschedulable/ }).click();
+    await expect(page.getByRole('radio', { name: /Reschedulable/ })).toHaveAttribute(
       'aria-checked',
       'true'
     );
     await page.screenshot({ animations: 'disabled', path: `${OUT}/settings-sheet-date-change-1440.png` });
+    await page.locator('[role="dialog"] .overflow-y-auto').first().evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await page.screenshot({ animations: 'disabled', path: `${OUT}/settings-sheet-example-1440.png` });
+    await page.getByLabel('Flat reschedule fee (optional)').fill('500');
+    await page.screenshot({ animations: 'disabled', path: `${OUT}/settings-sheet-flat-fee-1440.png` });
+    await page.getByLabel('New check-in can be up to').scrollIntoViewIfNeeded();
+    await page.getByLabel('New check-in can be up to').click();
+    await page.screenshot({ animations: 'disabled', path: `${OUT}/settings-window-options-1440.png` });
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Save', exact: true }).last().click();
 
     await page.setViewportSize({ width: 375, height: 812 });
@@ -278,10 +288,11 @@ test.describe('@demo date change screenshots (after)', () => {
               conflictNights: [],
               carryPercent: 100,
               carriedPhp: 2000,
+              feesNotCarriedPhp: 500,
               feePhp: 0,
               currentTotalPhp: 10000,
               newTotalPhp: 12000,
-              newBalancePhp: 10000,
+              newBalancePhp: 10500,
               notRefundedPhp: 0,
               nightsBefore: 2,
               nightsAfter: 2,
@@ -302,7 +313,7 @@ test.describe('@demo date change screenshots (after)', () => {
     await page.screenshot({ animations: 'disabled', path: `${OUT}/trip-page-1440.png`, fullPage: true });
     await section.screenshot({ path: `${OUT}/trip-change-card-1440.png` });
 
-    await page.getByRole('button', { name: 'Change dates', exact: true }).click();
+    await page.getByRole('button', { name: 'Reschedule', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Pick new dates' })).toBeVisible();
     await page.screenshot({ animations: 'disabled', path: `${OUT}/trip-sheet-pick-1440.png` });
 
@@ -314,12 +325,13 @@ test.describe('@demo date change screenshots (after)', () => {
     await expect(page.getByRole('heading', { name: 'Review new dates' })).toBeVisible();
     await page.screenshot({ animations: 'disabled', path: `${OUT}/trip-sheet-review-1440.png` });
 
+    await page.getByRole('checkbox', { name: 'I understand the reschedule terms' }).click();
     await page.setViewportSize({ width: 375, height: 812 });
     await page.screenshot({ animations: 'disabled', path: `${OUT}/trip-sheet-review-375.png` });
     await page.getByRole('button', { name: 'Back' }).click();
     await page.getByRole('button', { name: 'Cancel' }).click();
     await page.getByRole('button', { name: 'Cancel booking' }).click();
-    await expect(page.getByText(/No refund under your date change policy/i)).toBeVisible();
+    await expect(page.getByText(/No refund. This booking can be rescheduled instead/i)).toBeVisible();
     await page.screenshot({ animations: 'disabled', path: `${OUT}/cancel-sheet-375.png` });
   });
 });
