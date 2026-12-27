@@ -33,9 +33,19 @@ function applyChange(
   memory: AgentMemory
 ): AgentMemoriesResponse | undefined {
   if (!current) return current;
-  if (change.kind === 'create') return { ...current, memories: [memory, ...current.memories] };
+  if (change.kind === 'create') {
+    return {
+      ...current,
+      activeCount: current.activeCount + 1,
+      memories: [memory, ...current.memories],
+    };
+  }
   if (change.kind === 'archive') {
-    return { ...current, memories: current.memories.filter((m) => m.id !== memory.id) };
+    return {
+      ...current,
+      activeCount: current.activeCount - 1,
+      memories: current.memories.filter((m) => m.id !== memory.id),
+    };
   }
   return {
     ...current,

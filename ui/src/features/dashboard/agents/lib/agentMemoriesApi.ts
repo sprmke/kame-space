@@ -16,6 +16,8 @@ export type AgentMemory = {
 
 export type AgentMemoriesResponse = {
   memories: AgentMemory[];
+  /** Every active note in the org, including guest notes this member cannot see. */
+  activeCount: number;
   limit: number;
   canEdit: boolean;
 };

@@ -33,9 +33,10 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { friendlyToastError } from '@/lib/feedback/toastMessages';
+import { cn } from '@/lib/utils';
 
 type Props = {
   properties: { id: string; name: string }[];
@@ -45,13 +46,18 @@ type Section = {
   key: string;
   title: string;
   propertyName: string;
+  propertyId: string;
   memories: AgentMemory[];
 };
 
 /** All properties first, then each property by name with its guests right after it. */
 function sectionOrder(a: Section, b: Section): number {
   if (a.key === 'org' || b.key === 'org') return a.key === 'org' ? -1 : 1;
-  return a.propertyName.localeCompare(b.propertyName) || a.key.localeCompare(b.key);
+  return (
+    a.propertyName.localeCompare(b.propertyName) ||
+    a.propertyId.localeCompare(b.propertyId) ||
+    a.key.localeCompare(b.key)
+  );
 }
 
 function groupMemories(
@@ -71,7 +77,13 @@ function groupMemories(
         : memory.scope === 'property'
           ? name
           : `Guests at ${name}`;
-    const section = sections.get(key) ?? { key, title, propertyName: name, memories: [] };
+    const section = sections.get(key) ?? {
+      key,
+      title,
+      propertyName: name,
+      propertyId: memory.propertyId ?? '',
+      memories: [],
+    };
     section.memories.push(memory);
     sections.set(key, section);
   }
@@ -99,7 +111,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
         : `One guest at ${propertyName(memory.propertyId)}`;
 
   const canEdit = data?.canEdit === true && settings.data?.planEligible === true;
-  const atLimit = !!data && data.memories.length >= data.limit;
+  const atLimit = !!data && data.activeCount >= data.limit;
 
   const handleSave = async (save: MemoryDialogSave): Promise<boolean> => {
     try {
@@ -169,9 +181,10 @@ export function AgentMemoriesGroup({ properties }: Props) {
           </Button>
         </div>
       ) : isLoading || !data ? (
-        <div className="space-y-2" aria-hidden>
-          <Skeleton className="h-14 w-full rounded-lg" />
-          <Skeleton className="h-14 w-full rounded-lg" />
+        <div className="space-y-2" role="status" aria-busy="true">
+          <span className="sr-only">Loading notes</span>
+          <Skeleton className="h-14 w-full rounded-lg" aria-hidden />
+          <Skeleton className="h-14 w-full rounded-lg" aria-hidden />
         </div>
       ) : data.memories.length === 0 ? (
         <p className="text-muted-foreground text-sm">No notes yet</p>
@@ -236,7 +249,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
 
       {atLimit && canEdit ? (
         <AiSettingsStatusNote>
-          You have {data.limit} notes. Remove one to add another.
+          Your organization has {data.limit} notes. Remove one to add another.
         </AiSettingsStatusNote>
       ) : null}
 
@@ -259,7 +272,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
           <AlertDialogFooter>
             <AlertDialogCancel className="min-h-[44px] lg:min-h-10">Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="min-h-[44px] lg:min-h-10"
+              className={cn(buttonVariants({ variant: 'destructive' }), 'min-h-[44px] lg:min-h-10')}
               onClick={() => void handleRemove()}
             >
               Remove

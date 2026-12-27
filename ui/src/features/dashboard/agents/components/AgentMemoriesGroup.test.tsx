@@ -54,7 +54,7 @@ function memory(partial: Partial<AgentMemory>): AgentMemory {
 describe('AgentMemoriesGroup', () => {
   beforeEach(() => {
     agentsEnabled = true;
-    memories = { memories: [], limit: 200, canEdit: true };
+    memories = { memories: [], activeCount: 0, limit: 200, canEdit: true };
     mutateAsync.mockReset();
   });
 
@@ -66,6 +66,7 @@ describe('AgentMemoriesGroup', () => {
 
   it('groups notes: all properties first, then each property and its guests', () => {
     memories = {
+      activeCount: 0,
       limit: 200,
       canEdit: true,
       memories: [
@@ -97,7 +98,12 @@ describe('AgentMemoriesGroup', () => {
   });
 
   it('read-only members see notes without add, edit or remove', () => {
-    memories = { limit: 200, canEdit: false, memories: [memory({ content: 'Gate code is 1234' })] };
+    memories = {
+      activeCount: 0,
+      limit: 200,
+      canEdit: false,
+      memories: [memory({ content: 'Gate code is 1234' })],
+    };
     render(<AgentMemoriesGroup properties={PROPERTIES} />);
     expect(screen.getByText('Gate code is 1234')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Add note' })).toBeNull();
@@ -131,7 +137,7 @@ describe('AgentMemoriesGroup', () => {
 
   it('edits a note and ignores changes that only add spaces', async () => {
     const note = memory({ scope: 'property', propertyId: 'p1', content: 'Gate code is 1234' });
-    memories = { limit: 200, canEdit: true, memories: [note] };
+    memories = { activeCount: 0, limit: 200, canEdit: true, memories: [note] };
     mutateAsync.mockResolvedValue({ memory: note });
     render(<AgentMemoriesGroup properties={PROPERTIES} />);
     fireEvent.click(screen.getByRole('button', { name: 'Edit note' }));
@@ -153,16 +159,31 @@ describe('AgentMemoriesGroup', () => {
     );
   });
 
+  it('hides Add note when the org is at the cap, counting notes this member cannot see', () => {
+    memories = {
+      activeCount: 200,
+      limit: 200,
+      canEdit: true,
+      memories: [memory({ content: 'Gate code is 1234' })],
+    };
+    render(<AgentMemoriesGroup properties={PROPERTIES} />);
+    expect(screen.queryByRole('button', { name: 'Add note' })).toBeNull();
+    expect(
+      screen.getByText('Your organization has 200 notes. Remove one to add another.')
+    ).toBeTruthy();
+  });
+
   it('keeps Save off until the note has three characters', async () => {
     render(<AgentMemoriesGroup properties={PROPERTIES} />);
     fireEvent.click(screen.getByRole('button', { name: 'Add note' }));
     fireEvent.change(await screen.findByLabelText('Note'), { target: { value: 'ok' } });
     expect(screen.getByRole('button', { name: 'Save note' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('At least 3 characters')).toBeTruthy();
   });
 
   it('removes a note after the confirm', async () => {
     const note = memory({ content: 'Old wifi password' });
-    memories = { limit: 200, canEdit: true, memories: [note] };
+    memories = { activeCount: 0, limit: 200, canEdit: true, memories: [note] };
     mutateAsync.mockResolvedValue({ memory: note });
     render(<AgentMemoriesGroup properties={PROPERTIES} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove note' }));

@@ -60,7 +60,6 @@ export type AgentEventRow = {
 export type HostNotesLoader = (input: {
   organizationId: string;
   propertyId: string;
-  conversationId: string | null;
   query: string;
 }) => Promise<HostNote[]>;
 
@@ -223,7 +222,6 @@ async function runTriage(
       deps.hostNotes({
         organizationId: event.organization_id,
         propertyId: loaded.propertyId,
-        conversationId,
         query: `${issue.category} ${issue.title} ${issue.location ?? ''}`,
       })
     );

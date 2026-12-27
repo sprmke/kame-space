@@ -78,7 +78,7 @@ export function AgentMemoryDialog({
 
   const view = target ?? shown;
 
-  const trimmed = draft.content.trim();
+  const trimmed = draft.content.replace(/\s+/g, ' ').trim();
   const valid = trimmed.length >= AGENT_MEMORY_MIN_LENGTH;
   const dirty =
     trimmed !== baseline.content ||
@@ -86,7 +86,7 @@ export function AgentMemoryDialog({
     draft.appliesTo !== baseline.appliesTo;
 
   const handleSave = async (): Promise<boolean> => {
-    if (!target || !valid) return false;
+    if (!target || !valid || saving) return false;
     if (target.mode === 'edit') {
       return onSave({ mode: 'edit', id: target.id, content: trimmed, kind: draft.kind });
     }
@@ -123,7 +123,9 @@ export function AgentMemoryDialog({
     <>
       <AdminDialogShell
         open={open}
-        onOpenChange={guardedOpenChange}
+        onOpenChange={(next) => {
+          if (!saving) guardedOpenChange(next);
+        }}
         title={view?.mode === 'edit' ? 'Edit note' : 'Add note'}
         sizeClassName="max-w-[min(calc(100vw-1.5rem),32rem)] sm:max-w-[32rem]"
         footer={
@@ -164,12 +166,23 @@ export function AgentMemoryDialog({
               maxLength={AGENT_MEMORY_MAX_LENGTH}
               rows={4}
               disabled={saving}
+              aria-describedby="agent-memory-content-help"
               placeholder="Our plumber is Mang Jun. Call him first for leaks."
               onChange={(e) => setDraft((d) => ({ ...d, content: e.target.value }))}
             />
-            <p className="text-muted-foreground text-right text-xs tabular-nums">
-              {draft.content.length}/{AGENT_MEMORY_MAX_LENGTH}
-            </p>
+            <div
+              id="agent-memory-content-help"
+              className="text-muted-foreground flex justify-between gap-2 text-xs"
+            >
+              <span>
+                {trimmed.length > 0 && !valid
+                  ? `At least ${AGENT_MEMORY_MIN_LENGTH} characters`
+                  : ''}
+              </span>
+              <span className="tabular-nums">
+                {draft.content.length}/{AGENT_MEMORY_MAX_LENGTH}
+              </span>
+            </div>
           </div>
 
           <div className="space-y-1.5">
@@ -188,7 +201,7 @@ export function AgentMemoryDialog({
                   key={option.value}
                   value={option.value}
                   className={cn(
-                    'min-h-[44px] rounded-full border px-3.5 text-sm font-medium transition-colors',
+                    "relative h-9 rounded-full border px-3.5 text-sm font-medium transition-colors before:absolute before:-inset-y-1 before:inset-x-0 before:content-['']",
                     'focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-2',
                     'border-border bg-card text-foreground hover:bg-muted',
                     'data-[state=checked]:border-primary-strong data-[state=checked]:bg-primary-strong data-[state=checked]:text-primary-foreground'

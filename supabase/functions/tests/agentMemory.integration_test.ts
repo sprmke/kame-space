@@ -267,6 +267,7 @@ Deno.test({
         'property',
         'Plumber is Mang Jun, call him for any leaking faucet'
       );
+      const guestNote = await note(ctx, 'guest', 'Guest is a senior, faucet leaks worry her');
       await upsertAgentOrgSettings({
         organizationId: ctx.orgId,
         enabled: true,
@@ -326,6 +327,8 @@ Deno.test({
       assert(suggestion, 'no pending suggestion');
       assert(suggestion.memory_refs.includes(plumber), JSON.stringify(suggestion));
       assert(String(suggestion.payload.notes).includes('From your notes: Plumber is Mang Jun'));
+      assert(!suggestion.memory_refs.includes(guestNote), 'guest note reached the decision');
+      assert(!String(suggestion.payload.notes).includes('senior'), 'guest note text leaked');
     } finally {
       await upsertAgentOrgSettings({
         organizationId: ctx.orgId,
