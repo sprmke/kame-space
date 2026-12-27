@@ -13,7 +13,7 @@ import type { PropertyAccessContext } from '../orgAuth.ts';
 import { capturePostHogEvent } from '../posthog.ts';
 import { hasPropertyPermission } from '../propertyTeamPermissions.ts';
 import { getConversationById } from '../socialInboxService.ts';
-import { propertyHasNote, validateAgentPayload } from './agentActions.ts';
+import { memoryRememberSchema, propertyHasNote } from './agentActions.ts';
 import { canonicalJson, type DeclineReason, payloadHash, resolveAutonomy } from './agentPolicy.ts';
 import { reviseSuggestionPayload } from './agentRevise.ts';
 import { agentsActiveForProperty, getAgentOrgSettings } from './agentSettings.ts';
@@ -183,28 +183,25 @@ export const REMEMBER_SKILL_ID = 'host_instruction';
  * when agents or note proposals are off there, or the property already has that note.
  */
 export async function proposeRememberedNote(input: {
-  source: AgentSuggestionRow;
+  organizationId: string;
+  propertyId: string;
   content: string;
 }): Promise<AgentSuggestionRow | null> {
-  const propertyId = input.source.property_id;
-  if (!propertyId) return null;
-  const validated = validateAgentPayload('memory.remember', {
-    content: input.content,
-    kind: 'fact',
-  });
-  if (!validated.ok) return null;
-  const settings = await getAgentOrgSettings(input.source.organization_id);
+  const { organizationId, propertyId } = input;
+  const parsed = memoryRememberSchema.safeParse({ content: input.content, kind: 'fact' });
+  if (!parsed.success) return null;
+  const settings = await getAgentOrgSettings(organizationId);
   if (
     !agentsActiveForProperty(settings, propertyId) ||
     resolveAutonomy(settings.autonomy, 'memory.remember', false) === 'off'
   ) {
     return null;
   }
-  const content = String(validated.payload.content);
+  const { content } = parsed.data;
   if (await propertyHasNote(propertyId, content)) return null;
   const hash = (await payloadHash(content.toLowerCase())).slice(0, 16);
   const { row } = await createSuggestion({
-    organizationId: input.source.organization_id,
+    organizationId,
     propertyId,
     skillId: REMEMBER_SKILL_ID,
     actionType: 'memory.remember',
@@ -212,7 +209,7 @@ export async function proposeRememberedNote(input: {
     summary: 'From what you told the AI',
     priority: 'normal',
     certainty: 'clear',
-    payload: validated.payload,
+    payload: parsed.data,
     evidence: [],
     dedupeKey: `remember:${propertyId}:${hash}`,
   });
@@ -236,7 +233,11 @@ export async function reviseSuggestionAsHost(input: {
   const revised = await editSuggestionPayload(input.row, revisedPayload, { revised: true });
   const note =
     remember && input.canRemember
-      ? await proposeRememberedNote({ source: revised, content: remember })
+      ? await proposeRememberedNote({
+          organizationId: revised.organization_id,
+          propertyId: input.access.property.id,
+          content: remember,
+        })
       : null;
   await logActivity({
     action: 'agent.suggestion_revised',

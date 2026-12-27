@@ -28,3 +28,28 @@ Deno.test('capabilityCheck: the org leaf alone is not enough without the propert
   assertEquals(check('memory.remember', 'p1').decide, false);
   assertEquals(check('unknown.action', 'p1'), { decide: false, undo: false, openChat: false });
 });
+
+Deno.test(
+  'capabilityCheck: the org leaf without maintenance write leaves cannot save a note',
+  () => {
+    const viewOnly = capabilityCheck(
+      (leaf) => leaf === 'maintenance:view',
+      ['org.settings.aiAssistant:edit']
+    );
+    assertEquals(viewOnly('memory.remember', 'p1'), {
+      decide: false,
+      undo: false,
+      openChat: false,
+    });
+
+    const canAddOnly = capabilityCheck(
+      (leaf) => leaf === 'maintenance:view' || leaf === 'maintenance.reminders:add',
+      ['org.settings.aiAssistant:edit']
+    );
+    assertEquals(canAddOnly('memory.remember', 'p1'), {
+      decide: true,
+      undo: false,
+      openChat: false,
+    });
+  }
+);

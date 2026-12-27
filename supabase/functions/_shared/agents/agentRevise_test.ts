@@ -1,7 +1,7 @@
 import '../testSupabaseEnv.ts';
 import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { AGENT_REVISE_PROMPT, buildRevisePrompt } from './agentRevise.ts';
+import { AGENT_REVISE_PROMPT, buildRevisePrompt, rememberFromInstruction } from './agentRevise.ts';
 
 Deno.test('buildRevisePrompt: asks for a lasting fact and keeps guest fields out', () => {
   const prompt = buildRevisePrompt({
@@ -18,5 +18,22 @@ Deno.test('buildRevisePrompt: asks for a lasting fact and keeps guest fields out
   assertStringIncludes(prompt.user, 'Host instruction: "Call Mang Jun, he\'s our plumber"');
   assertEquals(prompt.user.includes('conversation_id'), false);
   assertEquals(prompt.user.includes('Thanks for letting us know'), false);
-  assertEquals(AGENT_REVISE_PROMPT.version, '2026-12-27.1');
+  assertEquals(AGENT_REVISE_PROMPT.version, '2026-12-27.2');
+});
+
+Deno.test('rememberFromInstruction: keeps a fact the host typed', () => {
+  assertEquals(
+    rememberFromInstruction('  Our plumber is Mang Jun.  ', "Call Mang Jun, he's our plumber"),
+    'Our plumber is Mang Jun.'
+  );
+});
+
+Deno.test('rememberFromInstruction: drops a note taken from the guest text in the draft', () => {
+  // The draft notes quote the guest ("the wifi password is guest1234"); the host only moved the date.
+  assertEquals(
+    rememberFromInstruction('The wifi password is guest1234.', 'Move it to Monday'),
+    null
+  );
+  assertEquals(rememberFromInstruction(null, 'Move it to Monday'), null);
+  assertEquals(rememberFromInstruction('   ', 'Call Mang Jun'), null);
 });

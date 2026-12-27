@@ -25,7 +25,6 @@ const { createSuggestion, executeSuggestion, undoSuggestion, getSuggestion } =
   await import('../_shared/agents/agentSuggestions.ts');
 const { getAgentOrgSettings, upsertAgentOrgSettings } =
   await import('../_shared/agents/agentSettings.ts');
-const { maintenanceGuestNote } = await import('../_shared/agents/agentActions.ts');
 
 const sb = createClient(LOCAL_SUPABASE_URL, LOCAL_SUPABASE_SERVICE_ROLE_KEY);
 const TAG = `remember-test-${Date.now()}`;
@@ -67,30 +66,8 @@ Deno.test({
         disabledPropertyIds: [],
         updatedBy: ownerId,
       });
-      const { row: source } = await createSuggestion({
-        organizationId: orgId,
-        propertyId,
-        skillId: 'guest_message_triage',
-        actionType: 'maintenance.create_item',
-        title: 'Fix leaking sink',
-        priority: 'high',
-        certainty: 'clear',
-        payload: {
-          label: 'Fix leaking sink',
-          category: 'Plumbing',
-          priority: 'high',
-          scheduled_on: '2026-12-28',
-          notes: null,
-          recurrence_interval: null,
-          conversation_id: null,
-          notify_guest: false,
-          guest_note: maintenanceGuestNote('2026-12-28'),
-        },
-        evidence: [],
-        dedupeKey: `${TAG}:source`,
-      });
-
-      const note = await proposeRememberedNote({ source, content: `  ${NOTE}  ` });
+      const target = { organizationId: orgId, propertyId };
+      const note = await proposeRememberedNote({ ...target, content: `  ${NOTE}  ` });
       assert(note, 'a stated fact becomes a decision');
       assertEquals(note.action_type, 'memory.remember');
       assertEquals(note.skill_id, REMEMBER_SKILL_ID);
@@ -99,7 +76,7 @@ Deno.test({
       assertEquals(note.payload, { content: NOTE, kind: 'fact' });
       assertEquals(note.title, NOTE);
 
-      const again = await proposeRememberedNote({ source, content: NOTE.toUpperCase() });
+      const again = await proposeRememberedNote({ ...target, content: NOTE.toUpperCase() });
       assertEquals(again?.id, note.id, 'the same fact merges into the pending decision');
 
       const twin = await createSuggestion({
@@ -154,7 +131,7 @@ Deno.test({
         'This no longer applies.'
       );
       assertEquals((await getSuggestion(twin.row.id))?.result, { error_code: 'memory_exists' });
-      assertEquals(await proposeRememberedNote({ source, content: NOTE }), null);
+      assertEquals(await proposeRememberedNote({ ...target, content: NOTE }), null);
 
       await upsertAgentOrgSettings({
         organizationId: orgId,
@@ -162,7 +139,7 @@ Deno.test({
         updatedBy: ownerId,
       });
       assertEquals(
-        await proposeRememberedNote({ source, content: `Gate code is in the lockbox ${TAG}.` }),
+        await proposeRememberedNote({ ...target, content: `Gate code is in the lockbox ${TAG}.` }),
         null,
         'Off stops new note proposals'
       );
@@ -175,6 +152,22 @@ Deno.test({
         .eq('id', memoryId)
         .single();
       assertEquals(archived?.status, 'archived');
+      const { data: archivedLogs } = await sb
+        .from('activity_log')
+        .select('metadata')
+        .eq('action', 'agent.memory_changed')
+        .eq('target_id', memoryId)
+        .order('created_at', { ascending: true });
+      assertEquals(
+        archivedLogs?.map((log) => {
+          const m = log.metadata as Record<string, unknown>;
+          return [m.change, m.via, m.suggestion_id];
+        }),
+        [
+          ['added', 'agent', note.id],
+          ['archived', 'agent', note.id],
+        ]
+      );
     } finally {
       await upsertAgentOrgSettings({
         organizationId: orgId,

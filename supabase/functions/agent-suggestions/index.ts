@@ -11,7 +11,7 @@
  * never trusted for scope.
  */
 
-import { AI_NOTES_PERMISSION, getAgentAction } from '../_shared/agents/agentActions.ts';
+import { getAgentAction } from '../_shared/agents/agentActions.ts';
 import {
   capabilityCheck,
   type CapabilityCheck,
@@ -46,26 +46,16 @@ import {
 import {
   type AuthenticatedUser,
   resolvePropertyIdsWithPermissionForOrgUser,
+  orgPermissionsForUser,
   verifyOrgAccess,
   verifyOrgListAccess,
   verifyPropertyAccess,
 } from '../_shared/orgAuth.ts';
-import { hasOrgPermission } from '../_shared/orgTeamPermissions.ts';
 import { catchPlanFeatureError, requirePropertyFeature } from '../_shared/planEntitlements.ts';
 import { serveAuthenticated } from '../_shared/serveEdge.ts';
 
 const FILTERS: readonly SuggestionListFilter[] = ['pending', 'done', 'declined'];
 const MAINTENANCE_VIEW_PERMISSION = getAgentAction('maintenance.create_item').viewPermission;
-
-/** The caller's org leaves, or none when they only reach the org through a property. */
-async function orgPermissionsFor(req: Request, organizationId: string): Promise<string[]> {
-  try {
-    return (await verifyOrgAccess(req, { orgId: organizationId })).permissions;
-  } catch (err) {
-    if (err instanceof Response) return [];
-    throw err;
-  }
-}
 
 function readFilter(url: URL): SuggestionListFilter {
   const raw = url.searchParams.get('filter');
@@ -89,7 +79,7 @@ async function handleGet(req: Request, user: AuthenticatedUser): Promise<Respons
     capabilitiesFor = async () =>
       capabilityCheck(
         (leaf) => hasPropertyPermission(access.permissions, leaf),
-        await orgPermissionsFor(req, access.org.id)
+        await orgPermissionsForUser(access.user, access.org)
       );
   } else if (orgSlug) {
     const { org } = await verifyOrgListAccess(req, undefined, orgSlug, user);
@@ -104,7 +94,7 @@ async function handleGet(req: Request, user: AuthenticatedUser): Promise<Respons
             async (leaf) => [leaf, new Set(await idsWith(leaf))] as const
           )
         ).then((pairs) => new Map(pairs)),
-        orgPermissionsFor(req, org.id),
+        orgPermissionsForUser(user, org),
       ]);
       return capabilityCheck((leaf, id) => byLeaf.get(leaf)?.has(id) ?? false, orgPermissions);
     };
@@ -208,10 +198,10 @@ async function handlePost(req: Request, user: AuthenticatedUser): Promise<Respon
           new SuggestionConflictError('already_handled', 'Someone already handled this.')
         );
       }
-      const canRemember = hasOrgPermission(
-        await orgPermissionsFor(req, row.organization_id),
-        AI_NOTES_PERMISSION
-      );
+      const canRemember = capabilityCheck(
+        (leaf) => hasPropertyPermission(access.permissions, leaf),
+        await orgPermissionsForUser(access.user, access.org)
+      )('memory.remember', row.property_id).decide;
       const { row: revised, note } = await reviseSuggestionAsHost({
         row,
         access,
@@ -219,7 +209,8 @@ async function handlePost(req: Request, user: AuthenticatedUser): Promise<Respon
         instruction,
         canRemember,
       });
-      return jsonSuccess(req, serializeSuggestion(revised, showGuestText), {
+      return jsonSuccess(req, {
+        ...serializeSuggestion(revised, showGuestText),
         noteProposed: !!note,
       });
     }

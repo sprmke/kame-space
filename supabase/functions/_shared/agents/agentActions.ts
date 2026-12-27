@@ -24,7 +24,6 @@ import {
   MEMORY_CONTENT_MAX,
   MEMORY_CONTENT_MIN,
   MEMORY_KINDS,
-  normalizeMemoryContent,
 } from './agentMemory.ts';
 import { AGENT_PRIORITIES, type AgentActionType, MAINTENANCE_CATEGORIES } from './agentPolicy.ts';
 
@@ -232,10 +231,11 @@ export const memoryRememberSchema = z
 
 export type MemoryRememberPayload = z.infer<typeof memoryRememberSchema>;
 
+const sameNoteKey = (content: string) => content.replace(/\s+/g, ' ').trim().toLowerCase();
+
 /** True when the property already has an active note with the same text. */
 export async function propertyHasNote(propertyId: string, content: string): Promise<boolean> {
-  const target = normalizeMemoryContent(content)?.toLowerCase();
-  if (!target) return false;
+  const target = sameNoteKey(content);
   const { data, error } = await createServiceClient()
     .from('agent_memories')
     .select('content')
@@ -244,21 +244,44 @@ export async function propertyHasNote(propertyId: string, content: string): Prom
     .eq('status', 'active')
     .limit(200);
   if (error) throw new Error(`agent_memories lookup: ${error.message}`);
-  return (data ?? []).some(
-    (row) => normalizeMemoryContent(String(row.content))?.toLowerCase() === target
-  );
+  return (data ?? []).some((row) => sameNoteKey(String(row.content)) === target);
 }
 
 /** Org leaf for saving AI notes, the same one the notes card in Org settings needs. */
 export const AI_NOTES_PERMISSION: OrgPermissionId = 'org.settings.aiAssistant:edit';
+
+/** Notes never run alone (`autoAllowed: false`), so a host is always behind the change. */
+function noteApprover(ctx: AgentExecutionContext): NonNullable<AgentExecutionContext['approver']> {
+  if (!ctx.approver) throw new Error('memory.remember runs only on a host decision');
+  return ctx.approver;
+}
+
+async function logNoteChange(
+  ctx: AgentExecutionContext,
+  host: NonNullable<AgentExecutionContext['approver']>,
+  memoryId: string,
+  change: 'added' | 'archived',
+  kind: string
+) {
+  await logActivity({
+    action: 'agent.memory_changed',
+    organizationId: ctx.organizationId,
+    propertyId: ctx.propertyId,
+    actor: host.actor,
+    targetType: 'agent_memory',
+    targetId: memoryId,
+    targetLabel: 'an AI note',
+    metadata: { change, scope: 'property', kind, via: 'agent', suggestion_id: ctx.suggestionId },
+  });
+}
 
 const memoryRemember: AgentActionDef<MemoryRememberPayload> = {
   type: 'memory.remember',
   label: 'note',
   risk: 'low',
   autoAllowed: false,
-  permission: 'maintenance:view',
-  undoPermission: 'maintenance:view',
+  permission: 'maintenance.reminders:add',
+  undoPermission: 'maintenance.reminders:delete',
   viewPermission: 'maintenance:view',
   orgPermission: AI_NOTES_PERMISSION,
   revisable: false,
@@ -271,7 +294,7 @@ const memoryRemember: AgentActionDef<MemoryRememberPayload> = {
     return (await propertyHasNote(propertyId, payload.content)) ? 'memory_exists' : null;
   },
   async execute(payload, ctx) {
-    if (!ctx.approver) throw new Error('a note needs a host approval');
+    const host = noteApprover(ctx);
     const row = await createAgentMemory({
       organizationId: ctx.organizationId,
       scope: 'property',
@@ -279,35 +302,22 @@ const memoryRemember: AgentActionDef<MemoryRememberPayload> = {
       conversationId: null,
       kind: payload.kind,
       content: payload.content,
-      userId: ctx.approver.userId,
+      userId: host.userId,
     });
-    await logActivity({
-      action: 'agent.memory_changed',
-      organizationId: ctx.organizationId,
-      propertyId: ctx.propertyId,
-      actor: ctx.approver.actor,
-      targetType: 'agent_memory',
-      targetId: row.id,
-      targetLabel: 'an AI note',
-      metadata: {
-        change: 'added',
-        scope: 'property',
-        kind: payload.kind,
-        via: 'agent',
-        suggestion_id: ctx.suggestionId,
-      },
-    });
+    await logNoteChange(ctx, host, row.id, 'added', payload.kind);
     return { memory_id: row.id };
   },
   async undo(result, ctx) {
     const id = typeof result.memory_id === 'string' ? result.memory_id : null;
-    if (!id || !ctx.approver) return false;
+    if (!id) return false;
+    const host = noteApprover(ctx);
     try {
-      await archiveAgentMemory({
+      const row = await archiveAgentMemory({
         organizationId: ctx.organizationId,
         id,
-        userId: ctx.approver.userId,
+        userId: host.userId,
       });
+      await logNoteChange(ctx, host, row.id, 'archived', row.kind);
       return true;
     } catch (err) {
       if (err instanceof AgentMemoryError && err.code === 'not_found') return false;
