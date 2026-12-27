@@ -65,7 +65,7 @@ async function hydrate(rows: Row[]) {
 
   const [orgs, bookings, users] = await Promise.all([
     orgIds.length
-      ? sb.from('organizations').select('id, name, slug').in('id', orgIds)
+      ? sb.from('organizations').select('id, name, slug').in('id', orgIds).limit(orgIds.length)
       : Promise.resolve({ data: [] as Row[] }),
     bookingIds.length
       ? sb
@@ -74,6 +74,7 @@ async function hydrate(rows: Row[]) {
             'id, status, primary_guest_name, guest_email, parking_id, parking_check_in_date, parking_check_out_date'
           )
           .in('id', bookingIds)
+          .limit(bookingIds.length)
       : Promise.resolve({ data: [] as Row[] }),
     Promise.all(
       userIds.map(async (id) => {
@@ -92,7 +93,11 @@ async function hydrate(rows: Row[]) {
     ),
   ];
   const { data: parkings } = parkingIds.length
-    ? await sb.from('parkings').select('id, name, slug, slot_label, tower').in('id', parkingIds)
+    ? await sb
+        .from('parkings')
+        .select('id, name, slug, slot_label, tower')
+        .in('id', parkingIds)
+        .limit(parkingIds.length)
     : { data: [] as Row[] };
 
   const orgById = new Map((orgs.data ?? []).map((o) => [String(o.id), o]));

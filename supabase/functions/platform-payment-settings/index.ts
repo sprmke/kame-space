@@ -98,7 +98,7 @@ serveSuperAdmin('platform-payment-settings', async (req, user) => {
     const qrPath = `qr/${accountId}-${suffix}.${receiptExtension(mime)}`;
     const { error: uploadError } = await supabase.storage
       .from(MANUAL_PAYMENTS_BUCKET)
-      .upload(qrPath, bytes, { contentType: mime, upsert: false });
+      .upload(qrPath, bytes, { contentType: mime, upsert: false, cacheControl: '31536000' });
     if (uploadError) return jsonError(req, 'Could not save the QR image', 500);
     const { data: signed } = await supabase.storage
       .from(MANUAL_PAYMENTS_BUCKET)
