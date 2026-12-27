@@ -1617,3 +1617,12 @@ verify_jwt = false
 
 [functions.booking-help]
 verify_jwt = false
+
+[functions.agent-tokens]
+verify_jwt = false
+
+[functions.agent-manifest]
+verify_jwt = false
+
+[functions.agent-summary]
+verify_jwt = false

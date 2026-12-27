@@ -1,4 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+import { readAgentToken } from './agentAccess/agentAuth.ts';
+import { runAgentRequest } from './agentAccess/pipeline.ts';
 import { type AdminUser, verifyAdminJwt } from './auth.ts';
 import { type AuthenticatedUser, verifyAuthenticatedUser } from './orgAuth.ts';
 import { verifySuperAdminJwt } from './superAdminAuth.ts';
@@ -132,9 +134,15 @@ const EDGE_HANDLER_TEST_ENV = 'EDGE_HANDLER_TEST';
 const mountedEdgeHandlers = new Map<string, (req: Request) => Promise<Response>>();
 
 function mountEdgeHandler(logPrefix: string, handler: (req: Request) => Promise<Response>): void {
-  mountedEdgeHandlers.set(logPrefix, handler);
+  // Every wrapper mounts here, so no function can be reached with an agent token without
+  // passing the agent registry first.
+  const guarded = (req: Request) =>
+    req.method !== 'OPTIONS' && readAgentToken(req) !== null
+      ? runAgentRequest(req, logPrefix, handler)
+      : handler(req);
+  mountedEdgeHandlers.set(logPrefix, guarded);
   if (Deno.env.get(EDGE_HANDLER_TEST_ENV) === '1') return;
-  serve(handler);
+  serve(guarded);
 }
 
 /** Test-only accessor: the composed handler behind a mounted `serve*` wrapper. */
