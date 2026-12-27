@@ -152,7 +152,6 @@ export async function bookingsWithManualReceiptUnderReview(
 
 type BookingListRow = { id: unknown; status?: unknown };
 
-/** Only parking rows waiting for payment can have a receipt under review. */
 export function awaitingPaymentBookingIds(rows: BookingListRow[]): string[] {
   return rows.filter((row) => row.status === 'PENDING_PAYMENT').map((row) => String(row.id));
 }
@@ -161,10 +160,7 @@ export function awaitingPaymentBookingIds(rows: BookingListRow[]): string[] {
 export async function markParkingPaymentsUnderReview<T extends BookingListRow>(
   rows: T[]
 ): Promise<Array<T & { parking_payment_under_review?: true }>> {
-  const ids = awaitingPaymentBookingIds(rows);
-  if (ids.length === 0) return rows;
-  const underReview = await bookingsWithManualReceiptUnderReview(ids);
-  if (underReview.size === 0) return rows;
+  const underReview = await bookingsWithManualReceiptUnderReview(awaitingPaymentBookingIds(rows));
   return rows.map((row) =>
     underReview.has(String(row.id)) ? { ...row, parking_payment_under_review: true as const } : row
   );

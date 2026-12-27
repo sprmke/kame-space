@@ -344,7 +344,6 @@ export function statusLabel(value: string): string {
   return PARKING_ONLY_STATUS_LABELS[value] ?? value;
 }
 
-/** Row-aware label: a parking row waiting for payment reads "Checking payment" once a receipt is in. */
 export function bookingRowStatusLabel(row: {
   status: string;
   parking_payment_under_review?: boolean;

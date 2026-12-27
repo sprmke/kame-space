@@ -18,7 +18,7 @@ Deno.test('awaitingPaymentBookingIds keeps only rows waiting for payment', () =>
 });
 
 Deno.test(
-  'markParkingPaymentsUnderReview skips the lookup when no row waits for payment',
+  'markParkingPaymentsUnderReview leaves rows not waiting for payment unchanged',
   async () => {
     const rows = [{ id: 'b', status: 'READY_FOR_CHECKIN' }];
     assertEquals(await markParkingPaymentsUnderReview(rows), rows);
