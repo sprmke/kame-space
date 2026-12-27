@@ -125,6 +125,24 @@ Deno.test({
         }),
       });
 
+      assertEquals((await call('POST', propertyNote)).status, 403);
+      const setPropertyPermissions = (permissions: string[]) =>
+        rest(`property_members?id=eq.${propertyMemberId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ permissions }),
+        });
+      const [propertyMember] = await rest('property_members', {
+        method: 'POST',
+        body: JSON.stringify({
+          property_id: propertyId,
+          user_id: userId,
+          role_id: 'ADMIN',
+          permissions: ['maintenance:view'],
+          status: 'active',
+        }),
+      });
+      propertyMemberId = propertyMember.id as string;
+
       const added = await call('POST', propertyNote);
       assertEquals(added.status, 200, JSON.stringify(added));
       const noteId = added.data.memory.id as string;
@@ -137,25 +155,14 @@ Deno.test({
       assertEquals((await call('POST', { ...propertyNote, content: 'x' })).status, 400);
 
       assertEquals((await call('POST', guestNote)).status, 400);
-      const [propertyMember] = await rest('property_members', {
-        method: 'POST',
-        body: JSON.stringify({
-          property_id: propertyId,
-          user_id: userId,
-          role_id: 'ADMIN',
-          permissions: ['inbox:view'],
-          status: 'active',
-        }),
-      });
-      propertyMemberId = propertyMember.id as string;
+      await setPropertyPermissions(['maintenance:view', 'inbox:view']);
       const guestAdded = await call('POST', guestNote);
       assertEquals(guestAdded.status, 200, JSON.stringify(guestAdded));
       const guestId = guestAdded.data.memory.id as string;
       const withInbox = await call('GET');
       assert(withInbox.data.memories.some((m: { id: string }) => m.id === guestId));
 
-      await rest(`property_members?id=eq.${propertyMemberId}`, { method: 'DELETE' });
-      propertyMemberId = '';
+      await setPropertyPermissions(['maintenance:view']);
       const withoutInbox = await call('GET');
       assert(!withoutInbox.data.memories.some((m: { id: string }) => m.id === guestId));
       assertEquals(
@@ -163,6 +170,7 @@ Deno.test({
         404
       );
 
+      assertEquals((await call('PATCH', {}, `&id=${noteId}`)).status, 400);
       const edited = await call('PATCH', { content: 'Call Mang Jun for leaks' }, `&id=${noteId}`);
       assertEquals(edited.status, 200);
       assertEquals(edited.data.memory.content, 'Call Mang Jun for leaks');

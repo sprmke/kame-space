@@ -3,8 +3,10 @@
  *
  * Used by agent memory recall. A failed or unconfigured call returns null and the caller falls
  * back to full-text search, so an embedding outage degrades recall and never breaks a run.
+ * The org's AI switches apply: a blocked org gets no embedding call.
  */
 
+import { resolveAiFeatureBlocker } from '../aiUsageService.ts';
 import { logEvent } from '../requestLog.ts';
 import { geminiModelPath, geminiRequest, isGeminiConfigured } from './llmTransport.ts';
 
@@ -48,6 +50,7 @@ export async function embedText(
   organizationId: string
 ): Promise<number[] | null> {
   if (!text || !isGeminiConfigured()) return null;
+  if (await resolveAiFeatureBlocker(organizationId, 'agent_triage')) return null;
   const started = Date.now();
   let json: Record<string, unknown>;
   try {
