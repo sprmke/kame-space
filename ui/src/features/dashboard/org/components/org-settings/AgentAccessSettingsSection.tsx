@@ -39,6 +39,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { friendlyToastError } from '@/lib/feedback/toastMessages';
+import type { GuardQuestion } from '@/lib/unsavedChanges/registry';
 
 const EXPIRY_DAYS = [30, 90, 180, 365];
 const EMPTY_DRAFT = { name: '', access: 'read' as AgentTokenAccess, expiresInDays: 180 };
@@ -154,6 +155,13 @@ function TokenRow({ token, onRevoke }: { token: AgentToken; onRevoke: () => void
   );
 }
 
+const LEAVE_TOKEN = {
+  title: 'Leave this screen?',
+  description: 'You cannot see this token again. It works until it expires or you revoke it.',
+  stay: 'Stay',
+  leave: 'Leave',
+} satisfies GuardQuestion;
+
 /** Personal tokens for the signed-in person's own AI agent: create, copy once, revoke. */
 export function AgentAccessSettingsSection() {
   const [open, setOpen] = useState(false);
@@ -201,6 +209,7 @@ export function AgentAccessSettingsSection() {
         (draft.name.trim() !== '' ||
           draft.access !== EMPTY_DRAFT.access ||
           draft.expiresInDays !== EMPTY_DRAFT.expiresInDays)),
+    question: view.name === 'created' ? LEAVE_TOKEN : undefined,
   });
 
   const copy = async (token: string) => {
