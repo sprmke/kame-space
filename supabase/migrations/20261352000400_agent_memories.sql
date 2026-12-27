@@ -9,8 +9,7 @@
 --
 -- Service role only (RLS on, no client policies), like the other agent tables. A guest note
 -- follows its conversation: deleting the conversation (guest erasure) deletes the note.
--- Search is an exact scan inside one organization's notes (capped at 200 active), so no ANN
--- index: a filtered HNSW scan would lose recall on small per-org sets.
+-- Design notes (exact scan, no ANN index; thresholds): docs/architecture/agents.md section 5a.
 
 CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;
 
@@ -28,9 +27,6 @@ CREATE TABLE IF NOT EXISTS public.agent_memories (
     CONSTRAINT agent_memories_content_length CHECK (char_length(btrim(content)) BETWEEN 3 AND 500),
   status TEXT NOT NULL DEFAULT 'active'
     CONSTRAINT agent_memories_status_check CHECK (status IN ('active', 'archived')),
-  source TEXT NOT NULL DEFAULT 'host'
-    CONSTRAINT agent_memories_source_check CHECK (source IN ('host', 'agent')),
-  source_suggestion_id UUID REFERENCES public.agent_suggestions (id) ON DELETE SET NULL,
   embedding extensions.vector(768),
   fts TSVECTOR GENERATED ALWAYS AS (to_tsvector('english', content)) STORED,
   created_by UUID,
@@ -63,12 +59,6 @@ ALTER TABLE public.agent_memories ENABLE ROW LEVEL SECURITY;
 -- Recall
 -- ---------------------------------------------------------------------------
 
--- Active notes of one organization that sit in the given scopes: every organization note, the
--- notes of the listed properties, and the notes of one guest conversation. Organization and
--- property notes are ranked by reciprocal rank fusion (k = 50) of a full-text rank (any query
--- word) and a vector rank (cosine similarity at or above p_min_similarity); a note matched by
--- neither is left out. Guest notes describe the person, not the issue, so they always come back
--- first. A null embedding (the embedding call failed) leaves full text only.
 CREATE OR REPLACE FUNCTION public.match_agent_memories(
   p_org UUID,
   p_property_ids UUID[],
@@ -92,29 +82,24 @@ AS $$
   WITH scoped AS (
     SELECT m.id, m.scope_type, m.kind, m.content, m.fts, m.embedding
     FROM public.agent_memories m
-    WHERE p_org IS NOT NULL
-      AND m.organization_id = p_org
+    WHERE m.organization_id = p_org
       AND m.status = 'active'
       AND (
         m.scope_type = 'organization'
-        OR (m.scope_type = 'property' AND m.property_id = ANY (COALESCE(p_property_ids, '{}')))
+        OR (m.scope_type = 'property' AND m.property_id = ANY (p_property_ids))
         OR (
           m.scope_type = 'guest'
-          AND p_conversation_id IS NOT NULL
           AND m.conversation_id = p_conversation_id
-          AND m.property_id = ANY (COALESCE(p_property_ids, '{}'))
+          AND m.property_id = ANY (p_property_ids)
         )
       )
   ),
   query AS (
     SELECT to_tsquery(
       'english',
-      COALESCE(
-        (
-          SELECT string_agg(quote_literal(word), ' | ')
-          FROM unnest(tsvector_to_array(to_tsvector('english', COALESCE(p_query, '')))) AS word
-        ),
-        ''
+      (
+        SELECT string_agg(quote_literal(word), ' | ')
+        FROM unnest(tsvector_to_array(to_tsvector('english', p_query))) AS word
       )
     ) AS q
   ),
@@ -142,8 +127,13 @@ AS $$
   LEFT JOIN fused f ON f.id = s.id
   WHERE f.id IS NOT NULL OR s.scope_type = 'guest'
   ORDER BY score DESC, s.id
-  LIMIT LEAST(GREATEST(COALESCE(p_limit, 5), 1), 20);
+  LIMIT p_limit;
 $$;
+
+COMMENT ON FUNCTION public.match_agent_memories(
+  UUID, UUID[], UUID, TEXT, extensions.vector, INTEGER, DOUBLE PRECISION
+) IS
+  'Active notes of one org inside the given property and conversation scopes: full text and vector ranks fused (RRF k = 50), guest notes first. Service role only.';
 
 REVOKE ALL ON FUNCTION public.match_agent_memories(
   UUID, UUID[], UUID, TEXT, extensions.vector, INTEGER, DOUBLE PRECISION

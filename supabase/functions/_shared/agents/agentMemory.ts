@@ -22,17 +22,17 @@ export const MEMORY_CONTENT_MAX = 500;
 export const MAX_ACTIVE_MEMORIES_PER_ORG = 200;
 const RECALL_LIMIT = 3;
 
-export type AgentMemoryRow = {
+type MemoryScopeColumns =
+  | { scope_type: 'organization'; property_id: null; conversation_id: null }
+  | { scope_type: 'property'; property_id: string; conversation_id: null }
+  | { scope_type: 'guest'; property_id: string; conversation_id: string };
+
+export type AgentMemoryRow = MemoryScopeColumns & {
   id: string;
   organization_id: string;
-  scope_type: MemoryScope;
-  property_id: string | null;
-  conversation_id: string | null;
   kind: MemoryKind;
   content: string;
   status: 'active' | 'archived';
-  source: 'host' | 'agent';
-  source_suggestion_id: string | null;
   created_by: string | null;
   updated_by: string | null;
   created_at: string;
@@ -40,7 +40,7 @@ export type AgentMemoryRow = {
 };
 
 const MEMORY_COLUMNS =
-  'id, organization_id, scope_type, property_id, conversation_id, kind, content, status, source, source_suggestion_id, created_by, updated_by, created_at, updated_at';
+  'id, organization_id, scope_type, property_id, conversation_id, kind, content, status, created_by, updated_by, created_at, updated_at';
 
 export class AgentMemoryError extends Error {
   constructor(
@@ -60,10 +60,25 @@ export function isMemoryKind(value: unknown): value is MemoryKind {
 }
 
 /** Trimmed, single-spaced note text, or null when it is too short or too long. */
-export function normalizeMemoryContent(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
+export function normalizeMemoryContent(value: string): string | null {
   const text = value.replace(/\s+/g, ' ').trim();
   return text.length >= MEMORY_CONTENT_MIN && text.length <= MEMORY_CONTENT_MAX ? text : null;
+}
+
+function requireMemoryContent(value: string): string {
+  const text = normalizeMemoryContent(value);
+  if (!text) {
+    throw new AgentMemoryError(
+      'invalid_content',
+      `A note needs ${MEMORY_CONTENT_MIN} to ${MEMORY_CONTENT_MAX} characters`
+    );
+  }
+  return text;
+}
+
+/** Guest notes are readable only where the caller can read that property's inbox. */
+export function canReadMemory(row: AgentMemoryRow, guestPropertyIds: ReadonlySet<string>): boolean {
+  return row.scope_type !== 'guest' || guestPropertyIds.has(row.property_id);
 }
 
 export type RecallScope = {
@@ -75,13 +90,13 @@ export type RecallScope = {
 /** The only scopes an event may read: its organization, its property, its own conversation. */
 export function buildRecallScope(input: {
   organizationId: string;
-  propertyId: string | null;
-  conversationId?: string | null;
+  propertyId: string;
+  conversationId: string | null;
 }): RecallScope {
   return {
     organizationId: input.organizationId,
-    propertyIds: input.propertyId ? [input.propertyId] : [],
-    conversationId: input.propertyId ? (input.conversationId ?? null) : null,
+    propertyIds: [input.propertyId],
+    conversationId: input.conversationId,
   };
 }
 
@@ -119,10 +134,8 @@ const QUERY_STOPWORDS = new Set([
 ]);
 
 /** Distinct, lower-case words worth matching on; short words and filler are dropped. */
-export function memoryQueryText(parts: Array<string | null | undefined>): string {
-  const words = parts
-    .filter((p): p is string => typeof p === 'string')
-    .join(' ')
+export function memoryQueryText(query: string): string {
+  const words = query
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => w.length >= 3 && !QUERY_STOPWORDS.has(w));
@@ -131,22 +144,16 @@ export function memoryQueryText(parts: Array<string | null | undefined>): string
 
 type MatchRow = { id: string; scope_type: MemoryScope; kind: MemoryKind; content: string };
 
-export async function recallMemories(
-  scope: RecallScope,
-  query: string,
-  limit = RECALL_LIMIT
-): Promise<HostNote[]> {
-  const text = memoryQueryText([query]);
-  const embedding = text
-    ? await embedText(text, 'RETRIEVAL_QUERY', { organizationId: scope.organizationId })
-    : null;
+export async function recallMemories(scope: RecallScope, query: string): Promise<HostNote[]> {
+  const text = memoryQueryText(query);
+  const embedding = await embedText(text, 'RETRIEVAL_QUERY', scope.organizationId);
   const { data, error } = await createServiceClient().rpc('match_agent_memories', {
     p_org: scope.organizationId,
     p_property_ids: scope.propertyIds,
     p_conversation_id: scope.conversationId,
     p_query: text,
     p_embedding: toPgVector(embedding),
-    p_limit: limit,
+    p_limit: RECALL_LIMIT,
   });
   if (error) throw new Error(`match_agent_memories: ${error.message}`);
   return ((data ?? []) as MatchRow[]).map((m) => ({ id: m.id, kind: m.kind, content: m.content }));
@@ -176,9 +183,7 @@ export async function listAgentMemories(input: {
     .limit(MAX_ACTIVE_MEMORIES_PER_ORG);
   if (error) throw new Error(`agent_memories list: ${error.message}`);
   const guestOk = new Set(input.guestPropertyIds);
-  return ((data ?? []) as AgentMemoryRow[]).filter(
-    (m) => m.scope_type !== 'guest' || (m.property_id !== null && guestOk.has(m.property_id))
-  );
+  return ((data ?? []) as AgentMemoryRow[]).filter((m) => canReadMemory(m, guestOk));
 }
 
 export async function getAgentMemory(
@@ -193,7 +198,7 @@ export async function getAgentMemory(
     .eq('status', 'active')
     .maybeSingle();
   if (error) throw new Error(`agent_memories get: ${error.message}`);
-  return (data as AgentMemoryRow | null) ?? null;
+  return data as AgentMemoryRow | null;
 }
 
 async function countActive(organizationId: string): Promise<number> {
@@ -213,28 +218,18 @@ export type CreateMemoryInput = {
   conversationId: string | null;
   kind: MemoryKind;
   content: string;
-  source: 'host' | 'agent';
-  sourceSuggestionId?: string | null;
-  userId: string | null;
+  userId: string;
 };
 
 export async function createAgentMemory(input: CreateMemoryInput): Promise<AgentMemoryRow> {
-  const content = normalizeMemoryContent(input.content);
-  if (!content) {
-    throw new AgentMemoryError(
-      'invalid_content',
-      `A note needs ${MEMORY_CONTENT_MIN} to ${MEMORY_CONTENT_MAX} characters`
-    );
-  }
+  const content = requireMemoryContent(input.content);
   if ((await countActive(input.organizationId)) >= MAX_ACTIVE_MEMORIES_PER_ORG) {
     throw new AgentMemoryError(
       'limit_reached',
       `You can keep up to ${MAX_ACTIVE_MEMORIES_PER_ORG} notes. Archive one to add another.`
     );
   }
-  const embedding = await embedText(content, 'RETRIEVAL_DOCUMENT', {
-    organizationId: input.organizationId,
-  });
+  const embedding = await embedText(content, 'RETRIEVAL_DOCUMENT', input.organizationId);
   const { data, error } = await createServiceClient()
     .from('agent_memories')
     .insert({
@@ -244,8 +239,6 @@ export async function createAgentMemory(input: CreateMemoryInput): Promise<Agent
       conversation_id: input.scope === 'guest' ? input.conversationId : null,
       kind: input.kind,
       content,
-      source: input.source,
-      source_suggestion_id: input.sourceSuggestionId ?? null,
       embedding: toPgVector(embedding),
       created_by: input.userId,
       updated_by: input.userId,
@@ -269,16 +262,10 @@ export async function updateAgentMemory(input: {
   };
   if (input.kind) patch.kind = input.kind;
   if (input.content !== undefined) {
-    const content = normalizeMemoryContent(input.content);
-    if (!content) {
-      throw new AgentMemoryError(
-        'invalid_content',
-        `A note needs ${MEMORY_CONTENT_MIN} to ${MEMORY_CONTENT_MAX} characters`
-      );
-    }
+    const content = requireMemoryContent(input.content);
     patch.content = content;
     patch.embedding = toPgVector(
-      await embedText(content, 'RETRIEVAL_DOCUMENT', { organizationId: input.organizationId })
+      await embedText(content, 'RETRIEVAL_DOCUMENT', input.organizationId)
     );
   }
   const { data, error } = await createServiceClient()
@@ -297,7 +284,7 @@ export async function updateAgentMemory(input: {
 export async function archiveAgentMemory(input: {
   organizationId: string;
   id: string;
-  userId: string | null;
+  userId: string;
 }): Promise<AgentMemoryRow> {
   const { data, error } = await createServiceClient()
     .from('agent_memories')
@@ -321,8 +308,6 @@ export function serializeMemory(row: AgentMemoryRow) {
     conversationId: row.conversation_id,
     kind: row.kind,
     content: row.content,
-    source: row.source,
-    sourceSuggestionId: row.source_suggestion_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

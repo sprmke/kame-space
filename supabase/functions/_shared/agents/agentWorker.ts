@@ -226,7 +226,7 @@ async function runTriage(
         conversationId,
         query: `${issue.category} ${issue.title} ${issue.location ?? ''}`,
       })
-    ).catch(() => []);
+    );
     proposals.push(
       buildMaintenanceProposal(issue, loaded.messages, {
         organizationId: event.organization_id,

@@ -96,7 +96,7 @@ Deno.test({
             body: body === undefined ? undefined : JSON.stringify(body),
           }
         );
-        const json = await res.json().catch(() => ({}));
+        const json = await res.json();
         return { status: res.status, data: json.data, error: json.error };
       };
       const propertyNote = {
@@ -113,7 +113,6 @@ Deno.test({
         content: 'Prefers visits in the morning',
       };
 
-      // View only: can list, cannot write.
       const list = await call('GET');
       assertEquals(list.status, 200);
       assertEquals(list.data.canEdit, false);
@@ -131,14 +130,12 @@ Deno.test({
       const noteId = added.data.memory.id as string;
       assertEquals(added.data.memory.scope, 'property');
 
-      // Another org's property id is refused.
       if (foreign) {
         const crossOrg = await call('POST', { ...propertyNote, propertyId: foreign.id });
         assertEquals(crossOrg.status, 400);
       }
       assertEquals((await call('POST', { ...propertyNote, content: 'x' })).status, 400);
 
-      // A guest note needs the inbox on that property.
       assertEquals((await call('POST', guestNote)).status, 400);
       const [propertyMember] = await rest('property_members', {
         method: 'POST',
@@ -157,7 +154,6 @@ Deno.test({
       const withInbox = await call('GET');
       assert(withInbox.data.memories.some((m: { id: string }) => m.id === guestId));
 
-      // Losing the inbox hides the guest note and blocks edits to it.
       await rest(`property_members?id=eq.${propertyMemberId}`, { method: 'DELETE' });
       propertyMemberId = '';
       const withoutInbox = await call('GET');
@@ -167,7 +163,6 @@ Deno.test({
         404
       );
 
-      // Edit then archive the property note.
       const edited = await call('PATCH', { content: 'Call Mang Jun for leaks' }, `&id=${noteId}`);
       assertEquals(edited.status, 200);
       assertEquals(edited.data.memory.content, 'Call Mang Jun for leaks');

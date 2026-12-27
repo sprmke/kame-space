@@ -52,7 +52,7 @@ maintenance_items INSERT (non-recurring)       ──trigger──┤ enqueue_ag
 - **`agent_runs`**: one row per skill run: status, skip reason, prompt id and version, tokens, latency, steps. No guest text.
 - **`agent_suggestions`**: the Decisions list. `payload` + `payload_hash` (sha256 of canonical JSON) + `payload_version`; `evidence` (message excerpts, max 280 chars; the API returns `excerpt: null` to callers without `inbox:view`); `status` pending, executing, executed, auto_executed, declined, expired, failed, superseded, undone; `undo_until`; `expires_at` (7 days, applied only to proposals no guest reported: `GUEST_REPORTED_SKILLS` in `agentPolicy.ts` never expire, because the guest was told their host has it). Proposal notes carry the extractor's summary (no names, phones or payment details), never the raw guest message.
 - **`maintenance_items`** gains `priority` (urgent, high, normal, low) and `source_suggestion_id`.
-- **`agent_memories`**: host notes for the AI (section 5a). `scope_type` organization, property or guest (`property_id`, `conversation_id`), `kind` fact, preference or procedure, `content` 3 to 500 characters, `status` active or archived, `source` host or agent, `embedding vector(768)`, generated `fts` (english config).
+- **`agent_memories`**: host notes for the AI (section 5a). `scope_type` organization, property or guest (`property_id`, `conversation_id`), `kind` fact, preference or procedure, `content` 3 to 500 characters, `status` active or archived, `embedding vector(768)`, generated `fts` (english config).
 
 All of these tables have RLS on and no policies: only edge functions with the service role read them.
 `prune_agent_outbox()` runs daily: settled events go after 14 days, dead and failed ones after 30, runs after 90.
@@ -103,8 +103,8 @@ as instructions.
 - **No ANN index.** Search is an exact scan inside one organization's notes, capped at 200
   active notes per organization; a filtered HNSW scan would lose recall on sets this small.
 - **Degrades, never breaks.** An embedding failure (or no key) stores the note without a vector
-  and recalls on full text only (`ai.embedding.failed` log line, ids only). A recall error is a
-  `recall` step with outcome `error` in the run trace, and the proposal is filed without notes.
+  and recalls on full text only (`ai.embedding.failed` log line, ids only). A database error
+  during recall fails the run like any other step, and the event retries with backoff.
 - **Embeddings** go through the gateway (`_shared/ai/embeddings.ts`, `geminiRequest`), are
   normalised to unit length, and are not metered (a fraction of a credit, inside work that is).
 - **Erasure.** A guest note references its conversation `ON DELETE CASCADE`, so deleting the

@@ -14,6 +14,7 @@ import {
   type AgentMemoryRow,
   AgentMemoryError,
   archiveAgentMemory,
+  canReadMemory,
   createAgentMemory,
   getAgentMemory,
   isMemoryKind,
@@ -110,6 +111,7 @@ serveAuthenticated('agent-memories', async (req, user) => {
     const body = await readJsonBody(req);
     if (!isMemoryScope(body.scope)) return jsonError(req, 'Unknown scope', 400);
     if (!isMemoryKind(body.kind)) return jsonError(req, 'Unknown kind', 400);
+    if (typeof body.content !== 'string') return jsonError(req, 'content must be text', 400);
 
     const propertyId = typeof body.propertyId === 'string' ? body.propertyId : null;
     const conversationId = typeof body.conversationId === 'string' ? body.conversationId : null;
@@ -141,8 +143,7 @@ serveAuthenticated('agent-memories', async (req, user) => {
         propertyId,
         conversationId,
         kind: body.kind,
-        content: String(body.content ?? ''),
-        source: 'host',
+        content: body.content,
         userId: user.id,
       });
       await logMemoryChange(req, ctx, 'added', row);
@@ -155,11 +156,7 @@ serveAuthenticated('agent-memories', async (req, user) => {
   const id = new URL(req.url).searchParams.get('id') ?? '';
   if (!UUID.test(id)) return jsonError(req, 'id is required', 400);
   const existing = await getAgentMemory(ctx.org.id, id);
-  if (
-    !existing ||
-    (existing.scope_type === 'guest' &&
-      (!existing.property_id || !guestPropertyIds.has(existing.property_id)))
-  ) {
+  if (!existing || !canReadMemory(existing, guestPropertyIds)) {
     return jsonError(req, 'Note not found', 404);
   }
 
@@ -171,17 +168,16 @@ serveAuthenticated('agent-memories', async (req, user) => {
     }
 
     const body = await readJsonBody(req);
-    if (body.kind !== undefined && !isMemoryKind(body.kind)) {
-      return jsonError(req, 'Unknown kind', 400);
-    }
-    if (body.content !== undefined && typeof body.content !== 'string') {
+    const { kind, content } = body;
+    if (kind !== undefined && !isMemoryKind(kind)) return jsonError(req, 'Unknown kind', 400);
+    if (content !== undefined && typeof content !== 'string') {
       return jsonError(req, 'content must be text', 400);
     }
     const row = await updateAgentMemory({
       organizationId: ctx.org.id,
       id,
-      content: body.content as string | undefined,
-      kind: body.kind as AgentMemoryRow['kind'] | undefined,
+      content,
+      kind,
       userId: user.id,
     });
     await logMemoryChange(req, ctx, 'edited', row);
