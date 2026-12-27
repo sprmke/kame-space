@@ -2,7 +2,7 @@
 title: 'Edge functions (API surface)'
 status: active
 tags: [architecture, edge-functions]
-updated: 2026-11-20
+updated: 2026-12-27
 ---
 
 # Edge functions (API surface)
@@ -193,6 +193,22 @@ Rules:
   clone. This header is the difference between "the dashboard is slow" and "the dashboard
   spends 340ms in auth".
 - **`CronPost` is excluded.** A scheduled job has no client reading the header.
+
+---
+
+## Agent access
+
+A host can create a personal token in **Settings → Agent access** and give it to their own AI agent. The agent calls the same edge functions as the dashboard with `Authorization: Bearer kame_agt_…`. Code: `_shared/agentAccess/`.
+
+- **Listed operations only.** `registry.ts` names every operation: function, method, query keys, body fields, `read` or `write`, and a risk. Every `serve*` wrapper sends a request with an agent token through it first. A function, method, query key or body field that is not listed is 403.
+- **The helpers refuse too.** `verifyAuthenticatedUser` resolves an agent token only for a listed operation. `verifyAdminJwt`, `verifySuperAdminJwt` and `tryGetAuthenticatedUser` always refuse it with 403.
+- **A token never exceeds its owner's own organizations.** Handlers get the real user id and a made-up email (`agent+<prefix>@agents.kame.invalid`), so `ADMIN_ALLOWED_EMAILS` and `SUPER_ADMIN_EMAILS` never match. Ownership and team permissions decide the rest.
+- **Checked on every request.** Tokens skip the verified-user cache, so a revoked or expired token gets 401 on its next request.
+- **Limits.** 120 requests a minute per token, 20 active tokens per person, 180 days by default and 365 at most.
+- **Writes are recorded.** `agent_write_events` gets a row before the handler runs and its status after. If the row cannot be written, the write does not run (503). Bodies are never stored.
+- **Fields left out.** `redact.ts` strips ID documents, bank and refund accounts, receipts, access links, door codes and settings from every response.
+
+**Adding an operation:** read the handler first. List it only if it mounts with `serveAuthenticated`, scopes by ownership or team permission, and does one thing for that method (or has a fixed `action` field to tell its operations apart). Money, messages to a guest and changes that cannot be undone are `risk: 'high'`. Team, billing, plans, secrets, identity checks, webhooks, crons and super admin stay out. `tests/agentAccess.test.ts` checks the list.
 
 ---
 
@@ -610,6 +626,9 @@ Batch `.in(...)` reads in public endpoints go through `_shared/publicListingRows
 | `dashboard-assistant-feedback` | POST | authenticated JWT | Thumbs on one assistant reply: `{ messageId, rating: 1 \| -1 \| 0, reason? }` (0 clears). Caller must own the conversation; only `role = assistant` rows. Upserts `ai_dashboard_assistant_feedback` (one per user and message). Rolled up on the super-admin AI usage tab via `super-admin-ai-usage` → `assistantFeedback`. activity-log: N/A. |
 | `dashboard-assistant-briefing` | GET | authenticated JWT + org | AI mode home cards. `?org_slug=` plus optional `property_id` / `parking_id`. Deterministic (no LLM, no credits): reuses the cached `dashboard-stats` aggregates via `_shared/dashboardStatsScope.ts` (same RBAC + cache rows) and maps `attention[]` to ≤ 6 cards `{ id, label, count, severity, prompt, href }` (`_shared/dashboardAssistantBriefing.ts`). Returns `{ cards: [] }` when the assistant is off for the org. |
 | `user-ui-preferences` | GET, PATCH | authenticated JWT | The caller's own UI preferences (`user_ui_preferences`). `GET` → `{ dashboardMode: 'advanced' \| 'ai', updatedAt }` (defaults to `advanced`); `PATCH { dashboardMode }` upserts (unknown keys / bad values 400). activity-log: N/A (personal preference). |
+| `agent-tokens` | GET, POST | authenticated JWT (browser session only) | The caller's own agent access tokens. `GET` → `{ tokens }`; `POST { action: 'create', name, access: 'read' \| 'write', expiresInDays? }` → `{ token, agentToken }` (the token is returned once); `POST { action: 'revoke', id }`. See [Agent access](#agent-access). |
+| `agent-manifest` | GET | agent token | What the calling token can do: `{ app, version, account, scopes, operations }`. Plain JSON, no `success` wrapper. |
+| `agent-summary` | GET | agent token | Next 14 days of stays, counts that need action and open conversations across the token owner's listings (`?property_id=` for one). No guest names, contacts or message text. Plain JSON, no `success` wrapper. |
 | `dashboard-assistant-settings` | GET, PATCH | authenticated JWT + org | Org opt-in + per-property disable list. Message/write-action limits are resolved (read-only) and rejected on PATCH (403 `ai_limit_platform_managed`). GET has no permission gate (any member needs it to know whether the launcher should render) and includes `platformEnabled` and **`aiModeEnabled`** (platform AI mode switch, already false when the kill switch is off) and **`aiBlocker`** (`'platform' \| 'organization' \| null`, from `_shared/aiUsageService.ts#resolveAiFeatureBlocker`: global AI switch or feature allowlist, then the org AI master switch), so the UI can show the "AI is off" card for an org block before a turn fails (a `platform` block stays a plain error, since hosts cannot lift it); PATCH needs `org.settings.aiAssistant:edit`. |
 | `dashboard-assistant-global-settings` | GET, PATCH | super-admin | Platform-wide kill switch for the AI dashboard assistant (`enabled`) plus the **`aiModeEnabled`** switch for full-page AI mode (default off). Independent of `ai-platform-global-settings`. |
 | `dashboard-assistant-expire-pending-actions` | POST | cron secret | TTL sweep — flips stale `pending` rows in `ai_dashboard_assistant_pending_actions` to `expired` (15 min TTL). Scheduled via `public.sync_dashboard_assistant_expire_cron_job()` (migration `20261316121100_dashboard_assistant_expire_cron.sql`, every 5 min). Optional `DASHBOARD_ASSISTANT_EXPIRE_CRON_SECRET` / header `X-Dashboard-Assistant-Expire-Cron-Secret`. |
