@@ -213,7 +213,7 @@ export async function getAgentMemory(
   return data as AgentMemoryRow | null;
 }
 
-async function countActive(organizationId: string): Promise<number> {
+export async function countActiveMemories(organizationId: string): Promise<number> {
   const { count, error } = await createServiceClient()
     .from('agent_memories')
     .select('id', { count: 'exact', head: true })
@@ -235,7 +235,7 @@ export type CreateMemoryInput = {
 
 export async function createAgentMemory(input: CreateMemoryInput): Promise<AgentMemoryRow> {
   const content = requireMemoryContent(input.content);
-  if ((await countActive(input.organizationId)) >= MAX_ACTIVE_MEMORIES_PER_ORG) {
+  if ((await countActiveMemories(input.organizationId)) >= MAX_ACTIVE_MEMORIES_PER_ORG) {
     throw new AgentMemoryError(
       'limit_reached',
       `You can keep up to ${MAX_ACTIVE_MEMORIES_PER_ORG} notes. Archive one to add another.`

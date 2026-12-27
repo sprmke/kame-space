@@ -15,6 +15,7 @@ import {
   AgentMemoryError,
   archiveAgentMemory,
   canReadMemory,
+  countActiveMemories,
   createAgentMemory,
   getAgentMemory,
   isMemoryKind,
@@ -90,9 +91,13 @@ serveAuthenticated('agent-memories', async (req, user) => {
       ctx.org.id,
       'inbox:view'
     );
-    const rows = await listAgentMemories({ organizationId: ctx.org.id, guestPropertyIds });
+    const [rows, activeCount] = await Promise.all([
+      listAgentMemories({ organizationId: ctx.org.id, guestPropertyIds }),
+      countActiveMemories(ctx.org.id),
+    ]);
     return jsonSuccess(req, {
       memories: rows.map(serializeMemory),
+      activeCount,
       limit: MAX_ACTIVE_MEMORIES_PER_ORG,
       canEdit: hasOrgPermission(ctx.permissions, 'org.settings.aiAssistant:edit'),
     });

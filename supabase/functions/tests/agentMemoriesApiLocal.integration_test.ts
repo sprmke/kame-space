@@ -165,6 +165,7 @@ Deno.test({
       await setPropertyPermissions(['maintenance:view']);
       const withoutInbox = await call('GET');
       assert(!withoutInbox.data.memories.some((m: { id: string }) => m.id === guestId));
+      assert(withoutInbox.data.activeCount > withoutInbox.data.memories.length);
       assertEquals(
         (await call('PATCH', { content: 'Changed note' }, `&id=${guestId}`)).status,
         404
