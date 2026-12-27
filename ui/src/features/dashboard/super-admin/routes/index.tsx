@@ -21,6 +21,7 @@ import {
   SuperAdminOverviewRouteSkeleton,
   SuperAdminParkingPayoutsRouteSkeleton,
   SuperAdminRateLimitsRouteSkeleton,
+  SuperAdminPaymentReviewsRouteSkeleton,
   SuperAdminSettingsRouteSkeleton,
 } from '@/components/skeletons/RouteSkeletons';
 
@@ -119,6 +120,11 @@ const SuperAdminOverviewPage = lazy(() =>
 const SuperAdminParkingPayoutsPage = lazy(() =>
   import('@/features/dashboard/super-admin/pages/SuperAdminParkingPayoutsPage').then((m) => ({
     default: m.SuperAdminParkingPayoutsPage,
+  }))
+);
+const SuperAdminPaymentReviewsPage = lazy(() =>
+  import('@/features/dashboard/super-admin/pages/SuperAdminPaymentReviewsPage').then((m) => ({
+    default: m.SuperAdminPaymentReviewsPage,
   }))
 );
 const SuperAdminPaymentSettingsPage = lazy(() =>
@@ -367,9 +373,17 @@ export const superAdminRoutes: ReactNode = (
         <SuperAdminPaymentSettingsPage />,
         <SuperAdminSettingsRouteSkeleton
           title="Payment settings"
-          subtitle="Subscription checkout rails and renewal timing for host billing."
-          cards={1}
+          subtitle="How hosts and guests pay, and renewal timing for host billing."
+          cards={3}
+          cardTitles={['Online payments', 'Bank transfer accounts', 'Enabled rails']}
         />
+      )}
+    />
+    <Route
+      path="pricing/payment-reviews"
+      element={superAdminRoute(
+        <SuperAdminPaymentReviewsPage />,
+        <SuperAdminPaymentReviewsRouteSkeleton />
       )}
     />
     <Route

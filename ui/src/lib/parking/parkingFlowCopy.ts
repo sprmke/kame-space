@@ -90,7 +90,18 @@ export function parkingStatusBadge(status: string): string {
   return PARKING_STATUS_BADGE[status as ParkingFlowStatus] ?? status;
 }
 
-export function parkingStatusGuest(status: string) {
+const PARKING_PAYMENT_UNDER_REVIEW = {
+  badge: 'Checking payment',
+  headline: 'Checking your payment',
+  detail: 'We got your receipt. We’ll email you once it’s confirmed.',
+  tone: 'waiting' as const,
+};
+
+/** `paymentUnderReview`: a bank transfer receipt is waiting for Kame Space to check it. */
+export function parkingStatusGuest(status: string, options: { paymentUnderReview?: boolean } = {}) {
+  if (status === 'PENDING_PAYMENT' && options.paymentUnderReview) {
+    return PARKING_PAYMENT_UNDER_REVIEW;
+  }
   return (
     PARKING_STATUS_GUEST[status as ParkingFlowStatus] ?? {
       badge: status,
