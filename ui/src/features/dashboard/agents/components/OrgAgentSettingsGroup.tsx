@@ -121,6 +121,17 @@ export function OrgAgentSettingsGroup({ properties, readOnly }: Props) {
           </span>
           <Skeleton className="h-6 w-11 rounded-full" aria-hidden />
         </div>
+        <div className="space-y-4">
+          {Object.entries(ACTION_LABEL).map(([type, label]) => (
+            <div
+              key={type}
+              className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between"
+            >
+              <span className="text-foreground text-sm font-medium">{label}</span>
+              <Skeleton className="h-11 w-full rounded-md lg:h-10 lg:w-44" aria-hidden />
+            </div>
+          ))}
+        </div>
       </AiSettingsFeatureGroup>
     );
   }

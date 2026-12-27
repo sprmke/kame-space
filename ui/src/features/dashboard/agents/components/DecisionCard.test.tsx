@@ -59,7 +59,9 @@ describe('DecisionCard for an AI note', () => {
   it('shows the note with save, edit and decline, and no Tell AI', () => {
     const decision = noteDecision();
     const actions = renderCard(decision);
-    expect(screen.getByRole('heading', { name: 'Remember this' })).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Remember this: Our plumber is Mang Jun.' })
+    ).toBeTruthy();
     expect(
       screen.getByRole('article', { name: 'Note for Azure Tower: Our plumber is Mang Jun.' })
     ).toBeTruthy();

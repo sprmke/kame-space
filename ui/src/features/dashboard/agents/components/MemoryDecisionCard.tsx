@@ -62,7 +62,12 @@ export function MemoryDecisionCard({
               AI
             </span>
           </div>
-          <h3 className="text-foreground text-card-title leading-snug">Remember this</h3>
+          <h3
+            className="text-foreground text-card-title leading-snug"
+            aria-label={`Remember this: ${decision.payload.content}`}
+          >
+            Remember this
+          </h3>
           {propertyName ? <p className="text-muted-foreground text-xs">{propertyName}</p> : null}
         </div>
       </div>

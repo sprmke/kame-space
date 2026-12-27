@@ -58,6 +58,13 @@ describe('OrgAgentSettingsGroup', () => {
     mutateAsync.mockReset();
   });
 
+  it('shows each action label while loading, so the card does not jump', () => {
+    orgSlug = 'org-loading';
+    render(<OrgAgentSettingsGroup properties={[]} readOnly={false} />);
+    expect(screen.getByText('Maintenance items from guest reports')).toBeTruthy();
+    expect(screen.getByText('Notes from what you tell the AI')).toBeTruthy();
+  });
+
   it("shows the new organization's settings after switching, not the old draft", () => {
     const { rerender } = render(<OrgAgentSettingsGroup properties={[]} readOnly={false} />);
     const toggle = () => screen.getByRole('switch', { name: 'Enable AI agents' });
