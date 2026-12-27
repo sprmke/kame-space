@@ -12,6 +12,8 @@ import {
   validatePaidOn,
   validateReceiptBytes,
   validateReference,
+  encodeReviewCursor,
+  reviewCursorFilter,
 } from './manualPaymentReceipt.ts';
 
 function bytesOf(head: number[] | string, total = 32): Uint8Array {
@@ -61,6 +63,13 @@ Deno.test('normalizeReference treats spacing and dashes as the same transfer', (
   assertThrows(() => validateReference('12'), ManualPaymentInputError);
   assertThrows(() => validateReference('ref#1234'), ManualPaymentInputError);
   assertThrows(() => validateReference(undefined), ManualPaymentInputError);
+  assertThrows(() => validateReference('A'.repeat(65)), ManualPaymentInputError);
+});
+
+Deno.test('validatePaidOn counts the 60 day window in Manila calendar days', () => {
+  const now = new Date('2026-12-21T10:00:00+08:00');
+  assertEquals(validatePaidOn('2026-10-22', now), '2026-10-22');
+  assertThrows(() => validatePaidOn('2026-10-21', now), ManualPaymentInputError, 'too old');
 });
 
 Deno.test('validatePaidOn accepts recent Manila dates only', () => {
@@ -127,4 +136,16 @@ Deno.test('sha256Hex is stable', async () => {
     await sha256Hex(new TextEncoder().encode('abc')),
     'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
   );
+});
+
+Deno.test('reviewCursorFilter pages by created_at then id and refuses a tampered cursor', () => {
+  const id = '6f1c2b8e-0d4a-4c1e-9a55-3f2d1e0b7a10';
+  const cursor = encodeReviewCursor({ created_at: '2026-12-21T02:00:00.123456+00:00', id });
+  assertEquals(
+    reviewCursorFilter(cursor, true),
+    `created_at.gt."2026-12-21T02:00:00.123456+00:00",and(created_at.eq."2026-12-21T02:00:00.123456+00:00",id.gt.${id})`
+  );
+  assertEquals(reviewCursorFilter(cursor, false)?.startsWith('created_at.lt.'), true);
+  assertEquals(reviewCursorFilter('2026-12-21T02:00:00Z', true), null);
+  assertEquals(reviewCursorFilter(`2026-12-21T02:00:00Z),id.gt.0|${id}`, true), null);
 });

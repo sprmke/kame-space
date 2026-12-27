@@ -45,8 +45,20 @@ export class ManualPaymentInputError extends Error {
   }
 }
 
+function collapseSpaces(value: unknown): string {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+}
+
 function cleanText(value: unknown, max: number): string {
-  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
+  return collapseSpaces(value).slice(0, max);
+}
+
+const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const MAX_RECEIPT_AGE_DAYS = 60;
+
+function manilaDay(at: number): string {
+  return new Date(at + MANILA_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 /**
@@ -114,7 +126,7 @@ export function normalizeReference(value: string): string {
 }
 
 export function validateReference(value: unknown): { reference: string; normalized: string } {
-  const reference = cleanText(value, 64);
+  const reference = collapseSpaces(value);
   const normalized = normalizeReference(reference);
   if (normalized.length < 4 || reference.length > 64 || !/^[0-9A-Z]+$/.test(normalized)) {
     throw new ManualPaymentInputError(
@@ -125,7 +137,8 @@ export function validateReference(value: unknown): { reference: string; normaliz
   return { reference, normalized };
 }
 
-/** `YYYY-MM-DD`, not in the future (Manila), not older than 60 days. */
+/** `YYYY-MM-DD`, not in the future and at most `MAX_RECEIPT_AGE_DAYS` calendar days back (Manila),
+ * so an old receipt cannot be passed off as a new payment. */
 export function validatePaidOn(value: unknown, now: Date = new Date()): string {
   const raw = typeof value === 'string' ? value.trim() : '';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
@@ -133,24 +146,20 @@ export function validatePaidOn(value: unknown, now: Date = new Date()): string {
   }
   const [year, month, day] = raw.split('-').map(Number);
   const utc = new Date(Date.UTC(year, month - 1, day));
-  const date = new Date(`${raw}T00:00:00+08:00`);
   if (
-    Number.isNaN(date.getTime()) ||
     utc.getUTCFullYear() !== year ||
     utc.getUTCMonth() !== month - 1 ||
     utc.getUTCDate() !== day
   ) {
     throw new ManualPaymentInputError('Enter the date you paid', 'invalid_paid_on');
   }
-  const manilaToday = new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  if (raw > manilaToday) {
+  if (raw > manilaDay(now.getTime())) {
     throw new ManualPaymentInputError(
       'The payment date cannot be in the future',
       'invalid_paid_on'
     );
   }
-  const oldest = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
-  if (date.getTime() < oldest.getTime()) {
+  if (raw < manilaDay(now.getTime() - MAX_RECEIPT_AGE_DAYS * DAY_MS)) {
     throw new ManualPaymentInputError('The payment date is too old', 'invalid_paid_on');
   }
   return raw;
@@ -203,15 +212,24 @@ export function sniffReceiptMime(bytes: Uint8Array): ReceiptMime | null {
   return null;
 }
 
+const FORM_OVERHEAD_BYTES = 64 * 1024;
+
+export function fileTooLargeMessage(maxBytes: number): string {
+  return `The file is too large (max ${Math.round(maxBytes / (1024 * 1024))} MB)`;
+}
+
+/** True when the declared body is bigger than the file limit, checked before the body is read. */
+export function uploadExceeds(req: Request, maxBytes: number): boolean {
+  const declared = Number(req.headers.get('content-length') ?? '');
+  return Number.isFinite(declared) && declared > maxBytes + FORM_OVERHEAD_BYTES;
+}
+
 export function validateReceiptBytes(bytes: Uint8Array, maxBytes = MAX_RECEIPT_BYTES): ReceiptMime {
   if (bytes.length === 0) {
     throw new ManualPaymentInputError('Attach a photo or PDF of your receipt', 'missing_file');
   }
   if (bytes.length > maxBytes) {
-    throw new ManualPaymentInputError(
-      `The file is too large (max ${Math.round(maxBytes / (1024 * 1024))} MB)`,
-      'file_too_large'
-    );
+    throw new ManualPaymentInputError(fileTooLargeMessage(maxBytes), 'file_too_large');
   }
   const mime = sniffReceiptMime(bytes);
   if (!mime) {
@@ -230,4 +248,22 @@ export async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string>
 /** Amount check on approve: the platform never confirms less than it charged. */
 export function amountCoversExpected(received: number, expected: number): boolean {
   return Math.round(received * 100) >= Math.round(expected * 100);
+}
+
+// ─── Review queue paging ───────────────────────────────────────────────────────
+
+const CURSOR_TS_RE = /^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})$/;
+const CURSOR_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function encodeReviewCursor(row: { created_at: string; id: string }): string {
+  return `${row.created_at}|${row.id}`;
+}
+
+/** PostgREST `or` filter for the rows after the cursor, ordered by (created_at, id). Null when
+ * the cursor is malformed, so a tampered value never reaches the filter string. */
+export function reviewCursorFilter(cursor: string, ascending: boolean): string | null {
+  const [createdAt, id] = cursor.split('|');
+  if (!createdAt || !id || !CURSOR_TS_RE.test(createdAt) || !CURSOR_ID_RE.test(id)) return null;
+  const op = ascending ? 'gt' : 'lt';
+  return `created_at.${op}."${createdAt}",and(created_at.eq."${createdAt}",id.${op}.${id})`;
 }

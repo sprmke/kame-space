@@ -18,7 +18,11 @@ import {
   rejectManualPayment,
   signedReceiptUrl,
 } from '../_shared/manualPayments.ts';
-import { isManualPaymentKind } from '../_shared/manualPaymentReceipt.ts';
+import {
+  encodeReviewCursor,
+  isManualPaymentKind,
+  reviewCursorFilter,
+} from '../_shared/manualPaymentReceipt.ts';
 import { createServiceClient } from '../_shared/orgAuth.ts';
 import { serveSuperAdmin } from '../_shared/serveEdge.ts';
 import { logSuperAdminAction } from '../_shared/superAdminAudit.ts';
@@ -162,16 +166,19 @@ serveSuperAdmin('manual-payment-reviews', async (req, user) => {
     const kind = url.searchParams.get('kind')?.trim() || 'all';
     const cursor = url.searchParams.get('cursor')?.trim() || null;
 
+    const ascending = status === 'submitted';
     let query = sb
       .from('manual_payment_receipts')
       .select(RECEIPT_SELECT)
-      .order('created_at', { ascending: status === 'submitted' })
+      .order('created_at', { ascending })
+      .order('id', { ascending })
       .limit(PAGE_SIZE + 1);
     if (STATUSES.has(status)) query = query.eq('status', status);
     if (isManualPaymentKind(kind)) query = query.eq('kind', kind);
     if (cursor) {
-      query =
-        status === 'submitted' ? query.gt('created_at', cursor) : query.lt('created_at', cursor);
+      const after = reviewCursorFilter(cursor, ascending);
+      if (!after) return errorBody(req, 'Invalid cursor', 400, 'invalid_cursor');
+      query = query.or(after);
     }
     const { data, error } = await query;
     if (error) return errorBody(req, error.message, 500, 'db_error');
@@ -185,7 +192,13 @@ serveSuperAdmin('manual-payment-reviews', async (req, user) => {
     const page = rows.slice(0, PAGE_SIZE);
     return jsonSuccess(req, {
       receipts: await hydrate(page),
-      nextCursor: rows.length > PAGE_SIZE ? (page.at(-1)?.created_at as string) : null,
+      nextCursor:
+        rows.length > PAGE_SIZE && page.length > 0
+          ? encodeReviewCursor({
+              created_at: String(page[page.length - 1].created_at),
+              id: String(page[page.length - 1].id),
+            })
+          : null,
       pendingCount: pendingCount ?? 0,
     });
   }

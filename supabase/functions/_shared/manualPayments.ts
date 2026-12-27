@@ -452,14 +452,24 @@ export async function approveManualPayment(input: {
         ? await applyParkingApproval(receipt, reviewedAt)
         : await applyOrgApproval(receipt, reviewedAt, input.reviewer.id);
   } catch (err) {
-    await claimReceipt(receipt.id, 'approved', {
+    console.error('[manualPayments] approve fulfillment failed:', err);
+    const reopened = await claimReceipt(receipt.id, 'approved', {
       status: 'submitted',
       amount_received: null,
       reviewed_by: null,
       reviewed_at: null,
       review_note: null,
-    });
-    console.error('[manualPayments] approve fulfillment failed:', err);
+    }).catch(() => false);
+    if (!reopened) {
+      await raiseOpsAlertAfterResponse({
+        key: `${opsAlertKey(receipt.id)}:apply-failed`,
+        tier: 'p1',
+        source: 'edge',
+        title: 'Payment approval failed and could not be undone',
+        summary: `Receipt ${receipt.id} is marked approved but the payment was not applied.`,
+        links: { review: reviewQueueUrl() },
+      });
+    }
     throw new ManualPaymentError(
       'Approval could not be applied. Nothing changed, try again.',
       500,
@@ -467,10 +477,13 @@ export async function approveManualPayment(input: {
     );
   }
 
-  await createServiceClient()
+  const { error: outcomeError } = await createServiceClient()
     .from('manual_payment_receipts')
     .update({ outcome })
     .eq('id', receipt.id);
+  if (outcomeError) {
+    console.error('[manualPayments] approval outcome not saved:', outcomeError.message);
+  }
 
   await logActivity({
     action:

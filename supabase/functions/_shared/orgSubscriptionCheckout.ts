@@ -171,6 +171,9 @@ export async function createOrgSubscriptionCheckoutLink(input: {
   const orgSlug = String(org.slug ?? '').trim();
   if (!orgSlug) throw new Error('Organization slug is missing');
 
+  const settings = await getPlatformPaymentSettings();
+  const mode = paymentModeFromSettings(settings);
+
   // Same click twice (double click, two tabs, a retry after a dropped response).
   if (input.idempotencyKey) {
     const { data: prior } = await sb
@@ -179,7 +182,21 @@ export async function createOrgSubscriptionCheckoutLink(input: {
       .eq('organization_id', input.organizationId)
       .eq('idempotency_key', input.idempotencyKey)
       .maybeSingle();
-    if (prior) {
+    const priorIsManual = prior?.provider === 'manual';
+    const priorFitsMode =
+      prior &&
+      (prior.status !== 'pending' ||
+        priorIsManual === (mode === 'manual') ||
+        (priorIsManual && (await hasOpenManualReceipt('org_subscription', prior.id as string))));
+    // A pending row from the other payment mode is replaced below, so it gives up the key.
+    if (prior && !priorFitsMode) {
+      const { error: releaseError } = await sb
+        .from('org_payment_transactions')
+        .update({ idempotency_key: null })
+        .eq('id', prior.id);
+      if (releaseError) throw new Error(releaseError.message);
+    }
+    if (prior && priorFitsMode) {
       const manual =
         prior.provider === 'manual' && prior.status === 'pending'
           ? await buildManualOrgCheckout({
@@ -209,9 +226,6 @@ export async function createOrgSubscriptionCheckoutLink(input: {
     .eq('status', 'pending')
     .maybeSingle();
   let pending = (pendingRow as PendingRow | null) ?? null;
-
-  const settings = await getPlatformPaymentSettings();
-  const mode = paymentModeFromSettings(settings);
 
   // A receipt under review is money in flight: never replace or expire that row.
   if (

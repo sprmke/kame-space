@@ -18,10 +18,14 @@ import {
 export type PaymentMode = 'online' | 'manual';
 
 export type ManualReceiptStatus = 'submitted' | 'approved' | 'rejected';
+/** Manual only once a payee account exists, so turning PayMongo off can never leave payers
+ * on an empty payment page. */
 export function paymentModeFromSettings(
-  settings: Pick<PlatformPaymentSettings, 'paymongoEnabled'>
+  settings: Pick<PlatformPaymentSettings, 'paymongoEnabled' | 'manualPaymentAccounts'>
 ): PaymentMode {
-  return settings.paymongoEnabled ? 'online' : 'manual';
+  return !settings.paymongoEnabled && settings.manualPaymentAccounts.length > 0
+    ? 'manual'
+    : 'online';
 }
 
 // ─── Payee details shown to payers ─────────────────────────────────────────────
@@ -113,6 +117,9 @@ export async function latestManualReceipt(
   return data ? toManualReceiptSummary(data as Record<string, unknown>) : null;
 }
 
+/** Under review, or approved and still being applied: money in flight either way. */
+const OPEN_RECEIPT_FILTER = 'status.eq.submitted,and(status.eq.approved,outcome.is.null)';
+
 export async function hasOpenManualReceipt(
   kind: ManualPaymentKind,
   transactionId: string
@@ -122,7 +129,7 @@ export async function hasOpenManualReceipt(
     .select('id')
     .eq('kind', kind)
     .eq('transaction_id', transactionId)
-    .eq('status', 'submitted')
+    .or(OPEN_RECEIPT_FILTER)
     .limit(1)
     .maybeSingle();
   return Boolean(data);
@@ -137,7 +144,7 @@ export async function bookingsWithManualReceiptUnderReview(
     .from('manual_payment_receipts')
     .select('booking_id')
     .eq('kind', 'parking_booking')
-    .eq('status', 'submitted')
+    .or(OPEN_RECEIPT_FILTER)
     .in('booking_id', bookingIds);
   if (error) throw new Error(error.message);
   return new Set((data ?? []).map((row) => String(row.booking_id)));
@@ -149,7 +156,7 @@ export async function orgHasManualReceiptUnderReview(organizationId: string): Pr
     .select('id')
     .eq('kind', 'org_subscription')
     .eq('organization_id', organizationId)
-    .eq('status', 'submitted')
+    .or(OPEN_RECEIPT_FILTER)
     .limit(1)
     .maybeSingle();
   if (error) throw new Error(error.message);
@@ -163,7 +170,7 @@ export async function orgTransactionsUnderReview(transactionIds: string[]): Prom
     .from('manual_payment_receipts')
     .select('transaction_id')
     .eq('kind', 'org_subscription')
-    .eq('status', 'submitted')
+    .or(OPEN_RECEIPT_FILTER)
     .in('transaction_id', transactionIds);
   if (error) throw new Error(error.message);
   return new Set((data ?? []).map((row) => String(row.transaction_id)));

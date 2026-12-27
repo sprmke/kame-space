@@ -123,18 +123,33 @@ async function loadModules() {
 
 type Mods = Awaited<ReturnType<typeof loadModules>>;
 
+const TEST_PAYEE_ACCOUNT = {
+  id: 'acct-it-gcash',
+  type: 'gcash',
+  label: 'GCash',
+  accountName: 'Kame Space Test',
+  accountNumber: '0917 000 0000',
+  qrPath: null,
+};
+
+/** Manual mode needs the switch off and a payee account; both are restored afterwards. */
 async function withSwitchOff(run: () => Promise<void>) {
-  const [settings] = await rest('platform_payment_settings?id=eq.1&select=paymongo_enabled');
+  const [settings] = await rest(
+    'platform_payment_settings?id=eq.1&select=paymongo_enabled,manual_payment_accounts'
+  );
   await rest('platform_payment_settings?id=eq.1', {
     method: 'PATCH',
-    body: JSON.stringify({ paymongo_enabled: false }),
+    body: JSON.stringify({ paymongo_enabled: false, manual_payment_accounts: [TEST_PAYEE_ACCOUNT] }),
   });
   try {
     await run();
   } finally {
     await rest('platform_payment_settings?id=eq.1', {
       method: 'PATCH',
-      body: JSON.stringify({ paymongo_enabled: settings?.paymongo_enabled === true }),
+      body: JSON.stringify({
+        paymongo_enabled: settings?.paymongo_enabled === true,
+        manual_payment_accounts: settings?.manual_payment_accounts ?? [],
+      }),
     });
   }
 }
