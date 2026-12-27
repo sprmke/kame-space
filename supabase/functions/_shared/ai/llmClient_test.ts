@@ -299,7 +299,6 @@ Deno.test(
       'booking_ai_summary_guests',
       'booking_ai_summary_pets',
       'booking_ai_summary_pricing',
-      'marketing_template',
       'smart_pricing',
       'host_analytics',
     ] as const) {

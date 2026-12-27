@@ -665,7 +665,7 @@ for (const [suite, run] of Object.entries(SUITES)) {
   const cases = await run();
   results.push({
     suite,
-    gate: thresholdOverride ?? DEFAULT_GATES[suite] ?? FEATURE_SUITES[suite].gate,
+    gate: thresholdOverride ?? DEFAULT_GATES[suite] ?? FEATURE_SUITES[suite]?.gate ?? 0.8,
     cases,
   });
 }
