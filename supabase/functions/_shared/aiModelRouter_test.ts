@@ -79,7 +79,6 @@ const CREDITS_FIRST: Partial<
   booking_ai_summary_pets: { credits: ['openai', 'anthropic'], groq: true },
   booking_ai_summary_guests: { credits: ['openai', 'anthropic'], groq: true },
   booking_ai_summary_pricing: { credits: ['openai', 'anthropic'], groq: true },
-  marketing_template: { credits: ['openai', 'anthropic'], groq: true },
   smart_pricing: { credits: ['openai', 'anthropic'], groq: false },
   // Claude failed this eval (schema errors and timeouts), so it is left out.
   host_analytics: { credits: ['openai'], groq: false },
@@ -157,23 +156,14 @@ Deno.test('getModelConfig - each chain is credits first or the order before chai
   });
 });
 
-Deno.test(
-  'getModelConfig - OpenCode Go joins a credits-first chain only for non-PII features',
-  () => {
-    withEnv({ OPENCODE_GO_MODEL: 'glm-test' }, () => {
-      for (const feature of Object.keys(CREDITS_FIRST) as AiFeature[]) {
-        const providers = getModelConfig(feature).chain.map((s) => s.provider);
-        const at = providers.indexOf('opencode_go');
-        if (NON_PII.has(feature)) {
-          assertEquals(providers[at - 1], 'gemini_paid', feature);
-          assertEquals(providers[at + 1], 'gemini_free', feature);
-        } else {
-          assertEquals(at, -1, feature);
-        }
-      }
-    });
-  }
-);
+Deno.test('getModelConfig - OpenCode Go stays out of credits-first chains until evaluated', () => {
+  withEnv({ OPENCODE_GO_MODEL: 'glm-test' }, () => {
+    for (const feature of Object.keys(CREDITS_FIRST) as AiFeature[]) {
+      const providers = getModelConfig(feature).chain.map((s) => s.provider);
+      assertEquals(providers.includes('opencode_go'), false, feature);
+    }
+  });
+});
 
 Deno.test('getModelConfig - GEMINI_MODEL_OVERRIDE changes the Gemini steps only', () => {
   withEnv({ GEMINI_MODEL_OVERRIDE_MARKETING_CAPTION: 'gemini-x' }, () => {

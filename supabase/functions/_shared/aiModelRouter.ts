@@ -144,8 +144,8 @@ function withToolLoopRetry(retry: ModelPrice, recipe: ChainRecipe): ChainRecipe 
 
 /**
  * Claude and OpenAI at the feature's tier, in the order its live evals chose, before Gemini: their
- * monthly API credits expire unused. Then the paid Gemini key, OpenCode Go (never for a PII
- * feature), the free pool and Groq. A provider without its key drops out at call time.
+ * monthly API credits expire unused. Then the paid Gemini key, the free pool and Groq. OpenCode Go
+ * joins only after its own eval. A provider without its key drops out at call time.
  */
 function creditsFirst(credits: readonly ProviderId[], { groq = true } = {}): ChainRecipe {
   return (primary) => {
@@ -153,7 +153,6 @@ function creditsFirst(credits: readonly ProviderId[], { groq = true } = {}): Cha
     return [
       ...credits.flatMap((id) => tierStep(id, primary)),
       paid,
-      ...tierStep('opencode_go', primary),
       free,
       ...(groq ? tierStep('groq', primary) : []),
     ];
@@ -263,7 +262,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 0,
     timeoutMs: 45000,
     pii: false,
-    chain: OPENAI_FIRST,
+    chain: GEMINI_THEN_GROQ,
   },
   // Rewrites the host's short Generate-tab prompt into a full scene description
   // before it reaches the image model — see marketingImagePromptBuilder.ts. Billed
