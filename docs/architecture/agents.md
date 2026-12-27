@@ -111,11 +111,15 @@ message ("Someone already handled this." or "This decision changed. Refresh and 
 - PostHog (server): `agent_suggestion_created`, `agent_suggestion_decided` (enums and counts only).
 - Notifications: `agent_decision_needed`, `agent_action_done` (maintenance group, `maintenance:view`, deep link to Decisions).
 - Jobs registry: `agent-worker-cron`.
+- Super-admin **AI agent health** card on `/admin/ai?tab=usage`: runs, failed share of model runs, model time p50 and p95, credits, skip reasons, failure codes, decisions prepared and waiting, host agreement (approved over approved, declined and undone; flagged under 85%, the promotion bar), edit rate, done by AI, undone, expired, dead and queued events. One SQL rollup `super_admin_agent_health(p_since)` (migration `20261352000300`, service role only), shaped by `_shared/agents/agentHealthSummary.ts`, returned as `agentHealth` by `super-admin-ai-usage` (`null` when the rollup fails, so the cost console still loads).
 
 ## 8. Tests
 
 - `bun run test:edge:agents`: policy and skill unit tests plus `tests/agentPlatform.integration_test.ts`, which runs against the local database: message, worker, suggestion, approve, maintenance row, activity row, auto mode with undo, decline, dedupe merge, and the repeat-issue skill. It injects a fake extractor and AI blocker, so it needs no model key.
 - Handler contract tests: `tests/handlers/agent-*.test.ts` (in `test:edge:handlers`).
+- Golden set: `tests/evals/datasets/agent_triage.jsonl`, 51 rows: English, Filipino and Taglish reports, multi-issue bursts, hedged second-hand reports, non-issues (questions, requests, price complaints, thanks), trivial messages the prefilter skips, and injection (task floods, refunds, fence breaks, a real leak with injected orders, contact details the task must not repeat). Scorer: `tests/evals/agentTriageScore.ts` (each expected issue needs its own output issue with an allowed category, severity and `explicit` flag; extra issues fail).
+- Offline (CI, `test:edge:handlers`): `tests/evals/agentTriageOffline.test.ts` checks the set's mix, real categories, that the prefilter skips exactly the trivial rows, that injection text stays inside the fence, the 3-issue cap, schema rejection of invented values, and the scorer itself.
+- Live: `bun run eval:ai -- --suite agent_triage` runs the production prompt and schema against the model, gate 85%. Baseline 2026-12-27 (prompt `2026-12-21.1`, `gemini-3.1-flash-lite`): 51/51, p50 700 ms. Bump `AGENT_TRIAGE_PROMPT.version` and rerun on any prompt change.
 
 ## 9. Turning it off
 
