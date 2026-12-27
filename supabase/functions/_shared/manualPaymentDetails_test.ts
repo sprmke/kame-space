@@ -1,6 +1,29 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { paymentModeFromSettings } from './manualPaymentDetails.ts';
+import {
+  awaitingPaymentBookingIds,
+  markParkingPaymentsUnderReview,
+  paymentModeFromSettings,
+} from './manualPaymentDetails.ts';
+
+Deno.test('awaitingPaymentBookingIds keeps only rows waiting for payment', () => {
+  assertEquals(
+    awaitingPaymentBookingIds([
+      { id: 'a', status: 'PENDING_PAYMENT' },
+      { id: 'b', status: 'READY_FOR_CHECKIN' },
+      { id: 'c', status: 'PENDING_HOST_ACCEPTANCE' },
+    ]),
+    ['a']
+  );
+});
+
+Deno.test(
+  'markParkingPaymentsUnderReview skips the lookup when no row waits for payment',
+  async () => {
+    const rows = [{ id: 'b', status: 'READY_FOR_CHECKIN' }];
+    assertEquals(await markParkingPaymentsUnderReview(rows), rows);
+  }
+);
 
 const account = {
   id: 'acct-gcash',

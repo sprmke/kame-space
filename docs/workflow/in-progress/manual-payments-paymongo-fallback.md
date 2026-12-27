@@ -141,6 +141,8 @@ verified. While it is off, the online option stays visible but shows **Coming so
     list (status tabs, kind filter), detail sheet with receipt preview (image or PDF link),
     expected vs claimed, reference, payer, deep links, Approve (amount received prefilled) and
     Reject (reason presets + free text). Skeleton loaders, phone bottom sheet.
+    Decision (agent default): no count badge on the nav link. The super-admin nav has no badge
+    support; the overview attention row and the **Waiting (N)** tab show the count instead.
 
 ### Phase 3: host and guest UI
 
@@ -154,7 +156,9 @@ verified. While it is off, the online option stays visible but shows **Coming so
     manual result opens the sheet instead of redirecting; billing panel shows the open manual
     payment (pay now / under review / rejected, upload again); receipts list labels manual payments.
 14. **Parking host dashboard**: booking row shows "Payment under review" for `PENDING_PAYMENT`
-    bookings with a submitted receipt (read-only, no receipt access).
+    bookings with a submitted receipt (read-only, no receipt access). Built as a fourth PR stacked
+    on Phase 3: `get-booking` / `list-bookings` add `parking_payment_under_review`; the badge reads
+    **Checking payment** and the detail page shows **Checking guest payment** instead of the timer.
 
 **Acceptance per phase**
 

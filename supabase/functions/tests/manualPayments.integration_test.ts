@@ -110,15 +110,16 @@ async function cleanup(s: Seed) {
 }
 
 async function loadModules() {
-  const [checkout, manual, reconcile, orchestrator, expire, cancellation] = await Promise.all([
+  const [checkout, manual, reconcile, orchestrator, expire, cancellation, details] = await Promise.all([
     import('../_shared/orgSubscriptionCheckout.ts'),
     import('../_shared/manualPayments.ts'),
     import('../_shared/orgPaymentReconcile.ts'),
     import('../_shared/subscriptionOrchestrator.ts'),
     import('../_shared/parkingBroadcastExpireCron.ts'),
     import('../_shared/parkingCancellation.ts'),
+    import('../_shared/manualPaymentDetails.ts'),
   ]);
-  return { checkout, manual, reconcile, orchestrator, expire, cancellation };
+  return { checkout, manual, reconcile, orchestrator, expire, cancellation, details };
 }
 
 type Mods = Awaited<ReturnType<typeof loadModules>>;
@@ -452,6 +453,9 @@ Deno.test({
       const paused = await txn('guest_submissions', bookingId);
       assertEquals(paused.parking_payment_expires_at, null);
 
+      const [hostRow] = await m.details.markParkingPaymentsUnderReview([paused]);
+      assertEquals(hostRow.parking_payment_under_review, true);
+
       await assertRejects(
         () => m.cancellation.cancelParkingBooking(bookingId, s.userId, s.email),
         Error,
@@ -473,6 +477,8 @@ Deno.test({
       });
       const restarted = await txn('guest_submissions', bookingId);
       assert(new Date(restarted.parking_payment_expires_at).getTime() > Date.now());
+      const [afterReject] = await m.details.markParkingPaymentsUnderReview([restarted]);
+      assertEquals(afterReject.parking_payment_under_review, undefined);
 
       const second = await submitParking(m, s, txnId);
       const result = await m.manual.approveManualPayment({

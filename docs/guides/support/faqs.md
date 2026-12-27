@@ -299,7 +299,7 @@ Guests pay Kame Space for parking when they book, so you do not enter payment me
 - source: docs/guides/routes/parkings.md
 - order: 56
 
-They pay by bank transfer or e-wallet to a Kame Space account and upload the receipt on their request page. Pay online shows as Coming soon. The slot stays held while we check the receipt, and the guest cannot cancel during the check. Once it is confirmed the booking is paid and you are notified as usual.
+They pay by bank transfer or e-wallet to a Kame Space account and upload the receipt on their request page. Pay online shows as Coming soon. While we check the receipt the booking shows **Checking payment** on your Bookings page, the slot stays held, and the guest cannot cancel. Once it is confirmed the booking is paid and you are notified as usual.
 
 ### How do weekend parking rates work?
 

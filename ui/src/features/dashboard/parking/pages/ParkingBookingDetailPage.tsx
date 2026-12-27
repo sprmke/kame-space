@@ -8,6 +8,7 @@ import { Car, ChevronDown, Mail, MessageCircle, Phone, Timer, Wallet } from 'luc
 import { ParkingBroadcastCountdown } from '@/features/dashboard/bookings/components/ParkingBroadcastCountdown';
 import { StatusBadge } from '@/features/dashboard/bookings/components/StatusBadge';
 import { useBooking } from '@/features/dashboard/bookings/hooks/useBooking';
+import { bookingRowStatusLabel } from '@/features/dashboard/bookings/lib/bookingStatus';
 import { useParkingContext } from '@/features/dashboard/org/components/RequireParkingContext';
 import { parkingInboxPath, parkingSectionPath } from '@/features/dashboard/org/lib/tenantPaths';
 import {
@@ -343,10 +344,29 @@ export function ParkingBookingDetailPage() {
                 />
               </motion.div>
             ) : null}
+            {isPendingPayment && booking.parking_payment_under_review ? (
+              <motion.div
+                key="payment-review"
+                initial={reduceMotion ? false : parkingFlowFadeUp.initial}
+                animate={parkingFlowFadeUp.animate}
+                exit={reduceMotion ? undefined : parkingFlowFadeUp.exit}
+                transition={parkingFlowTransition(reduceMotion, 0.28)}
+                className="bg-muted/40 flex items-start gap-2.5 rounded-xl px-4 py-3.5"
+              >
+                <Wallet className="text-primary mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                <div>
+                  <p className="text-foreground text-sm font-semibold">Checking guest payment</p>
+                  <p className="text-muted-foreground text-xs">
+                    The guest sent a bank transfer receipt. The slot stays held while Kame Space
+                    checks it.
+                  </p>
+                </div>
+              </motion.div>
+            ) : null}
           </AnimatePresence>
 
           <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={booking.status} />
+            <StatusBadge status={booking.status} label={bookingRowStatusLabel(booking)} />
             {isPendingAcceptance && offerExpired ? (
               <span className="text-destructive text-xs font-medium">Offer expired</span>
             ) : isPendingAcceptance &&

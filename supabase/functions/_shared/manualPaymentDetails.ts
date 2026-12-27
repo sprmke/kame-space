@@ -150,6 +150,26 @@ export async function bookingsWithManualReceiptUnderReview(
   return new Set((data ?? []).map((row) => String(row.booking_id)));
 }
 
+type BookingListRow = { id: unknown; status?: unknown };
+
+/** Only parking rows waiting for payment can have a receipt under review. */
+export function awaitingPaymentBookingIds(rows: BookingListRow[]): string[] {
+  return rows.filter((row) => row.status === 'PENDING_PAYMENT').map((row) => String(row.id));
+}
+
+/** Adds `parking_payment_under_review: true` to rows whose guest sent a receipt being checked. */
+export async function markParkingPaymentsUnderReview<T extends BookingListRow>(
+  rows: T[]
+): Promise<Array<T & { parking_payment_under_review?: true }>> {
+  const ids = awaitingPaymentBookingIds(rows);
+  if (ids.length === 0) return rows;
+  const underReview = await bookingsWithManualReceiptUnderReview(ids);
+  if (underReview.size === 0) return rows;
+  return rows.map((row) =>
+    underReview.has(String(row.id)) ? { ...row, parking_payment_under_review: true as const } : row
+  );
+}
+
 export async function orgHasManualReceiptUnderReview(organizationId: string): Promise<boolean> {
   const { data, error } = await createServiceClient()
     .from('manual_payment_receipts')
