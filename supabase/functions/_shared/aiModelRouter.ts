@@ -595,6 +595,8 @@ export type MarketingGenerationTier = 'draft' | 'standard' | 'premium';
 export type AiImageModelConfig = Omit<AiModelConfig, 'chain' | 'deadlineMs' | 'pii'> & {
   /** Total reference images the model accepts in one request. */
   maxReferenceImages: number;
+  /** `quality` when OPENAI_IMAGE_MODEL answers for this tier. */
+  openAiQuality: 'low' | 'medium' | 'high';
   allowedSizes: readonly string[];
   allowedAspectRatios: readonly string[];
 };
@@ -631,6 +633,7 @@ export const MARKETING_IMAGE_MODELS: Record<MarketingGenerationTier, AiImageMode
     defaultMaxOutputTokens: 8192,
     thinkingBudget: 0,
     timeoutMs: 45000,
+    openAiQuality: 'low',
     maxReferenceImages: 14,
     allowedSizes: ['1K'],
     allowedAspectRatios: IMAGE_ASPECT_RATIOS,
@@ -643,6 +646,7 @@ export const MARKETING_IMAGE_MODELS: Record<MarketingGenerationTier, AiImageMode
     defaultMaxOutputTokens: 8192,
     thinkingBudget: 0,
     timeoutMs: 45000,
+    openAiQuality: 'medium',
     maxReferenceImages: 10,
     allowedSizes: ['512px', '1K', '2K', '4K'],
     allowedAspectRatios: IMAGE_ASPECT_RATIOS,
@@ -655,11 +659,20 @@ export const MARKETING_IMAGE_MODELS: Record<MarketingGenerationTier, AiImageMode
     defaultMaxOutputTokens: 8192,
     thinkingBudget: 0,
     timeoutMs: 45000,
+    openAiQuality: 'high',
     maxReferenceImages: 6,
     allowedSizes: ['512px', '1K', '2K', '4K'],
     allowedAspectRatios: IMAGE_ASPECT_RATIOS,
   },
 };
+
+/** USD per 1M tokens, developers.openai.com/api/docs/pricing, checked Dec 27, 2026. */
+export const OPENAI_IMAGE_MODEL = {
+  model: 'gpt-image-2.6-flare',
+  textInputUsdPer1M: 5,
+  imageInputUsdPer1M: 8,
+  outputUsdPer1M: 30,
+} as const;
 
 /**
  * Prices per Google's Gemini API pricing page (2026-10). 4k is not offered: Meta

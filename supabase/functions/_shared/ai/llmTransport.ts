@@ -21,6 +21,7 @@ export type { AiProvider } from './providers.ts';
 export const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com';
 export const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
+const OPENAI_IMAGES_URL = 'https://api.openai.com/v1/images';
 const ANTHROPIC_MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
 const ANTHROPIC_VERSION = '2023-06-01';
 const OPENCODE_GO_DEFAULT_BASE_URL = 'https://opencode.ai/inference/go/openai/v1';
@@ -139,7 +140,8 @@ function classifyStatus(
 type HttpAttempt = {
   url: string;
   headers: Record<string, string>;
-  body?: string;
+  /** JSON text, or multipart form data (fetch sets its own Content-Type). */
+  body?: string | FormData;
   method?: 'POST' | 'GET';
 };
 
@@ -155,7 +157,10 @@ async function attemptJson(
   try {
     res = await fetch(attempt.url, {
       method: attempt.method ?? 'POST',
-      headers: { 'Content-Type': 'application/json', ...attempt.headers },
+      headers:
+        attempt.body instanceof FormData
+          ? attempt.headers
+          : { 'Content-Type': 'application/json', ...attempt.headers },
       body: attempt.body,
       signal,
     });
@@ -414,6 +419,28 @@ export function anthropicMessages(
       url: ANTHROPIC_MESSAGES_URL,
       headers: { 'x-api-key': key, 'anthropic-version': ANTHROPIC_VERSION },
       body: JSON.stringify(body),
+    }),
+    options
+  );
+}
+
+/**
+ * OpenAI image API: `generations` takes JSON; `edits` takes multipart form data with the
+ * reference images as `image[]`.
+ */
+export function openAiImages(
+  keys: string[],
+  endpoint: 'generations' | 'edits',
+  body: Record<string, unknown> | FormData,
+  options: TransportOptions
+): Promise<Record<string, unknown>> {
+  return withRetries(
+    'openai',
+    keys,
+    (key) => ({
+      url: `${OPENAI_IMAGES_URL}/${endpoint}`,
+      headers: { Authorization: `Bearer ${key}` },
+      body: body instanceof FormData ? body : JSON.stringify(body),
     }),
     options
   );

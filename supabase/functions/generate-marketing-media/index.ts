@@ -481,11 +481,12 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
         organizationId,
         propertyId,
         feature: 'marketing_image_generate',
-        provider: 'gemini',
+        provider: generated.provider,
         model: generated.model,
         inputTokens: generated.inputTokens,
         outputTokens: generated.outputTokens,
         estimatedCostUsd: generated.estimatedCostUsd,
+        creditCostUsd: generated.creditCostUsd,
         actorUserId,
         actorType: 'staff',
       });

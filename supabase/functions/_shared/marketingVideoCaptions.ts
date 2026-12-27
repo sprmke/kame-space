@@ -2,23 +2,42 @@
  * Auto captions for the Videos editor: one short audio clip in, timed words out.
  *
  * The browser sends only the part of the video that plays (a few hundred KB of mono audio), the
- * function checks it, asks Groq Whisper for word timestamps and returns them. Nothing is stored.
+ * function checks it, asks Groq Whisper (OpenAI Whisper when Groq fails) for word timestamps and
+ * returns them. Nothing is stored.
  * Pure helpers live here so they are unit tested with a mocked `fetch`.
  *
  * Plan: docs/workflow/in-progress/marketing-video-editor-mobile-first-refine.md §4.9.
  */
 
-import { transcribeSpeech } from './ai/speechTransport.ts';
+import { providerKeys } from './ai/providers.ts';
+import {
+  SpeechProviderError,
+  transcribeSpeech,
+  type SpeechProvider,
+} from './ai/speechTransport.ts';
 
 export const CAPTION_AUDIO_MAX_BYTES = 2 * 1024 * 1024;
 /** The editor caps a video at 60 s; allow a little slack for container rounding. */
 export const CAPTION_AUDIO_MAX_SECONDS = 65;
 export const CAPTION_MAX_WORDS = 600;
-export const CAPTION_MODEL = 'whisper-large-v3-turbo';
-/** Groq list price for whisper-large-v3-turbo, USD per hour of audio. */
-export const CAPTION_USD_PER_HOUR = 0.04;
-/** Groq bills at least 10 seconds per request. */
-export const CAPTION_MIN_BILLED_SECONDS = 10;
+
+export type CaptionStep = {
+  provider: SpeechProvider;
+  model: string;
+  /** List price, USD per hour of audio. */
+  usdPerHour: number;
+  minBilledSeconds: number;
+};
+
+/**
+ * Tried in order. Groq bills at least 10 seconds per request. `whisper-1` is the only OpenAI
+ * transcription model that returns word timestamps ($0.006 a minute); OpenAI shuts it down on
+ * Feb 26, 2027 (developers.openai.com/api/docs/guides/speech-to-text).
+ */
+export const CAPTION_STEPS: readonly CaptionStep[] = [
+  { provider: 'groq', model: 'whisper-large-v3-turbo', usdPerHour: 0.04, minBilledSeconds: 10 },
+  { provider: 'openai', model: 'whisper-1', usdPerHour: 0.36, minBilledSeconds: 1 },
+];
 
 export type CaptionWord = { text: string; startMs: number; endMs: number };
 
@@ -90,10 +109,10 @@ export function extensionForAudioMime(mime: string): string {
   }
 }
 
-/** Estimated provider cost for `seconds` of audio (billed in whole seconds, 10 s minimum). */
-export function captionCostUsd(seconds: number): number {
-  const billed = Math.max(CAPTION_MIN_BILLED_SECONDS, Math.ceil(Math.max(0, seconds)));
-  return (billed / 3600) * CAPTION_USD_PER_HOUR;
+/** Estimated provider cost for `seconds` of audio (billed in whole seconds, with a minimum). */
+export function captionCostUsd(seconds: number, step: CaptionStep): number {
+  const billed = Math.max(step.minBilledSeconds, Math.ceil(Math.max(0, seconds)));
+  return (billed / 3600) * step.usdPerHour;
 }
 
 type RawWord = { word?: unknown; start?: unknown; end?: unknown };
@@ -123,26 +142,64 @@ export function normalizeWords(raw: unknown, maxMs: number): CaptionWord[] {
   return words;
 }
 
-export type TranscribeResult = { words: CaptionWord[]; language: string | null; seconds: number };
+export type TranscribeResult = {
+  words: CaptionWord[];
+  language: string | null;
+  seconds: number;
+  /** The step that answered, for metering. */
+  step: CaptionStep;
+};
 
-/** Speech to clean caption words, through the AI gateway's speech transport. */
+function failsOver(error: unknown): boolean {
+  return (
+    error instanceof SpeechProviderError &&
+    (error.retryable || error.status === 401 || error.status === 403)
+  );
+}
+
+/**
+ * Speech to clean caption words, through the AI gateway's speech transport: the first configured
+ * step in CAPTION_STEPS, then the next one when it fails over.
+ */
 export async function transcribeCaptions(input: {
-  apiKey: string;
   bytes: Uint8Array;
   mime: string;
   language: CaptionLanguage;
+  keyFor?: (provider: SpeechProvider) => string | undefined;
   fetchImpl?: typeof fetch;
   signal?: AbortSignal;
 }): Promise<TranscribeResult> {
-  const raw = await transcribeSpeech({
-    ...input,
-    model: CAPTION_MODEL,
-    fileName: `audio.${extensionForAudioMime(input.mime)}`,
-    language: input.language === 'auto' ? null : input.language,
+  const keyFor = input.keyFor ?? ((provider: SpeechProvider) => providerKeys(provider)[0]);
+  const steps = CAPTION_STEPS.flatMap((step) => {
+    const apiKey = keyFor(step.provider);
+    return apiKey ? [{ step, apiKey }] : [];
   });
-  return {
-    words: normalizeWords(raw.words, Math.round(CAPTION_AUDIO_MAX_SECONDS * 1000)),
-    language: raw.language,
-    seconds: raw.seconds,
-  };
+  if (steps.length === 0) throw new SpeechProviderError('Speech service is not configured', false);
+
+  let lastError: unknown = null;
+  for (const { step, apiKey } of steps) {
+    try {
+      const raw = await transcribeSpeech({
+        provider: step.provider,
+        apiKey,
+        bytes: input.bytes,
+        mime: input.mime,
+        model: step.model,
+        fileName: `audio.${extensionForAudioMime(input.mime)}`,
+        language: input.language === 'auto' ? null : input.language,
+        fetchImpl: input.fetchImpl,
+        signal: input.signal,
+      });
+      return {
+        words: normalizeWords(raw.words, Math.round(CAPTION_AUDIO_MAX_SECONDS * 1000)),
+        language: raw.language,
+        seconds: raw.seconds,
+        step,
+      };
+    } catch (error) {
+      if (!failsOver(error)) throw error;
+      lastError = error;
+    }
+  }
+  throw lastError;
 }

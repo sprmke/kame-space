@@ -2,6 +2,7 @@ import { assertEquals, assertRejects } from 'https://deno.land/std@0.224.0/asser
 
 import {
   CAPTION_MAX_WORDS,
+  CAPTION_STEPS,
   captionCostUsd,
   normalizeWords,
   parseCaptionLanguage,
@@ -13,6 +14,7 @@ import { SpeechProviderError } from './ai/speechTransport.ts';
 
 const bytes = (...values: number[]) => new Uint8Array([...values, ...new Array(16).fill(0)]);
 const text = (value: string) => [...value].map((c) => c.charCodeAt(0));
+const groqOnly = (provider: string) => (provider === 'groq' ? 'k' : undefined);
 
 Deno.test('sniffAudioMime reads the file, not the name', () => {
   assertEquals(sniffAudioMime(bytes(0, 0, 0, 32, ...text('ftypM4A '))), 'audio/mp4');
@@ -34,10 +36,10 @@ Deno.test('parseCaptionLanguage only accepts what the editor offers', () => {
 
 Deno.test('captionCostUsd bills at least ten seconds and rounds up', () => {
   const tenSeconds = (10 / 3600) * 0.04;
-  assertEquals(captionCostUsd(1), tenSeconds);
-  assertEquals(captionCostUsd(0), tenSeconds);
-  assertEquals(captionCostUsd(60), (60 / 3600) * 0.04);
-  assertEquals(captionCostUsd(60.2), (61 / 3600) * 0.04);
+  assertEquals(captionCostUsd(1, CAPTION_STEPS[0]), tenSeconds);
+  assertEquals(captionCostUsd(0, CAPTION_STEPS[0]), tenSeconds);
+  assertEquals(captionCostUsd(60, CAPTION_STEPS[0]), (60 / 3600) * 0.04);
+  assertEquals(captionCostUsd(60.2, CAPTION_STEPS[0]), (61 / 3600) * 0.04);
 });
 
 Deno.test('normalizeWords cleans, orders and caps what Whisper sends', () => {
@@ -86,7 +88,7 @@ Deno.test('normalizeWords stops at the time limit and at the word cap', () => {
 Deno.test('transcribeCaptions sends word timing and returns clean words', async () => {
   let seen: { url: string; auth: string | null; form: FormData } | null = null;
   const result = await transcribeCaptions({
-    apiKey: 'k',
+    keyFor: groqOnly,
     bytes: bytes(...text('OggS')),
     mime: 'audio/ogg',
     language: 'tl',
@@ -120,7 +122,7 @@ Deno.test('transcribeCaptions sends word timing and returns clean words', async 
 Deno.test('transcribeCaptions lets the provider detect the language when asked to', async () => {
   let form: FormData | null = null;
   await transcribeCaptions({
-    apiKey: 'k',
+    keyFor: groqOnly,
     bytes: bytes(...text('OggS')),
     mime: 'audio/ogg',
     language: 'auto',
@@ -135,7 +137,7 @@ Deno.test('transcribeCaptions lets the provider detect the language when asked t
 Deno.test('transcribeCaptions hides provider details and marks busy errors retryable', async () => {
   const run = (status: number, body = '{"error":"model whisper quota key abc"}') =>
     transcribeCaptions({
-      apiKey: 'k',
+      keyFor: groqOnly,
       bytes: bytes(...text('OggS')),
       mime: 'audio/ogg',
       language: 'auto',
@@ -182,4 +184,86 @@ Deno.test('readBoundedBody stops at the cap even with no Content-Length', async 
 Deno.test('readBoundedBody treats an empty body as nothing', async () => {
   assertEquals(await readBoundedBody(bodyRequest([]), 10), null);
   assertEquals(await readBoundedBody(new Request('http://x.test'), 10), null);
+});
+
+const whisperAnswer = () =>
+  new Response(JSON.stringify({ duration: 2, words: [{ word: 'Hello', start: 0, end: 0.4 }] }), {
+    status: 200,
+  });
+
+Deno.test(
+  'a busy Groq hands the audio to OpenAI whisper-1, which is metered as the answer',
+  async () => {
+    const calls: Array<{ url: string; model: FormDataEntryValue | null }> = [];
+    const result = await transcribeCaptions({
+      bytes: bytes(...text('OggS')),
+      mime: 'audio/ogg',
+      language: 'auto',
+      keyFor: (provider) => `${provider}-key`,
+      fetchImpl: ((url: string, init: RequestInit) => {
+        calls.push({ url, model: (init.body as FormData).get('model') });
+        return Promise.resolve(
+          url.includes('groq') ? new Response('{}', { status: 503 }) : whisperAnswer()
+        );
+      }) as typeof fetch,
+    });
+    assertEquals(calls, [
+      {
+        url: 'https://api.groq.com/openai/v1/audio/transcriptions',
+        model: 'whisper-large-v3-turbo',
+      },
+      { url: 'https://api.openai.com/v1/audio/transcriptions', model: 'whisper-1' },
+    ]);
+    assertEquals(result.step.provider, 'openai');
+    assertEquals(result.words, [{ text: 'Hello', startMs: 0, endMs: 400 }]);
+    assertEquals(captionCostUsd(2, result.step), (2 / 3600) * 0.36);
+  }
+);
+
+Deno.test('audio Groq rejects as invalid is not sent to OpenAI too', async () => {
+  let calls = 0;
+  await assertRejects(
+    () =>
+      transcribeCaptions({
+        bytes: bytes(...text('OggS')),
+        mime: 'audio/ogg',
+        language: 'auto',
+        keyFor: (provider) => `${provider}-key`,
+        fetchImpl: (() => {
+          calls++;
+          return Promise.resolve(new Response('{}', { status: 400 }));
+        }) as typeof fetch,
+      }),
+    SpeechProviderError
+  );
+  assertEquals(calls, 1);
+});
+
+Deno.test('with only an OpenAI key, captions go straight to OpenAI', async () => {
+  const urls: string[] = [];
+  await transcribeCaptions({
+    bytes: bytes(...text('OggS')),
+    mime: 'audio/ogg',
+    language: 'auto',
+    keyFor: (provider) => (provider === 'openai' ? 'o' : undefined),
+    fetchImpl: ((url: string) => {
+      urls.push(url);
+      return Promise.resolve(whisperAnswer());
+    }) as typeof fetch,
+  });
+  assertEquals(urls, ['https://api.openai.com/v1/audio/transcriptions']);
+});
+
+Deno.test('no speech key at all is a not-configured error, not a retry', async () => {
+  const err = await assertRejects(
+    () =>
+      transcribeCaptions({
+        bytes: bytes(...text('OggS')),
+        mime: 'audio/ogg',
+        language: 'auto',
+        keyFor: () => undefined,
+      }),
+    SpeechProviderError
+  );
+  assertEquals(err.retryable, false);
 });

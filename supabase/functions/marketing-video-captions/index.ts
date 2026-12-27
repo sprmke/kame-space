@@ -19,7 +19,6 @@
 
 import { aiErrorResponse } from '../_shared/ai/aiErrorResponse.ts';
 import { SpeechProviderError } from '../_shared/ai/speechTransport.ts';
-import { getGroqApiKey } from '../_shared/aiGeminiKeys.ts';
 import {
   AiFeatureDisabledError,
   assertOrgAndPropertyAiQuota,
@@ -30,7 +29,7 @@ import { jsonError, jsonSuccess } from '../_shared/httpResponse.ts';
 import {
   CAPTION_AUDIO_MAX_BYTES,
   CAPTION_AUDIO_MAX_SECONDS,
-  CAPTION_MODEL,
+  CAPTION_STEPS,
   captionCostUsd,
   parseCaptionLanguage,
   readBoundedBody,
@@ -127,11 +126,7 @@ serveAuthenticated('marketing-video-captions', async (req, user) => {
     if (!(await isFeatureEnabled(FEATURE))) throw new AiFeatureDisabledError(FEATURE);
     await assertOrgAndPropertyAiQuota(organizationId, propertyId, FEATURE);
 
-    const apiKey = getGroqApiKey();
-    if (!apiKey) return jsonError(req, UNAVAILABLE, 503);
-
     const result = await transcribeCaptions({
-      apiKey,
       bytes,
       mime,
       language,
@@ -145,9 +140,10 @@ serveAuthenticated('marketing-video-captions', async (req, user) => {
         organizationId,
         propertyId,
         feature: FEATURE,
-        provider: 'groq',
-        model: CAPTION_MODEL,
-        estimatedCostUsd: captionCostUsd(seconds),
+        provider: result.step.provider,
+        model: result.step.model,
+        estimatedCostUsd: captionCostUsd(seconds, result.step),
+        creditCostUsd: captionCostUsd(seconds, CAPTION_STEPS[0]),
         durationSeconds: seconds,
         actorUserId,
         actorType: 'staff',

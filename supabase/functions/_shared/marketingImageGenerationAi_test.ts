@@ -13,6 +13,7 @@ import {
   GenerationSafetyError,
   generateMarketingImage,
   isGenerationSafetyError,
+  openAiImageSize,
 } from './marketingImageGenerationAi.ts';
 import { isDegenerateGeneratedImage } from './marketingGenerationStorage.ts';
 import { buildSolidColorPng } from './pngTestFixtures.ts';
@@ -26,7 +27,7 @@ function restoreFetch() {
 
 function withEnv(vars: Record<string, string | undefined>, run: () => Promise<void>) {
   const prev: Record<string, string | undefined> = {};
-  for (const [k, v] of Object.entries(vars)) {
+  for (const [k, v] of Object.entries({ OPENAI_API_KEY: undefined, ...vars })) {
     prev[k] = Deno.env.get(k);
     if (v === undefined) Deno.env.delete(k);
     else Deno.env.set(k, v);
@@ -55,6 +56,7 @@ const CONFIG: AiImageModelConfig = {
   thinkingBudget: 0,
   timeoutMs: 45_000,
   maxReferenceImages: 14,
+  openAiQuality: 'medium',
   allowedSizes: ['1K'],
   allowedAspectRatios: ['1:1'],
 };
@@ -236,6 +238,164 @@ Deno.test(
       }
     })
 );
+
+const OPENAI_IMAGE_BODY = {
+  data: [{ b64_json: TINY_PNG_BASE64 }],
+  usage: {
+    input_tokens: 1000,
+    output_tokens: 2000,
+    input_tokens_details: { image_tokens: 400, text_tokens: 600 },
+  },
+};
+
+const BOTH_KEYS = { GEMINI_API_KEY: 'paid-key', GEMINI_API_KEYS: undefined, OPENAI_API_KEY: 'oa' };
+
+Deno.test('generateMarketingImage: Gemini 503 fails over to OpenAI generations', () =>
+  withEnv(BOTH_KEYS, async () => {
+    const seen: Array<{ url: string; body: unknown }> = [];
+    globalThis.fetch = ((url: string, init?: RequestInit) => {
+      seen.push({ url: String(url), body: init?.body });
+      if (String(url).includes('generativelanguage')) {
+        return Promise.resolve(jsonResponse({ error: { message: 'overloaded' } }, 503));
+      }
+      return Promise.resolve(jsonResponse(OPENAI_IMAGE_BODY));
+    }) as typeof fetch;
+
+    try {
+      const result = await generateMarketingImage({
+        config: CONFIG,
+        prompt: 'a bright living room',
+        aspectRatio: '1:1',
+        imageSize: '1K',
+        references: [],
+      });
+      const openAiCall = seen.at(-1)!;
+      assertEquals(openAiCall.url, 'https://api.openai.com/v1/images/generations');
+      const sent = JSON.parse(String(openAiCall.body));
+      assertEquals(sent.model, 'gpt-image-2.6-flare');
+      assertEquals(sent.quality, 'medium');
+      assertEquals(sent.size, '1024x1024');
+      assertEquals(result.provider, 'openai');
+      assertEquals(result.model, 'gpt-image-2.6-flare');
+      // 600 text * $5 + 400 image * $8 + 2000 output * $30, per 1M tokens.
+      assertEquals(result.estimatedCostUsd, 0.0662);
+      assertEquals(result.creditCostUsd, 0.1205);
+    } finally {
+      restoreFetch();
+    }
+  })
+);
+
+Deno.test('generateMarketingImage: reference images go to OpenAI edits as multipart', () =>
+  withEnv(
+    { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: undefined, OPENAI_API_KEY: 'oa' },
+    async () => {
+      let url = '';
+      let body: unknown;
+      globalThis.fetch = ((u: string, init?: RequestInit) => {
+        url = String(u);
+        body = init?.body;
+        return Promise.resolve(jsonResponse(OPENAI_IMAGE_BODY));
+      }) as typeof fetch;
+
+      try {
+        await generateMarketingImage({
+          config: CONFIG,
+          prompt: 'restyle this room',
+          aspectRatio: '1:1',
+          imageSize: '1K',
+          references: [{ mimeType: 'image/png', data: TINY_PNG_BASE64 }],
+        });
+        assertEquals(url, 'https://api.openai.com/v1/images/edits');
+        const form = body as FormData;
+        assertEquals(form.get('model'), 'gpt-image-2.6-flare');
+        assertEquals(form.getAll('image[]').length, 1);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
+);
+
+Deno.test('generateMarketingImage: an OpenAI safety rejection ends the call', () =>
+  withEnv(
+    { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'free-key', OPENAI_API_KEY: 'oa' },
+    async () => {
+      const urls: string[] = [];
+      globalThis.fetch = ((u: string) => {
+        urls.push(String(u));
+        return Promise.resolve(
+          jsonResponse(
+            { error: { message: 'Your request was rejected by the safety system.' } },
+            400
+          )
+        );
+      }) as typeof fetch;
+
+      try {
+        await assertRejects(
+          () =>
+            generateMarketingImage({
+              config: CONFIG,
+              prompt: 'anything',
+              aspectRatio: '1:1',
+              imageSize: '1K',
+              references: [],
+            }),
+          GenerationSafetyError
+        );
+        assertEquals(urls, ['https://api.openai.com/v1/images/generations']);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
+);
+
+Deno.test('generateMarketingImage: a Gemini safety block does not try OpenAI', () =>
+  withEnv(BOTH_KEYS, async () => {
+    let calls = 0;
+    globalThis.fetch = (() => {
+      calls += 1;
+      return Promise.resolve(jsonResponse({ promptFeedback: { blockReason: 'SAFETY' } }));
+    }) as typeof fetch;
+
+    try {
+      await assertRejects(
+        () =>
+          generateMarketingImage({
+            config: CONFIG,
+            prompt: 'anything',
+            aspectRatio: '1:1',
+            imageSize: '1K',
+            references: [],
+          }),
+        GenerationSafetyError
+      );
+      assertEquals(calls, 1);
+    } finally {
+      restoreFetch();
+    }
+  })
+);
+
+Deno.test('openAiImageSize: keeps the ratio inside the OpenAI size limits', () => {
+  for (const [ratio, size, expected] of [
+    ['1:1', '1K', '1024x1024'],
+    ['1:1', '512px', '816x816'],
+    ['1:1', '4K', '2880x2880'],
+    ['9:16', '1K', '608x1088'],
+    ['16:9', '2K', '2048x1152'],
+  ] as const) {
+    const got = openAiImageSize(ratio, size);
+    assertEquals(got, expected, `${ratio} ${size}`);
+    const [w, h] = got.split('x').map(Number);
+    assertEquals((w % 16) + (h % 16), 0);
+    if (w * h < 655_360 || w * h > 8_294_400 || Math.max(w, h) > 3840) {
+      throw new Error(`${got} is outside the limits`);
+    }
+  }
+});
 
 Deno.test('isDegenerateGeneratedImage: rejects a too-small payload', async () => {
   const result = await isDegenerateGeneratedImage({

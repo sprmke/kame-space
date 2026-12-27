@@ -1,19 +1,28 @@
 /**
- * Gemini image generation for the Marketing Studio Generate tab.
+ * Image generation for the Marketing Studio Generate tab: the paid Gemini key, then OpenAI
+ * (OPENAI_IMAGE_MODEL), then the free Gemini pool. A step without its key is skipped; a safety
+ * block ends the call (the same prompt would be blocked again).
  *
- * Uses the classic `models/{model}:generateContent` envelope through the shared AI transport
- * (_shared/ai/llmTransport.ts: per-attempt timeout, one same-key retry on 429/5xx, key rotation,
- * key in header). `extractGeminiUsage` parses its `usageMetadata`, so token metering works
- * verbatim through the existing pipeline.
- *
- * Swapping providers means rewriting this one file plus MARKETING_IMAGE_MODELS in
- * aiModelRouter.ts. Nothing else imports a model id or a price.
+ * Gemini uses the classic `models/{model}:generateContent` envelope through the shared AI
+ * transport (_shared/ai/llmTransport.ts: per-attempt timeout, one same-key retry on 429/5xx, key
+ * rotation, key in header). Model ids and prices live in aiModelRouter.ts.
  */
 
 import type { SupabaseClient } from './supabaseJs.ts';
 
-import { AiProviderError, geminiModelPath, geminiRequest, isGeminiConfigured } from './ai/llmTransport.ts';
-import { type AiImageModelConfig, estimateTokenCostUsd } from './aiModelRouter.ts';
+import {
+  AiProviderError,
+  geminiModelPath,
+  geminiRequest,
+  openAiImages,
+  type AiProvider,
+} from './ai/llmTransport.ts';
+import { isProviderConfigured, providerKeys, type ProviderId } from './ai/providers.ts';
+import {
+  type AiImageModelConfig,
+  estimateTokenCostUsd,
+  OPENAI_IMAGE_MODEL,
+} from './aiModelRouter.ts';
 import { extractGeminiUsage } from './aiGeminiKeys.ts';
 import { PROPERTY_MEDIA_BUCKET } from './propertyMedia.ts';
 import { readImageDimensions } from './marketingGenerationStorage.ts';
@@ -62,8 +71,11 @@ export type GeneratedImage = {
   height: number | null;
   inputTokens: number;
   outputTokens: number;
+  provider: AiProvider;
   model: string;
   estimatedCostUsd: number;
+  /** What the host's credits pay: the tier's Gemini price for the same tokens. */
+  creditCostUsd: number;
 };
 
 export type ReferenceInlineData = { mimeType: string; data: string };
@@ -77,7 +89,7 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function base64ToBytes(base64: string): Uint8Array {
+function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
@@ -132,13 +144,57 @@ export type GenerateMarketingImageInput = {
   references: ReferenceInlineData[];
 };
 
+const IMAGE_STEPS = [
+  'gemini_paid',
+  'openai',
+  'gemini_free',
+] as const satisfies readonly ProviderId[];
+
+type ImageStep = (typeof IMAGE_STEPS)[number];
+
+/** The model could not produce an image this time; another provider may. */
+class NoImageError extends GenerationProviderError {}
+
 export async function generateMarketingImage(
   input: GenerateMarketingImageInput
 ): Promise<GeneratedImage> {
-  if (!isGeminiConfigured()) {
+  const steps = IMAGE_STEPS.filter((step) => isProviderConfigured(step));
+  if (steps.length === 0) {
     throw new GenerationProviderError('Image generation is not configured');
   }
+  let lastError: GenerationProviderError | null = null;
+  for (const step of steps) {
+    try {
+      return step === 'openai'
+        ? await generateWithOpenAi(input)
+        : await generateWithGemini(step, input);
+    } catch (err) {
+      if (err instanceof AiProviderError) {
+        if (err.code === 'aborted') throw new GenerationProviderError(err.message);
+        if (
+          step === 'openai' &&
+          err.code === 'bad_request' &&
+          /safety|moderation/i.test(err.message)
+        ) {
+          throw new GenerationSafetyError();
+        }
+        lastError = new GenerationProviderError(
+          err.code === 'timeout' ? 'Image generation timed out' : err.message
+        );
+      } else if (err instanceof NoImageError) {
+        lastError = err;
+      } else {
+        throw err;
+      }
+    }
+  }
+  throw lastError;
+}
 
+async function generateWithGemini(
+  step: Exclude<ImageStep, 'openai'>,
+  input: GenerateMarketingImageInput
+): Promise<GeneratedImage> {
   const body = {
     systemInstruction: { parts: [{ text: buildSystemInstruction(input.negativePrompt) }] },
     contents: [
@@ -159,19 +215,10 @@ export async function generateMarketingImage(
     },
   };
 
-  let raw: Record<string, unknown>;
-  try {
-    raw = await geminiRequest(geminiModelPath(input.config.model, 'generateContent'), body, {
-      timeoutMs: PROVIDER_TIMEOUT_MS,
-    });
-  } catch (err) {
-    if (err instanceof AiProviderError) {
-      throw new GenerationProviderError(
-        err.code === 'timeout' ? 'Image generation timed out' : err.message
-      );
-    }
-    throw err;
-  }
+  const raw = await geminiRequest(geminiModelPath(input.config.model, 'generateContent'), body, {
+    timeoutMs: PROVIDER_TIMEOUT_MS,
+    keys: providerKeys(step),
+  });
 
   const json = raw as {
     candidates?: Array<{
@@ -196,13 +243,14 @@ export async function generateMarketingImage(
 
   const imagePart = candidate?.content?.parts?.find((part) => part.inlineData?.data);
   if (!imagePart?.inlineData?.data) {
-    throw new GenerationProviderError('The model did not return an image. Try rephrasing.');
+    throw new NoImageError('The model did not return an image. Try rephrasing.');
   }
 
   const bytes = base64ToBytes(imagePart.inlineData.data);
   const dimensions = readImageDimensions(bytes);
   const { inputTokens, outputTokens } = extractGeminiUsage(json);
 
+  const costUsd = estimateTokenCostUsd(input.config, inputTokens, outputTokens);
   return {
     bytes,
     mimeType: imagePart.inlineData.mimeType ?? 'image/png',
@@ -210,7 +258,96 @@ export async function generateMarketingImage(
     height: dimensions?.height ?? null,
     inputTokens,
     outputTokens,
+    provider: 'gemini',
     model: input.config.model,
-    estimatedCostUsd: estimateTokenCostUsd(input.config, inputTokens, outputTokens),
+    estimatedCostUsd: costUsd,
+    creditCostUsd: costUsd,
+  };
+}
+
+const OPENAI_MIN_PIXELS = 655_360;
+const OPENAI_MAX_PIXELS = 8_294_400;
+const OPENAI_MAX_EDGE = 3840;
+const LONG_EDGE: Record<string, number> = { '512px': 512, '1K': 1024, '2K': 2048, '4K': 3840 };
+
+/**
+ * OpenAI custom size (`WIDTHxHEIGHT`) for a Gemini aspect ratio and size: the long edge from the
+ * size, edges in multiples of 16, total pixels inside OpenAI's bounds.
+ */
+export function openAiImageSize(aspectRatio: string, imageSize: string): string {
+  const [w, h] = aspectRatio.split(':').map(Number);
+  const longEdge = LONG_EDGE[imageSize] ?? 1024;
+  let width = w >= h ? longEdge : (longEdge * w) / h;
+  let height = w >= h ? (longEdge * h) / w : longEdge;
+  const pixels = width * height;
+  const scale =
+    pixels < OPENAI_MIN_PIXELS
+      ? Math.sqrt(OPENAI_MIN_PIXELS / pixels)
+      : pixels > OPENAI_MAX_PIXELS
+        ? Math.sqrt(OPENAI_MAX_PIXELS / pixels)
+        : 1;
+  const round = scale >= 1 ? Math.ceil : Math.floor;
+  width = Math.min(OPENAI_MAX_EDGE, round((width * scale) / 16) * 16);
+  height = Math.min(OPENAI_MAX_EDGE, round((height * scale) / 16) * 16);
+  return `${width}x${height}`;
+}
+
+async function generateWithOpenAi(input: GenerateMarketingImageInput): Promise<GeneratedImage> {
+  const fields: Record<string, string> = {
+    model: OPENAI_IMAGE_MODEL.model,
+    prompt: `${buildSystemInstruction(input.negativePrompt)}\n\n${input.prompt.trim()}`,
+    size: openAiImageSize(input.aspectRatio, input.imageSize),
+    quality: input.config.openAiQuality,
+    output_format: 'png',
+  };
+  let body: Record<string, unknown> | FormData = { ...fields, n: 1 };
+  if (input.references.length > 0) {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(fields)) form.append(name, value);
+    for (const [i, reference] of input.references.entries()) {
+      const file = new File([base64ToBytes(reference.data)], `reference-${i}`, {
+        type: reference.mimeType,
+      });
+      form.append('image[]', file);
+    }
+    body = form;
+  }
+  const json = (await openAiImages(
+    providerKeys('openai'),
+    input.references.length > 0 ? 'edits' : 'generations',
+    body,
+    { timeoutMs: PROVIDER_TIMEOUT_MS }
+  )) as {
+    data?: Array<{ b64_json?: string }>;
+    usage?: {
+      input_tokens?: number;
+      output_tokens?: number;
+      input_tokens_details?: { image_tokens?: number; text_tokens?: number };
+    };
+  };
+  const data = json.data?.[0]?.b64_json;
+  if (!data) throw new NoImageError('The model did not return an image. Try rephrasing.');
+
+  const bytes = base64ToBytes(data);
+  const dimensions = readImageDimensions(bytes);
+  const inputTokens = json.usage?.input_tokens ?? 0;
+  const outputTokens = json.usage?.output_tokens ?? 0;
+  const imageInputTokens = json.usage?.input_tokens_details?.image_tokens ?? 0;
+  const costUsd =
+    ((inputTokens - imageInputTokens) * OPENAI_IMAGE_MODEL.textInputUsdPer1M +
+      imageInputTokens * OPENAI_IMAGE_MODEL.imageInputUsdPer1M +
+      outputTokens * OPENAI_IMAGE_MODEL.outputUsdPer1M) /
+    1_000_000;
+  return {
+    bytes,
+    mimeType: 'image/png',
+    width: dimensions?.width ?? null,
+    height: dimensions?.height ?? null,
+    inputTokens,
+    outputTokens,
+    provider: 'openai',
+    model: OPENAI_IMAGE_MODEL.model,
+    estimatedCostUsd: Math.round(costUsd * 1_000_000) / 1_000_000,
+    creditCostUsd: estimateTokenCostUsd(input.config, inputTokens, outputTokens),
   };
 }
