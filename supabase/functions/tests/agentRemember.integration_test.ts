@@ -23,7 +23,7 @@ const { proposeRememberedNote, REMEMBER_SKILL_ID, reviseSuggestionAsHost } =
   await import('../_shared/agents/agentDecisions.ts');
 const { createAgentMemory, countActiveMemories, MAX_ACTIVE_MEMORIES_PER_ORG } =
   await import('../_shared/agents/agentMemory.ts');
-const { createSuggestion, executeSuggestion, undoSuggestion, getSuggestion } =
+const { createSuggestion, declineSuggestion, executeSuggestion, undoSuggestion, getSuggestion } =
   await import('../_shared/agents/agentSuggestions.ts');
 const { getAgentOrgSettings, upsertAgentOrgSettings } =
   await import('../_shared/agents/agentSettings.ts');
@@ -276,6 +276,19 @@ Deno.test({
       const after = await getSuggestion(note.id);
       assertEquals(after?.status, 'pending');
       assertEquals(after?.result ?? null, null);
+
+      const declined = await declineSuggestion(after!, {
+        userId: approver.userId,
+        reason: 'other',
+      });
+      const handled = await assertRejects(() =>
+        executeSuggestion(
+          declined,
+          { approver },
+          { expectedVersion: declined.payload_version, mode: 'approved' }
+        )
+      );
+      assertEquals((handled as { code?: string }).code, 'already_handled');
     } finally {
       await sb.from('agent_memories').delete().like('content', `${fillerTag}%`);
       await sb
@@ -384,6 +397,7 @@ Deno.test({
         accessKind: 'owner' as const,
         permissions: [],
       };
+      const tracked: Record<string, unknown>[] = [];
       const warn = console.warn;
       console.warn = () => {};
       let result;
@@ -402,12 +416,16 @@ Deno.test({
               remember: 'Mang Jun is our plumber',
             }),
             proposeNote: () => Promise.reject(new Error('boom')),
+            track: async (_row, _access, _req, _decision, extra) => {
+              tracked.push(extra ?? {});
+            },
           }
         );
       } finally {
         console.warn = warn;
       }
       assertEquals(result.note, null);
+      assertEquals(tracked, [{ note_suggested: false }]);
       assertEquals(result.row.revision_count, 1);
       assertEquals((result.row.payload as { scheduled_on: string }).scheduled_on, '2026-12-29');
       const { data: logs } = await sb

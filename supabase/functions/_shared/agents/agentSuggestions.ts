@@ -366,6 +366,9 @@ export async function executeSuggestion(
   if (!isAgentActionType(row.action_type) || !row.property_id) {
     throw new SuggestionConflictError('unknown_action', 'This decision cannot be run.');
   }
+  if (row.status !== 'pending') {
+    throw new SuggestionConflictError('already_handled', 'Someone already handled this.');
+  }
   const action = getAgentAction(row.action_type);
   const draft = action.schema.safeParse(row.payload);
   const hold =

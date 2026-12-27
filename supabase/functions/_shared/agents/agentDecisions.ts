@@ -221,7 +221,11 @@ export async function proposeRememberedNote(input: {
   return row;
 }
 
-const reviseDeps = { revisePayload: reviseSuggestionPayload, proposeNote: proposeRememberedNote };
+const reviseDeps = {
+  revisePayload: reviseSuggestionPayload,
+  proposeNote: proposeRememberedNote,
+  track,
+};
 
 /** The note is a side proposal: if it fails, the revision still stands. */
 async function proposeNoteSafely(
@@ -268,9 +272,6 @@ export async function reviseSuggestionAsHost(
     targetLabel: activityLabel(revised),
     metadata: { action_type: revised.action_type, revision_count: revised.revision_count },
   });
-  await track(revised, input.access, input.req, 'revised', {
-    note_suggested: !!remember && input.canRemember,
-  });
   const note =
     remember && input.canRemember
       ? await proposeNoteSafely(
@@ -283,6 +284,7 @@ export async function reviseSuggestionAsHost(
           revised.id
         )
       : null;
+  await deps.track(revised, input.access, input.req, 'revised', { note_suggested: !!note });
   return { row: revised, note };
 }
 
