@@ -44,6 +44,12 @@ function logEmbeddingFailure(
   });
 }
 
+/** A fixed code, never the provider's message (it can echo request text). */
+function failureCode(err: unknown): string {
+  const status = err instanceof Error ? /\b([45]\d\d)\b/.exec(err.message)?.[1] : undefined;
+  return status ? `http_${status}` : 'request_failed';
+}
+
 export async function embedText(
   text: string,
   task: EmbeddingTask,
@@ -64,16 +70,11 @@ export async function embedText(
       { timeoutMs: EMBEDDING_TIMEOUT_MS }
     );
   } catch (err) {
-    logEmbeddingFailure(
-      task,
-      organizationId,
-      started,
-      err instanceof Error ? err.message : 'unknown'
-    );
+    logEmbeddingFailure(task, organizationId, started, failureCode(err));
     return null;
   }
   const vector = parseEmbedding(json);
-  if (!vector) logEmbeddingFailure(task, organizationId, started, 'unexpected embedding shape');
+  if (!vector) logEmbeddingFailure(task, organizationId, started, 'unexpected_shape');
   return vector;
 }
 

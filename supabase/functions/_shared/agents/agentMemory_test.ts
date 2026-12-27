@@ -62,4 +62,11 @@ Deno.test('normalizeMemoryContent: trims, single-spaces, enforces length', () =>
   assertEquals(normalizeMemoryContent('  Plumber is\n Mang   Jun '), 'Plumber is Mang Jun');
   assertEquals(normalizeMemoryContent('ok'), null);
   assertEquals(normalizeMemoryContent('x'.repeat(MEMORY_CONTENT_MAX + 1)), null);
+  assertEquals(normalizeMemoryContent('🔧A'), null);
+  assertEquals(normalizeMemoryContent('🔧AB'), '🔧AB');
+  assertEquals(
+    normalizeMemoryContent('🔧'.repeat(MEMORY_CONTENT_MAX)),
+    '🔧'.repeat(MEMORY_CONTENT_MAX)
+  );
+  assertEquals(normalizeMemoryContent('🔧'.repeat(MEMORY_CONTENT_MAX + 1)), null);
 });

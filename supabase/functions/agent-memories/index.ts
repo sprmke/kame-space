@@ -37,6 +37,7 @@ import {
   listPropertyIdsForOrganization,
   resolveOrgAccessContext,
 } from '../_shared/propertyScope.ts';
+import type { TeamPermissionId } from '../_shared/propertyTeamPermissions.ts';
 import { serveAuthenticated } from '../_shared/serveEdge.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -83,23 +84,29 @@ async function conversationBelongsTo(
   return Boolean(data);
 }
 
+/** Platform admins act on every property; everyone else on the ones their membership grants. */
+function propertyIdsWith(ctx: OrgAccessContext, leaf: TeamPermissionId): Promise<string[]> {
+  return ctx.accessKind === 'platform_admin'
+    ? listPropertyIdsForOrganization(ctx.org.id)
+    : resolvePropertyIdsWithPermissionForOrgUser(ctx.user.id, ctx.org.id, leaf);
+}
+
 serveAuthenticated('agent-memories', async (req, user) => {
   if (req.method === 'GET') {
     const ctx = await resolveOrgAccessContext(req, 'org.settings:view');
-    const guestPropertyIds = await resolvePropertyIdsWithPermissionForOrgUser(
-      user.id,
-      ctx.org.id,
-      'inbox:view'
-    );
-    const [rows, activeCount] = await Promise.all([
-      listAgentMemories({ organizationId: ctx.org.id, guestPropertyIds }),
+    const canEdit = hasOrgPermission(ctx.permissions, 'org.settings.aiAssistant:edit');
+    const [guestPropertyIds, editablePropertyIds, activeCount] = await Promise.all([
+      propertyIdsWith(ctx, 'inbox:view'),
+      canEdit ? propertyIdsWith(ctx, 'maintenance:view') : Promise.resolve([]),
       countActiveMemories(ctx.org.id),
     ]);
+    const rows = await listAgentMemories({ organizationId: ctx.org.id, guestPropertyIds });
     return jsonSuccess(req, {
       memories: rows.map(serializeMemory),
-      activeCount,
+      atLimit: activeCount >= MAX_ACTIVE_MEMORIES_PER_ORG,
       limit: MAX_ACTIVE_MEMORIES_PER_ORG,
-      canEdit: hasOrgPermission(ctx.permissions, 'org.settings.aiAssistant:edit'),
+      canEdit,
+      editablePropertyIds,
     });
   }
 
@@ -110,8 +117,7 @@ serveAuthenticated('agent-memories', async (req, user) => {
   const ctx = await resolveOrgAccessContext(req, 'org.settings.aiAssistant:edit');
   const [guestPropertyIds, workablePropertyIds] = await Promise.all(
     (['inbox:view', 'maintenance:view'] as const).map(
-      async (leaf) =>
-        new Set(await resolvePropertyIdsWithPermissionForOrgUser(user.id, ctx.org.id, leaf))
+      async (leaf) => new Set(await propertyIdsWith(ctx, leaf))
     )
   );
   const cannotWorkOn = (propertyId: string | null) =>
