@@ -182,6 +182,26 @@ test.describe('@ci super admin manual payments', () => {
     await expect(dialog.getByRole('button', { name: 'Approve' })).toHaveCount(0);
   });
 
+  test('an already reviewed receipt hides the buttons even when the refresh fails', async ({
+    page,
+  }) => {
+    await installManualPaymentsMocks(page, {
+      reviewedElsewhere: true,
+      failRefreshAfterReview: true,
+    });
+    await page.goto('/admin/pricing/payment-reviews');
+
+    await page.getByRole('button', { name: /Test Guest/ }).click({ timeout: 20_000 });
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Approve' }).click();
+    await dialog.getByRole('button', { name: 'Confirm payment' }).click();
+
+    await expect(dialog.getByRole('alert')).toHaveText('This receipt was already reviewed.');
+    await expect(dialog.getByRole('button', { name: 'Refresh' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Reject' })).toHaveCount(0);
+  });
+
   test('closing with an edited amount asks to discard, never to approve', async ({ page }) => {
     const { reviewRequests } = await installManualPaymentsMocks(page);
     await page.goto('/admin/pricing/payment-reviews');

@@ -195,9 +195,22 @@ export function ManualPaymentReviewDialog({
             ) : (
               <div className="space-y-5">
                 {alreadyReviewed ? (
-                  <p role="alert" className="bg-muted/50 rounded-xl p-3 text-sm">
-                    This receipt was already reviewed.
-                  </p>
+                  <div className="bg-muted/50 flex items-center justify-between gap-3 rounded-xl p-3">
+                    <p role="alert" className="text-sm">
+                      This receipt was already reviewed.
+                    </p>
+                    {receipt.status === 'submitted' ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="min-h-[44px] shrink-0"
+                        disabled={isRefetching}
+                        onClick={() => void refetch()}
+                      >
+                        Refresh
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : null}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="bg-muted/50 rounded-xl p-3">
@@ -365,7 +378,7 @@ export function ManualPaymentReviewDialog({
             )}
           </div>
 
-          {receipt?.status === 'submitted' ? (
+          {receipt?.status === 'submitted' && !alreadyReviewed ? (
             <ResponsiveModalFooter className={superAdminApprovalDialogFooterClass}>
               {mode === 'view' ? (
                 <>

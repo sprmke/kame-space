@@ -84,6 +84,7 @@ export async function installManualPaymentsMocks(
     failDetailRequests?: number;
     failNextPage?: boolean;
     failReceiptImage?: boolean;
+    failRefreshAfterReview?: boolean;
   } = {}
 ) {
   const reviewRequests: ReviewRequest[] = [];
@@ -137,8 +138,8 @@ export async function installManualPaymentsMocks(
       }
       const id = url.searchParams.get('id');
       if (id) {
-        if (detailFailuresLeft > 0) {
-          detailFailuresLeft -= 1;
+        if (detailFailuresLeft > 0 || (reviewedElsewhere && options.failRefreshAfterReview)) {
+          detailFailuresLeft = Math.max(0, detailFailuresLeft - 1);
           await fulfillJson(route, { success: false, error: 'Server error' }, 500);
           return;
         }
