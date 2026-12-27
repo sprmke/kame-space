@@ -13,28 +13,29 @@ Routes: `/terms` · `/privacy` · `/cookies` · `/about` · `/contact` · `/supp
 
 ## Progress overview
 
-| Section          | E2E save | Validation | Docs       | Notes                                                                                                          |
-| ---------------- | -------- | ---------- | ---------- | -------------------------------------------------------------------------------------------------------------- |
-| Terms of Service | —        | —          | Documented | 2026-11-09 rewrite: billing, parking payments, vouchers, AI, host content and data, termination                |
-| Privacy Policy   | —        | —          | Documented | 2026-11-09 rewrite: controller split, lawful basis, payments, identity, AI, RA 10173 rights                    |
-| Cookie Policy    | —        | —          | Documented | By purpose: required, preferences, saved drafts, analytics/errors, third parties; consent banner gates PostHog |
-| In-app notices   | —        | Unit       | Documented | `LegalNotice` presets at 16 action points + cookie consent banner; links open `LegalDocumentSheet`             |
-| About            | —        | —          | Documented | Product capabilities; no fabricated history                                                                    |
-| Contact          | Yes      | Yes        | Documented | Explore guest auth + ticket modal; guest Tickets under `/account/tickets`                                      |
-| Support          | —        | —          | Documented | Guest + host FAQ                                                                                               |
-| Mobile shell     | —        | —          | Documented | `MarketingLayoutShell` bottom tabs — see [index-landing.md](./index-landing.md) § Mobile shell                 |
+| Section          | E2E save | Validation | Docs       | Notes                                                                                                                                                       |
+| ---------------- | -------- | ---------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Terms of Service | —        | —          | Documented | 2026-11-09 rewrite: billing, parking payments, vouchers, AI, host content and data, termination                                                             |
+| Privacy Policy   | —        | —          | Documented | 2026-11-09 rewrite: controller split, lawful basis, payments, identity, AI, RA 10173 rights. 2026-12-27: Anthropic and OpenAI named as AI processors (#853) |
+| Cookie Policy    | —        | —          | Documented | By purpose: required, preferences, saved drafts, analytics/errors, third parties; consent banner gates PostHog                                              |
+| In-app notices   | —        | Unit       | Documented | `LegalNotice` presets at 16 action points + cookie consent banner; links open `LegalDocumentSheet`                                                          |
+| About            | —        | —          | Documented | Product capabilities; no fabricated history                                                                                                                 |
+| Contact          | Yes      | Yes        | Documented | Explore guest auth + ticket modal; guest Tickets under `/account/tickets`                                                                                   |
+| Support          | —        | —          | Documented | Guest + host FAQ                                                                                                                                            |
+| Mobile shell     | —        | —          | Documented | `MarketingLayoutShell` bottom tabs — see [index-landing.md](./index-landing.md) § Mobile shell                                                              |
 
 ### Vendors named on the legal pages
 
-| Vendor               | What it does                         | What it never receives                                      |
-| -------------------- | ------------------------------------ | ----------------------------------------------------------- |
-| Supabase             | Auth, database, storage, edge        | n/a                                                         |
-| PostHog              | Product analytics and funnels        | Error reports, guest email, message bodies, tokens          |
-| Sentry               | Error monitoring                     | Names, emails, phone numbers, message content, IP addresses |
-| Resend               | Transactional email                  | n/a                                                         |
-| PayMongo             | Parking and plan payments            | Full card numbers (collected on PayMongo's own pages)       |
-| Cloudflare Turnstile | Bot checks on forms and sign-in      | n/a                                                         |
-| Google Gemini / Groq | AI checks, replies, assistant, voice | Raw voice audio is not stored by us                         |
+| Vendor                      | What it does                                                                                  | What it never receives                                      |
+| --------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Supabase                    | Auth, database, storage, edge                                                                 | n/a                                                         |
+| PostHog                     | Product analytics and funnels                                                                 | Error reports, guest email, message bodies, tokens          |
+| Sentry                      | Error monitoring                                                                              | Names, emails, phone numbers, message content, IP addresses |
+| Resend                      | Transactional email                                                                           | n/a                                                         |
+| PayMongo                    | Parking and plan payments                                                                     | Full card numbers (collected on PayMongo's own pages)       |
+| Cloudflare Turnstile        | Bot checks on forms and sign-in                                                               | n/a                                                         |
+| Anthropic (Claude) / OpenAI | AI checks, review drafts, analytics, marketing drafts (first choice where their evals passed) | Voice audio                                                 |
+| Google Gemini / Groq        | AI checks, replies, assistant, voice                                                          | Raw voice audio is not stored by us                         |
 
 PostHog no longer records errors; Sentry does not record product analytics. Both scrub the
 same deny list (`ui/src/lib/telemetry/scrub.ts`). Ship copy changes here **before** turning
