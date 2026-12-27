@@ -17,6 +17,7 @@ import { QR_URL_TTL_SEC, signManualPaymentAccounts } from '../_shared/manualPaym
 import { serveSuperAdmin } from '../_shared/serveEdge.ts';
 import {
   ACCOUNT_ID_RE,
+  fileTooLargeMessage,
   MANUAL_PAYMENTS_BUCKET,
   ManualPaymentInputError,
   MAX_INSTRUCTIONS_LENGTH,
@@ -25,6 +26,7 @@ import {
   readManualPaymentAccounts,
   receiptExtension,
   type ReceiptMime,
+  uploadExceeds,
   validateReceiptBytes,
 } from '../_shared/manualPaymentReceipt.ts';
 import { logSuperAdminAction } from '../_shared/superAdminAudit.ts';
@@ -69,6 +71,9 @@ serveSuperAdmin('platform-payment-settings', async (req, user) => {
   }
 
   if (req.method === 'POST') {
+    if (uploadExceeds(req, MAX_QR_BYTES)) {
+      return jsonError(req, fileTooLargeMessage(MAX_QR_BYTES), 413);
+    }
     const form = await req.formData().catch(() => null);
     if (!form || form.get('action') !== 'upload_qr') return jsonError(req, 'Unknown action');
     const accountId = String(form.get('accountId') ?? '')
@@ -77,6 +82,7 @@ serveSuperAdmin('platform-payment-settings', async (req, user) => {
     const file = form.get('file');
     if (!ACCOUNT_ID_RE.test(accountId)) return jsonError(req, 'Account id is invalid');
     if (!(file instanceof File) || file.size === 0) return jsonError(req, 'Attach the QR image');
+    if (file.size > MAX_QR_BYTES) return jsonError(req, fileTooLargeMessage(MAX_QR_BYTES), 413);
     const bytes = new Uint8Array(await file.arrayBuffer());
     let mime: ReceiptMime;
     try {

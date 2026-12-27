@@ -38,8 +38,12 @@ const KIND_LABELS: Record<ManualReceiptKindFilter, string> = {
   org_subscription: 'Plans',
 };
 
-function pick<T extends string>(value: string | null, allowed: T[], fallback: T): T {
-  return allowed.includes(value as T) ? (value as T) : fallback;
+function isOneOf<T extends string>(value: string | null, allowed: readonly T[]): value is T {
+  return allowed.some((entry) => entry === value);
+}
+
+function pick<T extends string>(value: string | null, allowed: readonly T[], fallback: T): T {
+  return isOneOf(value, allowed) ? value : fallback;
 }
 
 function ReceiptRow({

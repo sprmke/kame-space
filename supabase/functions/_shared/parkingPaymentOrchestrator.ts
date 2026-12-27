@@ -281,7 +281,7 @@ export async function createParkingPaymentTransaction(
       payment_fee_amount: mode === 'manual' ? 0 : amounts.paymentFeeAmount,
       platform_net_total:
         mode === 'manual'
-          ? amounts.platformNetTotal + amounts.paymentFeeAmount
+          ? Math.round((amounts.platformNetTotal + amounts.paymentFeeAmount) * 100) / 100
           : amounts.platformNetTotal,
       nights: amounts.nights,
       booking_channel: bookingChannel,

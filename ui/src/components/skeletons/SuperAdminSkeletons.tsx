@@ -634,7 +634,7 @@ export function SuperAdminOrgHubBodySkeleton() {
 }
 
 /** Payment reviews: status tabs + type select, then receipt rows. */
-export function SuperAdminPaymentReviewsBodySkeleton({ rows = 4 }: { rows?: number }) {
+export function SuperAdminPaymentReviewsBodySkeleton() {
   return (
     <div
       role="status"
@@ -647,7 +647,7 @@ export function SuperAdminPaymentReviewsBodySkeleton({ rows = 4 }: { rows?: numb
         <Skeleton className="h-11 w-full rounded-md sm:w-44" />
       </div>
       <ul className="space-y-2">
-        {Array.from({ length: rows }).map((_, index) => (
+        {Array.from({ length: 4 }).map((_, index) => (
           <li key={index} className="surface-card flex min-h-[64px] items-center gap-3 p-3 sm:p-4">
             <div className="min-w-0 flex-1 space-y-2">
               <Skeleton className="h-4 w-28" />

@@ -1,4 +1,10 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  skipToken,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { callEdgeFunction } from '@/features/dashboard/org/lib/edgeClient';
@@ -63,16 +69,18 @@ export function useManualPaymentReviews(
   });
 }
 
+const RECEIPT_FILE_URL_TTL_MS = 10 * 60_000;
+
 export function useManualPaymentReceipt(id: string | null) {
   return useQuery({
     queryKey: [...REVIEWS_KEY, 'detail', id],
-    enabled: Boolean(id),
-    // The file link is signed for 10 minutes.
-    staleTime: 5 * 60_000,
-    queryFn: () =>
-      callEdgeFunction<{ receipt: ManualPaymentReceipt & { fileUrl: string | null } }>(
-        `manual-payment-reviews?id=${encodeURIComponent(id ?? '')}`
-      ).then((data) => data.receipt),
+    staleTime: RECEIPT_FILE_URL_TTL_MS / 2,
+    queryFn: id
+      ? () =>
+          callEdgeFunction<{ receipt: ManualPaymentReceipt & { fileUrl: string | null } }>(
+            `manual-payment-reviews?id=${encodeURIComponent(id)}`
+          ).then((data) => data.receipt)
+      : skipToken,
   });
 }
 

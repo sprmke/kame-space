@@ -29,15 +29,11 @@ export function OnlinePaymentsCard({ settings }: { settings: PlatformPaymentSett
   const [pending, setPending] = useState<boolean | null>(null);
   const enabled = settings.paymongoEnabled;
   const canTurnOn = settings.paymongoConfigured;
+  const hasAccounts = settings.manualPaymentAccounts.length > 0;
 
-  const confirm = async () => {
+  const confirm = () => {
     if (pending === null) return;
-    try {
-      await save.mutateAsync({ paymongoEnabled: pending });
-      setPending(null);
-    } catch {
-      // The mutation shows the error; keep the dialog open to retry.
-    }
+    save.mutate({ paymongoEnabled: pending }, { onSuccess: () => setPending(null) });
   };
 
   return (
@@ -46,7 +42,9 @@ export function OnlinePaymentsCard({ settings }: { settings: PlatformPaymentSett
       description={
         enabled
           ? 'Parking and plan payments go through PayMongo.'
-          : 'Payers send a bank transfer or e-wallet payment and upload the receipt for review.'
+          : hasAccounts
+            ? 'Payers send a bank transfer or e-wallet payment and upload the receipt for review.'
+            : 'Payers stay on PayMongo until you add a payee account below.'
       }
       icon={<Globe className="text-muted-foreground size-4" aria-hidden />}
       headerAction={
@@ -83,7 +81,9 @@ export function OnlinePaymentsCard({ settings }: { settings: PlatformPaymentSett
             <AlertDialogDescription>
               {pending
                 ? 'New payments go through PayMongo. Receipts already uploaded stay in Payment reviews until you check them.'
-                : 'New payments become bank transfers to the accounts on this page. PayMongo links already sent keep working.'}
+                : hasAccounts
+                  ? 'New payments become bank transfers to the accounts on this page. PayMongo links already sent keep working.'
+                  : 'Bank transfers start once you add a payee account on this page. Until then payers stay on PayMongo.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -92,7 +92,7 @@ export function OnlinePaymentsCard({ settings }: { settings: PlatformPaymentSett
               disabled={save.isPending}
               onClick={(event) => {
                 event.preventDefault();
-                void confirm();
+                confirm();
               }}
             >
               {save.isPending ? 'Saving…' : pending ? 'Turn on' : 'Turn off'}

@@ -6,8 +6,7 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
   await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 }
 
-/** 1x1 transparent PNG so the receipt preview has something to load. */
-const RECEIPT_PNG =
+const ONE_PIXEL_PNG_BASE64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
 export const mockWaitingReceipt = {
@@ -51,7 +50,7 @@ export const mockPlanReceipt = {
   booking: null,
 };
 
-export const mockPaymentSettings = {
+const mockPaymentSettings = {
   paymongoEnabled: false,
   paymongoConfigured: false,
   manualPaymentAccounts: [
@@ -75,7 +74,7 @@ export const mockPaymentSettings = {
   updatedAt: '2026-12-20T00:00:00.000Z',
 };
 
-export type ReviewRequest = Record<string, unknown>;
+type ReviewRequest = Record<string, unknown>;
 
 /** Super-admin session with mocked receipts queue, receipt detail, review POST and settings. */
 export async function installManualPaymentsMocks(page: Page) {
@@ -86,7 +85,7 @@ export async function installManualPaymentsMocks(page: Page) {
     route.fulfill({
       status: 200,
       contentType: 'image/png',
-      body: Buffer.from(RECEIPT_PNG, 'base64'),
+      body: Buffer.from(ONE_PIXEL_PNG_BASE64, 'base64'),
     })
   );
 

@@ -15,7 +15,12 @@
 
 import { type ActorContext, buildActorContext } from '../_shared/activityLog.ts';
 import { jsonResponse, jsonSuccess, requireHttpMethod } from '../_shared/httpResponse.ts';
-import { isManualPaymentKind } from '../_shared/manualPaymentReceipt.ts';
+import {
+  fileTooLargeMessage,
+  isManualPaymentKind,
+  MAX_RECEIPT_BYTES,
+  uploadExceeds,
+} from '../_shared/manualPaymentReceipt.ts';
 import {
   loadManualPaymentTarget,
   ManualPaymentError,
@@ -47,6 +52,10 @@ serveAuthenticated('submit-manual-payment', async (req, user) => {
   });
   if (limited) return limited;
 
+  if (uploadExceeds(req, MAX_RECEIPT_BYTES)) {
+    return errorBody(req, fileTooLargeMessage(MAX_RECEIPT_BYTES), 413, 'file_too_large');
+  }
+
   let form: FormData;
   try {
     form = await req.formData();
@@ -63,6 +72,9 @@ serveAuthenticated('submit-manual-payment', async (req, user) => {
   const file = form.get('file');
   if (!(file instanceof File) || file.size === 0) {
     return errorBody(req, 'Attach a photo or PDF of your receipt', 400, 'missing_file');
+  }
+  if (file.size > MAX_RECEIPT_BYTES) {
+    return errorBody(req, fileTooLargeMessage(MAX_RECEIPT_BYTES), 413, 'file_too_large');
   }
 
   const target = await loadManualPaymentTarget(kind, transactionId);
