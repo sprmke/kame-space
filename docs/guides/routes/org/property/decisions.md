@@ -48,7 +48,7 @@ moves a past date to today, and the guest update says the right day.
 - **Tell AI** sends a short instruction ("move it to Monday"); the AI rewrites the draft, which
   still waits for approval. The AI cannot change who gets messaged. When the instruction states a
   lasting fact ("call Mang Jun, he's our plumber"), a second card, **Remember this**, appears with
-  the note the AI wants to keep for this property.
+  the note the AI wants to keep for this property, and a short message says so.
 - **Remember this** cards: **Save note** adds it to Settings > AI features > What the AI knows,
   **Edit** changes the text or type first, **Decline** drops it. Undo on the Done tab removes the
   note again. Members who cannot change AI settings see the card without buttons. Turn these off
@@ -99,16 +99,17 @@ in chat. You decide: approve it, change it first, tell the AI what to change, or
 
 ## Permissions
 
-| Capability                         | Required permission                                                                  |
-| ---------------------------------- | ------------------------------------------------------------------------------------ |
-| Open Decisions                     | `maintenance:view`                                                                   |
-| Approve, edit, Tell AI             | `maintenance.reminders:add` (+ `aiDashboardAssistant` plan)                          |
-| Decline                            | `maintenance.reminders:add`                                                          |
-| Undo                               | `maintenance.reminders:delete`                                                       |
-| Open chat link                     | `inbox:view`                                                                         |
-| Save, edit, decline or undo a note | `maintenance:view` + `org.settings.aiAssistant:edit` (+ `aiDashboardAssistant` plan) |
-| Guest update sent                  | approver also has `inbox.messages:edit`                                              |
-| Turn agents on                     | `org.settings.aiAssistant:edit` (org settings)                                       |
+| Capability                   | Required permission                                                                           |
+| ---------------------------- | --------------------------------------------------------------------------------------------- |
+| Open Decisions               | `maintenance:view`                                                                            |
+| Approve, edit, Tell AI       | `maintenance.reminders:add` (+ `aiDashboardAssistant` plan)                                   |
+| Decline                      | `maintenance.reminders:add`                                                                   |
+| Undo                         | `maintenance.reminders:delete`                                                                |
+| Open chat link               | `inbox:view`                                                                                  |
+| Save, edit or decline a note | `maintenance.reminders:add` + `org.settings.aiAssistant:edit` (+ `aiDashboardAssistant` plan) |
+| Undo a saved note            | `maintenance.reminders:delete` + `org.settings.aiAssistant:edit`                              |
+| Guest update sent            | approver also has `inbox.messages:edit`                                                       |
+| Turn agents on               | `org.settings.aiAssistant:edit` (org settings)                                                |
 
 ---
 
