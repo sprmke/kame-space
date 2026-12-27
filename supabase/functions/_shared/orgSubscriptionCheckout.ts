@@ -210,7 +210,7 @@ export async function createOrgSubscriptionCheckoutLink(input: {
         checkoutUrl: (prior.checkout_url as string | null) ?? null,
         transactionId: prior.id as string,
         reused: true,
-        paidWithCredit: prior.status === 'paid' && !prior.checkout_url,
+        paidWithCredit: prior.status === 'paid' && prior.provider === 'credit',
         purpose: (prior.purpose as CheckoutPurpose | null) ?? 'renewal',
         chargePhp: Number(prior.amount ?? 0),
         planName: '',
