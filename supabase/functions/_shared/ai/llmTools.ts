@@ -37,6 +37,7 @@ import {
 import {
   buildAnthropicToolBody,
   buildChatToolBody,
+  canForceToolCall,
   MISSING_THOUGHT_SIGNATURE_PLACEHOLDER,
   parseAnthropicToolResponse,
   parseChatToolResponse,
@@ -258,6 +259,9 @@ function callToolStep(
 /** OpenAI-compatible chat rejects more tools than this in one request. */
 const CHAT_MAX_TOOLS = 128;
 
+/** Not yet run on the guest tool eval (#950). */
+const NOT_IN_TOOL_LOOP: ReadonlySet<ChainStep['provider']> = new Set(['groq']);
+
 function toolSteps(req: LlmToolRequest): ChainStep[] {
   const mimeTypes = (req.history ?? []).flatMap((content) =>
     content.parts.flatMap((part) => ('inlineData' in part ? [part.inlineData.mimeType] : []))
@@ -265,9 +269,11 @@ function toolSteps(req: LlmToolRequest): ChainStep[] {
   const tooManyForChat = (req.tools?.length ?? 0) > CHAT_MAX_TOOLS;
   return getModelConfig(req.feature).chain.filter(
     (step) =>
+      !NOT_IN_TOOL_LOOP.has(step.provider) &&
       isProviderConfigured(step.provider) &&
       mimeTypes.every((mimeType) => acceptsMimeType(step.provider, mimeType)) &&
-      !(tooManyForChat && isChatProvider(step.provider))
+      !(tooManyForChat && isChatProvider(step.provider)) &&
+      (req.toolMode !== 'any' || canForceToolCall(step.provider, step.model))
   );
 }
 
@@ -299,6 +305,7 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
     ? await computePromptFingerprint({
         prompt: `${req.prompt.id}@${req.prompt.version}`,
         model: config.model,
+        chain: config.chain.map((step) => `${step.provider}:${step.model}`),
         system: req.system,
         user: req.user ?? '',
         tools: req.tools?.map((t) => t.name) ?? [],
@@ -540,9 +547,10 @@ export async function generateStructuredViaTool<T>(
   }
 ): Promise<LlmToolStructuredResult<T>> {
   const { jsonSchema, schema, ...rest } = req;
-  const call = () =>
+  const call = (cache: LlmToolRequest['cache']) =>
     generateWithTools({
       ...rest,
+      cache,
       tools: [
         {
           name: 'extract_structured_data',
@@ -553,14 +561,15 @@ export async function generateStructuredViaTool<T>(
       toolMode: 'any',
     });
 
-  let result = await call();
+  let result = await call(rest.cache);
   let parsed = schema.safeParse(result.toolCalls[0]?.arguments);
   let creditsConsumed = result.creditsConsumed;
 
   // One retry when the model skipped the call or returned arguments that don't match the
-  // schema — a transient slip, not worth failing the whole turn over.
+  // schema — a transient slip, not worth failing the whole turn over. The retry skips the
+  // response cache, which holds the bad first answer.
   if (!parsed.success) {
-    result = await call();
+    result = await call(undefined);
     creditsConsumed += result.creditsConsumed;
     parsed = schema.safeParse(result.toolCalls[0]?.arguments);
   }

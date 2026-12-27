@@ -136,11 +136,15 @@ function emptyTurn(provider: 'anthropic' | ChatCompletionProvider): AiProviderEr
   );
 }
 
+/** Sonnet 5.5 rejects a forced `tool_choice` (`any` or `tool`). */
+export function canForceToolCall(provider: string, model: string): boolean {
+  return !(provider === 'anthropic' && model.startsWith('claude-sonnet'));
+}
+
 /**
  * Claude Messages body. Thinking stays off in the tool loop: the Gemini-shaped history cannot
  * carry Claude's thinking blocks back, and dropping them is only safe with thinking off. Sonnet
- * 5.5 turns it off with `between_tools` and rejects a forced `tool_choice`, so `any` becomes
- * `auto` there (the structured-output retry covers a skipped call).
+ * 5.5 turns it off with `between_tools`.
  */
 export function buildAnthropicToolBody(model: string, req: ToolTurnRequest) {
   const sonnet = model.startsWith('claude-sonnet');
@@ -176,7 +180,6 @@ export function buildAnthropicToolBody(model: string, req: ToolTurnRequest) {
       }
     }),
   }));
-  const toolChoice = req.toolMode === 'any' && sonnet ? 'auto' : req.toolMode;
   return {
     model,
     max_tokens: req.maxOutputTokens,
@@ -189,7 +192,7 @@ export function buildAnthropicToolBody(model: string, req: ToolTurnRequest) {
             description: tool.description,
             input_schema: toolParametersToJsonSchema(tool.parameters),
           })),
-          tool_choice: { type: toolChoice },
+          tool_choice: { type: req.toolMode },
         }
       : {}),
     thinking: { type: sonnet ? 'between_tools' : 'disabled' },

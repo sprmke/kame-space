@@ -6,6 +6,7 @@ import { AiProviderError } from './llmTransport.ts';
 import {
   buildAnthropicToolBody,
   buildChatToolBody,
+  canForceToolCall,
   MISSING_THOUGHT_SIGNATURE_PLACEHOLDER,
   parseAnthropicToolResponse,
   parseChatToolResponse,
@@ -106,12 +107,14 @@ Deno.test('a call the loop did not run still gets a result, so the next round is
   ]);
 });
 
-Deno.test('Sonnet 5.5 gets auto instead of a forced tool choice, and between_tools', () => {
-  const sonnet = buildAnthropicToolBody('claude-sonnet-5-5', turn({ toolMode: 'any' }));
-  assertEquals(sonnet.tool_choice, { type: 'auto' });
+Deno.test('Sonnet 5.5 turns thinking off with between_tools and cannot force a tool', () => {
+  const sonnet = buildAnthropicToolBody('claude-sonnet-5-5', turn());
   assertEquals(sonnet.thinking, { type: 'between_tools' });
+  assertEquals(canForceToolCall('anthropic', 'claude-sonnet-5-5'), false);
   const haiku = buildAnthropicToolBody('claude-haiku-5-5', turn({ toolMode: 'any' }));
   assertEquals(haiku.tool_choice, { type: 'any' });
+  assertEquals(haiku.thinking, { type: 'disabled' });
+  assertEquals(canForceToolCall('anthropic', 'claude-haiku-5-5'), true);
 });
 
 Deno.test('tool parameters convert to JSON Schema with open objects', () => {

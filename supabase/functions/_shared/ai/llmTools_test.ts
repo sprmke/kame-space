@@ -335,6 +335,52 @@ Deno.test('the tool loop fails over from a rate-limited Claude to OpenAI tool ca
   );
 });
 
+Deno.test('a forced tool call skips Sonnet, which cannot force one', async () => {
+  await withKeys({ ANTHROPIC_API_KEY: 'a1', GEMINI_API_KEY: 'g1' }, async () => {
+    Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'anthropic,gemini_paid');
+    const urls: string[] = [];
+    globalThis.fetch = ((url: string) => {
+      urls.push(String(url));
+      return Promise.resolve(withCall({ ok: true }));
+    }) as typeof fetch;
+    try {
+      const result = await generateStructuredViaTool(request);
+      assertEquals(result.data, { ok: true });
+      assert(
+        urls.every((u) => !u.includes('anthropic')),
+        'Sonnet is not asked'
+      );
+    } finally {
+      Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT');
+    }
+  });
+});
+
+Deno.test('the guest tool loop does not fall back to Groq', async () => {
+  await withKeys({ GEMINI_API_KEY: 'g1', GROQ_API_KEY: 'q1' }, async () => {
+    const urls: string[] = [];
+    globalThis.fetch = ((url: string) => {
+      urls.push(String(url));
+      return Promise.resolve(Response.json({ error: { message: 'down' } }, { status: 503 }));
+    }) as typeof fetch;
+    await assertRejects(() =>
+      generateWithTools({
+        feature: 'inbox_auto_reply',
+        prompt: { id: 'test_guest_tools', version: '1' },
+        system: 'You help guests.',
+        user: 'Is parking free?',
+        tools: [lookup],
+        billing: { organizationId: null },
+      })
+    );
+    assert(urls.length > 0);
+    assert(
+      urls.every((u) => !u.includes('groq')),
+      'Groq is not asked'
+    );
+  });
+});
+
 /** A Gemini SSE stream that sends `events`, then fails when `fail` is set. */
 function sseResponse(events: unknown[], fail: boolean): Response {
   const encoder = new TextEncoder();
