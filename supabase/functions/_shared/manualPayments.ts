@@ -453,22 +453,31 @@ export async function approveManualPayment(input: {
         : await applyOrgApproval(receipt, reviewedAt, input.reviewer.id);
   } catch (err) {
     console.error('[manualPayments] approve fulfillment failed:', err);
-    const reopened = await claimReceipt(receipt.id, 'approved', {
-      status: 'submitted',
-      amount_received: null,
-      reviewed_by: null,
-      reviewed_at: null,
-      review_note: null,
-    }).catch(() => false);
+    // Only undo when nothing moved yet; a half-applied approval must not be retried blindly.
+    const untouched = await ledgerStillAwaitingPayment(receipt).catch(() => false);
+    const reopened =
+      untouched &&
+      (await claimReceipt(receipt.id, 'approved', {
+        status: 'submitted',
+        amount_received: null,
+        reviewed_by: null,
+        reviewed_at: null,
+        review_note: null,
+      }).catch(() => false));
     if (!reopened) {
       await raiseOpsAlertAfterResponse({
         key: `${opsAlertKey(receipt.id)}:apply-failed`,
         tier: 'p1',
         source: 'edge',
-        title: 'Payment approval failed and could not be undone',
-        summary: `Receipt ${receipt.id} is marked approved but the payment was not applied.`,
+        title: 'Payment approval stopped part way',
+        summary: `Receipt ${receipt.id} is marked approved but applying it failed. Check the booking or plan by hand.`,
         links: { review: reviewQueueUrl() },
       });
+      throw new ManualPaymentError(
+        'Approval stopped part way. The team was alerted; do not approve it again.',
+        500,
+        'apply_partial'
+      );
     }
     throw new ManualPaymentError(
       'Approval could not be applied. Nothing changed, try again.',
@@ -477,13 +486,7 @@ export async function approveManualPayment(input: {
     );
   }
 
-  const { error: outcomeError } = await createServiceClient()
-    .from('manual_payment_receipts')
-    .update({ outcome })
-    .eq('id', receipt.id);
-  if (outcomeError) {
-    console.error('[manualPayments] approval outcome not saved:', outcomeError.message);
-  }
+  await saveApprovalOutcome(receipt.id, outcome);
 
   await logActivity({
     action:
@@ -502,6 +505,46 @@ export async function approveManualPayment(input: {
   await resolveOpsAlert(opsAlertKey(receipt.id), 'Approved');
 
   return { outcome };
+}
+
+/** True while the ledger row (and for parking, the booking) is still waiting for this money. */
+async function ledgerStillAwaitingPayment(receipt: ReceiptRow): Promise<boolean> {
+  const sb = createServiceClient();
+  const table =
+    receipt.kind === 'parking_booking' ? 'parking_payment_transactions' : 'org_payment_transactions';
+  const { data: txn, error } = await sb
+    .from(table)
+    .select('status')
+    .eq('id', receipt.transaction_id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (txn?.status !== 'pending') return false;
+  if (receipt.kind !== 'parking_booking') return true;
+  const { data: booking, error: bookingError } = await sb
+    .from('guest_submissions')
+    .select('status')
+    .eq('id', receipt.booking_id)
+    .maybeSingle();
+  if (bookingError) throw new Error(bookingError.message);
+  return booking?.status === 'PENDING_PAYMENT';
+}
+
+/** The outcome closes the receipt; until it is written the receipt still counts as open. */
+async function saveApprovalOutcome(receiptId: string, outcome: ManualReceiptOutcome) {
+  const write = () =>
+    createServiceClient().from('manual_payment_receipts').update({ outcome }).eq('id', receiptId);
+  let { error } = await write();
+  if (error) ({ error } = await write());
+  if (!error) return;
+  console.error('[manualPayments] approval outcome not saved:', error.message);
+  await raiseOpsAlertAfterResponse({
+    key: `${opsAlertKey(receiptId)}:outcome`,
+    tier: 'p1',
+    source: 'edge',
+    title: 'Payment approved but its outcome was not saved',
+    summary: `Receipt ${receiptId}: set outcome to ${outcome} by hand so billing and cancel work again.`,
+    links: { review: reviewQueueUrl() },
+  });
 }
 
 async function applyParkingApproval(

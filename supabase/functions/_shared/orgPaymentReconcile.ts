@@ -121,8 +121,11 @@ export async function expireAllPendingOrgCheckouts(organizationId: string): Prom
     .eq('status', 'pending')
     // One open checkout per org by unique index; the cap only guards legacy rows.
     .limit(20);
+  // A receipt under review is money in flight: the reviewer settles that row, never this call.
+  const underReview = await orgTransactionsUnderReview((rows ?? []).map((row) => String(row.id)));
   let count = 0;
   for (const row of rows ?? []) {
+    if (underReview.has(String(row.id))) continue;
     // A checkout that was paid a moment ago must be applied, not expired.
     const result = await reconcilePendingOrgPaymentTransaction(row.id as string, { force: true });
     if (result === 'fulfilled') continue;
