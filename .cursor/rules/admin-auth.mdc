@@ -79,6 +79,8 @@ Server-side `DevControlFlags` in `_shared/workflowOrchestrator.ts` are also used
 - The public functions (`submit-form`, `get-form`, `get-booked-dates`, `get-guest-payment-info`, `get-sd-form`, `submit-sd-form`) keep `verify_jwt = false` — guests must still be able to hit them with only the anon key.
 - **`copy-property-settings`** is **not** a `verifyAdminJwt` admin function. It uses `serveAuthenticated` + **`verifyPropertyAccess`**: source requires `settings:view`; each selected group on each target is checked for that group's edit leaf(s) (and plan feature when gated). Permission/plan misses are **skipped and reported** per target/group — the batch does not hard-fail. Same-org targets only. See `.cursor/rules/supabase-edge-functions.mdc` and `docs/guides/routes/org/properties.md`.
 
+**Agent tokens (`kame_agt_…`)** reach only the operations in `_shared/agentAccess/registry.ts`. `verifyAdminJwt`, `verifySuperAdminJwt` and `tryGetAuthenticatedUser` must keep refusing them, and a new auth helper that reads the bearer itself must call `refuseAgentToken(req)`. Contract: `docs/architecture/edge-functions.md` → Agent access.
+
 ## 7. Env vars summary (new)
 
 | Var                                    | Scope | Purpose                                                                                                                                                                                                                                                                       |
