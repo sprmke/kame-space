@@ -10,7 +10,9 @@
  * Spend is the sum of `ai_provider_usage_daily` since the cycle start, which the gateway
  * increments with the answering provider on every non-cached call (`recordProviderSpend`). It is
  * cached per isolate for CACHE_TTL_MS, so a cap can be overshot by about a minute of spend. A
- * failed read lets the call through (with a warning): a broken table must not turn AI off.
+ * failed or slow (over 2 s) read lets the call through (with a warning): a broken table must not
+ * turn AI off. OpenCode Go is a flat plan priced at 0, so its recorded spend stays 0 and its cap
+ * never trips unless a price is configured.
  */
 
 import { logEvent } from '../requestLog.ts';
@@ -18,6 +20,25 @@ import { createClient } from '../supabaseJs.ts';
 import { type AiProvider, type ProviderId, providerVendor } from './providers.ts';
 
 const CACHE_TTL_MS = 60_000;
+const DEFAULT_DB_TIMEOUT_MS = 2_000;
+let dbTimeoutMs = DEFAULT_DB_TIMEOUT_MS;
+
+/** Rejects when `work` takes longer than the database timeout, so a hung table never stalls a call. */
+function withDbTimeout<T>(work: PromiseLike<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timed out')), dbTimeoutMs);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
 
 type SpendReader = (provider: AiProvider, sinceDate: string) => Promise<number>;
 
@@ -79,6 +100,11 @@ export function setProviderSpendReaderForTests(reader: SpendReader | null): void
 export function resetProviderBudgetForTests(): void {
   cache.clear();
   readSpend = readSpendFromDb;
+  dbTimeoutMs = DEFAULT_DB_TIMEOUT_MS;
+}
+
+export function setProviderBudgetTimeoutForTests(ms: number): void {
+  dbTimeoutMs = ms;
 }
 
 function spendThisCycle(provider: AiProvider, cycleStart: string, now: number) {
@@ -86,7 +112,7 @@ function spendThisCycle(provider: AiProvider, cycleStart: string, now: number) {
   if (hit && hit.cycleStart === cycleStart && now - hit.at < CACHE_TTL_MS) {
     return hit.spentUsd;
   }
-  const spentUsd = readSpend(provider, cycleStart).catch((err: Error) => {
+  const spentUsd = withDbTimeout(readSpend(provider, cycleStart)).catch((err: Error) => {
     logEvent('warn', {
       fn: 'ai-gateway',
       requestId: 'none',
@@ -132,18 +158,26 @@ export async function stepsWithinBudget<T extends { provider: ProviderId }>(
 export async function recordProviderSpend(provider: AiProvider, costUsd: number): Promise<void> {
   const sb = db();
   if (!sb) return;
-  const { error } = await sb.rpc('increment_ai_provider_usage_daily', {
-    p_provider: provider,
-    p_usage_date: new Date().toISOString().slice(0, 10),
-    p_call_count: 1,
-    p_cost_usd: Math.max(0, costUsd),
-  });
-  if (error) {
+  let failure: string | null = null;
+  try {
+    const { error } = await withDbTimeout(
+      sb.rpc('increment_ai_provider_usage_daily', {
+        p_provider: provider,
+        p_usage_date: new Date().toISOString().slice(0, 10),
+        p_call_count: 1,
+        p_cost_usd: Math.max(0, costUsd),
+      })
+    );
+    if (error) failure = error.message;
+  } catch (err) {
+    failure = (err as Error).message;
+  }
+  if (failure) {
     logEvent('warn', {
       fn: 'ai-gateway',
       requestId: 'none',
       event: 'ai.provider.spend_record_failed',
-      meta: { provider, error: error.message },
+      meta: { provider, error: failure },
     });
   }
 }

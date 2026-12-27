@@ -9,6 +9,7 @@ import {
   creditCycleStart,
   providerBudgetCapUsd,
   resetProviderBudgetForTests,
+  setProviderBudgetTimeoutForTests,
   setProviderSpendReaderForTests,
   stepsWithinBudget,
 } from './providerBudget.ts';
@@ -98,6 +99,14 @@ Deno.test('stepsWithinBudget - a failed spend read fails open', async () => {
       assertEquals(providersOf(await stepsWithinBudget([CLAUDE, GROQ])), ['anthropic', 'groq']);
     }
   );
+});
+
+Deno.test('stepsWithinBudget - a spend read that hangs fails open', async () => {
+  await withBudget({ AI_BUDGET_USD_ANTHROPIC: '10' }, {}, async () => {
+    setProviderBudgetTimeoutForTests(20);
+    setProviderSpendReaderForTests(() => new Promise<number>(() => {}));
+    assertEquals(providersOf(await stepsWithinBudget([CLAUDE, GROQ])), ['anthropic', 'groq']);
+  });
 });
 
 Deno.test('stepsWithinBudget - spend is cached for 60 seconds, then read again', async () => {
