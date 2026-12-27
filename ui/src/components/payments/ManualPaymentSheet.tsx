@@ -33,7 +33,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
       variant="ghost"
       size="icon"
       className="size-11 shrink-0"
-      aria-label={`Copy ${label}`}
+      aria-label={copied ? `${label[0].toUpperCase()}${label.slice(1)} copied` : `Copy ${label}`}
       onClick={() => {
         void navigator.clipboard.writeText(value).then(
           () => {
@@ -45,6 +45,9 @@ function CopyButton({ value, label }: { value: string; label: string }) {
       }}
     >
       {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
+      <span className="sr-only" aria-live="polite">
+        {copied ? 'Copied' : ''}
+      </span>
     </Button>
   );
 }
@@ -240,7 +243,7 @@ export function ManualPaymentSheet({ open, onOpenChange, kind, checkout, onSubmi
         onOpenChange={guardedOpenChange}
         title="Pay by bank transfer"
         sizeClassName="max-w-[min(calc(100vw-1.5rem),32rem)] sm:max-w-[min(90vw,32rem)]"
-        heightClassName="max-h-[min(92dvh,48rem)]"
+        heightClassName="max-h-[min(92dvh,48rem)] max-lg:h-[min(92dvh,48rem)]"
         footer={
           <Button
             type="button"
