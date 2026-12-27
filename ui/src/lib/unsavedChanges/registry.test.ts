@@ -27,6 +27,9 @@ describe('unsaved guard registry', () => {
     const question = { title: 'Leave?', description: 'Gone.', stay: 'Stay', leave: 'Leave' };
     registry.register({ id: 'token', isDirty: () => true, question });
     expect(registry.getQuestion(nav())).toEqual(question);
+    registry.register({ id: 'token', isDirty: () => true, question, save: () => true });
+    expect(registry.getQuestion(nav())).toBeUndefined();
+    registry.register({ id: 'token', isDirty: () => true, question });
     registry.register({ id: 'form', isDirty: () => true });
     expect(registry.getQuestion(nav())).toBeUndefined();
   });

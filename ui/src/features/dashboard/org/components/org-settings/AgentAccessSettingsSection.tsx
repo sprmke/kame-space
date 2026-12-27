@@ -156,8 +156,8 @@ function TokenRow({ token, onRevoke }: { token: AgentToken; onRevoke: () => void
 }
 
 const LEAVE_TOKEN = {
-  title: 'Leave without the token?',
-  description: 'It shows only once. It stays active until you revoke it.',
+  title: 'Leave this screen?',
+  description: 'You cannot see this token again. It stays active until you revoke it.',
   stay: 'Stay',
   leave: 'Leave',
 } satisfies GuardQuestion;

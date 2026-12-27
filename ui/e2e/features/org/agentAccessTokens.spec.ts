@@ -165,9 +165,11 @@ test.describe('@ci agent access', () => {
     await page.mouse.click(5, 5);
     await expect(token).toHaveValue(TOKEN);
     await expect(page.getByRole('dialog').getByRole('button')).toHaveText(['Copy', 'Done']);
-    const confirm = page.getByRole('alertdialog', { name: 'Leave without the token?' });
+    const confirm = page.getByRole('alertdialog', { name: 'Leave this screen?' });
     await page.keyboard.press('F5');
-    await expect(confirm).toContainText('It shows only once. It stays active until you revoke it.');
+    await expect(confirm).toContainText(
+      'You cannot see this token again. It stays active until you revoke it.'
+    );
     await expect(confirm.getByRole('button')).toHaveText(['Stay', 'Leave']);
     await expectTapHeight(confirm.getByRole('button'));
     await confirm.getByRole('button', { name: 'Stay' }).click();
@@ -213,17 +215,18 @@ test.describe('@ci agent access', () => {
           'a[href^="/org/"]:not([href*="/settings"])'
         );
         link?.click();
+        return link !== null;
       });
     const confirm = page.getByRole('alertdialog');
-    await openAnotherPage();
+    expect(await openAnotherPage()).toBe(true);
     await confirm.getByRole('button', { name: 'Stay' }).click();
     await expect(confirm).toHaveCount(0);
     await expect(token).toHaveValue(TOKEN);
-    await openAnotherPage();
+    expect(await openAnotherPage()).toBe(true);
     await confirm.getByRole('button', { name: 'Leave' }).click();
     await expect(page).not.toHaveURL(/\/settings/);
     await expect(confirm).toHaveCount(0);
-    expect(await titles.evaluate((seen) => [...seen])).toEqual(['Leave without the token?']);
+    expect(await titles.evaluate((seen) => [...seen])).toEqual(['Leave this screen?']);
   });
 
   test('Manage has a 44px tap area on tablets', async ({ page }) => {

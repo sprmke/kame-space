@@ -62,7 +62,7 @@ export function createUnsavedGuardRegistry() {
     /** The entry's own question, only when nothing else would be lost with it. */
     getQuestion(nav?: GuardNavigation): GuardQuestion | undefined {
       const blocking = this.getBlocking(nav);
-      return blocking.length === 1 ? blocking[0].question : undefined;
+      return blocking.length === 1 && !blocking[0].save ? blocking[0].question : undefined;
     },
 
     /** True only when every blocking entry can persist itself, so "Save & leave" is safe to offer. */

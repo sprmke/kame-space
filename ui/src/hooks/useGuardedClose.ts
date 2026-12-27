@@ -41,6 +41,8 @@ export function useGuardedClose({
   enabled = true,
 }: Options) {
   const [confirming, setConfirming] = useState(false);
+  // Taken when the dialog opens, so its words stay while it fades out.
+  const [asked, setAsked] = useState<GuardQuestion>();
   const [isSaving, setIsSaving] = useState(false);
   const active = enabled && isDirty;
   // Radix can fire a stray outside-dismiss right after the confirm unmounts; ignore it.
@@ -55,9 +57,11 @@ export function useGuardedClose({
 
   const requestClose = useCallback(() => {
     if (Date.now() < ignoreCloseUntilRef.current) return;
-    if (active) setConfirming(true);
-    else onOpenChange(false);
-  }, [active, onOpenChange]);
+    if (active) {
+      setAsked(question);
+      setConfirming(true);
+    } else onOpenChange(false);
+  }, [active, onOpenChange, question]);
 
   const handleOpenChange = useCallback(
     (next: boolean) => {
@@ -70,7 +74,7 @@ export function useGuardedClose({
   const dialogProps: UnsavedChangesDialogProps = {
     open: confirming && open,
     action: 'close',
-    question,
+    question: onSave ? undefined : asked,
     isSaving,
     onKeepEditing: () => {
       ignoreCloseUntilRef.current = Date.now() + 400;
