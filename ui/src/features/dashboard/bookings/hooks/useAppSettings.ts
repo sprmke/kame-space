@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import type { AiProviderName } from '@/features/dashboard/bookings/lib/aiProviderDisplay';
 import type { DocumentRequirement } from '@/features/dashboard/bookings/lib/documentRequirements';
 import { legacyGcashQrForPaymentMethods } from '@/features/dashboard/lib/storedMediaDisplay';
 import { scopedFunctionsUrl, usePropertyIdParam } from '@/features/dashboard/org/lib/adminApiScope';
@@ -69,6 +70,9 @@ export type PlatformSecretsStatus = {
   secretsEncryptionKeyConfigured: boolean;
   geminiApiKeyConfigured: boolean;
   groqApiKeyConfigured: boolean;
+  /** Absent when an older server answers. */
+  aiProviders?: AiProviderName[];
+  aiVerifyReady?: boolean;
 };
 
 export type AppSettingsDto = {
