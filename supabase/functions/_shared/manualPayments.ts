@@ -575,16 +575,18 @@ async function applyParkingApproval(
     rawPayload: { source: 'manual_receipt', receipt_id: receipt.id },
   });
   const sb = createServiceClient();
-  const { data: txn } = await sb
+  const { data: txn, error: txnError } = await sb
     .from('parking_payment_transactions')
     .select('status, failure_reason')
     .eq('id', receipt.transaction_id)
     .maybeSingle();
-  const { data: booking } = await sb
+  if (txnError) throw new Error(txnError.message);
+  const { data: booking, error: bookingError } = await sb
     .from('guest_submissions')
     .select('status')
     .eq('id', receipt.booking_id)
     .maybeSingle();
+  if (bookingError) throw new Error(bookingError.message);
   const confirmed =
     txn?.status === 'paid' &&
     !txn.failure_reason &&
@@ -610,11 +612,12 @@ async function applyOrgApproval(
     allowReopen: true,
   });
   if (result.applied) return 'confirmed';
-  const { data: txn } = await createServiceClient()
+  const { data: txn, error } = await createServiceClient()
     .from('org_payment_transactions')
     .select('status')
     .eq('id', receipt.transaction_id)
     .maybeSingle();
+  if (error) throw new Error(error.message);
   if (txn?.status === 'paid') return 'kept_as_credit';
   throw new Error(`org payment not applied: ${result.reason ?? 'unknown'}`);
 }

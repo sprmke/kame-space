@@ -8,6 +8,7 @@
 
 import { createServiceClient } from '../_shared/orgAuth.ts';
 import {
+  internalError,
   jsonError,
   jsonSuccess,
   readJsonBody,
@@ -99,7 +100,7 @@ serveSuperAdmin('platform-payment-settings', async (req, user) => {
     const { error: uploadError } = await supabase.storage
       .from(MANUAL_PAYMENTS_BUCKET)
       .upload(qrPath, bytes, { contentType: mime, upsert: false, cacheControl: '31536000' });
-    if (uploadError) return jsonError(req, 'Could not save the QR image', 500);
+    if (uploadError) throw internalError('Could not save the QR image', 'qr_upload_failed');
     const { data: signed } = await supabase.storage
       .from(MANUAL_PAYMENTS_BUCKET)
       .createSignedUrl(qrPath, QR_URL_TTL_SEC);
