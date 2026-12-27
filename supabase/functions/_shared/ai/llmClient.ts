@@ -18,6 +18,7 @@ import { z } from 'zod';
 import {
   estimateTokenCostUsd,
   getModelConfig,
+  hostCostUsd,
   type AiFeature,
   type ChainStep,
 } from '../aiModelRouter.ts';
@@ -241,6 +242,7 @@ export async function meter(
 ): Promise<number> {
   const { organizationId, mode = 'credits' } = req.billing;
   if (!organizationId || mode === 'none') return 0;
+  const priced = raw.step ?? getModelConfig(req.feature);
   const usage = {
     organizationId,
     propertyId: req.billing.propertyId ?? null,
@@ -251,11 +253,10 @@ export async function meter(
     outputTokens: raw.outputTokens,
     estimatedCostUsd: cacheHit
       ? (cachedCostUsd ?? 0)
-      : estimateTokenCostUsd(
-          raw.step ?? getModelConfig(req.feature),
-          raw.inputTokens,
-          raw.outputTokens
-        ),
+      : estimateTokenCostUsd(priced, raw.inputTokens, raw.outputTokens),
+    creditCostUsd: cacheHit
+      ? undefined
+      : hostCostUsd(req.feature, priced, raw.inputTokens, raw.outputTokens),
     cacheHit,
     actorUserId: req.billing.actorUserId ?? null,
     actorType: req.billing.actorType,

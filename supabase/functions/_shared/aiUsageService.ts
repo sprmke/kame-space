@@ -204,6 +204,8 @@ export type RecordAiUsageInput = {
   inputTokens?: number;
   outputTokens?: number;
   estimatedCostUsd?: number;
+  /** Cost the host's credits are charged for, when lower than the real cost (see hostCostUsd). */
+  creditCostUsd?: number;
   /** Set when this usage is a cache hit; still counted as 1 call but at zero cost. */
   cacheHit?: boolean;
   /** Who triggered this call, when known — attribution only, not an enforcement axis. */
@@ -1171,7 +1173,9 @@ export async function recordAiUsage(
     );
   }
   const creditsConsumed = estimateCreditsFromCostUsd(
-    estimatedCostUsd,
+    input.cacheHit
+      ? estimatedCostUsd
+      : Math.min(input.creditCostUsd ?? estimatedCostUsd, estimatedCostUsd),
     creditUnitUsd,
     Boolean(input.cacheHit)
   );
