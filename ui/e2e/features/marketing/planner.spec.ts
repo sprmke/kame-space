@@ -269,8 +269,6 @@ test.describe('@ci marketing planner', () => {
 
   // Incident #855
   test('closing the planner while AI Studio examples draw hides it within 5s', async ({ page }) => {
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
     await installPropertyTeamRbacMocks(page, 'full_access');
     await mockPlanner(page);
 
@@ -282,6 +280,8 @@ test.describe('@ci marketing planner', () => {
     await openPlanner(page);
     const planDialog = page.getByRole('dialog', { name: 'What to post' });
     await expect(planDialog.getByText('Open this weekend', { exact: true })).toBeVisible();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
     await planDialog.getByRole('button', { name: 'Close' }).click();
     await expect(planDialog).toBeHidden();
   });
