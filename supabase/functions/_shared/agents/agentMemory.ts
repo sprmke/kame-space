@@ -80,9 +80,17 @@ function requireMemoryContent(value: string): string {
   return text;
 }
 
-/** Guest notes are readable only where the caller can read that property's inbox. */
-export function canReadMemory(row: AgentMemoryRow, guestPropertyIds: ReadonlySet<string>): boolean {
-  return row.scope_type !== 'guest' || guestPropertyIds.has(row.property_id);
+export type MemoryReadAccess = {
+  /** Properties whose inbox the caller can read (guest notes). */
+  guestPropertyIds: ReadonlySet<string>;
+  /** Properties whose maintenance the caller can see (property notes). */
+  propertyIds: ReadonlySet<string>;
+};
+
+export function canReadMemory(row: AgentMemoryRow, access: MemoryReadAccess): boolean {
+  if (row.scope_type === 'organization') return true;
+  const allowed = row.scope_type === 'guest' ? access.guestPropertyIds : access.propertyIds;
+  return allowed.has(row.property_id);
 }
 
 export type RecallScope = {
@@ -185,8 +193,7 @@ export async function recallHostNotes(input: {
 
 export async function listAgentMemories(input: {
   organizationId: string;
-  /** Properties whose guest notes the caller may read (needs the inbox). */
-  guestPropertyIds: string[];
+  access: MemoryReadAccess;
 }): Promise<AgentMemoryRow[]> {
   const { data, error } = await createServiceClient()
     .from('agent_memories')
@@ -196,8 +203,7 @@ export async function listAgentMemories(input: {
     .order('created_at', { ascending: false })
     .limit(MAX_ACTIVE_MEMORIES_PER_ORG);
   if (error) throw new Error(`agent_memories list: ${error.message}`);
-  const guestOk = new Set(input.guestPropertyIds);
-  return ((data ?? []) as AgentMemoryRow[]).filter((m) => canReadMemory(m, guestOk));
+  return ((data ?? []) as AgentMemoryRow[]).filter((m) => canReadMemory(m, input.access));
 }
 
 export async function getAgentMemory(

@@ -162,8 +162,14 @@ Deno.test({
       const withInbox = await call('GET');
       assert(withInbox.data.memories.some((m: { id: string }) => m.id === guestId));
 
+      await setPropertyPermissions(['inbox:view']);
+      const withoutListing = await call('GET');
+      assert(!withoutListing.data.memories.some((m: { id: string }) => m.id === noteId));
+      assert(withoutListing.data.memories.some((m: { id: string }) => m.id === guestId));
+
       await setPropertyPermissions(['maintenance:view']);
       const withoutInbox = await call('GET');
+      assert(withoutInbox.data.memories.some((m: { id: string }) => m.id === noteId));
       assert(!withoutInbox.data.memories.some((m: { id: string }) => m.id === guestId));
       assertEquals(withoutInbox.data.atLimit, false);
       assertEquals(withoutInbox.data.editablePropertyIds, [propertyId]);
