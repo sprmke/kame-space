@@ -200,10 +200,10 @@ Rules:
 
 A host can create a personal token in **Settings → Agent access** and give it to their own AI agent. The agent calls the same edge functions as the dashboard with `Authorization: Bearer kame_agt_…`. Code: `_shared/agentAccess/`.
 
-- **Listed operations only.** `registry.ts` names every operation: function, method, query keys, body fields, `read` or `write`, and a risk. Every `serve*` wrapper sends a request with an agent token through it first. A function, method, query key or body field that is not listed is 403.
+- **Listed operations only.** `registry.ts` names every operation: function, method, query keys, body fields, `read` or `write`, and a risk. Every `serve*` wrapper sends a request with an agent token through it first. A function, method, query key or body field that is not listed is 403, and so is a value of the wrong type or a repeated query key. A cancellation always follows the refund policy: a token cannot set the refund amount.
 - **The helpers refuse too.** `verifyAuthenticatedUser` resolves an agent token only for a listed operation. `verifyAdminJwt`, `verifySuperAdminJwt` and `tryGetAuthenticatedUser` always refuse it with 403.
-- **A token never exceeds its owner's own organizations.** Handlers get the real user id and a made-up email (`agent+<prefix>@agents.kame.invalid`), so `ADMIN_ALLOWED_EMAILS` and `SUPER_ADMIN_EMAILS` never match. Ownership and team permissions decide the rest.
-- **Checked on every request.** Tokens skip the verified-user cache, so a revoked or expired token gets 401 on its next request.
+- **A token never exceeds its owner's own organizations.** Handlers get the real user id and a made-up email (`agent+<prefix>@agents.kame.invalid`), so `ADMIN_ALLOWED_EMAILS` and `SUPER_ADMIN_EMAILS` never match. Ownership and team permissions decide the rest. Finance and maintenance entries an agent adds show that made-up address as their author.
+- **Checked on every request.** Tokens skip the verified-user cache, so a revoked or expired token gets 401 on its next request. Deleting the account deletes its tokens. A new password or an Auth ban does not stop a token: revoke it.
 - **Limits.** 120 requests a minute per token, 20 active tokens per person, 180 days by default and 365 at most.
 - **Writes are recorded.** `agent_write_events` gets a row before the handler runs and its status after. If the row cannot be written, the write does not run (503). Bodies are never stored.
 - **Fields left out.** `redact.ts` strips ID documents, bank and refund accounts, receipts, access links, door codes and settings from every response.
