@@ -34,8 +34,9 @@ org set that action to **Do it automatically** in Settings > AI features > AI ag
 agents on. The number beside it is how many cards are waiting.
 
 **Card:** priority badge (Urgent, High, Normal, Low), how sure the AI is (Clear, Likely, Check
-this), the reason, the guest's own words with **Open chat** (needs Messages access), the date,
-category and repeat schedule, and whether the guest gets a short update.
+this), the reason, the guest's own words with **Open chat** (both need Messages access), the date,
+category and repeat schedule, and whether the guest gets a short update. Approving on a later day
+moves a past date to today, and the guest update says the right day.
 
 **Actions (To review):**
 
@@ -52,8 +53,9 @@ category and repeat schedule, and whether the guest gets a short update.
 **Done tab:** approved and automatic items with when they happened, whether the guest update was
 sent, and **Undo** for 24 hours (removes the maintenance item if it is not completed yet).
 
-**Declined tab:** declined, expired (pending for 7 days) and no longer needed (the property was
-archived before anyone approved) items.
+**Declined tab:** declined, expired and no longer needed (the property was archived before anyone
+approved) items. Only suggestions the AI made on its own (a repeat issue) expire after 7 days;
+anything a guest reported waits in To review until someone acts.
 
 **Two people at once:** the second person to approve gets "Someone already handled this." A card
 that changed since it was opened asks to refresh.
