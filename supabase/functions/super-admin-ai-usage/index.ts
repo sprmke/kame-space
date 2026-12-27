@@ -2,7 +2,8 @@
  * super-admin-ai-usage — GET the platform AI cost console for `/admin/ai?tab=usage`.
  * Daily spend trend + cost/credits by feature + usage by plan + Marketing Studio job
  * outcomes + top orgs by spend + current quota breaches.
- * Also: assistant feedback + the latest assistant golden eval runs (per-module pass rates).
+ * Also: assistant feedback + the latest assistant golden eval runs (per-module pass rates),
+ * and AI agent health (runs, failures, latency, host decisions).
  * Read-only, super-admin only. Backs the numbers `super-admin-overview` only summarizes.
  *
  * Totals come from SQL rollups (migration 20261316126700) because PostgREST caps raw
@@ -17,6 +18,7 @@ import {
   type PlanRollupRow,
 } from '../_shared/aiUsageConsoleSummary.ts';
 import { platformDailyCostUsdCap } from '../_shared/aiUsageService.ts';
+import { type AgentHealthRow, summarizeAgentHealth } from '../_shared/agents/agentHealthSummary.ts';
 import { mapEvalRunRow } from '../_shared/assistantEvalSummary.ts';
 import {
   summarizeAssistantLatency,
@@ -81,6 +83,7 @@ serveSuperAdmin('super-admin-ai-usage', async (req) => {
     assistantLatencyRes,
     assistantTurnTelemetryRes,
     assistantPlanOutcomesRes,
+    agentHealthRes,
   ] = await Promise.all([
     supabase.rpc('super_admin_ai_usage_daily', { p_since: dailySince }),
     supabase.rpc('super_admin_ai_usage_features', { p_since: sinceIso }),
@@ -125,6 +128,7 @@ serveSuperAdmin('super-admin-ai-usage', async (req) => {
     supabase.rpc('super_admin_assistant_latency', { p_since: sinceIso }),
     supabase.rpc('super_admin_assistant_turn_telemetry', { p_since: sinceIso }),
     supabase.rpc('super_admin_assistant_plan_outcomes', { p_since: sinceIso }),
+    supabase.rpc('super_admin_agent_health', { p_since: sinceIso }),
   ]);
 
   const firstError =
@@ -337,5 +341,8 @@ serveSuperAdmin('super-admin-ai-usage', async (req) => {
         ? []
         : ((assistantPlanOutcomesRes.data ?? []) as PlanOutcomeRow[])
     ),
+    agentHealth: agentHealthRes.error
+      ? null
+      : summarizeAgentHealth((agentHealthRes.data ?? []) as AgentHealthRow[]),
   });
 });
