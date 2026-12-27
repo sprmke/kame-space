@@ -5,7 +5,7 @@
  * it still fits and kept as account credit if it does not.
  */
 
-import { orgTransactionsUnderReview } from './manualPaymentDetails.ts';
+import { hasOpenManualReceipt, orgTransactionsUnderReview } from './manualPaymentDetails.ts';
 import { createServiceClient } from './orgAuth.ts';
 import {
   expirePaymongoCheckoutSession,
@@ -31,6 +31,8 @@ async function stampReconciled(transactionId: string): Promise<void> {
 }
 
 async function expirePendingTransaction(transactionId: string): Promise<void> {
+  // A receipt submitted after the caller looked still wins: the reviewer settles that row.
+  if (await hasOpenManualReceipt('org_subscription', transactionId)) return;
   const { error } = await db()
     .from('org_payment_transactions')
     .update({ status: 'expired' })
