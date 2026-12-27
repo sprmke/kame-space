@@ -756,7 +756,7 @@ Use the check icon on the reminder row, card, or calendar day. On phone, open th
 - source: docs/guides/routes/org/property/decisions.md
 - order: 80
 
-Yes, with AI agents on (Settings > AI features > AI agents, Pro and Business plans). When a guest writes that something is broken, the AI prepares a maintenance task with a priority and date and puts it in Decisions. You approve, edit, decline, or tell the AI what to change. Nothing is created without your approval unless you set it to Do it automatically, and automatic tasks can be undone for 24 hours. A report that waits in Decisions expires after 7 days. If you set the action to Off, guest chat reports go straight to Maintenance as before.
+Yes, with AI agents on (Settings > AI features > AI agents, Pro and Business plans). When a guest writes that something is broken, the AI prepares a maintenance task with a priority and date and puts it in Decisions. You approve, edit, decline, or tell the AI what to change. Nothing is created without your approval unless you set it to Do it automatically, and automatic tasks can be undone for 24 hours. A guest report waits in Decisions until you act on it. If you set the action to Off, guest chat reports go straight to Maintenance as before.
 
 ### What can I ask the AI assistant?
 

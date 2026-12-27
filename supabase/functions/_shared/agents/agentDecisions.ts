@@ -19,6 +19,7 @@ import {
   type AgentSuggestionRow,
   declineSuggestion,
   editSuggestionPayload,
+  refreshSuggestionForToday,
   executeSuggestion,
   patchSuggestionResult,
   SuggestionConflictError,
@@ -111,6 +112,10 @@ export async function approveSuggestion(input: {
       throw new SuggestionConflictError('stale', 'This decision changed. Refresh and try again.');
     }
     row = await editSuggestionPayload(row, input.editedPayload);
+    version = row.payload_version;
+  }
+  if (row.payload_version === version) {
+    row = await refreshSuggestionForToday(row, manilaTodayYmd());
     version = row.payload_version;
   }
   const approver = approverFor(input.access, input.req);

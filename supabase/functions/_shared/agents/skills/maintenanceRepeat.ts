@@ -7,6 +7,7 @@
  */
 
 import { addDaysYmd, manilaTodayYmd } from '../../calendarAvailabilityManila.ts';
+import { escapeIlike } from '../../dashboardAssistantConversations.ts';
 import { createServiceClient } from '../../orgAuth.ts';
 import type { MaintenanceCreateItemPayload } from '../agentActions.ts';
 import { normalizeMaintenanceCategory } from '../agentPolicy.ts';
@@ -86,14 +87,14 @@ export async function loadRepeatHistory(input: {
       .from('maintenance_items')
       .select('id', { count: 'exact', head: true })
       .eq('property_id', input.propertyId)
-      .ilike('category', input.category)
+      .ilike('category', escapeIlike(input.category))
       .is('recurrence_series_id', null)
       .gte('created_at', since),
     sb
       .from('maintenance_items')
       .select('id', { count: 'exact', head: true })
       .eq('property_id', input.propertyId)
-      .ilike('category', input.category)
+      .ilike('category', escapeIlike(input.category))
       .not('recurrence_series_id', 'is', null)
       .gte('scheduled_on', today),
     sb

@@ -59,7 +59,7 @@ export function DecisionDeclineDialog({ decision, onOpenChange, onDecline, savin
             <Button
               type="button"
               variant="outline"
-              className="min-h-[44px] sm:min-h-10"
+              className="min-h-[44px] lg:min-h-10"
               disabled={saving}
               onClick={requestClose}
             >
@@ -67,7 +67,7 @@ export function DecisionDeclineDialog({ decision, onOpenChange, onDecline, savin
             </Button>
             <Button
               type="button"
-              className="min-h-[44px] sm:min-h-10"
+              className="min-h-[44px] lg:min-h-10"
               disabled={saving || !reason}
               onClick={() => void handleSave()}
             >

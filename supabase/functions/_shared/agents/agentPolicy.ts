@@ -115,6 +115,11 @@ export async function payloadHash(payload: unknown): Promise<string> {
 }
 
 /** Same names as the Maintenance page presets, so an AI-made item files where a host's would. */
+export const GUEST_MESSAGE_TRIAGE_SKILL = 'guest_message_triage';
+export const GUEST_REPORT_SKILL = 'guest_chat_report';
+/** A guest was told their host has it, so these wait for a host instead of expiring. */
+export const GUEST_REPORTED_SKILLS = [GUEST_MESSAGE_TRIAGE_SKILL, GUEST_REPORT_SKILL] as const;
+
 export const MAINTENANCE_CATEGORIES = [
   'Plumbing',
   'Electrical',

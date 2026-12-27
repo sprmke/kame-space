@@ -14,6 +14,7 @@ import { createServiceClient } from '../orgAuth.ts';
 import { resolvePropertyEntitlements } from '../planEntitlements.ts';
 import { getAgentAction } from './agentActions.ts';
 import {
+  GUEST_MESSAGE_TRIAGE_SKILL,
   MAX_EVENT_ATTEMPTS,
   resolveAutonomy,
   retryDelaySeconds,
@@ -25,14 +26,13 @@ import {
   createSuggestion,
   executeSuggestion,
   expireStaleSuggestions,
-  getSuggestion,
   notifySuggestion,
+  reopenFailedSuggestion,
   settleStuckExecutions,
 } from './agentSuggestions.ts';
 import {
   buildMaintenanceProposal,
   geminiTriageExtractor,
-  GUEST_MESSAGE_TRIAGE_SKILL,
   type HostNote,
   loadTriageInput,
   type TriageExtractor,
@@ -152,7 +152,7 @@ export async function fileProposals(
         continue;
       } catch (err) {
         console.warn('[agentWorker] auto execute failed:', (err as Error).message);
-        const current = await getSuggestion(row.id);
+        const current = await reopenFailedSuggestion(row.id);
         if (current?.status !== 'pending') continue;
       }
     }

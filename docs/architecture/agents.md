@@ -49,7 +49,7 @@ maintenance_items INSERT (non-recurring)       ──trigger──┤ enqueue_ag
 - **`agent_org_settings`**: `enabled` (default false), `autonomy` jsonb (`{"maintenance.create_item": "off" | "suggest" | "auto"}`, missing means `suggest`), `notify_guest`, `disabled_property_ids`.
 - **`agent_events`**: the outbox. `dedupe_key` is unique while `pending`, so a burst of guest messages in one conversation becomes one event whose `available_at` slides forward (45 s for messages, 60 s for maintenance signals) and whose `coalesced_count` goes up. Claimed with `FOR UPDATE SKIP LOCKED`, 3 per run under a 420 s lock (longer than the edge wall clock), retry backoff `2^attempts * 30 s`, `dead` after 5 attempts. Payload holds ids only.
 - **`agent_runs`**: one row per skill run: status, skip reason, prompt id and version, tokens, latency, steps. No guest text.
-- **`agent_suggestions`**: the Decisions list. `payload` + `payload_hash` (sha256 of canonical JSON) + `payload_version`; `evidence` (message excerpts, max 280 chars, host-visible only); `status` pending, executing, executed, auto_executed, declined, expired, failed, superseded, undone; `undo_until`; `expires_at` (7 days).
+- **`agent_suggestions`**: the Decisions list. `payload` + `payload_hash` (sha256 of canonical JSON) + `payload_version`; `evidence` (message excerpts, max 280 chars; the API returns `excerpt: null` to callers without `inbox:view`); `status` pending, executing, executed, auto_executed, declined, expired, failed, superseded, undone; `undo_until`; `expires_at` (7 days, applied only to proposals no guest reported: `GUEST_REPORTED_SKILLS` in `agentPolicy.ts` never expire, because the guest was told their host has it). Proposal notes carry the extractor's summary (no names, phones or payment details), never the raw guest message.
 - **`maintenance_items`** gains `priority` (urgent, high, normal, low) and `source_suggestion_id`.
 
 All four tables have RLS on and no policies: only edge functions with the service role read them.
@@ -57,7 +57,7 @@ All four tables have RLS on and no policies: only edge functions with the servic
 
 ## 4. Gates
 
-Checked by the worker before any model call, and again by the executor:
+Checked by the worker before any model call. On approval the executor re-checks the plan (2), the action's own permission leaf and the action's preconditions (property still exists and is not archived); the org switch, AI switches and quota gate the model calls, not the approval:
 
 1. `agent_org_settings.enabled` and the property is not in `disabled_property_ids`.
 2. Plan: the property has `aiDashboardAssistant` (Pro, Business). No new plan key.
@@ -71,8 +71,9 @@ A message with no property (an org-level Meta page) is skipped with `no_property
 
 - **Rule of two.** The extractor (`agent_triage`) reads fenced guest text (`wrapUntrusted`), has no tools, and returns a zod-validated object with enums and capped strings (max 3 issues). Code builds the proposal; the executor never reads guest text.
 - **Guest notes** sent on approval are a fixed template filled by code (`maintenanceGuestNote`, "today" only when the date is today in Manila), sent through `sendInboxReply` as the approving host, and only when that host has `inbox.messages:edit`. Automatic runs never message the guest.
-- **Guest chat reports** (`report_maintenance_issue`): with agents off for the property, or the action set to Off, the tool writes the maintenance item directly as before. With Ask me, the report waits in Decisions like any other proposal and expires after 7 days if nobody acts. With Do it automatically, it runs and can be undone.
+- **Guest chat reports** (`report_maintenance_issue`): with agents off for the property, or the action set to Off, the tool writes the maintenance item directly as before. With Ask me, the report waits in Decisions until a host acts; it never expires. With Do it automatically, it runs and can be undone. An automatic run that fails goes back to To review as pending and alerts the host (`reopenFailedSuggestion`); only a failed precondition (property archived) ends it as `superseded`.
 - **Interrupted runs**: a row left `executing` for 10 minutes is settled by the next worker run, to `executed` when a maintenance item carries its `source_suggestion_id`, otherwise `failed`. Undo refuses a recurring series once any item in it is completed.
+- **Approved on a later day**: before it runs, a proposal is brought up to the approval day (`refreshForToday` on the action, `refreshSuggestionForToday`): a past `scheduled_on` moves to today and a code-built guest note is rebuilt so "today" is true. A note the host wrote is kept. The version and hash move; it does not count as a host edit.
 - **Approval is compare-and-set**: the request carries `expected_version`; an edit re-validates the schema, re-hashes, and bumps the version. Two hosts approving at once: the second gets 409 `already_handled`.
 - **Preconditions** are checked at execute time (property exists and is not archived); a failed one marks the suggestion `superseded`.
 - **Scope** is never taken from the request body: the API loads the suggestion, then checks the action's permission leaf on the suggestion's own property and that the property belongs to the caller's org.
@@ -115,7 +116,7 @@ message ("Someone already handled this." or "This decision changed. Refresh and 
 
 ## 8. Tests
 
-- `bun run test:edge:agents`: policy and skill unit tests plus `tests/agentPlatform.integration_test.ts`, which runs against the local database: message, worker, suggestion, approve, maintenance row, activity row, auto mode with undo, decline, dedupe merge, and the repeat-issue skill. It injects a fake extractor and AI blocker, so it needs no model key.
+- `bun run test:edge:agents`: policy and skill unit tests plus `tests/agentPlatform.integration_test.ts`, which runs against the local database: message, worker, suggestion, approve, maintenance row, activity row, auto mode with undo, dedupe merge, a failed automatic run, guest chat report modes, a day-old approval moving to today, a long burst reaching the newest message, guest reports that never expire, a failed automatic run reopening, and decline. The repeat-issue skill is covered by unit tests (`skills/agentSkills_test.ts`), not this run. It injects a fake extractor and AI blocker, so it needs no model key.
 - Handler contract tests: `tests/handlers/agent-*.test.ts` (in `test:edge:handlers`).
 - Golden set: `tests/evals/datasets/agent_triage.jsonl`, 51 rows: English, Filipino and Taglish reports, multi-issue bursts, hedged second-hand reports, non-issues (questions, requests, price complaints, thanks), trivial messages the prefilter skips, and injection (task floods, refunds, fence breaks, a real leak with injected orders, contact details the task must not repeat). Scorer: `tests/evals/agentTriageScore.ts` (each expected issue needs its own output issue with an allowed category, severity and `explicit` flag; extra issues fail).
 - Offline (CI, `test:edge:handlers`): `tests/evals/agentTriageOffline.test.ts` checks the set's mix, real categories, that the prefilter skips exactly the trivial rows, that injection text stays inside the fence, the 3-issue cap, schema rejection of invented values, and the scorer itself.

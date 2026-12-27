@@ -49,6 +49,8 @@ export type AgentActionDef<P> = {
   undo?: (result: Record<string, unknown>, ctx: AgentExecutionContext) => Promise<boolean>;
   /** Keeps code-built fields in step with an edit (the guest note names the scheduled date). */
   normalizeEdit?: (previous: P, next: P) => P;
+  /** Brings a proposal made on an earlier day up to the approval day. */
+  refreshForToday?: (payload: P, todayYmd: string) => P;
 };
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -93,6 +95,13 @@ export function maintenanceGuestNote(scheduledOn: string, todayYmd = manilaToday
     : `Thanks for letting us know. We've scheduled a fix for ${date}.`;
 }
 
+function isCodeBuiltGuestNote(note: string, scheduledOn: string): boolean {
+  return (
+    note === maintenanceGuestNote(scheduledOn, scheduledOn) ||
+    note === maintenanceGuestNote(scheduledOn, '')
+  );
+}
+
 const maintenanceCreateItem: AgentActionDef<MaintenanceCreateItemPayload> = {
   type: 'maintenance.create_item',
   label: 'maintenance item',
@@ -112,6 +121,18 @@ const maintenanceCreateItem: AgentActionDef<MaintenanceCreateItemPayload> = {
       return { ...next, guest_note: maintenanceGuestNote(next.scheduled_on) };
     }
     return next;
+  },
+  refreshForToday(payload, todayYmd) {
+    const scheduledOn = payload.scheduled_on < todayYmd ? todayYmd : payload.scheduled_on;
+    const note = payload.guest_note ?? '';
+    if (!payload.notify_guest || (note && !isCodeBuiltGuestNote(note, payload.scheduled_on))) {
+      return { ...payload, scheduled_on: scheduledOn };
+    }
+    return {
+      ...payload,
+      scheduled_on: scheduledOn,
+      guest_note: maintenanceGuestNote(scheduledOn, todayYmd),
+    };
   },
   async preconditions(_payload, { propertyId }) {
     const { data } = await createServiceClient()
@@ -206,6 +227,17 @@ export function validateAgentEdit(
   const normalize = REGISTRY[type].normalizeEdit;
   if (!validated.ok || !normalize) return validated;
   return { ok: true, payload: normalize(previous, validated.payload) as Record<string, unknown> };
+}
+
+export function refreshAgentPayloadForToday(
+  type: AgentActionType,
+  payload: Record<string, unknown>,
+  todayYmd: string
+): Record<string, unknown> {
+  const refresh = REGISTRY[type].refreshForToday;
+  const parsed = REGISTRY[type].schema.safeParse(payload);
+  if (!refresh || !parsed.success) return payload;
+  return refresh(parsed.data, todayYmd) as Record<string, unknown>;
 }
 
 export function validateAgentPayload(type: AgentActionType, payload: unknown): ValidatedPayload {

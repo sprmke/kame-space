@@ -110,7 +110,10 @@ async function handleGet(req: Request, user: AuthenticatedUser): Promise<Respons
   ]);
   return jsonSuccess(
     req,
-    rows.map((row) => ({ ...serializeSuggestion(row), can: can(row.property_id ?? '') }))
+    rows.map((row) => {
+      const rowCan = can(row.property_id ?? '');
+      return { ...serializeSuggestion(row, rowCan.openChat), can: rowCan };
+    })
   );
 }
 
@@ -133,6 +136,7 @@ async function handlePost(req: Request, user: AuthenticatedUser): Promise<Respon
   const access = await verifyPropertyAccess(req, row.property_id, leaf, user);
   if (access.org.id !== row.organization_id) return jsonError(req, 'Decision not found', 404);
 
+  const showGuestText = hasPropertyPermission(access.permissions, INBOX_VIEW_PERMISSION);
   try {
     if (action === 'approve' || action === 'revise') {
       await requirePropertyFeature(row.property_id, def.planFeature);
@@ -153,7 +157,7 @@ async function handlePost(req: Request, user: AuthenticatedUser): Promise<Respon
         expectedVersion,
         editedPayload: edited,
       });
-      return jsonSuccess(req, serializeSuggestion(done), { guestNote });
+      return jsonSuccess(req, serializeSuggestion(done, showGuestText), { guestNote });
     }
 
     if (action === 'decline') {
@@ -169,7 +173,7 @@ async function handlePost(req: Request, user: AuthenticatedUser): Promise<Respon
         reason: reason as DeclineReason,
         note,
       });
-      return jsonSuccess(req, serializeSuggestion(declined));
+      return jsonSuccess(req, serializeSuggestion(declined, showGuestText));
     }
 
     if (action === 'revise') {
@@ -184,12 +188,12 @@ async function handlePost(req: Request, user: AuthenticatedUser): Promise<Respon
         );
       }
       const revised = await reviseSuggestionAsHost({ row, access, req, instruction });
-      return jsonSuccess(req, serializeSuggestion(revised));
+      return jsonSuccess(req, serializeSuggestion(revised, showGuestText));
     }
 
     if (action === 'undo') {
       const undone = await undoSuggestionAsHost({ row, access, req });
-      return jsonSuccess(req, serializeSuggestion(undone));
+      return jsonSuccess(req, serializeSuggestion(undone, showGuestText));
     }
 
     return jsonError(req, 'Unknown action', 400);

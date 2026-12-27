@@ -61,7 +61,8 @@ Deno.test('triage proposal: in-stay leak becomes a high, clear, valid maintenanc
   assertEquals(p.payload.scheduled_on, '2026-12-22');
   assertEquals(p.payload.category, 'Plumbing');
   assertEquals(p.evidence[0].messageId, 'm2');
-  assertStringIncludes(String(p.payload.notes), 'faucet is leaking');
+  assertStringIncludes(String(p.payload.notes), 'Bathroom faucet leaking, water on the floor.');
+  assertEquals(String(p.payload.notes).includes('a lot'), false);
   assertStringIncludes(String(p.payload.guest_note), 'scheduled a fix');
   assert(validateAgentPayload(p.actionType, p.payload).ok);
 });
@@ -170,24 +171,27 @@ Deno.test('validateAgentPayload: rejects unknown fields and bad values', () => {
   );
 });
 
-Deno.test('guest report proposal: clear, keyword category, collides with triage of same issue', async () => {
-  const { buildGuestReportProposal } = await import('../guestReportDecision.ts');
-  const p = buildGuestReportProposal({
-    organizationId: ctx.organizationId,
-    propertyId: ctx.propertyId,
-    conversationId: ctx.conversationId,
-    guestUserId: 'g1',
-    description: 'may tulo po yung gripo sa CR',
-    todayYmd: '2026-12-21',
-    notifyGuest: true,
-  });
-  assertEquals(p.certainty, 'clear');
-  assertEquals(p.payload.category, 'Plumbing');
-  assertEquals(p.priority, 'high');
-  assertEquals(p.payload.scheduled_on, '2026-12-22');
-  assert(validateAgentPayload(p.actionType, p.payload).ok);
-  assertEquals(p.dedupeKey, buildMaintenanceProposal(leak, messages, ctx).dedupeKey);
-});
+Deno.test(
+  'guest report proposal: clear, keyword category, collides with triage of same issue',
+  async () => {
+    const { buildGuestReportProposal } = await import('../guestReportDecision.ts');
+    const p = buildGuestReportProposal({
+      organizationId: ctx.organizationId,
+      propertyId: ctx.propertyId,
+      conversationId: ctx.conversationId,
+      guestUserId: 'g1',
+      description: 'may tulo po yung gripo sa CR',
+      todayYmd: '2026-12-21',
+      notifyGuest: true,
+    });
+    assertEquals(p.certainty, 'clear');
+    assertEquals(p.payload.category, 'Plumbing');
+    assertEquals(p.priority, 'high');
+    assertEquals(p.payload.scheduled_on, '2026-12-22');
+    assert(validateAgentPayload(p.actionType, p.payload).ok);
+    assertEquals(p.dedupeKey, buildMaintenanceProposal(leak, messages, ctx).dedupeKey);
+  }
+);
 
 Deno.test('guest report proposal: no conversation means no guest note', async () => {
   const { buildGuestReportProposal } = await import('../guestReportDecision.ts');
