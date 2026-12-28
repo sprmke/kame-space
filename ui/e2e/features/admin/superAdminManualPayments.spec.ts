@@ -157,8 +157,10 @@ test.describe('@ci super admin manual payments', () => {
       timeout: 20_000,
     });
     await expect(dialog.getByRole('img', { name: 'Payment receipt' })).toHaveCount(0);
+    await expect(dialog.getByRole('link', { name: /Open receipt/ })).toBeVisible();
     await dialog.getByRole('button', { name: 'Load again' }).click();
     await expect(dialog.getByRole('img', { name: 'Payment receipt' })).toBeVisible();
+    await expect(dialog.getByRole('link', { name: 'Payment receipt' })).toBeFocused();
     await expect(dialog.getByText('Could not show the receipt image.')).toHaveCount(0);
   });
 
