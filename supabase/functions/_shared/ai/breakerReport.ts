@@ -29,7 +29,7 @@ export type BreakerTripMeta = {
   down_until: string;
 };
 
-/** One row per provider, model and reason, so a short trip never replaces a longer one. */
+/** One row per provider, model and reason. */
 export function breakerTripRow({ step, code, downUntil }: BreakerTrip, now = Date.now()) {
   const { provider, model } = step;
   const meta: BreakerTripMeta = {
@@ -47,11 +47,17 @@ export function breakerTripRow({ step, code, downUntil }: BreakerTrip, now = Dat
   };
 }
 
+/** Isolates trip on their own, so the saved row keeps the latest `down_until`, not the last write. */
 export function reportBreakerTrip(trip: BreakerTrip): Promise<void> {
   return runAfterResponse('ai-breaker', async () => {
-    const { error } = await createServiceClient()
-      .from('system_health_probe_results')
-      .upsert(breakerTripRow(trip));
-    if (error) throw new Error(error.message);
+    const row = breakerTripRow(trip);
+    const rows = () => createServiceClient().from('system_health_probe_results');
+    const inserted = await rows().upsert(row, { ignoreDuplicates: true });
+    if (inserted.error) throw new Error(inserted.error.message);
+    const extended = await rows()
+      .update(row)
+      .eq('probe_id', row.probe_id)
+      .lt('meta->>down_until', row.meta.down_until);
+    if (extended.error) throw new Error(extended.error.message);
   });
 }
