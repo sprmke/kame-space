@@ -8,12 +8,12 @@
  * Claude and OpenAI credits refill on the plan renewal date, not on the 1st.
  *
  * Spend is the sum of `ai_provider_usage_daily` since the cycle start, which the gateway
- * increments with the answering provider on every non-cached call to a cappable provider (`recordProviderSpend`),
- * and with a failed step's provider when it reported usage on an empty answer. It is
- * cached per isolate for CACHE_TTL_MS, so a cap can be overshot by about a minute of spend. A
- * failed or slow (over 2 s) read lets the call through (with a warning) and is retried after
- * FAILED_READ_TTL_MS: a broken table must not turn AI off. OpenCode Go is a flat plan priced at 0,
- * so its recorded spend stays 0 and its cap never trips unless a price is configured.
+ * increments on every non-cached call to a cappable provider (`recordProviderSpend`), including a
+ * failed step that reported usage on an empty answer. It is cached per isolate for CACHE_TTL_MS,
+ * so a cap can be overshot by about a minute of spend. A failed or slow (over 2 s) read lets the
+ * call through (with a warning) and is retried after FAILED_READ_TTL_MS: a broken table must not
+ * turn AI off. OpenCode Go is a flat plan priced at 0, so its recorded spend stays 0 and its cap
+ * never trips unless a price is configured.
  */
 
 import { logEvent } from '../requestLog.ts';
@@ -138,6 +138,23 @@ function spendThisCycle(provider: AiProvider, cycleStart: string, now: number) {
   return spentUsd;
 }
 
+export type ProviderSpend = { cycleStart: string; spentUsd: number; capUsd: number | null };
+
+/**
+ * Spend this credit cycle and the cap, for the admin health page. Null when it could not be read,
+ * or when there is nothing to show (no cap and no spend, e.g. the flat OpenCode Go plan).
+ */
+export async function providerCycleSpend(
+  provider: AiProvider,
+  now = Date.now()
+): Promise<ProviderSpend | null> {
+  const cycleStart = creditCycleStart(provider, new Date(now));
+  const capUsd = providerBudgetCapUsd(provider);
+  const spentUsd = await spendThisCycle(provider, cycleStart, now);
+  if (spentUsd === null || (spentUsd === 0 && capUsd === null)) return null;
+  return { cycleStart, spentUsd, capUsd };
+}
+
 /** Drops the steps whose provider is at or over its budget cap, logging each skipped provider. */
 export async function stepsWithinBudget<T extends { provider: ProviderId }>(
   steps: T[],
@@ -168,33 +185,20 @@ export async function stepsWithinBudget<T extends { provider: ProviderId }>(
 }
 
 /**
- * Adds one answered call to the provider's daily rollup. Best-effort: a failure is logged and
- * never fails the caller's finished generation.
+ * Adds one call to the provider's daily rollup. Rejects when the write fails, so run it
+ * through `runAfterResponse`: that logs and captures the failure and keeps the finished generation.
  */
 export async function recordProviderSpend(provider: AiProvider, costUsd: number): Promise<void> {
   if (!CAPPABLE.has(provider)) return;
   const sb = db();
   if (!sb) return;
-  let failure: string | null = null;
-  try {
-    const { error } = await withDbTimeout(
-      sb.rpc('increment_ai_provider_usage_daily', {
-        p_provider: provider,
-        p_usage_date: new Date().toISOString().slice(0, 10),
-        p_call_count: 1,
-        p_cost_usd: Number.isFinite(costUsd) ? Math.max(0, costUsd) : 0,
-      })
-    );
-    if (error) failure = error.message;
-  } catch (err) {
-    failure = (err as Error).message;
-  }
-  if (failure) {
-    logEvent('warn', {
-      fn: 'ai-gateway',
-      requestId: 'none',
-      event: 'ai.provider.spend_record_failed',
-      meta: { provider, error: failure },
-    });
-  }
+  const { error } = await withDbTimeout(
+    sb.rpc('increment_ai_provider_usage_daily', {
+      p_provider: provider,
+      p_usage_date: new Date().toISOString().slice(0, 10),
+      p_call_count: 1,
+      p_cost_usd: Number.isFinite(costUsd) ? Math.max(0, costUsd) : 0,
+    })
+  );
+  if (error) throw new Error(error.message);
 }

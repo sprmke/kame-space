@@ -36,9 +36,10 @@
 
 import type { ChainStep } from '../aiModelRouter.ts';
 import { logEvent } from '../requestLog.ts';
+import type { BreakerTrip } from './breakerReport.ts';
 import { AiProviderError } from './llmTransport.ts';
 import { stepsWithinBudget } from './providerBudget.ts';
-import { providerVendor } from './providers.ts';
+import { allowsPii, providerVendor } from './providers.ts';
 
 const MIN_STEP_MS = 1_000;
 /** Time a step needs after its cutoff to settle (timeout and retry cleanup). */
@@ -67,7 +68,7 @@ function retryAfterMs(header: string | null): number {
   return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1000, HOUR_MS) : MINUTE_MS;
 }
 
-function recordFailure(step: ChainStep, err: AiProviderError, now: number): void {
+function recordFailure(step: ChainStep, err: AiProviderError, now: number): BreakerTrip | null {
   const key = breakerKey(step);
   const state = breakers.get(key) ?? { downUntil: 0, failures: [] };
   switch (err.code) {
@@ -90,15 +91,16 @@ function recordFailure(step: ChainStep, err: AiProviderError, now: number): void
     case 'network':
     case 'provider_error':
       state.failures = [...state.failures.filter((t) => now - t < FAILURE_WINDOW_MS), now];
-      if (state.failures.length >= FAILURES_TO_TRIP) {
-        state.downUntil = now + MINUTE_MS;
-        state.failures = [];
-      }
+      breakers.set(key, state);
+      if (state.failures.length < FAILURES_TO_TRIP) return null;
+      state.downUntil = now + MINUTE_MS;
+      state.failures = [];
       break;
     default:
-      return;
+      return null;
   }
   breakers.set(key, state);
+  return { step, code: err.code, downUntil: state.downUntil };
 }
 
 function failsOver(err: AiProviderError): boolean {
@@ -130,20 +132,27 @@ export type ChainResult<T> = {
 
 /**
  * Runs `attempt` over `steps` (already filtered to configured providers that accept the input)
- * until one succeeds. Throws the last provider error when none does.
+ * until one succeeds. Throws the last provider error when none does. For a `pii` feature, steps
+ * whose provider may not see personal data are dropped here, whatever chain or override built them.
  */
 export async function runChain<T>(
   steps: ChainStep[],
   attempt: (step: ChainStep, ctx: StepContext) => Promise<T>,
-  options: { deadlineMs: number; notConfigured: () => AiProviderError }
+  options: {
+    deadlineMs: number;
+    notConfigured: () => AiProviderError;
+    pii: boolean;
+    onTrip?: (trip: BreakerTrip) => void;
+  }
 ): Promise<ChainResult<T>> {
   const started = Date.now();
   const deadlineAt = started + options.deadlineMs;
-  if (steps.length === 0) throw options.notConfigured();
-  const affordable = await stepsWithinBudget(steps, started);
+  const usable = options.pii ? steps.filter((step) => allowsPii(step.provider)) : steps;
+  if (usable.length === 0) throw options.notConfigured();
+  const affordable = await stepsWithinBudget(usable, started);
   if (affordable.length === 0) {
     throw new AiProviderError(
-      providerVendor(steps[0].provider),
+      providerVendor(usable[0].provider),
       'quota_exhausted',
       'The AI budget cap is reached for every provider this feature can use'
     );
@@ -185,7 +194,8 @@ export async function runChain<T>(
       if (!(err instanceof AiProviderError)) throw err;
       err.model = step.model;
       const cutByDeadline = err.code === 'timeout' && stepDeadlineAt - Date.now() < MIN_STEP_MS;
-      if (!cutByDeadline) recordFailure(step, err, Date.now());
+      const trip = cutByDeadline ? null : recordFailure(step, err, Date.now());
+      if (trip) options.onTrip?.(trip);
       lastError = err;
       if (streamed || !failsOver(err)) throw err;
       if (err.code === 'empty_response') {

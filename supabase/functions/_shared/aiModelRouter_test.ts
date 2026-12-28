@@ -5,6 +5,8 @@ import {
   AI_FEATURES,
   getModelConfig,
   GROQ_FALLBACK_MODEL,
+  hostCostUsd,
+  estimateTokenCostUsd,
   type AiFeature,
   type ChainStep,
 } from './aiModelRouter.ts';
@@ -64,29 +66,80 @@ function withEnv(env: Record<string, string>, fn: () => void) {
   }
 }
 
-Deno.test('getModelConfig - every chain keeps the order from before provider chains', () => {
+/** Features moved to Claude and OpenAI first after passing their live evals (issue #787). */
+const CREDITS_FIRST: ReadonlySet<AiFeature> = new Set(['receipt_validation', 'import_column_map']);
+
+const TIER_MODELS = {
+  flash_lite: [
+    { provider: 'anthropic', model: 'claude-haiku-5-5', inputUsdPer1M: 0.1, outputUsdPer1M: 0.5 },
+    { provider: 'openai', model: 'gpt-5.4-nano', inputUsdPer1M: 0.2, outputUsdPer1M: 1.25 },
+  ],
+  flash: [
+    { provider: 'anthropic', model: 'claude-sonnet-5-5', inputUsdPer1M: 2, outputUsdPer1M: 10 },
+    { provider: 'openai', model: 'gpt-5.4-mini', inputUsdPer1M: 0.75, outputUsdPer1M: 4.5 },
+  ],
+} as const;
+
+const NON_PII: ReadonlySet<AiFeature> = new Set([
+  'ai_integration_verify',
+  'marketing_caption',
+  'marketing_template',
+  'marketing_image_prompt_enhance',
+  'marketing_video_prompt_enhance',
+  'marketing_image_generate',
+  'marketing_video_generate',
+  'marketing_plan_brief',
+  'marketing_trends_classify',
+  'smart_pricing',
+]);
+
+Deno.test('getModelConfig - each chain is credits first or the order before chains', () => {
   withEnv({}, () => {
     for (const feature of AI_FEATURES) {
       const config = getModelConfig(feature);
       const before = BEFORE_CHAINS[feature];
-      const gemini = (model: string, input: number, output: number, toolLoopOnly?: true) =>
-        (['gemini_free', 'gemini_paid'] as const).map((provider) => ({
-          provider,
-          model,
-          inputUsdPer1M: input,
-          outputUsdPer1M: output,
-          timeoutMs: config.timeoutMs,
-          ...(toolLoopOnly ? { toolLoopOnly } : {}),
-        }));
-      const expected: ChainStep[] = [
-        ...gemini(config.model, config.inputUsdPer1M, config.outputUsdPer1M),
-        ...(before.toolLoopRetry ? gemini(before.toolLoopRetry, 0.3, 2.5, true) : []),
-        ...(before.groq
-          ? [{ provider: 'groq' as const, ...GROQ_FALLBACK_MODEL, timeoutMs: config.timeoutMs }]
-          : []),
-      ];
-      assertEquals(config.chain, expected, feature);
+      const gemini = (provider: 'gemini_free' | 'gemini_paid') => ({
+        provider,
+        model: config.model,
+        inputUsdPer1M: config.inputUsdPer1M,
+        outputUsdPer1M: config.outputUsdPer1M,
+        timeoutMs: config.timeoutMs,
+      });
+      const groq = before.groq
+        ? [{ provider: 'groq' as const, ...GROQ_FALLBACK_MODEL, timeoutMs: config.timeoutMs }]
+        : [];
+      const tier = config.tier === 'flash_lite' ? 'flash_lite' : 'flash';
+      const expected: ChainStep[] = CREDITS_FIRST.has(feature)
+        ? [
+            ...TIER_MODELS[tier].map((m) => ({ ...m, timeoutMs: config.timeoutMs })),
+            gemini('gemini_paid'),
+            gemini('gemini_free'),
+            ...groq,
+          ]
+        : [gemini('gemini_free'), gemini('gemini_paid'), ...groq];
+      assertEquals(
+        config.chain.filter((s) => !s.toolLoopOnly),
+        expected,
+        feature
+      );
+      assertEquals(
+        config.chain.filter((s) => s.toolLoopOnly).map((s) => `${s.provider}:${s.model}`),
+        before.toolLoopRetry
+          ? [`gemini_free:${before.toolLoopRetry}`, `gemini_paid:${before.toolLoopRetry}`]
+          : [],
+        feature
+      );
       assertEquals(config.deadlineMs, config.timeoutMs * 3, feature);
+      assertEquals(config.pii, !NON_PII.has(feature), feature);
+    }
+  });
+});
+
+Deno.test('getModelConfig - OpenCode Go never joins a PII chain, even with a model set', () => {
+  withEnv({ OPENCODE_GO_MODEL: 'glm-test' }, () => {
+    for (const feature of CREDITS_FIRST) {
+      const providers = getModelConfig(feature).chain.map((s) => s.provider);
+      assertEquals(providers.includes('opencode_go'), false, feature);
     }
   });
 });
@@ -167,7 +220,7 @@ Deno.test(
       () => {
         assertEquals(
           getModelConfig('receipt_validation').chain.map((s) => s.provider),
-          ['gemini_free', 'gemini_paid', 'groq']
+          ['anthropic', 'openai', 'gemini_paid', 'gemini_free', 'groq']
         );
       }
     );
@@ -177,3 +230,30 @@ Deno.test(
 Deno.test('env schema keeps an AI_CHAIN_OVERRIDE key for every AI feature', () => {
   assertEquals([...AI_CHAIN_OVERRIDE_FEATURES].sort(), [...AI_FEATURES].sort());
 });
+
+Deno.test(
+  'hostCostUsd - a credits-first answer never costs hosts more than the feature price',
+  () => {
+    withEnv({}, () => {
+      const receipt = getModelConfig('receipt_validation');
+      const [claude, openai] = receipt.chain;
+      const used = { inputTokens: 2000, outputTokens: 500 };
+      const gemini = estimateTokenCostUsd(receipt, 2000, 500);
+      assertEquals(claude.provider, 'anthropic');
+      assertEquals(hostCostUsd('receipt_validation', claude, used, used), gemini);
+      assertEquals(hostCostUsd('receipt_validation', openai, used, used), gemini);
+
+      const groq = receipt.chain.find((s) => s.provider === 'groq')!;
+      assertEquals(
+        hostCostUsd('receipt_validation', groq, used, used),
+        estimateTokenCostUsd(groq, 2000, 500)
+      );
+
+      const haiku = { inputUsdPer1M: 0.1, outputUsdPer1M: 0.5 };
+      assertEquals(
+        hostCostUsd('import_column_map', haiku, used, used),
+        estimateTokenCostUsd(haiku, 2000, 500)
+      );
+    });
+  }
+);

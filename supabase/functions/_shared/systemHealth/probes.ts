@@ -4,6 +4,7 @@
  * 60s per probe. Results are cached in `system_health_probe_results`; the summary view only
  * reads that cache.
  */
+import { ANTHROPIC_VERSION } from '../ai/llmTransport.ts';
 import type { SupabaseClient } from '../supabaseJs.ts';
 import { META_GRAPH_BASE } from '../metaInboxConfig.ts';
 import { decryptMetaInboxToken } from '../metaInboxCrypto.ts';
@@ -101,6 +102,55 @@ export const PROBES: ProbeDef[] = [
         headers: { Authorization: `Bearer ${get('RESEND_API_KEY')}` },
       });
       return classifyResend(status, body, get('RESEND_FROM_EMAIL'));
+    },
+  },
+  {
+    id: 'anthropic',
+    console: 'https://platform.claude.com/settings/keys',
+    label: 'Claude',
+    group: 'AI',
+    features: ['AI credits, used first'],
+    hint: 'Create a new key in the Claude Console and update ANTHROPIC_API_KEY.',
+    isConfigured: has('ANTHROPIC_API_KEY'),
+    run: async ({ get }) => {
+      const { status } = await fetchJson('https://api.anthropic.com/v1/models?limit=1', {
+        headers: {
+          'x-api-key': get('ANTHROPIC_API_KEY')?.trim() ?? '',
+          'anthropic-version': ANTHROPIC_VERSION,
+        },
+      });
+      return classifyBearer('Claude', status);
+    },
+  },
+  {
+    id: 'openai',
+    console: 'https://platform.openai.com/api-keys',
+    label: 'OpenAI',
+    group: 'AI',
+    features: ['AI credits, used first'],
+    hint: 'Create a new key in the OpenAI Platform and update OPENAI_API_KEY.',
+    isConfigured: has('OPENAI_API_KEY'),
+    run: async ({ get }) => {
+      const { status } = await fetchJson('https://api.openai.com/v1/models', {
+        headers: { Authorization: `Bearer ${get('OPENAI_API_KEY')?.trim()}` },
+      });
+      return classifyBearer('OpenAI', status);
+    },
+  },
+  {
+    id: 'opencode_go',
+    console: 'https://opencode.ai/console/go',
+    label: 'OpenCode Go',
+    group: 'AI',
+    features: ['Off unless a chain lists it'],
+    hint: 'Create a new key in the OpenCode console and update OPENCODE_GO_API_KEY.',
+    isConfigured: has('OPENCODE_GO_API_KEY'),
+    run: async ({ get }) => {
+      // The models list answers without a key, so it cannot tell a dead key; usage can.
+      const { status } = await fetchJson('https://opencode.ai/inference/go/v1/usage', {
+        headers: { Authorization: `Bearer ${get('OPENCODE_GO_API_KEY')?.trim()}` },
+      });
+      return classifyBearer('OpenCode Go', status);
     },
   },
   {
@@ -494,6 +544,9 @@ async function runOne(def: ProbeDef, ctx: ProbeContext): Promise<ProbeResultRow>
   };
 }
 
+/** The table also holds AI breaker trips (ai/breakerReport.ts), which are not probes. */
+const PROBE_IDS = PROBES.map((def) => def.id);
+
 /** Runs configured probes not checked in the last 60s; returns every cached row afterward. */
 export async function runProbes(
   ctx: ProbeContext,
@@ -506,7 +559,8 @@ export async function runProbes(
   const { data: cached } = await ctx.supabase
     .from('system_health_probe_results')
     .select('probe_id, checked_at')
-    .limit(PROBES.length);
+    .in('probe_id', PROBE_IDS)
+    .limit(PROBE_IDS.length);
   const lastRun = new Map<string, number>(
     (cached ?? []).map((row) => [String(row.probe_id), Date.parse(String(row.checked_at))])
   );
@@ -524,7 +578,8 @@ export async function runProbes(
   const { data: all } = await ctx.supabase
     .from('system_health_probe_results')
     .select('*')
-    .limit(PROBES.length);
+    .in('probe_id', PROBE_IDS)
+    .limit(PROBE_IDS.length);
   return {
     results: (all ?? []) as ProbeResultRow[],
     ran: toRun.map((def) => def.id),

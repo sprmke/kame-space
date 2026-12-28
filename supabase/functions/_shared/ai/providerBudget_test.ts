@@ -8,6 +8,7 @@ import { AiProviderError } from './llmTransport.ts';
 import {
   creditCycleStart,
   providerBudgetCapUsd,
+  providerCycleSpend,
   recordProviderSpend,
   resetProviderBudgetForTests,
   setProviderBudgetTimeoutForTests,
@@ -177,7 +178,7 @@ Deno.test('runChain - a provider over its cap is skipped before the call', async
         tried.push(s.provider);
         return Promise.resolve(`answer from ${s.provider}`);
       },
-      { deadlineMs: 30_000, notConfigured }
+      { deadlineMs: 30_000, pii: false, notConfigured }
     );
     assertEquals(tried, ['groq']);
     assertEquals([out.step.provider, out.fallbackUsed], ['groq', true]);
@@ -200,7 +201,7 @@ Deno.test(
                 called = true;
                 return Promise.resolve('x');
               },
-              { deadlineMs: 30_000, notConfigured }
+              { deadlineMs: 30_000, pii: false, notConfigured }
             ),
           AiProviderError
         );
@@ -219,6 +220,7 @@ Deno.test('runChain - a failed spend read does not stop the chain', async () => 
     async () => {
       const out = await runChain([CLAUDE, GROQ], (s) => Promise.resolve(s.provider), {
         deadlineMs: 30_000,
+        pii: false,
         notConfigured,
       });
       assertEquals(out.step.provider, 'anthropic');
@@ -302,7 +304,7 @@ Deno.test(
       await recordProviderSpend('groq', 1);
       await recordProviderSpend('gemini', 1);
       assertEquals(writes, 0);
-      await recordProviderSpend('anthropic', 1);
+      await assertRejects(() => recordProviderSpend('anthropic', 1), Error, 'timed out');
       assertEquals(writes, 1);
     } finally {
       globalThis.fetch = realFetch;
@@ -477,4 +479,88 @@ Deno.test("metering - a failed step's slow spend write does not delay the failov
       else Deno.env.set(k, v);
     }
   }
+});
+
+Deno.test('providerCycleSpend - spend and cap, or null when there is nothing to show', async () => {
+  const now = Date.parse('2026-12-29T00:00:00Z');
+  await withBudget(
+    { AI_BUDGET_USD_ANTHROPIC: '190' },
+    { anthropic: 12.4, openai: 3, opencode_go: 0, groq: new Error('down') },
+    async () => {
+      assertEquals(await providerCycleSpend('anthropic', now), {
+        cycleStart: '2026-12-01',
+        spentUsd: 12.4,
+        capUsd: 190,
+      });
+      assertEquals((await providerCycleSpend('openai', now))?.capUsd, null);
+      assertEquals(await providerCycleSpend('opencode_go', now), null);
+      assertEquals(await providerCycleSpend('groq', now), null);
+    }
+  );
+});
+
+Deno.test('metering - a rejected spend write is captured and keeps the answer', async () => {
+  const env = {
+    ANTHROPIC_API_KEY: 'sk-ant-test',
+    AI_CHAIN_OVERRIDE_AI_INTEGRATION_VERIFY: 'anthropic',
+    SUPABASE_URL: 'http://supabase.test',
+    SUPABASE_SERVICE_ROLE_KEY: 'service-role-test',
+  };
+  const saved = Object.fromEntries(Object.keys(env).map((k) => [k, Deno.env.get(k)]));
+  const realFetch = globalThis.fetch;
+  const realWarn = console.warn;
+  const warnings: string[] = [];
+  for (const [k, v] of Object.entries(env)) Deno.env.set(k, v);
+  resetProviderBudgetForTests();
+  resetBreakersForTests();
+  console.warn = (...args: unknown[]) => void warnings.push(args.map(String).join(' '));
+  globalThis.fetch = ((input: string | URL | Request) =>
+    Promise.resolve(
+      String(input).includes('/rest/v1/rpc/')
+        ? Response.json({ message: 'rollup down' }, { status: 500 })
+        : Response.json({
+            type: 'message',
+            content: [{ type: 'text', text: 'ok' }],
+            usage: { input_tokens: 1_000, output_tokens: 0 },
+          })
+    )) as typeof fetch;
+  try {
+    const out = await generateText({
+      feature: 'ai_integration_verify',
+      prompt: { id: 'budget_test', version: '2026-12-21.1' },
+      system: '',
+      user: 'hi',
+      billing: { organizationId: null, mode: 'none' },
+    });
+    assertEquals(out.text, 'ok');
+    // runAfterResponse logs this line, then captures the same error in Sentry.
+    assertEquals(
+      warnings.filter((w) => w.startsWith('[ai-provider-spend]') && w.includes('rollup down'))
+        .length,
+      1
+    );
+  } finally {
+    globalThis.fetch = realFetch;
+    console.warn = realWarn;
+    resetProviderBudgetForTests();
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) Deno.env.delete(k);
+      else Deno.env.set(k, v);
+    }
+  }
+});
+
+Deno.test('runChain - a guest-data feature ignores a provider that may not see it', async () => {
+  await withBudget({ AI_BUDGET_USD_ANTHROPIC: '10' }, { anthropic: 10 }, async () => {
+    const err = await assertRejects(
+      () =>
+        runChain([step('opencode_go'), CLAUDE], () => Promise.resolve('x'), {
+          deadlineMs: 5_000,
+          pii: true,
+          notConfigured,
+        }),
+      AiProviderError
+    );
+    assertEquals([err.provider, err.code], ['anthropic', 'quota_exhausted']);
+  });
 });

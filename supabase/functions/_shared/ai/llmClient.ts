@@ -18,6 +18,7 @@ import { z } from 'zod';
 import {
   estimateTokenCostUsd,
   getModelConfig,
+  hostCostUsd,
   type AiFeature,
   type ChainStep,
 } from '../aiModelRouter.ts';
@@ -36,8 +37,9 @@ import {
 } from '../aiUsageService.ts';
 import { runAfterResponse } from '../backgroundTask.ts';
 import { logEvent } from '../requestLog.ts';
+import { reportBreakerTrip } from './breakerReport.ts';
 import { runChain } from './chainRunner.ts';
-import { recordProviderSpend } from './providerBudget.ts';
+import { geminiTokenFloor, type TokenCount } from './geminiTokens.ts';
 import {
   AiProviderError,
   anthropicMessages,
@@ -59,6 +61,7 @@ import {
   type NeutralRequest,
 } from './providerAdapters.ts';
 import type { PromptRef } from './prompt.ts';
+import { recordProviderSpend } from './providerBudget.ts';
 import {
   acceptsMimeType,
   isProviderConfigured,
@@ -214,6 +217,7 @@ async function callProviders(
   const steps = configured.filter((step) =>
     parts.every((p) => 'text' in p || acceptsMimeType(step.provider, p.inlineData.mimeType))
   );
+  const { organizationId, mode } = req.billing;
   const { value, step, fallbackUsed } = await runChain(
     steps,
     (step, ctx) =>
@@ -229,6 +233,9 @@ async function callProviders(
       ),
     {
       deadlineMs: config.deadlineMs,
+      pii: config.pii,
+      onTrip:
+        organizationId && mode !== 'none' ? (trip) => void reportBreakerTrip(trip) : undefined,
       notConfigured: () =>
         new AiProviderError(
           'gemini',
@@ -253,19 +260,18 @@ export async function meter(
   raw: Pick<RawCompletion, 'provider' | 'model' | 'inputTokens' | 'outputTokens'> & {
     /** The answering chain step, priced at its own rates; omitted by llmTools (feature price). */
     step?: ChainStep;
+    /** Gemini's count for the same call, when another provider answered; caps the host charge. */
+    geminiTokens?: TokenCount;
   },
   trace: AiCallTrace,
   cacheHit: boolean,
   cachedCostUsd?: number
 ): Promise<number> {
   const { organizationId, mode = 'credits' } = req.billing;
+  const priced = raw.step ?? getModelConfig(req.feature);
   const estimatedCostUsd = cacheHit
     ? (cachedCostUsd ?? 0)
-    : estimateTokenCostUsd(
-        raw.step ?? getModelConfig(req.feature),
-        raw.inputTokens,
-        raw.outputTokens
-      );
+    : estimateTokenCostUsd(priced, raw.inputTokens, raw.outputTokens);
   if (!cacheHit) {
     await runAfterResponse('ai-provider-spend', () =>
       recordProviderSpend(raw.provider, estimatedCostUsd)
@@ -281,6 +287,10 @@ export async function meter(
     inputTokens: raw.inputTokens,
     outputTokens: raw.outputTokens,
     estimatedCostUsd,
+    creditCostUsd:
+      cacheHit || !raw.geminiTokens
+        ? undefined
+        : hostCostUsd(req.feature, priced, raw, raw.geminiTokens),
     cacheHit,
     actorUserId: req.billing.actorUserId ?? null,
     actorType: req.billing.actorType,
@@ -439,7 +449,9 @@ export async function generateText(req: LlmRequest): Promise<LlmTextResult> {
 
   trace.latencyMs = Date.now() - started;
   trace.fallbackUsed = raw.fallbackUsed;
-  const creditsConsumed = await meter(req, { ...raw, step }, trace, false);
+  const geminiTokens =
+    raw.provider === 'gemini' ? undefined : geminiTokenFloor({ system: req.system, parts }, raw);
+  const creditsConsumed = await meter(req, { ...raw, step, geminiTokens }, trace, false);
 
   if (cacheKey && (req.cache?.shouldStore?.(raw.text) ?? true)) {
     await setCachedAiResponse(req.feature, cacheKey, {
