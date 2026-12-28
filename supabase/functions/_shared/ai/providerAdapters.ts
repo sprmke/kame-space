@@ -26,7 +26,11 @@ export function buildGeminiBody(req: NeutralRequest) {
   const generationConfig: Record<string, unknown> = {
     temperature: req.temperature,
     maxOutputTokens: req.maxOutputTokens,
-    thinkingConfig: { thinkingBudget: req.thinkingBudget },
+    // Gemini 3 models reject thinkingBudget: 0 (400 on gemini-3.5-flash-lite); "minimal" is their off.
+    thinkingConfig:
+      req.thinkingBudget === 0
+        ? { thinkingLevel: 'minimal' }
+        : { thinkingBudget: req.thinkingBudget },
   };
   if (req.jsonSchema) {
     generationConfig.responseMimeType = 'application/json';

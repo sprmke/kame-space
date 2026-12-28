@@ -160,7 +160,7 @@ Deno.test(
         billing: { organizationId: null },
       });
       assertEquals(result.text, 'ok from fallback');
-      assertEquals(result.model, 'gemini-2.5-flash');
+      assertEquals(result.model, 'gemini-3.5-flash-lite');
       assert(calls >= 3, `expected the primary model retried then a fallback call, got ${calls}`);
     });
   }

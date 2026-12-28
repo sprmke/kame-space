@@ -182,7 +182,7 @@ rows (+ autopilot output).
 
 ## AI layer (additive — `_shared/smartPricingAi.ts`)
 
-`smart_pricing` entry in `_shared/aiModelRouter.ts` (`gemini-2.5-flash`, `flash` tier,
+`smart_pricing` entry in `_shared/aiModelRouter.ts` (`gemini-3.5-flash-lite`, `flash` tier,
 `defaultMaxOutputTokens 768`). `maybeRunSmartPricingAi(propertyId, computation)`:
 `resolveOrgIdForProperty` → `assertOrgAndPropertyAiQuota(org, property, 'smart_pricing')` →
 one Gemini call with a JSON `responseSchema` → `recordAiUsage({ feature: 'smart_pricing',

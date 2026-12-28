@@ -98,8 +98,8 @@ export const GROQ_FALLBACK_MODEL = {
   outputUsdPer1M: 0.34,
 } as const;
 
-const GEMINI_2_5_FLASH: ModelPrice = {
-  model: 'gemini-2.5-flash',
+const GEMINI_3_5_FLASH_LITE: ModelPrice = {
+  model: 'gemini-3.5-flash-lite',
   inputUsdPer1M: 0.3,
   outputUsdPer1M: 2.5,
 };
@@ -195,7 +195,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
   identity_extraction: {
     // Vision read of an ID plus an advisory face comparison. Same tier as the receipt /
     // ID checks, but a larger output budget because it returns structured fields.
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     tier: 'flash',
     inputUsdPer1M: 0.3,
     outputUsdPer1M: 2.5,
@@ -205,7 +205,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     chain: GEMINI_THEN_GROQ,
   },
   receipt_validation: {
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     tier: 'flash',
     inputUsdPer1M: 0.3,
     outputUsdPer1M: 2.5,
@@ -222,7 +222,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 25000,
-    chain: withToolLoopRetry(GEMINI_2_5_FLASH, GEMINI_THEN_GROQ),
+    chain: withToolLoopRetry(GEMINI_3_5_FLASH_LITE, GEMINI_THEN_GROQ),
   },
   inbox_auto_reply: {
     model: 'gemini-3.1-flash-lite',
@@ -232,7 +232,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 25000,
-    chain: withToolLoopRetry(GEMINI_2_5_FLASH, GEMINI_THEN_GROQ),
+    chain: withToolLoopRetry(GEMINI_3_5_FLASH_LITE, GEMINI_THEN_GROQ),
   },
   marketing_caption: {
     model: 'gemini-3.1-flash-lite',
@@ -245,7 +245,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     chain: GEMINI_THEN_GROQ,
   },
   marketing_template: {
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     tier: 'flash',
     inputUsdPer1M: 0.3,
     outputUsdPer1M: 2.5,
@@ -311,7 +311,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     chain: GEMINI_ONLY,
   },
   booking_ai_summary_guests: {
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     tier: 'flash',
     inputUsdPer1M: 0.3,
     outputUsdPer1M: 2.5,
@@ -321,7 +321,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     chain: GEMINI_THEN_GROQ,
   },
   booking_ai_summary_pets: {
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     tier: 'flash',
     inputUsdPer1M: 0.3,
     outputUsdPer1M: 2.5,
@@ -331,7 +331,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     chain: GEMINI_THEN_GROQ,
   },
   booking_ai_summary_pricing: {
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     tier: 'flash',
     inputUsdPer1M: 0.3,
     outputUsdPer1M: 2.5,
@@ -351,7 +351,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     chain: GEMINI_ONLY,
   },
   dashboard_assistant: {
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     tier: 'flash',
     inputUsdPer1M: 0.3,
     outputUsdPer1M: 2.5,
@@ -364,7 +364,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
   // Flash model, with real reasoning headroom (thinking budget + higher output cap) instead of an
   // unproven new model tier. See docs/workflow/in-progress/agentic-ai-assistants.md Phase 2.
   dashboard_assistant_complex: {
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     tier: 'flash',
     inputUsdPer1M: 0.3,
     outputUsdPer1M: 2.5,
@@ -374,7 +374,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     chain: GEMINI_ONLY,
   },
   smart_pricing: {
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     tier: 'flash',
     inputUsdPer1M: 0.3,
     outputUsdPer1M: 2.5,
@@ -384,7 +384,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     chain: GEMINI_ONLY,
   },
   host_analytics: {
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     tier: 'flash',
     inputUsdPer1M: 0.3,
     outputUsdPer1M: 2.5,
@@ -421,7 +421,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     // Credits are derived, not hand-priced: recordAiUsage divides the measured token cost by
     // the platform credit unit (default $0.001). A plan brief is roughly 2k in / 1k out, so
     // about 3 credits per generation. Same text tier as smart_pricing.
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     tier: 'flash',
     inputUsdPer1M: 0.3,
     outputUsdPer1M: 2.5,
