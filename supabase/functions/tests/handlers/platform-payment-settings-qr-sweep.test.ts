@@ -25,6 +25,8 @@ const savedAccounts = [
 ];
 
 let latestAccounts: Array<Record<string, unknown>> = [];
+let failRemove = false;
+const patches: string[] = [];
 
 globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -48,12 +50,13 @@ globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (url.includes('/storage/v1/object/manual-payments') && method === 'DELETE') {
     removed.push(JSON.parse(String(init?.body ?? '{}')));
-    return json([]);
+    return failRemove ? json({ message: 'storage down' }, 500) : json([]);
   }
   if (url.includes('/storage/v1/object/sign/')) {
     return json({ signedURL: '/object/sign/manual-payments/qr/x?token=t' });
   }
   if (url.includes('/rest/v1/platform_payment_settings') && method === 'PATCH') {
+    patches.push(url);
     return json({ id: 1, paymongo_enabled: false, manual_payment_accounts: savedAccounts });
   }
   if (url.includes('/rest/v1/platform_payment_settings') && method === 'GET') {
@@ -70,8 +73,9 @@ const { SUPER_ADMIN_OTP_HEADER, signSudoToken } =
 const handler = getMountedEdgeHandler('platform-payment-settings');
 assert(handler, 'the wrapper must mount a handler in test mode');
 
-async function save(): Promise<number> {
+async function save(accounts = savedAccounts): Promise<number> {
   removed.length = 0;
+  patches.length = 0;
   const { token } = await signSudoToken('user-1');
   const response = await handler!(
     new Request(`${FUNCTIONS_URL}/platform-payment-settings`, {
@@ -81,7 +85,7 @@ async function save(): Promise<number> {
         'content-type': 'application/json',
         [SUPER_ADMIN_OTP_HEADER]: token,
       },
-      body: JSON.stringify({ manualPaymentAccounts: savedAccounts }),
+      body: JSON.stringify({ manualPaymentAccounts: accounts }),
     })
   );
   await response.body?.cancel();
@@ -101,4 +105,24 @@ Deno.test('a QR that a newer save points at again is kept', async () => {
   ];
   assertEquals(await save(), 200);
   assertEquals(removed, []);
+});
+
+Deno.test('a QR path whose file is gone is refused before the save', async () => {
+  latestAccounts = savedAccounts;
+  const stale = [{ ...savedAccounts[0], qrPath: 'qr/acct-gcash01-gone0000.png' }];
+  assertEquals(await save(stale), 400);
+  assertEquals(patches, []);
+  assertEquals(removed, []);
+});
+
+Deno.test('a failed QR cleanup never fails the save', async () => {
+  latestAccounts = savedAccounts;
+  failRemove = true;
+  try {
+    assertEquals(await save(), 200);
+    assertEquals(patches.length, 1);
+    assertEquals(removed, [{ prefixes: [ORPHAN] }]);
+  } finally {
+    failRemove = false;
+  }
 });

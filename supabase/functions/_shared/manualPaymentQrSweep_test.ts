@@ -1,6 +1,12 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { QR_ORPHAN_MIN_AGE_MS, sweepUnusedQrFiles, unusedQrPaths } from './manualPaymentQrSweep.ts';
+import {
+  missingQrPaths,
+  QR_ORPHAN_MIN_AGE_MS,
+  rawQrPaths,
+  sweepUnusedQrFiles,
+  unusedQrPaths,
+} from './manualPaymentQrSweep.ts';
 
 const NOW = Date.parse('2026-12-28T12:00:00.000Z');
 const OLD = new Date(NOW - QR_ORPHAN_MIN_AGE_MS - 60_000).toISOString();
@@ -97,4 +103,25 @@ Deno.test('sweepUnusedQrFiles skips reading the saved accounts when nothing is o
   };
   assertEquals(await sweepUnusedQrFiles(bucket, saved, NOW), 0);
   assertEquals(reads, 0);
+});
+
+Deno.test('rawQrPaths keeps every stored path even when the rest of the entry is odd', () => {
+  assertEquals(
+    rawQrPaths([
+      { qrPath: 'qr/a-1.png' },
+      { id: 'x', qrPath: 'qr/b-2.png', accountNumber: '' },
+      { qrPath: null },
+      'junk',
+      null,
+    ]),
+    ['qr/a-1.png', 'qr/b-2.png']
+  );
+  assertEquals(rawQrPaths(null), []);
+});
+
+Deno.test('missingQrPaths names saved paths that are not in storage', () => {
+  assertEquals(
+    missingQrPaths([{ qrPath: 'qr/a-1.png' }, { qrPath: 'qr/b-2.png' }], [{ name: 'a-1.png' }]),
+    ['qr/b-2.png']
+  );
 });

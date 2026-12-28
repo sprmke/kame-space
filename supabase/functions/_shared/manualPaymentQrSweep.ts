@@ -30,7 +30,7 @@ export function unusedQrPaths(files: ListedFile[], keep: Set<string>, now: numbe
     .filter((path) => !keep.has(path));
 }
 
-async function listQrFiles(bucket: QrBucket): Promise<ListedFile[]> {
+export async function listQrFiles(bucket: QrBucket): Promise<ListedFile[]> {
   const files: ListedFile[] = [];
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const { data, error } = await bucket.list(QR_FOLDER, {
@@ -42,6 +42,21 @@ async function listQrFiles(bucket: QrBucket): Promise<ListedFile[]> {
     files.push(...(data ?? []));
     if (!data || data.length < PAGE_SIZE) return files;
   }
+}
+
+/** `qrPath` strings from a raw accounts array, without validating the rest of each entry. */
+export function rawQrPaths(accounts: unknown): string[] {
+  if (!Array.isArray(accounts)) return [];
+  return accounts.flatMap((account) => {
+    const path = (account as { qrPath?: unknown } | null)?.qrPath;
+    return typeof path === 'string' && path ? [path] : [];
+  });
+}
+
+/** QR paths the accounts point at that are not in the listed files. */
+export function missingQrPaths(accounts: unknown, files: ListedFile[]): string[] {
+  const present = new Set(files.map((file) => `${QR_FOLDER}/${file.name}`));
+  return rawQrPaths(accounts).filter((path) => !present.has(path));
 }
 
 /** Returns how many files were removed. */

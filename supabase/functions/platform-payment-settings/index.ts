@@ -16,7 +16,12 @@ import {
   requireHttpMethod,
 } from '../_shared/httpResponse.ts';
 import { QR_URL_TTL_SEC, signManualPaymentAccounts } from '../_shared/manualPaymentDetails.ts';
-import { sweepUnusedQrFiles } from '../_shared/manualPaymentQrSweep.ts';
+import {
+  listQrFiles,
+  missingQrPaths,
+  rawQrPaths,
+  sweepUnusedQrFiles,
+} from '../_shared/manualPaymentQrSweep.ts';
 import { serveSuperAdmin } from '../_shared/serveEdge.ts';
 import {
   ACCOUNT_ID_RE,
@@ -130,6 +135,12 @@ serveSuperAdmin('platform-payment-settings', async (req, user) => {
         if (err instanceof ManualPaymentInputError) return jsonError(req, err.message);
         throw err;
       }
+      if (rawQrPaths(patch.manual_payment_accounts).length > 0) {
+        const files = await listQrFiles(supabase.storage.from(MANUAL_PAYMENTS_BUCKET));
+        if (missingQrPaths(patch.manual_payment_accounts, files).length > 0) {
+          return jsonError(req, 'A QR image is no longer stored. Upload it again, then save.');
+        }
+      }
     }
     if (body.manualPaymentInstructions !== undefined) {
       const text =
@@ -193,10 +204,8 @@ serveSuperAdmin('platform-payment-settings', async (req, user) => {
           .select('manual_payment_accounts')
           .eq('id', 1)
           .single();
-        if (readError) throw readError;
-        return readManualPaymentAccounts(latest?.manual_payment_accounts).flatMap((account) =>
-          account.qrPath ? [account.qrPath] : []
-        );
+        if (readError) throw new Error(readError.message);
+        return rawQrPaths(latest?.manual_payment_accounts);
       };
       try {
         await sweepUnusedQrFiles(supabase.storage.from(MANUAL_PAYMENTS_BUCKET), loadSavedQrPaths);
@@ -205,7 +214,9 @@ serveSuperAdmin('platform-payment-settings', async (req, user) => {
           fn: 'platform-payment-settings',
           requestId: resolveRequestId(req),
           event: 'qr_sweep_failed',
-          meta: { message: err instanceof Error ? err.message : String(err) },
+          meta: {
+            message: (err as { message?: unknown } | null)?.message ?? String(err),
+          },
         });
       }
     }
