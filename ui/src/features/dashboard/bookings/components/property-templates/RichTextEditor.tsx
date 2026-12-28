@@ -32,11 +32,11 @@ import {
   isBlockLevelPropertyPlaceholder,
   placeholderTokenForKey,
 } from '@/features/dashboard/bookings/lib/templatePlaceholderCatalog';
+import { TemplatePlaceholderHighlight } from '@/features/dashboard/bookings/lib/templatePlaceholderHighlight';
 import {
-  TemplatePlaceholderHighlight,
   TEMPLATE_PLACEHOLDER_HIGHLIGHT_CLASS,
   highlightPlaceholdersInHtml,
-} from '@/features/dashboard/bookings/lib/templatePlaceholderHighlight';
+} from '@/features/dashboard/bookings/lib/templatePlaceholderTokens';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
