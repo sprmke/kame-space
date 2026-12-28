@@ -38,6 +38,21 @@ test.describe('@ci super admin manual payments', () => {
     ]);
   });
 
+  test('receipt rows show a focus ring when reached by keyboard', async ({ page }) => {
+    await installManualPaymentsMocks(page);
+    await page.goto('/admin/pricing/payment-reviews');
+
+    const row = page.getByRole('button', { name: /Test Guest/ });
+    await expect(row).toBeVisible({ timeout: 20_000 });
+    const shadow = () => row.evaluate((el) => getComputedStyle(el).boxShadow);
+    const resting = await shadow();
+    await row.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(row).toBeFocused();
+    await expect.poll(shadow).not.toBe(resting);
+  });
+
   test('rejecting needs a reason the payer will see', async ({ page }) => {
     const { reviewRequests } = await installManualPaymentsMocks(page);
     await page.goto('/admin/pricing/payment-reviews?kind=parking_booking');
@@ -47,7 +62,10 @@ test.describe('@ci super admin manual payments', () => {
     await dialog.getByRole('button', { name: 'Reject' }).click();
     await expect(dialog.getByRole('button', { name: 'Reject receipt' })).toBeDisabled();
 
-    await dialog.getByRole('button', { name: 'We did not receive this payment.' }).click();
+    const preset = dialog.getByRole('button', { name: 'We did not receive this payment.' });
+    await expect(preset).toHaveAttribute('aria-pressed', 'false');
+    await preset.click();
+    await expect(preset).toHaveAttribute('aria-pressed', 'true');
     await dialog.getByRole('button', { name: 'Reject receipt' }).click();
 
     await expect(dialog).toBeHidden();
@@ -127,7 +145,9 @@ test.describe('@ci super admin manual payments', () => {
     await expect(dialog.getByText(mockWaitingReceipt.referenceNumber)).toBeVisible();
   });
 
-  test('a receipt image that does not load still offers the file', async ({ page }) => {
+  test('a receipt image that does not load can be loaded again with a fresh link', async ({
+    page,
+  }) => {
     await installManualPaymentsMocks(page, { failReceiptImage: true });
     await page.goto('/admin/pricing/payment-reviews');
 
@@ -136,8 +156,12 @@ test.describe('@ci super admin manual payments', () => {
     await expect(dialog.getByText('Could not show the receipt image.')).toBeVisible({
       timeout: 20_000,
     });
-    await expect(dialog.getByRole('link', { name: /Open receipt/ })).toBeVisible();
     await expect(dialog.getByRole('img', { name: 'Payment receipt' })).toHaveCount(0);
+    await expect(dialog.getByRole('link', { name: /Open receipt/ })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Load again' }).click();
+    await expect(dialog.getByRole('img', { name: 'Payment receipt' })).toBeVisible();
+    await expect(dialog.getByRole('link', { name: 'Payment receipt' })).toBeFocused();
+    await expect(dialog.getByText('Could not show the receipt image.')).toHaveCount(0);
   });
 
   test('a failed Load more keeps the loaded receipts', async ({ page }) => {
