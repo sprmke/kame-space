@@ -14,18 +14,11 @@ vi.mock('@tiptap/pm/view', () => {
 });
 
 describe('RichTextDisplay', () => {
-  it('highlights known placeholders without loading the editor library guest chat must not pull in', () => {
-    const { container } = render(
-      <RichTextDisplay
-        content="<p>Hi {{guest_name}}, {{nope}}</p>"
-        validPlaceholderKeys={new Set(['guest_name'])}
-      />
-    );
+  it('renders a template body without loading the editor library guest chat must not pull in', () => {
+    const { container } = render(<RichTextDisplay content="<p>Hi {{guest_name}}</p>" />);
 
-    expect(container.querySelector('mark.template-token-highlight')?.textContent).toBe(
-      '{{guest_name}}'
+    expect(container.querySelector('.property-template-rich-text')?.textContent).toBe(
+      'Hi {{guest_name}}'
     );
-    expect(container.querySelectorAll('mark')).toHaveLength(1);
-    expect(container.textContent).toContain('{{nope}}');
   });
 });
