@@ -106,6 +106,9 @@ class SameDeploymentTest(unittest.TestCase):
             "a longer id": poller_incident(UID + "X"),
             "a prefix of the id": poller_incident(UID[:-1]),
             "another source": poller_incident(source="sentry"),
+            "a CI log that quotes a deploy incident": incident(
+                4, poller_incident(source="ci")["body"] + poller_incident()["body"]
+            ),
         }
         for name, other in others.items():
             with self.subTest(name):

@@ -325,7 +325,8 @@ def open_incidents():
 
 def deployment_ids(body):
     """The Vercel deployments a `deploy` incident names; empty for any other source."""
-    if "<!-- incident-source: deploy -->" not in body:
+    source = re.search(r"<!-- incident-source: (\S+) -->", body)
+    if not source or source.group(1) != "deploy":
         return set()
     return set(re.findall(r"\bdpl_[A-Za-z0-9]+\b", body))
 
