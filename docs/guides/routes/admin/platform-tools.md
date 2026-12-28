@@ -127,7 +127,7 @@ The AI usage page shows what AI costs the platform and how reliable each AI feat
 | Rate-limit core | `supabase/functions/_shared/{rateLimit,serveEdge,platformSettingsCache}.ts`                                                                                          |
 | Audit writer    | `supabase/functions/_shared/superAdminAudit.ts`                                                                                                                      |
 | Migrations      | `supabase/migrations/20261305130000_super_admin_audit_events.sql`, `20261305130100_platform_settings.sql`, `20261316123500_authenticated_rate_limit_enforcement.sql` |
-| Routes / nav    | `super-admin/routes/index.tsx`, `super-admin/lib/superAdminPlatformNav.ts` (Platform group)                                                                          |
+| Routes / nav    | `super-admin/routes/SuperAdminRoutes.tsx`, `super-admin/lib/superAdminPlatformNav.ts` (Platform group)                                                               |
 | CI guard        | `scripts/dev/check-authenticated-rate-limit.sh`                                                                                                                      |
 
 ---
