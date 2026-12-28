@@ -60,6 +60,9 @@ jobs:
       - name: Deploy retry helper self-test (transient network errors only)
         run: bash scripts/dev/test-deploy-retry.sh
 
+      - name: Incident intake tests
+        run: python3 -m unittest discover -b .github/scripts
+
       - name: servePublic rate-limit coverage
         run: bash scripts/dev/check-serve-public-rate-limit.sh
 
