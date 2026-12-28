@@ -1,4 +1,5 @@
 import type { BreakerTripCode } from '../ai/breakerReport.ts';
+import type { ProviderSpend } from '../ai/providerBudget.ts';
 import type { AiProviderStatus, AiProviderTraffic } from '../ai/providerHealth.ts';
 import type { AiProvider, ProviderId } from '../ai/providers.ts';
 import {
@@ -339,9 +340,19 @@ function breakerDetails(statuses: AiProviderStatus[]): string[] {
   return details.length > 0 || statuses.length === 0 ? details : ['breaker closed'];
 }
 
+function spendDetail({ cycleStart, spentUsd, capUsd }: ProviderSpend): string {
+  const since = new Date(cycleStart).toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+  });
+  const cap = capUsd === null ? '' : ` of $${capUsd.toFixed(2)}`;
+  return `$${spentUsd.toFixed(2)}${cap} spent since ${since}`;
+}
+
 /**
- * Real-traffic provider errors (24h) and breaker state. Catches exhausted quotas and credits the
- * free probes cannot see.
+ * Real-traffic provider errors (24h), spend this credit cycle and breaker state. Catches exhausted
+ * quotas and credits the free probes cannot see.
  */
 export function evaluateAiProviders(
   snapshot: SystemHealthSnapshot,
@@ -372,6 +383,8 @@ export function evaluateAiProviders(
         : [`${stats.calls} calls`, `${stats.errors} failed`];
     if (stats?.rate_limited) parts.push(`${stats.rate_limited} rate limited`);
     if (stats?.auth) parts.push(`${stats.auth} key rejected`);
+    const spend = stats?.spend;
+    if (spend) parts.push(spendDetail(spend));
     const detail = [...parts, ...breakerDetails(own)].join(', ');
 
     const openReasons = own.flatMap((s) => (s.breaker === 'open' ? [s.lastTrip.code] : []));
@@ -382,6 +395,14 @@ export function evaluateAiProviders(
         detail,
         hint: 'A key was rejected. Run live checks to find which one.',
         manageHref: console,
+      };
+    }
+    if (spend && spend.capUsd !== null && spend.spentUsd >= spend.capUsd) {
+      return {
+        ...base,
+        status: 'warn',
+        detail,
+        hint: 'Budget cap reached. Skipped until the next credit cycle.',
       };
     }
     const rateLimited = Boolean(stats?.rate_limited);

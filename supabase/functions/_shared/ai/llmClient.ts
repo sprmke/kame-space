@@ -35,6 +35,7 @@ import {
   type AiActorType,
   type AiCallTrace,
 } from '../aiUsageService.ts';
+import { runAfterResponse } from '../backgroundTask.ts';
 import { logEvent } from '../requestLog.ts';
 import { reportBreakerTrip } from './breakerReport.ts';
 import { runChain } from './chainRunner.ts';
@@ -60,6 +61,7 @@ import {
   type NeutralRequest,
 } from './providerAdapters.ts';
 import type { PromptRef } from './prompt.ts';
+import { recordProviderSpend } from './providerBudget.ts';
 import {
   acceptsMimeType,
   isProviderConfigured,
@@ -175,6 +177,21 @@ function callStep(
   }
 }
 
+/** Adds a failed step's reported tokens to its provider rollup, then rethrows the error. */
+function meterFailedStep(step: ChainStep, err: unknown): never {
+  if (err instanceof AiProviderError && err.usage) {
+    const { inputTokens, outputTokens } = err.usage;
+    // Not awaited: the next provider must not wait on the spend write.
+    void runAfterResponse('ai-provider-spend', () =>
+      recordProviderSpend(
+        providerVendor(step.provider),
+        estimateTokenCostUsd(step, inputTokens, outputTokens)
+      )
+    );
+  }
+  throw err;
+}
+
 async function callProviders(
   req: LlmRequest,
   parts: LlmPart[],
@@ -210,7 +227,10 @@ async function callProviders(
         attemptsPerKey: req.attemptsPerKey,
         deadlineAt: ctx.deadlineAt,
         sessionId: requestId,
-      }).then((completion) => ({ ...completion, model: step.model })),
+      }).then(
+        (completion) => ({ ...completion, model: step.model }),
+        (err) => meterFailedStep(step, err)
+      ),
     {
       deadlineMs: config.deadlineMs,
       pii: config.pii,
@@ -248,8 +268,16 @@ export async function meter(
   cachedCostUsd?: number
 ): Promise<number> {
   const { organizationId, mode = 'credits' } = req.billing;
-  if (!organizationId || mode === 'none') return 0;
   const priced = raw.step ?? getModelConfig(req.feature);
+  const estimatedCostUsd = cacheHit
+    ? (cachedCostUsd ?? 0)
+    : estimateTokenCostUsd(priced, raw.inputTokens, raw.outputTokens);
+  if (!cacheHit) {
+    await runAfterResponse('ai-provider-spend', () =>
+      recordProviderSpend(raw.provider, estimatedCostUsd)
+    );
+  }
+  if (!organizationId || mode === 'none') return 0;
   const usage = {
     organizationId,
     propertyId: req.billing.propertyId ?? null,
@@ -258,9 +286,7 @@ export async function meter(
     model: raw.model,
     inputTokens: raw.inputTokens,
     outputTokens: raw.outputTokens,
-    estimatedCostUsd: cacheHit
-      ? (cachedCostUsd ?? 0)
-      : estimateTokenCostUsd(priced, raw.inputTokens, raw.outputTokens),
+    estimatedCostUsd,
     creditCostUsd:
       cacheHit || !raw.geminiTokens
         ? undefined

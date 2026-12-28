@@ -56,6 +56,8 @@ System health is a super-admin-only page. Hosts never see it.
   A: Not necessarily. Jobs report in after their next run. If it stays that way past the job's interval, check that the job's Vault secret and edge secret match.
 - Q: An AI provider row says "breaker open". What does that mean?
   A: The provider failed (credits used up, rate limited, rejected key or repeated errors), so AI calls skip it until the time shown and the next provider answers. A rejected key needs a new key; the rest clear by themselves once the provider recovers or credits renew.
+- Q: An AI provider row says "Budget cap reached". What do I do?
+  A: Nothing is broken. The provider spent its budget for this credit cycle, so AI calls skip it and the next provider answers until the cycle renews. To use it sooner, raise its `AI_BUDGET_USD_...` setting, but keep it below the credits you have.
 - Q: A token shows as expiring. What do I do?
   A: For Meta page tokens, the host must reconnect the page in Inbox settings. For **Meta inbox outbox** dead letters, replay them with the query in `docs/archive/operations/meta-inbox-sync-runbook.md`; the write is idempotent, so a replay cannot duplicate a message. For platform keys (Resend, Gemini, PayMongo, Turnstile), create a new key in that provider's dashboard and update the edge secret.
 - Q: Why does a setting show "Missing" here but things seem to work?
@@ -142,7 +144,9 @@ Full walkthrough: `docs/guides/testing/observability-manual.md`.
   Studio jobs (24h failures, stuck >30 min), voice canary (production with no report = off). Problem
   rows list up to 5 affected orgs/pages/feeds with links to `/admin/orgs/<slug>`.
 - **Real-traffic checks** (24h / 7d): one row per AI provider (Claude, OpenAI, OpenCode Go, Gemini,
-  Groq) with its calls, failures and breaker state. Gemini and Groq counts come from the snapshot,
+  Groq) with its calls, failures and breaker state. Claude and OpenAI (and OpenCode Go when it has a
+  cap) also show spend this credit cycle against the cap (`$12.40 of $190.00 spent since Dec 1`, from
+  `ai_provider_usage_daily`, up to a minute old); at the cap = warn. Gemini and Groq counts come from the snapshot,
   with rate-limit (`rate_limited`) and rejected-key (`auth`) counts; the others are counted from
   `ai_platform_usage_events` by `providerHealth.ts#loadCreditProviderTraffic`. A failure that the next
   provider covered is not a failed call, so it shows through the breaker: `breaker open until 10:00 AM

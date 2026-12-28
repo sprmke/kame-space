@@ -170,6 +170,32 @@ Deno.test('AI provider rows: a configured provider whose calls are unreadable is
   );
 });
 
+Deno.test('AI provider rows show spend this cycle and warn at the budget cap', () => {
+  const claude = (spentUsd: number, capUsd: number | null) => {
+    const spend = { cycleStart: '2026-12-01', spentUsd, capUsd };
+    const [row] = evaluateAiProviders(
+      snapshot({ ai_providers: { anthropic: { ...ai(12, 0), spend } } }),
+      [{ provider: 'anthropic', vendor: 'anthropic', breaker: 'closed', lastTrip: null }]
+    );
+    return [row.status, row.detail, row.hint];
+  };
+  assertEquals(claude(12.4, 190), [
+    'ok',
+    '12 calls, 0 failed, $12.40 of $190.00 spent since Dec 1, breaker closed',
+    undefined,
+  ]);
+  assertEquals(claude(190, 190), [
+    'warn',
+    '12 calls, 0 failed, $190.00 of $190.00 spent since Dec 1, breaker closed',
+    'Budget cap reached. Skipped until the next credit cycle.',
+  ]);
+  assertEquals(claude(5, null), [
+    'ok',
+    '12 calls, 0 failed, $5.00 spent since Dec 1, breaker closed',
+    undefined,
+  ]);
+});
+
 Deno.test('email traffic: complaints warn, inbound only when configured', () => {
   const email = {
     bounced_7d: 1,

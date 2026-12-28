@@ -3,6 +3,7 @@ import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 import { resetBreakersForTests } from './chainRunner.ts';
 import type { SupabaseClient } from '../supabaseJs.ts';
 import { breakerTripRow } from './breakerReport.ts';
+import { resetProviderBudgetForTests, setProviderSpendReaderForTests } from './providerBudget.ts';
 import {
   aiProviderStatuses,
   loadCreditProviderTraffic,
@@ -163,5 +164,18 @@ Deno.test('loadCreditProviderTraffic - counts configured credit providers only',
       countingClient({ openai: [3, 0] }, 'anthropic')
     );
     assertEquals(Object.keys(partial), ['openai']);
+  });
+});
+
+Deno.test('loadCreditProviderTraffic - carries the spend this credit cycle', async () => {
+  await withEnv({ ANTHROPIC_API_KEY: 'a', GEMINI_API_KEY: 'g' }, async () => {
+    resetProviderBudgetForTests();
+    setProviderSpendReaderForTests(() => Promise.resolve(12.4));
+    try {
+      const traffic = await loadCreditProviderTraffic(countingClient({ anthropic: [12, 1] }));
+      assertEquals(traffic.anthropic.spend?.spentUsd, 12.4);
+    } finally {
+      resetProviderBudgetForTests();
+    }
   });
 });
