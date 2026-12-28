@@ -1,7 +1,7 @@
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
 
-import { statusLabel } from '@/features/dashboard/bookings/lib/bookingStatus';
+import { bookingRowStatusLabel } from '@/features/dashboard/bookings/lib/bookingStatus';
 import type { BookingRow } from '@/features/dashboard/bookings/lib/types';
 
 import { formatBookingDateShort } from '@/utils/format/bookingDisplay';
@@ -40,7 +40,7 @@ export function bookingSearchHaystack(row: BookingRow): string {
     bookingStayRange(row),
     formatBookingDateShort(row.check_in_date),
     row.property_name,
-    statusLabel(row.status),
+    bookingRowStatusLabel(row),
     row.status,
   ]
     .filter(Boolean)

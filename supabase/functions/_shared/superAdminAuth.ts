@@ -1,9 +1,11 @@
+import { refuseAgentToken } from './agentAccess/agentAuth.ts';
 import { verifyAuthenticatedUser, type AuthenticatedUser, isSuperAdminEmail } from './orgAuth.ts';
 
 export { isSuperAdminEmail };
 
 /** Authenticated user whose email is on SUPER_ADMIN_EMAILS (platform scope). */
 export async function verifySuperAdminJwt(req: Request): Promise<AuthenticatedUser> {
+  refuseAgentToken(req);
   const user = await verifyAuthenticatedUser(req);
 
   if (!isSuperAdminEmail(user.email)) {

@@ -12,6 +12,7 @@ import {
   bookingHasInvalidReceiptAi,
   bookingRequestsSurpriseDecor,
 } from '@/features/dashboard/bookings/lib/bookingFlags';
+import { bookingRowStatusLabel } from '@/features/dashboard/bookings/lib/bookingStatus';
 import type { BookingRow } from '@/features/dashboard/bookings/lib/types';
 
 import { AdminCardGrid, AdminCardState } from '@/components/mobile/AdminCardGrid';
@@ -107,7 +108,7 @@ function BookingCard({
       tabIndex={0}
       onClick={onOpen}
       onKeyDown={handleKey}
-      aria-label={`Open booking for ${name}${row.guest_email ? `, ${row.guest_email}` : ''}`}
+      aria-label={`Open booking for ${name}${row.guest_email ? `, ${row.guest_email}` : ''}, ${bookingRowStatusLabel(row)}`}
       className={cn(
         'surface-card-interactive group relative cursor-pointer overflow-hidden',
         'outline-none',
@@ -135,7 +136,11 @@ function BookingCard({
             ) : null}
           </div>
           <div className="mt-1 flex min-w-0 items-center gap-1.5">
-            <StatusBadge status={row.status} className="w-fit max-w-full shrink-0" />
+            <StatusBadge
+              status={row.status}
+              label={bookingRowStatusLabel(row)}
+              className="w-fit max-w-full shrink-0"
+            />
             {row.status === 'PENDING_HOST_ACCEPTANCE' && row.parking_broadcast_expires_at ? (
               <ParkingBroadcastCountdown expiresAt={row.parking_broadcast_expires_at} />
             ) : null}
@@ -169,7 +174,11 @@ function BookingCard({
       <div className="hidden sm:block">
         <div className="space-y-4 p-4 pb-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            <StatusBadge status={row.status} className="w-fit max-w-full" />
+            <StatusBadge
+              status={row.status}
+              label={bookingRowStatusLabel(row)}
+              className="w-fit max-w-full"
+            />
             {row.status === 'PENDING_HOST_ACCEPTANCE' && row.parking_broadcast_expires_at && (
               <ParkingBroadcastCountdown expiresAt={row.parking_broadcast_expires_at} />
             )}

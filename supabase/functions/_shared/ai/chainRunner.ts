@@ -33,6 +33,7 @@
 
 import type { ChainStep } from '../aiModelRouter.ts';
 import { logEvent } from '../requestLog.ts';
+import type { BreakerTrip } from './breakerReport.ts';
 import { AiProviderError } from './llmTransport.ts';
 import { allowsPii } from './providers.ts';
 
@@ -63,7 +64,7 @@ function retryAfterMs(header: string | null): number {
   return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1000, HOUR_MS) : MINUTE_MS;
 }
 
-function recordFailure(step: ChainStep, err: AiProviderError, now: number): void {
+function recordFailure(step: ChainStep, err: AiProviderError, now: number): BreakerTrip | null {
   const key = breakerKey(step);
   const state = breakers.get(key) ?? { downUntil: 0, failures: [] };
   switch (err.code) {
@@ -86,15 +87,16 @@ function recordFailure(step: ChainStep, err: AiProviderError, now: number): void
     case 'network':
     case 'provider_error':
       state.failures = [...state.failures.filter((t) => now - t < FAILURE_WINDOW_MS), now];
-      if (state.failures.length >= FAILURES_TO_TRIP) {
-        state.downUntil = now + MINUTE_MS;
-        state.failures = [];
-      }
+      breakers.set(key, state);
+      if (state.failures.length < FAILURES_TO_TRIP) return null;
+      state.downUntil = now + MINUTE_MS;
+      state.failures = [];
       break;
     default:
-      return;
+      return null;
   }
   breakers.set(key, state);
+  return { step, code: err.code, downUntil: state.downUntil };
 }
 
 function failsOver(err: AiProviderError): boolean {
@@ -132,7 +134,12 @@ export type ChainResult<T> = {
 export async function runChain<T>(
   steps: ChainStep[],
   attempt: (step: ChainStep, ctx: StepContext) => Promise<T>,
-  options: { deadlineMs: number; notConfigured: () => AiProviderError; pii: boolean }
+  options: {
+    deadlineMs: number;
+    notConfigured: () => AiProviderError;
+    pii: boolean;
+    onTrip?: (trip: BreakerTrip) => void;
+  }
 ): Promise<ChainResult<T>> {
   const started = Date.now();
   const deadlineAt = started + options.deadlineMs;
@@ -175,7 +182,8 @@ export async function runChain<T>(
       if (!(err instanceof AiProviderError)) throw err;
       err.model = step.model;
       const cutByDeadline = err.code === 'timeout' && stepDeadlineAt - Date.now() < MIN_STEP_MS;
-      if (!cutByDeadline) recordFailure(step, err, Date.now());
+      const trip = cutByDeadline ? null : recordFailure(step, err, Date.now());
+      if (trip) options.onTrip?.(trip);
       lastError = err;
       if (streamed || !failsOver(err)) throw err;
       if (err.code === 'empty_response') {

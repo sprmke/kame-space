@@ -36,7 +36,9 @@ import {
   type AiCallTrace,
 } from '../aiUsageService.ts';
 import { logEvent } from '../requestLog.ts';
+import { reportBreakerTrip } from './breakerReport.ts';
 import { runChain } from './chainRunner.ts';
+import { geminiTokenFloor, type TokenCount } from './geminiTokens.ts';
 import {
   AiProviderError,
   anthropicMessages,
@@ -198,6 +200,7 @@ async function callProviders(
   const steps = configured.filter((step) =>
     parts.every((p) => 'text' in p || acceptsMimeType(step.provider, p.inlineData.mimeType))
   );
+  const { organizationId, mode } = req.billing;
   const { value, step, fallbackUsed } = await runChain(
     steps,
     (step, ctx) =>
@@ -211,6 +214,8 @@ async function callProviders(
     {
       deadlineMs: config.deadlineMs,
       pii: config.pii,
+      onTrip:
+        organizationId && mode !== 'none' ? (trip) => void reportBreakerTrip(trip) : undefined,
       notConfigured: () =>
         new AiProviderError(
           'gemini',
@@ -235,6 +240,8 @@ export async function meter(
   raw: Pick<RawCompletion, 'provider' | 'model' | 'inputTokens' | 'outputTokens'> & {
     /** The answering chain step, priced at its own rates; omitted by llmTools (feature price). */
     step?: ChainStep;
+    /** Gemini's count for the same call, when another provider answered; caps the host charge. */
+    geminiTokens?: TokenCount;
   },
   trace: AiCallTrace,
   cacheHit: boolean,
@@ -254,9 +261,10 @@ export async function meter(
     estimatedCostUsd: cacheHit
       ? (cachedCostUsd ?? 0)
       : estimateTokenCostUsd(priced, raw.inputTokens, raw.outputTokens),
-    creditCostUsd: cacheHit
-      ? undefined
-      : hostCostUsd(req.feature, priced, raw.inputTokens, raw.outputTokens),
+    creditCostUsd:
+      cacheHit || !raw.geminiTokens
+        ? undefined
+        : hostCostUsd(req.feature, priced, raw, raw.geminiTokens),
     cacheHit,
     actorUserId: req.billing.actorUserId ?? null,
     actorType: req.billing.actorType,
@@ -415,7 +423,9 @@ export async function generateText(req: LlmRequest): Promise<LlmTextResult> {
 
   trace.latencyMs = Date.now() - started;
   trace.fallbackUsed = raw.fallbackUsed;
-  const creditsConsumed = await meter(req, { ...raw, step }, trace, false);
+  const geminiTokens =
+    raw.provider === 'gemini' ? undefined : geminiTokenFloor({ system: req.system, parts }, raw);
+  const creditsConsumed = await meter(req, { ...raw, step, geminiTokens }, trace, false);
 
   if (cacheKey && (req.cache?.shouldStore?.(raw.text) ?? true)) {
     await setCachedAiResponse(req.feature, cacheKey, {

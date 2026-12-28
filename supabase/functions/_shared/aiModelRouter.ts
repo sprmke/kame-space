@@ -10,7 +10,8 @@
  * - live: native audio (voice receptionist).
  */
 
-import { allowsPii, isProviderId, type ProviderId } from './ai/providers.ts';
+import type { TokenCount } from './ai/geminiTokens.ts';
+import { allowsPii, isProviderConfigured, isProviderId, type ProviderId } from './ai/providers.ts';
 import { GEMINI_LIVE_MODEL } from './geminiLiveEphemeral.ts';
 
 export const AI_FEATURES = [
@@ -524,6 +525,13 @@ export function getModelConfig(feature: AiFeature): AiModelConfig {
   };
 }
 
+/** True when a step of the `ai_integration_verify` chain has a key, i.e. the probe can run. */
+export function isAiVerifyChainConfigured(): boolean {
+  return getModelConfig('ai_integration_verify').chain.some((step) =>
+    isProviderConfigured(step.provider)
+  );
+}
+
 function env(name: string): string | undefined {
   return (typeof Deno !== 'undefined' ? Deno.env.get(name) : undefined)?.trim() || undefined;
 }
@@ -568,19 +576,20 @@ export function estimateTokenCostUsd(
 }
 
 /**
- * The cost a host's credits are charged for one answer: the answering step's cost, capped at the
- * feature's own model price. Moving a feature to Claude or OpenAI first never raises what hosts
- * pay; the platform absorbs the difference (#787, Dec 27, 2026). The real cost is still recorded.
+ * The cost a host's credits are charged for an answer from another provider: that step's cost,
+ * capped at what the feature's own Gemini model would have cost for the same call (`gemini` is
+ * `geminiTokenFloor`). Moving a feature to Claude or OpenAI first never raises what hosts pay;
+ * the platform absorbs the difference (#787, #935). The real cost is still recorded.
  */
 export function hostCostUsd(
   feature: AiFeature,
   step: Pick<ChainStep, 'inputUsdPer1M' | 'outputUsdPer1M'>,
-  inputTokens: number,
-  outputTokens: number
+  used: TokenCount,
+  gemini: TokenCount
 ): number {
   return Math.min(
-    estimateTokenCostUsd(step, inputTokens, outputTokens),
-    estimateTokenCostUsd(getModelConfig(feature), inputTokens, outputTokens)
+    estimateTokenCostUsd(step, used.inputTokens, used.outputTokens),
+    estimateTokenCostUsd(getModelConfig(feature), gemini.inputTokens, gemini.outputTokens)
   );
 }
 
