@@ -41,7 +41,7 @@ import { cn } from '@/lib/utils';
 import { formatMoney } from '@/utils/format/currency';
 
 const REJECT_PRESETS = [
-  'The amount sent is less than the amount due.',
+  'The amount sent is less than the amount due. We will refund what arrived. Send the full amount again.',
   'We did not receive this payment.',
   'The receipt is hard to read. Upload a clearer photo.',
   'This was sent to an account that is not ours.',
@@ -171,8 +171,13 @@ export function ManualPaymentReviewDialog({
                 <div className="space-y-2.5">
                   {['For', 'Organization', 'Reference', 'Paid on', 'Uploaded', 'Payer'].map(
                     (label) => (
-                      <div key={label} className="flex items-center justify-between gap-3">
-                        <span className="text-muted-foreground text-sm">{label}</span>
+                      <div
+                        key={label}
+                        className="flex min-w-0 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-3"
+                      >
+                        <span className="text-muted-foreground w-[7.5rem] shrink-0 text-xs font-medium">
+                          {label}
+                        </span>
                         <Skeleton className="h-4 w-32" />
                       </div>
                     )
@@ -234,7 +239,12 @@ export function ManualPaymentReviewDialog({
 
                 {receipt.fileUrl ? (
                   isImage ? (
-                    <ReceiptImage key={receipt.fileUrl} url={receipt.fileUrl} />
+                    <ReceiptImage
+                      key={receipt.fileUrl}
+                      url={receipt.fileUrl}
+                      retrying={isRefetching}
+                      onRetry={() => void refetch()}
+                    />
                   ) : (
                     <Button asChild variant="outline" className="min-h-[44px] w-full">
                       <a href={receipt.fileUrl} target="_blank" rel="noreferrer">
@@ -303,7 +313,7 @@ export function ManualPaymentReviewDialog({
                   </div>
                 ) : null}
 
-                {mode === 'approve' ? (
+                {mode === 'approve' && receipt.status === 'submitted' && !alreadyReviewed ? (
                   <div className="space-y-3">
                     <div className="space-y-1.5">
                       <Label htmlFor="manual-amount-received">Amount received</Label>
@@ -331,7 +341,7 @@ export function ManualPaymentReviewDialog({
                           className="text-destructive-strong text-xs"
                         >
                           Must be at least {formatMoney(receipt.amountExpected)}. If less arrived,
-                          reject it.
+                          reject it and refund what arrived.
                         </p>
                       ) : null}
                       {amountUnusual ? (
@@ -358,7 +368,7 @@ export function ManualPaymentReviewDialog({
                   </div>
                 ) : null}
 
-                {mode === 'reject' ? (
+                {mode === 'reject' && receipt.status === 'submitted' && !alreadyReviewed ? (
                   <div className="space-y-3">
                     <p className="text-sm font-medium">Why? The payer sees this.</p>
                     <div className="flex flex-wrap gap-2">
@@ -367,6 +377,7 @@ export function ManualPaymentReviewDialog({
                           key={preset}
                           type="button"
                           variant={reason === preset ? 'default' : 'outline'}
+                          aria-pressed={reason === preset}
                           size="sm"
                           className="h-auto min-h-[44px] whitespace-normal text-left"
                           onClick={() => setReason(preset)}
@@ -442,18 +453,29 @@ export function ManualPaymentReviewDialog({
   );
 }
 
-function ReceiptImage({ url }: { url: string }) {
+function ReceiptImage({
+  url,
+  retrying,
+  onRetry,
+}: {
+  url: string;
+  retrying: boolean;
+  onRetry: () => void;
+}) {
   const [failed, setFailed] = useState(false);
 
   if (failed) {
     return (
       <div className="border-border bg-muted/30 flex h-80 flex-col items-center justify-center gap-3 rounded-xl border p-4 text-center">
         <p className="text-muted-foreground text-sm">Could not show the receipt image.</p>
-        <Button asChild variant="outline" className="min-h-[44px]">
-          <a href={url} target="_blank" rel="noreferrer">
-            Open receipt
-            <ExternalLink className="size-3.5" aria-hidden />
-          </a>
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-[44px]"
+          disabled={retrying}
+          onClick={onRetry}
+        >
+          {retrying ? 'Loading…' : 'Load again'}
         </Button>
       </div>
     );

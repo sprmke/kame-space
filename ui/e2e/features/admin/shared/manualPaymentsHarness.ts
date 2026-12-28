@@ -97,8 +97,9 @@ export async function installManualPaymentsMocks(
   };
   await seedSupabaseAuthSession(page, 'host');
 
-  await page.route('**/receipt-file.png', (route) =>
-    options.failReceiptImage
+  let signedUrls = 0;
+  await page.route('**/receipt-file.png?token=*', (route) =>
+    options.failReceiptImage && new URL(route.request().url()).searchParams.get('token') === '1'
       ? route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' })
       : route.fulfill({
           status: 200,
@@ -162,7 +163,7 @@ export async function installManualPaymentsMocks(
                     reviewerEmail: 'admin@example.com',
                   }
                 : {}),
-              fileUrl: `${url.origin}/storage/v1/receipt-file.png`,
+              fileUrl: `${url.origin}/storage/v1/receipt-file.png?token=${++signedUrls}`,
             },
           },
         });
@@ -195,16 +196,20 @@ export async function installManualPaymentsMocks(
             .trim();
         settings = {
           ...settings,
-          manualPaymentAccounts: (body.manualPaymentAccounts ?? []).map((account) => ({
-            id: clean(account.id),
-            type: clean(account.type),
-            label: clean(account.label),
-            accountName: clean(account.accountName),
-            accountNumber: clean(account.accountNumber),
-            qrPath: (account.qrPath as string | null) ?? null,
-            qrUrl: null,
-          })),
-          manualPaymentInstructions: (body.manualPaymentInstructions ?? '').trim(),
+          manualPaymentAccounts: (body.manualPaymentAccounts ?? settings.manualPaymentAccounts).map(
+            (account) => ({
+              id: clean(account.id),
+              type: clean(account.type),
+              label: clean(account.label),
+              accountName: clean(account.accountName),
+              accountNumber: clean(account.accountNumber),
+              qrPath: (account.qrPath as string | null) ?? null,
+              qrUrl: null,
+            })
+          ),
+          manualPaymentInstructions: (
+            body.manualPaymentInstructions ?? settings.manualPaymentInstructions
+          ).trim(),
         };
       }
       await fulfillJson(route, { success: true, data: { settings } });

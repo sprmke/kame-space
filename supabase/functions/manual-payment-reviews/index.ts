@@ -189,10 +189,12 @@ serveSuperAdmin('manual-payment-reviews', async (req, user) => {
     const { data, error } = await query;
     if (error) return errorBody(req, error.message, 500, 'db_error');
 
-    const { count: pendingCount } = await sb
+    let pendingQuery = sb
       .from('manual_payment_receipts')
       .select('id', { count: 'exact', head: true })
       .eq('status', 'submitted');
+    if (isManualPaymentKind(kind)) pendingQuery = pendingQuery.eq('kind', kind);
+    const { count: pendingCount } = await pendingQuery;
 
     const rows = (data ?? []) as Row[];
     const page = rows.slice(0, PAGE_SIZE);
