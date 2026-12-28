@@ -3,7 +3,8 @@
  * switch and the manual payment accounts (issue #857).
  *
  * POST multipart { action: 'upload_qr', accountId, file } stores a payee QR image and returns
- * its path; the PUT that follows saves the path on the account.
+ * its path; the PUT that follows saves the path on the account. A PUT that saves the accounts
+ * also removes QR images older than a day that no saved account uses (#908).
  */
 
 import { createServiceClient } from '../_shared/orgAuth.ts';
@@ -15,6 +16,7 @@ import {
   requireHttpMethod,
 } from '../_shared/httpResponse.ts';
 import { QR_URL_TTL_SEC, signManualPaymentAccounts } from '../_shared/manualPaymentDetails.ts';
+import { sweepUnusedQrFiles } from '../_shared/manualPaymentQrSweep.ts';
 import { serveSuperAdmin } from '../_shared/serveEdge.ts';
 import {
   ACCOUNT_ID_RE,
@@ -30,6 +32,7 @@ import {
   uploadExceeds,
   validateReceiptBytes,
 } from '../_shared/manualPaymentReceipt.ts';
+import { logEvent } from '../_shared/requestLog.ts';
 import { logSuperAdminAction } from '../_shared/superAdminAudit.ts';
 import { requireSuperAdminStepUp } from '../_shared/superAdminVerification.ts';
 
@@ -182,6 +185,22 @@ serveSuperAdmin('platform-payment-settings', async (req, user) => {
       .select('*')
       .single();
     if (error) return jsonError(req, error.message, 500);
+
+    if (patch.manual_payment_accounts !== undefined) {
+      const savedQrPaths = readManualPaymentAccounts(
+        (data as Record<string, unknown>).manual_payment_accounts
+      ).flatMap((account) => (account.qrPath ? [account.qrPath] : []));
+      try {
+        await sweepUnusedQrFiles(supabase.storage.from(MANUAL_PAYMENTS_BUCKET), savedQrPaths);
+      } catch (err) {
+        logEvent('warn', {
+          fn: 'platform-payment-settings',
+          requestId: crypto.randomUUID(),
+          event: 'qr_sweep_failed',
+          meta: { message: err instanceof Error ? err.message : String(err) },
+        });
+      }
+    }
 
     await logSuperAdminAction(user, {
       action: 'platform.payment_settings_update',

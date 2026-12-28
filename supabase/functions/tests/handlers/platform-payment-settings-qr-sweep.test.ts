@@ -1,0 +1,81 @@
+import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+
+const FUNCTIONS_URL = 'http://127.0.0.1:54321';
+
+Deno.env.set('EDGE_HANDLER_TEST', '1');
+Deno.env.set('SUPABASE_URL', FUNCTIONS_URL);
+Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'test-service-role-key');
+Deno.env.set('SUPER_ADMIN_EMAILS', 'boss@example.test');
+Deno.env.set('SUPER_ADMIN_VERIFICATION_SECRET', 'test-sudo-secret');
+
+const OLD = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+const KEPT = 'qr/acct-gcash01-aaaa1111.png';
+const ORPHAN = 'qr/acct-maya0001-bbbb2222.png';
+const removed: unknown[] = [];
+
+const savedAccounts = [
+  {
+    id: 'acct-gcash01',
+    type: 'gcash',
+    label: 'GCash',
+    accountName: 'Kame Space Inc',
+    accountNumber: '0917 000 0000',
+    qrPath: KEPT,
+  },
+];
+
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  const method = init?.method ?? 'GET';
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    });
+
+  if (url.includes('/auth/v1/user')) {
+    return json({ user: { id: 'user-1', email: 'boss@example.test' } });
+  }
+  if (url.includes('/storage/v1/object/list/manual-payments')) {
+    return json([
+      { name: 'acct-gcash01-aaaa1111.png', created_at: OLD },
+      { name: 'acct-maya0001-bbbb2222.png', created_at: OLD },
+    ]);
+  }
+  if (url.includes('/storage/v1/object/manual-payments') && method === 'DELETE') {
+    removed.push(JSON.parse(String(init?.body ?? '{}')));
+    return json([]);
+  }
+  if (url.includes('/storage/v1/object/sign/')) {
+    return json({ signedURL: '/object/sign/manual-payments/qr/x?token=t' });
+  }
+  if (url.includes('/rest/v1/platform_payment_settings') && method === 'PATCH') {
+    return json({ id: 1, paymongo_enabled: false, manual_payment_accounts: savedAccounts });
+  }
+  return json([]);
+}) as typeof fetch;
+
+await import('../../platform-payment-settings/index.ts');
+const { getMountedEdgeHandler } = await import('../../_shared/serveEdge.ts');
+const { SUPER_ADMIN_OTP_HEADER, signSudoToken } =
+  await import('../../_shared/superAdminVerification.ts');
+
+const handler = getMountedEdgeHandler('platform-payment-settings');
+assert(handler, 'the wrapper must mount a handler in test mode');
+
+Deno.test('saving payee accounts removes old QR images no account uses', async () => {
+  const { token } = await signSudoToken('user-1');
+  const response = await handler!(
+    new Request(`${FUNCTIONS_URL}/platform-payment-settings`, {
+      method: 'PUT',
+      headers: {
+        Authorization: 'Bearer boss-token',
+        'content-type': 'application/json',
+        [SUPER_ADMIN_OTP_HEADER]: token,
+      },
+      body: JSON.stringify({ manualPaymentAccounts: savedAccounts }),
+    })
+  );
+  assertEquals(response.status, 200);
+  assertEquals(removed, [{ prefixes: [ORPHAN] }]);
+});
