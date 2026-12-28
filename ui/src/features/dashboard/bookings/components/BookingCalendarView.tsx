@@ -25,7 +25,7 @@ import {
   OccupancyCalendarView,
 } from '@/features/dashboard/bookings/components/calendar/OccupancyCalendarView';
 import { bookingListDisplayName } from '@/features/dashboard/bookings/lib/bookingListDisplay';
-import { statusLabel, statusTone } from '@/features/dashboard/bookings/lib/bookingStatus';
+import { bookingRowStatusLabel, statusTone } from '@/features/dashboard/bookings/lib/bookingStatus';
 import type { BookingRow } from '@/features/dashboard/bookings/lib/types';
 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -125,7 +125,7 @@ function bookingPillTitle(row: BookingRow, resourceSuffix: string): string {
       : perNight == null
         ? formatMoneyCompact(stayTotal)
         : `${formatMoneyCompact(stayTotal)} stay (${formatMoneyCompact(perNight)}/night)`;
-  return `${guestName}${resourceSuffix} · ${stayPart} · ${statusLabel(row.status)}`;
+  return `${guestName}${resourceSuffix} · ${stayPart} · ${bookingRowStatusLabel(row)}`;
 }
 
 /** Pricing-calendar–style hover card for week/day stay blocks. */
@@ -158,7 +158,7 @@ function BookingCalendarStayTooltip({
       ) : null}
       <div className="border-border/60 border-t pt-2">
         <span className="bg-muted/80 text-muted-foreground inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-medium leading-none">
-          {statusLabel(row.status)}
+          {bookingRowStatusLabel(row)}
         </span>
       </div>
     </div>

@@ -113,7 +113,7 @@ ordering (articles are matched/filtered by condition, not browsed top-to-bottom 
 | Hooks              | `ui/src/features/dashboard/super-admin/hooks/useHostPlaybookArticlesAdmin.ts`                                     |
 | Shared nav         | `ui/src/features/dashboard/super-admin/lib/superAdminPlatformNav.ts`                                              |
 | Edge functions     | `supabase/functions/{list,create,update,delete}-host-playbook-article*`                                           |
-| Route registration | `ui/src/features/dashboard/super-admin/routes/index.tsx`, `superAdminPaths.ts`                                    |
+| Route registration | `ui/src/features/dashboard/super-admin/routes/SuperAdminRoutes.tsx`, `superAdminPaths.ts`                         |
 | Matcher (consumer) | `supabase/functions/_shared/hostPlaybook.ts`, `_shared/analyticsAiReview.ts` (`articleSlugs` citation allow-list) |
 
 ## 2026-11-24 UX pass
