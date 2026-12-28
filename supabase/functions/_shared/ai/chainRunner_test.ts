@@ -394,3 +394,24 @@ Deno.test('runChain - a PII feature with only PII-barred steps is not configured
     'none'
   );
 });
+
+Deno.test('runChain - reports each breaker trip once, with its reason and end time', async () => {
+  setup();
+  const trips: unknown[] = [];
+  const call = (code: AiErrorCode) =>
+    runChain(
+      [CLAUDE, OPENAI],
+      (s) => (s.provider === 'anthropic' ? Promise.reject(fail(code)) : Promise.resolve('ok')),
+      { ...options, onTrip: (t) => trips.push([t.step.provider, t.code, t.downUntil > Date.now()]) }
+    );
+  await call('network');
+  await call('network');
+  assertEquals(trips, []);
+  await call('network');
+  assertEquals(trips, [['anthropic', 'network', true]]);
+  setup();
+  await call('empty_response');
+  await call('quota_exhausted');
+  await call('quota_exhausted');
+  assertEquals(trips.slice(1), [['anthropic', 'quota_exhausted', true]]);
+});

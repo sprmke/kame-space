@@ -137,6 +137,11 @@ export async function callEdgeFunction<T>(path: string, init?: RequestInit): Pro
   return callEdgeFunctionInner<T>(path, init, false);
 }
 
+/** A `FormData` body needs the browser's multipart boundary, so it gets no JSON content type. */
+export function contentTypeHeader(body: RequestInit['body']): Record<string, string> {
+  return body instanceof FormData ? {} : { 'Content-Type': 'application/json' };
+}
+
 async function callEdgeFunctionInner<T>(
   path: string,
   init: RequestInit | undefined,
@@ -151,7 +156,7 @@ async function callEdgeFunctionInner<T>(
       ...init,
       headers: {
         Authorization: `Bearer ${jwt}`,
-        'Content-Type': 'application/json',
+        ...contentTypeHeader(init?.body),
         'x-request-id': requestId,
         ...(otpToken ? { 'x-superadmin-otp': otpToken } : {}),
         ...init?.headers,

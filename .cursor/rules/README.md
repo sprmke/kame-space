@@ -152,6 +152,7 @@ Run **`bun run check:ai-tooling-sync`** after changing hooks, commands, agents, 
 | `design-md`                   | Root `DESIGN.md` + awesome-design-md inspiration catalog                                         |
 | `design-taste-frontend`       | Taste Skill anti-slop craft (`.agents/skills/` — also redesign / stitch variants)                |
 | `playwright-cli`              | Token-efficient browser automation via `bun x playwright-cli` (prefer over MCP for coding loops) |
+| `verify-kame-space`           | Prove a UI or flow change in the real app: `control.mjs` up, drive, screenshot, down             |
 | `component-generator`         | New components                                                                                   |
 | `tanstack-table`              | Admin list tables                                                                                |
 | `accessibility`               | WCAG deep patterns                                                                               |

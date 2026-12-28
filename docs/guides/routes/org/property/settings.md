@@ -531,7 +531,7 @@ Own nav section above **Integrations** (`PropertySearchSettingsSection`). Stacke
 
 **Telegram** — status cards link to `/notifications` per module (Marketing, Staff, Operations, Finance, Maintenance, Chat).
 
-**AI services** — read-only platform key status + **Test AI** card (uses property/org context).
+**AI services** — read-only platform key status + **Test connection** card (uses property/org context). Any configured provider (Claude, OpenAI, Gemini, Groq, OpenCode Go) counts as set, and the card shows its mark. **Test connection** is on only when a key is set for a provider the check covers (Gemini by default); otherwise the card says the test does not cover the configured provider.
 
 Production GAF/pet approvals use **Resend inbound** (`approval-email-webhook`); hosts do not connect Google accounts here.
 

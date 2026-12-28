@@ -3,8 +3,19 @@ title: 'App speed: root-cause performance overhaul'
 status: in-progress
 stage: in-progress
 kind: plan
-tags: [workflow, in-progress, performance, pwa, supabase, edge-functions, lighthouse, production-readiness, caching]
-updated: 2026-11-16
+tags:
+  [
+    workflow,
+    in-progress,
+    performance,
+    pwa,
+    supabase,
+    edge-functions,
+    lighthouse,
+    production-readiness,
+    caching,
+  ]
+updated: 2026-12-29
 readiness: unverified
 launch_gate: A
 launch_blocker: true
@@ -667,7 +678,7 @@ document, and why.
 - There is no `perf:report` script yet. Phase 0.3 has to build it; the individual pieces
   (`perf:lighthouse`, `perf:edge-latency`, `perf:supabase:snapshot`,
   `perf:chunk-graph`, `perf:baseline`, `load-test`) already exist and can be composed.
-- `check-initial-bundle-budget.mjs` currently allows 500 KiB entry / 1200 KiB initial, so
+- `check-initial-bundle-budget.mjs` allowed 500 KiB entry / 1200 KiB initial at the time (now 266 / 676 KiB), so
   today's 246.5 / 633.2 passes with a lot of headroom. Phase 8.1 has to lower these to the
   post-fix numbers or the gate cannot catch a regression.
 

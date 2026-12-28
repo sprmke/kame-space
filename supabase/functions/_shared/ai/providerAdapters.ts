@@ -22,6 +22,17 @@ export type NeutralRequest = {
 
 export type Completion = { text: string; inputTokens: number; outputTokens: number };
 
+/** An empty answer, with the tokens it still cost so the provider's spend is counted. */
+export function emptyResponse(
+  provider: AiProviderError['provider'],
+  message: string,
+  usage: Omit<Completion, 'text'>
+): AiProviderError {
+  const err = new AiProviderError(provider, 'empty_response', message);
+  if (usage.inputTokens > 0 || usage.outputTokens > 0) err.usage = usage;
+  return err;
+}
+
 export function buildGeminiBody(req: NeutralRequest) {
   const generationConfig: Record<string, unknown> = {
     temperature: req.temperature,
@@ -112,18 +123,12 @@ export function parseChatResponse(provider: ChatCompletionProvider, json: unknow
     usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
   const text = body.choices?.[0]?.message?.content?.trim();
-  if (!text) {
-    throw new AiProviderError(
-      provider,
-      'empty_response',
-      `${CHAT_LABEL[provider]} returned no text`
-    );
-  }
-  return {
-    text,
+  const usage = {
     inputTokens: Number(body.usage?.prompt_tokens ?? 0),
     outputTokens: Number(body.usage?.completion_tokens ?? 0),
   };
+  if (!text) throw emptyResponse(provider, `${CHAT_LABEL[provider]} returned no text`, usage);
+  return { text, ...usage };
 }
 
 /**
@@ -176,10 +181,10 @@ export function parseAnthropicResponse(json: unknown): Completion {
     .map((block) => block.text ?? '')
     .join('')
     .trim();
-  if (!text) throw new AiProviderError('anthropic', 'empty_response', 'Claude returned no text');
-  return {
-    text,
+  const usage = {
     inputTokens: Number(body.usage?.input_tokens ?? 0),
     outputTokens: Number(body.usage?.output_tokens ?? 0),
   };
+  if (!text) throw emptyResponse('anthropic', 'Claude returned no text', usage);
+  return { text, ...usage };
 }

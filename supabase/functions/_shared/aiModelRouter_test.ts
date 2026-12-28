@@ -242,20 +242,21 @@ Deno.test(
     withEnv({}, () => {
       const receipt = getModelConfig('receipt_validation');
       const [claude, openai] = receipt.chain;
+      const used = { inputTokens: 2000, outputTokens: 500 };
       const gemini = estimateTokenCostUsd(receipt, 2000, 500);
       assertEquals(claude.provider, 'anthropic');
-      assertEquals(hostCostUsd('receipt_validation', claude, 2000, 500), gemini);
-      assertEquals(hostCostUsd('receipt_validation', openai, 2000, 500), gemini);
+      assertEquals(hostCostUsd('receipt_validation', claude, used, used), gemini);
+      assertEquals(hostCostUsd('receipt_validation', openai, used, used), gemini);
 
       const groq = receipt.chain.find((s) => s.provider === 'groq')!;
       assertEquals(
-        hostCostUsd('receipt_validation', groq, 2000, 500),
+        hostCostUsd('receipt_validation', groq, used, used),
         estimateTokenCostUsd(groq, 2000, 500)
       );
 
       const haiku = { inputUsdPer1M: 0.1, outputUsdPer1M: 0.5 };
       assertEquals(
-        hostCostUsd('import_column_map', haiku, 2000, 500),
+        hostCostUsd('import_column_map', haiku, used, used),
         estimateTokenCostUsd(haiku, 2000, 500)
       );
     });

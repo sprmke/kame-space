@@ -14,6 +14,7 @@ import {
   describeBillingState,
   type BillingStripAction,
   type BillingTone,
+  type OpenCheckoutState,
 } from '@/features/dashboard/plans/lib/billingState';
 import type {
   OrgBundlePlanDto,
@@ -56,8 +57,8 @@ type PlanBillingSummaryProps = {
   accountCreditPhp?: number;
   amountOwedPhp?: number;
   canManage?: boolean;
-  /** An unpaid PayMongo checkout exists for this org. */
-  openCheckout?: { purpose: string | null } | null;
+  /** An unpaid checkout (PayMongo or bank transfer) exists for this org. */
+  openCheckout?: OpenCheckoutState | null;
   /** Strip actions the page wires up (pay, keep, resume, cancel, ...). */
   actions?: PlanBillingActions;
   /** A billing request is in flight: disable the strip actions. */
@@ -116,12 +117,19 @@ function actionConfig(
   action: BillingStripAction,
   planName: string,
   renewalReady: boolean,
-  waiting: boolean
+  waiting: boolean,
+  receiptRejected: boolean
 ): { label: string; variant: 'default' | 'outline' | 'ghost'; showArrow?: boolean } {
   switch (action) {
     case 'pay_now':
       return {
-        label: renewalReady ? 'Pay renewal' : waiting ? 'Resume payment' : 'Pay now',
+        label: receiptRejected
+          ? 'Upload a new receipt'
+          : renewalReady
+            ? 'Pay renewal'
+            : waiting
+              ? 'Resume payment'
+              : 'Pay now',
         variant: 'default',
         showArrow: true,
       };
@@ -173,6 +181,7 @@ export function PlanBillingSummaryCard({
   const stripStyle = strip ? STRIP_TONE[strip.tone] : null;
   const renewalReady = state.key === 'renewal_ready';
   const waiting = state.key === 'payment_waiting';
+  const receiptRejected = openCheckout?.manualReceipt === 'rejected';
 
   return (
     <section
@@ -280,7 +289,7 @@ export function PlanBillingSummaryCard({
               {strip.actions.map((action) => {
                 const handler = actions[action];
                 if (!handler) return null;
-                const config = actionConfig(action, name, renewalReady, waiting);
+                const config = actionConfig(action, name, renewalReady, waiting, receiptRejected);
                 return (
                   <Button
                     key={action}

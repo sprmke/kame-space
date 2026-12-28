@@ -8,8 +8,9 @@
  */
 
 import { toolParametersToJsonSchema } from './jsonSchema.ts';
-import { AiProviderError, type ChatCompletionProvider } from './llmTransport.ts';
+import type { ChatCompletionProvider } from './llmTransport.ts';
 import type { GeminiContent, GeminiContentPart, ToolDeclaration } from './llmTools.ts';
+import { emptyResponse } from './providerAdapters.ts';
 
 export type ToolMode = 'auto' | 'any' | 'none';
 
@@ -128,14 +129,6 @@ function modelPartsFrom(text: string | null, calls: ToolTurn['toolCalls']): Gemi
   ];
 }
 
-function emptyTurn(provider: 'anthropic' | ChatCompletionProvider): AiProviderError {
-  return new AiProviderError(
-    provider,
-    'empty_response',
-    `${provider} returned no text or tool call`
-  );
-}
-
 /**
  * Claude Messages body. Thinking stays off in the tool loop: the Gemini-shaped history cannot
  * carry Claude's thinking blocks back, and dropping them is only safe with thinking off. Sonnet
@@ -212,14 +205,14 @@ export function parseAnthropicToolResponse(json: unknown): ToolTurn {
       ? [{ name: block.name, arguments: (block.input ?? {}) as Record<string, unknown> }]
       : []
   );
-  if (!text && toolCalls.length === 0) throw emptyTurn('anthropic');
-  return {
-    toolCalls,
-    text,
-    modelParts: modelPartsFrom(text, toolCalls),
+  const usage = {
     inputTokens: Number(body.usage?.input_tokens ?? 0),
     outputTokens: Number(body.usage?.output_tokens ?? 0),
   };
+  if (!text && toolCalls.length === 0) {
+    throw emptyResponse('anthropic', 'Claude returned no text or tool call', usage);
+  }
+  return { toolCalls, text, modelParts: modelPartsFrom(text, toolCalls), ...usage };
 }
 
 function chatContent(blocks: BlockOf<'text' | 'media'>[]) {
@@ -355,12 +348,12 @@ export function parseChatToolResponse(provider: ChatCompletionProvider, json: un
   const toolCalls = (message?.tool_calls ?? []).flatMap(({ function: fn }) =>
     fn?.name ? [{ name: fn.name, arguments: parseArguments(fn.arguments) }] : []
   );
-  if (!text && toolCalls.length === 0) throw emptyTurn(provider);
-  return {
-    toolCalls,
-    text,
-    modelParts: modelPartsFrom(text, toolCalls),
+  const usage = {
     inputTokens: Number(body.usage?.prompt_tokens ?? 0),
     outputTokens: Number(body.usage?.completion_tokens ?? 0),
   };
+  if (!text && toolCalls.length === 0) {
+    throw emptyResponse(provider, `${provider} returned no text or tool call`, usage);
+  }
+  return { toolCalls, text, modelParts: modelPartsFrom(text, toolCalls), ...usage };
 }

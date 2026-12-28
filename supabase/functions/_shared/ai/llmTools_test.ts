@@ -514,3 +514,83 @@ Deno.test(
     });
   }
 );
+
+/** Credits, real cost and provider spend recorded for one org-billed round. */
+async function billedRound(keys: Record<string, string>, answer: (url: string) => Response) {
+  const env = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'test' };
+  const saved = Object.keys(env).map((name) => [name, Deno.env.get(name)] as const);
+  for (const [name, value] of Object.entries(env)) Deno.env.set(name, value);
+  let daily: Record<string, unknown> = {};
+  const spend: Array<[string, boolean]> = [];
+  try {
+    await withKeys(keys, async () => {
+      globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (!url.startsWith('https://db.test')) return Promise.resolve(answer(url));
+        const body = init?.body ? JSON.parse(String(init.body)) : {};
+        if (url.includes('/rpc/increment_ai_platform_usage_daily')) daily = body;
+        if (url.includes('/rpc/increment_ai_provider_usage_daily')) {
+          spend.push([body.p_provider, body.p_cost_usd > 0]);
+        }
+        // A small credit unit, so rounding up to whole credits hides no difference.
+        return Promise.resolve(
+          Response.json(
+            url.includes('global_settings') ? [{ id: 1, credit_unit_usd: 0.000001 }] : []
+          )
+        );
+      }) as typeof fetch;
+      await generateWithTools({
+        feature: 'dashboard_assistant',
+        prompt: { id: 'test_tools_billing', version: '1' },
+        system: 's'.repeat(2000),
+        user: 'Check B1',
+        tools: [lookup],
+        billing: { organizationId: 'org-1', quotaChecked: true },
+      });
+    });
+  } finally {
+    for (const [name, value] of saved) {
+      if (value === undefined) Deno.env.delete(name);
+      else Deno.env.set(name, value);
+    }
+  }
+  return {
+    credits: Number(daily.p_credits_consumed),
+    costUsd: Number(daily.p_estimated_cost_usd),
+    spend: spend.sort(),
+  };
+}
+
+const claudeAnswer = (content: unknown[]) =>
+  Response.json({ type: 'message', content, usage: { input_tokens: 900, output_tokens: 60 } });
+
+Deno.test('a tool round on Claude never costs a host more than on Gemini', async () => {
+  const text = 'v'.repeat(100);
+  // What Gemini counts for this request at about 4 characters per token.
+  const gemini = await billedRound({ GEMINI_API_KEY: 'g1' }, () =>
+    Response.json({
+      candidates: [{ content: { parts: [{ text }] } }],
+      usageMetadata: { promptTokenCount: 530, candidatesTokenCount: 30 },
+    })
+  );
+  const claude = await billedRound({ ANTHROPIC_API_KEY: 'a1' }, () =>
+    claudeAnswer([{ type: 'text', text }])
+  );
+  assert(claude.costUsd > gemini.costUsd, 'the platform pays the dearer price');
+  assert(claude.credits > 0 && claude.credits <= gemini.credits, `${claude.credits} credits`);
+});
+
+Deno.test('an empty Claude round still counts toward its spend before failing over', async () => {
+  const { spend } = await billedRound({ ANTHROPIC_API_KEY: 'a1', OPENAI_API_KEY: 'o1' }, (url) =>
+    url.includes('anthropic')
+      ? claudeAnswer([])
+      : Response.json({
+          choices: [{ message: { content: 'All set.' } }],
+          usage: { prompt_tokens: 700, completion_tokens: 20 },
+        })
+  );
+  assertEquals(spend, [
+    ['anthropic', true],
+    ['openai', true],
+  ]);
+});

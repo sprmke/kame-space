@@ -17,8 +17,16 @@ import {
   setCachedAiResponse,
 } from '../aiQuotaCache.ts';
 import { assertOrgAndPropertyAiQuota, type AiCallTrace } from '../aiUsageService.ts';
+import { reportBreakerTrip } from './breakerReport.ts';
 import { runChain, type ChainResult, type StepContext } from './chainRunner.ts';
-import { logCall, meter, recordCallFailure, type LlmBilling } from './llmClient.ts';
+import { geminiToolTokenFloor } from './geminiTokens.ts';
+import {
+  logCall,
+  meter,
+  meterFailedStep,
+  recordCallFailure,
+  type LlmBilling,
+} from './llmClient.ts';
 import {
   AiProviderError,
   anthropicMessages,
@@ -375,10 +383,12 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
             deadlineAt: ctx.deadlineAt,
           },
           ctx
-        ),
+        ).catch((err) => meterFailedStep(step, err)),
       {
         deadlineMs: Math.min(config.deadlineMs, req.deadlineMs ?? Infinity),
         pii: config.pii,
+        onTrip:
+          organizationId && mode !== 'none' ? (trip) => void reportBreakerTrip(trip) : undefined,
         notConfigured: () =>
           new AiProviderError('gemini', 'not_configured', 'No AI provider is configured'),
       }
@@ -398,7 +408,8 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
     inputTokens: value.inputTokens,
     outputTokens: value.outputTokens,
   };
-  const creditsConsumed = await meter(req, { ...raw, step }, trace, false);
+  const geminiTokens = raw.provider === 'gemini' ? undefined : geminiToolTokenFloor(turn, value);
+  const creditsConsumed = await meter(req, { ...raw, step, geminiTokens }, trace, false);
 
   if (cacheKey) {
     await setCachedAiResponse(req.feature, cacheKey, {
