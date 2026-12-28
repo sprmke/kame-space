@@ -7,7 +7,7 @@
  * A super admin approves (runs the same fulfillment PayMongo uses) or rejects (restarts the
  * clock so the payer can upload again).
  *
- * Plan: docs/workflow/in-progress/manual-payments-paymongo-fallback.md
+ * Plan: docs/workflow/done/manual-payments-paymongo-fallback.md
  */
 
 import { buildActorContext, logActivity, type ActorContext } from './activityLog.ts';

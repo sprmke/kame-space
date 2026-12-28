@@ -1,4 +1,4 @@
-import { Building, Car, DollarSign, Users } from 'lucide-react';
+import { Building, Car, ChevronRight, DollarSign, Users } from 'lucide-react';
 
 import { StatCardSkeleton } from '@/components/shared/StatCard';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -644,7 +644,7 @@ export function SuperAdminPaymentReviewsRowsSkeleton() {
             <Skeleton className="h-4 w-48 max-w-full" />
             <Skeleton className="h-3 w-40 max-w-full" />
           </div>
-          <Skeleton className="size-4 shrink-0" />
+          <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
         </li>
       ))}
     </ul>
@@ -655,7 +655,7 @@ export function SuperAdminPaymentReviewsBodySkeleton() {
   return (
     <div className="space-y-3 sm:space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="bg-muted text-muted-foreground inline-flex h-12 lg:h-9 w-fit items-center gap-1 rounded-xl p-1 text-sm">
+        <div className="bg-muted text-muted-foreground inline-flex h-12 w-fit items-center gap-1 rounded-xl p-1 text-sm lg:h-9">
           {['Waiting', 'Approved', 'Rejected', 'All'].map((label) => (
             <span key={label} className="px-3">
               {label}

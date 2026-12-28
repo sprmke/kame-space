@@ -125,7 +125,7 @@ function ReceiptRow({
       <button
         type="button"
         onClick={onSelect}
-        className="surface-card hover:bg-muted/40 flex min-h-[64px] w-full items-center gap-3 p-3 text-left transition-colors sm:p-4"
+        className="surface-card hover:bg-muted/40 focus-ring flex min-h-[64px] w-full items-center gap-3 p-3 text-left transition-colors sm:p-4"
       >
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
