@@ -263,10 +263,10 @@ Payment settings PATCH needs org-owner email OTP. Rule: `.cursor/rules/admin-aut
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
 | Tenancy  | `organizations`, `properties`, `parkings`, members, invitations                                                                                                                                                    | Edge + membership                         |
 | Bookings | `guest_submissions`, blocked dates, calendar feeds, AI reviews                                                                                                                                                     | Scoped RLS on some reads; writes via edge |
-| Money    | `org_subscriptions`, PayMongo ledgers, `finance_line_items`                                                                                                                                                        | Service role                              |
+| Money    | `org_subscriptions`, PayMongo and manual ledgers, `manual_payment_receipts`, `finance_line_items`                                                                                                                  | Service role                              |
 | Inbox    | `social_*` conversations and messages                                                                                                                                                                              | Service role                              |
 | AI       | credit wallet / ledger, assistant messages + feedback, guest web-chat AI thumbs (`guest_chat_ai_feedback`), per-user `user_ui_preferences` (dashboard mode), assistant golden eval runs, marketing generation jobs | Service role                              |
-| Audit    | `activity_log` (append-only), `notifications`, `notification_preferences`, `push_subscriptions`                                                                                                                    | Service role                              |
+| Audit    | `activity_log` (append-only), `notifications`, `notification_preferences`, `push_subscriptions`, `agent_tokens`, `agent_write_events`                                                                              | Service role                              |
 
 Schema: [`data-model.md`](data-model.md).
 
@@ -293,7 +293,7 @@ flowchart LR
 
 **PENDING_REVIEW → PENDING_DOCUMENTS** generates GAF/pet PDFs, emails Azure (plus IDs), optional pet mail, parking broadcast, and guest acknowledgement. Same-day check-in (Asia/Manila) marks ops subjects URGENT. Azure replies to `approvals+{slug}@{inbound-domain}`; `approval-email-webhook` verifies Svix and continues the orchestrator.
 
-**Parking marketplace** is a separate graph: `PENDING_HOST_ACCEPTANCE` → claim → `PENDING_PAYMENT` → PayMongo paid → `PENDING_REVIEW`. Timeouts return to search or `NO_HOST_AVAILABLE`. First-accept-wins is a guarded `UPDATE` on status.
+**Parking marketplace** is a separate graph: `PENDING_HOST_ACCEPTANCE` → claim → `PENDING_PAYMENT` → PayMongo paid (or, while PayMongo is switched off, a transfer receipt approved by the super admin) → `PENDING_REVIEW`. Timeouts return to search or `NO_HOST_AVAILABLE`. First-accept-wins is a guarded `UPDATE` on status.
 
 Canonical spec: `.cursor/rules/booking-workflow.mdc`. Host walkthrough: [`booking-flow-guide-for-admin.md`](../archive/reference/booking-flow-guide-for-admin.md).
 
@@ -317,15 +317,15 @@ flowchart LR
   PN --> Push[push-fanout → preferences filter → Web Push]
 ```
 
-| Vendor              | Role                                                                                                                                                                  |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Resend              | Transactional mail, GAF/pet inbound, bounce suppression                                                                                                               |
-| PayMongo            | Org subscription links + parking guest checkout                                                                                                                       |
-| Gemini / Groq / Veo | Receipt OCR, booking AI review, assistant, marketing image/video, analytics copy. All calls go through the `_shared/ai/` gateway ([`ai-platform.md`](ai-platform.md)) |
-| Meta Graph          | Inbox DMs + marketing publish (parking has no Meta UI)                                                                                                                |
-| Telegram            | Per-property bots: marketing, staff, ops, finance, maintenance                                                                                                        |
-| PostHog             | Product events + exceptions (UI catalog + edge conversions)                                                                                                           |
-| Google Maps         | Listing location pickers and public maps                                                                                                                              |
+| Vendor              | Role                                                                                                                                                                                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Resend              | Transactional mail, GAF/pet inbound, bounce suppression                                                                                                                                                                                                                                     |
+| PayMongo            | Org subscription links + parking guest checkout. Switch: `platform_payment_settings.paymongo_enabled` (default off); when off and at least one payee account is saved, payers upload a transfer receipt (`submit-manual-payment`) and the super admin reviews it (`manual-payment-reviews`) |
+| Gemini / Groq / Veo | Receipt OCR, booking AI review, assistant, marketing image/video, analytics copy. All calls go through the `_shared/ai/` gateway ([`ai-platform.md`](ai-platform.md))                                                                                                                       |
+| Meta Graph          | Inbox DMs + marketing publish (parking has no Meta UI)                                                                                                                                                                                                                                      |
+| Telegram            | Per-property bots: marketing, staff, ops, finance, maintenance                                                                                                                                                                                                                              |
+| PostHog             | Product events + exceptions (UI catalog + edge conversions)                                                                                                                                                                                                                                 |
+| Google Maps         | Listing location pickers and public maps                                                                                                                                                                                                                                                    |
 
 **Cron examples:** `sd-refund-cron`, `calendar-sync-cron` (30m), `smart-pricing-cron`, `platform-billing-cron`, `expire-parking-broadcasts` (5m), `send-parking-reminders` and `complete-parking-bookings` (daily), five `telegram-*-cron` jobs, `meta-inbox-webhook-healthcheck`, `superhost-assessment-cron`, `analytics-ai-review-cron`, SQL-only `ai-data-retention-nightly`, `marketing-generation-sweeper` (1m), `activity-log-retention-cron`, `query-cache-sweep-cron`, `review-lifecycle-cron` (hourly). Hosted only; local has no `pg_cron` unless you install it. Runbook: [`scheduled-jobs-and-testing.md`](../archive/operations/scheduled-jobs-and-testing.md). Detail: [`integrations.md`](integrations.md).
 
@@ -342,6 +342,8 @@ Until multi-tenant cutover, **two parallel stacks** share this git repo. Do not 
 | Multi-tenant prod   | `main` after cutover | `kame-space` Production     | `fworvijbrwpyngycotbz` | `kamespace.com`   |
 
 **2026-10-27:** `fworvijbrwpyngycotbz` is both the dev and the production project until a separate dev project is created after launch. The T0 cutover is [here](../archive/operations/legacy-to-mt-prod-migration.md).
+
+**Previews:** Vercel cancels a preview build at once when a push changes only paths the app never reads (docs, CI config, migrations, edge functions outside `_shared`), and `qa/**` branches never deploy. Production always builds. Detail: [`deployment.md`](deployment.md).
 
 **CI:** `.github/workflows/ci.yml` runs five parallel jobs into a required `quality` gate. `cd-dev.yml` adds Playwright `@ci` then deploys `develop`. Local parity: `bun run ci:quality`.
 

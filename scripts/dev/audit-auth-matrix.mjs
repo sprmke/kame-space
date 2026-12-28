@@ -180,6 +180,8 @@ const NO_SCOPE_NEEDED_ALLOWLIST = new Set([
   'list-help-center-faqs', // dashboard-wide knowledge base content, not tenant-scoped
   'user-ui-preferences', // reads/writes only the caller's own row (eq user_id = caller)
   'notification-preferences', // reads/writes only the caller's own row (eq user_id = caller)
+  'agent-tokens', // lists, creates and revokes only the caller's own rows (eq user_id = caller)
+  'agent-manifest', // returns the operation list for the caller's own token; no tenant data
   'dashboard-assistant-feedback', // 404 unless the message's conversation.user_id is the caller
   'get-feature-availability', // platform-wide off-keys for the signed-in host; no org/property row to scope
   'identity-session-cancel', // loads the session by id and 404s unless guest_user_id or the org owner matches the caller

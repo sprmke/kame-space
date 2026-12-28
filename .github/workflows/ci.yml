@@ -49,6 +49,9 @@ jobs:
       - name: Support content parser tests
         run: bun test scripts/supportContent.test.ts
 
+      - name: Vercel ignore build step tests
+        run: bun test scripts/deploy/vercel-ignore-build.test.ts
+
       - name: Migration conventions
         run: |
           bash scripts/dev/check-migration-versions.sh
