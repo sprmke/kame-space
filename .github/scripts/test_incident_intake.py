@@ -109,6 +109,9 @@ class SameDeploymentTest(unittest.TestCase):
             "a CI log that quotes a deploy incident": incident(
                 4, poller_incident(source="ci")["body"] + poller_incident()["body"]
             ),
+            "an incident without markers that quotes one": incident(
+                4, "Seen again:\n" + poller_incident()["body"]
+            ),
         }
         for name, other in others.items():
             with self.subTest(name):
