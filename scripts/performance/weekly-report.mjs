@@ -182,7 +182,7 @@ function readBundle() {
     initialCount: initial.size,
     rawTotal,
     // Keep in step with scripts/performance/check-initial-bundle-budget.mjs.
-    entryBudget: 270 * 1024,
+    entryBudget: 266 * 1024,
     initialBudget: 676 * 1024,
   };
 }
