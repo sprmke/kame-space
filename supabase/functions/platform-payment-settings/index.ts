@@ -32,7 +32,7 @@ import {
   uploadExceeds,
   validateReceiptBytes,
 } from '../_shared/manualPaymentReceipt.ts';
-import { logEvent } from '../_shared/requestLog.ts';
+import { logEvent, resolveRequestId } from '../_shared/requestLog.ts';
 import { logSuperAdminAction } from '../_shared/superAdminAudit.ts';
 import { requireSuperAdminStepUp } from '../_shared/superAdminVerification.ts';
 
@@ -187,15 +187,23 @@ serveSuperAdmin('platform-payment-settings', async (req, user) => {
     if (error) return jsonError(req, error.message, 500);
 
     if (patch.manual_payment_accounts !== undefined) {
-      const savedQrPaths = readManualPaymentAccounts(
-        (data as Record<string, unknown>).manual_payment_accounts
-      ).flatMap((account) => (account.qrPath ? [account.qrPath] : []));
+      const loadSavedQrPaths = async () => {
+        const { data: latest, error: readError } = await supabase
+          .from('platform_payment_settings')
+          .select('manual_payment_accounts')
+          .eq('id', 1)
+          .single();
+        if (readError) throw readError;
+        return readManualPaymentAccounts(latest?.manual_payment_accounts).flatMap((account) =>
+          account.qrPath ? [account.qrPath] : []
+        );
+      };
       try {
-        await sweepUnusedQrFiles(supabase.storage.from(MANUAL_PAYMENTS_BUCKET), savedQrPaths);
+        await sweepUnusedQrFiles(supabase.storage.from(MANUAL_PAYMENTS_BUCKET), loadSavedQrPaths);
       } catch (err) {
         logEvent('warn', {
           fn: 'platform-payment-settings',
-          requestId: crypto.randomUUID(),
+          requestId: resolveRequestId(req),
           event: 'qr_sweep_failed',
           meta: { message: err instanceof Error ? err.message : String(err) },
         });

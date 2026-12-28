@@ -24,6 +24,8 @@ const savedAccounts = [
   },
 ];
 
+let latestAccounts: Array<Record<string, unknown>> = [];
+
 globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const method = init?.method ?? 'GET';
@@ -54,6 +56,9 @@ globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
   if (url.includes('/rest/v1/platform_payment_settings') && method === 'PATCH') {
     return json({ id: 1, paymongo_enabled: false, manual_payment_accounts: savedAccounts });
   }
+  if (url.includes('/rest/v1/platform_payment_settings') && method === 'GET') {
+    return json({ manual_payment_accounts: latestAccounts });
+  }
   return json([]);
 }) as typeof fetch;
 
@@ -65,7 +70,8 @@ const { SUPER_ADMIN_OTP_HEADER, signSudoToken } =
 const handler = getMountedEdgeHandler('platform-payment-settings');
 assert(handler, 'the wrapper must mount a handler in test mode');
 
-Deno.test('saving payee accounts removes old QR images no account uses', async () => {
+async function save(): Promise<number> {
+  removed.length = 0;
   const { token } = await signSudoToken('user-1');
   const response = await handler!(
     new Request(`${FUNCTIONS_URL}/platform-payment-settings`, {
@@ -78,6 +84,21 @@ Deno.test('saving payee accounts removes old QR images no account uses', async (
       body: JSON.stringify({ manualPaymentAccounts: savedAccounts }),
     })
   );
-  assertEquals(response.status, 200);
+  await response.body?.cancel();
+  return response.status;
+}
+
+Deno.test('saving payee accounts removes old QR images no account uses', async () => {
+  latestAccounts = savedAccounts;
+  assertEquals(await save(), 200);
   assertEquals(removed, [{ prefixes: [ORPHAN] }]);
+});
+
+Deno.test('a QR that a newer save points at again is kept', async () => {
+  latestAccounts = [
+    ...savedAccounts,
+    { ...savedAccounts[0], id: 'acct-maya0001', type: 'maya', label: 'Maya', qrPath: ORPHAN },
+  ];
+  assertEquals(await save(), 200);
+  assertEquals(removed, []);
 });
