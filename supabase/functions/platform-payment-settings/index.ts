@@ -3,7 +3,8 @@
  * switch and the manual payment accounts (issue #857).
  *
  * POST multipart { action: 'upload_qr', accountId, file } stores a payee QR image and returns
- * its path; the PUT that follows saves the path on the account.
+ * its path; the PUT that follows saves the path on the account. A PUT that saves the accounts
+ * also removes QR images older than a day that no saved account uses (#908).
  */
 
 import { createServiceClient } from '../_shared/orgAuth.ts';
@@ -15,6 +16,12 @@ import {
   requireHttpMethod,
 } from '../_shared/httpResponse.ts';
 import { QR_URL_TTL_SEC, signManualPaymentAccounts } from '../_shared/manualPaymentDetails.ts';
+import {
+  listQrFiles,
+  missingQrPaths,
+  rawQrPaths,
+  sweepUnusedQrFiles,
+} from '../_shared/manualPaymentQrSweep.ts';
 import { serveSuperAdmin } from '../_shared/serveEdge.ts';
 import {
   ACCOUNT_ID_RE,
@@ -30,6 +37,7 @@ import {
   uploadExceeds,
   validateReceiptBytes,
 } from '../_shared/manualPaymentReceipt.ts';
+import { logEvent, resolveRequestId } from '../_shared/requestLog.ts';
 import { logSuperAdminAction } from '../_shared/superAdminAudit.ts';
 import { requireSuperAdminStepUp } from '../_shared/superAdminVerification.ts';
 
@@ -127,6 +135,12 @@ serveSuperAdmin('platform-payment-settings', async (req, user) => {
         if (err instanceof ManualPaymentInputError) return jsonError(req, err.message);
         throw err;
       }
+      if (rawQrPaths(patch.manual_payment_accounts).length > 0) {
+        const files = await listQrFiles(supabase.storage.from(MANUAL_PAYMENTS_BUCKET));
+        if (missingQrPaths(patch.manual_payment_accounts, files).length > 0) {
+          return jsonError(req, 'A QR image is no longer stored. Upload it again, then save.');
+        }
+      }
     }
     if (body.manualPaymentInstructions !== undefined) {
       const text =
@@ -182,6 +196,30 @@ serveSuperAdmin('platform-payment-settings', async (req, user) => {
       .select('*')
       .single();
     if (error) return jsonError(req, error.message, 500);
+
+    if (patch.manual_payment_accounts !== undefined) {
+      const loadSavedQrPaths = async () => {
+        const { data: latest, error: readError } = await supabase
+          .from('platform_payment_settings')
+          .select('manual_payment_accounts')
+          .eq('id', 1)
+          .single();
+        if (readError) throw new Error(readError.message);
+        return rawQrPaths(latest?.manual_payment_accounts);
+      };
+      try {
+        await sweepUnusedQrFiles(supabase.storage.from(MANUAL_PAYMENTS_BUCKET), loadSavedQrPaths);
+      } catch (err) {
+        logEvent('warn', {
+          fn: 'platform-payment-settings',
+          requestId: resolveRequestId(req),
+          event: 'qr_sweep_failed',
+          meta: {
+            message: (err as { message?: unknown } | null)?.message ?? String(err),
+          },
+        });
+      }
+    }
 
     await logSuperAdminAction(user, {
       action: 'platform.payment_settings_update',
