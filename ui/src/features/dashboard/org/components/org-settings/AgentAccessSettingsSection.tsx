@@ -240,7 +240,7 @@ export function AgentAccessSettingsSection() {
           type="button"
           variant="outline"
           size="sm"
-          className="settings-action shrink-0 sm:before:content-[''] lg:before:content-none"
+          className="settings-action shrink-0"
           onClick={() => setOpen(true)}
         >
           Manage
