@@ -1,12 +1,16 @@
 ---
-stage: in-progress
+stage: done
 title: 'Manual payments while PayMongo is off (receipt upload + review, super-admin switch)'
-status: in-progress
+status: done
 tags: [planning, billing, paymongo, parking, plans, payments, super-admin]
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # Manual payments while PayMongo is off
+
+> **Done 2026-12-28:** all phases live in production (backend through `develop` CD, UI through
+> release #996 and #1008 on `main`). Follow-ups live in GitHub issues: #982, #983, #984, #985,
+> #986, #990, #999, #1007.
 
 > **Revised 2026-12-21 (execute-plan):** guest cancel guard lives in `_shared/parkingCancellation.ts`
 > (the function file is a thin wrapper); approving a receipt on a released slot lands in the
