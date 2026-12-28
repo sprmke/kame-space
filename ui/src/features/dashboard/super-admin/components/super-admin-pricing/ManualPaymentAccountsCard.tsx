@@ -113,11 +113,14 @@ export function ManualPaymentAccountsCard({ settings }: { settings: PlatformPaym
           {accounts.map((account) => (
             <li key={account.id} className="flex min-h-[56px] items-center gap-3 py-2">
               <div className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-lg">
-                {account.qrUrl && !brokenQr.has(account.id) ? (
+                {account.qrUrl && !brokenQr.has(account.qrUrl) ? (
                   <img
                     src={account.qrUrl}
                     alt=""
-                    onError={() => setBrokenQr((ids) => new Set(ids).add(account.id))}
+                    onError={() => {
+                      const url = account.qrUrl;
+                      if (url) setBrokenQr((urls) => new Set(urls).add(url));
+                    }}
                     className="size-10 rounded-lg object-contain"
                   />
                 ) : account.qrPath ? (
