@@ -130,6 +130,22 @@ describe('installServiceWorkerErrorBridge', () => {
     expect(captureError).toHaveBeenCalledTimes(1);
   });
 
+  it('captures a failed module load that starts with a transport phrase', async () => {
+    const worker = fakeServiceWorker();
+    vi.stubGlobal('navigator', { serviceWorker: worker });
+    const { installServiceWorkerErrorBridge } = await loadBridge();
+
+    installServiceWorkerErrorBridge();
+    for (const message of [
+      'Failed to fetch dynamically imported module: https://app.test/assets/x.js',
+      "NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope'",
+    ]) {
+      worker.emit({ type: 'gfm:sw-error', handler: 'global', message });
+    }
+
+    expect(captureError).toHaveBeenCalledTimes(2);
+  });
+
   it('falls back to safe labels when the payload is thin', async () => {
     const worker = fakeServiceWorker();
     vi.stubGlobal('navigator', { serviceWorker: worker });

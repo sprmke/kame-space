@@ -23,10 +23,11 @@ const NON_FAULT_PATTERNS = [
   /quotaexceeded/i,
   /database (?:connection is closing|is closed)/i,
   /database deleted by request of the user/i,
-  /network error occurred/i,
-  /failed to fetch/i,
-  /^load failed$/i,
-  /networkerror/i,
+  // Whole messages only: a failed module load starts with the same words and must be reported.
+  /^(a )?network error occurred\.?$/i,
+  /^(typeerror: )?failed to fetch$/i,
+  /^(typeerror: )?load failed$/i,
+  /^(typeerror: )?networkerror when attempting to fetch resource\.?$/i,
 ];
 
 export function isServiceWorkerNonFault(message: string): boolean {
