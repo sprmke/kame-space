@@ -82,8 +82,10 @@ export async function transcribeSpeech(input: {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new SpeechProviderError('Speech service sent an unreadable answer', true);
   }
-  // Silence still comes back with an empty text or word list.
-  if (typeof json?.text !== 'string' && !Array.isArray(json?.words)) {
+  // Silence comes back with an empty text or word list; words without timings are no use here.
+  const timed = Array.isArray(json?.words) ? json.words.length : null;
+  const text = typeof json?.text === 'string' ? json.text.trim() : null;
+  if (text ? !timed : text === null && timed === null) {
     throw new SpeechProviderError('Speech service sent an answer without a transcript', true);
   }
   return {

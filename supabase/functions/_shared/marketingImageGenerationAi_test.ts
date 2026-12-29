@@ -748,6 +748,27 @@ for (const [name, base64] of [
   );
 }
 
+for (const [empty, answers] of [
+  ['paid Gemini', { gemini: null, openai: OPENAI_IMAGE_BODY }],
+  ['OpenAI', { gemini: imageResponseBody(), openai: null }],
+] as const) {
+  Deno.test(`generateMarketingImage: a null answer from ${empty} goes on to the next step`, () =>
+    withEnv(empty === 'OpenAI' ? FREE_AND_OPENAI : BOTH_KEYS, async () => {
+      globalThis.fetch = ((url: string) =>
+        Promise.resolve(
+          jsonResponse(String(url).includes('openai') ? answers.openai : answers.gemini)
+        )) as typeof fetch;
+
+      try {
+        const result = await generateMarketingImage(IMAGE_INPUT);
+        assertEquals(result.provider, empty === 'OpenAI' ? 'gemini' : 'openai');
+      } finally {
+        restoreFetch();
+      }
+    })
+  );
+}
+
 Deno.test('generateMarketingImage: a blank image from the last provider is an output error', () =>
   withEnv({ GEMINI_API_KEY: 'paid-key', GEMINI_API_KEYS: undefined }, async () => {
     const blank = toBase64(await buildSolidColorPng(1024, 1024, [0, 0, 0]));

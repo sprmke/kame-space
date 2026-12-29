@@ -314,12 +314,12 @@ async function generateWithGemini(
       content?: { parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }> };
     }>;
     promptFeedback?: { blockReason?: string };
-  };
-  if (json.promptFeedback?.blockReason) {
+  } | null;
+  if (json?.promptFeedback?.blockReason) {
     throw new GenerationSafetyError();
   }
 
-  const candidate = json.candidates?.[0];
+  const candidate = json?.candidates?.[0];
   const finishReason = candidate?.finishReason ?? '';
   if (GEMINI_POLICY_FINISH_REASONS.has(finishReason)) {
     throw new GenerationSafetyError();
@@ -410,10 +410,10 @@ async function generateWithOpenAi(
       output_tokens?: number;
       input_tokens_details?: { image_tokens?: number; text_tokens?: number };
     };
-  };
-  const inputTokens = json.usage?.input_tokens ?? 0;
-  const outputTokens = json.usage?.output_tokens ?? 0;
-  const imageInputTokens = json.usage?.input_tokens_details?.image_tokens ?? 0;
+  } | null;
+  const inputTokens = json?.usage?.input_tokens ?? 0;
+  const outputTokens = json?.usage?.output_tokens ?? 0;
+  const imageInputTokens = json?.usage?.input_tokens_details?.image_tokens ?? 0;
   const costUsd =
     ((inputTokens - imageInputTokens) * OPENAI_IMAGE_MODEL.textInputUsdPer1M +
       imageInputTokens * OPENAI_IMAGE_MODEL.imageInputUsdPer1M +
@@ -422,7 +422,7 @@ async function generateWithOpenAi(
   // Counted even when no image came back: OpenAI still charged for it.
   await runAfterResponse('ai-provider-spend', () => recordProviderSpend('openai', costUsd));
 
-  const data = json.data?.[0]?.b64_json;
+  const data = json?.data?.[0]?.b64_json;
   if (!data) throw new NoImageError('The model did not return an image. Try rephrasing.');
   const bytes = decodeImage(data);
   const dimensions = readImageDimensions(bytes);

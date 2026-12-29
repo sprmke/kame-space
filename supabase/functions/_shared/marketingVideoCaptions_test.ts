@@ -232,6 +232,7 @@ for (const [name, answer] of [
   ['breaks off', () => brokenBody(new TypeError('connection reset'))],
   ['is not JSON', () => new Response('<html>')],
   ['has no transcript', () => Response.json({})],
+  ['has no word timings', () => Response.json({ text: 'Hello', words: [] })],
 ] as const) {
   Deno.test(`a Groq answer that ${name} still goes to OpenAI`, async () => {
     const urls: string[] = [];
