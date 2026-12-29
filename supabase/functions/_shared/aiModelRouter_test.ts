@@ -66,18 +66,33 @@ function withEnv(env: Record<string, string>, fn: () => void) {
   }
 }
 
-/** Features moved to Claude and OpenAI first after passing their live evals (issue #787). */
-const CREDITS_FIRST: ReadonlySet<AiFeature> = new Set(['receipt_validation', 'import_column_map']);
+/**
+ * Features moved to Claude and OpenAI first after their live evals (issue #787): the credit
+ * providers in eval order, and whether Groq stays last.
+ */
+const CREDITS_FIRST: Partial<
+  Record<AiFeature, { credits: Array<'anthropic' | 'openai'>; groq: boolean }>
+> = {
+  receipt_validation: { credits: ['anthropic', 'openai'], groq: true },
+  import_column_map: { credits: ['anthropic', 'openai'], groq: true },
+  booking_ai_summary_pets: { credits: ['openai', 'anthropic'], groq: true },
+  // Claude never returned the guest's age, which production compares with the form.
+  booking_ai_summary_guests: { credits: ['openai'], groq: true },
+  booking_ai_summary_pricing: { credits: ['openai', 'anthropic'], groq: true },
+  smart_pricing: { credits: ['openai', 'anthropic'], groq: false },
+  // Claude failed this eval (schema errors and timeouts), so it is left out.
+  host_analytics: { credits: ['openai'], groq: false },
+};
 
 const TIER_MODELS = {
-  flash_lite: [
-    { provider: 'anthropic', model: 'claude-haiku-5-5', inputUsdPer1M: 0.1, outputUsdPer1M: 0.5 },
-    { provider: 'openai', model: 'gpt-5.4-nano', inputUsdPer1M: 0.2, outputUsdPer1M: 1.25 },
-  ],
-  flash: [
-    { provider: 'anthropic', model: 'claude-sonnet-5-5', inputUsdPer1M: 2, outputUsdPer1M: 10 },
-    { provider: 'openai', model: 'gpt-5.4-mini', inputUsdPer1M: 0.75, outputUsdPer1M: 4.5 },
-  ],
+  flash_lite: {
+    anthropic: { model: 'claude-haiku-5-5', inputUsdPer1M: 0.1, outputUsdPer1M: 0.5 },
+    openai: { model: 'gpt-5.4-nano', inputUsdPer1M: 0.2, outputUsdPer1M: 1.25 },
+  },
+  flash: {
+    anthropic: { model: 'claude-sonnet-5-5', inputUsdPer1M: 2, outputUsdPer1M: 10 },
+    openai: { model: 'gpt-5.4-mini', inputUsdPer1M: 0.75, outputUsdPer1M: 4.5 },
+  },
 } as const;
 
 const NON_PII: ReadonlySet<AiFeature> = new Set([
@@ -105,13 +120,19 @@ Deno.test('getModelConfig - each chain is credits first or the order before chai
         outputUsdPer1M: config.outputUsdPer1M,
         timeoutMs: config.timeoutMs,
       });
-      const groq = before.groq
-        ? [{ provider: 'groq' as const, ...GROQ_FALLBACK_MODEL, timeoutMs: config.timeoutMs }]
-        : [];
       const tier = config.tier === 'flash_lite' ? 'flash_lite' : 'flash';
-      const expected: ChainStep[] = CREDITS_FIRST.has(feature)
+      const credits = CREDITS_FIRST[feature];
+      const groq =
+        (credits?.groq ?? before.groq)
+          ? [{ provider: 'groq' as const, ...GROQ_FALLBACK_MODEL, timeoutMs: config.timeoutMs }]
+          : [];
+      const expected: ChainStep[] = credits
         ? [
-            ...TIER_MODELS[tier].map((m) => ({ ...m, timeoutMs: config.timeoutMs })),
+            ...credits.credits.map((provider) => ({
+              provider,
+              ...TIER_MODELS[tier][provider],
+              timeoutMs: config.timeoutMs,
+            })),
             gemini('gemini_paid'),
             gemini('gemini_free'),
             ...groq,
@@ -135,9 +156,9 @@ Deno.test('getModelConfig - each chain is credits first or the order before chai
   });
 });
 
-Deno.test('getModelConfig - OpenCode Go never joins a PII chain, even with a model set', () => {
+Deno.test('getModelConfig - OpenCode Go stays out of credits-first chains until evaluated', () => {
   withEnv({ OPENCODE_GO_MODEL: 'glm-test' }, () => {
-    for (const feature of CREDITS_FIRST) {
+    for (const feature of Object.keys(CREDITS_FIRST) as AiFeature[]) {
       const providers = getModelConfig(feature).chain.map((s) => s.provider);
       assertEquals(providers.includes('opencode_go'), false, feature);
     }

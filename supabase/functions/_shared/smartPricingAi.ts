@@ -11,7 +11,7 @@
 
 import { z } from 'zod';
 
-import { generateStructured, parseModelJson } from './ai/llmClient.ts';
+import { generateStructured, type LlmBilling, parseModelJson } from './ai/llmClient.ts';
 import { definePrompt } from './ai/prompt.ts';
 import { assertOrgAndPropertyAiQuota, resolveOrgIdForProperty } from './aiUsageService.ts';
 import type { SmartPricingAiOutput, SmartPricingComputation } from './smartPricingRun.ts';
@@ -203,29 +203,42 @@ export async function maybeRunSmartPricingAi(
     return null;
   }
 
-  const { system, user } = buildSmartPricingAiPrompt(comp);
   try {
-    const result = await generateStructured({
-      feature: FEATURE,
-      prompt: SMART_PRICING_PROMPT,
-      system,
-      user,
-      temperature: 0.4,
-      schema: SmartPricingAiResponse,
-      jsonSchema: RESPONSE_SCHEMA,
-      billing: { organizationId, propertyId, actorType: 'system', quotaChecked: true },
+    return await runSmartPricingAi(comp, {
+      organizationId,
+      propertyId,
+      actorType: 'system',
+      quotaChecked: true,
     });
-    return {
-      output: shapeSmartPricingAiOutput(
-        result.data,
-        comp.settings.minPrice != null,
-        comp.settings.maxPrice != null,
-        comp.base
-      ),
-      creditsConsumed: result.creditsConsumed,
-    };
   } catch (err) {
     console.warn('[smartPricingAi] AI pass failed:', (err as Error).message);
     return null;
   }
+}
+
+/** The model call and shaping, after the caller has checked quota. Throws on AI failure. */
+export async function runSmartPricingAi(
+  comp: SmartPricingComputation,
+  billing: LlmBilling
+): Promise<SmartPricingAiResult> {
+  const { system, user } = buildSmartPricingAiPrompt(comp);
+  const result = await generateStructured({
+    feature: FEATURE,
+    prompt: SMART_PRICING_PROMPT,
+    system,
+    user,
+    temperature: 0.4,
+    schema: SmartPricingAiResponse,
+    jsonSchema: RESPONSE_SCHEMA,
+    billing,
+  });
+  return {
+    output: shapeSmartPricingAiOutput(
+      result.data,
+      comp.settings.minPrice != null,
+      comp.settings.maxPrice != null,
+      comp.base
+    ),
+    creditsConsumed: result.creditsConsumed,
+  };
 }

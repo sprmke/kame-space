@@ -500,7 +500,7 @@ async function downloadStorageFile(url: string): Promise<{
   return { bytes, mimeType: normalizeVisionMimeType(mimeType, loc.path), path: loc.path };
 }
 
-type VisionImage = { bytes: Uint8Array; mimeType: string; label: string };
+export type VisionImage = { bytes: Uint8Array; mimeType: string; label: string };
 
 /**
  * One multi-image review through the AI gateway. Each image is preceded by its label so the
@@ -982,6 +982,18 @@ Rules:
 - Example good: "Guest 1 ID shows a clear driver's license."
 - Example bad: "Image displays a blurred card."`;
 
+/** The guest ID model call, one labelled image per guest ("Guest N ID"). */
+export function reviewGuestIds(images: VisionImage[], usageContext: AiUsageContext | null) {
+  return reviewDocuments({
+    feature: 'booking_ai_summary_guests',
+    system: GUEST_ID_PROMPT,
+    images,
+    schema: GuestIdReview,
+    jsonSchema: GUEST_ID_JSON_SCHEMA,
+    usageContext,
+  });
+}
+
 export async function runGuestsSection(
   booking: Record<string, unknown>,
   usageContext: AiUsageContext | null,
@@ -1050,14 +1062,7 @@ export async function runGuestsSection(
     };
   }
 
-  const review = await reviewDocuments({
-    feature: 'booking_ai_summary_guests',
-    system: GUEST_ID_PROMPT,
-    images,
-    schema: GuestIdReview,
-    jsonSchema: GUEST_ID_JSON_SCHEMA,
-    usageContext,
-  });
+  const review = await reviewGuestIds(images, usageContext);
   // Results are keyed by the guest slot number from each image label, never by array position
   // (a failed download would otherwise shift every later guest onto the wrong result).
   const reviewedSlots = activeSlots.filter((slot) => !unreadableSlots.includes(slot));
@@ -1164,6 +1169,18 @@ Rules:
 - Example good: "Pet photo shows a payment receipt, not a pet."
 - Example bad: "Images show payment receipts, not pet photo."`;
 
+/** The pet model call: a "Pet photo" and/or a "Vaccination record" image. */
+export function reviewPetDocuments(images: VisionImage[], usageContext: AiUsageContext | null) {
+  return reviewDocuments({
+    feature: 'booking_ai_summary_pets',
+    system: PET_PROMPT,
+    images,
+    schema: PetReview,
+    jsonSchema: PET_JSON_SCHEMA,
+    usageContext,
+  });
+}
+
 export async function runPetsSection(
   booking: Record<string, unknown>,
   usageContext: AiUsageContext | null,
@@ -1216,14 +1233,7 @@ export async function runPetsSection(
     );
   }
 
-  const parsed = await reviewDocuments({
-    feature: 'booking_ai_summary_pets',
-    system: PET_PROMPT,
-    images,
-    schema: PetReview,
-    jsonSchema: PET_JSON_SCHEMA,
-    usageContext,
-  });
+  const parsed = await reviewPetDocuments(images, usageContext);
   const verdict = parsed.verdict;
   const uploadedLabels = images.map((img) => img.label).join(' and ');
   const petSubject =
@@ -1277,6 +1287,21 @@ Rules:
 - Never say bare "Image" / "Images" / "Receipt" without "Downpayment".
 - Example good: "Downpayment receipt shows ₱3,500 GCash transfer."
 - Example bad: "Image displays Payment Receipt and date."`;
+
+/** The downpayment receipt model call. */
+export function reviewDownpaymentReceipt(
+  receipt: VisionImage,
+  usageContext: AiUsageContext | null
+) {
+  return reviewDocuments({
+    feature: 'booking_ai_summary_pricing',
+    system: PRICING_PROMPT,
+    images: [receipt],
+    schema: PricingReview,
+    jsonSchema: PRICING_JSON_SCHEMA,
+    usageContext,
+  });
+}
 
 export async function runPricingSection(
   booking: Record<string, unknown>,
@@ -1341,14 +1366,10 @@ export async function runPricingSection(
     });
   }
 
-  const parsed = await reviewDocuments({
-    feature: 'booking_ai_summary_pricing',
-    system: PRICING_PROMPT,
-    images: [{ bytes: file.bytes, mimeType: file.mimeType, label: 'Downpayment receipt' }],
-    schema: PricingReview,
-    jsonSchema: PRICING_JSON_SCHEMA,
-    usageContext,
-  });
+  const parsed = await reviewDownpaymentReceipt(
+    { bytes: file.bytes, mimeType: file.mimeType, label: 'Downpayment receipt' },
+    usageContext
+  );
   const verdict = parsed.verdict;
   const extractedAmount = coerceNumber(parsed?.extracted_amount);
   const amountConfidence = String(parsed?.amount_confidence || '').toLowerCase();
