@@ -81,6 +81,10 @@ Deno.test('shapeCandidateBlocks - a broken block is dropped, not the whole answe
     { type: 'carousel', title: 'Units', items: [{ title: 'Unit', facts: [7] }] },
     { type: 'comparison', title: 'Rates', columns: 'x', rows: [{ label: 'Now' }] },
     { type: 'calendar', title: 'July', days: 'x' },
+    { type: 'stat_list', items: [{ label: 'Nights', value: 5 }] },
+    { type: 'link_list', links: [{ label: 'Bookings', href: '/org/a/bookings', note: {} }] },
+    { type: 'booking_card', guestName: 'Sample Guest', status: 'COMPLETED', checkIn: {} },
+    { type: 'data_table', title: {}, columns: ['Name'], rows: [{ Name: 'Unit' }] },
     { type: 'chart', title: 'Sales', series: [{ points: 'x' }] },
   ];
   for (const block of broken) {
@@ -95,6 +99,18 @@ Deno.test('shapeCandidateBlocks - a broken block is dropped, not the whole answe
   }
 });
 
+Deno.test('shapeCandidateBlocks - a callout never links outside the app', () => {
+  const callout = { type: 'callout', tone: 'info', text: 'Read this.' };
+  const { blocks } = shapeCandidateBlocks({
+    modelBlocks: [{ ...callout, href: 'https://example.com' }],
+    draftText: '',
+    toolResults: [],
+    groundingText: '',
+    userMessage: 'Show it',
+  });
+  assertEquals(blocks as unknown[], [callout]);
+});
+
 Deno.test('shapeCandidateBlocks - a sound card from the model stays', () => {
   const card = { title: 'Unit', facts: [{ label: 'Floor', value: 'Ground' }] };
   const sound = [
@@ -107,6 +123,7 @@ Deno.test('shapeCandidateBlocks - a sound card from the model stays', () => {
     { type: 'entity_card', ...card, badge: { label: 'Open', tone: 'success' } },
     { type: 'carousel', title: 'Units', items: [card] },
     { type: 'callout', tone: 'info', text: 'Nothing is due.' },
+    { type: 'callout', tone: 'info', text: 'See bookings.', href: '/org/acme/bookings' },
   ];
   for (const block of sound) {
     const { blocks } = shapeCandidateBlocks({

@@ -69,8 +69,12 @@ const SERVER_BLOCKS: ReadonlySet<unknown> = new Set([
   'calendar',
 ]);
 
-/** Cards the sanitizer passes on as they are, so a wrong field in one would break the chat. */
+/** Blocks whose fields the sanitizer passes on as they are: a wrong one would break the chat. */
 const PASSED_ON: ReadonlySet<unknown> = new Set([
+  'booking_card',
+  'stat_list',
+  'link_list',
+  'file_list',
   'timeline',
   'entity_card',
   'carousel',
@@ -79,8 +83,17 @@ const PASSED_ON: ReadonlySet<unknown> = new Set([
   'checklist',
   'callout',
 ]);
-const LISTS: ReadonlySet<string> = new Set(['items', 'rows', 'facts', 'actions']);
+const LISTS: ReadonlySet<string> = new Set(['items', 'rows', 'facts', 'actions', 'links', 'files']);
 const GROUPS: ReadonlySet<string> = new Set(['badge', 'delta']);
+const TEXTS: ReadonlySet<string> = new Set([
+  'title',
+  'label',
+  'value',
+  'text',
+  'status',
+  'href',
+  'url',
+]);
 
 /** A card or a row in one: every field is a plain value, except the lists and groups cards have. */
 function isDrawable(entry: unknown): boolean {
@@ -89,6 +102,7 @@ function isDrawable(entry: unknown): boolean {
     if (value === null || value === undefined) return true;
     if (LISTS.has(name)) return Array.isArray(value) && value.every(isDrawable);
     if (GROUPS.has(name)) return isDrawable(value);
+    if (TEXTS.has(name)) return typeof value === 'string';
     if (name === 'columns')
       return Array.isArray(value) && value.every((v) => typeof v === 'string');
     return typeof value !== 'object';
@@ -97,7 +111,9 @@ function isDrawable(entry: unknown): boolean {
 
 /** A model can write a block with missing or wrong fields. That block goes, not the whole answer. */
 function isReadableBlock(block: unknown): boolean {
-  if (PASSED_ON.has((block as ChatBlock | null)?.type) && !isDrawable(block)) return false;
+  const { type, title } = (block ?? {}) as { type?: unknown; title?: unknown };
+  if (typeof (title ?? '') !== 'string') return false;
+  if (PASSED_ON.has(type) && !isDrawable(block)) return false;
   try {
     sanitizeAssistantChatBlocks([block as ChatBlock]);
     return true;

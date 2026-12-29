@@ -241,7 +241,9 @@ const BROKEN_CALL_FINISHES: ReadonlySet<string | undefined> = new Set([
 type GeminiPart = { text?: unknown; functionCall?: { name?: unknown; args?: unknown } | null };
 
 /** Text is a string, and a call has a name and, if any, an object of arguments. */
-function isReadablePart({ text = '', functionCall: call }: GeminiPart): boolean {
+function isReadablePart(part: GeminiPart): boolean {
+  if (typeof part !== 'object') return false;
+  const { text = '', functionCall: call } = part;
   if (typeof text !== 'string') return false;
   if (call === undefined || call === null) return true;
   const args = call.args ?? {};

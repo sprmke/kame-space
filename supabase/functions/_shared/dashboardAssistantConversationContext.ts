@@ -47,14 +47,15 @@ export function assistantBlocksToSnippet(blocks: unknown): string {
     } else if (rec.type === 'action_confirmation' && asText(rec.summary)) {
       parts.push(asText(rec.summary));
     } else if (rec.type === 'action_plan' && Array.isArray(rec.steps)) {
-      // Only what was offered: a stored card is not proof of what ran, and the outcome of a plan the
-      // host answered is a text block of its own.
+      // Only what was offered or cancelled: a stored card is not proof of what ran, and the outcome
+      // of a plan the host confirmed is a text block of its own.
+      const offer = rec.status === 'cancelled' ? 'Cancelled by the host' : 'Offered for review';
       const steps = (rec.steps as Array<{ summary?: unknown } | null>)
         .map((step) => asText(step?.summary))
         .filter(Boolean);
       const room = Math.floor(MAX_PLAN_SNIPPET / Math.max(steps.length, 1));
       if (steps.length) {
-        parts.push(`Offered for review: ${steps.map((step) => step.slice(0, room)).join('; ')}.`);
+        parts.push(`${offer}: ${steps.map((step) => step.slice(0, room)).join('; ')}.`);
       }
     } else if (rec.type === 'stepper' && asText(rec.title)) {
       parts.push(asText(rec.title));

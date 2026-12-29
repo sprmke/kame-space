@@ -1,3 +1,4 @@
+import { updateActionPlanBlock } from './dashboardAssistantConfirmBlocks.ts';
 import {
   assistantBlocksToSnippet,
   buildConversationSummary,
@@ -113,6 +114,24 @@ Deno.test('a plan is quoted as offered, never as done', () => {
   assertEqual(snippet.includes('; Send the guest a message.'), true, 'second step');
   assertEqual(/executed|denied/.test(snippet), false, 'no step status');
   assertEqual(snippet.includes('Completed 1 of 2 steps, 1 skipped.'), true, 'outcome kept');
+});
+
+Deno.test('a plan the host cancelled is quoted as cancelled', () => {
+  const plan = {
+    type: 'action_plan',
+    planId: 'p1',
+    status: 'proposed',
+    steps: [{ stepId: 's1', summary: 'Send the guest a message', status: 'proposed' }],
+  };
+  const blocks = updateActionPlanBlock([plan], 'p1', {
+    status: 'cancelled',
+    steps: [{ stepId: 's1', status: 'denied' }],
+  });
+  assertEqual(
+    assistantBlocksToSnippet(blocks),
+    'Cancelled by the host: Send the guest a message.',
+    'cancelled plan'
+  );
 });
 
 Deno.test('the result of a plan is never cut off by the texts before it', () => {

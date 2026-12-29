@@ -780,7 +780,9 @@ export function sanitizeAssistantChatBlocks(
       continue;
     }
     if (block.type === 'callout') {
-      if (block.text?.trim()) out.push(block);
+      if (!block.text?.trim()) continue;
+      const { href, ...callout } = block;
+      out.push(href && isSafeInternalHref(asDisplay(href)) ? block : callout);
       continue;
     }
     out.push(block);
