@@ -2,7 +2,7 @@
 title: 'Super Admin: System health (operator guide)'
 status: active
 tags: [guides, routes, admin]
-updated: 2026-10-19
+updated: 2026-12-27
 ---
 
 # Super Admin: System health
@@ -54,6 +54,10 @@ System health is a super-admin-only page. Hosts never see it.
   A: Red means something is broken now. Amber means it works but needs attention soon (expiring token, missing recommended setting, a job that missed a run). Grey "Unknown" means we have no data yet. Grey "Off" means the feature is not configured and that is allowed here (for example, production-only settings on a dev project).
 - Q: A scheduled job shows "No runs recorded yet". Is it broken?
   A: Not necessarily. Jobs report in after their next run. If it stays that way past the job's interval, check that the job's Vault secret and edge secret match.
+- Q: An AI provider row says "breaker open". What does that mean?
+  A: The provider failed (credits used up, rate limited, rejected key or repeated errors), so AI calls skip it until the time shown and the next provider answers. A rejected key needs a new key; the rest clear by themselves once the provider recovers or credits renew.
+- Q: An AI provider row says "Budget cap reached". What do I do?
+  A: Nothing is broken. The provider spent its budget for this credit cycle, so AI calls skip it and the next provider answers until the cycle renews. To use it sooner, raise its `AI_BUDGET_USD_...` setting, but keep it below the credits you have.
 - Q: A token shows as expiring. What do I do?
   A: For Meta page tokens, the host must reconnect the page in Inbox settings. For **Meta inbox outbox** dead letters, replay them with the query in `docs/archive/operations/meta-inbox-sync-runbook.md`; the write is idempotent, so a replay cannot duplicate a message. For platform keys (Resend, Gemini, PayMongo, Turnstile), create a new key in that provider's dashboard and update the edge secret.
 - Q: Why does a setting show "Missing" here but things seem to work?
@@ -126,7 +130,8 @@ Full walkthrough: `docs/guides/testing/observability-manual.md`.
   error, because every call 401s), database size vs 8 GB (warn 80%, error 95%).
 - **Live checks.** `POST { action: 'run_probes', probes? }` runs configured probes not checked in the
   last 60s, upserts `system_health_probe_results`, and returns the merged checks. Probes: Resend
-  domains (sender domain verified), Gemini `models` per key, Groq `models`, PayMongo webhooks (an
+  domains (sender domain verified), Claude, OpenAI and Groq `models`, OpenCode Go `usage` (its model
+  list answers without a key), Gemini `models` per key, PayMongo webhooks (an
   enabled `paymongo-webhook` endpoint), Meta app token + `debug_token` for up to 20 connected page
   tokens (oldest first), Turnstile siteverify with a dummy response, Jamendo `tracks?limit=1`,
   Supabase Auth settings (Google enabled), Telegram `getMe` for each distinct enabled bot token across
@@ -138,9 +143,17 @@ Full walkthrough: `docs/guides/testing/observability-manual.md`.
   stale 6h), Telegram bots enabled without a token or chat, push subscriptions (failing), Marketing
   Studio jobs (24h failures, stuck >30 min), voice canary (production with no report = off). Problem
   rows list up to 5 affected orgs/pages/feeds with links to `/admin/orgs/<slug>`.
-- **Real-traffic checks** (snapshot, 24h / 7d): Gemini and Groq calls with failures, rate-limit
-  (`rate_limited`) and rejected-key (`auth`) counts from `ai_platform_usage_events` (rejected key =
-  error, rate limited or >10% errors = warn); email bounces and complaints (any complaint or 10+
+- **Real-traffic checks** (24h / 7d): one row per AI provider (Claude, OpenAI, OpenCode Go, Gemini,
+  Groq) with its calls, failures and breaker state. Claude and OpenAI (and OpenCode Go when it has a
+  cap) also show spend this credit cycle against the cap (`$12.40 of $190.00 spent since Dec 1`, from
+  `ai_provider_usage_daily`, up to a minute old); at the cap = warn. Gemini and Groq counts come from the snapshot,
+  with rate-limit (`rate_limited`) and rejected-key (`auth`) counts; the others are counted from
+  `ai_platform_usage_events` by `providerHealth.ts#loadCreditProviderTraffic`. A failure that the next
+  provider covered is not a failed call, so it shows through the breaker: `breaker open until 10:00 AM
+(credits or quota used up)`, or `breaker closed, last opened 9:00 AM (timeouts)` for a trip in the
+  last 24h. The breaker lives in each edge isolate, so "open" means at least one isolate is skipping
+  the provider. Rejected key = error; open breaker, rate limited or >10% errors = warn; Claude,
+  OpenAI or OpenCode Go without a key = off. Also email bounces and complaints (any complaint or 10+
   bounces = warn); inbound approval emails received / unmatched (only when
   `RESEND_INBOUND_WEBHOOK_SECRET` is set); PayMongo webhook events (only when PayMongo is configured).
 - **Actions.** Issue rows can show **Manage** (external: Supabase secrets / Vault / extensions /

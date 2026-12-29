@@ -6,6 +6,9 @@
  * by both, so add a row in the same change that introduces a new env key.
  */
 
+/** Providers with an `AI_BUDGET_USD_<P>` cap (providerBudget.ts). */
+const AI_BUDGET_PROVIDERS = ['ANTHROPIC', 'OPENAI', 'OPENCODE_GO'];
+
 /** `AI_FEATURES` in supabase/functions/_shared/aiModelRouter.ts; aiModelRouter_test.ts checks it. */
 export const AI_CHAIN_OVERRIDE_FEATURES = [
   'receipt_validation',
@@ -133,6 +136,7 @@ export const EDGE_SECTIONS = [
       'OPENCODE_GO_API_KEY',
       'OPENCODE_GO_BASE_URL',
       'OPENCODE_GO_MODEL',
+      ...AI_BUDGET_PROVIDERS.flatMap((p) => [`AI_BUDGET_USD_${p}`, `AI_BUDGET_CYCLE_DAY_${p}`]),
       ...AI_CHAIN_OVERRIDE_FEATURES.map((f) => `AI_CHAIN_OVERRIDE_${f.toUpperCase()}`),
       'GEMINI_MODEL_OVERRIDE',
       'GEMINI_MODEL_OVERRIDE_DASHBOARD_ASSISTANT',
