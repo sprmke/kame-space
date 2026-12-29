@@ -81,6 +81,8 @@ Deno.test('shapeCandidateBlocks - a broken block is dropped, not the whole answe
     { type: 'entity_card', title: 'Unit', facts: 'x' },
     { type: 'carousel', title: 'Units', items: [{ title: 'Unit', facts: [7] }] },
     { type: 'comparison', title: 'Rates', columns: 'x', rows: [{ label: 'Now' }] },
+    { type: 'comparison', title: 'Rates', columns: ['A', 'B'], rows: [{ cells: ['Now', '1'] }] },
+    { type: 'carousel', title: 'Units', items: [{ label: 'Unit', value: 'Ground' }] },
     { type: 'calendar', title: 'July', days: 'x' },
     { type: 'stat_list', items: [{ label: 'Nights', value: 5 }] },
     { type: 'link_list', links: [{ label: 'Bookings', href: '/org/a/bookings', note: {} }] },
@@ -184,6 +186,7 @@ Deno.test('shapeCandidateBlocks - a sound card from the model stays', () => {
     { type: 'entity_card', ...card, badge: { label: 'Open', tone: 'success' } },
     { type: 'carousel', title: 'Units', items: [card] },
     { type: 'kpi', label: 'Occupancy', value: 'High', sparkline: [] },
+    { type: 'comparison', title: 'Pets', rows: [{ label: 'Pets', before: 'No', after: 'Yes' }] },
     { type: 'callout', tone: 'info', text: 'Nothing is due.' },
     { type: 'callout', tone: 'info', text: 'See bookings.', href: '/org/acme/bookings' },
   ];

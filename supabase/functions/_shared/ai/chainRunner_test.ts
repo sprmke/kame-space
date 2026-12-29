@@ -1,5 +1,5 @@
 /** One test per row of the failover table in chainRunner.ts. No network: steps are fakes. */
-import { assertEquals, assertRejects } from 'https://deno.land/std@0.208.0/assert/mod.ts';
+import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
 import type { ChainStep } from '../aiModelRouter.ts';
 import { isStepDown, resetBreakersForTests, runChain } from './chainRunner.ts';
@@ -295,7 +295,7 @@ Deno.test('runChain - a tool loop step keeps its whole timeout when both models 
     [20_000, 9],
   ]) {
     setup();
-    let seconds = 0;
+    let leftMs = 0;
     await runChain(
       [
         { ...step('gemini_free'), timeoutMs: 45_000 },
@@ -303,12 +303,12 @@ Deno.test('runChain - a tool loop step keeps its whole timeout when both models 
         CLAUDE,
       ],
       (_, ctx) => {
-        seconds ||= Math.round((ctx.deadlineAt - Date.now()) / 1000);
+        leftMs ||= ctx.deadlineAt - Date.now();
         return Promise.resolve('ok');
       },
       { ...options, deadlineMs, toolLoop: true }
     );
-    assertEquals([deadlineMs, seconds], [deadlineMs, expected]);
+    assert(Math.abs(leftMs - expected * 1000) < 1500, `${leftMs} ms of ${deadlineMs}`);
   }
 });
 

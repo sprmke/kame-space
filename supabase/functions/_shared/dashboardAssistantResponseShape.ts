@@ -96,6 +96,23 @@ const TEXTS: ReadonlySet<string> = new Set([
   'prompt',
 ]);
 
+/** What each row of a card must say. The model's schema has other row fields, so a card it fills in by
+ * that schema can come out as an empty table. */
+const ROW_TEXTS: ReadonlyMap<unknown, readonly string[]> = new Map([
+  ['comparison', ['label', 'before', 'after']],
+  ['carousel', ['title']],
+  ['timeline', ['label']],
+  ['checklist', ['label']],
+]);
+
+function hasRowTexts(block: unknown): boolean {
+  const { type, rows, items } = block as Record<string, Array<Record<string, unknown>> | undefined>;
+  const needed = ROW_TEXTS.get(type) ?? [];
+  return (rows ?? items ?? []).every((row) =>
+    needed.every((name) => String(row[name] ?? '').trim())
+  );
+}
+
 /** Fields only the server sets: `hydrated` spares a card the grounding check, and the browser loads a
  * picture at once. */
 const SERVER_FIELDS: ReadonlySet<string> = new Set(['hydrated', 'imageUrl']);
@@ -131,7 +148,7 @@ function isDrawable(entry: unknown): boolean {
 function isReadableBlock(block: unknown): boolean {
   const { type, title } = (block ?? {}) as { type?: unknown; title?: unknown };
   if (typeof (title ?? '') !== 'string') return false;
-  if (PASSED_ON.has(type) && !isDrawable(block)) return false;
+  if (PASSED_ON.has(type) && !(isDrawable(block) && hasRowTexts(block))) return false;
   try {
     sanitizeAssistantChatBlocks([block as ChatBlock]);
     return true;

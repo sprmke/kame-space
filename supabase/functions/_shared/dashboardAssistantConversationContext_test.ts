@@ -172,9 +172,13 @@ Deno.test('a plan card without a plan behind it is not quoted', async () => {
     ],
     ai_dashboard_assistant_action_plans: [{ id: 'p1' }],
   };
-  const sb = {
+  const sb = (plansFail: boolean) => ({
     from(table: string) {
-      const query = Object.assign(Promise.resolve({ data: tables[table], error: null }), {
+      const failed = plansFail && table === 'ai_dashboard_assistant_action_plans';
+      const answer = failed
+        ? { data: null, error: { message: 'timeout' } }
+        : { data: tables[table], error: null };
+      const query = Object.assign(Promise.resolve(answer), {
         select: () => query,
         eq: () => query,
         order: () => query,
@@ -182,10 +186,12 @@ Deno.test('a plan card without a plan behind it is not quoted', async () => {
       });
       return query;
     },
-  };
-  const { summary } = await loadConversationContext(sb, 'c1');
+  });
+  const { summary } = await loadConversationContext(sb(false), 'c1');
   assertEqual(summary.includes('Offered for review: Send the guest a message.'), true, 'real plan');
   assertEqual(summary.includes('Delete the listing'), false, 'made-up plan');
+  const unchecked = await loadConversationContext(sb(true), 'c1');
+  assertEqual(unchecked.summary, 'Host: Tell the guest', 'plans that cannot be checked');
 });
 
 Deno.test('the result of a plan is never cut off by the texts before it', () => {

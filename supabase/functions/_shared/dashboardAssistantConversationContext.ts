@@ -267,7 +267,8 @@ export function collectKnownFacts(messages: readonly ConversationMessageRow[]): 
 }
 
 /** Leaves out plan cards this conversation has no plan for: a model could write one before the server
- * stopped it, and the next turn would quote it as a real offer. */
+ * stopped it, and the next turn would quote it as a real offer. When the plans cannot be read, no
+ * plan card is quoted and the rest of the chat still is. */
 async function withRealPlans(
   // deno-lint-ignore no-explicit-any
   sb: any,
@@ -281,7 +282,9 @@ async function withRealPlans(
     .from('ai_dashboard_assistant_action_plans')
     .select('id')
     .eq('conversation_id', conversationId);
-  if (error) throw new Error(`Failed to load conversation plans: ${error.message}`);
+  if (error) {
+    console.warn('[conversation-context] could not check the plans of this chat:', error.message);
+  }
   const real = new Set((data ?? []).map((plan: { id: string }) => plan.id));
   return messages.map((row) => ({
     ...row,
