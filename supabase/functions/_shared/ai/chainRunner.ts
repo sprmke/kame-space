@@ -208,7 +208,9 @@ export async function runChain<T>(
       if (!(err instanceof AiProviderError)) throw err;
       err.model = step.model;
       const cutByDeadline = err.code === 'timeout' && stepDeadlineAt - Date.now() < MIN_STEP_MS;
-      const trip = cutByDeadline ? null : recordFailure(step, err, Date.now(), options.toolLoop);
+      // A step that ran for its whole timeout did hang, even when the deadline cut its last retry.
+      const cutShort = cutByDeadline && Date.now() - now < step.timeoutMs;
+      const trip = cutShort ? null : recordFailure(step, err, Date.now(), options.toolLoop);
       if (trip) options.onTrip?.(trip);
       lastError = err;
       if (streamed || !failsOver(err)) throw err;

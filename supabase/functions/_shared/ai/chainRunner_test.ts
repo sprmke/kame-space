@@ -308,7 +308,7 @@ Deno.test('runChain - a step cut at its half of the time does not count as an ou
   setup();
   for (let i = 0; i < 3; i++) {
     const { step: answered } = await runChain(
-      [CLAUDE, OPENAI],
+      [{ ...CLAUDE, timeoutMs: 45_000 }, OPENAI],
       async (s, ctx) => {
         if (s.provider === 'openai') return 'ok';
         await new Promise((r) => setTimeout(r, Math.max(0, ctx.deadlineAt - Date.now())));
@@ -421,6 +421,37 @@ Deno.test(
       );
       assertEquals(out.value, 'from groq');
       assertEquals(tried, ['gemini_free', 'groq']);
+    } finally {
+      Date.now = realNow;
+    }
+  }
+);
+
+Deno.test(
+  'runChain - a full timeout counts even when the deadline cut the last retry',
+  async () => {
+    const realNow = Date.now;
+    let now = 1_000_000;
+    Date.now = () => now;
+    // Three rounds; the deadline cuts the slow step after about 5 s each time.
+    const downAfter = async (timeoutMs: number) => {
+      setup();
+      const slow = { ...step('gemini_free', 'gemini-2.5-flash'), timeoutMs };
+      for (let round = 0; round < 3; round++) {
+        await runChain(
+          [slow, CLAUDE],
+          (s, ctx) => {
+            if (s.provider === 'anthropic') return Promise.resolve('ok');
+            now = ctx.deadlineAt;
+            return Promise.reject(fail('timeout'));
+          },
+          { ...options, deadlineMs: 12_000, toolLoop: true }
+        );
+      }
+      return isStepDown(slow, now, true);
+    };
+    try {
+      assertEquals([await downAfter(4_000), await downAfter(45_000)], [true, false]);
     } finally {
       Date.now = realNow;
     }
