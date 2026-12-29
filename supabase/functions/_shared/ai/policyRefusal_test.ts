@@ -60,6 +60,9 @@ Deno.test('isPolicyRejection: a block that only mentions an account word is a re
     "Request blocked by your organization's policy.",
     'This account may not request this content.',
     'Blocked for this project.',
+    'You do not have permission to create this kind of content.',
+    'The caller does not have permission to depict this person.',
+    'This image is not allowed on your billing plan or permission level.',
   ]) {
     assertEquals([message, rejects(403, message)], [message, true]);
   }

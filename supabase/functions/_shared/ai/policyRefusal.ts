@@ -36,10 +36,28 @@ const POLICY_VENDOR_CODES: ReadonlySet<string> = new Set([
 
 const POLICY_WORDS = /safety|moderation|responsible ai|prohibited|(content|usage) polic/i;
 
-/** What the vendors say about a key, account or region problem. Kept to their own phrases, so
- * "blocked by your organization's policy" stays a refusal. */
-const ACCOUNT_WORDS =
-  /api[ _-]?key|not have permission|permission[ _]denied|(insufficient|missing) (permission|scope)|authentication credential|invalid authentication|billing|quota|must be verified|location is not supported|region,? or territory not supported|requests to this api|has not been used in project|project has been denied access/i;
+/** How the vendors' own key, account and region errors begin. Any other 400, 401 or 403 may be about
+ * the content, whatever words it uses. */
+const ACCOUNT_ERROR = new RegExp(
+  `^(${[
+    'API key (not valid|not found|expired)',
+    'Incorrect API key provided',
+    "You didn't provide an API key",
+    'Request (had invalid|is missing required) authentication credential',
+    'The caller does not have permission\\.?$',
+    'Permission denied: Consumer',
+    'You have insufficient permissions for this operation',
+    'Your project has been denied access',
+    'Your organization must be verified',
+    'Requests to this API \\S+ .*are blocked',
+    '[\\w ]+ API has not been used in project',
+    'This API method requires billing to be enabled',
+    'Billing hard limit has been reached',
+    'User location is not supported for the API use',
+    'Country, region, or territory not supported',
+  ].join('|')})`,
+  'i'
+);
 
 /** A policy refusal comes with one of these, and so do key and request problems. */
 const REFUSAL_STATUSES: ReadonlySet<number | null> = new Set([400, 401, 403]);
@@ -56,7 +74,7 @@ export function isPolicyRejection(err: AiProviderError): boolean {
     REFUSAL_STATUSES.has(err.status) &&
     err.vendorCode !== 'invalid_api_key' &&
     err.code !== 'quota_exhausted' &&
-    !ACCOUNT_WORDS.test(err.message)
+    !ACCOUNT_ERROR.test(err.message)
   );
 }
 

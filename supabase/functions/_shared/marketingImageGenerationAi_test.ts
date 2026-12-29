@@ -1039,6 +1039,38 @@ for (const [name, text, status, next] of [
   );
 }
 
+Deno.test('generateMarketingImage: OpenAI is asked twice when no free key is left', () =>
+  withEnv(
+    { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'free1', OPENAI_API_KEY: 'openai' },
+    async () => {
+      const realTimeout = AbortSignal.timeout;
+      const timer = new AbortController();
+      AbortSignal.timeout = () => timer.signal;
+      const used: string[] = [];
+      globalThis.fetch = ((url: string) => {
+        used.push(url.includes('openai') ? 'openai' : 'gemini');
+        if (used.length === 1) {
+          timer.abort();
+          AbortSignal.timeout = realTimeout;
+          return Promise.reject(new DOMException('Signal timed out.', 'TimeoutError'));
+        }
+        return Promise.resolve(
+          used.length === 2
+            ? jsonResponse({ error: { message: 'Overloaded.' } }, 503)
+            : jsonResponse(OPENAI_IMAGE_BODY)
+        );
+      }) as typeof fetch;
+      try {
+        assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'openai');
+        assertEquals(used, ['gemini', 'openai', 'openai']);
+      } finally {
+        AbortSignal.timeout = realTimeout;
+        restoreFetch();
+      }
+    }
+  )
+);
+
 Deno.test('generateMarketingImage: a region error on one free key asks the next one first', () =>
   withEnv(
     { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'free1,free2', OPENAI_API_KEY: 'openai' },

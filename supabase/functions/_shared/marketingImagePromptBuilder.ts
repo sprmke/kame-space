@@ -23,7 +23,7 @@
  * unenhanced) prompt from `buildStructuredImagePrompt`.
  */
 
-import { generateText, parseModelJson } from './ai/llmClient.ts';
+import { generateText } from './ai/llmClient.ts';
 import { AiProviderError, isGeminiConfigured, type AiProvider } from './ai/llmTransport.ts';
 import { isPolicyRejection } from './ai/policyRefusal.ts';
 import { definePrompt } from './ai/prompt.ts';
@@ -208,12 +208,18 @@ const SCENE_JSON_SCHEMA = {
   required: ['allowed', 'scene'],
 };
 
-/** A real scene runs to several sentences (526 to 655 characters live). */
+/** A real scene runs to several sentences (over 500 characters live). */
 const MIN_SCENE_CHARS = 300;
 
 /** The scene the model wrote, or null when it did not clearly accept the request. */
 function sceneFrom(text: string): string | null {
-  const answer = parseModelJson(text) as { allowed?: unknown; scene?: unknown } | null | undefined;
+  // The whole answer must be the JSON: a refusal in words can quote an accepted one.
+  let answer: { allowed?: unknown; scene?: unknown } | null;
+  try {
+    answer = JSON.parse(text);
+  } catch {
+    return null;
+  }
   if (answer?.allowed !== true || typeof answer.scene !== 'string') return null;
   const scene = answer.scene.trim();
   return scene.length >= MIN_SCENE_CHARS ? scene : null;

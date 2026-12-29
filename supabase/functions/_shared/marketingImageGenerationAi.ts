@@ -317,7 +317,8 @@ export async function generateMarketingImage(
           // Every Gemini key runs the same slow model: OpenAI is next with all the time that is
           // left, and the free keys come after it.
           geminiTimedOut = true;
-          queue = ['openai', ...steps.filter((other) => other === 'gemini_free')];
+          const freeKeyLeft = steps.includes('gemini_free') && untriedFreeKeys().length > 0;
+          queue = freeKeyLeft ? ['openai', 'gemini_free'] : ['openai'];
         } else if (
           err.code === 'bad_request' &&
           step === 'gemini_free' &&

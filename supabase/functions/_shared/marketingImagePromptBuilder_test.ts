@@ -319,6 +319,11 @@ const REFUSALS: Array<[string, unknown, number]> = [
   ['a declined request with a long explanation', verdict(false, SCENE_TEXT), 200],
   ['an answer that does not say it accepts', verdict('yes', SCENE_TEXT), 200],
   ['an accepted request without a real scene', verdict(true, 'Hindi ko ito magagawa.'), 200],
+  [
+    'a refusal that quotes an accepted answer',
+    { candidates: [{ content: { parts: [{ text: `I can't write ${SCENE}` }] } }] },
+    200,
+  ],
   ['a plain text scene', { candidates: [{ content: { parts: [{ text: SCENE_TEXT }] } }] }, 200],
   ['a 403 that does not say why', { error: { message: 'Request blocked.' } }, 403],
   ['a 400 policy error', { error: { message: 'Blocked by our safety system.' } }, 400],
