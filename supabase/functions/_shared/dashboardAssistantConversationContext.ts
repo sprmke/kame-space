@@ -47,19 +47,15 @@ export function assistantBlocksToSnippet(blocks: unknown): string {
     } else if (rec.type === 'action_confirmation' && asText(rec.summary)) {
       parts.push(asText(rec.summary));
     } else if (rec.type === 'action_plan' && Array.isArray(rec.steps)) {
-      // Each step says what became of it: a completed plan can hold steps the host left out.
-      const steps = rec.steps as Array<{ summary?: unknown; status?: unknown }>;
+      // Only what was offered: a stored card is not proof of what ran, and the outcome of a plan the
+      // host answered is a text block of its own.
+      const steps = (rec.steps as Array<{ summary?: unknown } | null>)
+        .map((step) => asText(step?.summary))
+        .filter(Boolean);
       const room = Math.floor(MAX_PLAN_SNIPPET / Math.max(steps.length, 1));
-      const lines = steps
-        .filter((step) => asText(step?.summary))
-        .map((step) => {
-          const status = asText(step.status);
-          return `${status === 'denied' ? 'skipped' : status}: ${asText(step.summary)}`.slice(
-            0,
-            room
-          );
-        });
-      if (lines.length) parts.push(`Plan: ${lines.join('; ')}.`);
+      if (steps.length) {
+        parts.push(`Offered for review: ${steps.map((step) => step.slice(0, room)).join('; ')}.`);
+      }
     } else if (rec.type === 'stepper' && asText(rec.title)) {
       parts.push(asText(rec.title));
     } else if (rec.type === 'stat_list' && asText(rec.title)) {

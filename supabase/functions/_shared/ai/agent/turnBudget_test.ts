@@ -4,8 +4,10 @@ import {
   createTurnDeadline,
   DEFAULT_TURN_DEADLINE_MS,
   MIN_MS_FOR_ANOTHER_ROUND,
+  ranOutOfTime,
   turnDeadlineMsFromEnv,
 } from './turnBudget.ts';
+import { AiProviderError, type AiErrorCode } from '../llmTransport.ts';
 
 Deno.test('deadline has room at the start and loses it near the end', () => {
   let t = 1_000;
@@ -16,6 +18,18 @@ Deno.test('deadline has room at the start and loses it near the end', () => {
   t += 2_000; // 81s elapsed, 29s left
   assertEquals(deadline.hasRoomForAnotherRound(), false);
   assertEquals(deadline.remainingMs(), 29_000);
+});
+
+Deno.test('a round that failed for lack of time is told apart from any other failure', () => {
+  let t = 0;
+  const deadline = createTurnDeadline(110_000, () => t);
+  const failed = (code: AiErrorCode) =>
+    ranOutOfTime(new AiProviderError('gemini', code, code), deadline);
+  assertEquals(failed('timeout'), false);
+  t = 90_000;
+  assertEquals([failed('timeout'), failed('provider_error')], [true, true]);
+  assertEquals([failed('refused'), failed('aborted')], [false, false]);
+  assertEquals(ranOutOfTime(new Error('a bug'), deadline), false);
 });
 
 Deno.test('remaining time never goes negative', () => {

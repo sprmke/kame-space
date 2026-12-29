@@ -97,7 +97,7 @@ Deno.test('a stored draft the host never saw does not reach a later turn', () =>
   assertEqual(sent.includes('unchecked label'), false, 'button label is not sent');
 });
 
-Deno.test('a plan is quoted with the outcome of every step', () => {
+Deno.test('a plan is quoted as offered, never as done', () => {
   const snippet = assistantBlocksToSnippet([
     {
       type: 'action_plan',
@@ -109,8 +109,9 @@ Deno.test('a plan is quoted with the outcome of every step', () => {
     },
     { type: 'text', text: 'Completed 1 of 2 steps, 1 skipped.' },
   ]);
-  assertEqual(snippet.includes('executed: Add a filter reminder'), true, 'done step');
-  assertEqual(snippet.includes('skipped: Send the guest a message'), true, 'left out step');
+  assertEqual(snippet.startsWith('Offered for review: Add a filter reminder'), true, 'first step');
+  assertEqual(snippet.includes('; Send the guest a message.'), true, 'second step');
+  assertEqual(/executed|denied/.test(snippet), false, 'no step status');
   assertEqual(snippet.includes('Completed 1 of 2 steps, 1 skipped.'), true, 'outcome kept');
 });
 

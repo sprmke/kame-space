@@ -6,6 +6,8 @@
  * still time left to synthesize, run the safety guard and persist the reply.
  */
 
+import { AiProviderError } from '../llmTransport.ts';
+
 /** Total soft budget for the whole turn, below the platform kill limit. */
 export const DEFAULT_TURN_DEADLINE_MS = 110_000;
 /**
@@ -34,6 +36,19 @@ export function createTurnDeadline(
     remainingMs,
     hasRoomForAnotherRound: () => remainingMs() >= minRoundMs,
   };
+}
+
+/**
+ * True when a round failed because the turn is out of time, so the host can still get what earlier
+ * rounds found. A declined prompt and a stopped turn are never that.
+ */
+export function ranOutOfTime(err: unknown, deadline: TurnDeadline): boolean {
+  return (
+    err instanceof AiProviderError &&
+    err.code !== 'refused' &&
+    err.code !== 'aborted' &&
+    !deadline.hasRoomForAnotherRound()
+  );
 }
 
 /** Reads the optional env override; ignores anything that is not a sane positive number. */
