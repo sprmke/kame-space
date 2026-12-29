@@ -32,13 +32,13 @@ function emptyResponse(
   return err;
 }
 
-export function buildGeminiBody(req: NeutralRequest) {
+export function buildGeminiBody(req: NeutralRequest, model: string) {
   const generationConfig: Record<string, unknown> = {
     temperature: req.temperature,
     maxOutputTokens: req.maxOutputTokens,
-    // Gemini 3 models reject thinkingBudget: 0 (400 on gemini-3.5-flash-lite); "minimal" is their off.
+    // gemini-3.5-flash-lite answers 400 to thinkingBudget: 0; "minimal" is its off.
     thinkingConfig:
-      req.thinkingBudget === 0
+      req.thinkingBudget === 0 && model.startsWith('gemini-3.5-flash-lite')
         ? { thinkingLevel: 'minimal' }
         : { thinkingBudget: req.thinkingBudget },
   };

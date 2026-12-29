@@ -159,7 +159,7 @@ function callStep(
   switch (provider) {
     case 'gemini_free':
     case 'gemini_paid':
-      return geminiRequest(geminiModelPath(model, 'generateContent'), buildGeminiBody(neutral), {
+      return geminiRequest(geminiModelPath(model, 'generateContent'), buildGeminiBody(neutral, model), {
         ...transport,
         keys,
       }).then(parseGeminiResponse);
