@@ -27,7 +27,7 @@ export type ConversationMessageRow = {
 const MAX_PRIOR_MESSAGES = 16;
 const MAX_SUMMARY_CHARS = 1800;
 const MAX_ASSISTANT_SNIPPET = 320;
-/** Leaves room for the outcome line that follows a plan the host answered. */
+/** Shared by the steps of a plan, so a long first step leaves room for the others. */
 const MAX_PLAN_SNIPPET = 220;
 
 function asText(value: unknown): string {
@@ -110,7 +110,7 @@ export function assistantBlocksToSnippet(blocks: unknown): string {
   return `${joined.slice(0, MAX_ASSISTANT_SNIPPET - 1)}…`;
 }
 
-const CHECKED_BLOCKS = new Set(['text', 'callout', 'action_confirmation', 'action_plan']);
+const CHECKED_BLOCKS = new Set(['text', 'callout', 'action_confirmation']);
 
 function messageSnippet(row: ConversationMessageRow): string {
   if (row.role === 'user') {
@@ -123,7 +123,11 @@ function messageSnippet(row: ConversationMessageRow): string {
   // safety check refused, so it is read only when a row has no blocks at all.
   // Titles and button labels skip that check, so they stand in only when nothing else was shown.
   if (Array.isArray(row.blocks) && row.blocks.length > 0) {
-    const checked = row.blocks.filter((block) => CHECKED_BLOCKS.has(block?.type));
+    // A plan comes last, so its result is never the part that is cut off.
+    const checked = [
+      ...row.blocks.filter((block) => CHECKED_BLOCKS.has(block?.type)),
+      ...row.blocks.filter((block) => block?.type === 'action_plan'),
+    ];
     return assistantBlocksToSnippet(checked) || assistantBlocksToSnippet(row.blocks);
   }
   const fromText = asText(row.content_text);

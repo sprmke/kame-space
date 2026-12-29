@@ -115,6 +115,27 @@ Deno.test('a plan is quoted as offered, never as done', () => {
   assertEqual(snippet.includes('Completed 1 of 2 steps, 1 skipped.'), true, 'outcome kept');
 });
 
+Deno.test('the result of a long plan is quoted before what was offered', () => {
+  const summary = buildConversationSummary([
+    {
+      id: '1',
+      role: 'assistant',
+      content_text: null,
+      blocks: [
+        {
+          type: 'action_plan',
+          status: 'completed',
+          steps: Array.from({ length: 10 }, (_, i) => ({ summary: `Step ${i} ${'x'.repeat(80)}` })),
+        },
+        { type: 'text', text: `This plan covers the first 10 steps. ${'y'.repeat(60)}` },
+        { type: 'text', text: 'Completed 9 of 10 steps, 1 failed.' },
+      ],
+    },
+  ]);
+  assertEqual(summary.includes('Completed 9 of 10 steps, 1 failed.'), true, 'result');
+  assertEqual(summary.includes('Offered for review: Step 0'), true, 'offer');
+});
+
 Deno.test('assistantBlocksToSnippet prefers text then titles', () => {
   const snippet = assistantBlocksToSnippet([
     { type: 'stat_list', title: 'This month' },

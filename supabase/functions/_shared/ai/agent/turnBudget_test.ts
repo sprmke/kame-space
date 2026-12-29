@@ -27,8 +27,10 @@ Deno.test('a round that failed for lack of time is told apart from any other fai
     ranOutOfTime(new AiProviderError('gemini', code, code), deadline);
   assertEquals(failed('timeout'), false);
   t = 90_000;
-  assertEquals([failed('timeout'), failed('provider_error')], [true, true]);
-  assertEquals([failed('refused'), failed('aborted')], [false, false]);
+  assertEquals(failed('timeout'), true);
+  for (const code of ['auth', 'bad_request', 'provider_error', 'refused', 'aborted'] as const) {
+    assertEquals([code, failed(code)], [code, false]);
+  }
   assertEquals(ranOutOfTime(new Error('a bug'), deadline), false);
 });
 

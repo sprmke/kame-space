@@ -38,16 +38,11 @@ export function createTurnDeadline(
   };
 }
 
-/**
- * True when a round failed because the turn is out of time, so the host can still get what earlier
- * rounds found. A declined prompt and a stopped turn are never that.
- */
+/** True when a round timed out because the turn itself is out of time, so the host can still get
+ * what earlier rounds found. Any other failure stays a failure. */
 export function ranOutOfTime(err: unknown, deadline: TurnDeadline): boolean {
   return (
-    err instanceof AiProviderError &&
-    err.code !== 'refused' &&
-    err.code !== 'aborted' &&
-    !deadline.hasRoomForAnotherRound()
+    err instanceof AiProviderError && err.code === 'timeout' && !deadline.hasRoomForAnotherRound()
   );
 }
 
