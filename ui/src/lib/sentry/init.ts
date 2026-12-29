@@ -94,17 +94,23 @@ export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
  * list from real Sentry data only.
  */
 const FRAMELESS_NOISE = [
-  /Database deleted by request of the user/i,
-  /Object Not Found Matching Id:\d+, MethodName:update, ParamCount:4$/,
+  /^(UnknownError: )?Database deleted by request of the user\.?$/i,
+  /^(Non-Error promise rejection captured with value: )?Object Not Found Matching Id:\d+, MethodName:update, ParamCount:4$/,
 ];
+
+/** Only the browser's own unhandled rejections; errors the app captures itself are kept. */
+const UNHANDLED_REJECTION = 'auto.browser.global_handlers.onunhandledrejection';
 
 const NOT_APP_FILES = new Set(['', '<anonymous>', '[native code]']);
 
 export function filterNoiseEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent | null {
   const values = event.exception?.values ?? [];
   // Sentry lists causes first; the last value is the error that was actually thrown.
-  const thrown = values.at(-1)?.value ?? '';
-  if (!FRAMELESS_NOISE.some((pattern) => pattern.test(thrown))) {
+  const thrown = values.at(-1);
+  if (
+    thrown?.mechanism?.type !== UNHANDLED_REJECTION ||
+    !FRAMELESS_NOISE.some((pattern) => pattern.test(thrown.value ?? ''))
+  ) {
     return event;
   }
   const hasAppFrame = values.some((v) =>

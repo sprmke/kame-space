@@ -95,9 +95,23 @@ describe('scrubEvent', () => {
   });
 });
 
-const rejection = (value: string, frames?: Array<{ filename: string; in_app?: boolean }>) =>
+const UNHANDLED = 'auto.browser.global_handlers.onunhandledrejection';
+
+const rejection = (
+  value: string,
+  frames?: Array<{ filename: string; in_app?: boolean }>,
+  mechanism: string = UNHANDLED
+) =>
   ({
-    exception: { values: [{ value, ...(frames ? { stacktrace: { frames } } : {}) }] },
+    exception: {
+      values: [
+        {
+          value,
+          mechanism: { type: mechanism, handled: false },
+          ...(frames ? { stacktrace: { frames } } : {}),
+        },
+      ],
+    },
   }) as unknown as ErrorEvent;
 
 const DELETED = 'UnknownError: Database deleted by request of the user';
@@ -121,6 +135,18 @@ describe('filterNoiseEvent', () => {
     const event = {
       exception: { values: [{ value: DELETED }, { value: 'Could not restore the draft' }] },
     } as unknown as ErrorEvent;
+
+    expect(filterNoiseEvent(event)).toBe(event);
+  });
+
+  it('keeps the same message when the app reported it itself', () => {
+    const event = rejection(DELETED, undefined, 'generic');
+
+    expect(filterNoiseEvent(event)).toBe(event);
+  });
+
+  it('keeps a longer message that only ends with the extension signature', () => {
+    const event = rejection(`Saving the draft failed: ${EXTENSION}`);
 
     expect(filterNoiseEvent(event)).toBe(event);
   });
