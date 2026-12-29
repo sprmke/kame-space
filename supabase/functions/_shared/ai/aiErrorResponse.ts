@@ -16,6 +16,23 @@ import {
 import { handleEdgeError, jsonError, jsonResponse } from '../httpResponse.ts';
 import { AiOutputValidationError, AiProviderError } from './llmClient.ts';
 
+/** What a host reads when an AI call failed: busy, unavailable or the fallback, never the
+ * provider's own text. */
+export function aiFailureMessage(
+  err: AiProviderError | AiOutputValidationError,
+  fallback: string
+): string {
+  if (err instanceof AiOutputValidationError) return fallback;
+  if (err.code === 'not_configured') return toHostFacingError(err, fallback);
+  const busy =
+    err.code === 'rate_limited' ||
+    err.code === 'timeout' ||
+    err.code === 'quota_exhausted' ||
+    err.retryable ||
+    toHostFacingError(err) === HOST_FACING_BUSY;
+  return busy ? HOST_FACING_BUSY : fallback;
+}
+
 export function aiErrorResponse(
   req: Request,
   err: unknown,
@@ -30,15 +47,10 @@ export function aiErrorResponse(
   }
   if (err instanceof AiProviderError) {
     if (err.code === 'aborted') return jsonError(req, 'Request cancelled', 499);
-    const busy =
-      err.code === 'rate_limited' ||
-      err.code === 'timeout' ||
-      err.code === 'quota_exhausted' ||
-      err.retryable;
-    return jsonError(req, busy ? HOST_FACING_BUSY : toHostFacingError(err, fallback), 503);
+    return jsonError(req, aiFailureMessage(err, fallback), 503);
   }
   if (err instanceof AiOutputValidationError) {
-    return jsonError(req, fallback, 502);
+    return jsonError(req, aiFailureMessage(err, fallback), 502);
   }
   return handleEdgeError(req, err, logPrefix);
 }

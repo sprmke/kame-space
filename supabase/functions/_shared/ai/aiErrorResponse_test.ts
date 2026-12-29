@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
-import { HOST_FACING_BUSY } from '../hostFacingError.ts';
+import { HOST_FACING_BUSY, HOST_FACING_GENERATION_FAILED } from '../hostFacingError.ts';
 import { aiErrorResponse } from './aiErrorResponse.ts';
 import { AiProviderError } from './llmTransport.ts';
 
@@ -31,3 +31,27 @@ Deno.test(
     }
   }
 );
+
+Deno.test("aiErrorResponse - a host never reads the provider's own words", async () => {
+  const read = async (err: AiProviderError) => {
+    const res = await aiErrorResponse(req, err, 'test');
+    return [res.status, (await res.json()).error];
+  };
+  const failed = [503, HOST_FACING_GENERATION_FAILED];
+  assertEquals(
+    await read(new AiProviderError('anthropic', 'bad_request', 'messages: text is empty', 400)),
+    failed
+  );
+  assertEquals(
+    await read(new AiProviderError('gemini', 'auth', 'Your project was denied access', 403)),
+    failed
+  );
+  assertEquals(
+    await read(new AiProviderError('gemini', 'provider_error', 'The model is overloaded', 503)),
+    [503, HOST_FACING_BUSY]
+  );
+  assertEquals(
+    await read(new AiProviderError('gemini', 'not_configured', 'gemini API key is not configured')),
+    [503, 'This is temporarily unavailable.']
+  );
+});
