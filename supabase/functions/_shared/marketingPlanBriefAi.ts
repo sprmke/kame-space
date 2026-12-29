@@ -9,7 +9,7 @@
 
 import { z } from 'zod';
 
-import { generateStructured } from './ai/llmClient.ts';
+import { generateStructured, type LlmBilling } from './ai/llmClient.ts';
 import {
   buildMarketingPlanBriefPrompt,
   MARKETING_PLAN_BRIEF_PROMPT,
@@ -43,6 +43,8 @@ export type PlanBriefAiResult = {
   copies: Map<string, PlanBriefCopy>;
   creditsConsumed: number;
   rejected: number;
+  /** Model that answered (the chain may move past the first provider). */
+  model: string;
 };
 
 const ResponseSchema = z
@@ -68,13 +70,7 @@ function clamp(value: string, max: number): string {
   return value.trim().slice(0, max);
 }
 
-/**
- * Run the AI pass over a plan skeleton. Returns null when AI is unavailable, so the
- * caller simply keeps rules copy.
- */
-export async function maybeDraftPlanBriefs(input: {
-  organizationId: string;
-  propertyId: string;
+type PlanBriefDraftInput = {
   propertyName: string;
   area: string | null;
   amenities: readonly string[];
@@ -82,8 +78,19 @@ export async function maybeDraftPlanBriefs(input: {
   tone: 'warm' | 'playful' | 'premium';
   horizonEnd: string;
   items: readonly PlanBriefItemInput[];
-  actorType: 'staff' | 'system';
-}): Promise<PlanBriefAiResult | null> {
+};
+
+/**
+ * Run the AI pass over a plan skeleton. Returns null when AI is unavailable, so the
+ * caller simply keeps rules copy.
+ */
+export async function maybeDraftPlanBriefs(
+  input: PlanBriefDraftInput & {
+    organizationId: string;
+    propertyId: string;
+    actorType: 'staff' | 'system';
+  }
+): Promise<PlanBriefAiResult | null> {
   if (input.items.length === 0) return null;
 
   try {
@@ -92,15 +99,36 @@ export async function maybeDraftPlanBriefs(input: {
     return null;
   }
 
-  const { system, user } = buildMarketingPlanBriefPrompt({
+  try {
+    return await draftPlanBriefs(input, {
+      organizationId: input.organizationId,
+      propertyId: input.propertyId,
+      actorType: input.actorType,
+      quotaChecked: true,
+    });
+  } catch (err) {
+    console.warn('[marketingPlanBriefAi] AI pass failed:', (err as Error).message);
+    return null;
+  }
+}
+
+/** The model call and fact guard, after the caller has checked quota. Throws on AI failure. */
+export async function draftPlanBriefs(
+  input: PlanBriefDraftInput,
+  billing: LlmBilling
+): Promise<PlanBriefAiResult> {
+  // Planner keys carry a date after a colon (`weekend_open:2026-11-13`), which models shorten,
+  // so the model sees `item1`, `item2`, ... and accepted copies are mapped back (#885).
+  const itemById = new Map(input.items.map((item, i) => [`item${i + 1}`, item]));
+  const { system, user, sentKeys } = buildMarketingPlanBriefPrompt({
     propertyName: input.propertyName,
     area: input.area,
     amenities: input.amenities,
     language: input.language,
     tone: input.tone,
     horizonEnd: input.horizonEnd,
-    items: input.items.map((item) => ({
-      key: item.key,
+    items: [...itemById].map(([id, item]) => ({
+      key: id,
       opportunityType: item.opportunityType,
       format: item.format,
       channel: item.channel,
@@ -109,29 +137,19 @@ export async function maybeDraftPlanBriefs(input: {
     })),
   });
 
-  let result;
-  try {
-    result = await generateStructured({
-      feature: PLAN_BRIEF_FEATURE,
-      prompt: MARKETING_PLAN_BRIEF_PROMPT,
-      system,
-      user,
-      temperature: 0.5,
-      schema: ResponseSchema,
-      jsonSchema: MARKETING_PLAN_BRIEF_SCHEMA as unknown as Record<string, unknown>,
-      billing: {
-        organizationId: input.organizationId,
-        propertyId: input.propertyId,
-        actorType: input.actorType,
-        quotaChecked: true,
-      },
-    });
-  } catch (err) {
-    console.warn('[marketingPlanBriefAi] AI pass failed:', (err as Error).message);
-    return null;
-  }
+  const result = await generateStructured({
+    feature: PLAN_BRIEF_FEATURE,
+    prompt: MARKETING_PLAN_BRIEF_PROMPT,
+    system,
+    user,
+    temperature: 0.5,
+    schema: ResponseSchema,
+    jsonSchema: MARKETING_PLAN_BRIEF_SCHEMA as unknown as Record<string, unknown>,
+    billing,
+  });
 
-  const claimsByKey = new Map(input.items.map((item) => [item.key, item.claims]));
+  // Only ids the model was shown: a long plan does not fit in the prompt.
+  const claimsById = new Map(sentKeys.map((id) => [id, itemById.get(id)!.claims]));
   const copies: GuardedItemCopy[] = result.data.items.map((item) => ({
     itemKey: item.itemKey,
     title: clamp(item.title, 40),
@@ -140,11 +158,12 @@ export async function maybeDraftPlanBriefs(input: {
     cta: clamp(item.cta, 40),
   }));
 
-  const guarded = guardPlanBriefs(copies, claimsByKey);
+  const guarded = guardPlanBriefs(copies, claimsById);
   const accepted = new Map<string, PlanBriefCopy>();
   for (const copy of guarded.accepted) {
-    if (!copy.title || !copy.hook || !copy.message || !copy.cta) continue;
-    accepted.set(copy.itemKey, {
+    const item = itemById.get(copy.itemKey);
+    if (!item || !copy.title || !copy.hook || !copy.message || !copy.cta) continue;
+    accepted.set(item.key, {
       title: copy.title,
       hook: copy.hook,
       message: copy.message,
@@ -157,6 +176,7 @@ export async function maybeDraftPlanBriefs(input: {
     copies: accepted,
     creditsConsumed: result.creditsConsumed,
     rejected: guarded.rejected.length,
+    model: result.model,
   };
 }
 

@@ -2,7 +2,7 @@
 title: 'Parking bookings — operator guide'
 status: active
 tags: [guides, routes, org, parking]
-updated: 2026-11-18
+updated: 2026-12-27
 ---
 
 # Parking bookings — operator guide
@@ -44,6 +44,7 @@ On success, the modal shows an inline summary (dates, guest, email, phone, vehic
 
 - **Respond to claim** — amber urgency strip + countdown when this host's broadcast is still pending (`PENDING_HOST_ACCEPTANCE`)
 - **Awaiting guest payment** — muted strip + payment countdown when status is `PENDING_PAYMENT` (`parking_payment_expires_at`)
+- **Checking guest payment** — replaces the countdown and the pay-first note while the guest's payment receipt is under review (`parking_payment_under_review` from `get-booking`); the slot stays held. The list, cards and calendar show the badge as **Checking payment**. It can stay for a few seconds after Kame Space approves the payment, while the booking is being confirmed. Hosts never see the receipt; Kame Space reviews it.
 - Context line from shared `PARKING_HOST_STATUS_NOTE` for non-actionable states
 - **Access instructions** textarea (500 chars) on accept; saved **Your access note** collapses after claim
 - **Payment card** — guest paid, your rate, fee, net payout, payout/refund status, direct-link marker
@@ -70,6 +71,8 @@ Manage guests who booked **this parking slot only**. If a guest's parking is bun
   A: You'll have about 15 minutes to Accept or Decline if check-in is today, or an hour otherwise, and a live countdown shows how much time is left. If nobody in your round accepts in time, or everyone in it declines, the request either moves on to the next round of hosts or closes with no host found once every eligible slot has had a turn.
 - Q: I own more than one parking slot - could I get notified twice for the same request?
   A: No. Even if more than one of your slots would qualify, you'll only ever be offered your cheapest eligible one for a given request.
+- Q: What does "Checking payment" mean on a booking?
+  A: The guest paid by bank transfer or e-wallet and sent the receipt. Kame Space is checking it, so the payment timer is paused and the slot stays held. The booking confirms on its own once the receipt is approved. If it is rejected, the guest gets a new payment window to upload another one.
 - Q: Can I leave a note for the guest when I accept a request?
   A: Yes. Accepting lets you add a short access instructions note (up to 500 characters) that the guest sees once their payment goes through.
 - Q: What if another host claims a broadcast request before I do?

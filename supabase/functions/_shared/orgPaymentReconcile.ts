@@ -5,6 +5,7 @@
  * it still fits and kept as account credit if it does not.
  */
 
+import { hasOpenManualReceipt, orgTransactionsUnderReview } from './manualPaymentDetails.ts';
 import { createServiceClient } from './orgAuth.ts';
 import {
   expirePaymongoCheckoutSession,
@@ -30,6 +31,8 @@ async function stampReconciled(transactionId: string): Promise<void> {
 }
 
 async function expirePendingTransaction(transactionId: string): Promise<void> {
+  // A receipt submitted after the caller looked still wins: the reviewer settles that row.
+  if (await hasOpenManualReceipt('org_subscription', transactionId)) return;
   const { error } = await db()
     .from('org_payment_transactions')
     .update({ status: 'expired' })
@@ -120,8 +123,11 @@ export async function expireAllPendingOrgCheckouts(organizationId: string): Prom
     .eq('status', 'pending')
     // One open checkout per org by unique index; the cap only guards legacy rows.
     .limit(20);
+  // A receipt under review is money in flight: the reviewer settles that row, never this call.
+  const underReview = await orgTransactionsUnderReview((rows ?? []).map((row) => String(row.id)));
   let count = 0;
   for (const row of rows ?? []) {
+    if (underReview.has(String(row.id))) continue;
     // A checkout that was paid a moment ago must be applied, not expired.
     const result = await reconcilePendingOrgPaymentTransaction(row.id as string, { force: true });
     if (result === 'fulfilled') continue;
@@ -145,14 +151,20 @@ export async function sweepOrgPayments(options: {
 
   const { data: pending, error } = await db()
     .from('org_payment_transactions')
-    .select('id, created_at, expires_at, provider_reference')
+    .select('id, created_at, expires_at, provider, provider_reference')
     .eq('status', 'pending')
     .lte('created_at', tenMinAgo)
     .order('created_at', { ascending: true })
     .limit(50);
   if (error) throw new Error(error.message);
 
+  // Manual payments with a receipt under review wait for the reviewer, not the TTL.
+  const underReview = await orgTransactionsUnderReview(
+    (pending ?? []).filter((t) => t.provider === 'manual').map((t) => t.id as string)
+  );
+
   for (const txn of pending ?? []) {
+    if (underReview.has(txn.id as string)) continue;
     try {
       const result = await reconcilePendingOrgPaymentTransaction(txn.id as string, { force: true });
       if (result === 'fulfilled') {

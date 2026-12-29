@@ -7,7 +7,7 @@ name: CD Deploy (Supabase)
 # `cd-preprod.yml` and the old gated `cd-prod.yml` all pointed at the same ref and each
 # duplicated a quality gate; they are gone.
 #
-# Trigger: push to `develop`, or run manually.
+# Trigger: push to `develop`, or run manually from `develop` (other refs skip the deploy job).
 # UI deploys separately — Vercel Preview for `develop`, Vercel Production at release.
 
 on:
@@ -72,9 +72,23 @@ jobs:
       - name: Quality gate
         run: ./scripts/dev/ci-deploy-gate.sh --skip-install
 
-  deploy:
-    needs: quality
+  ref-gate:
+    name: Ref gate
     runs-on: ubuntu-latest
+    permissions: {}
+    # Expressions compare strings without case, so `github.ref == 'refs/heads/develop'` also passes a branch named
+    # `Develop`. This job compares exactly and holds no secrets; the production jobs run only on its yes.
+    outputs:
+      exact: ${{ steps.ref.outputs.exact }}
+    steps:
+      - id: ref
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/develop" ]; then echo "exact=true"; else echo "exact=false"; fi >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: [quality, ref-gate]
+    runs-on: ubuntu-latest
+    if: needs.ref-gate.outputs.exact == 'true'
     environment: production
     permissions:
       contents: read

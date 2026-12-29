@@ -3,7 +3,7 @@
  * Never posts. Credits via llmClient. Double-blind: unpublished counterpart is never used.
  */
 
-import { generateText } from './ai/llmClient.ts';
+import { generateText, type LlmBilling } from './ai/llmClient.ts';
 import {
   REVIEW_HOST_DRAFT_PROMPT,
   REVIEW_RESPONSE_DRAFT_PROMPT,
@@ -89,8 +89,46 @@ export async function draftReviewWithAi(input: {
   );
   const propertyName = (property?.name as string | null)?.trim() || 'the property';
 
-  if (input.kind === 'guest_response') {
-    const publishedText = (input.guestReviewText ?? '').trim();
+  return await writeReviewDraft(
+    {
+      kind: input.kind,
+      propertyName,
+      guestName,
+      checkInDate: String(booking.check_in_date ?? ''),
+      checkOutDate: String(booking.check_out_date ?? ''),
+      inbox,
+      guestReviewText: input.guestReviewText,
+      guestRating: input.guestRating,
+    },
+    {
+      organizationId: input.organizationId,
+      propertyId: input.propertyId,
+      actorUserId: input.actorUserId,
+      actorType: 'staff',
+    }
+  );
+}
+
+export type ReviewDraftContext = {
+  kind: ReviewDraftKind;
+  propertyName: string;
+  guestName: string | null;
+  checkInDate: string;
+  checkOutDate: string;
+  /** Recent messages from the guest's own thread, or ''. */
+  inbox: string;
+  guestReviewText?: string | null;
+  guestRating?: number | null;
+};
+
+/** The model call once the booking context is loaded. */
+export async function writeReviewDraft(
+  context: ReviewDraftContext,
+  billing: LlmBilling
+): Promise<string> {
+  const { propertyName, guestName, inbox } = context;
+  if (context.kind === 'guest_response') {
+    const publishedText = (context.guestReviewText ?? '').trim();
     const result = await generateText({
       feature: 'review_draft',
       prompt: REVIEW_RESPONSE_DRAFT_PROMPT,
@@ -99,7 +137,7 @@ export async function draftReviewWithAi(input: {
       user: [
         `Property: ${propertyName}`,
         `Guest: ${guestFirstName(guestName)}`,
-        input.guestRating != null ? `Guest overall rating: ${input.guestRating}/5` : null,
+        context.guestRating != null ? `Guest overall rating: ${context.guestRating}/5` : null,
         publishedText ? `Guest review:\n${clip(publishedText, 800)}` : 'Guest left no public text.',
         inbox ? `Recent inbox (context only):\n${clip(inbox, 800)}` : null,
       ]
@@ -107,12 +145,7 @@ export async function draftReviewWithAi(input: {
         .join('\n\n'),
       temperature: 0.4,
       maxOutputTokens: 256,
-      billing: {
-        organizationId: input.organizationId,
-        propertyId: input.propertyId,
-        actorUserId: input.actorUserId,
-        actorType: 'staff',
-      },
+      billing,
     });
     return clip(result.text, REVIEW_RESPONSE_MAX_LEN);
   }
@@ -125,8 +158,8 @@ export async function draftReviewWithAi(input: {
     user: [
       `Property: ${propertyName}`,
       `Guest: ${guestFirstName(guestName)}`,
-      `Check-in: ${String(booking.check_in_date ?? '')}`,
-      `Check-out: ${String(booking.check_out_date ?? '')}`,
+      `Check-in: ${context.checkInDate}`,
+      `Check-out: ${context.checkOutDate}`,
       inbox
         ? `Recent inbox (context only, never quote unpublished reviews):\n${clip(inbox, 800)}`
         : null,
@@ -135,12 +168,7 @@ export async function draftReviewWithAi(input: {
       .join('\n\n'),
     temperature: 0.4,
     maxOutputTokens: 256,
-    billing: {
-      organizationId: input.organizationId,
-      propertyId: input.propertyId,
-      actorUserId: input.actorUserId,
-      actorType: 'staff',
-    },
+    billing,
   });
   return clip(result.text, REVIEW_TEXT_MAX_LEN);
 }
