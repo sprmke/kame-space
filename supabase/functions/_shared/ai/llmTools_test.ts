@@ -333,7 +333,7 @@ Deno.test('the tool loop fails over from a rate-limited Claude to OpenAI tool ca
   );
 });
 
-for (const override of ['anthropic,openai,gemini_paid', 'anthropic']) {
+for (const override of ['anthropic,openai,gemini_paid', 'anthropic', 'anthropic,gemini_free']) {
   Deno.test(`a forced tool call stays on Gemini with the override ${override}`, async () => {
     await withKeys(
       { ANTHROPIC_API_KEY: 'a1', OPENAI_API_KEY: 'o1', GEMINI_API_KEY: 'g1' },

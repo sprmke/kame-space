@@ -199,7 +199,7 @@ const chatCalls = (...calls: Array<[name: string, args: string]>) => ({
 Deno.test('OpenAI tool_calls parse their JSON arguments', () => {
   const result = parseChatToolResponse(
     'openai',
-    chatCalls(['get_booking', '{"bookingId":"B1"}'], ['get_rates', ''])
+    chatCalls(['get_booking', '{"bookingId":"B1"}'], ['get_rates', '{}'])
   );
   assertEquals(result.toolCalls, [
     { name: 'get_booking', arguments: { bookingId: 'B1' } },
@@ -227,13 +227,14 @@ Deno.test('a cut-off or malformed tool call never runs and keeps its token usage
     1
   );
 
-  const malformed = assertThrows(
-    () =>
-      parseChatToolResponse('openai', chatCalls(['get_rates', '{}'], ['get_booking', '{"booking'])),
-    AiProviderError
-  );
-  assertEquals(malformed.code, 'empty_response');
-  assertEquals(malformed.usage, { inputTokens: 900, outputTokens: 30 });
+  for (const args of ['{"booking', '', '[]']) {
+    const malformed = assertThrows(
+      () => parseChatToolResponse('openai', chatCalls(['get_rates', '{}'], ['get_booking', args])),
+      AiProviderError
+    );
+    assertEquals(malformed.code, 'empty_response');
+    assertEquals(malformed.usage, { inputTokens: 900, outputTokens: 30 });
+  }
 });
 
 Deno.test('a turn with neither text nor a call is an empty response (the chain may retry)', () => {

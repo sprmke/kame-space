@@ -330,10 +330,10 @@ export function buildChatToolBody(
   };
 }
 
-/** The call's arguments, or null when they are not a JSON object (cut off or malformed). */
+/** The call's arguments, or null when they are not a JSON object (missing, cut off or malformed). */
 function parseArguments(raw: unknown): Record<string, unknown> | null {
   try {
-    const parsed = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw ?? {});
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
   } catch {
     return null;

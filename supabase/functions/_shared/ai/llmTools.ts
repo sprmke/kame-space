@@ -282,17 +282,18 @@ function toolSteps(req: LlmToolRequest): { eligible: ChainStep[]; steps: ChainSt
   );
   const tooManyForChat = (req.tools?.length ?? 0) > CHAT_MAX_TOOLS;
   const forced = req.toolMode === 'any';
-  let { chain } = getModelConfig(req.feature);
-  // An override without Gemini must not switch off the safety guard and structured output.
-  if (forced && !chain.some((step) => canTakeForcedCall(step.provider))) {
-    chain = getModelConfig(req.feature, { chainOverride: false }).chain;
+  const eligibleIn = (chain: ChainStep[]) =>
+    chain.filter(
+      (step) =>
+        !NOT_IN_TOOL_LOOP.has(step.provider) &&
+        isProviderConfigured(step.provider) &&
+        (!forced || canTakeForcedCall(step.provider))
+    );
+  let eligible = eligibleIn(getModelConfig(req.feature).chain);
+  // An override without a usable Gemini step must not switch off the safety guard.
+  if (forced && eligible.length === 0) {
+    eligible = eligibleIn(getModelConfig(req.feature, { chainOverride: false }).chain);
   }
-  const eligible = chain.filter(
-    (step) =>
-      !NOT_IN_TOOL_LOOP.has(step.provider) &&
-      isProviderConfigured(step.provider) &&
-      (!forced || canTakeForcedCall(step.provider))
-  );
   const steps = eligible.filter(
     (step) =>
       mimeTypes.every((mimeType) => acceptsMimeType(step.provider, mimeType)) &&
