@@ -136,8 +136,13 @@ Deno.test('the charged cost never passes the real cost', async () => {
 
 Deno.test('property and per feature costs count the charged cost', async () => {
   await withUsageDb({}, async () => {
-    // Recorded before the charged cost existed, so it counts at its real cost.
-    events.push({ feature: 'inbox_reply', estimated_cost_usd: 0.5, charged_cost_usd: null });
+    // Recorded before the charged cost existed: 100 credits at $0.001 for a real cost of $0.50.
+    events.push({
+      feature: 'inbox_reply',
+      estimated_cost_usd: 0.5,
+      charged_cost_usd: null,
+      credits_consumed: 100,
+    });
     await record(3, 2);
     const property = await getPropertyAiUsageSummary(PROPERTY, ORG);
     assertEquals([property.todayCostUsd, property.monthCostUsd], [2, 2]);
@@ -146,7 +151,7 @@ Deno.test('property and per feature costs count the charged cost', async () => {
     const { today } = await getOrgAiUsageBreakdown(ORG);
     assertEquals(
       today.map((row) => row.estimatedCostUsd),
-      [0.5, 2]
+      [0.1, 2]
     );
   });
 });
