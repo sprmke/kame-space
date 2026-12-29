@@ -1,4 +1,5 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import type { BreakerTripCode } from '../ai/breakerReport.ts';
 import {
   DB_SIZE_REFERENCE_BYTES,
   evaluateAiProviders,
@@ -94,29 +95,105 @@ const ai = (calls: number, errors = 0, rate_limited = 0, auth = 0) => ({
 
 Deno.test('AI provider traffic flags rejected keys and quota errors', () => {
   const checks = evaluateAiProviders(
-    snapshot({ ai_providers: { gemini: ai(100, 5, 0, 2), groq: ai(50, 3, 3) } })
+    snapshot({ ai_providers: { gemini: ai(100, 5, 0, 2), groq: ai(50, 3, 3) } }),
+    []
   );
   assertEquals(status(checks, 'traffic.ai.gemini'), 'error');
   assertEquals(status(checks, 'traffic.ai.groq'), 'warn');
   assertEquals(
     status(
-      evaluateAiProviders(snapshot({ ai_providers: { gemini: ai(100, 20) } })),
+      evaluateAiProviders(snapshot({ ai_providers: { gemini: ai(100, 20) } }), []),
       'traffic.ai.gemini'
     ),
     'warn'
   );
   assertEquals(
     status(
-      evaluateAiProviders(snapshot({ ai_providers: { gemini: ai(100, 5) } })),
+      evaluateAiProviders(snapshot({ ai_providers: { gemini: ai(100, 5) } }), []),
       'traffic.ai.gemini'
     ),
     'ok'
   );
   assertEquals(
-    status(evaluateAiProviders(snapshot({ ai_providers: {} })), 'traffic.ai.groq'),
+    status(evaluateAiProviders(snapshot({ ai_providers: {} }), []), 'traffic.ai.groq'),
     'off'
   );
-  assertEquals(evaluateAiProviders(snapshot()).length, 0);
+  assertEquals(evaluateAiProviders(snapshot(), []).length, 0);
+});
+
+Deno.test('AI provider rows show Claude and OpenAI calls with the breaker state', () => {
+  const trip = <C extends BreakerTripCode>(code: C) => ({
+    at: '2026-12-27T01:00:00.000Z',
+    code,
+    downUntil: '2026-12-27T02:00:00.000Z',
+  });
+  const checks = evaluateAiProviders(
+    snapshot({ ai_providers: { anthropic: ai(12, 0), openai: ai(3, 0), gemini: ai(100, 5) } }),
+    [
+      {
+        provider: 'anthropic',
+        vendor: 'anthropic',
+        breaker: 'open',
+        lastTrip: trip('quota_exhausted'),
+      },
+      { provider: 'openai', vendor: 'openai', breaker: 'closed', lastTrip: trip('timeout') },
+      { provider: 'gemini_free', vendor: 'gemini', breaker: 'open', lastTrip: trip('auth') },
+    ]
+  );
+  const row = (vendor: string) => checks.find((c) => c.id === `traffic.ai.${vendor}`);
+  const shown = (vendor: string) => [row(vendor)?.label, row(vendor)?.status, row(vendor)?.detail];
+  assertEquals(shown('anthropic'), [
+    'Claude calls (24h)',
+    'warn',
+    '12 calls, 0 failed, breaker open until 10:00 AM (credits or quota used up)',
+  ]);
+  assertEquals(shown('openai'), [
+    'OpenAI calls (24h)',
+    'ok',
+    '3 calls, 0 failed, breaker closed, last opened 9:00 AM (timeouts)',
+  ]);
+  assertEquals(shown('gemini'), [
+    'Gemini calls (24h)',
+    'error',
+    '100 calls, 5 failed, Free keys: breaker open until 10:00 AM (key rejected)',
+  ]);
+  assertEquals(shown('opencode_go'), ['OpenCode Go calls (24h)', 'off', 'Not configured']);
+});
+
+Deno.test('AI provider rows: a configured provider whose calls are unreadable is unknown', () => {
+  const [claude] = evaluateAiProviders(snapshot({ ai_providers: {} }), [
+    { provider: 'anthropic', vendor: 'anthropic', breaker: 'closed', lastTrip: null },
+  ]);
+  assertEquals(
+    [claude.status, claude.detail],
+    ['unknown', 'Calls could not be read, breaker closed']
+  );
+});
+
+Deno.test('AI provider rows show spend this cycle and warn at the budget cap', () => {
+  const claude = (spentUsd: number, capUsd: number | null) => {
+    const spend = { cycleStart: '2026-12-01', spentUsd, capUsd };
+    const [row] = evaluateAiProviders(
+      snapshot({ ai_providers: { anthropic: { ...ai(12, 0), spend } } }),
+      [{ provider: 'anthropic', vendor: 'anthropic', breaker: 'closed', lastTrip: null }]
+    );
+    return [row.status, row.detail, row.hint];
+  };
+  assertEquals(claude(12.4, 190), [
+    'ok',
+    '12 calls, 0 failed, $12.40 of $190.00 spent since Dec 1, breaker closed',
+    undefined,
+  ]);
+  assertEquals(claude(190, 190), [
+    'warn',
+    '12 calls, 0 failed, $190.00 of $190.00 spent since Dec 1, breaker closed',
+    'Budget cap reached. Skipped until the next credit cycle.',
+  ]);
+  assertEquals(claude(5, null), [
+    'ok',
+    '12 calls, 0 failed, $5.00 spent since Dec 1, breaker closed',
+    undefined,
+  ]);
 });
 
 Deno.test('email traffic: complaints warn, inbound only when configured', () => {

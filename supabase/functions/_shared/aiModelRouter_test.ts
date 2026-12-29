@@ -75,9 +75,9 @@ const CREDITS_FIRST: Partial<
 > = {
   receipt_validation: { credits: ['anthropic', 'openai'], groq: true },
   import_column_map: { credits: ['anthropic', 'openai'], groq: true },
-  review_draft: { credits: ['anthropic', 'openai'], groq: true },
   booking_ai_summary_pets: { credits: ['openai', 'anthropic'], groq: true },
-  booking_ai_summary_guests: { credits: ['openai', 'anthropic'], groq: true },
+  // Claude never returned the guest's age, which production compares with the form.
+  booking_ai_summary_guests: { credits: ['openai'], groq: true },
   booking_ai_summary_pricing: { credits: ['openai', 'anthropic'], groq: true },
   smart_pricing: { credits: ['openai', 'anthropic'], groq: false },
   // Claude failed this eval (schema errors and timeouts), so it is left out.
@@ -258,20 +258,21 @@ Deno.test(
     withEnv({}, () => {
       const receipt = getModelConfig('receipt_validation');
       const [claude, openai] = receipt.chain;
+      const used = { inputTokens: 2000, outputTokens: 500 };
       const gemini = estimateTokenCostUsd(receipt, 2000, 500);
       assertEquals(claude.provider, 'anthropic');
-      assertEquals(hostCostUsd('receipt_validation', claude, 2000, 500), gemini);
-      assertEquals(hostCostUsd('receipt_validation', openai, 2000, 500), gemini);
+      assertEquals(hostCostUsd('receipt_validation', claude, used, used), gemini);
+      assertEquals(hostCostUsd('receipt_validation', openai, used, used), gemini);
 
       const groq = receipt.chain.find((s) => s.provider === 'groq')!;
       assertEquals(
-        hostCostUsd('receipt_validation', groq, 2000, 500),
+        hostCostUsd('receipt_validation', groq, used, used),
         estimateTokenCostUsd(groq, 2000, 500)
       );
 
       const haiku = { inputUsdPer1M: 0.1, outputUsdPer1M: 0.5 };
       assertEquals(
-        hostCostUsd('import_column_map', haiku, 2000, 500),
+        hostCostUsd('import_column_map', haiku, used, used),
         estimateTokenCostUsd(haiku, 2000, 500)
       );
     });

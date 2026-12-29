@@ -344,6 +344,16 @@ export function statusLabel(value: string): string {
   return PARKING_ONLY_STATUS_LABELS[value] ?? value;
 }
 
+export function bookingRowStatusLabel(row: {
+  status: string;
+  parking_payment_under_review?: boolean;
+}): string {
+  if (row.status === 'PENDING_PAYMENT' && row.parking_payment_under_review) {
+    return 'Checking payment';
+  }
+  return statusLabel(row.status);
+}
+
 export function statusTone(value: string): StatusTone {
   if (isBookingStatus(value)) return STATUS_TONE[value];
   return PARKING_ONLY_STATUS_TONE[value] ?? 'neutral';

@@ -502,6 +502,24 @@ export const ACTIVITY_ACTION_CATALOG = {
     targetType: 'parking_payment_transaction',
     summary: (c) => `${c.actorName} recorded a refund on ${label(c, 'a parking payment')}`,
   },
+  'parking.manual_payment_submitted': {
+    category: 'parking',
+    severity: 'info',
+    targetType: 'parking_booking',
+    summary: (c) => `${c.actorName} sent a payment receipt for ${label(c, 'a parking booking')}`,
+  },
+  'parking.manual_payment_approved': {
+    category: 'parking',
+    severity: 'notice',
+    targetType: 'parking_booking',
+    summary: (c) => `${c.actorName} approved the payment for ${label(c, 'a parking booking')}`,
+  },
+  'parking.manual_payment_rejected': {
+    category: 'parking',
+    severity: 'warning',
+    targetType: 'parking_booking',
+    summary: (c) => `${c.actorName} rejected the payment receipt for ${label(c, 'a parking booking')}`,
+  },
   'parking.claim_conflict': {
     category: 'parking',
     severity: 'warning',
@@ -873,6 +891,24 @@ export const ACTIVITY_ACTION_CATALOG = {
     targetType: 'subscription',
     summary: (c) =>
       `${c.actorName} started checkout for the ${str(c.metadata, 'plan') ?? 'a'} plan`,
+  },
+  'billing.manual_payment_submitted': {
+    category: 'plans_billing',
+    severity: 'info',
+    targetType: 'subscription',
+    summary: (c) => `${c.actorName} sent a plan payment receipt`,
+  },
+  'billing.manual_payment_approved': {
+    category: 'plans_billing',
+    severity: 'notice',
+    targetType: 'subscription',
+    summary: (c) => `${c.actorName} approved a plan payment`,
+  },
+  'billing.manual_payment_rejected': {
+    category: 'plans_billing',
+    severity: 'warning',
+    targetType: 'subscription',
+    summary: (c) => `${c.actorName} rejected a plan payment receipt`,
   },
   'billing.plan_downgraded': {
     category: 'plans_billing',
