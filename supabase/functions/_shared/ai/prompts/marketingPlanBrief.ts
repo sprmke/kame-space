@@ -66,9 +66,11 @@ const LANGUAGE_RULE: Record<PlanBriefPromptInput['language'], string> = {
  * A name with a digit or a month ("Azure North 1204", "May Residences") fails the fact guard in
  * items whose claims do not have that number or month, so the model is not given it (#900).
  */
-function nameForModel(propertyName: string): string | null {
-  const fails = /\p{N}/u.test(propertyName) || guardPlanCopy(propertyName, {}).length > 0;
-  return fails ? null : propertyName;
+function isNameWithheld(propertyName: string): boolean {
+  return (
+    /\p{N}/u.test(propertyName) ||
+    guardPlanCopy(propertyName, {}).some((violation) => violation.kind !== 'empty')
+  );
 }
 
 const PLAN_ITEMS_MAX_CHARS = 6_000;
@@ -79,7 +81,7 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
   /** Keys of the items in the prompt; a long plan does not fit. */
   sentKeys: string[];
 } {
-  const name = nameForModel(input.propertyName);
+  const withheld = isNameWithheld(input.propertyName);
   const system = [
     'You write social captions for one short-term rental property.',
     'You are given a finished plan: the dates and times are already decided and are NOT yours to change.',
@@ -90,9 +92,9 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
     '- Only numbers and months that appear in that item claims can appear in its copy.',
     '- hook: the first line, at most 8 words. title: at most 40 characters.',
     '- message: one sentence, at most 160 characters. cta: 2 to 5 words.',
-    name
-      ? null
-      : '- Do not name the property. Refer to it in general words, such as "our place", in the writing language.',
+    withheld
+      ? '- Do not name the property. Refer to it in general words, such as "our place", in the writing language.'
+      : null,
     '- Instagram hashtags are not your job; leave them out.',
     '- summary: one plain sentence about the whole plan, at most 200 characters.',
     '- No em dash. No hype words (seamless, robust, unlock, elevate, delight).',
@@ -120,7 +122,7 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
   }
 
   const facts = [
-    name ? `Property: ${name}` : null,
+    withheld ? null : `Property: ${input.propertyName}`,
     input.area ? `Area: ${input.area}` : null,
     input.amenities.length > 0
       ? `Amenities: ${input.amenities.slice(0, 20).join(', ')}`

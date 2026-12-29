@@ -93,7 +93,8 @@ words for those exact items. The model cannot add an item, a date, a time or a c
 goes through `marketingPlanGuard`, which rejects any number or month the item's claims do not
 support (the plan summary is not checked yet, #1051). The guard would reject a property name with a
 digit or a month ("Azure North 1204") in any item whose claims do not have that number or month, so
-the `Property:` fact is left out for such a name and the model is told not to name the property. An
+the `Property:` fact is left out for such a name and the model is told not to name the property. The
+prompt builder does this for digits in any script (such as `٠`), which the guard does not read. An
 event name or a stored title can still contain it (#1063). Rejected or unavailable AI leaves rules
 copy in place, and the plan records `mode`, `credits_consumed` and the prompt id and version.
 

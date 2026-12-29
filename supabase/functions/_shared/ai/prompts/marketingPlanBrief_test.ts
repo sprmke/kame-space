@@ -66,16 +66,18 @@ Deno.test('plan brief prompt: a name the fact guard would reject is not given (#
     'Casa ٠',
     'May Residences',
     'Mayfair',
-    ' ',
   ]) {
     const { system, user } = promptFor(name);
     assert(system.includes('Do not name the property'), name);
     assert(!user.includes('Property:'), name);
-    assert(!name.trim() || !(system + user).includes(name), name);
+    assert(!(system + user).includes(name), name);
   }
-  const { system, user } = promptFor('Casa Azul');
-  assert(user.includes('Property: Casa Azul'));
-  assert(!system.includes('Do not name the property'));
+  // Any other name is sent as before, a blank one too.
+  for (const name of ['Casa Azul', '', ' ']) {
+    const { system, user } = promptFor(name);
+    assert(user.includes(`Property: ${name}\n`), name);
+    assert(!system.includes('Do not name the property'), name);
+  }
 });
 
 Deno.test('plan brief prompt: property text is fenced as untrusted data', () => {
