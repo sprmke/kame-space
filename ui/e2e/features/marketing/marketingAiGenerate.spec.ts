@@ -9,6 +9,7 @@ import {
  * AI Studio, photo and clip. Step 1 picks what to make, step 2 is one short form,
  * and a finished creation opens as a conversation with its versions.
  */
+const BLOCKED = 'That prompt was blocked. Try rephrasing.';
 const SEEDED_TITLE = 'Sunset shot of the rooftop pool deck';
 
 const startCard = (page: Page, title: 'Post' | 'Photo' | 'Clip') =>
@@ -118,7 +119,7 @@ test.describe('@ci @flaky marketing AI generate tab', () => {
     await expect(page.getByRole('button', { name: /Use balcony\.jpg/i })).toBeVisible();
   });
 
-  test('photos over 30 MB together are caught before Generate, and a refused request keeps the form', async ({
+  test('photos over 30 MB together are caught before Generate, and a blocked photo keeps the form', async ({
     page,
   }) => {
     await installPropertyTeamRbacMocks(page, 'full_access');
@@ -139,7 +140,15 @@ test.describe('@ci @flaky marketing AI generate tab', () => {
     let sent = 0;
     await page.route('**/functions/v1/generate-marketing-media**', (route) => {
       sent += 1;
-      return route.fulfill({ status: 503, json: { success: false, error: 'Busy' } });
+      // As the handler answers a policy refusal: the failed job is saved, with its conversation.
+      return route.fulfill({
+        status: 400,
+        json: {
+          success: false,
+          error: BLOCKED,
+          data: { job: { id: 'job-1', sessionId: 'session-1', status: 'failed' } },
+        },
+      });
     });
     await openStudio(page);
     await startNew(page, 'Photo');
@@ -159,6 +168,7 @@ test.describe('@ci @flaky marketing AI generate tab', () => {
 
     await expect(composer.getByRole('alert')).toContainText('38 MB of 30 MB');
     await expect(generate).toHaveAttribute('aria-disabled', 'true');
+    await expect(generate).toHaveAccessibleDescription(/38 MB of 30 MB/);
     await generate.click({ force: true });
     await expect(page.locator('[data-sonner-toast]')).toContainText('38 MB of 30 MB');
     expect(sent).toBe(0);
@@ -168,6 +178,8 @@ test.describe('@ci @flaky marketing AI generate tab', () => {
     await generate.click();
     await expect.poll(() => sent).toBe(1);
 
+    await expect(page.getByText(BLOCKED)).toBeVisible();
+    await expect(page.locator('#ai-studio-prompt')).toHaveValue('Pool deck at golden hour');
     await expect(composer.getByRole('button', { name: 'Remove photo' })).toHaveCount(1);
     await expect(composer.getByRole('tab', { name: 'Large', exact: true })).toHaveAttribute(
       'aria-selected',

@@ -53,7 +53,6 @@ import {
 } from '@/features/dashboard/marketing/hooks/useMarketingAiSessions';
 import {
   GenerationRequestError,
-  failedJobFromError,
   handleGenerationError,
 } from '@/features/dashboard/marketing/hooks/useMarketingGenerationApi';
 import {
@@ -258,7 +257,7 @@ export function AiStudioConversation({ onPublish, onOpenInDesign }: Props) {
 
   const [text, setText] = useState('');
   const [started, setStarted] = useState(false);
-  /** The form as last sent: a refused request puts the photos and settings back. */
+  /** The form as last sent: a refused or failed request puts the photos and settings back. */
   const [createDraft, setCreateDraft] = useState<AiCreateDraft | null>(null);
 
   // A Marketing Planner item opened in AI Studio: start from its finished copy, once.
@@ -498,13 +497,9 @@ export function AiStudioConversation({ onPublish, onOpenInDesign }: Props) {
       });
       setPending((current) => current.map((turn) => ({ ...turn, awaitId: job.id })));
       if (job.sessionId) openCreated(job.sessionId);
-    } catch (error) {
-      const failed = failedJobFromError(error);
+    } catch {
+      // The toast says why. A failed version may be saved among the creations; the host stays here.
       setPending([]);
-      if (failed?.sessionId) {
-        openCreated(failed.sessionId);
-        return;
-      }
       setStarted(false);
     }
   };

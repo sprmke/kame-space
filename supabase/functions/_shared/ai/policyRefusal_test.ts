@@ -24,6 +24,7 @@ Deno.test('assertNotRefused lets ordinary, empty and unreadable answers through'
     {},
     { candidates: [{ finishReason: 'STOP' }] },
     { candidates: [{ finishReason: 'MAX_TOKENS' }] },
+    { candidates: [{ finishReason: 'RECITATION' }] },
     { stop_reason: 'end_turn' },
     { choices: [{ finish_reason: 'stop', message: { refusal: null } }] },
   ]) {

@@ -13,5 +13,5 @@ export function referenceSizeProblem(
 ): string | null {
   const total = references.reduce((sum, reference) => sum + reference.byte_size, 0);
   if (total <= MAX_REFERENCE_TOTAL_MB * MB) return null;
-  return `${Math.ceil(total / MB)} MB of ${MAX_REFERENCE_TOTAL_MB} MB. Remove a photo to continue.`;
+  return `${Math.ceil(total / MB)} MB of ${MAX_REFERENCE_TOTAL_MB} MB. Remove photos to continue.`;
 }

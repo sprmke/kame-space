@@ -16,7 +16,7 @@ describe('referenceSizeProblem', () => {
 
   it('names the total and the limit above it', () => {
     expect(referenceSizeProblem(photos(10 * MB, 10 * MB, 10 * MB, 8 * MB))).toBe(
-      '38 MB of 30 MB. Remove a photo to continue.'
+      '38 MB of 30 MB. Remove photos to continue.'
     );
     expect(referenceSizeProblem(photos(30 * MB, 1))).toContain('31 MB of 30 MB');
   });

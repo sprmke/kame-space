@@ -120,6 +120,8 @@ const PLACEHOLDER: Record<AiStudioOutput, string> = {
 
 const POST_PROMPT_MAX = 500;
 
+const PHOTO_PROBLEM_ID = 'ai-studio-photo-problem';
+
 /** Everything in the form but the text (the parent keeps that), so a refused request can bring it back. */
 export type AiCreateDraft = {
   output: AiStudioOutput;
@@ -639,6 +641,7 @@ export function AiStudioCreate({
               references={references}
               maxPhotos={maxPhotos}
               problem={sizeProblem}
+              problemId={PHOTO_PROBLEM_ID}
               disabled={locked}
               startFrame={isVideo}
               need={sample && sample.output !== 'post' ? sample.need : null}
@@ -800,6 +803,7 @@ export function AiStudioCreate({
                       disabled={locked}
                       dim={!canSubmit && !locked}
                       label={`Generate · ${credits(creditsFor(tier))}`}
+                      describedBy={sizeProblem ? PHOTO_PROBLEM_ID : undefined}
                     />
                   </FeatureAvailabilityButton>
                 ) : (
@@ -810,6 +814,7 @@ export function AiStudioCreate({
                     disabled={locked}
                     dim={!canSubmit && !locked}
                     label={`Generate · ${credits(creditsFor(tier))}`}
+                    describedBy={sizeProblem ? PHOTO_PROBLEM_ID : undefined}
                   />
                 )}
               </div>
@@ -1001,6 +1006,7 @@ function GenerateButton({
   disabled,
   dim,
   label,
+  describedBy,
   className,
 }: {
   feature: PlanFeatureKey;
@@ -1008,6 +1014,8 @@ function GenerateButton({
   disabled: boolean;
   dim: boolean;
   label: string;
+  /** Id of the line that says why Generate is dimmed. */
+  describedBy?: string;
   className?: string;
 }) {
   return (
@@ -1016,6 +1024,7 @@ function GenerateButton({
         type="submit"
         disabled={disabled}
         aria-disabled={dim}
+        aria-describedby={describedBy}
         className={cn('h-11 w-full gap-2 px-4 font-semibold', dim && 'opacity-60')}
       >
         {busy ? (

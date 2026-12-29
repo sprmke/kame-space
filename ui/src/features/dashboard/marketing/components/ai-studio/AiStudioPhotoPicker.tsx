@@ -27,6 +27,8 @@ type Props = {
   maxPhotos: number;
   /** Why these photos cannot be used together, shown under them. */
   problem?: string | null;
+  /** Id of the `problem` line, for the control it blocks. */
+  problemId?: string;
   disabled?: boolean;
   /** Video: one photo that becomes the first frame. Veo takes JPEG, PNG or WebP only;
    *  leaving HEIC out of `accept` makes iOS convert to JPEG on pick. */
@@ -50,6 +52,7 @@ export function AiStudioPhotoPicker({
   onRemove,
   maxPhotos,
   problem = null,
+  problemId,
   disabled,
   startFrame = false,
   need = null,
@@ -262,7 +265,7 @@ export function AiStudioPhotoPicker({
                 onClick={() => onRemove(reference.id)}
                 disabled={disabled}
                 aria-label="Remove photo"
-                className="absolute right-0 top-0 flex size-9 items-start justify-end p-1"
+                className="absolute right-0 top-0 flex size-11 items-start justify-end p-1"
               >
                 <span className="bg-background/95 text-foreground flex size-6 items-center justify-center rounded-full shadow-sm">
                   <X className="size-3.5" aria-hidden />
@@ -294,7 +297,7 @@ export function AiStudioPhotoPicker({
       )}
 
       {problem ? (
-        <p role="alert" className="text-destructive text-xs">
+        <p id={problemId} role="alert" className="text-destructive-strong text-xs">
           {problem}
         </p>
       ) : null}

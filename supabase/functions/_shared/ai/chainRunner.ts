@@ -143,7 +143,8 @@ export async function runChain<T>(
     notConfigured: () => AiProviderError;
     pii: boolean;
     onTrip?: (trip: BreakerTrip) => void;
-    /** A failure this returns true for ends the call: no other step gets the request. */
+    /** A failure this returns true for ends the call: no other step gets the request, and the
+     * provider is not marked down for it. */
     stopOn?: (err: AiProviderError) => boolean;
   }
 ): Promise<ChainResult<T>> {
@@ -196,10 +197,11 @@ export async function runChain<T>(
       if (!(err instanceof AiProviderError)) throw err;
       err.model = step.model;
       const cutByDeadline = err.code === 'timeout' && stepDeadlineAt - Date.now() < MIN_STEP_MS;
+      if (options.stopOn?.(err)) throw err;
       const trip = cutByDeadline ? null : recordFailure(step, err, Date.now());
       if (trip) options.onTrip?.(trip);
       lastError = err;
-      if (streamed || !failsOver(err) || options.stopOn?.(err)) throw err;
+      if (streamed || !failsOver(err)) throw err;
       if (err.code === 'empty_response') {
         if (emptyRetried) throw err;
         emptyRetried = true;

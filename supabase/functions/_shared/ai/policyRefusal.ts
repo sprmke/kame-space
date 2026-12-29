@@ -45,13 +45,17 @@ type TextAnswer = {
   choices?: Array<{ finish_reason?: string; message?: { refusal?: string | null } }>;
 } | null;
 
+/** About the text the model wrote (it matched a source), not about the prompt. */
+const OUTPUT_ONLY_STOP = 'RECITATION';
+
 /** Throws when a text answer (Gemini, Claude or OpenAI chat) is a refusal, even with some text. */
 export function assertNotRefused(provider: AiProvider, json: unknown): void {
   const answer = json as TextAnswer;
   const choice = answer?.choices?.[0];
+  const finishReason = answer?.candidates?.[0]?.finishReason ?? '';
   const refused =
     Boolean(answer?.promptFeedback?.blockReason) ||
-    GEMINI_POLICY_FINISH_REASONS.has(answer?.candidates?.[0]?.finishReason ?? '') ||
+    (finishReason !== OUTPUT_ONLY_STOP && GEMINI_POLICY_FINISH_REASONS.has(finishReason)) ||
     answer?.stop_reason === 'refusal' ||
     choice?.finish_reason === 'content_filter' ||
     Boolean(choice?.message?.refusal);
