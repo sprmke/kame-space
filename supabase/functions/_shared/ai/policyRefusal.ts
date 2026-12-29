@@ -34,7 +34,8 @@ const POLICY_VENDOR_CODES: ReadonlySet<string> = new Set([
   'content_policy_violation',
 ]);
 
-const POLICY_WORDS = /safety|moderation|responsible ai|prohibited|(content|usage) polic/i;
+const POLICY_WORDS =
+  /safety|moderation|responsible ai|prohibited|content_blocked|(content|usage)[ _]polic/i;
 
 /** How the vendors' own key, account and region errors begin. Any other 400, 401 or 403 may be about
  * the content, whatever words it uses. */
@@ -75,7 +76,7 @@ export function isPolicyRejection(err: AiProviderError): boolean {
   if (err.vendorCode === UNREAD_BODY) return REFUSAL_STATUSES.has(err.status);
   if (err.vendorCode && POLICY_VENDOR_CODES.has(err.vendorCode)) return true;
   if (err.status === null) return false;
-  if (POLICY_WORDS.test(err.message)) return true;
+  if (POLICY_WORDS.test(`${err.vendorCode} ${err.message}`)) return true;
   return (
     REFUSAL_STATUSES.has(err.status) &&
     err.vendorCode !== 'invalid_api_key' &&

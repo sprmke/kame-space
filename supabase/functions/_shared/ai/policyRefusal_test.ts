@@ -104,6 +104,8 @@ Deno.test("isPolicyRejection: Google's reason tells an account problem from a re
     [true, true, true]
   );
   assertEquals(rejected('CONSUMER_SUSPENDED', 'Blocked by the content policy.'), true);
+  const limited = new AiProviderError('gemini', 'rate_limited', 'x', 429, null, 'CONTENT_BLOCKED');
+  assertEquals(isPolicyRejection(limited), true);
 });
 
 Deno.test('mayBeRefusal: a good answer lost on its way may have been one', () => {

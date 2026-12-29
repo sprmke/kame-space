@@ -271,22 +271,20 @@ export async function generateMarketingImage(
     throw new GenerationProviderError('Image generation is not available right now');
   }
   const deadlineAt = (input.startedAt ?? Date.now()) + IMAGE_DEADLINE_MS;
-  let queue = [...steps];
   let geminiTimedOut = false;
   let geminiAnswerLost = false;
   // A key in both lists is asked once, as the paid one.
   const triedFreeKeys = new Set(steps.includes('gemini_paid') ? providerKeys('gemini_paid') : []);
   const untriedFreeKeys = () =>
     providerKeys('gemini_free').filter((key) => !triedFreeKeys.has(key));
+  let queue = steps.filter((step) => step !== 'gemini_free' || untriedFreeKeys().length > 0);
   let lastError: unknown = null;
   for (let step = queue.shift(); step; step = queue.shift()) {
     const last = queue.length === 0;
     const beforeOpenAi = queue.includes('openai');
     const keys = step === 'gemini_free' ? untriedFreeKeys() : providerKeys(step);
-    if (keys.length === 0) continue;
-    const freeKeyLeft = queue.includes('gemini_free') && untriedFreeKeys().length > 0;
     let stepDeadline = last || geminiTimedOut ? deadlineAt : deadlineAt - LAST_STEP_RESERVE_MS;
-    if (step === 'openai' && freeKeyLeft) {
+    if (step === 'openai' && queue.includes('gemini_free')) {
       const enough = Date.now() + LAST_STEP_RESERVE_MS;
       stepDeadline = Math.min(deadlineAt, Math.max(enough, deadlineAt - FREE_KEY_RESERVE_MS));
     }
@@ -490,7 +488,10 @@ async function generateWithOpenAi(
   } | null;
   const inputTokens = json?.usage?.input_tokens ?? 0;
   const outputTokens = json?.usage?.output_tokens ?? 0;
-  const imageInputTokens = json?.usage?.input_tokens_details?.image_tokens ?? 0;
+  // Without a split, input counts at the photo price: the higher one.
+  const imageInputTokens =
+    json?.usage?.input_tokens_details?.image_tokens ??
+    (input.references.length > 0 ? inputTokens : 0);
   const image = json?.data?.[0]?.b64_json;
   const costUsd =
     inputTokens > 0 && outputTokens > 0

@@ -544,33 +544,35 @@ Deno.test(
     })
 );
 
-Deno.test('generateMarketingImage: a HEIC reference skips OpenAI', () =>
-  withEnv(BOTH_KEYS, async () => {
-    const urls: string[] = [];
-    globalThis.fetch = ((u: string) => {
-      urls.push(String(u));
-      return Promise.resolve(jsonResponse({ error: { message: 'overloaded' } }, 503));
-    }) as typeof fetch;
+for (const mimeType of ['image/heic', 'image/heif']) {
+  Deno.test(`generateMarketingImage: a reference in ${mimeType} skips OpenAI`, () =>
+    withEnv(BOTH_KEYS, async () => {
+      const urls: string[] = [];
+      globalThis.fetch = ((u: string) => {
+        urls.push(String(u));
+        return Promise.resolve(jsonResponse({ error: { message: 'overloaded' } }, 503));
+      }) as typeof fetch;
 
-    try {
-      await assertRejects(
-        () =>
-          generateMarketingImage({
-            config: CONFIG,
-            prompt: 'anything',
-            aspectRatio: '1:1',
-            imageSize: '1K',
-            references: [{ mimeType: 'image/heic', data: toBase64(PNG_BYTES) }],
-          }),
-        GenerationProviderError
-      );
-      assert(urls.length > 0);
-      assert(urls.every((u) => !u.includes('openai')));
-    } finally {
-      restoreFetch();
-    }
-  })
-);
+      try {
+        await assertRejects(
+          () =>
+            generateMarketingImage({
+              config: CONFIG,
+              prompt: 'anything',
+              aspectRatio: '1:1',
+              imageSize: '1K',
+              references: [{ mimeType, data: toBase64(PNG_BYTES) }],
+            }),
+          GenerationProviderError
+        );
+        assert(urls.length > 0);
+        assert(urls.every((u) => !u.includes('openai')));
+      } finally {
+        restoreFetch();
+      }
+    })
+  );
+}
 
 for (const [name, reference] of [
   ['a GIF', { mimeType: 'image/gif', data: 'R0lG' }],
@@ -1122,6 +1124,46 @@ Deno.test('generateMarketingImage: a key in both lists is asked once', () =>
       }
     }
   )
+);
+
+Deno.test('generateMarketingImage: a key in both lists keeps the retry of the last step', () =>
+  withEnv(
+    { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: 'paid', OPENAI_API_KEY: undefined },
+    async () => {
+      let calls = 0;
+      globalThis.fetch = (() => {
+        calls += 1;
+        return Promise.resolve(
+          calls === 1
+            ? jsonResponse({ error: { message: 'overloaded' } }, 503)
+            : jsonResponse(imageResponseBody())
+        );
+      }) as typeof fetch;
+      try {
+        assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'gemini');
+        assertEquals(calls, 2);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
+);
+
+Deno.test('generateMarketingImage: photo input without a split counts at the photo price', () =>
+  withEnv(OPENAI_ONLY, async () => {
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        jsonResponse({ ...OPENAI_IMAGE_BODY, usage: { input_tokens: 1000, output_tokens: 2000 } })
+      )) as typeof fetch;
+    try {
+      const reference = { mimeType: 'image/png', data: toBase64(PNG_BYTES) };
+      const withPhoto = await generateMarketingImage({ ...IMAGE_INPUT, references: [reference] });
+      const withoutPhoto = await generateMarketingImage(IMAGE_INPUT);
+      assert(withPhoto.estimatedCostUsd > withoutPhoto.estimatedCostUsd);
+    } finally {
+      restoreFetch();
+    }
+  })
 );
 
 Deno.test("generateMarketingImage: Google's own time limit leads to OpenAI next", () =>
