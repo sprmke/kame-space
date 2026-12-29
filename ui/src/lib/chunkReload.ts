@@ -91,6 +91,20 @@ type ReloadDeps = {
   cause?: unknown;
 };
 
+type ChunkFailureReport = { kind: 'offline' | 'give-up'; at: number; reference?: string };
+
+/** What this document already reported, so the preload listener and a boundary report once. */
+const failureReports = new Map<string, ChunkFailureReport>();
+
+/** The report already filed for this document's chunk failure; its ID goes on the crash screen. */
+export function chunkFailureReport(
+  pageId: string = PAGE_ID,
+  now: number = Date.now()
+): ChunkFailureReport | null {
+  const report = failureReports.get(pageId);
+  return report && now - report.at < RELOAD_WINDOW_MS ? report : null;
+}
+
 function sessionStorageOrNull(): Pick<Storage, 'getItem' | 'setItem'> | null {
   try {
     return window.sessionStorage;
@@ -186,30 +200,35 @@ export function reloadForChunkError(deps: ReloadDeps = {}): boolean {
 
   // Offline a reload cannot fetch the missing chunk, and the second stage would
   // unregister the worker that is serving the shell. Let the caller show its error UI.
+  const reported = chunkFailureReport(pageId, now);
   if (!online) {
-    captureError(new Error('Chunk load failed while offline'), {
-      level: 'warning',
-      tags: { chunk_load: 'offline' },
-      fingerprint: ['chunk_load', 'offline'],
-    });
+    if (!reported) {
+      const reference = captureError(new Error('Chunk load failed while offline'), {
+        level: 'warning',
+        tags: { chunk_load: 'offline' },
+        fingerprint: ['chunk_load', 'offline'],
+      });
+      failureReports.set(pageId, { kind: 'offline', at: now, reference });
+    }
     return false;
   }
+  if (reported?.kind === 'give-up') return false;
 
   const { action, state } = decideChunkRecovery(readState(storage), now, pageId);
   if (action === 'handled') return true;
   if (action === 'give-up') {
-    // Mark this document as handled so the error boundary's follow-up call does not
-    // file a second give-up report for the same failure.
-    writeState(storage, { pageId, attempts: state.attempts, at: now });
-    const giveUp = new Error('Chunk load still failing after a reload and a worker reset') as Error & {
+    const giveUp = new Error(
+      'Chunk load still failing after a reload and a worker reset'
+    ) as Error & {
       cause?: unknown;
     };
     if (deps.cause !== undefined) giveUp.cause = deps.cause;
-    captureError(giveUp, {
+    const reference = captureError(giveUp, {
       level: 'error',
       tags: { chunk_load: 'repeat_failure' },
       fingerprint: ['chunk_load', 'repeat_failure'],
     });
+    failureReports.set(pageId, { kind: 'give-up', at: now, reference });
     return false;
   }
 

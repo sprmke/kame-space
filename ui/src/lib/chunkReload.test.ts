@@ -191,7 +191,30 @@ describe('installChunkErrorRecovery', () => {
     const { capture, loadRoute } = await setUpGiveUp();
     await loadRoute().catch(() => undefined);
     const { reloadForChunkError } = await import('@/lib/chunkReload');
-    expect(reloadForChunkError()).toBe(true);
+    expect(reloadForChunkError()).toBe(false);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps rejecting later failed imports once recovery is exhausted', async () => {
+    const { browserError, loadRoute } = await setUpGiveUp();
+    await expect(loadRoute()).rejects.toBe(browserError);
+    await expect(loadRoute()).rejects.toBe(browserError);
+  });
+
+  it('hands the give-up report ID to the crash screen', async () => {
+    const { capture, loadRoute } = await setUpGiveUp();
+    capture.mockReturnValue('event-1');
+    await loadRoute().catch(() => undefined);
+    const { chunkFailureReport } = await import('@/lib/chunkReload');
+    expect(chunkFailureReport()).toMatchObject({ reference: 'event-1' });
+  });
+
+  it('warns once when the preload listener and the boundary both see an offline failure', async () => {
+    const { capture, loadRoute } = await setUpGiveUp();
+    vi.stubGlobal('navigator', { onLine: false });
+    await loadRoute().catch(() => undefined);
+    const { reloadForChunkError } = await import('@/lib/chunkReload');
+    expect(reloadForChunkError()).toBe(false);
     expect(capture).toHaveBeenCalledTimes(1);
   });
 });
