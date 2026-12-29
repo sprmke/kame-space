@@ -69,7 +69,20 @@ Deno.test('shapeCandidateBlocks - a card only the server builds is dropped from 
 });
 
 Deno.test('shapeCandidateBlocks - a broken block is dropped, not the whole answer', () => {
-  const broken = [null, 'text', { type: 'kpi', label: 7, value: 7 }, { type: 'map', pins: 'x' }];
+  const broken = [
+    null,
+    'text',
+    { type: 'kpi', label: 7, value: 7 },
+    { type: 'kpi', label: 'Paid', value: 'All', delta: 'up' },
+    { type: 'checklist', title: 'To do', items: 'x' },
+    { type: 'checklist', title: 'To do', items: [null] },
+    { type: 'timeline', title: 'History', items: [{ at: 'today', label: { en: 'Paid' } }] },
+    { type: 'entity_card', title: 'Unit', facts: 'x' },
+    { type: 'carousel', title: 'Units', items: [{ title: 'Unit', facts: [7] }] },
+    { type: 'comparison', title: 'Rates', columns: 'x', rows: [{ label: 'Now' }] },
+    { type: 'calendar', title: 'July', days: 'x' },
+    { type: 'chart', title: 'Sales', series: [{ points: 'x' }] },
+  ];
   for (const block of broken) {
     const { blocks } = shapeCandidateBlocks({
       modelBlocks: [block, { type: 'text', text: 'Here is the booking.' }],
@@ -79,6 +92,31 @@ Deno.test('shapeCandidateBlocks - a broken block is dropped, not the whole answe
       userMessage: 'Show the booking',
     });
     assertEquals(blocks, [{ type: 'text', text: 'Here is the booking.' }]);
+  }
+});
+
+Deno.test('shapeCandidateBlocks - a sound card from the model stays', () => {
+  const card = { title: 'Unit', facts: [{ label: 'Floor', value: 'Ground' }] };
+  const sound = [
+    {
+      type: 'checklist',
+      title: 'To do',
+      items: [{ id: 'a', label: 'Send the guide', done: false }],
+    },
+    { type: 'timeline', title: 'History', items: [{ at: 'today', label: 'Paid', actor: null }] },
+    { type: 'entity_card', ...card, badge: { label: 'Open', tone: 'success' } },
+    { type: 'carousel', title: 'Units', items: [card] },
+    { type: 'callout', tone: 'info', text: 'Nothing is due.' },
+  ];
+  for (const block of sound) {
+    const { blocks } = shapeCandidateBlocks({
+      modelBlocks: [block],
+      draftText: '',
+      toolResults: [],
+      groundingText: '',
+      userMessage: 'Show it',
+    });
+    assertEquals(blocks as unknown[], [block]);
   }
 });
 

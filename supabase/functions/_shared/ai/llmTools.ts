@@ -238,12 +238,12 @@ const BROKEN_CALL_FINISHES: ReadonlySet<string | undefined> = new Set([
   'MISSING_THOUGHT_SIGNATURE',
 ]);
 
-type GeminiPart = { text?: unknown; functionCall?: { name?: unknown; args?: unknown } };
+type GeminiPart = { text?: unknown; functionCall?: { name?: unknown; args?: unknown } | null };
 
 /** Text is a string, and a call has a name and, if any, an object of arguments. */
 function isReadablePart({ text = '', functionCall: call }: GeminiPart): boolean {
   if (typeof text !== 'string') return false;
-  if (!call) return true;
+  if (call === undefined || call === null) return true;
   const args = call.args ?? {};
   return (
     typeof call.name === 'string' &&

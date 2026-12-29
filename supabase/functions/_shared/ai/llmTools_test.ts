@@ -539,6 +539,7 @@ Deno.test('a Gemini answer nobody can read goes on to Claude', async () => {
     callNamed(7),
     part({ functionCall: { name: 'find_booking', args: 'x' } }),
     part({ functionCall: { name: 'find_booking', args: [] } }),
+    part({ functionCall: false }),
     part({ text: 7 }),
     brokenCall,
   ]) {

@@ -57,17 +57,47 @@ export type ShapeCandidateResult = {
   rejectedCount: number;
 };
 
-/** Only the server builds these: they say what was done or is waiting for the host. */
+/** Only the server builds these: they say what was done or is waiting for the host, or they carry
+ * numbers from a tool result that the model has no fields for. */
 const SERVER_BLOCKS: ReadonlySet<unknown> = new Set([
   'action_confirmation',
   'action_plan',
   'activity_timeline',
   'task_plan',
   'stepper',
+  'chart',
+  'calendar',
 ]);
+
+/** Cards the sanitizer passes on as they are, so a wrong field in one would break the chat. */
+const PASSED_ON: ReadonlySet<unknown> = new Set([
+  'timeline',
+  'entity_card',
+  'carousel',
+  'kpi',
+  'comparison',
+  'checklist',
+  'callout',
+]);
+const LISTS: ReadonlySet<string> = new Set(['items', 'rows', 'facts', 'actions']);
+const GROUPS: ReadonlySet<string> = new Set(['badge', 'delta']);
+
+/** A card or a row in one: every field is a plain value, except the lists and groups cards have. */
+function isDrawable(entry: unknown): boolean {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  return Object.entries(entry).every(([name, value]) => {
+    if (value === null || value === undefined) return true;
+    if (LISTS.has(name)) return Array.isArray(value) && value.every(isDrawable);
+    if (GROUPS.has(name)) return isDrawable(value);
+    if (name === 'columns')
+      return Array.isArray(value) && value.every((v) => typeof v === 'string');
+    return typeof value !== 'object';
+  });
+}
 
 /** A model can write a block with missing or wrong fields. That block goes, not the whole answer. */
 function isReadableBlock(block: unknown): boolean {
+  if (PASSED_ON.has((block as ChatBlock | null)?.type) && !isDrawable(block)) return false;
   try {
     sanitizeAssistantChatBlocks([block as ChatBlock]);
     return true;
