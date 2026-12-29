@@ -570,3 +570,46 @@ Deno.test('generateText - an image-heavy receipt on Claude never costs a host mo
   assertEquals(claude.chargedUsd, everywhere(claude.credits / 1_000_000));
   assert(claude.credits > 0 && claude.credits <= gemini.credits, `${claude.credits} credits`);
 });
+
+Deno.test('generateText - a paid attempt that failed over counts as real cost only', async () => {
+  const orgDay: Record<string, number>[] = [];
+  await withEnv(
+    {
+      SUPABASE_URL: 'https://db.test',
+      SUPABASE_SERVICE_ROLE_KEY: 'test',
+      ANTHROPIC_API_KEY: 'key',
+      OPENAI_API_KEY: 'key',
+    },
+    async () => {
+      stubFetch(({ url, body }) => {
+        if (url.includes('/rpc/increment_ai_platform_usage_daily')) {
+          orgDay.push(body as Record<string, number>);
+        }
+        if (url.startsWith('https://db.test')) return Response.json([]);
+        return url.includes('anthropic')
+          ? Response.json({
+              type: 'message',
+              content: [],
+              usage: { input_tokens: 1_000_000, output_tokens: 0 },
+            })
+          : Response.json({
+              choices: [{ message: { content: 'ok' } }],
+              usage: { prompt_tokens: 100, completion_tokens: 10 },
+            });
+      });
+      const result = await generateText({
+        ...baseRequest,
+        feature: 'receipt_validation',
+        billing: { organizationId: 'org-1', quotaChecked: true },
+      });
+      assertEquals(result.provider, 'openai');
+    }
+  );
+  const claude = getModelConfig('receipt_validation').chain.find(
+    (s) => s.provider === 'anthropic'
+  )!;
+  const failed = orgDay.find((row) => row.p_call_count === 0);
+  assertEquals(orgDay.length, 2);
+  assertEquals(failed?.p_estimated_cost_usd, claude.inputUsdPer1M);
+  assertEquals([failed?.p_charged_cost_usd, failed?.p_credits_consumed], [0, 0]);
+});

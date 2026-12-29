@@ -666,11 +666,11 @@ async function sumMonthCostUsd(organizationId: string): Promise<number> {
   const sb = db();
   const { data, error } = await sb
     .from('ai_platform_usage_daily')
-    .select('estimated_cost_usd')
+    .select('charged_cost_usd')
     .eq('organization_id', organizationId)
     .gte('usage_date', monthStartUtcDate());
   if (error) throw new Error(error.message);
-  const total = (data ?? []).reduce((sum, row) => sum + Number(row.estimated_cost_usd ?? 0), 0);
+  const total = (data ?? []).reduce((sum, row) => sum + Number(row.charged_cost_usd ?? 0), 0);
   return Math.round(total * 1_000_000) / 1_000_000;
 }
 
@@ -714,11 +714,11 @@ async function sumPropertyMonthCostUsd(propertyId: string): Promise<number> {
   const sb = db();
   const { data, error } = await sb
     .from('ai_platform_property_usage_daily')
-    .select('estimated_cost_usd')
+    .select('charged_cost_usd')
     .eq('property_id', propertyId)
     .gte('usage_date', monthStartUtcDate());
   if (error) throw new Error(error.message);
-  const total = (data ?? []).reduce((sum, row) => sum + Number(row.estimated_cost_usd ?? 0), 0);
+  const total = (data ?? []).reduce((sum, row) => sum + Number(row.charged_cost_usd ?? 0), 0);
   return Math.round(total * 1_000_000) / 1_000_000;
 }
 
@@ -728,7 +728,46 @@ async function sumPropertyMonthCostUsd(propertyId: string): Promise<number> {
  * most of the shared platform ceiling (#973).
  */
 export function orgRealCostStopped(realCostUsd: number, dailyCostUsdLimit: number): boolean {
-  return realCostUsd >= dailyCostUsdLimit * ORG_REAL_COST_LIMIT_MULTIPLE;
+  const microUsd = (usd: number) => Math.round(usd * 1_000_000);
+  return microUsd(realCostUsd) >= microUsd(dailyCostUsdLimit * ORG_REAL_COST_LIMIT_MULTIPLE);
+}
+
+/**
+ * Refuses an AI call once the organization's real spend today reaches the stop. Separate from
+ * `getOrgAiUsageSummary`, which hosts see and which holds only what they are charged.
+ */
+async function assertOrgRealSpend(
+  organizationId: string,
+  dailyCostUsdLimit: number
+): Promise<void> {
+  const { data, error } = await db()
+    .from('ai_platform_usage_daily')
+    .select('estimated_cost_usd')
+    .eq('organization_id', organizationId)
+    .eq('usage_date', todayUtcDate())
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (orgRealCostStopped(Number(data?.estimated_cost_usd ?? 0), dailyCostUsdLimit)) {
+    throw new AiQuotaExceededError('Daily AI limit reached for this organization');
+  }
+}
+
+/**
+ * Adds spend the platform absorbs to the organization's real cost today, for the real-cost stop
+ * and the platform ceiling. No call, credits or charge, so nothing a host sees or pays changes.
+ */
+export async function recordOrgAbsorbedCost(organizationId: string, costUsd: number) {
+  const { error } = await db().rpc('increment_ai_platform_usage_daily', {
+    p_organization_id: organizationId,
+    p_usage_date: todayUtcDate(),
+    p_call_count: 0,
+    p_input_tokens: 0,
+    p_output_tokens: 0,
+    p_estimated_cost_usd: costUsd,
+    p_credits_consumed: 0,
+    p_charged_cost_usd: 0,
+  });
+  if (error) throw new Error(error.message);
 }
 
 export async function getOrgAiUsageSummary(organizationId: string): Promise<AiUsageSummary> {
@@ -738,7 +777,7 @@ export async function getOrgAiUsageSummary(organizationId: string): Promise<AiUs
 
   const { data: todayRow, error: todayError } = await sb
     .from('ai_platform_usage_daily')
-    .select('call_count, estimated_cost_usd, charged_cost_usd, credits_consumed')
+    .select('call_count, charged_cost_usd, credits_consumed')
     .eq('organization_id', organizationId)
     .eq('usage_date', today)
     .maybeSingle();
@@ -754,10 +793,6 @@ export async function getOrgAiUsageSummary(organizationId: string): Promise<AiUs
   const dailyRemaining = Math.max(0, orgSettings.dailyCallLimit - todayCallCount);
   const monthlyRemaining = Math.max(0, orgSettings.monthlyCallLimit - monthCallCount);
   const dailyCostRemaining = Math.max(0, orgSettings.dailyCostUsdLimit - todayCostUsd);
-  const realCostStopped = orgRealCostStopped(
-    Number(todayRow?.estimated_cost_usd ?? 0),
-    orgSettings.dailyCostUsdLimit
-  );
 
   return {
     todayCallCount,
@@ -775,8 +810,7 @@ export async function getOrgAiUsageSummary(organizationId: string): Promise<AiUs
     monthlyRemaining,
     dailyCostRemaining,
     planTier: orgSettings.planTier,
-    quotaExceeded:
-      dailyRemaining <= 0 || monthlyRemaining <= 0 || dailyCostRemaining <= 0 || realCostStopped,
+    quotaExceeded: dailyRemaining <= 0 || monthlyRemaining <= 0 || dailyCostRemaining <= 0,
   };
 }
 
@@ -788,7 +822,11 @@ export async function getOrgAiUsageBreakdown(organizationId: string): Promise<{
   const today = todayUtcDate();
   const monthStart = monthStartUtcDate();
 
-  type UsageRow = { feature: string | null; estimated_cost_usd: number | null };
+  type UsageRow = {
+    feature: string | null;
+    estimated_cost_usd: number | null;
+    charged_cost_usd: number | null;
+  };
 
   const aggregateUsageByFeature = (rows: UsageRow[]) => {
     const byFeature = new Map<string, { calls: number; estimatedCostUsd: number }>();
@@ -796,7 +834,7 @@ export async function getOrgAiUsageBreakdown(organizationId: string): Promise<{
       const feature = String(row.feature ?? 'unknown');
       const current = byFeature.get(feature) ?? { calls: 0, estimatedCostUsd: 0 };
       current.calls += 1;
-      current.estimatedCostUsd += Number(row.estimated_cost_usd ?? 0);
+      current.estimatedCostUsd += Number(row.charged_cost_usd ?? row.estimated_cost_usd ?? 0);
       byFeature.set(feature, current);
     }
     return [...byFeature.entries()].map(([feature, totals]) => ({
@@ -808,7 +846,7 @@ export async function getOrgAiUsageBreakdown(organizationId: string): Promise<{
 
   const { data: todayRows, error: todayError } = await sb
     .from('ai_platform_usage_events')
-    .select('feature, estimated_cost_usd')
+    .select('feature, estimated_cost_usd, charged_cost_usd')
     .eq('organization_id', organizationId)
     .eq('status', 'success')
     .gte('created_at', today + 'T00:00:00Z');
@@ -816,7 +854,7 @@ export async function getOrgAiUsageBreakdown(organizationId: string): Promise<{
 
   const { data: monthRows, error: monthError } = await sb
     .from('ai_platform_usage_events')
-    .select('feature, estimated_cost_usd')
+    .select('feature, estimated_cost_usd, charged_cost_usd')
     .eq('organization_id', organizationId)
     .eq('status', 'success')
     .gte('created_at', monthStart + 'T00:00:00Z');
@@ -843,14 +881,14 @@ export async function getOrgAiPropertyUsageBreakdown(organizationId: string): Pr
 
   const { data: todayRows, error: todayError } = await sb
     .from('ai_platform_property_usage_daily')
-    .select('property_id, call_count, estimated_cost_usd')
+    .select('property_id, call_count, charged_cost_usd')
     .eq('organization_id', organizationId)
     .eq('usage_date', today);
   if (todayError) throw new Error(todayError.message);
 
   const { data: monthRows, error: monthError } = await sb
     .from('ai_platform_property_usage_daily')
-    .select('property_id, call_count, estimated_cost_usd')
+    .select('property_id, call_count, charged_cost_usd')
     .eq('organization_id', organizationId)
     .gte('usage_date', monthStart);
   if (monthError) throw new Error(monthError.message);
@@ -863,7 +901,7 @@ export async function getOrgAiPropertyUsageBreakdown(organizationId: string): Pr
     const id = row.property_id as string;
     const entry = monthByProperty.get(id) ?? { propertyId: id, callCount: 0, costUsd: 0 };
     entry.callCount += Number(row.call_count ?? 0);
-    entry.costUsd += Number(row.estimated_cost_usd ?? 0);
+    entry.costUsd += Number(row.charged_cost_usd ?? 0);
     monthByProperty.set(id, entry);
   }
 
@@ -872,7 +910,7 @@ export async function getOrgAiPropertyUsageBreakdown(organizationId: string): Pr
     const id = row.property_id as string;
     const entry = todayByProperty.get(id) ?? { callCount: 0, costUsd: 0 };
     entry.callCount += Number(row.call_count ?? 0);
-    entry.costUsd += Number(row.estimated_cost_usd ?? 0);
+    entry.costUsd += Number(row.charged_cost_usd ?? 0);
     todayByProperty.set(id, entry);
   }
 
@@ -1048,9 +1086,7 @@ async function assertOrgAndPropertyAiQuotaInner(
   if (orgSummary.dailyCostRemaining <= 0) {
     throw new AiQuotaExceededError('Daily AI cost limit reached for this organization');
   }
-  if (orgSummary.quotaExceeded) {
-    throw new AiQuotaExceededError('Daily AI limit reached for this organization');
-  }
+  await assertOrgRealSpend(organizationId, orgSettings.dailyCostUsdLimit);
 
   let propertySummary: AiUsageSummary | null = null;
   if (propertyId) {
@@ -1115,8 +1151,8 @@ export async function assertPropertyAiQuotaOptional(
 }
 
 /**
- * Records an AI call for cost observability WITHOUT touching org/property daily or
- * monthly credit counters, and without ever debiting the purchased wallet.
+ * Records an AI call the platform absorbs, WITHOUT touching org/property call, credit or
+ * charged-cost counters, and without ever debiting the purchased wallet.
  *
  * `recordAiUsage` is not a neutral logger — it increments
  * `ai_platform_usage_daily`/`ai_platform_property_usage_daily` (the same counters the
@@ -1125,10 +1161,9 @@ export async function assertPropertyAiQuotaOptional(
  * meant to be absorbed by the platform — e.g. `marketing_image_prompt_enhance`, see
  * "Decision 2" in docs/workflow/in-progress/marketing-ai-image-quality-hardening.md — must
  * not go through that function, or a host generating images would silently eat the
- * enhancement's credits too. This writes only the append-only audit row in
- * `ai_platform_usage_events`, which is what `super-admin-ai-usage` and platform cost
- * caps (`platformDailyCostUsdCap` / `sumPlatformDailyCostUsd`) already read from —
- * so the spend stays visible to operators without ever reaching a host's balance.
+ * enhancement's credits too. This writes the append-only audit row in
+ * `ai_platform_usage_events` and adds the real cost to the org's day, which the platform
+ * ceiling and the real-cost stop read — so the spend never reaches a host's balance.
  *
  * Best-effort: a failure here must never block or fail the caller's already-completed
  * generation, so every error is caught and logged.
@@ -1161,6 +1196,7 @@ export async function recordAiUsagePlatformOnly(input: RecordAiUsageInput): Prom
     if (error) {
       console.warn('[aiUsageService] platform-only usage insert failed:', error.message);
     }
+    if (!input.cacheHit) await recordOrgAbsorbedCost(input.organizationId, estimatedCostUsd);
   } catch (err) {
     console.warn(
       '[aiUsageService] recordAiUsagePlatformOnly failed (non-fatal):',

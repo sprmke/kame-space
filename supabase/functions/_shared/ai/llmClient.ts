@@ -32,6 +32,7 @@ import {
   recordAiFailure,
   recordAiUsage,
   recordAiUsagePlatformOnly,
+  recordOrgAbsorbedCost,
   type AiActorType,
   type AiCallTrace,
 } from '../aiUsageService.ts';
@@ -177,17 +178,18 @@ function callStep(
   }
 }
 
-/** Adds a failed step's reported tokens to its provider rollup, then rethrows the error. */
-function meterFailedStep(step: ChainStep, err: unknown): never {
+/** Adds a failed step's reported tokens to the provider and org real cost, then rethrows. */
+function meterFailedStep(billing: LlmBilling, step: ChainStep, err: unknown): never {
   if (err instanceof AiProviderError && err.usage) {
-    const { inputTokens, outputTokens } = err.usage;
-    // Not awaited: the next provider must not wait on the spend write.
+    const costUsd = estimateTokenCostUsd(step, err.usage.inputTokens, err.usage.outputTokens);
+    // Not awaited: the next provider must not wait on the spend writes.
     void runAfterResponse('ai-provider-spend', () =>
-      recordProviderSpend(
-        providerVendor(step.provider),
-        estimateTokenCostUsd(step, inputTokens, outputTokens)
-      )
+      recordProviderSpend(providerVendor(step.provider), costUsd)
     );
+    const { organizationId, mode } = billing;
+    if (organizationId && mode !== 'none') {
+      void runAfterResponse('ai-org-spend', () => recordOrgAbsorbedCost(organizationId, costUsd));
+    }
   }
   throw err;
 }
@@ -229,7 +231,7 @@ async function callProviders(
         sessionId: requestId,
       }).then(
         (completion) => ({ ...completion, model: step.model }),
-        (err) => meterFailedStep(step, err)
+        (err) => meterFailedStep(req.billing, step, err)
       ),
     {
       deadlineMs: config.deadlineMs,

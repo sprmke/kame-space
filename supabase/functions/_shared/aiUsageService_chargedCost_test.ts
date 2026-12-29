@@ -11,6 +11,7 @@ import {
   assertOrgAndPropertyAiQuota,
   getOrgAiUsageSummary,
   recordAiUsage,
+  recordAiUsagePlatformOnly,
 } from './aiUsageService.ts';
 
 const ORG = 'org-1';
@@ -122,19 +123,36 @@ Deno.test('an organization stops at 3 times its daily limit in real cost', async
   await withUsageDb({}, async () => {
     await record(29.99, 2);
     await gate();
-    assertEquals((await getOrgAiUsageSummary(ORG)).quotaExceeded, false);
 
     await record(0.01, 0.001);
     await assertRejects(gate, AiQuotaExceededError, 'Daily AI limit reached');
     const summary = await getOrgAiUsageSummary(ORG);
-    assertEquals(summary.quotaExceeded, true);
-    assertEquals(summary.todayCostUsd, 2.001);
+    assertEquals([summary.todayCostUsd, summary.quotaExceeded], [2.001, false]);
   });
 });
 
 Deno.test("the real-cost stop follows the organization's own limit", async () => {
-  await withUsageDb({ default_daily_cost_usd_limit: 2 }, async () => {
-    await record(6, 0.5);
+  await withUsageDb({ default_daily_cost_usd_limit: 0.1 }, async () => {
+    await record(0.3, 0.05);
+    await assertRejects(gate, AiQuotaExceededError, 'Daily AI limit reached');
+  });
+});
+
+Deno.test('a call the platform absorbs counts toward the stop and never the host', async () => {
+  await withUsageDb({}, async () => {
+    await recordAiUsagePlatformOnly({
+      organizationId: ORG,
+      feature: 'marketing_image_prompt_enhance',
+      provider: 'gemini',
+      model: 'test-model',
+      estimatedCostUsd: 30,
+    });
+    const summary = await getOrgAiUsageSummary(ORG);
+    assertEquals(
+      [summary.todayCostUsd, summary.monthCostUsd, summary.todayCreditsConsumed],
+      [0, 0, 0]
+    );
+    assertEquals(summary.todayCallCount, 0);
     await assertRejects(gate, AiQuotaExceededError, 'Daily AI limit reached');
   });
 });

@@ -19,18 +19,24 @@ COMMENT ON COLUMN public.ai_platform_property_usage_daily.charged_cost_usd IS
 -- Existing days get the value the limit used until now (the lower of the real cost and the
 -- credits at the current price), so a limit neither resets nor jumps on the day this ships.
 UPDATE public.ai_platform_usage_daily d
-SET charged_cost_usd = LEAST(d.estimated_cost_usd, d.credits_consumed * g.credit_unit_usd)
+SET charged_cost_usd = LEAST(
+  d.estimated_cost_usd,
+  d.credits_consumed * NULLIF(g.credit_unit_usd, 0)
+)
 FROM public.ai_platform_global_settings g
 WHERE g.id = 1;
 
 UPDATE public.ai_platform_property_usage_daily d
-SET charged_cost_usd = LEAST(d.estimated_cost_usd, d.credits_consumed * g.credit_unit_usd)
+SET charged_cost_usd = LEAST(
+  d.estimated_cost_usd,
+  d.credits_consumed * NULLIF(g.credit_unit_usd, 0)
+)
 FROM public.ai_platform_global_settings g
 WHERE g.id = 1;
 
 -- A new parameter makes a new overload, so drop the old signatures first. Functions deployed
--- before this migration keep working: they omit p_charged_cost_usd and it falls back to the real
--- cost.
+-- before this migration keep working: they omit p_charged_cost_usd and get the same value the
+-- limit used until now.
 DROP FUNCTION IF EXISTS public.increment_ai_platform_usage_daily(
   UUID, DATE, INT, BIGINT, BIGINT, NUMERIC, NUMERIC
 );
@@ -72,7 +78,15 @@ BEGIN
     p_output_tokens,
     p_estimated_cost_usd,
     p_credits_consumed,
-    COALESCE(p_charged_cost_usd, p_estimated_cost_usd)
+    COALESCE(
+      p_charged_cost_usd,
+      LEAST(
+        p_estimated_cost_usd,
+        p_credits_consumed * (
+          SELECT NULLIF(credit_unit_usd, 0) FROM public.ai_platform_global_settings WHERE id = 1
+        )
+      )
+    )
   )
   ON CONFLICT (organization_id, usage_date) DO UPDATE SET
     call_count = ai_platform_usage_daily.call_count + EXCLUDED.call_count,
@@ -121,7 +135,15 @@ BEGIN
     p_output_tokens,
     p_estimated_cost_usd,
     p_credits_consumed,
-    COALESCE(p_charged_cost_usd, p_estimated_cost_usd)
+    COALESCE(
+      p_charged_cost_usd,
+      LEAST(
+        p_estimated_cost_usd,
+        p_credits_consumed * (
+          SELECT NULLIF(credit_unit_usd, 0) FROM public.ai_platform_global_settings WHERE id = 1
+        )
+      )
+    )
   )
   ON CONFLICT (property_id, usage_date) DO UPDATE SET
     call_count = ai_platform_property_usage_daily.call_count + EXCLUDED.call_count,
