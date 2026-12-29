@@ -25,6 +25,9 @@ const GEMINI_POLICY_FINISH_REASONS: ReadonlySet<string> = new Set([
 /** Set by `assertNotRefused` on an answer that is itself a refusal. */
 const REFUSED = 'refused';
 
+/** Set by `assertNotRefused` on text that only matched a source. */
+const MATCHED_SOURCE = 'matched_source';
+
 const POLICY_VENDOR_CODES: ReadonlySet<string> = new Set([
   REFUSED,
   'moderation_blocked',
@@ -41,9 +44,10 @@ const ACCOUNT_WORDS =
 /** A policy refusal comes with one of these, and so do key and request problems. */
 const REFUSAL_STATUSES: ReadonlySet<number | null> = new Set([400, 401, 403]);
 
-/** A provider refused the prompt or a photo: in its answer, or with an HTTP error. An error that
- * could be a refusal but does not say why counts as one, so the prompt goes nowhere else. */
+/** A provider refused the prompt or a photo: in its answer, or with an HTTP error. An error or an
+ * answer without text that does not say why counts as one, so the prompt goes nowhere else. */
 export function isPolicyRejection(err: AiProviderError): boolean {
+  if (err.code === 'empty_response') return err.vendorCode !== MATCHED_SOURCE;
   if (err.vendorCode === UNREAD_BODY) return REFUSAL_STATUSES.has(err.status);
   if (err.vendorCode && POLICY_VENDOR_CODES.has(err.vendorCode)) return true;
   if (err.status === null) return false;
@@ -100,7 +104,14 @@ export function assertNotRefused(provider: AiProvider, json: unknown): void {
   const choice = answer?.choices?.[0];
   const finishReason = answer?.candidates?.[0]?.finishReason ?? '';
   if (finishReason === OUTPUT_ONLY_STOP && !hasBlockSignal(json)) {
-    throw new AiProviderError(provider, 'empty_response', `${provider} matched a source`);
+    throw new AiProviderError(
+      provider,
+      'empty_response',
+      `${provider} matched a source`,
+      null,
+      null,
+      MATCHED_SOURCE
+    );
   }
   const refused =
     geminiBlocked(json) ||

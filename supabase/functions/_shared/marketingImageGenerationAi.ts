@@ -16,6 +16,7 @@ import {
   geminiModelPath,
   geminiRequest,
   openAiImages,
+  UNREAD_BODY,
   type AiProvider,
   type TransportOptions,
 } from './ai/llmTransport.ts';
@@ -205,7 +206,11 @@ const GATEWAY_STATUSES: ReadonlySet<number | null> = new Set([408, 502, 504, 520
 /** OpenAI can charge for a picture it made but could not hand over, so it is not asked again. */
 const isUnanswered = (err: unknown): boolean =>
   err instanceof AiProviderError &&
-  (err.code === 'timeout' || err.code === 'network' || GATEWAY_STATUSES.has(err.status));
+  (err.code === 'timeout' ||
+    err.code === 'network' ||
+    GATEWAY_STATUSES.has(err.status) ||
+    // A proxy's error page: OpenAI's own errors are readable.
+    ((err.status ?? 0) >= 500 && err.vendorCode === UNREAD_BODY));
 
 const NO_IMAGE = 'The model did not return an image. Try rephrasing.';
 
@@ -303,6 +308,13 @@ export async function generateMarketingImage(
           // left, and the free keys come after it.
           geminiTimedOut = true;
           queue = ['openai', ...steps.filter((other) => other === 'gemini_free')];
+        } else if (
+          err.code === 'bad_request' &&
+          step === 'gemini_free' &&
+          untriedFreeKeys().length
+        ) {
+          // One key's own problem, such as its region: the pool stops there, another key may work.
+          queue.unshift(step);
         }
       } else if (err instanceof GenerationOutputError) {
         lastError = err;

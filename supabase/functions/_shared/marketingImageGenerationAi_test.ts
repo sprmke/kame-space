@@ -806,7 +806,13 @@ Deno.test('generateMarketingImage: OpenAI spend is counted even when no image co
   )
 );
 
-for (const name of ['timed out', 'lost its connection', 'met a 504', 'never went out']) {
+for (const name of [
+  'timed out',
+  'lost its connection',
+  'met a 504',
+  'met a proxy 503',
+  'never went out',
+]) {
   Deno.test(`generateMarketingImage: an OpenAI call that ${name} is counted once at most`, () =>
     withEnv(
       {
@@ -830,6 +836,9 @@ for (const name of ['timed out', 'lost its connection', 'met a 504', 'never went
           if (!url.includes('api.openai.com')) return Promise.resolve(jsonResponse([]));
           calls += 1;
           if (name === 'met a 504') return Promise.resolve(jsonResponse({}, 504));
+          if (name === 'met a proxy 503') {
+            return Promise.resolve(new Response('<html>', { status: 503 }));
+          }
           if (name === 'timed out') timer.abort();
           return Promise.reject(new TypeError('no answer'));
         }) as typeof fetch;
@@ -1029,6 +1038,31 @@ for (const [name, text, status, next] of [
     })
   );
 }
+
+Deno.test('generateMarketingImage: a region error on one free key asks the next one first', () =>
+  withEnv(
+    { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'free1,free2', OPENAI_API_KEY: 'openai' },
+    async () => {
+      resetKeyRotationForTests();
+      const used: string[] = [];
+      globalThis.fetch = ((_url: string, init: RequestInit) => {
+        used.push(new Headers(init.headers).get('x-goog-api-key') ?? 'openai');
+        const message = 'User location is not supported for the API use.';
+        return Promise.resolve(
+          used.length === 1
+            ? jsonResponse({ error: { message } }, 400)
+            : jsonResponse(imageResponseBody())
+        );
+      }) as typeof fetch;
+      try {
+        assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'gemini');
+        assertEquals(used, ['free1', 'free2']);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
+);
 
 Deno.test('generateMarketingImage: the free keys take turns when a paid key is asked first', () =>
   withEnv(
