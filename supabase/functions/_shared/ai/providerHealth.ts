@@ -12,6 +12,7 @@ import { BREAKER_ROW_PREFIX, type BreakerTripCode, type BreakerTripMeta } from '
 import { generateText } from './llmClient.ts';
 import { isGeminiConfigured, isGroqConfigured } from './llmTransport.ts';
 import { definePrompt } from './prompt.ts';
+import { providerCycleSpend, type ProviderSpend } from './providerBudget.ts';
 import {
   type AiProvider,
   configuredAiProviders,
@@ -124,12 +125,13 @@ export type AiProviderTraffic = {
   errors: number;
   rate_limited?: number;
   auth?: number;
+  spend?: ProviderSpend | null;
 };
 
 /**
- * 24h calls for the providers `get_system_health_snapshot()` does not count (it reads Gemini and
- * Groq only). Rate limits and rejected keys show through the breaker state instead. A provider
- * whose calls cannot be read is left out, so the health page still loads.
+ * 24h calls and credit-cycle spend for the providers `get_system_health_snapshot()` does not count
+ * (it reads Gemini and Groq only). Rate limits and rejected keys show through the breaker state
+ * instead. A provider whose calls cannot be read is left out, so the health page still loads.
  */
 export async function loadCreditProviderTraffic(
   supabase: SupabaseClient,
@@ -145,13 +147,21 @@ export async function loadCreditProviderTraffic(
           .select('id', { count: 'exact', head: true })
           .eq('provider', vendor)
           .gt('created_at', since);
-      const [calls, errors] = await Promise.all([events(), events().eq('status', 'error')]);
+      const [calls, errors, spend] = await Promise.all([
+        events(),
+        events().eq('status', 'error'),
+        providerCycleSpend(vendor, now),
+      ]);
       const error = calls.error ?? errors.error;
       if (error) {
         console.warn(`[providerHealth] ${vendor} calls could not be read:`, error.message);
         return [];
       }
-      const traffic: AiProviderTraffic = { calls: calls.count ?? 0, errors: errors.count ?? 0 };
+      const traffic: AiProviderTraffic = {
+        calls: calls.count ?? 0,
+        errors: errors.count ?? 0,
+        spend,
+      };
       return [[vendor, traffic] as const];
     })
   );
