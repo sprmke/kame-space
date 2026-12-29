@@ -509,7 +509,7 @@ function WorkflowPanelInner({
       const before = approvedPdfUrlForDocStep(booking, sub, documentRequirements);
       setRecheckDocSub(sub);
       try {
-        await queryClient.refetchQueries({ queryKey: bookingDetailKey }, { throwOnError: true });
+        await queryClient.refetchQueries({ queryKey: bookingDetailKey });
         const data = queryClient.getQueryData<BookingRow | null>(bookingDetailKey);
         const after = data ? approvedPdfUrlForDocStep(data, sub, documentRequirements) : before;
         if (after && after !== before) {
@@ -532,7 +532,7 @@ function WorkflowPanelInner({
     const before = booking.status;
     setRecheckSdGuestSubmitPending(true);
     try {
-      await queryClient.refetchQueries({ queryKey: bookingDetailKey }, { throwOnError: true });
+      await queryClient.refetchQueries({ queryKey: bookingDetailKey });
       const data = queryClient.getQueryData<BookingRow | null>(bookingDetailKey);
       const next = data?.status ?? before;
       if (next === 'PENDING_SD_REFUND' && before !== 'PENDING_SD_REFUND') {
