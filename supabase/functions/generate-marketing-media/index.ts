@@ -383,6 +383,17 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
           enhanced: false,
         };
 
+  // The enhancement is paid too, so re-check before the job row and the render, as video does.
+  if (enhancementRequested && !plan.parentJobId) {
+    const recheckError = await checkQuotaAndBudget(req, {
+      organizationId,
+      propertyId,
+      feature: 'marketing_image_generate',
+      estimatedCredits,
+    });
+    if (recheckError) return recheckError;
+  }
+
   const sessionId = await ensureGenerationSession(sb, plan, {
     organizationId,
     propertyId,

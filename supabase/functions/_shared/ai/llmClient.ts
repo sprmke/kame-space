@@ -185,7 +185,7 @@ function meterFailedStep(
   err: unknown,
   orgSpendWrites: Promise<void>[]
 ): never {
-  if (err instanceof AiProviderError && err.usage) {
+  if (err instanceof AiProviderError && err.usage && step.provider !== 'gemini_free') {
     const costUsd = estimateTokenCostUsd(step, err.usage.inputTokens, err.usage.outputTokens);
     // Not awaited here: the next provider must not wait on the spend writes.
     void runAfterResponse('ai-provider-spend', () =>

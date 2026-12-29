@@ -45,6 +45,8 @@ export function ChatThread({ emptyState, className }: Props) {
     feedback,
     readOnly,
     editingMessageId,
+    failedEdit,
+    discardFailedEdit,
     questions,
     actions,
     regenerate,
@@ -147,8 +149,15 @@ export function ChatThread({ emptyState, className }: Props) {
                     Boolean(message.text?.trim())
                   }
                   editing={editingMessageId === message.id}
+                  busy={busy}
+                  editText={
+                    failedEdit?.messageId === message.id ? failedEdit.text : (message.text ?? '')
+                  }
                   onStartEdit={() => setEditingMessageId(message.id)}
-                  onCancelEdit={() => setEditingMessageId(null)}
+                  onCancelEdit={() => {
+                    setEditingMessageId(null);
+                    discardFailedEdit();
+                  }}
                   onSubmitEdit={(text) => submitEdit(message.id, text)}
                 />
               ) : (

@@ -618,6 +618,44 @@ Deno.test('generateText - a paid attempt that failed over is absorbed, not charg
   );
 });
 
+for (const [pool, writes] of [
+  ['gemini_paid', 1],
+  ['gemini_free', 0],
+] as const) {
+  Deno.test(`generateText - an empty ${pool} answer adds ${writes} absorbed spend`, async () => {
+    const absorbed: Record<string, unknown>[] = [];
+    await withEnv(
+      {
+        SUPABASE_URL: 'https://db.test',
+        SUPABASE_SERVICE_ROLE_KEY: 'test',
+        GEMINI_API_KEY: 'key',
+        GEMINI_API_KEYS: 'key',
+        OPENAI_API_KEY: 'key',
+        AI_CHAIN_OVERRIDE_RECEIPT_VALIDATION: `${pool},openai`,
+      },
+      async () => {
+        stubFetch(({ url, body }) => {
+          if (url.includes('/rpc/add_ai_platform_absorbed_cost')) absorbed.push(body);
+          if (url.startsWith('https://db.test')) return Response.json([]);
+          return url.includes('generativelanguage')
+            ? Response.json({ candidates: [], usageMetadata: { promptTokenCount: 1_000_000 } })
+            : Response.json({
+                choices: [{ message: { content: 'ok' } }],
+                usage: { prompt_tokens: 100, completion_tokens: 10 },
+              });
+        });
+        const result = await generateText({
+          ...baseRequest,
+          feature: 'receipt_validation',
+          billing: { organizationId: 'org-1', quotaChecked: true },
+        });
+        assertEquals(result.provider, 'openai');
+      }
+    );
+    assertEquals(absorbed.filter((row) => Number(row.p_cost_usd) > 0).length, writes);
+  });
+}
+
 for (const backup of ['answers', 'fails'] as const) {
   Deno.test(`generateText - absorbed spend is saved first when the backup ${backup}`, async () => {
     const order: string[] = [];

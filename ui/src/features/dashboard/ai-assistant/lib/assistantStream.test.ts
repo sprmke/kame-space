@@ -1,18 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   isAbortError,
-  isAiLimitError,
   isInterruptedStreamError,
-  streamChatMessage,
   humanizeAssistantStreamError,
   buildTurnProgressFromStreamEvent,
   withActiveTurnStep,
 } from '@/features/dashboard/ai-assistant/lib/assistantStream';
-
-vi.mock('@/features/dashboard/org/lib/edgeClient', () => ({
-  getSessionJwt: async () => 'jwt',
-}));
 
 describe('withActiveTurnStep', () => {
   it('adds a reviewing row when every step has finished', () => {
@@ -109,29 +103,5 @@ describe('humanizeAssistantStreamError', () => {
 describe('buildTurnProgressFromStreamEvent', () => {
   it('buildTurnProgressFromStreamEvent is exported', () => {
     expect(typeof buildTurnProgressFromStreamEvent).toBe('function');
-  });
-});
-
-describe('isAiLimitError', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  const failTurn = async (fields: object) => {
-    const event = { type: 'error', message: 'Refused', ...fields };
-    vi.stubGlobal(
-      'fetch',
-      async () =>
-        new Response(`data: ${JSON.stringify(event)}\n\n`, {
-          headers: { 'Content-Type': 'text/event-stream' },
-        })
-    );
-    return streamChatMessage({ orgSlug: 'org', pageContext: {}, message: 'hi' }).catch(
-      (err: unknown) => err
-    );
-  };
-
-  it('is true only when the server says a limit refused the turn', async () => {
-    expect(isAiLimitError(await failTurn({ limitReached: true }))).toBe(true);
-    expect(isAiLimitError(await failTurn({}))).toBe(false);
-    expect(isAiLimitError(await failTurn({ aiBlocker: 'platform' }))).toBe(false);
   });
 });

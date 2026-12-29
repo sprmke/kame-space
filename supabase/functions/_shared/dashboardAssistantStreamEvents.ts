@@ -20,7 +20,7 @@ export type AssistantStreamTaskPlanStep = {
 };
 
 export type AssistantStreamEvent =
-  | { type: 'turn_started'; conversationId: string }
+  | { type: 'turn_started'; conversationId: string; userMessageId?: string }
   | { type: 'phase'; phase: AssistantStreamPhase; label?: string }
   | { type: 'tool_start'; toolName: string; label: string; stepId?: string }
   | {
@@ -59,8 +59,6 @@ export type AssistantStreamEvent =
       upgradeHook?: boolean;
       /** Which AI switch is off. `organization` / `property`: the UI links to AI settings; `platform`: plain error. */
       aiBlocker?: 'platform' | 'organization' | 'property';
-      /** An AI usage limit refused the turn, so sending it again now cannot work. */
-      limitReached?: boolean;
       aborted?: boolean;
       appliedEffects?: AssistantAppliedEffect[];
     };

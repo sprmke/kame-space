@@ -48,7 +48,7 @@ AI mode turns the dashboard into a chat workspace. Ask questions or ask for chan
 - Q: The assistant says it is turned off by the platform admin.
   A: AI has been turned off for the whole platform, so it can't be turned on from your Settings. Contact support if you need it.
 - Q: The assistant says the daily AI limit is reached. What now?
-  A: Your organization has used its AI for today. It works again at 8 AM Manila time. Your chat stays, so you can send the message again then.
+  A: Your organization has used its AI for today. It works again at 8 AM Manila time. Your chat stays as it was, so you can send the message again then.
 - Q: Will I lose my chat or my page when I switch?
   A: No. The same conversation, your unsent message and the page you had open carry over in both directions.
 - Q: What are the cards on the empty chat screen?
@@ -60,7 +60,7 @@ AI mode turns the dashboard into a chat workspace. Ask questions or ask for chan
 - Q: How do I find an old conversation?
   A: Your chats are listed on the left (or under the clock icon on your phone). Search by name, and use the menu on a chat to rename, pin, archive or delete it.
 - Q: How do I edit what I asked?
-  A: Hover your message and tap the pencil, or press the Up arrow in an empty message box. The answer after it is replaced. Changes that were already made are not undone.
+  A: Hover your message and tap the pencil, or press the Up arrow in an empty message box. The answer after it is replaced once the new answer is ready. If the new one fails, your old answer stays. Changes that were already made are not undone.
 - Q: What do the thumbs do?
   A: They tell us whether an answer helped, so we can improve the assistant. Tap the same thumb again to remove it.
 - Q: What are the / and @ shortcuts?
@@ -147,7 +147,7 @@ Which switch is off decides what the host sees. `GET dashboard-assistant-setting
 | Either of the above                                                 | Anyone else                                             | Same card, asks them to contact the owner (no button)                                                        |
 | Platform switch or `dashboard_assistant` missing from the allowlist | Everyone                                                | Composer stays. Sending shows the red error "The AI assistant is turned off by the platform admin." + Retry  |
 
-Hosts cannot lift a platform block, so it never shows the card or a link. The card shows before the host types for an org block, and after a failed turn for a property block. A mini switch on the card slides to on when the CTA is hovered or focused (no motion with reduced motion). **Try again** shows when a failed turn can be retried. A turn refused by an AI usage limit shows its message with no **Retry**, because it cannot work until the limit resets. Turning AI on in Settings refreshes the assistant queries, so the composer comes back without a reload. Resolver: `lib/assistantAiOff.ts` (unit tested).
+Hosts cannot lift a platform block, so it never shows the card or a link. The card shows before the host types for an org block, and after a failed turn for a property block. A mini switch on the card slides to on when the CTA is hovered or focused (no motion with reduced motion). **Try again** shows when a failed turn can be retried. Turning AI on in Settings refreshes the assistant queries, so the composer comes back without a reload. Resolver: `lib/assistantAiOff.ts` (unit tested).
 
 ---
 

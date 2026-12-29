@@ -81,6 +81,7 @@ export function AiAssistantSessionProvider({ children }: { children: ReactNode }
     pending,
     cancelledDraft,
     consumeCancelledDraft,
+    failedEdit,
     loadConversation,
     startNewConversation,
     sendMessage,
@@ -155,6 +156,11 @@ export function AiAssistantSessionProvider({ children }: { children: ReactNode }
   const [suggestionNonce, setSuggestionNonce] = useState(0);
   const [canvasBlock, setCanvasBlock] = useState<ChatBlock | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+
+  // A failed edit opens again with its text, so the composer keeps what is typed there.
+  useEffect(() => {
+    if (failedEdit) setEditingMessageId(failedEdit.messageId);
+  }, [failedEdit]);
 
   // ── Suggestions (contextual to pins, else a random starter pool) ──────────────────────────
   const pinnedModuleTypes = useMemo(
@@ -301,11 +307,11 @@ export function AiAssistantSessionProvider({ children }: { children: ReactNode }
 
   const submitEdit = useCallback(
     (messageId: string, text: string) => {
-      if (blocked()) return;
+      if (blocked() || sending || pending) return;
       setEditingMessageId(null);
       void editAndResend(messageId, text);
     },
-    [blocked, editAndResend]
+    [blocked, editAndResend, pending, sending]
   );
 
   const editLastMessage = useCallback(() => {

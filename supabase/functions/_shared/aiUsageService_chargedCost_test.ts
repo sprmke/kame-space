@@ -17,12 +17,20 @@ import {
 import { resolveVoiceReceptionistSessionBudget } from './voiceReceptionistService.ts';
 
 const ORG = 'org-1';
-const ENV_KEYS = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'AI_PLATFORM_DAILY_COST_USD_CAP'];
+const ENV_KEYS = [
+  'SUPABASE_URL',
+  'SUPABASE_SERVICE_ROLE_KEY',
+  'AI_PLATFORM_DAILY_COST_USD_CAP',
+  'POSTHOG_API_KEY',
+  'POSTHOG_HOST',
+];
 
 type Settings = Record<string, unknown>;
 
 let settings: Settings = {};
 let today = freshDay();
+let absorbedCostUsd = 0;
+let limitEvents = 0;
 
 function freshDay() {
   return {
@@ -31,7 +39,6 @@ function freshDay() {
     call_count: 0,
     estimated_cost_usd: 0,
     charged_cost_usd: 0,
-    absorbed_cost_usd: 0,
     credits_consumed: 0,
   };
 }
@@ -39,6 +46,10 @@ function freshDay() {
 /** One function for the whole file: the shared service client keeps the first `fetch` it sees. */
 function fakeFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const url = String(input);
+  if (url.startsWith('https://posthog.test')) {
+    limitEvents += 1;
+    return Promise.resolve(Response.json({ status: 1 }));
+  }
   if (url.includes('/rpc/increment_ai_platform_usage_daily')) {
     const body = JSON.parse(String(init?.body));
     today.call_count += body.p_call_count;
@@ -48,12 +59,13 @@ function fakeFetch(input: string | URL | Request, init?: RequestInit): Promise<R
     return Promise.resolve(Response.json(null));
   }
   if (url.includes('/rpc/add_ai_platform_absorbed_cost')) {
-    today.absorbed_cost_usd += JSON.parse(String(init?.body)).p_cost_usd;
+    absorbedCostUsd += JSON.parse(String(init?.body)).p_cost_usd;
     return Promise.resolve(Response.json(null));
   }
   let rows: unknown[] = [];
   if (url.includes('/ai_platform_global_settings')) rows = [settings];
   if (url.includes('/ai_platform_usage_daily')) rows = [today];
+  if (url.includes('/ai_platform_absorbed_cost_daily')) rows = [{ cost_usd: absorbedCostUsd }];
   if (url.includes('/organizations')) rows = [{ id: ORG, name: 'Test org', slug: 'test-org' }];
   return Promise.resolve(Response.json(rows));
 }
@@ -64,9 +76,13 @@ async function withUsageDb(overrides: Settings, fn: () => Promise<void>) {
   Deno.env.set('SUPABASE_URL', 'https://db.test');
   Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'test');
   Deno.env.set('AI_PLATFORM_DAILY_COST_USD_CAP', '0');
+  Deno.env.set('POSTHOG_API_KEY', 'test');
+  Deno.env.set('POSTHOG_HOST', 'https://posthog.test');
   clearAiLimitCache();
   settings = { id: 1, credit_unit_usd: 0.001, default_daily_cost_usd_limit: 10, ...overrides };
   today = freshDay();
+  absorbedCostUsd = 0;
+  limitEvents = 0;
   globalThis.fetch = fakeFetch;
   try {
     await fn();
@@ -168,6 +184,24 @@ Deno.test('only the daily limit refusal offers an upgrade, not the real-cost sto
   await withUsageDb({}, async () => {
     await record(10, 10);
     assertEquals(await offersUpgrade(), [429, true]);
+    // Both reached: the host's own limit answers first, as before. A higher limit raises both.
+    await record(20, 0);
+    assertEquals(await offersUpgrade(), [429, true]);
+  });
+  await withUsageDb({ default_daily_credit_limit: 100 }, async () => {
+    await record(30, 2);
+    assertEquals(await offersUpgrade(), [429, true]);
+  });
+});
+
+Deno.test('the real-cost stop is not reported as a credit limit reached', async () => {
+  await withUsageDb({}, async () => {
+    await record(30, 2);
+    await assertRejects(gate, AiQuotaExceededError);
+    assertEquals(limitEvents, 0);
+    await record(8, 8);
+    await assertRejects(gate, AiQuotaExceededError);
+    assertEquals(limitEvents, 1);
   });
 });
 
@@ -204,15 +238,13 @@ Deno.test('turning quotas off also lifts the real-cost stop', async () => {
   });
 });
 
-Deno.test('the super admin list flags an organization stopped by its real cost', async () => {
+Deno.test('the super admin list compares the charged cost with the daily limit', async () => {
   await withUsageDb({}, async () => {
     const filters = { search: '', planTier: '', profileCode: '', status: 'all' as const };
     const row = async () => (await loadMatrix({ ...filters, limit: 10, offset: 0 })).rows[0];
-    await record(29.99, 2);
-    assertEquals([(await row()).usage.todayCostUsd, (await row()).breach], [2, false]);
-    await record(0.01, 0);
+    await record(12, 9.5);
+    assertEquals([(await row()).usage.todayCostUsd, (await row()).breach], [9.5, false]);
+    await record(1, 0.5);
     assertEquals((await row()).breach, true);
-    settings.enforce_quotas = false;
-    assertEquals((await row()).breach, false);
   });
 });

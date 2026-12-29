@@ -141,3 +141,13 @@ Deno.test('voice start checks the AI quota before it mints a token', async () =>
   const mint = source.indexOf('await mintGeminiLiveEphemeralToken(');
   assertEquals(quota > 0 && denial > quota && mint > denial, true);
 });
+
+Deno.test('an image checks the AI quota again after its prompt is enhanced', async () => {
+  const source = await Deno.readTextFile(
+    new URL('../generate-marketing-media/index.ts', import.meta.url)
+  );
+  const enhanced = source.indexOf('await enhanceMarketingImagePrompt(');
+  const recheck = source.indexOf('await checkQuotaAndBudget(', enhanced);
+  const job = source.indexOf('await insertMarketingGenerationJob(', enhanced);
+  assertEquals(enhanced > 0 && recheck > enhanced && job > recheck, true);
+});

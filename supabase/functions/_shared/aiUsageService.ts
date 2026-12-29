@@ -726,32 +726,35 @@ async function sumPropertyMonthCostUsd(propertyId: string): Promise<number> {
 }
 
 /**
- * Whether today's real spend stops an organization. Hosts see and use up only the charged cost,
- * which is lower when a dearer provider answers, so this keeps one organization from spending
- * most of the shared platform ceiling (#973).
- */
-export function orgRealCostStopped(realCostUsd: number, dailyCostUsdLimit: number): boolean {
-  const microUsd = (usd: number) => Math.round(usd * 1_000_000);
-  return microUsd(realCostUsd) >= microUsd(dailyCostUsdLimit * ORG_REAL_COST_LIMIT_MULTIPLE);
-}
-
-/**
  * Refuses an AI call once the organization's real spend today, absorbed spend included, reaches
- * the stop. Separate from `getOrgAiUsageSummary`, which hosts see.
+ * the stop (#973). Hosts see and use up only the charged cost, which is lower when a dearer
+ * provider answers, so this is separate from `getOrgAiUsageSummary`.
  */
 async function assertOrgRealSpend(
   organizationId: string,
   dailyCostUsdLimit: number
 ): Promise<void> {
-  const { data, error } = await db()
-    .from('ai_platform_usage_daily')
-    .select('estimated_cost_usd, absorbed_cost_usd')
-    .eq('organization_id', organizationId)
-    .eq('usage_date', todayUtcDate())
-    .maybeSingle();
+  const today = todayUtcDate();
+  const [usage, absorbed] = await Promise.all([
+    db()
+      .from('ai_platform_usage_daily')
+      .select('estimated_cost_usd')
+      .eq('organization_id', organizationId)
+      .eq('usage_date', today)
+      .maybeSingle(),
+    db()
+      .from('ai_platform_absorbed_cost_daily')
+      .select('cost_usd')
+      .eq('organization_id', organizationId)
+      .eq('usage_date', today)
+      .maybeSingle(),
+  ]);
+  const error = usage.error ?? absorbed.error;
   if (error) throw new Error(error.message);
-  const realCostUsd = Number(data?.estimated_cost_usd ?? 0) + Number(data?.absorbed_cost_usd ?? 0);
-  if (orgRealCostStopped(realCostUsd, dailyCostUsdLimit)) {
+  const realCostUsd =
+    Number(usage.data?.estimated_cost_usd ?? 0) + Number(absorbed.data?.cost_usd ?? 0);
+  const microUsd = (usd: number) => Math.round(usd * 1_000_000);
+  if (microUsd(realCostUsd) >= microUsd(dailyCostUsdLimit * ORG_REAL_COST_LIMIT_MULTIPLE)) {
     throw new AiQuotaExceededError(
       'Daily AI limit reached for this organization. It resets at 8 AM Manila time.',
       false
@@ -761,7 +764,7 @@ async function assertOrgRealSpend(
 
 /**
  * Adds spend the platform absorbs to the organization's day, for the real-cost stop only. It has
- * its own column, so host usage and the super admin spend figures do not change.
+ * its own table, so host usage and the super admin spend figures do not change.
  */
 export async function recordOrgAbsorbedCost(
   organizationId: string,
@@ -1042,7 +1045,7 @@ export async function assertOrgAndPropertyAiQuota(
   try {
     await assertOrgAndPropertyAiQuotaInner(organizationId, propertyId, feature);
   } catch (err) {
-    if (isAiQuotaError(err)) {
+    if (isAiQuotaError(err) && err.upgradeHook) {
       await capturePostHogEvent('ai_credit_limit_reached', {
         logPrefix: 'ai-usage',
         groups: { organization: organizationId },
@@ -1092,7 +1095,6 @@ async function assertOrgAndPropertyAiQuotaInner(
   if (orgSummary.dailyCostRemaining <= 0) {
     throw new AiQuotaExceededError('Daily AI cost limit reached for this organization');
   }
-  await assertOrgRealSpend(organizationId, orgSettings.dailyCostUsdLimit);
 
   let propertySummary: AiUsageSummary | null = null;
   if (propertyId) {
@@ -1127,6 +1129,8 @@ async function assertOrgAndPropertyAiQuotaInner(
       );
     }
   }
+
+  await assertOrgRealSpend(organizationId, orgSettings.dailyCostUsdLimit);
 }
 
 /** Backward-compatible org-only quota check. */

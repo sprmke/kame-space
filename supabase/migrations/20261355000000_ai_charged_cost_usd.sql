@@ -4,8 +4,7 @@ ALTER TABLE public.ai_platform_usage_events
   ADD COLUMN IF NOT EXISTS charged_cost_usd NUMERIC(12, 6);
 
 ALTER TABLE public.ai_platform_usage_daily
-  ADD COLUMN IF NOT EXISTS charged_cost_usd NUMERIC(12, 6) NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS absorbed_cost_usd NUMERIC(12, 6) NOT NULL DEFAULT 0;
+  ADD COLUMN IF NOT EXISTS charged_cost_usd NUMERIC(12, 6) NOT NULL DEFAULT 0;
 
 ALTER TABLE public.ai_platform_property_usage_daily
   ADD COLUMN IF NOT EXISTS charged_cost_usd NUMERIC(12, 6) NOT NULL DEFAULT 0;
@@ -14,8 +13,6 @@ COMMENT ON COLUMN public.ai_platform_usage_events.charged_cost_usd IS
   'USD the host is charged for this call, never above estimated_cost_usd (the real cost). 0 when the platform absorbs the call. NULL for events recorded before this column existed.';
 COMMENT ON COLUMN public.ai_platform_usage_daily.charged_cost_usd IS
   'USD charged to the organization this day. Backs the host-facing daily cost limit; estimated_cost_usd backs the platform ceiling.';
-COMMENT ON COLUMN public.ai_platform_usage_daily.absorbed_cost_usd IS
-  'USD the platform spent for the organization this day outside its recorded usage: platform-only calls and paid attempts that failed over. Only the real-cost stop reads it, together with estimated_cost_usd.';
 COMMENT ON COLUMN public.ai_platform_property_usage_daily.charged_cost_usd IS
   'USD charged for this property this day. Backs the property daily cost limit.';
 
@@ -38,8 +35,8 @@ SET charged_cost_usd = LEAST(
 );
 
 -- A new parameter makes a new overload, so drop the old signatures first. Functions deployed
--- before this migration keep working: they omit p_charged_cost_usd and get the same value the
--- limit used until now.
+-- before this migration keep working: they omit p_charged_cost_usd and each call counts at the
+-- lower of its real cost and its credits, which adds up to the day's old value or less.
 DROP FUNCTION IF EXISTS public.increment_ai_platform_usage_daily(
   UUID, DATE, INT, BIGINT, BIGINT, NUMERIC, NUMERIC
 );
@@ -171,24 +168,3 @@ REVOKE ALL ON FUNCTION public.increment_ai_platform_property_usage_daily(
 GRANT EXECUTE ON FUNCTION public.increment_ai_platform_property_usage_daily(
   UUID, UUID, DATE, INT, BIGINT, BIGINT, NUMERIC, NUMERIC, NUMERIC
 ) TO service_role;
-
-CREATE FUNCTION public.add_ai_platform_absorbed_cost(
-  p_organization_id UUID,
-  p_usage_date DATE,
-  p_cost_usd NUMERIC
-)
-RETURNS VOID
-LANGUAGE sql
-SECURITY DEFINER
-SET search_path = public
-AS $$
-  INSERT INTO public.ai_platform_usage_daily (organization_id, usage_date, absorbed_cost_usd)
-  VALUES (p_organization_id, p_usage_date, p_cost_usd)
-  ON CONFLICT (organization_id, usage_date) DO UPDATE SET
-    absorbed_cost_usd = ai_platform_usage_daily.absorbed_cost_usd + EXCLUDED.absorbed_cost_usd;
-$$;
-
-REVOKE ALL ON FUNCTION public.add_ai_platform_absorbed_cost(UUID, DATE, NUMERIC)
-  FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.add_ai_platform_absorbed_cost(UUID, DATE, NUMERIC)
-  TO service_role;
