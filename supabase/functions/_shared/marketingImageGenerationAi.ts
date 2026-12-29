@@ -216,8 +216,9 @@ const POLICY_VENDOR_CODES: ReadonlySet<string> = new Set([
 /** Either vendor refused the prompt or a photo with an HTTP error instead of a finish reason. */
 function isPolicyRejection(err: AiProviderError): boolean {
   if (err.vendorCode && POLICY_VENDOR_CODES.has(err.vendorCode)) return true;
+  // A 401 or 403 reads as a key problem to the transport, but its message can still be a refusal.
   return (
-    err.code === 'bad_request' &&
+    (err.code === 'bad_request' || err.code === 'auth') &&
     /safety|moderation|responsible ai|prohibited|(content|usage) polic/i.test(err.message)
   );
 }
@@ -276,6 +277,7 @@ export async function generateMarketingImage(
       timeoutMs: step === 'openai' ? OPENAI_TIMEOUT_MS : PROVIDER_TIMEOUT_MS,
       deadlineAt: last ? deadlineAt : deadlineAt - LAST_STEP_RESERVE_MS,
       attemptsPerKey: last ? 2 : 1,
+      stopOn: isPolicyRejection,
     };
     try {
       const image =

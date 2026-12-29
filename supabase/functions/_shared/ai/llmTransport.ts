@@ -91,6 +91,8 @@ export type TransportOptions = {
    * e.g. 404 when polling a long-running operation owned by another key's project.
    */
   keySpecificStatuses?: number[];
+  /** A failure this returns true for is thrown at once: no retry and no other key. */
+  stopOn?: (error: AiProviderError) => boolean;
   /** Epoch ms after which no new attempt starts; each attempt's timeout is capped to it. */
   deadlineAt?: number;
 };
@@ -195,7 +197,7 @@ async function attemptJson(
 
   let json: Record<string, unknown>;
   try {
-    json = ((await res.json()) ?? {}) as Record<string, unknown>;
+    json = (await res.json()) as Record<string, unknown>;
   } catch {
     if (options.signal?.aborted) {
       throw new AiProviderError(provider, 'aborted', 'AI request cancelled');
@@ -289,6 +291,7 @@ async function withRetries(
         if (error.code === 'auth') sawAuth = true;
         keyError = error.code === 'auth' ? null : error;
         if (error.code === 'aborted' || error.code === 'bad_request') throw error;
+        if (options.stopOn?.(error)) throw error;
         if (error.code === 'auth') break; // key-specific: next key, no retry
         if (!error.retryable) break;
         if (attempt < attemptsPerKey - 1) {

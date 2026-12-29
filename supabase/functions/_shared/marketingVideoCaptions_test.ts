@@ -244,6 +244,10 @@ for (const [name, answer] of [
   ],
   ['says the model is gone', () => new Response('{}', { status: 404 })],
   ['asks for payment', () => new Response('', { status: 402 })],
+  [
+    'has only words past the end of the clip',
+    () => Response.json({ text: 'Hello', words: [{ word: 'Hello', start: 900, end: 901 }] }),
+  ],
   ['has no word timings', () => Response.json({ text: 'Hello', words: [{ word: 'Hello' }] })],
 ] as const) {
   Deno.test(`a Groq answer that ${name} still goes to OpenAI`, async () => {
@@ -262,6 +266,36 @@ for (const [name, answer] of [
     assertEquals(result.step.provider, 'openai');
   });
 }
+
+Deno.test('only a step with another one after it gets the short timeout', async () => {
+  const realTimeout = AbortSignal.timeout;
+  const run = async (keyFor: (provider: string) => string | undefined) => {
+    const timeouts: number[] = [];
+    AbortSignal.timeout = (ms) => {
+      timeouts.push(ms);
+      return realTimeout.call(AbortSignal, 1_000);
+    };
+    try {
+      await transcribeCaptions({
+        bytes: bytes(...text('OggS')),
+        mime: 'audio/ogg',
+        language: 'auto',
+        keyFor,
+        fetchImpl: ((url: string) =>
+          Promise.resolve(
+            url.includes('groq') && keyFor('openai')
+              ? new Response('{}', { status: 503 })
+              : whisperAnswer()
+          )) as typeof fetch,
+      });
+    } finally {
+      AbortSignal.timeout = realTimeout;
+    }
+    return timeouts;
+  };
+  assertEquals(await run((provider) => `${provider}-key`), [25_000]);
+  assertEquals(await run(groqOnly), []);
+});
 
 Deno.test('a silent clip is a valid empty answer', async () => {
   const result = await transcribeCaptions({

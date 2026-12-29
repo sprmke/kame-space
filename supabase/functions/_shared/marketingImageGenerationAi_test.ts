@@ -793,18 +793,25 @@ for (const answer of [null, { data: 'x' }, { data: [null] }, { data: [{ b64_json
   );
 }
 
-for (const [vendor, env, error] of [
-  ['Gemini', BOTH_KEYS, { message: "This prompt violates Google's Responsible AI practices." }],
-  ['Gemini', BOTH_KEYS, { message: 'The input image was flagged as prohibited content.' }],
-  ['OpenAI', FREE_AND_OPENAI, { code: 'content_policy_violation', message: 'Rejected.' }],
-  ['OpenAI', FREE_AND_OPENAI, { message: 'This request goes against our usage policies.' }],
+const TWO_FREE_KEYS = { ...BOTH_KEYS, GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'f1,f2' };
+const FREE_ONLY = { ...TWO_FREE_KEYS, OPENAI_API_KEY: undefined };
+
+for (const [vendor, env, status, error] of [
+  ['Gemini', BOTH_KEYS, 400, { message: "It violates Google's Responsible AI practices." }],
+  ['Gemini', BOTH_KEYS, 400, { message: 'The input image was flagged as prohibited content.' }],
+  ['Gemini', BOTH_KEYS, 403, { message: 'This prompt was rejected by our moderation system.' }],
+  ['Gemini, two keys,', FREE_ONLY, 403, { message: 'Blocked for safety reasons.' }],
+  ['OpenAI', FREE_AND_OPENAI, 400, { code: 'content_policy_violation', message: 'Rejected.' }],
+  ['OpenAI', FREE_AND_OPENAI, 400, { message: 'This request goes against our usage policies.' }],
+  ['OpenAI', FREE_AND_OPENAI, 403, { message: 'This request goes against our usage policies.' }],
+  ['OpenAI', FREE_AND_OPENAI, 500, { code: 'moderation_blocked', message: 'Rejected.' }],
 ] as const) {
-  Deno.test(`generateMarketingImage: a ${vendor} 400 "${error.message}" ends the call`, () =>
+  Deno.test(`generateMarketingImage: a ${vendor} ${status} "${error.message}" ends the call`, () =>
     withEnv(env, async () => {
       let calls = 0;
       globalThis.fetch = (() => {
         calls += 1;
-        return Promise.resolve(jsonResponse({ error }, 400));
+        return Promise.resolve(jsonResponse({ error }, status));
       }) as typeof fetch;
 
       try {
@@ -816,6 +823,22 @@ for (const [vendor, env, error] of [
     })
   );
 }
+
+Deno.test('generateMarketingImage: a rejected key still moves to the next provider', () =>
+  withEnv(BOTH_KEYS, async () => {
+    globalThis.fetch = ((url: string) =>
+      Promise.resolve(
+        String(url).includes('openai')
+          ? jsonResponse(OPENAI_IMAGE_BODY)
+          : jsonResponse({ error: { message: 'The caller does not have permission' } }, 403)
+      )) as typeof fetch;
+    try {
+      assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'openai');
+    } finally {
+      restoreFetch();
+    }
+  })
+);
 
 const OPENAI_ONLY = {
   OPENAI_API_KEY: 'oa',

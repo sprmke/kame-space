@@ -114,8 +114,11 @@ const MAX_REFERENCE_IDS = 14;
 /** Video jobs run for up to ~6 minutes (Veo p99); expire the row if it never finishes. */
 const VIDEO_JOB_TTL_MS = 45 * 60_000;
 
-/** Past the function's own 150 s limit: a job still open then lost its function mid-image. */
-const IMAGE_JOB_TTL_MS = 10 * 60_000;
+/**
+ * Past the function's own 150 s limit, so a job still open then lost its function mid-image, and
+ * before AI Studio stops polling at 8 minutes (STUCK_PROCESSING_MS), so the host sees it fail.
+ */
+const IMAGE_JOB_TTL_MS = 5 * 60_000;
 /** Formats Veo accepts for the first frame. */
 const VIDEO_START_FRAME_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 

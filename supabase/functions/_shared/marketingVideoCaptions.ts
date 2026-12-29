@@ -161,7 +161,7 @@ function failsOver(error: unknown): boolean {
   );
 }
 
-/** Two steps fit inside the handler's 60 s budget, so a hung Groq still falls back. */
+/** For a step with another one after it, so a hung Groq still falls back within the caller's limit. */
 const CAPTION_STEP_TIMEOUT_MS = 25_000;
 
 /**
@@ -188,7 +188,8 @@ export async function transcribeCaptions(input: {
   if (steps.length === 0) throw new SpeechProviderError('Speech budget cap is reached', false);
 
   let lastError: unknown = null;
-  for (const { step, apiKey } of steps) {
+  for (const [index, { step, apiKey }] of steps.entries()) {
+    const last = index === steps.length - 1;
     try {
       const raw = await transcribeSpeech({
         provider: step.provider,
@@ -201,11 +202,15 @@ export async function transcribeCaptions(input: {
         fetchImpl: input.fetchImpl,
         signal: AbortSignal.any([
           ...(input.signal ? [input.signal] : []),
-          AbortSignal.timeout(CAPTION_STEP_TIMEOUT_MS),
+          ...(last ? [] : [AbortSignal.timeout(CAPTION_STEP_TIMEOUT_MS)]),
         ]),
       });
+      const words = normalizeWords(raw.words, Math.round(CAPTION_AUDIO_MAX_SECONDS * 1000));
+      if (words.length === 0 && !raw.silent) {
+        throw new SpeechProviderError('Speech service sent no word inside the clip', true, 200);
+      }
       return {
-        words: normalizeWords(raw.words, Math.round(CAPTION_AUDIO_MAX_SECONDS * 1000)),
+        words,
         language: raw.language,
         seconds: raw.seconds,
         step,

@@ -31,6 +31,8 @@ export class SpeechProviderError extends Error {
 export type RawSpeechResult = {
   /** Words as the provider sent them, in seconds. Not yet cleaned. */
   words: unknown;
+  /** The provider heard no speech. */
+  silent: boolean;
   language: string | null;
   /** Audio length the provider measured, 0 when it did not say. */
   seconds: number;
@@ -108,6 +110,7 @@ export async function transcribeSpeech(input: {
   }
   return {
     words: json.words,
+    silent,
     language: typeof json.language === 'string' ? json.language.slice(0, 12) : null,
     seconds:
       typeof json.duration === 'number' && Number.isFinite(json.duration) ? json.duration : 0,
