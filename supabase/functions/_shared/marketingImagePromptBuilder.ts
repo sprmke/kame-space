@@ -24,8 +24,8 @@
  */
 
 import { generateText } from './ai/llmClient.ts';
-import { AiProviderError, isGeminiConfigured, type AiProvider } from './ai/llmTransport.ts';
-import { isPolicyRejection } from './ai/policyRefusal.ts';
+import { AiProviderError, type AiProvider } from './ai/llmTransport.ts';
+import { mayBeRefusal } from './ai/policyRefusal.ts';
 import { definePrompt } from './ai/prompt.ts';
 import { withUntrustedDataRule, wrapUntrusted } from './ai/untrusted.ts';
 import { resolveAmenityLabels } from './publicPropertyAmenities.ts';
@@ -262,8 +262,6 @@ export async function enhanceMarketingImagePrompt(
     property: input.property,
   });
 
-  if (!isGeminiConfigured()) return { prompt: fallback, enhanced: false };
-
   const propertyLine = describeProperty(input.property ?? null);
   const platformLine = resolvePlatformIntent(input.aspectRatio).framing;
 
@@ -320,7 +318,7 @@ export async function enhanceMarketingImagePrompt(
     }
     return { prompt: scene, enhanced: true };
   } catch (err) {
-    if (err instanceof AiProviderError && isPolicyRejection(err)) {
+    if (err instanceof AiProviderError && mayBeRefusal(err)) {
       return { prompt: fallback, enhanced: false, refusedBy: err.provider };
     }
     console.warn('[marketingImagePromptBuilder] enhancement failed open:', (err as Error).message);

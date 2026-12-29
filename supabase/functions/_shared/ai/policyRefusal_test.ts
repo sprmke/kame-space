@@ -1,7 +1,7 @@
 import { assertEquals, assertThrows } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import { AiProviderError } from './llmTransport.ts';
-import { assertNotRefused, isPolicyRejection } from './policyRefusal.ts';
+import { assertNotRefused, isPolicyRejection, mayBeRefusal } from './policyRefusal.ts';
 
 const REFUSED: Array<[string, unknown]> = [
   ['gemini block reason', { promptFeedback: { blockReason: 'BLOCKLIST' } }],
@@ -104,6 +104,13 @@ Deno.test("isPolicyRejection: Google's reason tells an account problem from a re
     [true, true, true]
   );
   assertEquals(rejected('CONSUMER_SUSPENDED', 'Blocked by the content policy.'), true);
+});
+
+Deno.test('mayBeRefusal: a good answer lost on its way may have been one', () => {
+  const lost = (code: 'timeout' | 'network', status: number | null) =>
+    mayBeRefusal(new AiProviderError('gemini', code, 'lost', status));
+  assertEquals([lost('timeout', 200), lost('network', 200)], [true, true]);
+  assertEquals([lost('timeout', null), lost('timeout', 503)], [false, false]);
 });
 
 Deno.test('isPolicyRejection: an ordinary failure is not a refusal', () => {

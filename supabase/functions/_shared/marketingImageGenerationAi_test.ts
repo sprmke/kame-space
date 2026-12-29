@@ -817,6 +817,7 @@ for (const name of [
   'lost its connection',
   'met a 504',
   'met a proxy 503',
+  'met a 500 with a message',
   'never went out',
 ]) {
   Deno.test(`generateMarketingImage: an OpenAI call that ${name} is counted once at most`, () =>
@@ -842,6 +843,9 @@ for (const name of [
           if (!url.includes('api.openai.com')) return Promise.resolve(jsonResponse([]));
           calls += 1;
           if (name === 'met a 504') return Promise.resolve(jsonResponse({}, 504));
+          if (name === 'met a 500 with a message') {
+            return Promise.resolve(jsonResponse({ error: { message: 'Overloaded.' } }, 500));
+          }
           if (name === 'met a proxy 503') {
             return Promise.resolve(new Response('<html>', { status: 503 }));
           }
@@ -1002,7 +1006,6 @@ Deno.test('generateMarketingImage: a rejected key still moves to the next provid
 for (const [name, text, status, next] of [
   ['a 403 that breaks off', null, 403, false],
   ['a 503 that breaks off', null, 503, true],
-  ['a 200 that breaks off', null, 200, true],
   ['a 403 that is not JSON', '<html>', 403, false],
   ['a 400 with no message', '{"error":{}}', 400, false],
   ['a 400 with only a general code', '{"error":{"code":"bad"}}', 400, false],
@@ -1044,6 +1047,35 @@ for (const [name, text, status, next] of [
   );
 }
 
+Deno.test('generateMarketingImage: a lost Gemini answer stays with the Gemini keys', () =>
+  withEnv(
+    { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: 'free1', OPENAI_API_KEY: 'openai' },
+    async () => {
+      for (const works of [true, false]) {
+        const used: string[] = [];
+        globalThis.fetch = ((_url: string, init: RequestInit) => {
+          used.push(new Headers(init.headers).get('x-goog-api-key') ?? 'openai');
+          if (used.length > 1) {
+            return Promise.resolve(
+              works ? jsonResponse(imageResponseBody()) : jsonResponse({}, 503)
+            );
+          }
+          const body = new ReadableStream({ pull: (c) => c.error(new TypeError('reset')) });
+          return Promise.resolve(new Response(body, { status: 200 }));
+        }) as typeof fetch;
+        try {
+          const image = generateMarketingImage(IMAGE_INPUT);
+          if (works) assertEquals((await image).provider, 'gemini');
+          else await assertRejects(() => image, GenerationProviderError);
+          assertEquals(used, works ? ['paid', 'free1'] : ['paid', 'free1', 'free1']);
+        } finally {
+          restoreFetch();
+        }
+      }
+    }
+  )
+);
+
 Deno.test('generateMarketingImage: OpenAI is asked twice when no free key is left', () =>
   withEnv(
     { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'free1', OPENAI_API_KEY: 'openai' },
@@ -1061,7 +1093,7 @@ Deno.test('generateMarketingImage: OpenAI is asked twice when no free key is lef
         }
         return Promise.resolve(
           used.length === 2
-            ? jsonResponse({ error: { message: 'Overloaded.' } }, 503)
+            ? jsonResponse({ error: { message: 'Slow down.' } }, 429)
             : jsonResponse(OPENAI_IMAGE_BODY)
         );
       }) as typeof fetch;

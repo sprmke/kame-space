@@ -85,6 +85,13 @@ export function isPolicyRejection(err: AiProviderError): boolean {
   );
 }
 
+/** Like `isPolicyRejection`, and a good answer that was lost on its way: vendors refuse in those too,
+ * and nobody read it. */
+export function mayBeRefusal(err: AiProviderError): boolean {
+  const lost = err.status === 200 && (err.code === 'timeout' || err.code === 'network');
+  return lost || isPolicyRejection(err);
+}
+
 type SafetyRatings = Array<{ blocked?: boolean } | null>;
 
 type GeminiAnswer = {

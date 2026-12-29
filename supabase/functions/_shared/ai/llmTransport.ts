@@ -230,7 +230,7 @@ async function attemptJson(
       );
     }
     if (options.brokenAnswerIsLost && res.ok && !(err instanceof SyntaxError)) {
-      throw new AiProviderError(provider, 'network', 'The answer broke off');
+      throw new AiProviderError(provider, 'network', 'The answer broke off', res.status);
     }
     json = {};
   }

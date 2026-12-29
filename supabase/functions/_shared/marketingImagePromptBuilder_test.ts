@@ -371,6 +371,43 @@ for (const [name, body, status] of REFUSALS) {
   );
 }
 
+Deno.test('enhanceMarketingImagePrompt: an override works without a Gemini key', () =>
+  withEnv(
+    {
+      GEMINI_API_KEY: undefined,
+      GEMINI_API_KEYS: undefined,
+      OPENAI_API_KEY: 'openai',
+      AI_CHAIN_OVERRIDE_MARKETING_IMAGE_PROMPT_ENHANCE: 'openai',
+      AI_RESPONSE_CACHE_DISABLED: '1',
+    },
+    async () => {
+      resetBreakersForTests();
+      globalThis.fetch = ((input: string | URL | Request) =>
+        Promise.resolve(
+          jsonResponse(
+            String(input).includes('api.openai.com')
+              ? { choices: [{ finish_reason: 'stop', message: { refusal: 'I cannot do that.' } }] }
+              : []
+          )
+        )) as typeof fetch;
+      try {
+        const result = await enhanceMarketingImagePrompt({
+          organizationId: 'org-1',
+          propertyId: 'prop-1',
+          prompt: 'bright living room',
+          aspectRatio: '1:1',
+          property: PROPERTY,
+          hasReferenceImages: false,
+        });
+        assertEquals([result.enhanced, result.refusedBy], [false, 'openai']);
+      } finally {
+        restoreFetch();
+        resetBreakersForTests();
+      }
+    }
+  )
+);
+
 /**
  * Regression test for a real bug caught by live-key testing: the per-attempt
  * AbortController/timeout used to be created ONCE, outside the key-rotation loop,

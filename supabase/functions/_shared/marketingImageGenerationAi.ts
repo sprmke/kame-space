@@ -16,11 +16,10 @@ import {
   geminiModelPath,
   geminiRequest,
   openAiImages,
-  UNREAD_BODY,
   type AiProvider,
   type TransportOptions,
 } from './ai/llmTransport.ts';
-import { geminiBlocked, isPolicyRejection } from './ai/policyRefusal.ts';
+import { geminiBlocked, isPolicyRejection, mayBeRefusal } from './ai/policyRefusal.ts';
 import { recordProviderSpend, stepsWithinBudget } from './ai/providerBudget.ts';
 import { isProviderConfigured, providerKeys, type ProviderId } from './ai/providers.ts';
 import {
@@ -203,17 +202,13 @@ function openAiCanRead(references: ReferenceInlineData[]): boolean {
   );
 }
 
-/** A gateway in front of OpenAI gave up waiting, or lost the connection. */
-const GATEWAY_STATUSES: ReadonlySet<number | null> = new Set([408, 502, 504, 520, 522, 524]);
-
 /** OpenAI can charge for a picture it made but could not hand over, so it is not asked again. */
 const isUnanswered = (err: unknown): boolean =>
   err instanceof AiProviderError &&
   (err.code === 'timeout' ||
     err.code === 'network' ||
-    GATEWAY_STATUSES.has(err.status) ||
-    // A proxy's error page: OpenAI's own errors are readable.
-    ((err.status ?? 0) >= 500 && err.vendorCode === UNREAD_BODY));
+    err.status === 408 ||
+    (err.status ?? 0) >= 500);
 
 const NO_IMAGE = 'The model did not return an image. Try rephrasing.';
 
@@ -274,6 +269,7 @@ export async function generateMarketingImage(
   const deadlineAt = (input.startedAt ?? Date.now()) + IMAGE_DEADLINE_MS;
   let queue = [...steps];
   let geminiTimedOut = false;
+  let geminiAnswerLost = false;
   const triedFreeKeys = new Set<string>();
   const untriedFreeKeys = () =>
     providerKeys('gemini_free').filter((key) => !triedFreeKeys.has(key));
@@ -297,9 +293,12 @@ export async function generateMarketingImage(
       brokenAnswerIsLost: true,
       attemptsPerKey: last && own.length === 1 ? 2 : 1,
       onAttempt: (key) => step === 'gemini_free' && triedFreeKeys.add(key),
-      stopOn: (err) =>
-        isPolicyRejection(err) ||
-        (step === 'openai' ? isUnanswered(err) : beforeOpenAi && err.code === 'timeout'),
+      stopOn: (err) => {
+        if (isPolicyRejection(err)) return true;
+        if (step === 'openai') return isUnanswered(err);
+        geminiAnswerLost ||= mayBeRefusal(err);
+        return beforeOpenAi && err.code === 'timeout';
+      },
     };
     try {
       const image =
@@ -329,6 +328,7 @@ export async function generateMarketingImage(
           // One key's own problem, such as its region: the pool stops there, another key may work.
           queue.unshift(step);
         }
+        if (geminiAnswerLost) queue = queue.filter((next) => next !== 'openai');
       } else if (err instanceof GenerationOutputError) {
         lastError = err;
         // A picture that cannot be used: a free key not asked yet draws it before another provider.

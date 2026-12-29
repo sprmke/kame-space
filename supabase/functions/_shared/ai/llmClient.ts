@@ -60,7 +60,7 @@ import {
   type LlmPart,
   type NeutralRequest,
 } from './providerAdapters.ts';
-import { assertNotRefused, isPolicyRejection } from './policyRefusal.ts';
+import { assertNotRefused, mayBeRefusal } from './policyRefusal.ts';
 import type { PromptRef } from './prompt.ts';
 import { recordProviderSpend } from './providerBudget.ts';
 import {
@@ -104,7 +104,7 @@ export type LlmRequest = {
   /** Attempts per key for transient failures (default 2). Use 1 on latency-critical, fail-open paths. */
   attemptsPerKey?: number;
   signal?: AbortSignal;
-  /** End the call when a provider refuses the prompt (`isPolicyRejection`): no other key or step
+  /** End the call when a provider refuses the prompt (`mayBeRefusal`): no other key or step
    * gets it, and the caller sees the refusal. By default a refusal is an empty answer. */
   stopOnRefusal?: boolean;
   /** Short-term response cache (aiQuotaCache). `shouldStore` lets callers cache only accepted output. */
@@ -168,7 +168,7 @@ function callStep(
 ): Promise<Completion> {
   const { provider, model } = step;
   const keys = providerKeys(provider);
-  const transport = stopOnRefusal ? { ...rest, stopOn: isPolicyRejection } : rest;
+  const transport = stopOnRefusal ? { ...rest, stopOn: mayBeRefusal } : rest;
   const vendor = providerVendor(provider);
   const read =
     (parse: (json: unknown) => Completion) =>
@@ -266,7 +266,7 @@ async function callProviders(
     {
       deadlineMs: config.deadlineMs,
       pii: config.pii,
-      stopOn: req.stopOnRefusal ? isPolicyRejection : undefined,
+      stopOn: req.stopOnRefusal ? mayBeRefusal : undefined,
       onTrip:
         organizationId && mode !== 'none' ? (trip) => void reportBreakerTrip(trip) : undefined,
       notConfigured: () =>
