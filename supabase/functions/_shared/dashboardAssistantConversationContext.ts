@@ -266,6 +266,29 @@ export function collectKnownFacts(messages: readonly ConversationMessageRow[]): 
   return capEntityRefs(dedupeEntityRefs(all));
 }
 
+/** Leaves out plan cards this conversation has no plan for: a model could write one before the server
+ * stopped it, and the next turn would quote it as a real offer. */
+async function withRealPlans(
+  // deno-lint-ignore no-explicit-any
+  sb: any,
+  conversationId: string,
+  messages: ConversationMessageRow[]
+): Promise<ConversationMessageRow[]> {
+  const isPlan = (block: { type?: unknown } | null) => block?.type === 'action_plan';
+  const blocksOf = (row: ConversationMessageRow) => (Array.isArray(row.blocks) ? row.blocks : []);
+  if (!messages.some((row) => blocksOf(row).some(isPlan))) return messages;
+  const { data, error } = await sb
+    .from('ai_dashboard_assistant_action_plans')
+    .select('id')
+    .eq('conversation_id', conversationId);
+  if (error) throw new Error(`Failed to load conversation plans: ${error.message}`);
+  const real = new Set((data ?? []).map((plan: { id: string }) => plan.id));
+  return messages.map((row) => ({
+    ...row,
+    blocks: blocksOf(row).filter((block) => !isPlan(block) || real.has(block.planId)),
+  }));
+}
+
 /**
  * Load prior messages for this conversation (excludes the current user row when provided).
  */
@@ -289,10 +312,11 @@ export async function loadConversationContext(
   }
 
   const excludeId = options?.excludeMessageId ?? null;
-  const recent = ((data ?? []) as ConversationMessageRow[])
+  const rows = ((data ?? []) as ConversationMessageRow[])
     .filter((row) => !excludeId || row.id !== excludeId)
     .reverse()
     .slice(-MAX_PRIOR_MESSAGES);
+  const recent = await withRealPlans(sb, conversationId, rows);
 
   return {
     summary: buildConversationSummary(recent),

@@ -96,9 +96,21 @@ const TEXTS: ReadonlySet<string> = new Set([
   'prompt',
 ]);
 
-/** Fields only the server sets: `hydrated` spares a card the grounding check, a row target opens a
- * booking, and the browser loads a picture at once. */
-const SERVER_FIELDS: ReadonlySet<string> = new Set(['hydrated', 'rowTargets', 'imageUrl']);
+/** Fields only the server sets: `hydrated` spares a card the grounding check, and the browser loads a
+ * picture at once. */
+const SERVER_FIELDS: ReadonlySet<string> = new Set(['hydrated', 'imageUrl']);
+
+/** A table's rows are keyed by column name, so its cells stay as they are. */
+function withoutServerFields(block: unknown): { type?: unknown } {
+  const { type } = (block ?? {}) as { type?: unknown };
+  if (type === 'data_table') {
+    const { hydrated: _hydrated, ...table } = block as { hydrated?: unknown };
+    return table;
+  }
+  return JSON.parse(
+    JSON.stringify(block, (name, value) => (SERVER_FIELDS.has(name) ? undefined : value))
+  );
+}
 
 /** A card or a row in one: every field is a plain value, except the lists and groups cards have. */
 function isDrawable(entry: unknown): boolean {
@@ -131,12 +143,8 @@ function isReadableBlock(block: unknown): boolean {
 /** Stage 1: sanitize → hydrate from tools → drop ungrounded blocks → sanitize → never empty. */
 export function shapeCandidateBlocks(input: ShapeCandidateInput): ShapeCandidateResult {
   const draft = (input.draftText ?? '').trim();
-  const modelBlocks: Array<{ type?: unknown }> = JSON.parse(
-    JSON.stringify(input.modelBlocks, (name, value) =>
-      SERVER_FIELDS.has(name) ? undefined : value
-    )
-  );
-  const written = modelBlocks
+  const written = input.modelBlocks
+    .map(withoutServerFields)
     .filter((block) => isReadableBlock(block) && !SERVER_BLOCKS.has(block.type))
     // Only the submit handler marks a form as sent.
     .map((block) => (block.type === 'dynamic_form' ? { ...block, status: 'pending' } : block));

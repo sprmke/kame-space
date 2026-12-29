@@ -4,6 +4,7 @@ import {
   buildConversationSummary,
   collectKnownFacts,
   conversationContextPromptSection,
+  loadConversationContext,
   openPlanStepsFromLastAssistantMessage,
   priorMessagesToGeminiHistory,
   type ConversationMessageRow,
@@ -151,6 +152,40 @@ Deno.test('a plan the host cancelled is quoted as cancelled', () => {
     'Cancelled by the host: Send the guest a message.',
     'cancelled plan'
   );
+});
+
+Deno.test('a plan card without a plan behind it is not quoted', async () => {
+  const card = (planId: string, summary: string) => ({
+    type: 'action_plan',
+    planId,
+    status: 'proposed',
+    steps: [{ summary }],
+  });
+  const tables: Record<string, unknown[]> = {
+    ai_dashboard_assistant_messages: [
+      {
+        id: 'm2',
+        role: 'assistant',
+        blocks: [card('p1', 'Send the guest a message'), card('made-up', 'Delete the listing')],
+      },
+      { id: 'm1', role: 'user', content_text: 'Tell the guest' },
+    ],
+    ai_dashboard_assistant_action_plans: [{ id: 'p1' }],
+  };
+  const sb = {
+    from(table: string) {
+      const query = Object.assign(Promise.resolve({ data: tables[table], error: null }), {
+        select: () => query,
+        eq: () => query,
+        order: () => query,
+        limit: () => query,
+      });
+      return query;
+    },
+  };
+  const { summary } = await loadConversationContext(sb, 'c1');
+  assertEqual(summary.includes('Offered for review: Send the guest a message.'), true, 'real plan');
+  assertEqual(summary.includes('Delete the listing'), false, 'made-up plan');
 });
 
 Deno.test('the result of a plan is never cut off by the texts before it', () => {

@@ -119,7 +119,12 @@ Deno.test('shapeCandidateBlocks - a model cannot add a picture or a row link', (
   const imageUrl = 'https://example.com/a.png';
   const card = { type: 'entity_card', title: 'Unit' };
   const units = { type: 'carousel', title: 'Units', items: [{ title: 'A' }] };
-  const table = { type: 'data_table', title: 'Units', columns: ['Name'], rows: [{ Name: 'A' }] };
+  const table = {
+    type: 'data_table',
+    title: 'Units',
+    columns: ['Name', 'imageUrl'],
+    rows: [{ Name: 'A', imageUrl: 'none' }],
+  };
   const { blocks } = shapeCandidateBlocks({
     modelBlocks: [
       { ...card, imageUrl },

@@ -270,8 +270,9 @@ function readGeminiAnswer(json: unknown): ToolTurn {
   if (parts && !parts.every(isReadablePart)) throw new Error('a part that cannot be read');
   const turn = geminiTurn(json);
   const finish = (candidates as Array<{ finishReason?: string }> | undefined)?.[0]?.finishReason;
-  if (!turn.text && turn.toolCalls.length === 0 && BROKEN_CALL_FINISHES.has(finish)) {
-    throw new Error(`finished with ${finish}`);
+  const broken = finish ? BROKEN_CALL_FINISHES.has(finish) : !promptFeedback?.blockReason;
+  if (!turn.text && turn.toolCalls.length === 0 && broken) {
+    throw new Error(`blank answer, finished with ${finish}`);
   }
   return turn;
 }
