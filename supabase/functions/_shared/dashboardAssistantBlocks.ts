@@ -593,7 +593,8 @@ function sanitizeDynamicFormField(field: DynamicFormField): DynamicFormField | n
   const key = asDisplay(field.key);
   const label = asDisplay(field.label);
   const fieldType = DYNAMIC_FORM_FIELD_TYPES.has(field.fieldType) ? field.fieldType : null;
-  if (!key || !label || !fieldType) return null;
+  // A name every object has, such as `constructor`, would read as already filled in.
+  if (!key || key in {} || !label || !fieldType) return null;
 
   const next: DynamicFormField = { fieldType, key, label };
   const placeholder = asDisplay(field.placeholder);

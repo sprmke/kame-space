@@ -121,23 +121,15 @@ function messageSnippet(row: ConversationMessageRow): string {
     return text || attachmentNote;
   }
   // The blocks are what the host was shown. `content_text` of an older row can hold a draft the
-  // safety check refused, so it is read only when a row has no blocks at all.
+  // safety check refused, and the chat never shows it, so it is not read here.
   // Titles and button labels skip that check, so they stand in only when nothing else was shown.
-  if (Array.isArray(row.blocks) && row.blocks.length > 0) {
-    const said = row.blocks.filter((block) => CHECKED_BLOCKS.has(block?.type));
-    const plans = row.blocks.filter((block) => block?.type === 'action_plan');
-    // The result of a plan is the last text of its message. It goes first and the plan itself last,
-    // so the result is never the part that is cut off.
-    const checked = plans.length > 0 ? [...said.slice(-1), ...said.slice(0, -1), ...plans] : said;
-    return assistantBlocksToSnippet(checked) || assistantBlocksToSnippet(row.blocks);
-  }
-  const fromText = asText(row.content_text);
-  if (fromText) {
-    return fromText.length <= MAX_ASSISTANT_SNIPPET
-      ? fromText
-      : `${fromText.slice(0, MAX_ASSISTANT_SNIPPET - 1)}…`;
-  }
-  return '';
+  const blocks = Array.isArray(row.blocks) ? row.blocks : [];
+  const said = blocks.filter((block) => CHECKED_BLOCKS.has(block?.type));
+  const plans = blocks.filter((block) => block?.type === 'action_plan');
+  // The result of a plan is the last text of its message. It goes first and the plan itself last,
+  // so the result is never the part that is cut off.
+  const checked = plans.length > 0 ? [...said.slice(-1), ...said.slice(0, -1), ...plans] : said;
+  return assistantBlocksToSnippet(checked) || assistantBlocksToSnippet(blocks);
 }
 
 function attachmentPathsNote(attachments: unknown): string {

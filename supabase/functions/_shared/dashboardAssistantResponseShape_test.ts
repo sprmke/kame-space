@@ -159,7 +159,11 @@ Deno.test('shapeCandidateBlocks - a form from the model is never already sent', 
     type: 'dynamic_form',
     formId: 'f1',
     status: 'submitted',
-    fields: [{ key: 'note', label: 'Note', fieldType: 'text' }],
+    fields: ['note', 'constructor', '__proto__'].map((key) => ({
+      key,
+      label: 'Note',
+      fieldType: 'text',
+    })),
   };
   const { blocks } = shapeCandidateBlocks({
     modelBlocks: [form],
@@ -169,8 +173,10 @@ Deno.test('shapeCandidateBlocks - a form from the model is never already sent', 
     userMessage: 'Add a note',
   });
   assertEquals(
-    blocks.map((block) => (block.type === 'dynamic_form' ? block.status : block.type)),
-    ['pending']
+    blocks.map((block) =>
+      block.type === 'dynamic_form' ? [block.status, block.fields.map((f) => f.key)] : block.type
+    ),
+    [['pending', ['note']]]
   );
 });
 

@@ -45,7 +45,12 @@ Deno.test('priorMessagesToGeminiHistory starts with user and merges same roles',
     { id: 'a', role: 'assistant', content_text: 'orphan' },
     { id: 'b', role: 'user', content_text: 'first' },
     { id: 'c', role: 'user', content_text: 'second' },
-    { id: 'd', role: 'assistant', content_text: 'reply' },
+    {
+      id: 'd',
+      role: 'assistant',
+      content_text: 'reply',
+      blocks: [{ type: 'text', text: 'reply' }],
+    },
   ]);
   assertEqual(history[0]?.role, 'user', 'starts with user');
   assertEqual(
@@ -96,6 +101,20 @@ Deno.test('a stored draft the host never saw does not reach a later turn', () =>
   assertEqual(sent.includes("I can't share that response."), true, 'shown text is sent');
   assertEqual(sent.includes('Add a filter reminder'), true, 'shown plan is sent');
   assertEqual(sent.includes('unchecked label'), false, 'button label is not sent');
+});
+
+Deno.test('a stored draft without blocks is not sent, since the chat never showed it', () => {
+  const messages: ConversationMessageRow[] = [
+    { id: '1', role: 'user', content_text: 'Who is staying?' },
+    { id: '2', role: 'assistant', content_text: 'A draft with a guest phone number', blocks: [] },
+    { id: '3', role: 'user', content_text: 'And now?' },
+  ];
+  const sent = JSON.stringify([
+    buildConversationSummary(messages),
+    priorMessagesToGeminiHistory(messages),
+  ]);
+  assertEqual(sent.includes('phone number'), false, 'draft is not sent');
+  assertEqual(sent.includes('And now?'), true, 'host text is sent');
 });
 
 Deno.test('a plan is quoted as offered, never as done', () => {

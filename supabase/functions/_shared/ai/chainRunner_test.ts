@@ -287,6 +287,31 @@ Deno.test(
   }
 );
 
+Deno.test('runChain - a tool loop step keeps its whole timeout when both models fit', async () => {
+  for (const [deadlineMs, expected] of [
+    [110_000, 54],
+    [60_000, 45],
+    [50_000, 36],
+    [20_000, 9],
+  ]) {
+    setup();
+    let seconds = 0;
+    await runChain(
+      [
+        { ...step('gemini_free'), timeoutMs: 45_000 },
+        { ...step('gemini_paid'), timeoutMs: 45_000 },
+        CLAUDE,
+      ],
+      (_, ctx) => {
+        seconds ||= Math.round((ctx.deadlineAt - Date.now()) / 1000);
+        return Promise.resolve('ok');
+      },
+      { ...options, deadlineMs, toolLoop: true }
+    );
+    assertEquals([deadlineMs, seconds], [deadlineMs, expected]);
+  }
+});
+
 Deno.test('runChain - the tool loop and text calls do not pause each other', async () => {
   for (const toolLoop of [true, false]) {
     setup();

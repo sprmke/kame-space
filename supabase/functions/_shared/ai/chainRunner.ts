@@ -45,6 +45,8 @@ import { allowsPii, providerVendor } from './providers.ts';
 const MIN_STEP_MS = 1_000;
 /** Time a step needs after its cutoff to settle (timeout and retry cleanup). */
 const HANDOFF_MARGIN_MS = 250;
+/** The tool loop: enough for another model to answer a round. */
+const OTHER_MODEL_MS = 12_000;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const FAILURE_WINDOW_MS = 2 * MINUTE_MS;
@@ -153,8 +155,9 @@ export async function runChain<T>(
     deadlineMs: number;
     notConfigured: () => AiProviderError;
     pii: boolean;
-    /** The tool loop: a step may use at most half of the time left while another model comes after
-     * it, and failures count on the tool loop's own breaker. */
+    /** The tool loop: while another model comes after it, a step may use half of the time left, or
+     * one whole timeout when that still leaves the other model `OTHER_MODEL_MS`. Failures count on
+     * the tool loop's own breaker. */
     toolLoop?: boolean;
     onTrip?: (trip: BreakerTrip) => void;
   }
@@ -190,10 +193,13 @@ export async function runChain<T>(
     const now = Date.now();
     const reservedAt = deadlineAt - laterProviders.size * (MIN_STEP_MS + HANDOFF_MARGIN_MS);
     const hasOtherModel = later.some((s) => s.model !== step.model);
-    const halved = options.toolLoop && hasOtherModel;
+    const shared = Math.max(
+      now + (reservedAt - now) / 2,
+      Math.min(now + step.timeoutMs, reservedAt - OTHER_MODEL_MS)
+    );
     const stepDeadlineAt = Math.min(
       deadlineAt,
-      Math.max(halved ? now + (reservedAt - now) / 2 : reservedAt, now + MIN_STEP_MS)
+      Math.max(options.toolLoop && hasOtherModel ? shared : reservedAt, now + MIN_STEP_MS)
     );
     let streamed = false;
     try {
