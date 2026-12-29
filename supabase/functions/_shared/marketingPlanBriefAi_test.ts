@@ -55,6 +55,8 @@ function stubModel(answerKey: (key: string) => string, extraIds: string[]): void
 const ENV_KEYS = [
   'GEMINI_API_KEYS',
   'OPENAI_API_KEY',
+  'GEMINI_MODEL_OVERRIDE',
+  'GEMINI_MODEL_OVERRIDE_MARKETING_PLAN_BRIEF',
   'AI_RESPONSE_CACHE_DISABLED',
   'AI_CHAIN_OVERRIDE_MARKETING_PLAN_BRIEF',
 ] as const;
@@ -70,6 +72,8 @@ async function draftWith(
   Deno.env.set('GEMINI_API_KEYS', 'free1');
   Deno.env.set('OPENAI_API_KEY', 'test');
   Deno.env.set('AI_RESPONSE_CACHE_DISABLED', '1');
+  Deno.env.delete('GEMINI_MODEL_OVERRIDE');
+  Deno.env.delete('GEMINI_MODEL_OVERRIDE_MARKETING_PLAN_BRIEF');
   Deno.env.set('AI_CHAIN_OVERRIDE_MARKETING_PLAN_BRIEF', provider);
   resetKeyRotationForTests();
   resetBreakersForTests();

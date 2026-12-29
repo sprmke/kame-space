@@ -71,12 +71,21 @@ function nameForModel(propertyName: string): string | null {
   return fails ? null : propertyName;
 }
 
-/** A stored title that goes back to the model, without a name the model is not given. */
-export function titleForModel(title: string, propertyName: string): string {
-  if (nameForModel(propertyName) || !propertyName.trim()) return title;
+/** Words the planner builds its own facts from ("3 dates are left", "38 guests", "Nov 13"). */
+const PLANNER_FACT_WORD =
+  /^(?:\p{N}+|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|one|two|both|only|tonight|payday|dates?|nights?|days?|weeks?|weekends?|guests?|stars?|photos?|bookings?|groups?|a|and|at|of|on|out|the)$/iu;
+
+/**
+ * Swap a name the model is not given for "our place" in text a host can put it in, such as an
+ * event name or a stored title. A name made only of planner fact words ("3 Dates") is left alone,
+ * because the same text can be a true fact.
+ */
+function hideName(text: string, propertyName: string): string {
   const words = propertyName.normalize('NFC').trim().split(/\s+/);
+  const parts = words.flatMap((word) => word.split(/[^\p{L}\p{N}]+/u)).filter(Boolean);
+  if (parts.every((part) => PLANNER_FACT_WORD.test(part))) return text;
   const name = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+');
-  return title
+  return text
     .normalize('NFC')
     .replace(new RegExp(`(?<![\\p{L}\\p{N}])${name}(?![\\p{L}\\p{N}])`, 'giu'), 'our place');
 }
@@ -90,6 +99,7 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
   sentKeys: string[];
 } {
   const name = nameForModel(input.propertyName);
+  const hostText = (text: string) => (name ? text : hideName(text, input.propertyName));
   const system = [
     'You write social captions for one short-term rental property.',
     'You are given a finished plan: the dates and times are already decided and are NOT yours to change.',
@@ -100,7 +110,9 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
     '- Only numbers and months that appear in that item claims can appear in its copy.',
     '- hook: the first line, at most 8 words. title: at most 40 characters.',
     '- message: one sentence, at most 160 characters. cta: 2 to 5 words.',
-    name ? null : '- Do not name the property. Say "our place" or "here" instead.',
+    name
+      ? null
+      : '- Do not name the property. Refer to it in general words, such as "our place", in the writing language.',
     '- Instagram hashtags are not your job; leave them out.',
     '- summary: one plain sentence about the whole plan, at most 200 characters.',
     '- No em dash. No hype words (seamless, robust, unlock, elevate, delight).',
@@ -117,7 +129,7 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
   for (const item of input.items) {
     const line = [
       `- itemKey=${item.key} | ${item.opportunityType} | ${item.format} on ${item.channel}`,
-      `  why: ${item.evidence}`,
+      `  why: ${hostText(item.evidence)}`,
       `  claims: ${item.claimsSummary || 'none'}`,
     ].join('\n');
     itemChars += line.length + (itemLines.length > 0 ? 1 : 0);
@@ -129,9 +141,9 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
 
   const facts = [
     name ? `Property: ${name}` : null,
-    input.area ? `Area: ${input.area}` : null,
+    input.area ? `Area: ${hostText(input.area)}` : null,
     input.amenities.length > 0
-      ? `Amenities: ${input.amenities.slice(0, 20).join(', ')}`
+      ? `Amenities: ${hostText(input.amenities.slice(0, 20).join(', '))}`
       : 'Amenities: none recorded',
     `Plan horizon ends ${input.horizonEnd}.`,
   ]

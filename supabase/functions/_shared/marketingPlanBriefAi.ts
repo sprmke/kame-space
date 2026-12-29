@@ -14,7 +14,6 @@ import {
   buildMarketingPlanBriefPrompt,
   MARKETING_PLAN_BRIEF_PROMPT,
   MARKETING_PLAN_BRIEF_SCHEMA,
-  titleForModel,
 } from './ai/prompts/marketingPlanBrief.ts';
 import { assertOrgAndPropertyAiQuota } from './aiUsageService.ts';
 import { describeClaims, type PlannerClaims } from './marketingClaims.ts';
@@ -226,7 +225,7 @@ export async function maybeRefreshPlanBrief(input: {
         opportunityType: 'refresh',
         format: 'post',
         channel: 'facebook_page',
-        evidence: `${input.evidence} Existing title: ${titleForModel(input.title, input.propertyName)}. ${INSTRUCTION_RULE[input.instruction]}`,
+        evidence: `${input.evidence} Existing title: ${input.title}. ${INSTRUCTION_RULE[input.instruction]}`,
         claimsSummary: describeClaims(input.claim).join(' '),
       },
     ],
