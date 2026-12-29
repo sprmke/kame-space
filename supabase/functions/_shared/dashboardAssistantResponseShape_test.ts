@@ -68,6 +68,20 @@ Deno.test('shapeCandidateBlocks - a card only the server builds is dropped from 
   }
 });
 
+Deno.test('shapeCandidateBlocks - a broken block is dropped, not the whole answer', () => {
+  const broken = [null, 'text', { type: 'kpi', label: 7, value: 7 }, { type: 'map', pins: 'x' }];
+  for (const block of broken) {
+    const { blocks } = shapeCandidateBlocks({
+      modelBlocks: [block, { type: 'text', text: 'Here is the booking.' }],
+      draftText: '',
+      toolResults: [],
+      groundingText: '',
+      userMessage: 'Show the booking',
+    });
+    assertEquals(blocks, [{ type: 'text', text: 'Here is the booking.' }]);
+  }
+});
+
 Deno.test('shapeCandidateBlocks - a form from the model is never already sent', () => {
   const form = {
     type: 'dynamic_form',

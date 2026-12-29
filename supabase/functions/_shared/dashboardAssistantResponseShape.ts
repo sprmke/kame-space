@@ -57,7 +57,6 @@ export type ShapeCandidateResult = {
   rejectedCount: number;
 };
 
-/** Stage 1: sanitize → hydrate from tools → drop ungrounded blocks → sanitize → never empty. */
 /** Only the server builds these: they say what was done or is waiting for the host. */
 const SERVER_BLOCKS: ReadonlySet<unknown> = new Set([
   'action_confirmation',
@@ -67,12 +66,23 @@ const SERVER_BLOCKS: ReadonlySet<unknown> = new Set([
   'stepper',
 ]);
 
+/** A model can write a block with missing or wrong fields. That block goes, not the whole answer. */
+function isReadableBlock(block: unknown): boolean {
+  try {
+    sanitizeAssistantChatBlocks([block as ChatBlock]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Stage 1: sanitize → hydrate from tools → drop ungrounded blocks → sanitize → never empty. */
 export function shapeCandidateBlocks(input: ShapeCandidateInput): ShapeCandidateResult {
   const draft = (input.draftText ?? '').trim();
-  const written = (input.modelBlocks as Array<{ type?: unknown } | null>)
-    .filter((block) => !SERVER_BLOCKS.has(block?.type))
+  const written = (input.modelBlocks as Array<{ type?: unknown }>)
+    .filter((block) => isReadableBlock(block) && !SERVER_BLOCKS.has(block.type))
     // Only the submit handler marks a form as sent.
-    .map((block) => (block?.type === 'dynamic_form' ? { ...block, status: 'pending' } : block));
+    .map((block) => (block.type === 'dynamic_form' ? { ...block, status: 'pending' } : block));
   const seed: unknown[] =
     written.length > 0 ? written : draft ? [{ type: 'text', text: draft }] : [];
 

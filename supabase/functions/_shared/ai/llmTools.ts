@@ -238,6 +238,21 @@ const BROKEN_CALL_FINISHES: ReadonlySet<string | undefined> = new Set([
   'MISSING_THOUGHT_SIGNATURE',
 ]);
 
+type GeminiPart = { text?: unknown; functionCall?: { name?: unknown; args?: unknown } };
+
+/** Text is a string, and a call has a name and, if any, an object of arguments. */
+function isReadablePart({ text = '', functionCall: call }: GeminiPart): boolean {
+  if (typeof text !== 'string') return false;
+  if (!call) return true;
+  const args = call.args ?? {};
+  return (
+    typeof call.name === 'string' &&
+    call.name !== '' &&
+    typeof args === 'object' &&
+    !Array.isArray(args)
+  );
+}
+
 /** For a call another model can take over. A blank answer stands, also a blocked one; one with no
  * candidates at all is a broken body (the transport reads it as `{}`) and moves on, and so does a
  * tool call that went wrong. */
@@ -247,15 +262,10 @@ function readGeminiAnswer(json: unknown): ToolTurn {
     promptFeedback?: { blockReason?: string };
   };
   if (!candidates?.length && !promptFeedback?.blockReason) throw new Error('no candidates');
-  const nameless = (
-    candidates as
-      Array<{ content?: { parts?: Array<{ functionCall?: { name?: unknown } }> } }> | undefined
-  )?.some((c) =>
-    c.content?.parts?.some(({ functionCall: call }) => {
-      return call && (!call.name || typeof call.name !== 'string');
-    })
+  const parts = (candidates as Array<{ content?: { parts?: GeminiPart[] } }> | undefined)?.flatMap(
+    (candidate) => candidate.content?.parts ?? []
   );
-  if (nameless) throw new Error('a call without a name');
+  if (parts && !parts.every(isReadablePart)) throw new Error('a part that cannot be read');
   const turn = geminiTurn(json);
   const finish = (candidates as Array<{ finishReason?: string }> | undefined)?.[0]?.finishReason;
   if (!turn.text && turn.toolCalls.length === 0 && BROKEN_CALL_FINISHES.has(finish)) {
