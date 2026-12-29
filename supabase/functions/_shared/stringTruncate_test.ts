@@ -1,3 +1,4 @@
+import { buildReplyPreview, REPLY_PREVIEW_MAX } from './chatMessageLifecycle.ts';
 import { buildMessagePreview } from './guestChatAttachments.ts';
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { truncateUtf16Safe } from './stringTruncate.ts';
@@ -28,4 +29,9 @@ Deno.test('truncateUtf16Safe: keeps a complete astral character when it fits', (
 Deno.test('buildMessagePreview never splits a surrogate pair at the preview limit', () => {
   const preview = buildMessagePreview(`${'a'.repeat(499)}\u{1F600}`, []);
   assertEquals(preview, 'a'.repeat(499));
+});
+
+Deno.test('buildReplyPreview never splits a surrogate pair before the ellipsis', () => {
+  const preview = buildReplyPreview(`${'a'.repeat(REPLY_PREVIEW_MAX - 1)}\u{1F600}b`);
+  assertEquals(preview, `${'a'.repeat(REPLY_PREVIEW_MAX - 1)}…`);
 });

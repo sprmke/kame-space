@@ -32,7 +32,7 @@ export function parseGuestWebChatAttachments(raw: unknown): NormalizedInboxAttac
     out.push({
       kind,
       url,
-      label: typeof row.label === 'string' ? row.label.slice(0, 200) : undefined,
+      label: typeof row.label === 'string' ? truncateUtf16Safe(row.label, 200) : undefined,
     });
     if (out.length >= MAX_ATTACHMENTS) break;
   }

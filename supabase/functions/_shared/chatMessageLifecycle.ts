@@ -11,7 +11,7 @@ export const REPLY_PREVIEW_MAX = 200;
 export function buildReplyPreview(body: string | null | undefined): string {
   const trimmed = (body ?? '').trim().replace(/\s+/g, ' ');
   if (!trimmed) return '(attachment)';
-  return trimmed.length > REPLY_PREVIEW_MAX ? `${trimmed.slice(0, REPLY_PREVIEW_MAX)}…` : trimmed;
+  return trimmed.length > REPLY_PREVIEW_MAX ? `${truncateUtf16Safe(trimmed, REPLY_PREVIEW_MAX)}…` : trimmed;
 }
 
 export async function loadMessageInConversation(
@@ -267,7 +267,7 @@ async function refreshConversationSubjectPreview(conversationId: string): Promis
     .limit(1)
     .maybeSingle();
 
-  const preview = latest?.body_text?.trim().slice(0, 500) ?? '';
+  const preview = truncateUtf16Safe(latest?.body_text?.trim() ?? '', 500);
   await sb
     .from('social_conversations')
     .update({
