@@ -31,6 +31,14 @@ export function providerFailureMessage(err: AiProviderError, fallback: string): 
   return busy ? HOST_FACING_BUSY : fallback;
 }
 
+/** What an assistant tool tells the model when it failed. The conversation goes to another provider
+ * during an outage, so it never holds a provider's own text. */
+export function toolErrorText(err: unknown, fallback: string): string {
+  if (err instanceof AiProviderError) return providerFailureMessage(err, fallback);
+  if (err instanceof AiOutputValidationError) return fallback;
+  return err instanceof Error ? err.message : fallback;
+}
+
 export function aiErrorResponse(
   req: Request,
   err: unknown,

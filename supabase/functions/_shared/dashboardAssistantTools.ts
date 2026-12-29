@@ -284,6 +284,7 @@ import {
 } from './dashboardAssistantParityTools.ts';
 import { downloadAssistantAttachment } from './assistantAttachmentApply.ts';
 import { uploadMarketingMediaFromAssistantBytes } from './marketingMediaUpload.ts';
+import { toolErrorText } from './ai/aiErrorResponse.ts';
 import { validateToolArgs } from './ai/toolArgs.ts';
 import { ToolTimeoutError, withToolTimeout } from './ai/agent/toolTimeout.ts';
 
@@ -1807,7 +1808,7 @@ async function toolDraftMarketingCaption(
     });
     return { ok: true, auditPropertyId: access.propertyId, data: { caption } };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Failed to draft a caption' };
+    return { ok: false, error: toolErrorText(err, 'Failed to draft a caption') };
   }
 }
 
@@ -1854,7 +1855,7 @@ async function toolDraftMarketingTemplate(
     });
     return { ok: true, auditPropertyId: access.propertyId, data: result };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Failed to draft a template' };
+    return { ok: false, error: toolErrorText(err, 'Failed to draft a template') };
   }
 }
 
@@ -3262,7 +3263,7 @@ async function toolDraftInboxReply(
       data: { conversationId, draft: result.suggestion, flagged: result.flagged },
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Failed to draft a reply' };
+    return { ok: false, error: toolErrorText(err, 'Failed to draft a reply') };
   }
 }
 
@@ -4740,7 +4741,7 @@ export async function executeTool(
     }
     // Model-facing: classifyToolFailure's `retryable` pattern matches "timed out" (assistantToolFailureReason.ts).
     if (err instanceof ToolTimeoutError) return { ok: false, error: err.message };
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: toolErrorText(err, 'The tool failed') };
   }
 }
 

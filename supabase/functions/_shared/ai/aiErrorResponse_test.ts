@@ -1,8 +1,8 @@
 import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
 import { HOST_FACING_BUSY, HOST_FACING_GENERIC } from '../hostFacingError.ts';
-import { aiErrorResponse, providerFailureMessage } from './aiErrorResponse.ts';
-import { AiProviderError } from './llmTransport.ts';
+import { aiErrorResponse, providerFailureMessage, toolErrorText } from './aiErrorResponse.ts';
+import { AiOutputValidationError, AiProviderError } from './llmClient.ts';
 
 const req = new Request('https://app.example/functions/v1/generate-marketing-caption', {
   method: 'POST',
@@ -47,4 +47,14 @@ Deno.test('providerFailureMessage: a declined prompt asks for other words, not f
     providerFailureMessage(err, 'Something went wrong. Try again.'),
     'That request was declined. Try asking another way.'
   );
+});
+
+Deno.test("toolErrorText - a tool never hands the provider's own text to the model", () => {
+  const fallback = 'Failed to draft a caption';
+  const text = (err: unknown) => toolErrorText(err, fallback);
+  assertEquals(text(new AiProviderError('gemini', 'auth', 'project 42 denied', 403)), fallback);
+  assertEquals(text(new AiProviderError('gemini', 'timeout', 'project 42')), HOST_FACING_BUSY);
+  assertEquals(text(new AiOutputValidationError('bad output', ['tokens.x'])), fallback);
+  assertEquals(text(new Error('propertyId is required')), 'propertyId is required');
+  assertEquals(text('odd'), fallback);
 });

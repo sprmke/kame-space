@@ -1,4 +1,5 @@
 import type { ChatBlock } from '@/features/dashboard/ai-assistant/lib/aiAssistantApi';
+import { isInAppHref } from '@/features/dashboard/ai-assistant/lib/assistantRoutes';
 
 import { cn } from '@/lib/utils';
 
@@ -13,7 +14,7 @@ const TONE: Record<Props['tone'], string> = {
 export function CalloutBlock({ tone, text, href }: Props) {
   return (
     <div className={cn('rounded-xl border p-3 text-sm', TONE[tone])}>
-      {href ? (
+      {href && isInAppHref(href) ? (
         <a href={href} className="underline-offset-2 hover:underline">
           {text}
         </a>
