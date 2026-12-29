@@ -50,6 +50,8 @@ export class AiProviderError extends Error {
   model: string | null = null;
   /** Tokens the provider reported on a failed answer (empty text), so its spend is still metered. */
   usage: { inputTokens: number; outputTokens: number } | null = null;
+  /** An attempt of this call ran for its whole timeout, whatever the last one ended with. */
+  hung = false;
 
   constructor(
     provider: AiProvider,
@@ -237,6 +239,7 @@ async function withRetries(
   let otherKeyError: AiProviderError | null = null;
   let keyError: AiProviderError | null = null;
   let sawAuth = false;
+  let hung = false;
   // The last failure of the key being tried joins `otherKeyError` once the key is done, so a
   // key that fails twice counts once, by its final outcome.
   const settleKey = () => {
@@ -251,7 +254,9 @@ async function withRetries(
   // limited.
   const poolError = (): AiProviderError | null => {
     settleKey();
-    return sawAuth && otherKeyError ? otherKeyError : lastError;
+    const error = sawAuth && otherKeyError ? otherKeyError : lastError;
+    if (error) error.hung = hung;
+    return error;
   };
 
   for (let k = 0; k < keys.length; k++) {
@@ -270,6 +275,7 @@ async function withRetries(
         const error = err as AiProviderError;
         lastError = error;
         if (error.code === 'auth') sawAuth = true;
+        if (error.code === 'timeout' && remainingMs >= options.timeoutMs) hung = true;
         keyError = error.code === 'auth' ? null : error;
         if (error.code === 'aborted' || error.code === 'bad_request') throw error;
         if (error.code === 'auth') break; // key-specific: next key, no retry

@@ -76,6 +76,7 @@ Deno.test('shapeCandidateBlocks - a broken block is dropped, not the whole answe
     { type: 'kpi', label: 'Paid', value: 'All', delta: 'up' },
     { type: 'checklist', title: 'To do', items: 'x' },
     { type: 'checklist', title: 'To do', items: [null] },
+    { type: 'checklist', title: 'To do', items: [{ label: 'Pay', done: false, prompt: 7 }] },
     { type: 'timeline', title: 'History', items: [{ at: 'today', label: { en: 'Paid' } }] },
     { type: 'entity_card', title: 'Unit', facts: 'x' },
     { type: 'carousel', title: 'Units', items: [{ title: 'Unit', facts: [7] }] },
@@ -97,6 +98,21 @@ Deno.test('shapeCandidateBlocks - a broken block is dropped, not the whole answe
     });
     assertEquals(blocks, [{ type: 'text', text: 'Here is the booking.' }]);
   }
+});
+
+Deno.test('shapeCandidateBlocks - a model cannot vouch for its own numbers', () => {
+  const kpi = { type: 'kpi', label: 'Revenue', value: 'Up', sparkline: [48250] };
+  const shaped = shapeCandidateBlocks({
+    modelBlocks: [
+      { ...kpi, hydrated: true },
+      { type: 'text', text: 'Here it is.' },
+    ],
+    draftText: '',
+    toolResults: [],
+    groundingText: '',
+    userMessage: 'Show it',
+  });
+  assertEquals(shaped.blocks, [{ type: 'text', text: 'Here it is.' }]);
 });
 
 Deno.test('shapeCandidateBlocks - a callout never links outside the app', () => {
@@ -122,6 +138,7 @@ Deno.test('shapeCandidateBlocks - a sound card from the model stays', () => {
     { type: 'timeline', title: 'History', items: [{ at: 'today', label: 'Paid', actor: null }] },
     { type: 'entity_card', ...card, badge: { label: 'Open', tone: 'success' } },
     { type: 'carousel', title: 'Units', items: [card] },
+    { type: 'kpi', label: 'Occupancy', value: 'High', sparkline: [] },
     { type: 'callout', tone: 'info', text: 'Nothing is due.' },
     { type: 'callout', tone: 'info', text: 'See bookings.', href: '/org/acme/bookings' },
   ];

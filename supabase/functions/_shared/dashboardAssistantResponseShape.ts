@@ -93,6 +93,7 @@ const TEXTS: ReadonlySet<string> = new Set([
   'status',
   'href',
   'url',
+  'prompt',
 ]);
 
 /** A card or a row in one: every field is a plain value, except the lists and groups cards have. */
@@ -105,6 +106,7 @@ function isDrawable(entry: unknown): boolean {
     if (TEXTS.has(name)) return typeof value === 'string';
     if (name === 'columns')
       return Array.isArray(value) && value.every((v) => typeof v === 'string');
+    if (Array.isArray(value)) return value.every((v) => typeof v !== 'object');
     return typeof value !== 'object';
   });
 }
@@ -125,10 +127,13 @@ function isReadableBlock(block: unknown): boolean {
 /** Stage 1: sanitize → hydrate from tools → drop ungrounded blocks → sanitize → never empty. */
 export function shapeCandidateBlocks(input: ShapeCandidateInput): ShapeCandidateResult {
   const draft = (input.draftText ?? '').trim();
-  const written = (input.modelBlocks as Array<{ type?: unknown }>)
+  const written = (input.modelBlocks as Array<{ type?: unknown; hydrated?: unknown }>)
     .filter((block) => isReadableBlock(block) && !SERVER_BLOCKS.has(block.type))
-    // Only the submit handler marks a form as sent.
-    .map((block) => (block.type === 'dynamic_form' ? { ...block, status: 'pending' } : block));
+    // Only the server marks a card as built from tool results, which spares it the grounding check,
+    // and only the submit handler marks a form as sent.
+    .map(({ hydrated: _hydrated, ...block }) =>
+      block.type === 'dynamic_form' ? { ...block, status: 'pending' } : block
+    );
   const seed: unknown[] =
     written.length > 0 ? written : draft ? [{ type: 'text', text: draft }] : [];
 

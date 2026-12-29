@@ -434,16 +434,16 @@ Deno.test(
     let now = 1_000_000;
     Date.now = () => now;
     // Three rounds; the deadline cuts the slow step after about 5 s each time.
-    const downAfter = async (timeoutMs: number) => {
+    const downAfter = async (hung: boolean) => {
       setup();
-      const slow = { ...step('gemini_free', 'gemini-2.5-flash'), timeoutMs };
+      const slow = step('gemini_free', 'gemini-2.5-flash');
       for (let round = 0; round < 3; round++) {
         await runChain(
           [slow, CLAUDE],
           (s, ctx) => {
             if (s.provider === 'anthropic') return Promise.resolve('ok');
             now = ctx.deadlineAt;
-            return Promise.reject(fail('timeout'));
+            return Promise.reject(Object.assign(fail('timeout'), { hung }));
           },
           { ...options, deadlineMs: 12_000, toolLoop: true }
         );
@@ -451,7 +451,7 @@ Deno.test(
       return isStepDown(slow, now, true);
     };
     try {
-      assertEquals([await downAfter(4_000), await downAfter(45_000)], [true, false]);
+      assertEquals([await downAfter(true), await downAfter(false)], [true, false]);
     } finally {
       Date.now = realNow;
     }
