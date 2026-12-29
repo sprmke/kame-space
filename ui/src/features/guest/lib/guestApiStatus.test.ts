@@ -64,7 +64,7 @@ describe('guest public API helpers keep the HTTP status on errors', () => {
     vi.mocked(fetch).mockResolvedValue(
       jsonResponse(404, { success: false, error: 'This guide is not available.' })
     );
-    expect(await statusOf(fetchGuestStayGuide('kame-home', 'bad-token'))).toBe(404);
+    expect(await statusOf(fetchGuestStayGuide('test-property', 'bad-token'))).toBe(404);
   });
 
   it('fetchPublicParking: 404 outcome carries status 404', async () => {
@@ -84,7 +84,7 @@ describe('guest public API helpers keep the HTTP status on errors', () => {
     expect(
       await statusOf(
         startGuestWebChat({
-          propertySlug: 'kame-home',
+          propertySlug: 'test-property',
           checkInDate: '',
           checkOutDate: '',
         })
