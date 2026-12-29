@@ -210,6 +210,10 @@ const isUnanswered = (err: unknown): boolean =>
     err.status === 408 ||
     (err.status ?? 0) >= 500);
 
+/** Our own limit, or Google's (`DEADLINE_EXCEEDED`). */
+const ranOutOfTime = (err: AiProviderError): boolean =>
+  err.code === 'timeout' || err.status === 504;
+
 const NO_IMAGE = 'The model did not return an image. Try rephrasing.';
 
 /** The host sees this and it is saved on the job, so a provider's own words stay in the log. */
@@ -270,7 +274,8 @@ export async function generateMarketingImage(
   let queue = [...steps];
   let geminiTimedOut = false;
   let geminiAnswerLost = false;
-  const triedFreeKeys = new Set<string>();
+  // A key in both lists is asked once, as the paid one.
+  const triedFreeKeys = new Set(steps.includes('gemini_paid') ? providerKeys('gemini_paid') : []);
   const untriedFreeKeys = () =>
     providerKeys('gemini_free').filter((key) => !triedFreeKeys.has(key));
   let lastError: unknown = null;
@@ -299,7 +304,7 @@ export async function generateMarketingImage(
         // The paid key was charged for the answer that got lost, so it is not asked again.
         if (answerLost && step === 'gemini_paid') return true;
         const otherFreeKey = step === 'gemini_free' && untriedFreeKeys().length > 0;
-        return err.code === 'timeout' && (beforeOpenAi || otherFreeKey);
+        return ranOutOfTime(err) && (beforeOpenAi || otherFreeKey);
       },
     };
     try {
@@ -316,14 +321,14 @@ export async function generateMarketingImage(
         if (err.code === 'aborted') throw new GenerationProviderError(hostMessage(err));
         if (isPolicyRejection(err)) throw new GenerationSafetyError();
         lastError = new GenerationProviderError(hostMessage(err));
-        if (err.code === 'timeout' && beforeOpenAi) {
+        if (ranOutOfTime(err) && beforeOpenAi) {
           // Every Gemini key runs the same slow model: OpenAI is next with all the time that is
           // left, and the free keys come after it.
           geminiTimedOut = true;
           const freeKeyLeft = steps.includes('gemini_free') && untriedFreeKeys().length > 0;
           queue = freeKeyLeft ? ['openai', 'gemini_free'] : ['openai'];
         } else if (
-          (err.code === 'bad_request' || err.code === 'timeout') &&
+          (err.code === 'bad_request' || ranOutOfTime(err)) &&
           step === 'gemini_free' &&
           untriedFreeKeys().length
         ) {
@@ -488,7 +493,7 @@ async function generateWithOpenAi(
   const imageInputTokens = json?.usage?.input_tokens_details?.image_tokens ?? 0;
   const image = json?.data?.[0]?.b64_json;
   const costUsd =
-    outputTokens > 0
+    inputTokens > 0 && outputTokens > 0
       ? openAiImageCostUsd(inputTokens, imageInputTokens, outputTokens)
       : unreportedCostUsd(input);
   // Counted even when no image came back: OpenAI still charged for it.

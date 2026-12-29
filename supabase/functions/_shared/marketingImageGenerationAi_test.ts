@@ -1100,6 +1100,53 @@ Deno.test('generateMarketingImage: a bad picture after a lost answer never goes 
   )
 );
 
+Deno.test('generateMarketingImage: a key in both lists is asked once', () =>
+  withEnv(
+    { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: 'paid,free1', OPENAI_API_KEY: undefined },
+    async () => {
+      const used: string[] = [];
+      globalThis.fetch = ((_url: string, init: RequestInit) => {
+        used.push(new Headers(init.headers).get('x-goog-api-key') ?? '');
+        const body = new ReadableStream({ pull: (c) => c.error(new TypeError('reset')) });
+        return Promise.resolve(
+          used.length === 1
+            ? new Response(body, { status: 200 })
+            : jsonResponse(imageResponseBody())
+        );
+      }) as typeof fetch;
+      try {
+        await generateMarketingImage(IMAGE_INPUT);
+        assertEquals(used, ['paid', 'free1']);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
+);
+
+Deno.test("generateMarketingImage: Google's own time limit leads to OpenAI next", () =>
+  withEnv(
+    { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: 'free1', OPENAI_API_KEY: 'openai' },
+    async () => {
+      const used: string[] = [];
+      globalThis.fetch = ((_url: string, init: RequestInit) => {
+        used.push(new Headers(init.headers).get('x-goog-api-key') ?? 'openai');
+        return Promise.resolve(
+          used.length === 1
+            ? jsonResponse({ error: { message: 'Deadline expired.' } }, 504)
+            : jsonResponse(OPENAI_IMAGE_BODY)
+        );
+      }) as typeof fetch;
+      try {
+        assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'openai');
+        assertEquals(used, ['paid', 'openai']);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
+);
+
 Deno.test('generateMarketingImage: a lost answer is not paid for twice', () =>
   withEnv(
     { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: undefined, OPENAI_API_KEY: undefined },
@@ -1228,7 +1275,7 @@ Deno.test('generateMarketingImage: the free keys take turns when a paid key is a
 Deno.test('generateMarketingImage: an OpenAI image without usage counts at a high estimate', () =>
   withEnv(OPENAI_ONLY, async () => {
     try {
-      for (const usage of [undefined, null, {}, { input_tokens: 50 }]) {
+      for (const usage of [undefined, null, {}, { input_tokens: 50 }, { output_tokens: 50 }]) {
         globalThis.fetch = (() =>
           Promise.resolve(jsonResponse({ data: OPENAI_IMAGE_BODY.data, usage }))) as typeof fetch;
         const { estimatedCostUsd } = await generateMarketingImage(IMAGE_INPUT);
