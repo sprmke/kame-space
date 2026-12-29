@@ -336,3 +336,7 @@ for (const [name, payload] of [
     );
   });
 }
+
+Deno.test('assertBookingBalanceNonNegative allows a balance-only correction on an overpaid booking', () => {
+  assertBookingBalanceNonNegative({ balance: 0 }, { booking_rate: 5000, down_payment: 6000 });
+});
