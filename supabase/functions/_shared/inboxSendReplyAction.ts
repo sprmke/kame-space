@@ -23,6 +23,7 @@ import type { SocialChannelConnectionRow, SocialConversationRow } from './social
 import { assertFeatureAvailable, FeatureUnavailableError } from './featureAvailability.ts';
 import type { InboxAccessContext } from './inboxAccess.ts';
 import type { AuthenticatedUser } from './orgAuth.ts';
+import { truncateUtf16Safe } from './stringTruncate.ts';
 
 export class InboxSendReplyError extends Error {
   status: number;
@@ -184,7 +185,7 @@ export async function sendInboxReply(
 
   await updateConversationAfterMessage(conv.id, {
     direction: 'outbound',
-    subject_preview: trimmed.slice(0, 500),
+    subject_preview: truncateUtf16Safe(trimmed, 500),
     last_message_at: now,
     unread_delta: 0,
     aiHandoff: { clear_ai_handoff: true },

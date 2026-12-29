@@ -48,6 +48,7 @@ import { claimHostOpenedWebChatForBooking } from './hostWebChatFromBooking.ts';
 import { resolveGuestStayGuideUrlForProperty } from './guestStayGuide.ts';
 import { resolveGuestTripPathForProperty } from './guestTrip.ts';
 import { isVoiceReceptionistAvailableForProperty } from './voiceReceptionistService.ts';
+import { truncateUtf16Safe } from './stringTruncate.ts';
 
 /** YYYY-MM-DD inquiry dates from the guest chat / contact-host flow. */
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -570,7 +571,7 @@ export async function sendGuestWebMessage(
       parkingId: conv.parking_id ?? null,
       type: 'inbox_new_message',
       title: participantLabel,
-      body: preview.slice(0, 200),
+      body: truncateUtf16Safe(preview, 200),
       conversationId: conv.id,
       metadata: inboxNotificationMetadata(conv, { messageId: inserted?.id ?? null }),
       dedupeKey: `${conv.id}:inbox_new_message`,

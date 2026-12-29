@@ -4,6 +4,7 @@
 
 import { socialInboxDb } from './socialInboxDb.ts';
 import type { SocialMessageRow } from './socialInboxTypes.ts';
+import { truncateUtf16Safe } from './stringTruncate.ts';
 
 export const REPLY_PREVIEW_MAX = 200;
 
@@ -202,7 +203,7 @@ export async function editMessageBody(
       await sb
         .from('social_conversations')
         .update({
-          subject_preview: trimmed.slice(0, 500),
+          subject_preview: truncateUtf16Safe(trimmed, 500),
           updated_at: now,
         })
         .eq('id', opts.conversationId);
