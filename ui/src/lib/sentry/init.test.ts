@@ -2,7 +2,7 @@ import type { Breadcrumb, ErrorEvent } from '@sentry/react';
 import { describe, expect, it } from 'vitest';
 
 import {
-  SENTRY_IGNORE_ERRORS,
+  filterNoiseEvent,
   isSentryInitialised,
   isSentrySdkEnabled,
   resolveTracePropagationTargets,
@@ -95,29 +95,33 @@ describe('scrubEvent', () => {
   });
 });
 
-function matchesIgnorePattern(message: string): boolean {
-  return SENTRY_IGNORE_ERRORS.some((pattern) =>
-    typeof pattern === 'string' ? message.includes(pattern) : pattern.test(message)
-  );
-}
+const rejection = (value: string, frames?: Array<{ filename: string; in_app?: boolean }>) =>
+  ({
+    exception: { values: [{ value, ...(frames ? { stacktrace: { frames } } : {}) }] },
+  }) as unknown as ErrorEvent;
 
-describe('SENTRY_IGNORE_ERRORS', () => {
-  it('drops browser storage deletion and extension Object Not Found rejections', () => {
-    expect(
-      matchesIgnorePattern('UnknownError: Database deleted by request of the user')
-    ).toBe(true);
-    expect(
-      matchesIgnorePattern(
-        'Non-Error promise rejection captured with value: Object Not Found Matching Id:3, MethodName:update, ParamCount:4'
-      )
-    ).toBe(true);
+const DELETED = 'UnknownError: Database deleted by request of the user';
+const EXTENSION =
+  'Non-Error promise rejection captured with value: Object Not Found Matching Id:3, MethodName:update, ParamCount:4';
+
+describe('filterNoiseEvent', () => {
+  it('drops browser storage deletion and extension rejections with no app frames', () => {
+    expect(filterNoiseEvent(rejection(DELETED))).toBeNull();
+    expect(filterNoiseEvent(rejection(EXTENSION))).toBeNull();
+    expect(filterNoiseEvent(rejection(DELETED, [{ filename: '[native code]' }]))).toBeNull();
   });
 
-  it('keeps app faults and other promise rejections reportable', () => {
-    expect(matchesIgnorePattern('TypeError: Cannot read properties of undefined')).toBe(false);
-    expect(
-      matchesIgnorePattern('Non-Error promise rejection captured with value: Something else')
-    ).toBe(false);
+  it('keeps the same messages when app code is in the stack', () => {
+    const event = rejection(DELETED, [{ filename: 'https://app.test/assets/draft.js' }]);
+
+    expect(filterNoiseEvent(event)).toBe(event);
+  });
+
+  it('keeps other faults, including a different parameter count', () => {
+    for (const value of ['Cannot read properties of undefined', `${EXTENSION}0`]) {
+      const event = rejection(value);
+      expect(filterNoiseEvent(event)).toBe(event);
+    }
   });
 });
 

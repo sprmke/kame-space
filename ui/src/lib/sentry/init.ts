@@ -89,14 +89,27 @@ export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   return event;
 }
 
-/** Browser-generated rejections with no app frames; grow this list from real Sentry data only. */
-export const SENTRY_IGNORE_ERRORS: Array<string | RegExp> = [
-  'ResizeObserver loop limit exceeded',
-  'ResizeObserver loop completed with undelivered notifications',
-  'Non-Error promise rejection captured with value: undefined',
+/**
+ * Browser and extension rejections, dropped only when no app code is in the stack. Grow this
+ * list from real Sentry data only.
+ */
+const FRAMELESS_NOISE = [
   /Database deleted by request of the user/i,
-  /Object Not Found Matching Id:\d+, MethodName:update, ParamCount:4/,
+  /Object Not Found Matching Id:\d+, MethodName:update, ParamCount:4$/,
 ];
+
+const NOT_APP_FILES = new Set(['', '<anonymous>', '[native code]']);
+
+export function filterNoiseEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent | null {
+  const values = event.exception?.values ?? [];
+  if (!values.some(({ value }) => FRAMELESS_NOISE.some((p) => p.test(value ?? '')))) {
+    return event;
+  }
+  const hasAppFrame = values.some((v) =>
+    v.stacktrace?.frames?.some((f) => f.in_app !== false && !NOT_APP_FILES.has(f.filename ?? ''))
+  );
+  return hasAppFrame ? event : null;
+}
 
 export function initSentry(): void {
   if (!dsn || initialised) return;
@@ -144,8 +157,15 @@ export function initSentry(): void {
         /^safari-web-extension:/,
       ],
       // Deliberately small. Grow it from real data, not from guesses.
-      ignoreErrors: SENTRY_IGNORE_ERRORS,
-      beforeSend: scrubEvent,
+      ignoreErrors: [
+        'ResizeObserver loop limit exceeded',
+        'ResizeObserver loop completed with undelivered notifications',
+        'Non-Error promise rejection captured with value: undefined',
+      ],
+      beforeSend: (event) => {
+        const kept = filterNoiseEvent(event);
+        return kept && scrubEvent(kept);
+      },
       beforeBreadcrumb: scrubBreadcrumb,
     });
     initialised = true;
