@@ -15,6 +15,7 @@ import {
 
 import { StatusBadge } from '@/features/dashboard/bookings/components/StatusBadge';
 import { useAppSettings } from '@/features/dashboard/bookings/hooks/useAppSettings';
+import { bookingRowStatusLabel } from '@/features/dashboard/bookings/lib/bookingStatus';
 import { type BookingRow } from '@/features/dashboard/bookings/lib/types';
 import { useInboxMatchedBooking } from '@/features/dashboard/inbox/hooks/useInboxMatchedBooking';
 import {
@@ -123,6 +124,7 @@ function BookingResultRow({
       </span>
       <StatusBadge
         status={row.status}
+        label={bookingRowStatusLabel(row)}
         className="max-w-[8.5rem] shrink-0 px-1.5 py-0 text-[10px] font-semibold"
       />
     </button>

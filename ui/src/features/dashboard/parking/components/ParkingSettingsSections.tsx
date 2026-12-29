@@ -10,6 +10,7 @@ import {
 import { BrandColorField } from '@/features/dashboard/org/components/settings/BrandColorField';
 import { DEFAULT_PARKING_RESIDENCE_NAME } from '@/features/dashboard/org/lib/parkingResidences';
 import { parkingNotificationsPath } from '@/features/dashboard/org/lib/tenantPaths';
+import { resolveAiKeyStatus } from '@/features/dashboard/bookings/lib/aiProviderDisplay';
 import { AdminSection } from '@/features/dashboard/bookings/components/AdminSectionNavLayout';
 import { ParkingAutomationsSection } from '@/features/dashboard/parking/components/ParkingAutomationsSection';
 import { ParkingDetailsSection } from '@/features/dashboard/parking/components/ParkingDetailsSection';
@@ -318,10 +319,7 @@ export function ParkingIntegrationsSection({ controller }: { controller: Setting
       {settings.parkingIntegrations ? (
         <PropertyIntegrationsPanel
           status={settings.parkingIntegrations}
-          aiKeys={{
-            primaryKeysConfigured: settings.platformSecrets?.geminiApiKeyConfigured ?? false,
-            fallbackKeyConfigured: settings.platformSecrets?.groqApiKeyConfigured ?? false,
-          }}
+          ai={resolveAiKeyStatus(settings.platformSecrets)}
           telegramLayout="parking"
           notificationsPath={(module) =>
             parkingNotificationsPath(
