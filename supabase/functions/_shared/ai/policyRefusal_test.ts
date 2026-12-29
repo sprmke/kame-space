@@ -89,6 +89,24 @@ Deno.test('isPolicyRejection: a key, account or region problem is not a refusal'
   }
 });
 
+Deno.test("isPolicyRejection: Google's reason tells an account problem from a refusal", () => {
+  const rejected = (reason: string | null) =>
+    isPolicyRejection(
+      new AiProviderError('gemini', 'auth', 'This request is not allowed.', 403, null, reason)
+    );
+  assertEquals(
+    ['FREE_TIER_VERIFICATION_REQUIRED', 'SERVICE_DISABLED', 'API_KEY_IP_ADDRESS_BLOCKED'].map(
+      rejected
+    ),
+    [false, false, false]
+  );
+  assertEquals([null, 'CONTENT_BLOCKED', 'SECURITY_POLICY_VIOLATED'].map(rejected), [
+    true,
+    true,
+    true,
+  ]);
+});
+
 Deno.test('isPolicyRejection: an ordinary failure is not a refusal', () => {
   assertEquals(isPolicyRejection(new AiProviderError('gemini', 'timeout', 'timed out')), false);
   assertEquals(

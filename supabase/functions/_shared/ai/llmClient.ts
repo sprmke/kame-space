@@ -153,6 +153,14 @@ type RawCompletion = Completion & {
   fallbackUsed: boolean;
 };
 
+/** Tokens of an answer that was refused before it was parsed: Claude's names, or OpenAI's. */
+function reportedUsage(json: unknown): AiProviderError['usage'] {
+  const usage = (json as { usage?: Record<string, unknown> } | null)?.usage;
+  const inputTokens = Number(usage?.input_tokens ?? usage?.prompt_tokens ?? 0) || 0;
+  const outputTokens = Number(usage?.output_tokens ?? usage?.completion_tokens ?? 0) || 0;
+  return inputTokens > 0 || outputTokens > 0 ? { inputTokens, outputTokens } : null;
+}
+
 function callStep(
   step: ChainStep,
   neutral: NeutralRequest,
@@ -166,13 +174,17 @@ function callStep(
     (parse: (json: unknown) => Completion) =>
     (json: unknown): Completion => {
       if (!stopOnRefusal) return parse(json);
-      assertNotRefused(vendor, json);
       try {
+        assertNotRefused(vendor, json);
         return parse(json);
       } catch (err) {
-        if (err instanceof AiProviderError) throw err;
         // An answer nobody can read may have been a refusal.
-        throw new AiProviderError(vendor, 'empty_response', `${vendor} sent an unreadable answer`);
+        const failure =
+          err instanceof AiProviderError
+            ? err
+            : new AiProviderError(vendor, 'empty_response', `${vendor} sent an unreadable answer`);
+        failure.usage ??= reportedUsage(json);
+        throw failure;
       }
     };
   switch (provider) {

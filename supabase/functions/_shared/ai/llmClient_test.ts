@@ -246,6 +246,34 @@ Deno.test('backoffDelayMs - honors retry-after and caps the wait', () => {
   assert(jittered >= 800 && jittered <= 4000);
 });
 
+Deno.test('generateText - a refusal keeps the tokens the provider reported', async () => {
+  const refusals = {
+    ANTHROPIC: {
+      stop_reason: 'refusal',
+      content: [],
+      usage: { input_tokens: 7, output_tokens: 2 },
+    },
+    OPENAI: {
+      choices: [{ message: { refusal: 'No.' } }],
+      usage: { prompt_tokens: 7, completion_tokens: 2 },
+    },
+  };
+  for (const [vendor, answer] of Object.entries(refusals)) {
+    const env = {
+      [`${vendor}_API_KEY`]: 'k',
+      AI_CHAIN_OVERRIDE_MARKETING_CAPTION: vendor.toLowerCase(),
+    };
+    await withEnv(env, async () => {
+      stubFetch(() => Response.json(answer));
+      const err = await assertRejects(
+        () => generateText({ ...baseRequest, stopOnRefusal: true }),
+        AiProviderError
+      );
+      assertEquals([vendor, err.usage], [vendor, { inputTokens: 7, outputTokens: 2 }]);
+    });
+  }
+});
+
 Deno.test('cacheKeyFor - a chain override changes the response-cache key', async () => {
   const cached = { ...baseRequest, cache: {} };
   const parts = [{ text: 'Write a caption.' }];

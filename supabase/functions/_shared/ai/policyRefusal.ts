@@ -60,6 +60,10 @@ const ACCOUNT_ERROR = new RegExp(
   'i'
 );
 
+/** The same problems, as the reason Google gives apart from its message. */
+const ACCOUNT_REASON =
+  /^(API_KEY_|ACCESS_TOKEN_|CONSUMER_|CREDENTIALS_MISSING$|SERVICE_DISABLED$|BILLING_DISABLED$|GCP_SUSPENDED$|IAM_PERMISSION_DENIED$|USER_PROJECT_DENIED$|FREE_TIER_VERIFICATION_REQUIRED$)/;
+
 /** A policy refusal comes with one of these, and so do key and request problems. */
 const REFUSAL_STATUSES: ReadonlySet<number | null> = new Set([400, 401, 403]);
 
@@ -69,7 +73,7 @@ export function isPolicyRejection(err: AiProviderError): boolean {
   if (err.code === 'empty_response') return err.vendorCode !== MATCHED_SOURCE;
   if (err.vendorCode === UNREAD_BODY) return REFUSAL_STATUSES.has(err.status);
   if (err.vendorCode && POLICY_VENDOR_CODES.has(err.vendorCode)) return true;
-  if (err.status === null) return false;
+  if (err.status === null || ACCOUNT_REASON.test(err.vendorCode ?? '')) return false;
   if (POLICY_WORDS.test(err.message)) return true;
   return (
     REFUSAL_STATUSES.has(err.status) &&

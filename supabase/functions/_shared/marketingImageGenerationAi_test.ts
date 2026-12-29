@@ -1099,6 +1099,59 @@ Deno.test('generateMarketingImage: a region error on one free key asks the next 
   )
 );
 
+Deno.test('generateMarketingImage: a project Google limits asks the next free key', () =>
+  withEnv(
+    { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'free1,free2', OPENAI_API_KEY: undefined },
+    async () => {
+      let calls = 0;
+      globalThis.fetch = (() => {
+        calls++;
+        const error = {
+          code: 403,
+          message: 'Verify your project to go on.',
+          details: [{ '@type': 'ErrorInfo', reason: 'FREE_TIER_VERIFICATION_REQUIRED' }],
+        };
+        return Promise.resolve(
+          calls === 1 ? jsonResponse({ error }, 403) : jsonResponse(imageResponseBody())
+        );
+      }) as typeof fetch;
+      try {
+        assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'gemini');
+        assertEquals(calls, 2);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
+);
+
+Deno.test('generateMarketingImage: a busy key is not asked again before it said it could be', () =>
+  withEnv(
+    { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'free1,free2', OPENAI_API_KEY: undefined },
+    async () => {
+      const askedAt: number[] = [];
+      globalThis.fetch = (() => {
+        askedAt.push(Date.now());
+        return Promise.resolve(
+          askedAt.length < 3
+            ? new Response(JSON.stringify({ error: { message: 'Slow down.' } }), {
+                status: 429,
+                headers: { 'retry-after': '1' },
+              })
+            : jsonResponse(imageResponseBody())
+        );
+      }) as typeof fetch;
+      try {
+        assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'gemini');
+        assertEquals([askedAt.length, askedAt[2] - askedAt[0] >= 990], [3, true]);
+        assertEquals(askedAt[1] - askedAt[0] < 500, true);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
+);
+
 Deno.test('generateMarketingImage: the free keys take turns when a paid key is asked first', () =>
   withEnv(
     { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: 'free1,free2', OPENAI_API_KEY: undefined },

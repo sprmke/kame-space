@@ -255,7 +255,9 @@ export async function generateMarketingImage(
   if (allowed.length === 0) throw new GenerationSafetyError();
   const sized = allowed.filter((step) => step !== 'openai' || input.imageSize in OPENAI_SIZES);
   if (sized.length === 0) {
-    throw new GenerationProviderError('This size is not available right now. Pick a smaller one.');
+    throw new GenerationProviderError(
+      'This size is not available right now. Start a new photo in a smaller size.'
+    );
   }
   const usable = sized.filter((step) => step !== 'openai' || openAiCanRead(input.references));
   if (usable.length === 0) {

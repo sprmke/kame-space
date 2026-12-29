@@ -49,7 +49,7 @@ export class AiProviderError extends Error {
   model: string | null = null;
   /** Tokens the provider reported on a failed answer (empty text), so its spend is still metered. */
   usage: { inputTokens: number; outputTokens: number } | null = null;
-  /** The provider's own error code (`error.code`), when it sends one. */
+  /** The provider's own error code or reason, when it sends one. */
   readonly vendorCode: string | null;
 
   constructor(
@@ -162,9 +162,13 @@ const CLEAR_CODES: ReadonlySet<string | null> = new Set([
   'content_policy_violation',
 ]);
 
+/** `error.code`, or the reason Google puts in `error.details` (its `error.code` is a number). */
 function vendorErrorCode(json: unknown): string | null {
-  const code = (json as { error?: { code?: unknown } } | null)?.error?.code;
-  const known = typeof code === 'string' ? code : null;
+  const error = (json as { error?: { code?: unknown; details?: unknown } } | null)?.error;
+  const details = Array.isArray(error?.details) ? error.details : [];
+  const reason = details.map((detail) => detail?.reason).find((r) => typeof r === 'string');
+  if (reason) return reason;
+  const known = typeof error?.code === 'string' ? error.code : null;
   return providerError(json, '') || CLEAR_CODES.has(known) ? known : UNREAD_BODY;
 }
 
@@ -275,6 +279,15 @@ async function withRetries(
   let otherKeyError: AiProviderError | null = null;
   let keyError: AiProviderError | null = null;
   let sawAuth = false;
+  /** When a key that failed may be asked again: a pool can hold the same key twice. */
+  const askAgainAt = new Map<string, number>();
+  const waitFor = (key: string) =>
+    sleep(
+      Math.min(askAgainAt.get(key) ?? 0, options.deadlineAt ?? Infinity) - Date.now(),
+      options.signal
+    ).catch(() => {
+      throw new AiProviderError(provider, 'aborted', 'AI request cancelled');
+    });
   // The last failure of the key being tried joins `otherKeyError` once the key is done, so a
   // key that fails twice counts once, by its final outcome.
   const settleKey = () => {
@@ -295,6 +308,7 @@ async function withRetries(
   for (let k = 0; k < keys.length; k++) {
     const key = keys[(start + k) % keys.length];
     for (let attempt = 0; attempt < attemptsPerKey; attempt++) {
+      if (askAgainAt.has(key)) await waitFor(key);
       const remainingMs = (options.deadlineAt ?? Infinity) - Date.now();
       if (remainingMs <= 0) {
         throw poolError() ?? new AiProviderError(provider, 'timeout', 'AI call deadline reached');
@@ -314,15 +328,7 @@ async function withRetries(
         if (options.stopOn?.(error)) throw error;
         if (error.code === 'auth') break; // key-specific: next key, no retry
         if (!error.retryable) break;
-        if (attempt < attemptsPerKey - 1) {
-          const waitMs = Math.min(
-            backoffDelayMs(attempt, error.retryAfter),
-            (options.deadlineAt ?? Infinity) - Date.now()
-          );
-          await sleep(Math.max(0, waitMs), options.signal).catch(() => {
-            throw new AiProviderError(provider, 'aborted', 'AI request cancelled');
-          });
-        }
+        askAgainAt.set(key, Date.now() + backoffDelayMs(attempt, error.retryAfter));
       }
     }
     settleKey();
