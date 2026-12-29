@@ -204,7 +204,7 @@ Deno.test(
 );
 
 Deno.test(
-  'generateWithTools falls back to a well-formed placeholder signature only when NO part in ' +
+  'generateWithTools falls back to the skip-validation signature only when NO part in ' +
     'the round got a real one, so echoing it back next round is never rejected as missing ' +
     '(live: "Function call is missing a thought_signature", gemini-2.5-flash)',
   async () => {
@@ -226,15 +226,12 @@ Deno.test(
         toolMode: 'auto',
         billing: { organizationId: null },
       });
-      assertEquals(result.modelParts?.length, 1);
-      assert(
-        'thoughtSignature' in (result.modelParts?.[0] ?? {}) &&
-          typeof (result.modelParts?.[0] as { thoughtSignature?: string }).thoughtSignature ===
-            'string' &&
-          ((result.modelParts?.[0] as { thoughtSignature?: string }).thoughtSignature?.length ??
-            0) > 0,
-        `a wholly signature-less round must still get a well-formed placeholder, got ${JSON.stringify(result.modelParts?.[0])}`
-      );
+      assertEquals(result.modelParts, [
+        {
+          functionCall: { name: 'get_property_facts', args: {} },
+          thoughtSignature: 'context_engineering_is_the_way_to_go',
+        },
+      ]);
     });
   }
 );
@@ -419,6 +416,36 @@ Deno.test('deadlineMs caps a round: a hung Claude does not start OpenAI late', a
   });
 });
 
+Deno.test('a round over the OpenAI tool limit goes to the next step', async () => {
+  const tools = Array.from({ length: 129 }, (_, i) => ({ ...lookup, name: `tool_${i}` }));
+  const hosts = async (override?: string) => {
+    const urls: string[] = [];
+    await withKeys({ ANTHROPIC_API_KEY: 'a1', OPENAI_API_KEY: 'o1', GEMINI_API_KEY: 'g1' }, () => {
+      if (override) Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', override);
+      globalThis.fetch = ((url: string) => {
+        urls.push(new URL(url).host);
+        return Promise.resolve(
+          url.includes('googleapis')
+            ? noCall()
+            : Response.json({ error: { type: 'authentication_error' } }, { status: 401 })
+        );
+      }) as typeof fetch;
+      return generateWithTools({
+        feature: 'dashboard_assistant',
+        prompt: { id: 'test_tool_limit', version: '1' },
+        system: 'You help hosts.',
+        user: 'Hi',
+        tools,
+        billing: { organizationId: null },
+      }).then((result) => assertEquals(result.text, 'sorry'));
+    }).finally(() => Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT'));
+    return urls;
+  };
+  const gemini = 'generativelanguage.googleapis.com';
+  assertEquals(await hosts(), ['api.anthropic.com', gemini]);
+  assertEquals(await hosts('openai,gemini_paid'), [gemini]);
+});
+
 Deno.test('the guest tool loop does not fall back to Groq', async () => {
   await withKeys({ GEMINI_API_KEY: 'g1', GROQ_API_KEY: 'q1' }, async () => {
     const urls: string[] = [];
@@ -581,16 +608,9 @@ Deno.test('a tool round on Claude never costs a host more than on Gemini', async
 });
 
 Deno.test('an empty Claude round still counts toward its spend before failing over', async () => {
-  const { spend } = await billedRound({ ANTHROPIC_API_KEY: 'a1', OPENAI_API_KEY: 'o1' }, (url) =>
-    url.includes('anthropic')
-      ? claudeAnswer([])
-      : Response.json({
-          choices: [{ message: { content: 'All set.' } }],
-          usage: { prompt_tokens: 700, completion_tokens: 20 },
-        })
+  const { spend } = await billedRound({ ANTHROPIC_API_KEY: 'a1', GEMINI_API_KEY: 'g1' }, (url) =>
+    url.includes('anthropic') ? claudeAnswer([]) : noCall()
   );
-  assertEquals(spend, [
-    ['anthropic', true],
-    ['openai', true],
-  ]);
+  // Gemini answered; it has no cap, so only Claude's spend is recorded.
+  assertEquals(spend, [['anthropic', true]]);
 });

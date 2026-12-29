@@ -166,7 +166,7 @@ function parseModelParts(json: unknown): GeminiContentPart[] {
   // ("Corrupted thought signature" — reproduced live, gemini-3.5-flash-lite). But a turn can also
   // come back with no signature anywhere (observed on gemini-2.5-flash), and echoing a functionCall
   // with the field missing entirely was rejected too ("Function call is missing a thought_signature").
-  // So: echo every real signature exactly as given, and only fabricate the well-formed-but-opaque
+  // So: echo every real signature exactly as given, and only use Google's skip-validation
   // placeholder when the WHOLE round had no real signature to echo — never next to a real one.
   const anyRealSignature = rawParts.some(
     (part) =>
@@ -181,9 +181,6 @@ function parseModelParts(json: unknown): GeminiContentPart[] {
       undefined;
     if (part.functionCall && typeof part.functionCall === 'object') {
       const fc = part.functionCall as { name?: string; args?: Record<string, unknown> };
-      // The field is typed as bytes (base64) server-side, so the placeholder must itself be valid
-      // base64 — it does not claim to know the model's real reasoning state for that call, only
-      // keeps the field present and well-formed for the no-signature-anywhere fallback case.
       const fcSig =
         signature !== undefined
           ? { thoughtSignature: signature }

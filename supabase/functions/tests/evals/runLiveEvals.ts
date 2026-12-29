@@ -6,6 +6,7 @@
  *   bun run eval:ai                          # all suites
  *   bun run eval:ai -- --suite inbox         # one suite: inbox | import | assistant | documents
  *                                            #            | blocks | quality | guest | trajectory
+ *                                            #            | any suite in featureSuites.ts
  *   bun run eval:ai -- --threshold 0.9       # override the default pass-rate gate
  *   bun run eval:ai -- --latency-budget 9000 # p95 model-call budget (ms) for assistant/blocks
  *   bun run eval:ai -- --suite assistant --routed          # send only the router's modules
@@ -20,8 +21,9 @@
  *   guest      — guest receptionist tool selection over the voice/text tool allowlist
  *   trajectory — full multi-round tool-calling loop against a mocked tool layer (see
  *                trajectoryEval.ts): scores tools called, multi-intent coverage, round count and
- *                the final answer, for both dashboard and guest datasets (incl. adversarial cases:
- *                prompt injection in guest-written text, out-of-scope booking ids, plan-gated asks)
+ *                the final answer (incl. adversarial cases: prompt injection in guest-written text,
+ *                out-of-scope booking ids, plan-gated asks). Runs and gates two suites,
+ *                trajectory_dashboard and trajectory_guest, because routing is per feature
  *
  * Reads GEMINI_API_KEY(S) / GROQ_API_KEY from the environment or supabase/.env.local.
  * Writes a JSON report to tmp/ai-evals/ (gitignored) and exits 1 when a suite misses its gate.
@@ -60,7 +62,8 @@ import {
   resolveFixtures,
   scoreBlockShape,
 } from './assistantBlockShape.ts';
-import type { AnswerQualityRow, GuestToolRow } from './evalRowTypes.ts';
+import type { AnswerQualityRow, CaseResult, GuestToolRow } from './evalRowTypes.ts';
+import { FEATURE_SUITES } from './featureSuites.ts';
 import { buildInboxReplyPrompt, INBOX_REPLY_PROMPT } from '../../_shared/ai/prompts/inboxReply.ts';
 import {
   averageToolsSent,
@@ -87,17 +90,6 @@ import {
   scoreTrajectory,
 } from './trajectoryEval.ts';
 
-type CaseResult = {
-  id: string;
-  pass: boolean;
-  latencyMs: number;
-  note?: string;
-  /** Assistant suite: router module of the expected tool, and how many tools were sent. */
-  module?: string;
-  toolsSent?: number;
-  /** Blocks suite: target shape depends on a later plan phase; reported, never gated. */
-  pending?: string;
-};
 type SuiteResult = { suite: string; gate: number; cases: CaseResult[] };
 
 const DEFAULT_GATES: Record<string, number> = {
@@ -108,7 +100,8 @@ const DEFAULT_GATES: Record<string, number> = {
   blocks: 0.9,
   quality: 0.85,
   guest: 0.85,
-  trajectory: 0.75,
+  trajectory_dashboard: 0.75,
+  trajectory_guest: 0.75,
 };
 
 /** Suites whose per-case latency is one assistant model call; p95 must stay under budget. */
@@ -558,7 +551,7 @@ async function guestSuite(): Promise<CaseResult[]> {
 // mocked tool layer (canned results keyed by tool name, no live DB writes) and scores the set of
 // tools called, coverage of multi-intent asks, and the final answer — a different signal than
 // `assistant`'s single-call tool-selection check.
-async function trajectorySuite(): Promise<CaseResult[]> {
+async function dashboardTrajectorySuite(): Promise<CaseResult[]> {
   const out: CaseResult[] = [];
 
   const dashboardRows = await readTrajectoryRows('assistant_trajectory.jsonl');
@@ -568,18 +561,16 @@ async function trajectorySuite(): Promise<CaseResult[]> {
   // multi-intent turn into a declared plan, which otherwise leads it into multi-functionCall
   // rounds the harness never exercises in production (and that can trip provider-side thought
   // signature errors under live traffic).
-  const routed = Deno.args.includes('--routed');
   const metaTools = [
     RESPOND_WITH_BLOCKS_DECLARATION,
     REQUEST_TOOLS_DECLARATION,
     PLAN_TASK_DECLARATION,
   ];
+  const routed = Deno.args.includes('--routed');
   for (const row of dashboardRows) {
     const dashboardTools: ToolDeclaration[] = [
       ...metaTools,
-      ...(routed
-        ? routedTools(row.message).filter((tool) => !metaTools.some((m) => m.name === tool.name))
-        : TOOL_DECLARATIONS),
+      ...(routed ? routedTools(row.message) : TOOL_DECLARATIONS),
     ];
     const result = await runCase(row.id, async () => {
       const trajectory = await runTrajectory({
@@ -602,6 +593,11 @@ async function trajectorySuite(): Promise<CaseResult[]> {
     out.push({ ...result, module: row.module });
   }
 
+  return out;
+}
+
+async function guestTrajectorySuite(): Promise<CaseResult[]> {
+  const out: CaseResult[] = [];
   const guestRows = await readTrajectoryRows('guest_trajectory.jsonl');
   const guestMocks = await loadMockToolFixtures('guest_trajectory_tools.json');
   const guestFacts = JSON.parse(
@@ -641,7 +637,9 @@ const SUITES: Record<string, () => Promise<CaseResult[]>> = {
   blocks: blocksSuite,
   quality: qualitySuite,
   guest: guestSuite,
-  trajectory: trajectorySuite,
+  trajectory_dashboard: dashboardTrajectorySuite,
+  trajectory_guest: guestTrajectorySuite,
+  ...Object.fromEntries(Object.entries(FEATURE_SUITES).map(([name, s]) => [name, s.run])),
 };
 
 function percentile(values: number[], p: number): number {
@@ -658,7 +656,11 @@ const thresholdOverride = args.includes('--threshold')
 const latencyBudgetMs = args.includes('--latency-budget')
   ? Number(args[args.indexOf('--latency-budget') + 1])
   : DEFAULT_LATENCY_BUDGET_MS;
-if (onlySuite && !SUITES[onlySuite]) {
+const isSelected = (suite: string) =>
+  !onlySuite ||
+  suite === onlySuite ||
+  (onlySuite === 'trajectory' && suite.startsWith('trajectory_'));
+if (!Object.keys(SUITES).some(isSelected)) {
   console.error(`Unknown suite "${onlySuite}". Known: ${Object.keys(SUITES).join(', ')}`);
   Deno.exit(2);
 }
@@ -673,11 +675,11 @@ if (args.includes('--record') && Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') === '
 
 const results: SuiteResult[] = [];
 for (const [suite, run] of Object.entries(SUITES)) {
-  if (onlySuite && suite !== onlySuite) continue;
+  if (!isSelected(suite)) continue;
   const cases = await run();
   results.push({
     suite,
-    gate: thresholdOverride ?? DEFAULT_GATES[suite],
+    gate: thresholdOverride ?? DEFAULT_GATES[suite] ?? FEATURE_SUITES[suite]?.gate ?? 0.8,
     cases,
   });
 }
@@ -699,7 +701,8 @@ for (const r of results) {
     `  ${ok ? 'PASS' : 'FAIL'}  ${r.suite.padEnd(10)} ${passed}/${gated.length} ` +
       `(${Math.round(rate * 100)}%, gate ${Math.round(r.gate * 100)}%)  ` +
       `p50 ${p50}ms  p95 ${p95}ms` +
-      (LATENCY_GATED_SUITES.has(r.suite) ? ` (budget ${latencyBudgetMs}ms)` : '')
+      (LATENCY_GATED_SUITES.has(r.suite) ? ` (budget ${latencyBudgetMs}ms)` : '') +
+      (FEATURE_SUITES[r.suite] ? ' (p95 not gated: compare with a run on the current chain)' : '')
   );
   if (!latencyOk) {
     console.log(`        ✗ p95 latency ${p95}ms exceeds ${latencyBudgetMs}ms`);

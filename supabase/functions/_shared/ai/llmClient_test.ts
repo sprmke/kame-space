@@ -477,7 +477,15 @@ Deno.test('generateText - every key revoked trips the hour-long auth breaker', a
 Deno.test(
   'generateText - only free Gemini keys: credits-first features answer as before',
   async () => {
-    for (const feature of ['import_column_map', 'receipt_validation'] as const) {
+    for (const feature of [
+      'import_column_map',
+      'receipt_validation',
+      'booking_ai_summary_guests',
+      'booking_ai_summary_pets',
+      'booking_ai_summary_pricing',
+      'smart_pricing',
+      'host_analytics',
+    ] as const) {
       await withEnv({ GEMINI_API_KEYS: 'free1' }, async () => {
         const calls = stubFetch(() => geminiOk('Hello'));
         const result = await generateText({ ...baseRequest, feature });

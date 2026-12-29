@@ -32,8 +32,11 @@ export type ToolTurn = {
   outputTokens: number;
 };
 
-/** Valid base64 (the field's wire type) — never decodable as a real signature, only well-formed. */
-export const MISSING_THOUGHT_SIGNATURE_PLACEHOLDER = btoa('no_thought_signature_returned');
+/**
+ * Google's documented value for a call another model made: Gemini skips its signature check.
+ * Any other made-up value is refused with "Corrupted thought signature".
+ */
+export const MISSING_THOUGHT_SIGNATURE_PLACEHOLDER = 'context_engineering_is_the_way_to_go';
 
 type Block =
   | { kind: 'text'; text: string }
@@ -191,6 +194,7 @@ export function buildAnthropicToolBody(model: string, req: ToolTurnRequest) {
 export function parseAnthropicToolResponse(json: unknown): ToolTurn {
   const body = json as {
     content?: Array<{ type?: string; text?: string; name?: string; input?: unknown }>;
+    stop_reason?: string;
     usage?: { input_tokens?: number; output_tokens?: number };
   };
   const blocks = body.content ?? [];
@@ -211,6 +215,9 @@ export function parseAnthropicToolResponse(json: unknown): ToolTurn {
   };
   if (!text && toolCalls.length === 0) {
     throw emptyResponse('anthropic', 'Claude returned no text or tool call', usage);
+  }
+  if (body.stop_reason === 'max_tokens' && blocks.at(-1)?.type === 'tool_use') {
+    throw emptyResponse('anthropic', 'Claude was cut off inside a tool call', usage);
   }
   return { toolCalls, text, modelParts: modelPartsFrom(text, toolCalls), ...usage };
 }
@@ -323,13 +330,13 @@ export function buildChatToolBody(
   };
 }
 
-function parseArguments(raw: unknown): Record<string, unknown> {
-  if (raw && typeof raw === 'object') return raw as Record<string, unknown>;
+/** The call's arguments, or null when they are not a JSON object (cut off or malformed). */
+function parseArguments(raw: unknown): Record<string, unknown> | null {
   try {
-    const parsed = JSON.parse(String(raw ?? '{}'));
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    const parsed = typeof raw === 'string' ? JSON.parse(raw || '{}') : (raw ?? {});
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
   } catch {
-    return {};
+    return null;
   }
 }
 
@@ -345,13 +352,18 @@ export function parseChatToolResponse(provider: ChatCompletionProvider, json: un
   };
   const message = body.choices?.[0]?.message;
   const text = message?.content?.trim() || null;
-  const toolCalls = (message?.tool_calls ?? []).flatMap(({ function: fn }) =>
-    fn?.name ? [{ name: fn.name, arguments: parseArguments(fn.arguments) }] : []
-  );
   const usage = {
     inputTokens: Number(body.usage?.prompt_tokens ?? 0),
     outputTokens: Number(body.usage?.completion_tokens ?? 0),
   };
+  const toolCalls = (message?.tool_calls ?? []).flatMap(({ function: fn }) => {
+    if (!fn?.name) return [];
+    const args = parseArguments(fn.arguments);
+    if (!args) {
+      throw emptyResponse(provider, `${provider} returned unreadable tool arguments`, usage);
+    }
+    return [{ name: fn.name, arguments: args }];
+  });
   if (!text && toolCalls.length === 0) {
     throw emptyResponse(provider, `${provider} returned no text or tool call`, usage);
   }

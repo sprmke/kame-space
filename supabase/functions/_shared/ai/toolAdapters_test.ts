@@ -6,7 +6,6 @@ import { AiProviderError } from './llmTransport.ts';
 import {
   buildAnthropicToolBody,
   buildChatToolBody,
-  MISSING_THOUGHT_SIGNATURE_PLACEHOLDER,
   parseAnthropicToolResponse,
   parseChatToolResponse,
   type ToolTurnRequest,
@@ -174,37 +173,67 @@ Deno.test('Claude tool_use blocks come back as Gemini-shaped calls; thinking is 
     { text: 'Let me check.' },
     {
       functionCall: { name: 'get_booking', args: { bookingId: 'B1' } },
-      thoughtSignature: MISSING_THOUGHT_SIGNATURE_PLACEHOLDER,
+      // The exact string matters: Gemini refuses any other made-up signature.
+      thoughtSignature: 'context_engineering_is_the_way_to_go',
     },
   ]);
   assertEquals([result.inputTokens, result.outputTokens], [820, 41]);
 });
 
-Deno.test('OpenAI tool_calls parse their JSON arguments; bad JSON becomes {}', () => {
-  const result = parseChatToolResponse('openai', {
-    choices: [
-      {
-        message: {
-          content: null,
-          tool_calls: [
-            {
-              id: 'call_a',
-              type: 'function',
-              function: { name: 'get_booking', arguments: '{"bookingId":"B1"}' },
-            },
-            { id: 'call_b', type: 'function', function: { name: 'get_rates', arguments: '{' } },
-          ],
-        },
-        finish_reason: 'tool_calls',
+const chatCalls = (...calls: Array<[name: string, args: string]>) => ({
+  choices: [
+    {
+      message: {
+        content: null,
+        tool_calls: calls.map(([name, args]) => ({
+          id: `call_${name}`,
+          type: 'function',
+          function: { name, arguments: args },
+        })),
       },
-    ],
-    usage: { prompt_tokens: 900, completion_tokens: 30 },
-  });
+    },
+  ],
+  usage: { prompt_tokens: 900, completion_tokens: 30 },
+});
+
+Deno.test('OpenAI tool_calls parse their JSON arguments', () => {
+  const result = parseChatToolResponse(
+    'openai',
+    chatCalls(['get_booking', '{"bookingId":"B1"}'], ['get_rates', ''])
+  );
   assertEquals(result.toolCalls, [
     { name: 'get_booking', arguments: { bookingId: 'B1' } },
     { name: 'get_rates', arguments: {} },
   ]);
   assertEquals(result.text, null);
+});
+
+Deno.test('a cut-off or malformed tool call never runs and keeps its token usage', () => {
+  const claude = {
+    content: [
+      { type: 'text', text: 'Let me check.' },
+      { type: 'tool_use', id: 'toolu_1', name: 'get_booking', input: {} },
+    ],
+    usage: { input_tokens: 800, output_tokens: 512 },
+  };
+  const cutOff = assertThrows(
+    () => parseAnthropicToolResponse({ ...claude, stop_reason: 'max_tokens' }),
+    AiProviderError
+  );
+  assertEquals(cutOff.code, 'empty_response');
+  assertEquals(cutOff.usage, { inputTokens: 800, outputTokens: 512 });
+  assertEquals(
+    parseAnthropicToolResponse({ ...claude, stop_reason: 'tool_use' }).toolCalls.length,
+    1
+  );
+
+  const malformed = assertThrows(
+    () =>
+      parseChatToolResponse('openai', chatCalls(['get_rates', '{}'], ['get_booking', '{"booking'])),
+    AiProviderError
+  );
+  assertEquals(malformed.code, 'empty_response');
+  assertEquals(malformed.usage, { inputTokens: 900, outputTokens: 30 });
 });
 
 Deno.test('a turn with neither text nor a call is an empty response (the chain may retry)', () => {

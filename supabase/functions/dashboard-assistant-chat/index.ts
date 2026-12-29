@@ -190,7 +190,10 @@ import {
   estimateHistoryTokens,
   fitHistoryToTokenBudget,
 } from '../_shared/ai/contextBudget.ts';
+import { providerFailureMessage } from '../_shared/ai/aiErrorResponse.ts';
+import { AiProviderError } from '../_shared/ai/llmTransport.ts';
 import { redactSensitiveFields } from '../_shared/ai/redact.ts';
+import { HOST_FACING_GENERIC } from '../_shared/hostFacingError.ts';
 import { inlineUntrusted } from '../_shared/ai/untrusted.ts';
 import {
   BLOCKS_RESPONSE_SCHEMA,
@@ -1716,9 +1719,11 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
                 message:
                   aiBlocker === 'platform'
                     ? AI_OFF_BY_PLATFORM_MESSAGE
-                    : err instanceof Error
-                      ? err.message
-                      : 'Turn failed',
+                    : err instanceof AiProviderError
+                      ? providerFailureMessage(err, HOST_FACING_GENERIC)
+                      : err instanceof Error
+                        ? err.message
+                        : 'Turn failed',
                 ...(aiBlocker ? { aiBlocker } : {}),
               });
               try {

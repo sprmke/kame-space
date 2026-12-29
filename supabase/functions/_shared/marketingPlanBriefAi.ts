@@ -9,7 +9,7 @@
 
 import { z } from 'zod';
 
-import { generateStructured } from './ai/llmClient.ts';
+import { generateStructured, type LlmBilling } from './ai/llmClient.ts';
 import {
   buildMarketingPlanBriefPrompt,
   MARKETING_PLAN_BRIEF_PROMPT,
@@ -68,13 +68,7 @@ function clamp(value: string, max: number): string {
   return value.trim().slice(0, max);
 }
 
-/**
- * Run the AI pass over a plan skeleton. Returns null when AI is unavailable, so the
- * caller simply keeps rules copy.
- */
-export async function maybeDraftPlanBriefs(input: {
-  organizationId: string;
-  propertyId: string;
+type PlanBriefDraftInput = {
   propertyName: string;
   area: string | null;
   amenities: readonly string[];
@@ -82,8 +76,19 @@ export async function maybeDraftPlanBriefs(input: {
   tone: 'warm' | 'playful' | 'premium';
   horizonEnd: string;
   items: readonly PlanBriefItemInput[];
-  actorType: 'staff' | 'system';
-}): Promise<PlanBriefAiResult | null> {
+};
+
+/**
+ * Run the AI pass over a plan skeleton. Returns null when AI is unavailable, so the
+ * caller simply keeps rules copy.
+ */
+export async function maybeDraftPlanBriefs(
+  input: PlanBriefDraftInput & {
+    organizationId: string;
+    propertyId: string;
+    actorType: 'staff' | 'system';
+  }
+): Promise<PlanBriefAiResult | null> {
   if (input.items.length === 0) return null;
 
   try {
@@ -92,6 +97,24 @@ export async function maybeDraftPlanBriefs(input: {
     return null;
   }
 
+  try {
+    return await draftPlanBriefs(input, {
+      organizationId: input.organizationId,
+      propertyId: input.propertyId,
+      actorType: input.actorType,
+      quotaChecked: true,
+    });
+  } catch (err) {
+    console.warn('[marketingPlanBriefAi] AI pass failed:', (err as Error).message);
+    return null;
+  }
+}
+
+/** The model call and fact guard, after the caller has checked quota. Throws on AI failure. */
+export async function draftPlanBriefs(
+  input: PlanBriefDraftInput,
+  billing: LlmBilling
+): Promise<PlanBriefAiResult> {
   const { system, user } = buildMarketingPlanBriefPrompt({
     propertyName: input.propertyName,
     area: input.area,
@@ -109,27 +132,16 @@ export async function maybeDraftPlanBriefs(input: {
     })),
   });
 
-  let result;
-  try {
-    result = await generateStructured({
-      feature: PLAN_BRIEF_FEATURE,
-      prompt: MARKETING_PLAN_BRIEF_PROMPT,
-      system,
-      user,
-      temperature: 0.5,
-      schema: ResponseSchema,
-      jsonSchema: MARKETING_PLAN_BRIEF_SCHEMA as unknown as Record<string, unknown>,
-      billing: {
-        organizationId: input.organizationId,
-        propertyId: input.propertyId,
-        actorType: input.actorType,
-        quotaChecked: true,
-      },
-    });
-  } catch (err) {
-    console.warn('[marketingPlanBriefAi] AI pass failed:', (err as Error).message);
-    return null;
-  }
+  const result = await generateStructured({
+    feature: PLAN_BRIEF_FEATURE,
+    prompt: MARKETING_PLAN_BRIEF_PROMPT,
+    system,
+    user,
+    temperature: 0.5,
+    schema: ResponseSchema,
+    jsonSchema: MARKETING_PLAN_BRIEF_SCHEMA as unknown as Record<string, unknown>,
+    billing,
+  });
 
   const claimsByKey = new Map(input.items.map((item) => [item.key, item.claims]));
   const copies: GuardedItemCopy[] = result.data.items.map((item) => ({

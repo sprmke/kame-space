@@ -1,7 +1,7 @@
 import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
-import { HOST_FACING_BUSY } from '../hostFacingError.ts';
-import { aiErrorResponse } from './aiErrorResponse.ts';
+import { HOST_FACING_BUSY, HOST_FACING_GENERIC } from '../hostFacingError.ts';
+import { aiErrorResponse, providerFailureMessage } from './aiErrorResponse.ts';
 import { AiProviderError } from './llmTransport.ts';
 
 const req = new Request('https://app.example/functions/v1/generate-marketing-caption', {
@@ -31,3 +31,8 @@ Deno.test(
     }
   }
 );
+
+Deno.test('providerFailureMessage - a rejected key never shows the provider text', () => {
+  const err = new AiProviderError('anthropic', 'auth', 'invalid x-api-key', 401);
+  assertEquals(providerFailureMessage(err, HOST_FACING_GENERIC), HOST_FACING_GENERIC);
+});
