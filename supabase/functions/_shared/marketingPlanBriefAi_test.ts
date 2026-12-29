@@ -49,13 +49,18 @@ function stubModel(answerKey: (key: string) => string): void {
   }) as typeof fetch;
 }
 
-const ENV_KEYS = ['GEMINI_API_KEYS', 'AI_RESPONSE_CACHE_DISABLED'] as const;
+const ENV_KEYS = [
+  'GEMINI_API_KEYS',
+  'AI_RESPONSE_CACHE_DISABLED',
+  'AI_CHAIN_OVERRIDE_MARKETING_PLAN_BRIEF',
+] as const;
 
 async function draftWith(answerKey: (key: string) => string) {
   const realFetch = globalThis.fetch;
   const saved = ENV_KEYS.map((k) => [k, Deno.env.get(k)] as const);
   Deno.env.set('GEMINI_API_KEYS', 'free1');
   Deno.env.set('AI_RESPONSE_CACHE_DISABLED', '1');
+  Deno.env.delete('AI_CHAIN_OVERRIDE_MARKETING_PLAN_BRIEF');
   resetKeyRotationForTests();
   resetBreakersForTests();
   stubModel(answerKey);
@@ -93,6 +98,12 @@ Deno.test('draftPlanBriefs - keeps every brief when the model shortens item keys
 
 Deno.test('draftPlanBriefs - an id the model made up is still rejected', async () => {
   const result = await draftWith((key) => (key === 'item1' ? 'item9' : key));
+  assertEquals([...result.copies.keys()], [ITEMS[1].key]);
+  assertEquals(result.rejected, 1);
+});
+
+Deno.test('draftPlanBriefs - a planner key the model was never given is rejected', async () => {
+  const result = await draftWith((key) => (key === 'item1' ? ITEMS[0].key : key));
   assertEquals([...result.copies.keys()], [ITEMS[1].key]);
   assertEquals(result.rejected, 1);
 });

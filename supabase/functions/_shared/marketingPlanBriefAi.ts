@@ -116,8 +116,8 @@ export async function draftPlanBriefs(
   billing: LlmBilling
 ): Promise<PlanBriefAiResult> {
   // Planner keys carry a date after a colon (`weekend_open:2026-11-13`), which models shorten,
-  // so the model sees `item1`, `item2`, ... and the answer is mapped back (#885).
-  const plannerKeyById = new Map(input.items.map((item, i) => [`item${i + 1}`, item.key]));
+  // so the model sees `item1`, `item2`, ... and accepted copies are mapped back (#885).
+  const itemById = new Map(input.items.map((item, i) => [`item${i + 1}`, item]));
   const { system, user } = buildMarketingPlanBriefPrompt({
     propertyName: input.propertyName,
     area: input.area,
@@ -125,8 +125,8 @@ export async function draftPlanBriefs(
     language: input.language,
     tone: input.tone,
     horizonEnd: input.horizonEnd,
-    items: input.items.map((item, i) => ({
-      key: `item${i + 1}`,
+    items: [...itemById].map(([id, item]) => ({
+      key: id,
       opportunityType: item.opportunityType,
       format: item.format,
       channel: item.channel,
@@ -146,20 +146,21 @@ export async function draftPlanBriefs(
     billing,
   });
 
-  const claimsByKey = new Map(input.items.map((item) => [item.key, item.claims]));
+  const claimsById = new Map([...itemById].map(([id, item]) => [id, item.claims]));
   const copies: GuardedItemCopy[] = result.data.items.map((item) => ({
-    itemKey: plannerKeyById.get(item.itemKey) ?? item.itemKey,
+    itemKey: item.itemKey,
     title: clamp(item.title, 40),
     hook: clamp(item.hook, 80),
     message: clamp(item.message, 160),
     cta: clamp(item.cta, 40),
   }));
 
-  const guarded = guardPlanBriefs(copies, claimsByKey);
+  const guarded = guardPlanBriefs(copies, claimsById);
   const accepted = new Map<string, PlanBriefCopy>();
   for (const copy of guarded.accepted) {
-    if (!copy.title || !copy.hook || !copy.message || !copy.cta) continue;
-    accepted.set(copy.itemKey, {
+    const item = itemById.get(copy.itemKey);
+    if (!item || !copy.title || !copy.hook || !copy.message || !copy.cta) continue;
+    accepted.set(item.key, {
       title: copy.title,
       hook: copy.hook,
       message: copy.message,
