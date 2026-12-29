@@ -74,7 +74,7 @@ AI mode turns the dashboard into a chat workspace. Ask questions or ask for chan
 - Q: Why does a step say it failed?
   A: Some checks only work in certain places, like a finance check that needs one listing. Hover or tap the ? next to the step to see why. The answer still uses what the other checks found.
 - Q: Why do I only see steps while the assistant is working?
-  A: The answer shows once it is finished and has passed a safety check. Until then you see the steps it is on.
+  A: The answer shows once it is finished. Until then you see the steps it is on. If a card asks you to confirm a change, read it first.
 - Q: The assistant says it is busy. What do I do?
   A: Wait a minute, then tap **Retry**. If you asked for a change, check the page first so you do not ask for it twice.
 - Q: What does Continue with the rest do?

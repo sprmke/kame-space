@@ -232,6 +232,14 @@ export function parseAnthropicToolResponse(json: unknown): ToolTurn {
     throw emptyResponse('anthropic', 'Claude was cut off before it finished', usage);
   }
   const blocks = body.content ?? [];
+  const unreadable = blocks.some(
+    (block) => block.type === 'text' && typeof block.text !== 'string'
+  );
+  const callMissing =
+    body.stop_reason === 'tool_use' && !blocks.some((block) => block.type === 'tool_use');
+  if (unreadable || callMissing) {
+    throw emptyResponse('anthropic', 'Claude returned an answer that cannot be read', usage);
+  }
   const text =
     blocks
       .filter((block) => block.type === 'text')

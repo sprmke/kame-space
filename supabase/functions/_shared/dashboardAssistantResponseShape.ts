@@ -69,9 +69,10 @@ const SERVER_BLOCKS: ReadonlySet<unknown> = new Set([
 
 export function shapeCandidateBlocks(input: ShapeCandidateInput): ShapeCandidateResult {
   const draft = (input.draftText ?? '').trim();
-  const written = input.modelBlocks.filter(
-    (block) => !SERVER_BLOCKS.has((block as { type?: unknown } | null)?.type)
-  );
+  const written = (input.modelBlocks as Array<{ type?: unknown } | null>)
+    .filter((block) => !SERVER_BLOCKS.has(block?.type))
+    // Only the submit handler marks a form as sent.
+    .map((block) => (block?.type === 'dynamic_form' ? { ...block, status: 'pending' } : block));
   const seed: unknown[] =
     written.length > 0 ? written : draft ? [{ type: 'text', text: draft }] : [];
 

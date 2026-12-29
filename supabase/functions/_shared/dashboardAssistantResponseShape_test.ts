@@ -68,6 +68,26 @@ Deno.test('shapeCandidateBlocks - a card only the server builds is dropped from 
   }
 });
 
+Deno.test('shapeCandidateBlocks - a form from the model is never already sent', () => {
+  const form = {
+    type: 'dynamic_form',
+    formId: 'f1',
+    status: 'submitted',
+    fields: [{ key: 'note', label: 'Note', fieldType: 'text' }],
+  };
+  const { blocks } = shapeCandidateBlocks({
+    modelBlocks: [form],
+    draftText: '',
+    toolResults: [],
+    groundingText: '',
+    userMessage: 'Add a note',
+  });
+  assertEquals(
+    blocks.map((block) => (block.type === 'dynamic_form' ? block.status : block.type)),
+    ['pending']
+  );
+});
+
 Deno.test('shapeCandidateBlocks - template tool result answers when the model is empty', () => {
   const shaped = shapeCandidateBlocks({
     modelBlocks: [],

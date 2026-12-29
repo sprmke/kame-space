@@ -164,6 +164,16 @@ Deno.test('text cut off before the end is not an answer', () => {
   }
 });
 
+Deno.test('an answer with text that is not text, or a missing call, is not an answer', () => {
+  for (const answer of [
+    { content: [{ type: 'text', text: { value: 'Hi' } }], stop_reason: 'end_turn' },
+    { content: [{ type: 'text', text: 'Let me check.' }], stop_reason: 'tool_use' },
+  ]) {
+    const err = assertThrows(() => parseAnthropicToolResponse(answer), AiProviderError);
+    assertEquals(err.code, 'empty_response');
+  }
+});
+
 Deno.test('a cut-off or malformed tool call never runs and keeps its token usage', () => {
   const claude = {
     content: [

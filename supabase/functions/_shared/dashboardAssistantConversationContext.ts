@@ -123,11 +123,11 @@ function messageSnippet(row: ConversationMessageRow): string {
   // safety check refused, so it is read only when a row has no blocks at all.
   // Titles and button labels skip that check, so they stand in only when nothing else was shown.
   if (Array.isArray(row.blocks) && row.blocks.length > 0) {
-    // A plan comes last, so its result is never the part that is cut off.
-    const checked = [
-      ...row.blocks.filter((block) => CHECKED_BLOCKS.has(block?.type)),
-      ...row.blocks.filter((block) => block?.type === 'action_plan'),
-    ];
+    const said = row.blocks.filter((block) => CHECKED_BLOCKS.has(block?.type));
+    const plans = row.blocks.filter((block) => block?.type === 'action_plan');
+    // The result of a plan is the last text of its message. It goes first and the plan itself last,
+    // so the result is never the part that is cut off.
+    const checked = plans.length > 0 ? [...said.slice(-1), ...said.slice(0, -1), ...plans] : said;
     return assistantBlocksToSnippet(checked) || assistantBlocksToSnippet(row.blocks);
   }
   const fromText = asText(row.content_text);
