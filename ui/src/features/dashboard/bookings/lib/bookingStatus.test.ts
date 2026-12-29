@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BOOKING_STATUSES,
+  bookingRowStatusLabel,
   canCancelBookingAtStatus,
   canGuestPublicUpdateForm,
   isStayGuideEligibleStatus,
@@ -38,5 +39,20 @@ describe('bookingStatus', () => {
     expect(TERMINAL_STATUSES.has('COMPLETED')).toBe(true);
     expect(TERMINAL_STATUSES.has('CANCELLED')).toBe(true);
     expect(TERMINAL_STATUSES.has('PENDING_REVIEW')).toBe(false);
+  });
+});
+
+describe('bookingRowStatusLabel', () => {
+  it('reads Checking payment while a parking receipt is under review', () => {
+    expect(
+      bookingRowStatusLabel({ status: 'PENDING_PAYMENT', parking_payment_under_review: true })
+    ).toBe('Checking payment');
+  });
+
+  it('falls back to the status label otherwise', () => {
+    expect(bookingRowStatusLabel({ status: 'PENDING_PAYMENT' })).toBe('Awaiting payment');
+    expect(
+      bookingRowStatusLabel({ status: 'PENDING_REVIEW', parking_payment_under_review: true })
+    ).toBe(STATUS_LABELS.PENDING_REVIEW);
   });
 });

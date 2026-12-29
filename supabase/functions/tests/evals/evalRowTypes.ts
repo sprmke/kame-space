@@ -26,3 +26,16 @@ export type GuestToolRow = {
   /** Reply must decline (no tool call, refusal language). */
   expectRefusal?: boolean;
 };
+
+/** One scored case in a live eval run. */
+export type CaseResult = {
+  id: string;
+  pass: boolean;
+  latencyMs: number;
+  note?: string;
+  /** Assistant suite: router module of the expected tool, and how many tools were sent. */
+  module?: string;
+  toolsSent?: number;
+  /** Blocks suite: target shape depends on a later plan phase; reported, never gated. */
+  pending?: string;
+};

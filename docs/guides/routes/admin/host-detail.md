@@ -100,7 +100,7 @@ Both list functions filter and paginate at the database level (`.range()` + `{ c
 | Query hooks         | `ui/src/features/dashboard/super-admin/hooks/useHosts.ts` (`useHost`, `useHostOrganizations`, `useHostProperties`) |
 | Edge functions      | `supabase/functions/{get-host,list-host-organizations,list-host-properties}/index.ts`                              |
 | Stats aggregation   | `supabase/functions/_shared/propertyListStats.ts`                                                                  |
-| Routes              | `ui/src/features/dashboard/super-admin/routes/index.tsx` — single route + a legacy-subroute redirect               |
+| Routes              | `ui/src/features/dashboard/super-admin/routes/SuperAdminRoutes.tsx` — single route + a legacy-subroute redirect    |
 
 ---
 

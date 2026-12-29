@@ -153,6 +153,47 @@ describe('describeBillingState', () => {
     expect(view.strip?.actions).toEqual(['keep_after_trial']);
   });
 
+  it('a bank transfer receipt under review hides every pay and cancel action', () => {
+    const view = describe_(sub({ status: 'past_due' }), {
+      openCheckout: { purpose: 'retry', manualReceipt: 'submitted' },
+    });
+    expect(view.key).toBe('past_due');
+    expect(view.strip?.message).toContain('checking it');
+    expect(view.strip?.actions).toEqual([]);
+  });
+
+  it('a rejected bank transfer receipt asks for a new one, owners only', () => {
+    const extra = { openCheckout: { purpose: 'change', manualReceipt: 'rejected' } };
+    const owner = describe_(sub(), extra);
+    expect(owner.strip?.message).toContain('not accepted');
+    expect(owner.strip?.actions).toEqual(['pay_now']);
+    expect(describe_(sub(), { ...extra, canManage: false }).strip?.actions).toEqual([]);
+  });
+
+  it('a rejected receipt keeps the owner actions the state already offers', () => {
+    const extra = { openCheckout: { purpose: 'renewal', manualReceipt: 'rejected' } };
+    const suspended = describe_(sub({ status: 'suspended' }), extra);
+    const plain = describe_(sub({ status: 'suspended' }));
+    expect(suspended.strip?.actions[0]).toBe('pay_now');
+    for (const action of plain.strip?.actions ?? []) {
+      expect(suspended.strip?.actions).toContain(action);
+    }
+    expect(suspended.strip?.actions).toContain('switch_to_free');
+    expect(new Set(suspended.strip?.actions).size).toBe(suspended.strip?.actions.length);
+  });
+
+  it('a Free org paying for its first plan by bank transfer still sees the receipt state', () => {
+    const checking = describe_(null, {
+      openCheckout: { purpose: 'initial', manualReceipt: 'submitted' },
+    });
+    expect(checking.key).toBe('free');
+    expect(checking.strip?.message).toContain('checking it');
+    const rejected = describe_(null, {
+      openCheckout: { purpose: 'initial', manualReceipt: 'rejected' },
+    });
+    expect(rejected.strip?.actions).toEqual(['pay_now']);
+  });
+
   it('members see the state but never actions', () => {
     const view = describe_(sub({ status: 'past_due' }), { canManage: false });
     expect(view.strip?.actions).toEqual([]);
