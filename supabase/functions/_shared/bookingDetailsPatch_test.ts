@@ -340,3 +340,10 @@ for (const [name, payload] of [
 Deno.test('assertBookingBalanceNonNegative allows a balance-only correction on an overpaid booking', () => {
   assertBookingBalanceNonNegative({ balance: 0 }, { booking_rate: 5000, down_payment: 6000 });
 });
+
+Deno.test('assertBookingBalanceNonNegative treats a resent unchanged amount as no edit', () => {
+  assertBookingBalanceNonNegative(
+    { booking_rate: 5000, balance: 0 },
+    { booking_rate: 5000, down_payment: 6000 }
+  );
+});
