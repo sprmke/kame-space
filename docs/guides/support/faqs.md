@@ -2,7 +2,7 @@
 title: 'Curated support FAQs'
 status: active
 tags: [guides, support, faqs, help-center]
-updated: 2026-12-27
+updated: 2026-12-29
 ---
 
 # Curated support FAQs
@@ -927,6 +927,15 @@ A theme is your look: colors, fonts, a background style, and a corner style. Cal
 - order: 30
 
 Yes. Open the item from Your creations and keep editing by hand, or send a change request and compare versions. Nothing you already made is lost.
+
+### Why did my AI photo take longer than usual, or fail?
+
+- category: Marketing Studio
+- audience: host
+- source: docs/guides/routes/org/property/marketing.md
+- order: 35
+
+When our main image service is busy, a backup one can make the photo. That can take up to two minutes. If it still fails, tap Try again. A failed photo does not use credits. Photos you attach work best as JPEG, PNG or WebP, up to 30 MB in total.
 
 ### Where does the text on an AI post come from?
 

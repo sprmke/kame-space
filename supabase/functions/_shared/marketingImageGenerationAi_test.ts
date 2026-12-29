@@ -1126,6 +1126,21 @@ Deno.test('generateMarketingImage: a key in both lists is asked once', () =>
   )
 );
 
+Deno.test('generateMarketingImage: free keys end when no time is left', () =>
+  withEnv(FREE_ONLY, async () => {
+    globalThis.fetch = (() => Promise.reject(new Error('asked too late'))) as typeof fetch;
+    try {
+      await assertRejects(
+        () => generateMarketingImage({ ...IMAGE_INPUT, startedAt: Date.now() - 600_000 }),
+        GenerationProviderError,
+        'Image generation timed out'
+      );
+    } finally {
+      restoreFetch();
+    }
+  })
+);
+
 Deno.test('generateMarketingImage: a key in both lists keeps the retry of the last step', () =>
   withEnv(
     { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: 'paid', OPENAI_API_KEY: undefined },

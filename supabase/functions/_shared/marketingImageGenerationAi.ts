@@ -280,6 +280,9 @@ export async function generateMarketingImage(
   let queue = steps.filter((step) => step !== 'gemini_free' || untriedFreeKeys().length > 0);
   let lastError: unknown = null;
   for (let step = queue.shift(); step; step = queue.shift()) {
+    if (Date.now() >= deadlineAt) {
+      throw lastError ?? new GenerationProviderError('Image generation timed out');
+    }
     const last = queue.length === 0;
     const beforeOpenAi = queue.includes('openai');
     const keys = step === 'gemini_free' ? untriedFreeKeys() : providerKeys(step);

@@ -211,7 +211,8 @@ const SCENE_JSON_SCHEMA = {
 /** A real scene runs to several sentences (over 500 characters live). */
 const MIN_SCENE_CHARS = 300;
 
-/** The scene the model wrote, or null when it did not clearly accept the request. */
+/** The scene the model wrote, '' when it accepted the request but wrote no real scene, or null when
+ * it did not clearly accept. */
 function sceneFrom(text: string): string | null {
   // The whole answer must be the JSON: a refusal in words can quote an accepted one.
   let answer: { allowed?: unknown; scene?: unknown } | null;
@@ -222,7 +223,7 @@ function sceneFrom(text: string): string | null {
   }
   if (answer?.allowed !== true || typeof answer.scene !== 'string') return null;
   const scene = answer.scene.trim();
-  return scene.length >= MIN_SCENE_CHARS ? scene : null;
+  return scene.length >= MIN_SCENE_CHARS ? scene : '';
 }
 
 export type EnhanceMarketingImagePromptInput = {
@@ -316,7 +317,7 @@ export async function enhanceMarketingImagePrompt(
     if (scene === null) {
       return { prompt: fallback, enhanced: false, refusedBy: result.provider };
     }
-    return { prompt: scene, enhanced: true };
+    return { prompt: scene || fallback, enhanced: Boolean(scene) };
   } catch (err) {
     if (err instanceof AiProviderError && mayBeRefusal(err)) {
       return { prompt: fallback, enhanced: false, refusedBy: err.provider };

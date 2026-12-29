@@ -318,7 +318,6 @@ const REFUSALS: Array<[string, unknown, number]> = [
   ['a declined request', verdict(false, ''), 200],
   ['a declined request with a long explanation', verdict(false, SCENE_TEXT), 200],
   ['an answer that does not say it accepts', verdict('yes', SCENE_TEXT), 200],
-  ['an accepted request without a real scene', verdict(true, 'Hindi ko ito magagawa.'), 200],
   [
     'a refusal that quotes an accepted answer',
     { candidates: [{ content: { parts: [{ text: `I can't write ${SCENE}` }] } }] },
@@ -370,6 +369,36 @@ for (const [name, body, status] of REFUSALS) {
     )
   );
 }
+
+Deno.test("enhanceMarketingImagePrompt: a short accepted scene leaves the host's own words", () =>
+  withEnv(
+    { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: undefined, AI_RESPONSE_CACHE_DISABLED: '1' },
+    async () => {
+      resetBreakersForTests();
+      globalThis.fetch = ((input: string | URL | Request) =>
+        Promise.resolve(
+          jsonResponse(
+            String(input).includes('googleapis') ? verdict(true, 'A bright living room.') : []
+          )
+        )) as typeof fetch;
+      try {
+        const request = { prompt: 'bright living room', aspectRatio: '1:1', property: PROPERTY };
+        assertEquals(
+          await enhanceMarketingImagePrompt({
+            ...request,
+            organizationId: 'org-1',
+            propertyId: 'prop-1',
+            hasReferenceImages: false,
+          }),
+          { prompt: buildStructuredImagePrompt(request), enhanced: false }
+        );
+      } finally {
+        restoreFetch();
+        resetBreakersForTests();
+      }
+    }
+  )
+);
 
 Deno.test('enhanceMarketingImagePrompt: an override works without a Gemini key', () =>
   withEnv(
