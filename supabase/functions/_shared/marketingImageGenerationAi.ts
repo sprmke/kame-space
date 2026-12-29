@@ -270,6 +270,9 @@ export async function generateMarketingImage(
   let queue = [...steps];
   let geminiTimedOut = false;
   let geminiAnswerLost = false;
+  let askedKey = '';
+  const busyFreeKeys = new Set<string>();
+  let busyKeysAskedAgain = false;
   const triedFreeKeys = new Set<string>();
   const untriedFreeKeys = () =>
     providerKeys('gemini_free').filter((key) => !triedFreeKeys.has(key));
@@ -292,12 +295,18 @@ export async function generateMarketingImage(
       deadlineAt: stepDeadline,
       brokenAnswerIsLost: true,
       attemptsPerKey: last && own.length === 1 ? 2 : 1,
-      onAttempt: (key) => step === 'gemini_free' && triedFreeKeys.add(key),
+      onAttempt: (key) => {
+        askedKey = key;
+        if (step === 'gemini_free') triedFreeKeys.add(key);
+      },
       stopOn: (err) => {
         if (isPolicyRejection(err)) return true;
         if (step === 'openai') return isUnanswered(err);
-        geminiAnswerLost ||= mayBeRefusal(err);
-        return beforeOpenAi && err.code === 'timeout';
+        const answerLost = mayBeRefusal(err);
+        geminiAnswerLost ||= answerLost;
+        if (step === 'gemini_free' && err.retryable) busyFreeKeys.add(askedKey);
+        // The paid key was charged for the answer that got lost, so it is not asked again.
+        return (answerLost && step === 'gemini_paid') || (beforeOpenAi && err.code === 'timeout');
       },
     };
     try {
@@ -328,7 +337,6 @@ export async function generateMarketingImage(
           // One key's own problem, such as its region: the pool stops there, another key may work.
           queue.unshift(step);
         }
-        if (geminiAnswerLost) queue = queue.filter((next) => next !== 'openai');
       } else if (err instanceof GenerationOutputError) {
         lastError = err;
         // A picture that cannot be used: a free key not asked yet draws it before another provider.
@@ -337,6 +345,13 @@ export async function generateMarketingImage(
         // The answer had a shape the parser cannot walk, so it counts as one without a picture.
         console.warn(`[marketingImageGenerationAi] unreadable answer from ${step}:`, err);
         throw new GenerationProviderError(NO_IMAGE);
+      }
+      if (geminiAnswerLost) queue = queue.filter((next) => next !== 'openai');
+      if (queue.length === 0 && err instanceof GenerationOutputError && !busyKeysAskedAgain) {
+        // After a bad picture, a free key that only had a passing problem still has a try left.
+        busyKeysAskedAgain = true;
+        for (const key of busyFreeKeys) triedFreeKeys.delete(key);
+        queue = ['gemini_free'];
       }
     }
   }

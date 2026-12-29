@@ -1076,6 +1076,72 @@ Deno.test('generateMarketingImage: a lost Gemini answer stays with the Gemini ke
   )
 );
 
+Deno.test('generateMarketingImage: a bad picture after a lost answer never goes to OpenAI', () =>
+  withEnv(
+    { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: 'free1', OPENAI_API_KEY: 'openai' },
+    async () => {
+      const used: string[] = [];
+      globalThis.fetch = ((_url: string, init: RequestInit) => {
+        used.push(new Headers(init.headers).get('x-goog-api-key') ?? 'openai');
+        const body = new ReadableStream({ pull: (c) => c.error(new TypeError('reset')) });
+        return Promise.resolve(
+          used.length === 1
+            ? new Response(body, { status: 200 })
+            : jsonResponse(imageResponseBody('not*base64'))
+        );
+      }) as typeof fetch;
+      try {
+        await assertRejects(() => generateMarketingImage(IMAGE_INPUT), GenerationOutputError);
+        assertEquals(used, ['paid', 'free1']);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
+);
+
+Deno.test('generateMarketingImage: a lost answer is not paid for twice', () =>
+  withEnv(
+    { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: undefined, OPENAI_API_KEY: undefined },
+    async () => {
+      let calls = 0;
+      globalThis.fetch = (() => {
+        calls += 1;
+        const body = new ReadableStream({ pull: (c) => c.error(new TypeError('reset')) });
+        return Promise.resolve(new Response(body, { status: 200 }));
+      }) as typeof fetch;
+      try {
+        await assertRejects(() => generateMarketingImage(IMAGE_INPUT), GenerationProviderError);
+        assertEquals(calls, 1);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
+);
+
+Deno.test('generateMarketingImage: a busy free key gets its second try after a bad picture', () =>
+  withEnv(
+    { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'free1,free2', OPENAI_API_KEY: undefined },
+    async () => {
+      resetKeyRotationForTests();
+      const used: string[] = [];
+      globalThis.fetch = ((_url: string, init: RequestInit) => {
+        used.push(new Headers(init.headers).get('x-goog-api-key') ?? '');
+        if (used.length === 1) return Promise.resolve(jsonResponse({}, 503));
+        const picture = used.at(-1) === 'free2' ? 'not*base64' : undefined;
+        return Promise.resolve(jsonResponse(imageResponseBody(picture)));
+      }) as typeof fetch;
+      try {
+        assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'gemini');
+        assertEquals(used, ['free1', 'free2', 'free1']);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
+);
+
 Deno.test('generateMarketingImage: OpenAI is asked twice when no free key is left', () =>
   withEnv(
     { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'free1', OPENAI_API_KEY: 'openai' },
