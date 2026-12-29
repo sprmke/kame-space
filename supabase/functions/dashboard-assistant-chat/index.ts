@@ -190,8 +190,9 @@ import {
   estimateHistoryTokens,
   fitHistoryToTokenBudget,
 } from '../_shared/ai/contextBudget.ts';
-import { providerFailureMessage } from '../_shared/ai/aiErrorResponse.ts';
+import { aiErrorResponse, providerFailureMessage } from '../_shared/ai/aiErrorResponse.ts';
 import { AiProviderError } from '../_shared/ai/llmTransport.ts';
+import { modelPartsFrom } from '../_shared/ai/toolAdapters.ts';
 import { redactSensitiveFields } from '../_shared/ai/redact.ts';
 import { HOST_FACING_GENERIC } from '../_shared/hostFacingError.ts';
 import { inlineUntrusted } from '../_shared/ai/untrusted.ts';
@@ -846,9 +847,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           parts:
             roundResult.modelParts && roundResult.modelParts.length > 0
               ? roundResult.modelParts
-              : roundResult.toolCalls.map((tc) => ({
-                  functionCall: { name: tc.name, args: tc.arguments },
-                })),
+              : modelPartsFrom(null, roundResult.toolCalls),
         });
 
         const responseParts: GeminiContent['parts'] = [];
@@ -1786,6 +1785,9 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         },
         503
       );
+    }
+    if (err instanceof AiProviderError) {
+      return aiErrorResponse(req, err, 'dashboard-assistant-chat', HOST_FACING_GENERIC);
     }
     return handleEdgeError(req, err, 'dashboard-assistant-chat');
   }

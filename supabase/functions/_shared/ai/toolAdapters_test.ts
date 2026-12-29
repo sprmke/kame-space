@@ -222,12 +222,31 @@ Deno.test('a cut-off or malformed tool call never runs and keeps its token usage
   );
   assertEquals(cutOff.code, 'empty_response');
   assertEquals(cutOff.usage, { inputTokens: 800, outputTokens: 512 });
+  assertThrows(
+    () =>
+      parseAnthropicToolResponse({
+        content: [{ type: 'text', text: 'Sure, the' }],
+        stop_reason: 'refusal',
+      }),
+    AiProviderError
+  );
+  assertThrows(
+    () => parseAnthropicToolResponse({ ...claude, stop_reason: 'model_context_window_exceeded' }),
+    AiProviderError
+  );
+  for (const broken of [{ name: undefined }, { input: undefined }, { input: 'B1' }]) {
+    const content = [{ ...claude.content[1], ...broken }];
+    assertThrows(
+      () => parseAnthropicToolResponse({ ...claude, content, stop_reason: 'tool_use' }),
+      AiProviderError
+    );
+  }
   assertEquals(
     parseAnthropicToolResponse({ ...claude, stop_reason: 'tool_use' }).toolCalls.length,
     1
   );
 
-  for (const args of ['{"booking', '', '[]']) {
+  for (const args of ['{"booking', '', '  ', '[]', 'null', '"B1"']) {
     const malformed = assertThrows(
       () => parseChatToolResponse('openai', chatCalls(['get_rates', '{}'], ['get_booking', args])),
       AiProviderError
@@ -235,6 +254,7 @@ Deno.test('a cut-off or malformed tool call never runs and keeps its token usage
     assertEquals(malformed.code, 'empty_response');
     assertEquals(malformed.usage, { inputTokens: 900, outputTokens: 30 });
   }
+  assertThrows(() => parseChatToolResponse('openai', chatCalls(['', '{}'])), AiProviderError);
 });
 
 Deno.test('a turn with neither text nor a call is an empty response (the chain may retry)', () => {

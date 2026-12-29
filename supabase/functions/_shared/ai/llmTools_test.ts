@@ -11,7 +11,7 @@ import {
   generateWithTools,
   generateWithToolsStream,
 } from './llmTools.ts';
-import { resetKeyRotationForTests } from './llmTransport.ts';
+import { AiProviderError, resetKeyRotationForTests } from './llmTransport.ts';
 
 const realFetch = globalThis.fetch;
 
@@ -447,6 +447,7 @@ Deno.test('a round over the OpenAI tool limit goes to the next step', async () =
   const gemini = 'generativelanguage.googleapis.com';
   assertEquals(await hosts(), ['api.anthropic.com', gemini]);
   assertEquals(await hosts('openai,gemini_paid'), [gemini]);
+  assertEquals(await hosts('openai'), ['api.anthropic.com', gemini]);
 });
 
 Deno.test('the guest tool loop does not fall back to Groq', async () => {
@@ -474,6 +475,8 @@ Deno.test('the guest tool loop does not fall back to Groq', async () => {
   });
 });
 
+const STOP_EVENT = { candidates: [{ finishReason: 'STOP' }] };
+
 /** A Gemini SSE stream that sends `events`, then fails when `fail` is set. */
 function sseResponse(events: unknown[], fail: boolean): Response {
   const encoder = new TextEncoder();
@@ -484,7 +487,10 @@ function sseResponse(events: unknown[], fail: boolean): Response {
         const chunk = chunks.shift();
         if (chunk) controller.enqueue(chunk);
         else if (fail) controller.error(new Error('connection reset'));
-        else controller.close();
+        else {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(STOP_EVENT)}\n\n`));
+          controller.close();
+        }
       },
     })
   );
@@ -544,6 +550,161 @@ Deno.test(
     });
   }
 );
+
+Deno.test('a streamed answer keeps every word of every event', async () => {
+  await withGemini(async () => {
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        sseResponse([textEvent('Your booking'), textEvent(' is'), textEvent(' confirmed.')], false)
+      )) as typeof fetch;
+    const deltas: string[] = [];
+    const result = await generateWithToolsStream(streamRequest(deltas));
+    assertEquals(deltas, ['Your booking', ' is', ' confirmed.']);
+    assertEquals(result.text, 'Your booking is confirmed.');
+  });
+});
+
+Deno.test('a streamed call is kept when a later event has none', async () => {
+  await withGemini(async () => {
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        sseResponse([textEvent('Checking.'), callEvent({ ok: true }), { usageMetadata: {} }], false)
+      )) as typeof fetch;
+    const deltas: string[] = [];
+    const result = await generateWithToolsStream(streamRequest(deltas));
+    assertEquals(deltas, ['Checking.']);
+    assertEquals(result.toolCalls, [{ name: 'extract_structured_data', arguments: { ok: true } }]);
+  });
+});
+
+const rawStream = (...chunks: string[]) => new Response(chunks.join('\n\n'));
+const HALF = `data: ${JSON.stringify(textEvent('Your balance is'))}`;
+const STREAM_ERROR = 'data: {"error":{"code":503,"message":"overloaded"}}';
+
+for (const [name, chunks] of [
+  ['an error event', [HALF, STREAM_ERROR]],
+  ['half an event', [HALF, 'data: {"candidates":[{"content"']],
+  ['no finish reason', [HALF]],
+] as const) {
+  Deno.test(`a stream that ends with ${name} is not saved as the answer`, async () => {
+    await withGemini(async () => {
+      globalThis.fetch = (() => Promise.resolve(rawStream(...chunks))) as typeof fetch;
+      const deltas: string[] = [];
+      await assertRejects(() => generateWithToolsStream(streamRequest(deltas)), AiProviderError);
+      assertEquals(deltas, ['Your balance is']);
+    });
+  });
+}
+
+Deno.test('a stream with an error or nothing before any text is asked again', async () => {
+  for (const chunks of [[STREAM_ERROR], []]) {
+    await withGemini(async () => {
+      globalThis.fetch = ((url: string) =>
+        Promise.resolve(
+          String(url).includes('streamGenerateContent')
+            ? rawStream(...chunks)
+            : Response.json(textEvent('All set.'))
+        )) as typeof fetch;
+      assertEquals((await generateWithToolsStream(streamRequest([]))).text, 'All set.');
+    });
+  }
+});
+
+Deno.test('a Claude that hangs leaves Gemini half of the time', async () => {
+  await withKeys({ ANTHROPIC_API_KEY: 'a1', GEMINI_API_KEY: 'g1' }, async () => {
+    const started = Date.now();
+    let geminiAt = 0;
+    globalThis.fetch = ((url: string, init?: RequestInit) => {
+      if (String(url).includes('googleapis')) {
+        geminiAt = Date.now() - started;
+        return Promise.resolve(Response.json(textEvent('All set.')));
+      }
+      return new Promise((_, reject) =>
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))
+      );
+    }) as typeof fetch;
+    const { onTextDelta: _, ...plain } = streamRequest([]);
+    const result = await generateWithTools({ ...plain, deadlineMs: 5_000 });
+    assertEquals(result.text, 'All set.');
+    assert(geminiAt < 3_000, `Gemini was asked after ${geminiAt} ms of 5000`);
+  });
+});
+
+Deno.test('a blank Gemini answer tries another model when the chain has one', async () => {
+  const blank = { candidates: [{ finishReason: 'MALFORMED_FUNCTION_CALL' }] };
+  await withKeys({ ANTHROPIC_API_KEY: 'a1', GEMINI_API_KEY: 'g1' }, async () => {
+    globalThis.fetch = ((url: string) =>
+      Promise.resolve(
+        Response.json(
+          String(url).includes('googleapis')
+            ? blank
+            : { content: [{ type: 'text', text: 'All set.' }], stop_reason: 'end_turn' }
+        )
+      )) as typeof fetch;
+    const { onTextDelta: _, ...plain } = streamRequest([]);
+    Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'gemini_paid,anthropic');
+    try {
+      assertEquals((await generateWithTools(plain)).text, 'All set.');
+      Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'gemini_paid');
+      assertEquals((await generateWithTools(plain)).text, null);
+    } finally {
+      Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT');
+    }
+  });
+});
+
+Deno.test('a Claude answer nobody can read goes to Gemini', async () => {
+  for (const answer of [null, { content: 'text' }, { content: [null] }]) {
+    await withKeys({ ANTHROPIC_API_KEY: 'a1', GEMINI_API_KEY: 'g1' }, async () => {
+      globalThis.fetch = ((url: string) =>
+        Promise.resolve(
+          Response.json(String(url).includes('googleapis') ? textEvent('All set.') : answer)
+        )) as typeof fetch;
+      const { onTextDelta: _, ...plain } = streamRequest([]);
+      assertEquals((await generateWithTools(plain)).text, 'All set.');
+    });
+  }
+});
+
+Deno.test('an override with no usable provider falls back to the default chain', async () => {
+  for (const override of ['anthropic', 'groq', 'openai,groq']) {
+    await withKeys({ GEMINI_API_KEY: 'g1', GROQ_API_KEY: 'q1' }, async () => {
+      Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', override);
+      globalThis.fetch = (() => Promise.resolve(Response.json(textEvent('Hi.')))) as typeof fetch;
+      const { onTextDelta: _, ...plain } = streamRequest([]);
+      try {
+        const result = await generateWithTools(plain);
+        assert(result.model.startsWith('gemini'), override);
+      } finally {
+        Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT');
+      }
+    });
+  }
+});
+
+Deno.test('the first call of a round always carries a signature, signed text or not', async () => {
+  await withGemini(async () => {
+    const call = (name: string) => ({ functionCall: { name, args: {} } });
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        Response.json({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: 'Checking.', thoughtSignature: 'sig-t' }, call('a'), call('b')],
+              },
+            },
+          ],
+        })
+      )) as typeof fetch;
+    const { onTextDelta: _, ...plain } = streamRequest([]);
+    assertEquals((await generateWithTools(plain)).modelParts, [
+      { text: 'Checking.', thoughtSignature: 'sig-t' },
+      { ...call('a'), thoughtSignature: 'context_engineering_is_the_way_to_go' },
+      call('b'),
+    ]);
+  });
+});
 
 Deno.test('a stream that fails with only text the caller never saw is retried', async () => {
   await withGemini(async () => {

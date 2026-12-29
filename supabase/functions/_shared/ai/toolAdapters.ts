@@ -8,7 +8,7 @@
  */
 
 import { toolParametersToJsonSchema } from './jsonSchema.ts';
-import type { ChatCompletionProvider } from './llmTransport.ts';
+import type { AiProviderError, ChatCompletionProvider } from './llmTransport.ts';
 import type { GeminiContent, GeminiContentPart, ToolDeclaration } from './llmTools.ts';
 import { emptyResponse } from './providerAdapters.ts';
 
@@ -122,7 +122,11 @@ function toMessages(history: GeminiContent[]): Message[] {
   return out;
 }
 
-function modelPartsFrom(text: string | null, calls: ToolTurn['toolCalls']): GeminiContentPart[] {
+/** A model turn rebuilt from its text and calls, in a form Gemini accepts back. */
+export function modelPartsFrom(
+  text: string | null,
+  calls: ReadonlyArray<{ name: string; arguments: Record<string, unknown> }>
+): GeminiContentPart[] {
   return [
     ...(text ? [{ text }] : []),
     ...calls.map((call) => ({
@@ -204,20 +208,23 @@ export function parseAnthropicToolResponse(json: unknown): ToolTurn {
       .map((block) => block.text ?? '')
       .join('')
       .trim() || null;
-  const toolCalls = blocks.flatMap((block) =>
-    block.type === 'tool_use' && block.name
-      ? [{ name: block.name, arguments: (block.input ?? {}) as Record<string, unknown> }]
-      : []
-  );
   const usage = {
     inputTokens: Number(body.usage?.input_tokens ?? 0),
     outputTokens: Number(body.usage?.output_tokens ?? 0),
   };
+  if (body.stop_reason === 'refusal') {
+    throw emptyResponse('anthropic', 'Claude declined to answer', usage);
+  }
+  const cutOff =
+    body.stop_reason === 'max_tokens' || body.stop_reason === 'model_context_window_exceeded';
+  if (cutOff && blocks.at(-1)?.type === 'tool_use') {
+    throw emptyResponse('anthropic', 'Claude was cut off inside a tool call', usage);
+  }
+  const toolCalls = blocks
+    .filter((block) => block.type === 'tool_use')
+    .map((block) => toolCall('anthropic', block.name, block.input, usage));
   if (!text && toolCalls.length === 0) {
     throw emptyResponse('anthropic', 'Claude returned no text or tool call', usage);
-  }
-  if (body.stop_reason === 'max_tokens' && blocks.at(-1)?.type === 'tool_use') {
-    throw emptyResponse('anthropic', 'Claude was cut off inside a tool call', usage);
   }
   return { toolCalls, text, modelParts: modelPartsFrom(text, toolCalls), ...usage };
 }
@@ -340,6 +347,20 @@ function parseArguments(raw: unknown): Record<string, unknown> | null {
   }
 }
 
+/** One proposed call. Without a name or readable arguments nothing of the round may run. */
+function toolCall(
+  provider: AiProviderError['provider'],
+  name: string | undefined,
+  rawArguments: unknown,
+  usage: { inputTokens: number; outputTokens: number }
+): ToolTurn['toolCalls'][number] {
+  const args = parseArguments(rawArguments);
+  if (!name || !args) {
+    throw emptyResponse(provider, `${provider} returned an unreadable tool call`, usage);
+  }
+  return { name, arguments: args };
+}
+
 export function parseChatToolResponse(provider: ChatCompletionProvider, json: unknown): ToolTurn {
   const body = json as {
     choices?: Array<{
@@ -356,14 +377,9 @@ export function parseChatToolResponse(provider: ChatCompletionProvider, json: un
     inputTokens: Number(body.usage?.prompt_tokens ?? 0),
     outputTokens: Number(body.usage?.completion_tokens ?? 0),
   };
-  const toolCalls = (message?.tool_calls ?? []).flatMap(({ function: fn }) => {
-    if (!fn?.name) return [];
-    const args = parseArguments(fn.arguments);
-    if (!args) {
-      throw emptyResponse(provider, `${provider} returned unreadable tool arguments`, usage);
-    }
-    return [{ name: fn.name, arguments: args }];
-  });
+  const toolCalls = (message?.tool_calls ?? []).map(({ function: fn }) =>
+    toolCall(provider, fn?.name, fn?.arguments, usage)
+  );
   if (!text && toolCalls.length === 0) {
     throw emptyResponse(provider, `${provider} returned no text or tool call`, usage);
   }

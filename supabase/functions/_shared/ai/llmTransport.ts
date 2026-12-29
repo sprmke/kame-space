@@ -181,7 +181,7 @@ async function attemptJson(
 
   let json: Record<string, unknown>;
   try {
-    json = (await res.json()) as Record<string, unknown>;
+    json = ((await res.json()) ?? {}) as Record<string, unknown>;
   } catch {
     if (options.signal?.aborted) {
       throw new AiProviderError(provider, 'aborted', 'AI request cancelled');

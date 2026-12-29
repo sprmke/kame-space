@@ -158,6 +158,9 @@ Deno.test(
   }
 );
 
+/** Gemini refuses the next round when a rebuilt call has no signature. */
+const SKIP = 'context_engineering_is_the_way_to_go';
+
 Deno.test('safeModelPartsForRound uses the real modelParts when every raw call is answered', () => {
   const calls = [
     { name: 'get_property_facts', arguments: {} },
@@ -184,12 +187,16 @@ Deno.test(
     // Model actually made 3 raw calls, but only 1 survived the guest-tool filter — resending the
     // real modelParts here would leave 2 functionCalls in history with no functionResponse.
     const picked = safeModelPartsForRound(realPartsForThreeRawCalls, 3, calls);
-    assertEquals(picked, [{ functionCall: { name: 'get_property_facts', args: { x: 1 } } }]);
+    assertEquals(picked, [
+      { functionCall: { name: 'get_property_facts', args: { x: 1 } }, thoughtSignature: SKIP },
+    ]);
   }
 );
 
 Deno.test('safeModelPartsForRound falls back when Gemini returned no modelParts at all', () => {
   const calls = [{ name: 'get_my_stay', arguments: {} }];
   const picked = safeModelPartsForRound(undefined, 1, calls);
-  assertEquals(picked, [{ functionCall: { name: 'get_my_stay', args: {} } }]);
+  assertEquals(picked, [
+    { functionCall: { name: 'get_my_stay', args: {} }, thoughtSignature: SKIP },
+  ]);
 });

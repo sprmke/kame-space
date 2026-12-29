@@ -34,8 +34,10 @@ import {
   GEMINI_API_BASE,
   geminiModelPath,
   geminiRequest,
+  type AiProvider,
 } from './llmTransport.ts';
 import type { PromptRef } from './prompt.ts';
+import { emptyResponse } from './providerAdapters.ts';
 import {
   acceptsMimeType,
   isProviderConfigured,
@@ -161,18 +163,11 @@ function parseModelParts(json: unknown): GeminiContentPart[] {
     (json as { candidates?: Array<{ content?: { parts?: unknown[] } }> }).candidates ?? [];
   const rawParts = (candidates[0]?.content?.parts ?? []) as Array<Record<string, unknown>>;
 
-  // On a multi-call turn Gemini only signs the first functionCall part; later ones legitimately
-  // have none, and echoing a fabricated signature back on those is REJECTED next round
-  // ("Corrupted thought signature" — reproduced live, gemini-3.5-flash-lite). But a turn can also
-  // come back with no signature anywhere (observed on gemini-2.5-flash), and echoing a functionCall
-  // with the field missing entirely was rejected too ("Function call is missing a thought_signature").
-  // So: echo every real signature exactly as given, and only use Google's skip-validation
-  // placeholder when the WHOLE round had no real signature to echo — never next to a real one.
-  const anyRealSignature = rawParts.some(
-    (part) =>
-      typeof part.thoughtSignature === 'string' || typeof part.thought_signature === 'string'
-  );
-
+  // Gemini requires a signature on the first functionCall of a round and refuses the next round
+  // without it. It signs that part itself, but a round can come back unsigned (seen live on
+  // gemini-2.5-flash), and only then does the first call get Google's skip-validation value.
+  // Later calls stay as they came.
+  let firstCall = true;
   const out: GeminiContentPart[] = [];
   for (const part of rawParts) {
     const signature =
@@ -181,13 +176,13 @@ function parseModelParts(json: unknown): GeminiContentPart[] {
       undefined;
     if (part.functionCall && typeof part.functionCall === 'object') {
       const fc = part.functionCall as { name?: string; args?: Record<string, unknown> };
-      const fcSig =
-        signature !== undefined
-          ? { thoughtSignature: signature }
-          : anyRealSignature
-            ? {}
-            : { thoughtSignature: MISSING_THOUGHT_SIGNATURE_PLACEHOLDER };
-      if (fc.name) out.push({ functionCall: { name: fc.name, args: fc.args ?? {} }, ...fcSig });
+      const sent = signature ?? (firstCall ? MISSING_THOUGHT_SIGNATURE_PLACEHOLDER : undefined);
+      if (!fc.name) continue;
+      firstCall = false;
+      out.push({
+        functionCall: { name: fc.name, args: fc.args ?? {} },
+        ...(sent ? { thoughtSignature: sent } : {}),
+      });
     } else if (typeof part.text === 'string') {
       out.push({ text: part.text, ...(signature ? { thoughtSignature: signature } : {}) });
     } else if (part.inlineData && typeof part.inlineData === 'object') {
@@ -226,6 +221,22 @@ function toolTurnRequest(req: LlmToolRequest, maxOutputTokens: number): ToolTurn
   };
 }
 
+/** An answer the parser cannot walk (JSON `null`, wrong types) counts as empty: the next step runs. */
+function readable(provider: AiProvider, parse: (json: Record<string, unknown>) => ToolTurn) {
+  return (json: Record<string, unknown>): ToolTurn => {
+    try {
+      return parse(json);
+    } catch (err) {
+      if (err instanceof AiProviderError) throw err;
+      throw new AiProviderError(
+        provider,
+        'empty_response',
+        `${provider} sent an unreadable answer`
+      );
+    }
+  };
+}
+
 type StepTransport = {
   timeoutMs: number;
   signal?: AbortSignal;
@@ -247,17 +258,17 @@ function callToolStep(
         geminiModelPath(step.model, 'generateContent'),
         buildToolRequestBody(req, config.thinkingBudget, config.defaultMaxOutputTokens),
         { ...transport, keys }
-      ).then(geminiTurn);
+      ).then(readable('gemini', geminiTurn));
     case 'anthropic':
       return anthropicMessages(keys, buildAnthropicToolBody(step.model, turn), transport).then(
-        parseAnthropicToolResponse
+        readable('anthropic', parseAnthropicToolResponse)
       );
     default: {
       const provider = step.provider;
       return chatCompletion(provider, keys, buildChatToolBody(provider, step.model, turn), {
         ...transport,
         sessionId: req.requestId,
-      }).then((json) => parseChatToolResponse(provider, json));
+      }).then(readable(provider, (json) => parseChatToolResponse(provider, json)));
     }
   }
 }
@@ -282,24 +293,26 @@ function toolSteps(req: LlmToolRequest): { eligible: ChainStep[]; steps: ChainSt
   );
   const tooManyForChat = (req.tools?.length ?? 0) > CHAT_MAX_TOOLS;
   const forced = req.toolMode === 'any';
-  const eligibleIn = (chain: ChainStep[]) =>
-    chain.filter(
+  const stepsIn = (chain: ChainStep[]) => {
+    const eligible = chain.filter(
       (step) =>
         !NOT_IN_TOOL_LOOP.has(step.provider) &&
         isProviderConfigured(step.provider) &&
         (!forced || canTakeForcedCall(step.provider))
     );
-  let eligible = eligibleIn(getModelConfig(req.feature).chain);
-  // An override without a usable Gemini step must not switch off the safety guard.
-  if (forced && eligible.length === 0) {
-    eligible = eligibleIn(getModelConfig(req.feature, { chainOverride: false }).chain);
-  }
-  const steps = eligible.filter(
-    (step) =>
-      mimeTypes.every((mimeType) => acceptsMimeType(step.provider, mimeType)) &&
-      !(tooManyForChat && isChatProvider(step.provider))
-  );
-  return { eligible, steps };
+    const steps = eligible.filter(
+      (step) =>
+        mimeTypes.every((mimeType) => acceptsMimeType(step.provider, mimeType)) &&
+        !(tooManyForChat && isChatProvider(step.provider))
+    );
+    return { eligible, steps };
+  };
+  const configured = stepsIn(getModelConfig(req.feature).chain);
+  // An override with no step for this call (no key, no Gemini for the safety guard, too many
+  // tools) must not switch AI off.
+  return configured.steps.length > 0
+    ? configured
+    : stepsIn(getModelConfig(req.feature, { chainOverride: false }).chain);
 }
 
 const isChatProvider = (provider: ChainStep['provider']) =>
@@ -377,17 +390,31 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
   try {
     result = await runChain(
       steps,
-      (step, ctx) =>
-        attempt(
+      (step, ctx) => {
+        const later = steps.slice(steps.indexOf(step) + 1);
+        const vendor = providerVendor(step.provider);
+        const now = Date.now();
+        // A provider that hangs may use half of the time left, so the next vendor can still answer.
+        const deadlineAt = later.some((next) => providerVendor(next.provider) !== vendor)
+          ? now + (ctx.deadlineAt - now) / 2
+          : ctx.deadlineAt;
+        return attempt(
           step,
           turn,
-          {
-            timeoutMs: req.timeoutMs ?? step.timeoutMs,
-            signal: req.signal,
-            deadlineAt: ctx.deadlineAt,
-          },
+          { timeoutMs: req.timeoutMs ?? step.timeoutMs, signal: req.signal, deadlineAt },
           ctx
-        ).catch((err) => meterFailedStep(step, err)),
+        )
+          .then((value) => {
+            // Without another model to ask, a blank Gemini turn stands: the assistant can still
+            // finish from the tool results it has.
+            const blank = !value.text && value.toolCalls.length === 0;
+            if (blank && later.some((next) => next.model !== step.model)) {
+              throw emptyResponse(vendor, `${vendor} returned no text or tool call`, value);
+            }
+            return value;
+          })
+          .catch((err) => meterFailedStep(step, err));
+      },
       {
         deadlineMs: Math.min(config.deadlineMs, req.deadlineMs ?? Infinity),
         pii: config.pii,
@@ -468,6 +495,14 @@ export function generateWithToolsStream(req: LlmStreamToolRequest): Promise<LlmT
   });
 }
 
+type GeminiEvent = {
+  candidates?: Array<{ finishReason?: string; content?: { parts?: GeminiStreamPart[] } }>;
+  usageMetadata?: unknown;
+  error?: { message?: string };
+};
+
+type GeminiStreamPart = { text?: string; thought?: boolean; functionCall?: unknown };
+
 /** The streamed Gemini turn, or null when the stream failed before any text reached the caller. */
 async function streamGeminiStep(
   step: ChainStep,
@@ -512,30 +547,29 @@ async function streamGeminiStep(
   const decoder = new TextDecoder();
   let buf = '';
   let seenToolCall = false;
-  let emitted = '';
-  let lastJson: Record<string, unknown> = {};
+  let streamedText = false;
+  let finished = false;
+  let last: GeminiEvent = {};
+  let usageMetadata: unknown;
+  const parts: GeminiStreamPart[] = [];
 
+  // Each event carries only what is new, so the turn is every event's parts put together.
   const consumeEvent = (raw: string) => {
     const line = raw.trim();
     if (!line.startsWith('data:')) return;
-    const payload = line.slice(5).trim();
-    if (!payload || payload === '[DONE]') return;
-    try {
-      lastJson = JSON.parse(payload) as Record<string, unknown>;
-    } catch {
-      return;
-    }
-    if (parseToolCalls(lastJson).length > 0) {
-      seenToolCall = true;
-      return;
-    }
-    const text = extractGeminiText(lastJson) ?? '';
-    if (!seenToolCall && text.length > emitted.length) {
-      const delta = text.slice(emitted.length);
-      emitted = text;
-      ctx.markStreamed();
-      onTextDelta(delta);
-    }
+    last = (JSON.parse(line.slice(5)) ?? {}) as GeminiEvent;
+    if (last.error) throw new Error(last.error.message ?? 'Gemini sent an error in the stream');
+    finished ||= Boolean(last.candidates?.[0]?.finishReason);
+    usageMetadata = last.usageMetadata ?? usageMetadata;
+    const added = last.candidates?.[0]?.content?.parts ?? [];
+    parts.push(...added);
+    if (parseToolCalls(last).length > 0) seenToolCall = true;
+    if (seenToolCall) return;
+    const delta = added.map((part) => (part.thought ? '' : (part.text ?? ''))).join('');
+    if (!delta) return;
+    streamedText = true;
+    ctx.markStreamed();
+    onTextDelta(delta);
   };
 
   try {
@@ -543,20 +577,21 @@ async function streamGeminiStep(
       const { done, value } = await reader.read();
       if (done) break;
       buf += decoder.decode(value, { stream: true });
-      const parts = buf.split('\n\n');
-      buf = parts.pop() ?? '';
-      for (const part of parts) consumeEvent(part);
+      const events = buf.split(/\r?\n\r?\n/);
+      buf = events.pop() ?? '';
+      for (const event of events) consumeEvent(event);
     }
     if (buf.trim()) consumeEvent(buf);
+    if (!finished) throw new Error('Gemini stream ended early');
   } catch (err) {
-    if (!emitted) return null;
+    if (!streamedText) return null;
     throw new AiProviderError(
       'gemini',
       req.signal?.aborted ? 'aborted' : timeoutSignal.aborted ? 'timeout' : 'network',
       err instanceof Error ? err.message : 'Gemini stream failed'
     );
   }
-  return geminiTurn(lastJson);
+  return geminiTurn({ ...last, usageMetadata, candidates: [{ content: { parts } }] });
 }
 
 export type LlmToolStructuredResult<T> = {
