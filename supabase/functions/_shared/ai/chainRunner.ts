@@ -54,14 +54,17 @@ type BreakerState = { downUntil: number; failures: number[] };
 
 const breakers = new Map<string, BreakerState>();
 
-const breakerKey = (step: ChainStep) => `${step.provider}:${step.model}`;
+/** The tool loop keeps its own state: its load must not move a feature that writes text to its
+ * next provider, nor the other way round. */
+const breakerKey = (step: ChainStep, toolLoop = false) =>
+  `${toolLoop ? 'tools:' : ''}${step.provider}:${step.model}`;
 
 export function resetBreakersForTests(): void {
   breakers.clear();
 }
 
-export function isStepDown(step: ChainStep, now = Date.now()): boolean {
-  return (breakers.get(breakerKey(step))?.downUntil ?? 0) > now;
+export function isStepDown(step: ChainStep, now = Date.now(), toolLoop = false): boolean {
+  return (breakers.get(breakerKey(step, toolLoop))?.downUntil ?? 0) > now;
 }
 
 function retryAfterMs(header: string | null): number {
@@ -69,8 +72,13 @@ function retryAfterMs(header: string | null): number {
   return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1000, HOUR_MS) : MINUTE_MS;
 }
 
-function recordFailure(step: ChainStep, err: AiProviderError, now: number): BreakerTrip | null {
-  const key = breakerKey(step);
+function recordFailure(
+  step: ChainStep,
+  err: AiProviderError,
+  now: number,
+  toolLoop?: boolean
+): BreakerTrip | null {
+  const key = breakerKey(step, toolLoop);
   const state = breakers.get(key) ?? { downUntil: 0, failures: [] };
   switch (err.code) {
     case 'quota_exhausted':
@@ -163,7 +171,7 @@ export async function runChain<T>(
       'The AI budget cap is reached for every provider this feature can use'
     );
   }
-  const open = affordable.filter((step) => !isStepDown(step, started));
+  const open = affordable.filter((step) => !isStepDown(step, started, options.toolLoop));
   const order = open.length > 0 ? open : affordable;
 
   let lastError: AiProviderError | null = null;
@@ -194,13 +202,13 @@ export async function runChain<T>(
         markStreamed: () => (streamed = true),
         hasOtherModel,
       });
-      breakers.delete(breakerKey(step));
+      breakers.delete(breakerKey(step, options.toolLoop));
       return { value, step, fallbackUsed: steps.indexOf(step) > 0 };
     } catch (err) {
       if (!(err instanceof AiProviderError)) throw err;
       err.model = step.model;
       const cutByDeadline = err.code === 'timeout' && stepDeadlineAt - Date.now() < MIN_STEP_MS;
-      const trip = cutByDeadline ? null : recordFailure(step, err, Date.now());
+      const trip = cutByDeadline ? null : recordFailure(step, err, Date.now(), options.toolLoop);
       if (trip) options.onTrip?.(trip);
       lastError = err;
       if (streamed || !failsOver(err)) throw err;

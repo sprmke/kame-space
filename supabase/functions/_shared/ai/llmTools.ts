@@ -67,7 +67,7 @@ export type ToolDeclaration = {
 };
 
 export type GeminiContentPart =
-  | { text: string; thoughtSignature?: string }
+  | { text: string; thought?: boolean; thoughtSignature?: string }
   | { functionCall: { name: string; args: Record<string, unknown> }; thoughtSignature?: string }
   | {
       functionResponse: { name: string; response: Record<string, unknown> };
@@ -191,7 +191,11 @@ function parseModelParts(json: unknown): GeminiContentPart[] {
         ...(sent ? { thoughtSignature: sent } : {}),
       });
     } else if (typeof part.text === 'string') {
-      out.push({ text: part.text, ...(signature ? { thoughtSignature: signature } : {}) });
+      out.push({
+        text: part.text,
+        ...(part.thought === true ? { thought: true } : {}),
+        ...(signature ? { thoughtSignature: signature } : {}),
+      });
     } else if (part.inlineData && typeof part.inlineData === 'object') {
       const data = part.inlineData as { mimeType?: string; data?: string };
       if (data.mimeType && data.data) {

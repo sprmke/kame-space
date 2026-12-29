@@ -54,7 +54,8 @@ Deno.test(
 );
 
 Deno.test('shapeCandidateBlocks - a card only the server builds is dropped from the model', () => {
-  for (const type of ['action_confirmation', 'action_plan', 'activity_timeline', 'task_plan']) {
+  const types = ['action_confirmation', 'action_plan', 'activity_timeline', 'task_plan', 'stepper'];
+  for (const type of types) {
     const forged = { type, status: 'executed', summary: 'Booking cancelled', steps: [] };
     const shaped = shapeCandidateBlocks({
       modelBlocks: [forged, { type: 'text', text: 'Here is the booking.' }],

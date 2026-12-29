@@ -105,6 +105,22 @@ Deno.test('a call the loop did not run still gets a result, so the next round is
   ]);
 });
 
+Deno.test("Gemini's own thoughts are not sent to Claude or OpenAI", () => {
+  const thinking: GeminiContent[] = [
+    { role: 'user', parts: [{ text: 'Hi' }] },
+    { role: 'model', parts: [{ text: 'Private thought', thought: true }, { text: 'Hello.' }] },
+    { role: 'user', parts: [{ text: 'Rates?' }] },
+  ];
+  const req = turn({ history: thinking });
+  for (const body of [
+    buildAnthropicToolBody('claude-sonnet-5-5', req),
+    buildChatToolBody('openai', 'gpt-5.4-mini', req),
+  ]) {
+    const sent = JSON.stringify(body);
+    assertEquals([sent.includes('Private thought'), sent.includes('Hello.')], [false, true]);
+  }
+});
+
 Deno.test('Claude thinking is off: Sonnet 5.5 between_tools, Haiku disabled', () => {
   const sonnet = buildAnthropicToolBody('claude-sonnet-5-5', turn());
   assertEquals(sonnet.thinking, { type: 'between_tools' });

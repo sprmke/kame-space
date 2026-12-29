@@ -102,7 +102,8 @@ function toMessages(history: GeminiContent[]): Message[] {
             name: part.functionCall.name,
             args: part.functionCall.args,
           });
-        } else if ('text' in part && part.text.trim()) {
+        } else if ('text' in part && !part.thought && part.text.trim()) {
+          // Gemini's own thoughts go back to Gemini only.
           blocks.push({ kind: 'text', text: part.text });
         }
       }

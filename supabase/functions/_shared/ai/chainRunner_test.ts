@@ -287,6 +287,23 @@ Deno.test(
   }
 );
 
+Deno.test('runChain - the tool loop and text calls do not pause each other', async () => {
+  for (const toolLoop of [true, false]) {
+    setup();
+    const run = (loop: boolean) => {
+      const tried: string[] = [];
+      const attempt = (s: ChainStep) => {
+        tried.push(s.provider);
+        return s === CLAUDE ? Promise.reject(fail('rate_limited')) : Promise.resolve('ok');
+      };
+      return runChain([CLAUDE, OPENAI], attempt, { ...options, toolLoop: loop }).then(() => tried);
+    };
+    assertEquals(await run(toolLoop), ['anthropic', 'openai']);
+    assertEquals(await run(toolLoop), ['openai']);
+    assertEquals(await run(!toolLoop), ['anthropic', 'openai']);
+  }
+});
+
 Deno.test('runChain - a step cut at its half of the time does not count as an outage', async () => {
   setup();
   for (let i = 0; i < 3; i++) {
@@ -301,7 +318,7 @@ Deno.test('runChain - a step cut at its half of the time does not count as an ou
     );
     assertEquals(answered, OPENAI);
   }
-  assertEquals(isStepDown(CLAUDE), false);
+  assertEquals(isStepDown(CLAUDE, Date.now(), true), false);
 });
 
 Deno.test(

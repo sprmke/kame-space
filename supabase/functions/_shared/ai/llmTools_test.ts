@@ -788,7 +788,12 @@ Deno.test('the first call of a round always carries a signature, signed text or 
           candidates: [
             {
               content: {
-                parts: [{ text: 'Checking.', thoughtSignature: 'sig-t' }, call('a'), call('b')],
+                parts: [
+                  { text: 'Hidden', thought: true },
+                  { text: 'Checking.', thoughtSignature: 'sig-t' },
+                  call('a'),
+                  call('b'),
+                ],
               },
             },
           ],
@@ -796,6 +801,7 @@ Deno.test('the first call of a round always carries a signature, signed text or 
       )) as typeof fetch;
     const plain = hostRequest();
     assertEquals((await generateWithTools(plain)).modelParts, [
+      { text: 'Hidden', thought: true },
       { text: 'Checking.', thoughtSignature: 'sig-t' },
       { ...call('a'), thoughtSignature: 'context_engineering_is_the_way_to_go' },
       call('b'),

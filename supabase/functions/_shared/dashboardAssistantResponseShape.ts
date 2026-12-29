@@ -64,6 +64,7 @@ const SERVER_BLOCKS: ReadonlySet<unknown> = new Set([
   'action_plan',
   'activity_timeline',
   'task_plan',
+  'stepper',
 ]);
 
 export function shapeCandidateBlocks(input: ShapeCandidateInput): ShapeCandidateResult {
