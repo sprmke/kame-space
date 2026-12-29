@@ -46,12 +46,12 @@ export class AiProviderError extends Error {
   readonly status: number | null;
   /** Provider `retry-after` header on 429/503, when sent. */
   readonly retryAfter: string | null;
+  /** An attempt of this call ran for its whole timeout, whatever the last one ended with. */
+  hung = false;
   /** Model of the chain step that failed (set by chainRunner), for failure metering. */
   model: string | null = null;
   /** Tokens the provider reported on a failed answer (empty text), so its spend is still metered. */
   usage: { inputTokens: number; outputTokens: number } | null = null;
-  /** An attempt of this call ran for its whole timeout, whatever the last one ended with. */
-  hung = false;
 
   constructor(
     provider: AiProvider,
