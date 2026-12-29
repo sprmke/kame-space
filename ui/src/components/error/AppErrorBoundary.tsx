@@ -26,7 +26,7 @@ export class AppErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: Error, info: ErrorInfo) {
     if (isChunkLoadError(error)) {
       if (reloadForChunkError()) return;
-      const report = chunkFailureReport();
+      const report = chunkFailureReport(error);
       if (report) {
         console.error('[AppErrorBoundary]', error, info.componentStack);
         this.setState({ reference: report.reference });

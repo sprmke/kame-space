@@ -180,6 +180,31 @@ describe('installChunkErrorRecovery', () => {
     await expect(loadRoute()).rejects.toBe(browserError);
   });
 
+  it('rejects with the browser error while the reload is still under way', async () => {
+    const { browserError, loadRoute } = await setUpGiveUp();
+    window.sessionStorage.setItem('kh-chunk-reload-at', 'null');
+    await expect(loadRoute()).rejects.toBe(browserError);
+    expect(window.location.reload).toHaveBeenCalled();
+  });
+
+  it('lets a lazy route continue when only its stylesheet failed to preload', async () => {
+    await setUpGiveUp();
+    const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), {
+      payload: new Error('Unable to preload CSS for /assets/page.css'),
+    });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('does not hand one failure the report ID of another', async () => {
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
+    capture.mockReturnValue('event-1');
+    await loadRoute().catch(() => undefined);
+    const { chunkFailureReport } = await import('@/lib/chunkReload');
+    expect(chunkFailureReport(browserError)).toMatchObject({ reference: 'event-1' });
+    expect(chunkFailureReport(new TypeError('Importing a module script failed.'))).toBeNull();
+  });
+
   it('reports the browser error as the cause of the give-up event', async () => {
     const { capture, browserError, loadRoute } = await setUpGiveUp();
     await loadRoute().catch(() => undefined);
@@ -214,7 +239,7 @@ describe('installChunkErrorRecovery', () => {
     capture.mockReturnValue('event-1');
     await loadRoute().catch(() => undefined);
     const { chunkFailureReport } = await import('@/lib/chunkReload');
-    expect(chunkFailureReport()).toMatchObject({ reference: 'event-1' });
+    expect(chunkFailureReport(undefined)).toMatchObject({ reference: 'event-1' });
   });
 
   it('warns once when the preload listener and the boundary both see an offline failure', async () => {

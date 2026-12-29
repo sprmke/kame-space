@@ -91,19 +91,29 @@ type ReloadDeps = {
   cause?: unknown;
 };
 
-type ChunkFailureReport = { kind: 'offline' | 'give-up'; at: number; reference?: string };
+type ChunkFailureReport = {
+  kind: 'offline' | 'give-up';
+  at: number;
+  reference?: string;
+  cause?: unknown;
+};
 
 /** What this document already reported, so the preload listener and a boundary report once. */
 const failureReports = new Map<string, ChunkFailureReport>();
 
-/** The report already filed for this document's chunk failure; its ID goes on the crash screen. */
+/**
+ * The report already filed for this document's chunk failure; its ID goes on the crash screen.
+ * Pass the error on screen: a report about a different failure does not match it.
+ */
 export function chunkFailureReport(
+  error?: unknown,
   pageId: string = PAGE_ID,
   now: number = Date.now()
 ): ChunkFailureReport | null {
   const report = failureReports.get(pageId);
   if (!report) return null;
-  // A give-up lasts as long as the document: retrying would swallow the next failed import.
+  if (error !== undefined && report.cause !== undefined && report.cause !== error) return null;
+  // A give-up lasts as long as the document: retrying would not change the outcome.
   return report.kind === 'give-up' || now - report.at < RELOAD_WINDOW_MS ? report : null;
 }
 
@@ -202,7 +212,7 @@ export function reloadForChunkError(deps: ReloadDeps = {}): boolean {
 
   // Offline a reload cannot fetch the missing chunk, and the second stage would
   // unregister the worker that is serving the shell. Let the caller show its error UI.
-  const reported = chunkFailureReport(pageId, now);
+  const reported = chunkFailureReport(undefined, pageId, now);
   if (!online) {
     if (!reported) {
       const reference = captureError(new Error('Chunk load failed while offline'), {
@@ -210,7 +220,7 @@ export function reloadForChunkError(deps: ReloadDeps = {}): boolean {
         tags: { chunk_load: 'offline' },
         fingerprint: ['chunk_load', 'offline'],
       });
-      failureReports.set(pageId, { kind: 'offline', at: now, reference });
+      failureReports.set(pageId, { kind: 'offline', at: now, reference, cause: deps.cause });
     }
     return false;
   }
@@ -230,7 +240,7 @@ export function reloadForChunkError(deps: ReloadDeps = {}): boolean {
       tags: { chunk_load: 'repeat_failure' },
       fingerprint: ['chunk_load', 'repeat_failure'],
     });
-    failureReports.set(pageId, { kind: 'give-up', at: now, reference });
+    failureReports.set(pageId, { kind: 'give-up', at: now, reference, cause: deps.cause });
     return false;
   }
 
@@ -262,9 +272,11 @@ export function installChunkErrorRecovery(): void {
   if (typeof window === 'undefined') return;
   window.addEventListener('vite:preloadError', (event) => {
     const payload = (event as Event & { payload?: unknown }).payload;
-    // Vite resolves a failed lazy import to `undefined` when preventDefault() is called.
-    // Only cancel the event while a reload/reset is under way; on give-up let the real
-    // browser error reach the route error boundary.
-    if (reloadForChunkError({ cause: payload })) event.preventDefault();
+    reloadForChunkError({ cause: payload });
+    // Cancelling resolves a failed JavaScript import to `undefined`, so never cancel one: it
+    // must reject with the browser's error. A failed stylesheet is cancelled so Vite goes on
+    // to load the JavaScript.
+    const message = payload instanceof Error ? payload.message : String(payload ?? '');
+    if (/Unable to preload CSS/i.test(message)) event.preventDefault();
   });
 }

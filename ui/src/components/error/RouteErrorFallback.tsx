@@ -32,7 +32,7 @@ export function RouteErrorFallback() {
     const error = toError(routeError);
     if (isChunkLoadError(error)) {
       if (reloadForChunkError()) return;
-      const report = chunkFailureReport();
+      const report = chunkFailureReport(error);
       if (report) {
         console.error('[RouteErrorFallback]', error);
         setReference(report.reference);
