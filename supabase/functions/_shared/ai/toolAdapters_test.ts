@@ -206,6 +206,35 @@ Deno.test('OpenAI tool_calls parse their JSON arguments', () => {
     { name: 'get_rates', arguments: {} },
   ]);
   assertEquals(result.text, null);
+  // Only the first call of a round is signed, as Gemini does itself.
+  assertEquals(result.modelParts, [
+    {
+      functionCall: { name: 'get_booking', args: { bookingId: 'B1' } },
+      thoughtSignature: 'context_engineering_is_the_way_to_go',
+    },
+    { functionCall: { name: 'get_rates', args: {} } },
+  ]);
+});
+
+Deno.test('text cut off before the end is not an answer', () => {
+  const content = [{ type: 'text', text: 'Your balance is' }];
+  for (const stop_reason of ['max_tokens', 'model_context_window_exceeded']) {
+    const err = assertThrows(
+      () => parseAnthropicToolResponse({ content, stop_reason }),
+      AiProviderError
+    );
+    assertEquals(err.code, 'empty_response');
+  }
+  const message = { content: 'Your balance is' };
+  for (const finish_reason of ['length', 'content_filter']) {
+    const err = assertThrows(
+      () => parseChatToolResponse('openai', { choices: [{ finish_reason, message }] }),
+      AiProviderError
+    );
+    assertEquals(err.code, 'empty_response');
+  }
+  const done = parseChatToolResponse('openai', { choices: [{ finish_reason: 'stop', message }] });
+  assertEquals(done.text, 'Your balance is');
 });
 
 Deno.test('a cut-off or malformed tool call never runs and keeps its token usage', () => {

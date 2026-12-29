@@ -394,7 +394,8 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 2048,
     timeoutMs: 45000,
     pii: true,
-    chain: ASSISTANT_CHAIN,
+    // Claude has not run a complex-turn eval yet (#1038).
+    chain: GEMINI_ONLY,
   },
   smart_pricing: {
     model: 'gemini-2.5-flash',

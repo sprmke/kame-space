@@ -17,6 +17,7 @@ import {
   setCachedAiResponse,
 } from '../aiQuotaCache.ts';
 import { assertOrgAndPropertyAiQuota, type AiCallTrace } from '../aiUsageService.ts';
+import { logEvent } from '../requestLog.ts';
 import { reportBreakerTrip } from './breakerReport.ts';
 import { runChain, type ChainResult, type StepContext } from './chainRunner.ts';
 import { geminiToolTokenFloor } from './geminiTokens.ts';
@@ -198,7 +199,7 @@ function parseModelParts(json: unknown): GeminiContentPart[] {
   return out;
 }
 
-function geminiTurn(json: Record<string, unknown>): ToolTurn {
+function geminiTurn(json: unknown): ToolTurn {
   return {
     toolCalls: parseToolCalls(json),
     text: extractGeminiText(json),
@@ -222,19 +223,17 @@ function toolTurnRequest(req: LlmToolRequest, maxOutputTokens: number): ToolTurn
 }
 
 /** An answer the parser cannot walk (JSON `null`, wrong types) counts as empty: the next step runs. */
-function readable(provider: AiProvider, parse: (json: Record<string, unknown>) => ToolTurn) {
-  return (json: Record<string, unknown>): ToolTurn => {
-    try {
-      return parse(json);
-    } catch (err) {
-      if (err instanceof AiProviderError) throw err;
-      throw new AiProviderError(
-        provider,
-        'empty_response',
-        `${provider} sent an unreadable answer`
-      );
-    }
-  };
+async function readable(
+  provider: AiProvider,
+  answer: Promise<unknown>,
+  parse: (json: unknown) => ToolTurn
+): Promise<ToolTurn> {
+  try {
+    return parse(await answer);
+  } catch (err) {
+    if (err instanceof AiProviderError) throw err;
+    throw new AiProviderError(provider, 'empty_response', `${provider} sent an unreadable answer`);
+  }
 }
 
 type StepTransport = {
@@ -254,21 +253,31 @@ function callToolStep(
   switch (step.provider) {
     case 'gemini_free':
     case 'gemini_paid':
-      return geminiRequest(
-        geminiModelPath(step.model, 'generateContent'),
-        buildToolRequestBody(req, config.thinkingBudget, config.defaultMaxOutputTokens),
-        { ...transport, keys }
-      ).then(readable('gemini', geminiTurn));
+      return readable(
+        'gemini',
+        geminiRequest(
+          geminiModelPath(step.model, 'generateContent'),
+          buildToolRequestBody(req, config.thinkingBudget, config.defaultMaxOutputTokens),
+          { ...transport, keys }
+        ),
+        geminiTurn
+      );
     case 'anthropic':
-      return anthropicMessages(keys, buildAnthropicToolBody(step.model, turn), transport).then(
-        readable('anthropic', parseAnthropicToolResponse)
+      return readable(
+        'anthropic',
+        anthropicMessages(keys, buildAnthropicToolBody(step.model, turn), transport),
+        parseAnthropicToolResponse
       );
     default: {
       const provider = step.provider;
-      return chatCompletion(provider, keys, buildChatToolBody(provider, step.model, turn), {
-        ...transport,
-        sessionId: req.requestId,
-      }).then(readable(provider, (json) => parseChatToolResponse(provider, json)));
+      return readable(
+        provider,
+        chatCompletion(provider, keys, buildChatToolBody(provider, step.model, turn), {
+          ...transport,
+          sessionId: req.requestId,
+        }),
+        (json) => parseChatToolResponse(provider, json)
+      );
     }
   }
 }
@@ -310,9 +319,17 @@ function toolSteps(req: LlmToolRequest): { eligible: ChainStep[]; steps: ChainSt
   const configured = stepsIn(getModelConfig(req.feature).chain);
   // An override with no step for this call (no key, no Gemini for the safety guard, too many
   // tools) must not switch AI off.
-  return configured.steps.length > 0
-    ? configured
-    : stepsIn(getModelConfig(req.feature, { chainOverride: false }).chain);
+  if (configured.steps.length > 0) return configured;
+  const fallback = stepsIn(getModelConfig(req.feature, { chainOverride: false }).chain);
+  if (fallback.steps.length > 0) {
+    logEvent('warn', {
+      fn: 'ai-gateway',
+      requestId: req.requestId ?? 'none',
+      event: 'ai.chain.override_unusable',
+      meta: { feature: req.feature },
+    });
+  }
+  return fallback;
 }
 
 const isChatProvider = (provider: ChainStep['provider']) =>
@@ -393,15 +410,14 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
       (step, ctx) => {
         const later = steps.slice(steps.indexOf(step) + 1);
         const vendor = providerVendor(step.provider);
-        const now = Date.now();
-        // A provider that hangs may use half of the time left, so the next vendor can still answer.
-        const deadlineAt = later.some((next) => providerVendor(next.provider) !== vendor)
-          ? now + (ctx.deadlineAt - now) / 2
-          : ctx.deadlineAt;
         return attempt(
           step,
           turn,
-          { timeoutMs: req.timeoutMs ?? step.timeoutMs, signal: req.signal, deadlineAt },
+          {
+            timeoutMs: req.timeoutMs ?? step.timeoutMs,
+            signal: req.signal,
+            deadlineAt: ctx.deadlineAt,
+          },
           ctx
         )
           .then((value) => {
@@ -417,6 +433,7 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
       },
       {
         deadlineMs: Math.min(config.deadlineMs, req.deadlineMs ?? Infinity),
+        shareDeadline: true,
         pii: config.pii,
         onTrip:
           organizationId && mode !== 'none' ? (trip) => void reportBreakerTrip(trip) : undefined,
@@ -584,6 +601,7 @@ async function streamGeminiStep(
     if (buf.trim()) consumeEvent(buf);
     if (!finished) throw new Error('Gemini stream ended early');
   } catch (err) {
+    await reader.cancel().catch(() => undefined);
     if (!streamedText) return null;
     throw new AiProviderError(
       'gemini',

@@ -265,6 +265,23 @@ Deno.test(
   }
 );
 
+Deno.test('runChain - a step cut at its half of the time does not count as an outage', async () => {
+  setup();
+  for (let i = 0; i < 3; i++) {
+    const { step: answered } = await runChain(
+      [CLAUDE, OPENAI],
+      async (s, ctx) => {
+        if (s.provider === 'openai') return 'ok';
+        await new Promise((r) => setTimeout(r, Math.max(0, ctx.deadlineAt - Date.now())));
+        throw fail('timeout');
+      },
+      { ...options, deadlineMs: 2_600, shareDeadline: true }
+    );
+    assertEquals(answered, OPENAI);
+  }
+  assertEquals(isStepDown(CLAUDE), false);
+});
+
 Deno.test(
   'runChain - a timeout skips the same model on the other key pool and reaches Groq',
   async () => {

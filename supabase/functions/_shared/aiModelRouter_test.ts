@@ -84,7 +84,6 @@ const CREDITS_FIRST: Partial<
   host_analytics: { credits: ['openai'], groq: false },
   // OpenAI missed the dashboard trajectory gate, so it is left out (issue #788).
   dashboard_assistant: { credits: ['anthropic'], groq: false },
-  dashboard_assistant_complex: { credits: ['anthropic'], groq: false },
 };
 
 const TIER_MODELS = {

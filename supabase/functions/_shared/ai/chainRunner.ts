@@ -142,6 +142,8 @@ export async function runChain<T>(
     deadlineMs: number;
     notConfigured: () => AiProviderError;
     pii: boolean;
+    /** A step may use at most half of the time left while another vendor comes after it. */
+    shareDeadline?: boolean;
     onTrip?: (trip: BreakerTrip) => void;
   }
 ): Promise<ChainResult<T>> {
@@ -175,12 +177,14 @@ export async function runChain<T>(
         .map((s) => s.provider)
     );
     laterProviders.delete(step.provider);
+    const now = Date.now();
+    const reservedAt = deadlineAt - laterProviders.size * (MIN_STEP_MS + HANDOFF_MARGIN_MS);
+    const vendor = providerVendor(step.provider);
+    const halved =
+      options.shareDeadline && [...laterProviders].some((p) => providerVendor(p) !== vendor);
     const stepDeadlineAt = Math.min(
       deadlineAt,
-      Math.max(
-        deadlineAt - laterProviders.size * (MIN_STEP_MS + HANDOFF_MARGIN_MS),
-        Date.now() + MIN_STEP_MS
-      )
+      Math.max(halved ? now + (reservedAt - now) / 2 : reservedAt, now + MIN_STEP_MS)
     );
     let streamed = false;
     try {

@@ -666,6 +666,40 @@ Deno.test('a Claude answer nobody can read goes to Gemini', async () => {
   }
 });
 
+Deno.test(
+  'a failed stream that is still open is closed before the round is asked again',
+  async () => {
+    await withGemini(async () => {
+      let closed = false;
+      globalThis.fetch = ((url: string) => {
+        if (!String(url).includes('streamGenerateContent')) {
+          assert(closed, 'asked again while the stream was open');
+          return Promise.resolve(Response.json(textEvent('All set.')));
+        }
+        const body = new ReadableStream({
+          start: (c) => c.enqueue(new TextEncoder().encode(`${STREAM_ERROR}\n\n`)),
+          cancel: () => void (closed = true),
+        });
+        return Promise.resolve(new Response(body));
+      }) as typeof fetch;
+      assertEquals((await generateWithToolsStream(streamRequest([]))).text, 'All set.');
+    });
+  }
+);
+
+Deno.test('a complex turn never asks Claude', async () => {
+  await withKeys({ ANTHROPIC_API_KEY: 'a1', GEMINI_API_KEY: 'g1' }, async () => {
+    const hosts: string[] = [];
+    globalThis.fetch = ((url: string) => {
+      hosts.push(new URL(url).host);
+      return Promise.resolve(Response.json(textEvent('All set.')));
+    }) as typeof fetch;
+    const { onTextDelta: _, ...plain } = streamRequest([]);
+    await generateWithTools({ ...plain, feature: 'dashboard_assistant_complex' });
+    assertEquals(hosts, ['generativelanguage.googleapis.com']);
+  });
+});
+
 Deno.test('an override with no usable provider falls back to the default chain', async () => {
   for (const override of ['anthropic', 'groq', 'openai,groq']) {
     await withKeys({ GEMINI_API_KEY: 'g1', GROQ_API_KEY: 'q1' }, async () => {

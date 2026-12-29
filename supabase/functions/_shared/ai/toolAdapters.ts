@@ -129,9 +129,9 @@ export function modelPartsFrom(
 ): GeminiContentPart[] {
   return [
     ...(text ? [{ text }] : []),
-    ...calls.map((call) => ({
+    ...calls.map((call, i) => ({
       functionCall: { name: call.name, args: call.arguments },
-      thoughtSignature: MISSING_THOUGHT_SIGNATURE_PLACEHOLDER,
+      ...(i === 0 ? { thoughtSignature: MISSING_THOUGHT_SIGNATURE_PLACEHOLDER } : {}),
     })),
   ];
 }
@@ -217,8 +217,8 @@ export function parseAnthropicToolResponse(json: unknown): ToolTurn {
   }
   const cutOff =
     body.stop_reason === 'max_tokens' || body.stop_reason === 'model_context_window_exceeded';
-  if (cutOff && blocks.at(-1)?.type === 'tool_use') {
-    throw emptyResponse('anthropic', 'Claude was cut off inside a tool call', usage);
+  if (cutOff) {
+    throw emptyResponse('anthropic', 'Claude was cut off before it finished', usage);
   }
   const toolCalls = blocks
     .filter((block) => block.type === 'tool_use')
@@ -364,6 +364,7 @@ function toolCall(
 export function parseChatToolResponse(provider: ChatCompletionProvider, json: unknown): ToolTurn {
   const body = json as {
     choices?: Array<{
+      finish_reason?: string;
       message?: {
         content?: string | null;
         tool_calls?: Array<{ function?: { name?: string; arguments?: unknown } }>;
@@ -377,6 +378,10 @@ export function parseChatToolResponse(provider: ChatCompletionProvider, json: un
     inputTokens: Number(body.usage?.prompt_tokens ?? 0),
     outputTokens: Number(body.usage?.completion_tokens ?? 0),
   };
+  const finish = body.choices?.[0]?.finish_reason;
+  if (finish === 'length' || finish === 'content_filter') {
+    throw emptyResponse(provider, `${provider} stopped before it finished (${finish})`, usage);
+  }
   const toolCalls = (message?.tool_calls ?? []).map(({ function: fn }) =>
     toolCall(provider, fn?.name, fn?.arguments, usage)
   );
