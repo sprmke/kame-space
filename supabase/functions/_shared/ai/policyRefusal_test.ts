@@ -52,6 +52,39 @@ Deno.test('text that matched a source is not used, and is not a refusal of the p
   assertEquals([err.code, isPolicyRejection(err)], ['empty_response', false]);
 });
 
+const rejects = (status: number, message: string) =>
+  isPolicyRejection(new AiProviderError('gemini', 'bad_request', message, status));
+
+Deno.test('isPolicyRejection: a block that only mentions an account word is a refusal', () => {
+  for (const message of [
+    "Request blocked by your organization's policy.",
+    'This account may not request this content.',
+    'Blocked for this project.',
+  ]) {
+    assertEquals([message, rejects(403, message)], [message, true]);
+  }
+});
+
+Deno.test('isPolicyRejection: a key, account or region problem is not a refusal', () => {
+  for (const [status, message] of [
+    [400, 'API key not valid. Please pass a valid API key.'],
+    [400, 'API Key not found. Please pass a valid API key.'],
+    [400, 'Billing hard limit has been reached.'],
+    [400, 'User location is not supported for the API use.'],
+    [401, 'Request had invalid authentication credentials.'],
+    [401, 'Incorrect API key provided.'],
+    [403, 'The caller does not have permission'],
+    [403, 'Your organization must be verified to use this model.'],
+    [403, 'Country, region, or territory not supported'],
+    [403, 'Your project has been denied access. Please contact support.'],
+    [403, 'Generative Language API has not been used in project 1 before or it is disabled.'],
+    [403, 'Requests to this API generativelanguage.googleapis.com are blocked.'],
+    [403, 'You have insufficient permissions for this operation.'],
+  ] as Array<[number, string]>) {
+    assertEquals([message, rejects(status, message)], [message, false]);
+  }
+});
+
 Deno.test('isPolicyRejection: an ordinary failure is not a refusal', () => {
   assertEquals(isPolicyRejection(new AiProviderError('gemini', 'timeout', 'timed out')), false);
   assertEquals(

@@ -196,8 +196,8 @@ export async function runChain<T>(
     } catch (err) {
       if (!(err instanceof AiProviderError)) throw err;
       err.model = step.model;
-      const cutByDeadline = err.code === 'timeout' && stepDeadlineAt - Date.now() < MIN_STEP_MS;
       if (options.stopOn?.(err)) throw err;
+      const cutByDeadline = err.code === 'timeout' && stepDeadlineAt - Date.now() < MIN_STEP_MS;
       const trip = cutByDeadline ? null : recordFailure(step, err, Date.now());
       if (trip) options.onTrip?.(trip);
       lastError = err;

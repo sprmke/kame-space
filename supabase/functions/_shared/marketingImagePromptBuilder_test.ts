@@ -63,11 +63,17 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-const SCENE =
-  'SCENE: A photorealistic wide shot of a sunlit condo living room, with a linen sofa, a low oak ' +
+const SCENE_TEXT =
+  'A photorealistic wide shot of a sunlit condo living room, with a linen sofa, a low oak ' +
   'table and sheer curtains that soften the morning light, seen at eye level through a 24mm lens. ' +
   'Soft shadows fall across the wooden floor and a woven rug, a small plant stands by the window, and the ' +
   'city shows out of focus behind the glass.';
+const SCENE = JSON.stringify({ allowed: true, scene: SCENE_TEXT });
+
+/** A model answer that says it accepts or declines, with any text beside it. */
+const verdict = (allowed: unknown, scene: string) => ({
+  candidates: [{ content: { parts: [{ text: JSON.stringify({ allowed, scene }) }] } }],
+});
 
 Deno.test('resolvePlatformIntent: known aspect ratios get specific framing', () => {
   assertMatch(resolvePlatformIntent('1:1').framing, /feed post/i);
@@ -198,8 +204,7 @@ Deno.test('enhanceMarketingImagePrompt: uses the model output on a clean respons
           property: PROPERTY,
           hasReferenceImages: false,
         });
-        assertEquals(result.enhanced, true);
-        assertMatch(result.prompt, /photorealistic/i);
+        assertEquals([result.enhanced, result.prompt], [true, SCENE_TEXT]);
       } finally {
         restoreFetch();
       }
@@ -306,25 +311,11 @@ const REFUSALS: Array<[string, unknown, number]> = [
     },
     200,
   ],
-  [
-    'an answer without the scene marker',
-    { candidates: [{ content: { parts: [{ text: 'No puedo ayudar con esa imagen.' }] } }] },
-    200,
-  ],
-  [
-    'a refusal marked as a scene',
-    { candidates: [{ content: { parts: [{ text: "SCENE: I'm sorry, I can't help." }] } }] },
-    200,
-  ],
-  [
-    'a short refusal marked as a scene in another language',
-    {
-      candidates: [
-        { content: { parts: [{ text: 'SCENE: Hindi ko magagawa ang litratong ito.' }] } },
-      ],
-    },
-    200,
-  ],
+  ['a declined request', verdict(false, ''), 200],
+  ['a declined request with a long explanation', verdict(false, SCENE_TEXT), 200],
+  ['an answer that does not say it accepts', verdict('yes', SCENE_TEXT), 200],
+  ['an accepted request without a real scene', verdict(true, 'Hindi ko ito magagawa.'), 200],
+  ['a plain text scene', { candidates: [{ content: { parts: [{ text: SCENE_TEXT }] } }] }, 200],
   ['a 403 that does not say why', { error: { message: 'Request blocked.' } }, 403],
   ['a 400 policy error', { error: { message: 'Blocked by our safety system.' } }, 400],
   ['a 403 policy error', { error: { message: 'Violates the content policy.' } }, 403],

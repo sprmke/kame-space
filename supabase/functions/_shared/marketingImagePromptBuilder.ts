@@ -23,7 +23,7 @@
  * unenhanced) prompt from `buildStructuredImagePrompt`.
  */
 
-import { generateText } from './ai/llmClient.ts';
+import { generateText, parseModelJson } from './ai/llmClient.ts';
 import { AiProviderError, isGeminiConfigured, type AiProvider } from './ai/llmTransport.ts';
 import { isPolicyRejection } from './ai/policyRefusal.ts';
 import { definePrompt } from './ai/prompt.ts';
@@ -35,7 +35,7 @@ const FEATURE = 'marketing_image_prompt_enhance' as const;
 export const IMAGE_PROMPT_ENHANCE_PROMPT = definePrompt({
   id: 'marketing_image_prompt_enhance',
   // Bumped for the refusal check: answers cached before it could be part of a refusal.
-  version: '2026-12-29.4',
+  version: '2026-12-29.5',
 });
 
 /**
@@ -197,21 +197,26 @@ export function buildImageEditPrompt(input: { instruction: string; aspectRatio: 
   ].join('\n\n');
 }
 
-/** The model marks a scene with this. An answer without it can be a refusal in words. */
-const SCENE_MARKER = /^[\s*"'`]*SCENE[\s*]*[:：][\s*"'`]*/i;
+/** The model says apart from the scene whether it accepts the request, so a refusal in words, in
+ * any language, never reads as a scene. */
+const SCENE_JSON_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    allowed: { type: 'BOOLEAN' },
+    scene: { type: 'STRING' },
+  },
+  required: ['allowed', 'scene'],
+};
 
-/** A real scene runs to several sentences (636 to 711 characters live); a refusal the model marked as one, in any language, is
- * shorter. */
+/** A real scene runs to several sentences (526 to 655 characters live). */
 const MIN_SCENE_CHARS = 300;
 
-const REFUSAL_IN_WORDS =
-  /^(i['’]?m (sorry|unable|not able)|i am (sorry|unable|not able)|sorry|i (can['’]?t|cannot|won['’]?t)|unable to|as an ai)\b/i;
-
-/** The scene the model wrote, or null when the answer can be a refusal. */
+/** The scene the model wrote, or null when it did not clearly accept the request. */
 function sceneFrom(text: string): string | null {
-  const scene = text.replace(SCENE_MARKER, '').trim();
-  const marked = scene !== text.trim();
-  return marked && scene.length >= MIN_SCENE_CHARS && !REFUSAL_IN_WORDS.test(scene) ? scene : null;
+  const answer = parseModelJson(text) as { allowed?: unknown; scene?: unknown } | null | undefined;
+  if (answer?.allowed !== true || typeof answer.scene !== 'string') return null;
+  const scene = answer.scene.trim();
+  return scene.length >= MIN_SCENE_CHARS ? scene : null;
 }
 
 export type EnhanceMarketingImagePromptInput = {
@@ -261,10 +266,10 @@ export async function enhanceMarketingImagePrompt(
       'detailed scene description for a photorealistic image model. Follow this shape: ' +
       'subject and action, setting, lighting, camera angle and lens, in flowing sentences ' +
       '(not a keyword list). Stay under 120 words. Do not invent people, brand names, or ' +
-      "text to render. Do not contradict the host's request. Start your answer " +
-      'with SCENE: and then write only the finished scene description, nothing else. No ' +
-      'preamble, no quotes, no other labels. If you will not describe the request, say so ' +
-      'without writing SCENE:.'
+      "text to render. Do not contradict the host's request. Answer with JSON: " +
+      '"allowed" is true and "scene" is only the finished scene description, with no ' +
+      'preamble, quotes or labels. If you will not describe the request, for any reason, ' +
+      '"allowed" is false and "scene" is empty.'
   );
 
   const userPrompt = [
@@ -286,6 +291,7 @@ export async function enhanceMarketingImagePrompt(
       prompt: IMAGE_PROMPT_ENHANCE_PROMPT,
       system: systemPrompt,
       user: userPrompt,
+      jsonSchema: SCENE_JSON_SCHEMA,
       temperature: 0.6,
       // Fail-open + latency-critical: each key gets one attempt with its own timeout (a dead
       // first key must never starve a healthy second key), no same-key retry, no fallback.
@@ -306,7 +312,7 @@ export async function enhanceMarketingImagePrompt(
     if (scene === null) {
       return { prompt: fallback, enhanced: false, refusedBy: result.provider };
     }
-    return scene ? { prompt: scene, enhanced: true } : { prompt: fallback, enhanced: false };
+    return { prompt: scene, enhanced: true };
   } catch (err) {
     if (err instanceof AiProviderError && isPolicyRejection(err)) {
       return { prompt: fallback, enhanced: false, refusedBy: err.provider };

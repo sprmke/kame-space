@@ -33,9 +33,10 @@ const POLICY_VENDOR_CODES: ReadonlySet<string> = new Set([
 
 const POLICY_WORDS = /safety|moderation|responsible ai|prohibited|(content|usage) polic/i;
 
-/** What a key, account or region problem says. */
+/** What the vendors say about a key, account or region problem. Kept to their own phrases, so
+ * "blocked by your organization's policy" stays a refusal. */
 const ACCOUNT_WORDS =
-  /api[ _-]?key|permission|credential|authenticat|unauthorized|billing|quota|account|project|organi[sz]ation|region|location|requests to this api/i;
+  /api[ _-]?key|not have permission|permission[ _]denied|(insufficient|missing) (permission|scope)|authentication credential|invalid authentication|billing|quota|must be verified|location is not supported|region,? or territory not supported|requests to this api|has not been used in project|project has been denied access/i;
 
 /** A policy refusal comes with one of these, and so do key and request problems. */
 const REFUSAL_STATUSES: ReadonlySet<number | null> = new Set([400, 401, 403]);
