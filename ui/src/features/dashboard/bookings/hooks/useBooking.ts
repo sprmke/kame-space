@@ -24,11 +24,6 @@ export function useBookingDetailScope(): { propertyId: string | null; parkingId:
   return { propertyId, parkingId: parkingContext?.parking.id ?? null };
 }
 
-export function useBookingDetailQueryKey(bookingId: string | undefined) {
-  const scope = useBookingDetailScope();
-  return bookingDetailQueryKey(bookingId ?? '', scope);
-}
-
 export function bookingDetailQueryKey(
   bookingId: string,
   scopeOrPropertyId?: string | null | { propertyId?: string | null; parkingId?: string | null }

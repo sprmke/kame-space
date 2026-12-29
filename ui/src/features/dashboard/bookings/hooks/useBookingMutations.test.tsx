@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -33,58 +33,69 @@ function wrapperFor(client: QueryClient) {
 }
 
 const BOOKING_ID = '1c9fe90a-e479-4cea-b185-021c41d4e1e2';
-const UPDATED = { id: BOOKING_ID, primary_guest_name: 'Updated Guest' };
+// The mutation response is the raw row; `get-booking` strips fields the caller may not see.
+const RAW = { id: BOOKING_ID, primary_guest_name: 'Updated Guest', door_code: '1234' };
+const VISIBLE = { id: BOOKING_ID, primary_guest_name: 'Updated Guest' };
+const DETAIL_KEY = bookingDetailQueryKey(BOOKING_ID, {
+  propertyId: 'property-1',
+  parkingId: null,
+});
 
-describe('booking detail mutation cache keys', () => {
+async function saveWithOpenDetail(save: () => Promise<unknown>, client: QueryClient) {
+  const fetchDetail = vi
+    .fn()
+    .mockResolvedValueOnce({ id: BOOKING_ID, primary_guest_name: 'Old Guest' })
+    .mockResolvedValue(VISIBLE);
+  const detail = renderHook(() => useQuery({ queryKey: DETAIL_KEY, queryFn: fetchDetail }), {
+    wrapper: wrapperFor(client),
+  });
+  await waitFor(() => expect(detail.result.current.isSuccess).toBe(true));
+
+  await act(async () => {
+    await save();
+  });
+
+  await waitFor(() => expect(client.getQueryData(DETAIL_KEY)).toEqual(VISIBLE));
+  expect(client.getQueryData(['booking', BOOKING_ID])).toBeUndefined();
+}
+
+const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+describe('booking detail after a save', () => {
   beforeEach(() => {
     callUpdateBookingDetails.mockReset();
+    callUpdateBookingDetails.mockResolvedValue({ booking: RAW });
   });
 
-  it('useUpdateBooking writes the scoped detail query, not a data-only base key', async () => {
-    callUpdateBookingDetails.mockResolvedValue({ booking: UPDATED });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  it('useUpdateBooking refetches the detail instead of caching the raw response', async () => {
+    const client = newClient();
     const { result } = renderHook(() => useUpdateBooking(), { wrapper: wrapperFor(client) });
 
-    await act(async () => {
-      await result.current.mutateAsync({
-        bookingId: BOOKING_ID,
-        currentStatus: 'PENDING_DOCUMENTS',
-        payload: { primary_guest_name: 'Updated Guest' },
-      });
-    });
-
-    const detailKey = bookingDetailQueryKey(BOOKING_ID, {
-      propertyId: 'property-1',
-      parkingId: null,
-    });
-    await waitFor(() => {
-      expect(client.getQueryData(detailKey)).toEqual(UPDATED);
-    });
-    expect(client.getQueryData(['booking', BOOKING_ID])).toBeUndefined();
+    await saveWithOpenDetail(
+      () =>
+        result.current.mutateAsync({
+          bookingId: BOOKING_ID,
+          currentStatus: 'PENDING_DOCUMENTS',
+          payload: { primary_guest_name: 'Updated Guest' },
+        }),
+      client
+    );
   });
 
-  it('useRescheduleBooking writes the scoped detail query, not a data-only base key', async () => {
-    callUpdateBookingDetails.mockResolvedValue({ booking: UPDATED });
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  it('useRescheduleBooking refetches the detail instead of caching the raw response', async () => {
+    const client = newClient();
     const { result } = renderHook(() => useRescheduleBooking(), {
       wrapper: wrapperFor(client),
     });
 
-    await act(async () => {
-      await result.current.mutateAsync({
-        bookingId: BOOKING_ID,
-        checkInDate: '2027-01-10',
-        checkOutDate: '2027-01-12',
-      });
-    });
-
-    const detailKey = bookingDetailQueryKey(BOOKING_ID, {
-      propertyId: 'property-1',
-      parkingId: null,
-    });
-    await waitFor(() => {
-      expect(client.getQueryData(detailKey)).toEqual(UPDATED);
-    });
-    expect(client.getQueryData(['booking', BOOKING_ID])).toBeUndefined();
+    await saveWithOpenDetail(
+      () =>
+        result.current.mutateAsync({
+          bookingId: BOOKING_ID,
+          checkInDate: '2027-01-10',
+          checkOutDate: '2027-01-12',
+        }),
+      client
+    );
   });
 });

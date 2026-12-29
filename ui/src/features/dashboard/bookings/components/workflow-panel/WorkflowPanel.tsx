@@ -198,10 +198,8 @@ function WorkflowPanelInner({
   const propertySlug = resolveBookingPropertySlug(booking, orgContext?.propertySlug) ?? '';
   const isModal = variant === 'modal';
   const queryClient = useQueryClient();
-  const {
-    propertyId: bookingDetailPropertyId,
-    parkingId: bookingDetailParkingId,
-  } = useBookingDetailScope();
+  const { propertyId: bookingDetailPropertyId, parkingId: bookingDetailParkingId } =
+    useBookingDetailScope();
   const bookingDetailKey = useMemo(
     () =>
       bookingDetailQueryKey(booking.id, {
@@ -511,7 +509,7 @@ function WorkflowPanelInner({
       const before = approvedPdfUrlForDocStep(booking, sub, documentRequirements);
       setRecheckDocSub(sub);
       try {
-        await queryClient.refetchQueries({ queryKey: bookingDetailKey });
+        await queryClient.refetchQueries({ queryKey: bookingDetailKey }, { throwOnError: true });
         const data = queryClient.getQueryData<BookingRow | null>(bookingDetailKey);
         const after = data ? approvedPdfUrlForDocStep(data, sub, documentRequirements) : before;
         if (after && after !== before) {
@@ -534,9 +532,7 @@ function WorkflowPanelInner({
     const before = booking.status;
     setRecheckSdGuestSubmitPending(true);
     try {
-      await queryClient.refetchQueries({
-        queryKey: bookingDetailKey,
-      });
+      await queryClient.refetchQueries({ queryKey: bookingDetailKey }, { throwOnError: true });
       const data = queryClient.getQueryData<BookingRow | null>(bookingDetailKey);
       const next = data?.status ?? before;
       if (next === 'PENDING_SD_REFUND' && before !== 'PENDING_SD_REFUND') {
@@ -1179,8 +1175,8 @@ function WorkflowPanelInner({
           booking={booking as unknown as Record<string, unknown>}
           checkInTime={
             String(
-              (orgContext?.property?.settings as Record<string, unknown> | undefined)?.checkInTime ??
-                '14:00'
+              (orgContext?.property?.settings as Record<string, unknown> | undefined)
+                ?.checkInTime ?? '14:00'
             ) || '14:00'
           }
           isPending={cancelMut.isPending}
