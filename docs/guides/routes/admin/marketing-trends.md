@@ -83,15 +83,15 @@ list**, so a broken feed is named there too.
 
 ## Implementation map
 
-| Concern          | Path                                                                            |
-| ---------------- | ------------------------------------------------------------------------------- |
-| Page             | `ui/src/features/dashboard/super-admin/pages/SuperAdminMarketingTrendsPage.tsx` |
-| Data + mutations | `ui/src/features/dashboard/super-admin/hooks/useMarketingTrendsAdmin.ts`        |
-| Route            | `ui/src/features/dashboard/super-admin/routes/index.tsx` (`marketing-trends`)   |
-| Nav entry        | `ui/src/features/dashboard/super-admin/lib/superAdminPlatformNav.ts` (Platform) |
-| Edge function    | `supabase/functions/admin-marketing-trends/index.ts`                            |
-| Pipeline         | `supabase/functions/_shared/marketingTrends/pipeline.ts`                        |
-| Publish RPC      | `supabase/migrations/20261340000300_marketing_trends.sql`                       |
+| Concern          | Path                                                                                     |
+| ---------------- | ---------------------------------------------------------------------------------------- |
+| Page             | `ui/src/features/dashboard/super-admin/pages/SuperAdminMarketingTrendsPage.tsx`          |
+| Data + mutations | `ui/src/features/dashboard/super-admin/hooks/useMarketingTrendsAdmin.ts`                 |
+| Route            | `ui/src/features/dashboard/super-admin/routes/SuperAdminRoutes.tsx` (`marketing-trends`) |
+| Nav entry        | `ui/src/features/dashboard/super-admin/lib/superAdminPlatformNav.ts` (Platform)          |
+| Edge function    | `supabase/functions/admin-marketing-trends/index.ts`                                     |
+| Pipeline         | `supabase/functions/_shared/marketingTrends/pipeline.ts`                                 |
+| Publish RPC      | `supabase/migrations/20261340000300_marketing_trends.sql`                                |
 
 ## Testing
 

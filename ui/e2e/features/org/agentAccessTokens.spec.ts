@@ -84,10 +84,9 @@ test.describe('@ci agent access', () => {
     expect(posted).toHaveLength(1);
     await expectTapHeight(confirm.getByRole('button'));
     // The shared confirm button is a green gradient unless it is switched off.
-    await expect(confirm.getByRole('button', { name: 'Revoke' })).toHaveCSS(
-      'background-image',
-      'none'
-    );
+    const revoke = confirm.getByRole('button', { name: 'Revoke' });
+    await expect(revoke).toHaveCSS('background-image', 'none');
+    await expect(revoke).toHaveCSS('background-color', 'rgb(239, 67, 67)');
     await confirm.getByRole('button', { name: 'Revoke' }).click();
     await expect(dialog.getByText('No tokens yet')).toBeVisible();
     expect(posted[1]).toEqual({ action: 'revoke', id: 'token-1' });
@@ -166,8 +165,83 @@ test.describe('@ci agent access', () => {
     await page.mouse.click(5, 5);
     await expect(token).toHaveValue(TOKEN);
     await expect(page.getByRole('dialog').getByRole('button')).toHaveText(['Copy', 'Done']);
+    const confirm = page.getByRole('alertdialog', { name: 'Leave this screen?' });
+    await page.keyboard.press('F5');
+    await expect(confirm).toContainText(
+      'You cannot see this token again. It works until it expires or you revoke it.'
+    );
+    await expect(confirm.getByRole('button')).toHaveText(['Stay', 'Leave']);
+    await expectTapHeight(confirm.getByRole('button'));
+    await confirm.getByRole('button', { name: 'Stay' }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(token).toHaveValue(TOKEN);
     await page.getByRole('button', { name: 'Done' }).click();
     await expect(token).toHaveCount(0);
+  });
+
+  test('asks in its own words before another page opens, until the question is gone', async ({
+    page,
+  }) => {
+    await openNewToken(page);
+    await page.route('**/functions/v1/agent-tokens', (route) => {
+      const agentToken = { id: 'token-1', name: 'Draft', prefix: 'kame_agt_xxxxxx' };
+      const data =
+        route.request().method() === 'GET' ? { tokens: [] } : { token: TOKEN, agentToken };
+      return route.fulfill({ json: { success: true, data } });
+    });
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Draft');
+    await page.getByRole('button', { name: 'Create' }).click();
+    const token = page.getByRole('textbox', { name: 'Token' });
+    await expect(token).toHaveValue(TOKEN);
+
+    // Every title the question ever shows, also while it fades out.
+    const titles = await page.evaluateHandle(() => {
+      const seen = new Set<string>();
+      const note = () => {
+        const title = document.querySelector('[role="alertdialog"] h2')?.textContent;
+        if (title) seen.add(title);
+      };
+      new MutationObserver(note).observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+      return seen;
+    });
+    // The dialog covers the menu, so the link is followed from code.
+    const openAnotherPage = () =>
+      page.evaluate(() => {
+        const link = document.querySelector<HTMLAnchorElement>(
+          'a[href^="/org/"]:not([href*="/settings"])'
+        );
+        link?.click();
+        return link !== null;
+      });
+    const confirm = page.getByRole('alertdialog');
+    expect(await openAnotherPage()).toBe(true);
+    await confirm.getByRole('button', { name: 'Stay' }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(token).toHaveValue(TOKEN);
+    expect(await openAnotherPage()).toBe(true);
+    await confirm.getByRole('button', { name: 'Leave' }).click();
+    await expect(page).not.toHaveURL(/\/settings/);
+    await expect(confirm).toHaveCount(0);
+    expect(await titles.evaluate((seen) => [...seen])).toEqual(['Leave this screen?']);
+  });
+
+  test('Manage has a 44px tap area on tablets', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await installPropertyTeamRbacMocks(page, 'full_access', { orgHub: true });
+    await page.goto(`/org/${TEAM_E2E_ORG_SLUG}/settings`);
+    const manage = page.locator('#section-agent-access').getByRole('button', { name: 'Manage' });
+    await manage.scrollIntoViewIfNeeded({ timeout: 20_000 });
+    const hits = await manage.evaluate((button) => {
+      const box = button.getBoundingClientRect();
+      const x = box.x + box.width / 2;
+      const middle = box.y + box.height / 2;
+      return [-21, 21].map((y) => document.elementFromPoint(x, middle + y) === button);
+    });
+    expect(hits).toEqual([true, true]);
   });
 
   for (const width of [375, 768]) {

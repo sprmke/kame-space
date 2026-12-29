@@ -2,6 +2,7 @@ import { expect, type Page, type Route } from '@playwright/test';
 
 import { captureParkingScreen } from './parkingScreenCapture';
 import { SUPABASE_AUTH_STORAGE_KEY } from '../../../shared/ids';
+import { MANUAL_PAYMENT_DETAILS, manualReceiptSummary } from '../../../shared/manualPaymentMocks';
 
 const ORG_ID = 'org-e2e-001';
 export { ORG_ID };
@@ -144,6 +145,10 @@ export type ParkingFlowState = {
   lastBookingChatsUrl: string | null;
   /** Guest taps Pay now after the payment window closed; checkout returns 409. */
   paymentWindowExpiredOnCheckout: boolean;
+  /** PayMongo is off: checkout returns bank transfer details instead of a link. */
+  manualPayments: boolean;
+  /** The guest's latest bank transfer receipt, as get-parking-booking-status returns it. */
+  manualReceipt: Record<string, unknown> | null;
   /** Archive/delete warnings from parking-settings. */
   archiveImpact?: {
     pendingOffers: number;
@@ -200,6 +205,8 @@ export function createParkingFlowState(): ParkingFlowState {
     claimFailsAlreadyClaimed: false,
     lastBookingChatsUrl: null,
     paymentWindowExpiredOnCheckout: false,
+    manualPayments: false,
+    manualReceipt: null,
   };
 }
 
@@ -286,6 +293,8 @@ function effectiveStatus(state: ParkingFlowState) {
 
 function bookingRow(state: ParkingFlowState) {
   const status = effectiveStatus(state);
+  const paymentUnderReview =
+    status === 'PENDING_PAYMENT' && state.manualReceipt?.status === 'submitted';
   return {
     id: state.bookingId,
     created_at: '2026-08-24T16:00:00.000Z',
@@ -329,7 +338,9 @@ function bookingRow(state: ParkingFlowState) {
     car_color: 'Gray',
     parking_endorsement_url: null,
     parking_broadcast_expires_at: status === 'PENDING_HOST_ACCEPTANCE' ? state.expiresAt : null,
-    parking_payment_expires_at: status === 'PENDING_PAYMENT' ? state.paymentExpiresAt : null,
+    parking_payment_expires_at:
+      status === 'PENDING_PAYMENT' && !paymentUnderReview ? state.paymentExpiresAt : null,
+    ...(paymentUnderReview ? { parking_payment_under_review: true } : {}),
     parking_claimed_at:
       status === 'PENDING_PAYMENT' ||
       status === 'PENDING_REVIEW' ||
@@ -403,6 +414,8 @@ function guestStatusPayload(state: ParkingFlowState) {
     hostContact: state.viewerOwnsBooking ? state.hostContact : null,
     supportEscalationPhone: state.supportEscalationPhone,
     viewerOwnsBooking: state.viewerOwnsBooking,
+    paymentMode: state.manualPayments ? 'manual' : 'online',
+    manualReceipt: status === 'PENDING_PAYMENT' ? state.manualReceipt : null,
   };
 }
 
@@ -748,7 +761,10 @@ export async function installParkingFlowMocks(page: Page, state: ParkingFlowStat
   await page.route('**/functions/v1/**', async (route) => {
     const url = new URL(route.request().url());
     const endpoint = url.pathname.split('/').pop();
-    const body = route.request().postDataJSON?.() as Record<string, unknown> | undefined;
+    const isMultipart = (route.request().headers()['content-type'] ?? '').includes('multipart/');
+    const body = isMultipart
+      ? undefined
+      : (route.request().postDataJSON?.() as Record<string, unknown> | undefined);
 
     switch (endpoint) {
       case 'get-public-parking':
@@ -808,6 +824,20 @@ export async function installParkingFlowMocks(page: Page, state: ParkingFlowStat
           );
           return;
         }
+        if (state.manualPayments) {
+          await fulfillJson(route, {
+            success: true,
+            data: {
+              mode: 'manual',
+              checkoutUrl: null,
+              transactionId: 'parking-txn-e2e-001',
+              amountPhp: PARKING_PAYMENT_PREVIEW.guestChargeTotal,
+              payment: MANUAL_PAYMENT_DETAILS,
+              receipt: state.manualReceipt,
+            },
+          });
+          return;
+        }
         fulfillParkingPayment(state);
         await fulfillJson(route, {
           success: true,
@@ -815,6 +845,13 @@ export async function installParkingFlowMocks(page: Page, state: ParkingFlowStat
             checkoutUrl: `${parkingFlowPaths.guestStatus}?e2ePaid=1`,
           },
         });
+        return;
+      case 'submit-manual-payment':
+        state.manualReceipt = manualReceiptSummary('submitted', {
+          amountClaimed: PARKING_PAYMENT_PREVIEW.guestChargeTotal,
+        });
+        state.paymentExpiresAt = null;
+        await fulfillJson(route, { success: true, data: { receipt: state.manualReceipt } });
         return;
       case 'cancel-parking-booking':
         state.status = 'CANCELLED';
