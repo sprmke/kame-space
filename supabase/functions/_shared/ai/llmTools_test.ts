@@ -653,6 +653,28 @@ Deno.test('a blank Gemini answer tries another model when the chain has one', as
   });
 });
 
+Deno.test('a blank Gemini answer stands when the only other model is parked', async () => {
+  await withKeys({ ANTHROPIC_API_KEY: 'a1', GEMINI_API_KEY: 'g1' }, async () => {
+    const down = { error: { type: 'rate_limit_error', message: 'slow down' } };
+    globalThis.fetch = ((url: string) =>
+      Promise.resolve(
+        String(url).includes('googleapis')
+          ? Response.json({ candidates: [{ finishReason: 'STOP' }] })
+          : Response.json(down, { status: 429, headers: { 'retry-after': '600' } })
+      )) as typeof fetch;
+    const { onTextDelta: _, ...plain } = streamRequest([]);
+    Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'anthropic,gemini_paid');
+    try {
+      // Claude answers 429 here, which parks it.
+      await generateWithTools(plain);
+      Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'gemini_paid,anthropic');
+      assertEquals((await generateWithTools(plain)).text, null);
+    } finally {
+      Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT');
+    }
+  });
+});
+
 Deno.test('a Claude answer nobody can read goes to Gemini', async () => {
   for (const answer of [null, { content: 'text' }, { content: [null] }]) {
     await withKeys({ ANTHROPIC_API_KEY: 'a1', GEMINI_API_KEY: 'g1' }, async () => {

@@ -509,6 +509,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
  * `AI_CHAIN_OVERRIDE_<FEATURE>=anthropic,gemini_free` replaces the feature's chain with those
  * providers in that order (local testing of one provider, or an emergency switch). A provider the
  * chain does not list uses its tier model from PROVIDER_TIER_MODELS; unknown ids are ignored.
+ * For a feature in OWN_CHAIN_ONLY it can only reorder or drop the providers already in its chain.
  */
 export function getModelConfig(feature: AiFeature, { chainOverride = true } = {}): AiModelConfig {
   const { chain: recipe, ...base } = FEATURE_MODELS[feature];
@@ -540,6 +541,9 @@ function env(name: string): string | undefined {
   return (typeof Deno !== 'undefined' ? Deno.env.get(name) : undefined)?.trim() || undefined;
 }
 
+/** Not evaluated on any other provider, so an override cannot send it to one (#1038). */
+const OWN_CHAIN_ONLY: ReadonlySet<AiFeature> = new Set(['dashboard_assistant_complex']);
+
 function applyChainOverride(
   feature: AiFeature,
   primary: Omit<FeatureSpec, 'chain'>,
@@ -551,6 +555,7 @@ function applyChainOverride(
     .split(',')
     .map((id) => id.trim())
     .filter(isProviderId)
+    .filter((id) => !OWN_CHAIN_ONLY.has(feature) || chain.some((s) => s.provider === id))
     .flatMap((id) => {
       const own = chain.filter((s) => s.provider === id && !s.toolLoopOnly);
       return own.length > 0 ? own : tierStep(id, primary);

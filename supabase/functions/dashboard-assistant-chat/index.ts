@@ -161,7 +161,6 @@ import {
 import {
   generateStructuredViaTool,
   generateWithTools,
-  generateWithToolsStream,
   type GeminiContent,
 } from '../_shared/ai/llmTools.ts';
 import {
@@ -788,8 +787,6 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
 
       for (let round = 0; round < effectiveMaxRounds; round++) {
         assertTurnActive();
-        const streamLiveText = round > 0 && emit != null;
-        let streamedPreview = '';
         const modelReq = {
           feature: turnFeature,
           prompt: DASHBOARD_ASSISTANT_PROMPT,
@@ -808,30 +805,14 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             actorType: 'staff' as const,
           },
         };
-        const roundResult = await timer.measure('model', () =>
-          streamLiveText
-            ? generateWithToolsStream({
-                ...modelReq,
-                onTextDelta: (delta) => {
-                  if (!streamedPreview) emit?.({ type: 'text_start' });
-                  streamedPreview += delta;
-                  emit?.({ type: 'text_chunk', delta });
-                },
-              })
-            : generateWithTools(modelReq)
-        );
+        // The host sees progress only: text goes out after grounding and the safety guard (#1042).
+        const roundResult = await timer.measure('model', () => generateWithTools(modelReq));
         turnCreditsConsumed += roundResult.creditsConsumed;
         assertTurnActive();
 
         if (roundResult.toolCalls.length === 0) {
           finalText = roundResult.text ?? '';
           break;
-        }
-        if (streamedPreview) {
-          emit?.({
-            type: 'retract',
-            fallbackText: 'Working on the next step.',
-          });
         }
 
         // Turn-level, not per-round: a write is judged against every write and every

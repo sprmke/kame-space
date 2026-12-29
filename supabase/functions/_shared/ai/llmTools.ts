@@ -408,7 +408,6 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
     result = await runChain(
       steps,
       (step, ctx) => {
-        const later = steps.slice(steps.indexOf(step) + 1);
         const vendor = providerVendor(step.provider);
         return attempt(
           step,
@@ -424,7 +423,7 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
             // Without another model to ask, a blank Gemini turn stands: the assistant can still
             // finish from the tool results it has.
             const blank = !value.text && value.toolCalls.length === 0;
-            if (blank && later.some((next) => next.model !== step.model)) {
+            if (blank && ctx.canAskAnotherModel()) {
               throw emptyResponse(vendor, `${vendor} returned no text or tool call`, value);
             }
             return value;
@@ -499,6 +498,7 @@ export type LlmStreamToolRequest = LlmToolRequest & {
  * appears (then the caller should retract the preview); other providers answer in one piece.
  * A stream that fails before its first delta is retried on the same step without streaming;
  * once text reached the caller, a failure ends the call (no failover after the first token).
+ * No surface calls this today: the assistant shows text only after its checks (#1042).
  */
 export function generateWithToolsStream(req: LlmStreamToolRequest): Promise<LlmToolResult> {
   const onTextDelta = req.onTextDelta;

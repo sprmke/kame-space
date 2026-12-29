@@ -48,6 +48,7 @@ const OVERRIDE_ENV = [
   'AI_CHAIN_OVERRIDE_IMPORT_COLUMN_MAP',
   'AI_CHAIN_OVERRIDE_HOST_ANALYTICS',
   'AI_CHAIN_OVERRIDE_SMART_PRICING',
+  'AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT_COMPLEX',
   'OPENCODE_GO_MODEL',
 ];
 
@@ -278,5 +279,21 @@ Deno.test(
         estimateTokenCostUsd(haiku, 2000, 500)
       );
     });
+  }
+);
+
+Deno.test(
+  'getModelConfig - an override cannot send complex turns to a provider with no eval',
+  () => {
+    const providers = (override: string) => {
+      let ids: string[] = [];
+      withEnv({ AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT_COMPLEX: override }, () => {
+        ids = getModelConfig('dashboard_assistant_complex').chain.map((s) => s.provider);
+      });
+      return ids;
+    };
+    assertEquals(providers('anthropic'), ['gemini_free', 'gemini_paid']);
+    assertEquals(providers('openai,groq,opencode_go'), ['gemini_free', 'gemini_paid']);
+    assertEquals(providers('anthropic,gemini_paid'), ['gemini_paid']);
   }
 );
