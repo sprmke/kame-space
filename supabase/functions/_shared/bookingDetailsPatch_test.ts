@@ -1,8 +1,9 @@
-import { assertEquals, assertThrows } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { assertEquals, assertRejects, assertThrows } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import {
   BOOKING_PATCH_ALLOWED_COLUMNS,
   BOOKING_PATCH_COLUMN_PERMISSIONS,
+  applyBookingDetailsPatch,
   assertBookingBalanceNonNegative,
   assertBookingPropertyScope,
   bookingAssetClearPatch,
@@ -309,3 +310,29 @@ Deno.test('assertStayDateOrder - same-day allowed, inverted rejected', () => {
   assertThrows(() => assertStayDateOrder('2026-01-12', '2026-01-10'));
   assertThrows(() => assertStayDateOrder('not-a-date', '2026-01-10'));
 });
+
+for (const [name, payload] of [
+  ['both amounts', { booking_rate: 5000, down_payment: 6000 }],
+  ['down payment only', { down_payment: 6000 }],
+  ['booking rate only', { booking_rate: 500 }],
+] as const) {
+  Deno.test(`applyBookingDetailsPatch rejects ${name} above the rate before the DB write`, async () => {
+    await assertRejects(
+      () =>
+        applyBookingDetailsPatch({
+          bookingId: '00000000-0000-0000-0000-000000000001',
+          propertyId: '00000000-0000-0000-0000-000000000002',
+          operation: 'patch',
+          body: { payload },
+          existingBooking: {
+            property_id: '00000000-0000-0000-0000-000000000002',
+            status: 'PENDING_REVIEW',
+            booking_rate: 5000,
+            down_payment: 1000,
+          },
+        }),
+      Error,
+      'Down payment cannot exceed booking rate'
+    );
+  });
+}

@@ -351,9 +351,19 @@ function computeBalance(bookingRate?: number | null, downPayment?: number | null
   return Math.round((bookingRate - downPayment) * 100) / 100;
 }
 
-/** A computed balance below zero would trip the DB `guest_submissions_balance_nonneg` check. */
-export function assertBookingBalanceNonNegative(patch: Record<string, unknown>): void {
-  if (typeof patch.balance === 'number' && patch.balance < 0) {
+/**
+ * A down payment above the booking rate trips the DB `guest_submissions_balance_nonneg` check.
+ * A patch may carry only one side, so the other comes from the stored booking.
+ */
+export function assertBookingBalanceNonNegative(
+  patch: Record<string, unknown>,
+  existing: Record<string, unknown> = {}
+): void {
+  if (!['booking_rate', 'down_payment', 'balance'].some((key) => patch[key] != null)) return;
+  const rate = patch.booking_rate ?? existing.booking_rate;
+  const down = patch.down_payment ?? existing.down_payment;
+  const overpaid = rate != null && down != null && Number(down) > Number(rate);
+  if (overpaid || (typeof patch.balance === 'number' && patch.balance < 0)) {
     throw new Error('Down payment cannot exceed booking rate');
   }
 }
@@ -995,8 +1005,8 @@ export async function applyBookingDetailsPatch(
       patch.booking_rate as number,
       isOtaPrepaidSource(patch.booking_source) ? 0 : (patch.down_payment as number)
     );
-    assertBookingBalanceNonNegative(patch);
   }
+  assertBookingBalanceNonNegative(patch, existing);
 
   patch = patchGuestSubmissionForDb(patch);
 
