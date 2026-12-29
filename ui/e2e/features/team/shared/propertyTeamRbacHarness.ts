@@ -378,7 +378,7 @@ function propertyList(multiProperty = false) {
     unitNumber: '1204',
     residenceName: 'Solea Mactan',
     maxGuests: 4,
-    settings: {},
+    settings: { mapsUrl: 'https://maps.google.com/?q=Mactan' },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   };
@@ -761,6 +761,8 @@ function appSettingsPayload() {
       secretsEncryptionKeyConfigured: false,
       geminiApiKeyConfigured: false,
       groqApiKeyConfigured: false,
+      aiProviders: [],
+      aiVerifyReady: false,
     },
     externalReviews: [],
     vouchersEnabled: true,

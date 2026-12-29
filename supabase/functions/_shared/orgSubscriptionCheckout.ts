@@ -19,6 +19,15 @@ import { buildOrgPaymentQuote, type OrgPaymentQuoteResult } from './orgBillingCo
 import { fulfillOrgSubscriptionPayment } from './orgPaymentFulfillment.ts';
 import { expireOrgCheckout, reconcilePendingOrgPaymentTransaction } from './orgPaymentReconcile.ts';
 import type { CheckoutPurpose } from './orgSubscriptionStateMachine.ts';
+import {
+  hasOpenManualReceipt,
+  latestManualReceipt,
+  loadManualPaymentDetails,
+  type ManualPaymentDetails,
+  type ManualReceiptSummary,
+  paymentModeFromSettings,
+} from './manualPaymentDetails.ts';
+import { getPlatformPaymentSettings } from './platformPaymentSettings.ts';
 
 /** A host is never charged more than a few pesos above the amount they reviewed. Unused-time
  * credit shrinks by about a peso an hour, so a short delay between review and confirm is fine. */
@@ -35,7 +44,35 @@ export type OrgCheckoutResult = {
   planName: string;
   /** When the period this payment buys ends (for reminders and copy). */
   periodEnd: string | null;
+  /** Set when PayMongo is off: pay by transfer and upload the receipt (#857). */
+  manual?: ManualOrgCheckout | null;
 };
+
+export type ManualOrgCheckout = {
+  transactionId: string;
+  amountPhp: number;
+  expiresAt: string | null;
+  payment: ManualPaymentDetails;
+  receipt: ManualReceiptSummary | null;
+};
+
+export async function buildManualOrgCheckout(row: {
+  id: string;
+  amount: number | string;
+  expires_at: string | null;
+}): Promise<ManualOrgCheckout> {
+  const [payment, receipt] = await Promise.all([
+    loadManualPaymentDetails(),
+    latestManualReceipt('org_subscription', row.id),
+  ]);
+  return {
+    transactionId: row.id,
+    amountPhp: Number(row.amount),
+    expiresAt: row.expires_at,
+    payment,
+    receipt,
+  };
+}
 
 function db() {
   const url = Deno.env.get('SUPABASE_URL');
@@ -46,6 +83,7 @@ function db() {
 
 type PendingRow = {
   id: string;
+  provider: string;
   checkout_url: string | null;
   provider_reference: string | null;
   plan_id: string;
@@ -53,6 +91,19 @@ type PendingRow = {
   purpose: string | null;
   expires_at: string | null;
 };
+
+function manualRowExpired(row: PendingRow): boolean {
+  return row.expires_at != null && new Date(row.expires_at).getTime() <= Date.now();
+}
+
+/** Same plan and purpose, and the charge has not drifted: it is the same payment. */
+function sameOrgPayment(row: PendingRow, fresh: OrgPaymentQuoteResult): boolean {
+  return (
+    row.plan_id === fresh.plan.id &&
+    row.purpose === fresh.purpose &&
+    Math.abs(Number(row.amount) - fresh.quote.chargePhp) <= PRICE_TOLERANCE_PHP
+  );
+}
 
 /** Result of a plain "keep the open checkout" check. */
 async function reusableOpenCheckout(
@@ -72,6 +123,23 @@ async function reusableOpenCheckout(
   }
   const state = await getPaymongoProviderPaymentState(providerRef);
   return state === 'open' || state === 'unknown';
+}
+
+async function reusedManualCheckout(
+  pending: PendingRow,
+  known?: { purpose: CheckoutPurpose; planName: string; periodEnd: string }
+): Promise<OrgCheckoutResult> {
+  return {
+    checkoutUrl: null,
+    transactionId: pending.id,
+    reused: true,
+    paidWithCredit: false,
+    purpose: known?.purpose ?? (pending.purpose as CheckoutPurpose | null) ?? 'renewal',
+    chargePhp: Number(pending.amount),
+    planName: known?.planName ?? '',
+    periodEnd: known?.periodEnd ?? null,
+    manual: await buildManualOrgCheckout(pending),
+  };
 }
 
 export async function createOrgSubscriptionCheckoutLink(input: {
@@ -103,20 +171,46 @@ export async function createOrgSubscriptionCheckoutLink(input: {
   const orgSlug = String(org.slug ?? '').trim();
   if (!orgSlug) throw new Error('Organization slug is missing');
 
+  const settings = await getPlatformPaymentSettings();
+  const mode = paymentModeFromSettings(settings);
+
   // Same click twice (double click, two tabs, a retry after a dropped response).
   if (input.idempotencyKey) {
     const { data: prior } = await sb
       .from('org_payment_transactions')
-      .select('id, status, checkout_url, amount, purpose')
+      .select('id, status, checkout_url, amount, purpose, provider, expires_at')
       .eq('organization_id', input.organizationId)
       .eq('idempotency_key', input.idempotencyKey)
       .maybeSingle();
-    if (prior) {
+    const priorIsManual = prior?.provider === 'manual';
+    const priorFitsMode =
+      prior &&
+      (prior.status !== 'pending' ||
+        priorIsManual === (mode === 'manual') ||
+        (priorIsManual && (await hasOpenManualReceipt('org_subscription', prior.id as string))));
+    // A pending row from the other payment mode is replaced below, so it gives up the key.
+    if (prior && !priorFitsMode) {
+      const { error: releaseError } = await sb
+        .from('org_payment_transactions')
+        .update({ idempotency_key: null })
+        .eq('id', prior.id);
+      if (releaseError) throw new Error(releaseError.message);
+    }
+    if (prior && priorFitsMode) {
+      const manual =
+        prior.provider === 'manual' && prior.status === 'pending'
+          ? await buildManualOrgCheckout({
+              id: prior.id as string,
+              amount: prior.amount as number,
+              expires_at: (prior.expires_at as string | null) ?? null,
+            })
+          : null;
       return {
+        manual,
         checkoutUrl: (prior.checkout_url as string | null) ?? null,
         transactionId: prior.id as string,
         reused: true,
-        paidWithCredit: prior.status === 'paid' && !prior.checkout_url,
+        paidWithCredit: prior.status === 'paid' && prior.provider === 'credit',
         purpose: (prior.purpose as CheckoutPurpose | null) ?? 'renewal',
         chargePhp: Number(prior.amount ?? 0),
         planName: '',
@@ -127,11 +221,26 @@ export async function createOrgSubscriptionCheckoutLink(input: {
 
   const { data: pendingRow } = await sb
     .from('org_payment_transactions')
-    .select('id, checkout_url, provider_reference, plan_id, amount, purpose, expires_at')
+    .select('id, provider, checkout_url, provider_reference, plan_id, amount, purpose, expires_at')
     .eq('organization_id', input.organizationId)
     .eq('status', 'pending')
     .maybeSingle();
   let pending = (pendingRow as PendingRow | null) ?? null;
+
+  // A receipt under review is money in flight: never replace or expire that row.
+  if (
+    pending?.provider === 'manual' &&
+    (await hasOpenManualReceipt('org_subscription', pending.id))
+  ) {
+    if (input.planId && input.planId !== pending.plan_id) {
+      throw new BillingRuleError(
+        'Your payment receipt is being checked. You can change plans after it is reviewed.',
+        'payment_under_review',
+        409
+      );
+    }
+    return await reusedManualCheckout(pending);
+  }
 
   // Money may already be on its way: settle that before anything else.
   if (pending) {
@@ -146,7 +255,16 @@ export async function createOrgSubscriptionCheckoutLink(input: {
     if (reconciled === 'expired') pending = null;
   }
 
-  if (input.resume && pending && (await reusableOpenCheckout(pending, null))) {
+  if (
+    input.resume &&
+    pending?.provider === 'manual' &&
+    mode === 'manual' &&
+    !manualRowExpired(pending)
+  ) {
+    return await reusedManualCheckout(pending);
+  }
+
+  if (input.resume && pending && mode === 'online' && (await reusableOpenCheckout(pending, null))) {
     return {
       checkoutUrl: pending.checkout_url,
       transactionId: pending.id,
@@ -173,7 +291,26 @@ export async function createOrgSubscriptionCheckoutLink(input: {
     throw new PriceChangedError(quote.quote.chargePhp);
   }
 
-  if (pending && !input.forceNew && (await reusableOpenCheckout(pending, quote))) {
+  if (
+    pending?.provider === 'manual' &&
+    mode === 'manual' &&
+    !input.forceNew &&
+    !manualRowExpired(pending) &&
+    sameOrgPayment(pending, quote)
+  ) {
+    return await reusedManualCheckout(pending, {
+      purpose: quote.purpose,
+      planName: quote.plan.name,
+      periodEnd: quote.period.end.toISOString(),
+    });
+  }
+
+  if (
+    pending &&
+    mode === 'online' &&
+    !input.forceNew &&
+    (await reusableOpenCheckout(pending, quote))
+  ) {
     return {
       checkoutUrl: pending.checkout_url,
       transactionId: pending.id,
@@ -189,7 +326,6 @@ export async function createOrgSubscriptionCheckoutLink(input: {
   // One open checkout per org: close the old one at PayMongo before opening another.
   if (pending) await expireOrgCheckout(pending.id);
 
-  const settings = quote.settings;
   const expiresAt = new Date(
     Date.now() + Math.max(1, settings.pendingCheckoutTtlHours) * 60 * 60 * 1000
   ).toISOString();
@@ -261,6 +397,7 @@ export async function createOrgSubscriptionCheckoutLink(input: {
     .from('org_payment_transactions')
     .insert({
       ...baseRow,
+      provider: mode === 'manual' ? 'manual' : 'paymongo',
       amount: quote.quote.chargePhp,
       status: 'pending',
       expires_at: expiresAt,
@@ -280,6 +417,25 @@ export async function createOrgSubscriptionCheckoutLink(input: {
   }
 
   const transactionId = txnRow.id as string;
+
+  if (mode === 'manual') {
+    return {
+      checkoutUrl: null,
+      transactionId,
+      reused: false,
+      paidWithCredit: false,
+      purpose: quote.purpose,
+      chargePhp: quote.quote.chargePhp,
+      planName: quote.plan.name,
+      periodEnd: quote.period.end.toISOString(),
+      manual: await buildManualOrgCheckout({
+        id: transactionId,
+        amount: quote.quote.chargePhp,
+        expires_at: expiresAt,
+      }),
+    };
+  }
+
   const descriptionSuffix =
     quote.purpose === 'renewal' || quote.purpose === 'retry'
       ? ' renewal'

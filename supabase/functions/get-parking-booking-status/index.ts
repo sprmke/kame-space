@@ -3,6 +3,12 @@
  * The booking UUID in the URL is the bearer capability — do not add a list endpoint.
  */
 
+import {
+  latestManualReceipt,
+  type ManualReceiptSummary,
+  paymentModeFromSettings,
+} from '../_shared/manualPaymentDetails.ts';
+import { getPlatformPaymentSettings } from '../_shared/platformPaymentSettings.ts';
 import { jsonError, jsonSuccess } from '../_shared/httpResponse.ts';
 import { createServiceClient } from '../_shared/orgAuth.ts';
 import { resolveOrgSettings } from '../_shared/orgSettings.ts';
@@ -235,6 +241,20 @@ servePublic('get-parking-booking-status', async (req) => {
 
   const platformSettings = await resolveParkingPlatformSettings();
   const payment = await resolveGuestPaymentPreview(supabase, booking);
+  const paymentMode = paymentModeFromSettings(await getPlatformPaymentSettings());
+
+  // Receipt state is only for the owning guest (reference numbers are payment details).
+  let manualReceipt: ManualReceiptSummary | null = null;
+  if (viewerOwnsBooking && booking.status === 'PENDING_PAYMENT') {
+    const { data: manualTxn } = await supabase
+      .from('parking_payment_transactions')
+      .select('id')
+      .eq('booking_id', booking.id)
+      .eq('status', 'pending')
+      .eq('provider', 'manual')
+      .maybeSingle();
+    if (manualTxn) manualReceipt = await latestManualReceipt('parking_booking', String(manualTxn.id));
+  }
 
   return jsonSuccess(req, {
     status: booking.status,
@@ -261,5 +281,7 @@ servePublic('get-parking-booking-status', async (req) => {
     hostContact,
     supportEscalationPhone: platformSettings.supportEscalationPhone,
     payment,
+    paymentMode,
+    manualReceipt,
   });
 });

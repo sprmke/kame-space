@@ -79,6 +79,8 @@ Server-side `DevControlFlags` in `_shared/workflowOrchestrator.ts` are also used
 - The public functions (`submit-form`, `get-form`, `get-booked-dates`, `get-guest-payment-info`, `get-sd-form`, `submit-sd-form`) keep `verify_jwt = false` — guests must still be able to hit them with only the anon key.
 - **`copy-property-settings`** is **not** a `verifyAdminJwt` admin function. It uses `serveAuthenticated` + **`verifyPropertyAccess`**: source requires `settings:view`; each selected group on each target is checked for that group's edit leaf(s) (and plan feature when gated). Permission/plan misses are **skipped and reported** per target/group — the batch does not hard-fail. Same-org targets only. See `.cursor/rules/supabase-edge-functions.mdc` and `docs/guides/routes/org/properties.md`.
 
+**Agent tokens (`kame_agt_…`)** reach only the operations in `_shared/agentAccess/registry.ts`. `verifyAdminJwt`, `verifySuperAdminJwt` and `tryGetAuthenticatedUser` must keep refusing them, and a new auth helper that reads the bearer itself must call `refuseAgentToken(req)`. Contract: `docs/architecture/edge-functions.md` → Agent access.
+
 ## 7. Env vars summary (new)
 
 | Var                                    | Scope | Purpose                                                                                                                                                                                                                                                                       |
@@ -119,7 +121,7 @@ its first line. GET/HEAD/OPTIONS always pass; a missing/expired sudo token retur
   `platform-parking-settings`, `parking-payouts`, `ai-platform-credit-wallet`,
   `ai-platform-global-settings`, `dashboard-assistant-global-settings`, `pricing-plans`,
   `platform-settings`, `update-platform-host-settings`, `decide-contract-consideration`,
-  `ai-platform-generation-overrides`.
+  `ai-platform-generation-overrides`, `manual-payment-reviews` (approve / reject).
   Add a row to `GATED_SUPER_ADMIN_ACTIONS` + the guard call to gate a new one.
 - Not gated: support tickets, Help Center FAQ CRUD (low risk), and
   `super-admin-system-health` `run_probes` (read-only credential checks that write only the

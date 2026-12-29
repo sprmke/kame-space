@@ -129,7 +129,9 @@ export function ParkingRequestStatusPage() {
     );
   }
 
-  const meta = parkingStatusGuest(data.status);
+  const meta = parkingStatusGuest(data.status, {
+    paymentUnderReview: data.manualReceipt?.status === 'submitted',
+  });
   const eyebrow = statusEyebrow(data);
   const logoSrc = data.coverImage ?? data.logoUrl ?? '';
 
