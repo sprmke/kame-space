@@ -34,7 +34,7 @@ The org detail sheet shows every resolved number with a badge for its source (Ov
 
 ## Limit fields
 
-Calls (daily, monthly), daily cost USD, credits (daily, monthly), assistant messages (daily, monthly) and daily write actions, voice max session seconds / sessions per guest per day / concurrent sessions, image and video monthly credit caps (blank = 60% of the org allowance), assistant max tool rounds / max plan steps / turn credit ceiling, and guest requests per day. **Daily cost USD** counts what the host is charged, not the real cost when a dearer provider answers; the **At limit** flag compares the same number. The last four (added for guardrails on the assistant's autonomy) are organization-scope only — no property-level override.
+Calls (daily, monthly), daily cost USD, credits (daily, monthly), assistant messages (daily, monthly) and daily write actions, voice max session seconds / sessions per guest per day / concurrent sessions, image and video monthly credit caps (blank = 60% of the org allowance), assistant max tool rounds / max plan steps / turn credit ceiling, and guest requests per day. **Daily cost USD** counts what the host is charged, not the real cost when a dearer provider answers; the **At limit** flag compares the same number. The month cost on the Limits tab is the real cost. The last four (added for guardrails on the assistant's autonomy) are organization-scope only — no property-level override.
 
 ## Common tasks
 

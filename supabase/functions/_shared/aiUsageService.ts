@@ -769,24 +769,10 @@ export async function getOrgAiUsageBreakdown(organizationId: string): Promise<{
   month: Array<{ feature: string; calls: number; estimatedCostUsd: number }>;
 }> {
   const sb = db();
-  const { creditUnitUsd } = await getAiPlatformGlobalSettings();
   const today = todayUtcDate();
   const monthStart = monthStartUtcDate();
 
-  type UsageRow = {
-    feature: string | null;
-    estimated_cost_usd: number | null;
-    charged_cost_usd: number | null;
-    credits_consumed: number | null;
-  };
-
-  /** Events from before `charged_cost_usd` follow the rule their day totals were filled with. */
-  const eventCostUsd = (row: UsageRow) => {
-    if (row.charged_cost_usd !== null) return Number(row.charged_cost_usd);
-    const realCostUsd = Number(row.estimated_cost_usd ?? 0);
-    if (creditUnitUsd <= 0) return realCostUsd;
-    return Math.min(realCostUsd, Number(row.credits_consumed ?? 0) * creditUnitUsd);
-  };
+  type UsageRow = { feature: string | null; charged_cost_usd: number };
 
   const aggregateUsageByFeature = (rows: UsageRow[]) => {
     const byFeature = new Map<string, { calls: number; estimatedCostUsd: number }>();
@@ -794,7 +780,7 @@ export async function getOrgAiUsageBreakdown(organizationId: string): Promise<{
       const feature = String(row.feature ?? 'unknown');
       const current = byFeature.get(feature) ?? { calls: 0, estimatedCostUsd: 0 };
       current.calls += 1;
-      current.estimatedCostUsd += eventCostUsd(row);
+      current.estimatedCostUsd += Number(row.charged_cost_usd);
       byFeature.set(feature, current);
     }
     return [...byFeature.entries()].map(([feature, totals]) => ({
@@ -806,7 +792,7 @@ export async function getOrgAiUsageBreakdown(organizationId: string): Promise<{
 
   const { data: todayRows, error: todayError } = await sb
     .from('ai_platform_usage_events')
-    .select('feature, estimated_cost_usd, charged_cost_usd, credits_consumed')
+    .select('feature, charged_cost_usd')
     .eq('organization_id', organizationId)
     .eq('status', 'success')
     .gte('created_at', today + 'T00:00:00Z');
@@ -814,7 +800,7 @@ export async function getOrgAiUsageBreakdown(organizationId: string): Promise<{
 
   const { data: monthRows, error: monthError } = await sb
     .from('ai_platform_usage_events')
-    .select('feature, estimated_cost_usd, charged_cost_usd, credits_consumed')
+    .select('feature, charged_cost_usd')
     .eq('organization_id', organizationId)
     .eq('status', 'success')
     .gte('created_at', monthStart + 'T00:00:00Z');

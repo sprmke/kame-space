@@ -136,23 +136,33 @@ Deno.test('the charged cost never passes the real cost', async () => {
 
 Deno.test('property and per feature costs count the charged cost', async () => {
   await withUsageDb({}, async () => {
-    // Recorded before the charged cost existed: 100 credits at $0.001 for a real cost of $0.50.
-    events.push({
-      feature: 'inbox_reply',
-      estimated_cost_usd: 0.5,
-      charged_cost_usd: null,
-      credits_consumed: 100,
-    });
     await record(3, 2);
     const property = await getPropertyAiUsageSummary(PROPERTY, ORG);
     assertEquals([property.todayCostUsd, property.monthCostUsd], [2, 2]);
     const [byProperty] = await getOrgAiPropertyUsageBreakdown(ORG);
     assertEquals([byProperty.todayCostUsd, byProperty.monthCostUsd], [2, 2]);
-    const { today } = await getOrgAiUsageBreakdown(ORG);
+    // A new credit price must not move what was already spent.
+    settings.credit_unit_usd = 0.01;
+    const byFeature = await getOrgAiUsageBreakdown(ORG);
     assertEquals(
-      today.map((row) => row.estimatedCostUsd),
-      [0.1, 2]
+      [byFeature.today[0].estimatedCostUsd, byFeature.month[0].estimatedCostUsd],
+      [2, 2]
     );
+  });
+});
+
+Deno.test('an answer from the cache is charged nothing', async () => {
+  await withUsageDb({}, async () => {
+    await recordAiUsage({
+      organizationId: ORG,
+      feature: 'receipt_validation',
+      provider: 'gemini',
+      model: 'test-model',
+      estimatedCostUsd: 0.0017,
+      cacheHit: true,
+    });
+    assertEquals(events[0].charged_cost_usd, 0);
+    assertEquals((await getOrgAiUsageSummary(ORG)).todayCostUsd, 0);
   });
 });
 
