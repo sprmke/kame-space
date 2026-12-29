@@ -208,7 +208,7 @@ export async function transcribeCaptions(input: {
         step,
       };
     } catch (error) {
-      if (!failsOver(error)) throw error;
+      if (input.signal?.aborted || !failsOver(error)) throw error;
       lastError = error;
     }
   }

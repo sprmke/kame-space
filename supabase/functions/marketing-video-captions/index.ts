@@ -132,7 +132,7 @@ serveAuthenticated('marketing-video-captions', async (req, user) => {
       bytes,
       mime,
       language,
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.any([req.signal, AbortSignal.timeout(60_000)]),
     });
 
     const seconds = result.seconds > 0 ? result.seconds : hintSeconds;

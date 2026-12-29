@@ -132,7 +132,7 @@ Deno.test('transcribeCaptions lets the provider detect the language when asked t
     language: 'auto',
     fetchImpl: ((_url: string, init: RequestInit) => {
       form = init.body as FormData;
-      return Promise.resolve(new Response('{}', { status: 200 }));
+      return Promise.resolve(new Response('{"text":""}', { status: 200 }));
     }) as typeof fetch,
   });
   assertEquals(form!.has('language'), false);
@@ -231,6 +231,7 @@ for (const [name, answer] of [
   ['stalls past its timeout', () => brokenBody(new DOMException('Timed out.', 'TimeoutError'))],
   ['breaks off', () => brokenBody(new TypeError('connection reset'))],
   ['is not JSON', () => new Response('<html>')],
+  ['has no transcript', () => Response.json({})],
 ] as const) {
   Deno.test(`a Groq answer that ${name} still goes to OpenAI`, async () => {
     const urls: string[] = [];
@@ -248,6 +249,38 @@ for (const [name, answer] of [
     assertEquals(result.step.provider, 'openai');
   });
 }
+
+Deno.test('a silent clip is a valid empty answer', async () => {
+  const result = await transcribeCaptions({
+    bytes: bytes(...text('OggS')),
+    mime: 'audio/ogg',
+    language: 'auto',
+    keyFor: (provider) => `${provider}-key`,
+    fetchImpl: (() => Promise.resolve(Response.json({ text: '', duration: 4 }))) as typeof fetch,
+  });
+  assertEquals(result.words, []);
+  assertEquals(result.step.provider, 'groq');
+});
+
+Deno.test('a Groq failure after the caller cancelled does not start OpenAI', async () => {
+  const caller = new AbortController();
+  const urls: string[] = [];
+  await assertRejects(() =>
+    transcribeCaptions({
+      bytes: bytes(...text('OggS')),
+      mime: 'audio/ogg',
+      language: 'auto',
+      keyFor: (provider) => `${provider}-key`,
+      signal: caller.signal,
+      fetchImpl: ((url: string) => {
+        urls.push(url);
+        caller.abort();
+        return Promise.resolve(new Response('{}', { status: 503 }));
+      }) as typeof fetch,
+    })
+  );
+  assertEquals(urls.length, 1);
+});
 
 Deno.test('a caller that cancels mid-answer does not start OpenAI', async () => {
   const urls: string[] = [];
