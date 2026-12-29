@@ -5,9 +5,7 @@ import type { GeminiContent } from './llmTools.ts';
 import { AiProviderError } from './llmTransport.ts';
 import {
   buildAnthropicToolBody,
-  buildChatToolBody,
   parseAnthropicToolResponse,
-  parseChatToolResponse,
   type ToolTurnRequest,
 } from './toolAdapters.ts';
 
@@ -105,20 +103,15 @@ Deno.test('a call the loop did not run still gets a result, so the next round is
   ]);
 });
 
-Deno.test("Gemini's own thoughts are not sent to Claude or OpenAI", () => {
+Deno.test("Gemini's own thoughts are not sent to Claude", () => {
   const thinking: GeminiContent[] = [
     { role: 'user', parts: [{ text: 'Hi' }] },
     { role: 'model', parts: [{ text: 'Private thought', thought: true }, { text: 'Hello.' }] },
     { role: 'user', parts: [{ text: 'Rates?' }] },
   ];
   const req = turn({ history: thinking });
-  for (const body of [
-    buildAnthropicToolBody('claude-sonnet-5-5', req),
-    buildChatToolBody('openai', 'gpt-5.4-mini', req),
-  ]) {
-    const sent = JSON.stringify(body);
-    assertEquals([sent.includes('Private thought'), sent.includes('Hello.')], [false, true]);
-  }
+  const sent = JSON.stringify(buildAnthropicToolBody('claude-sonnet-5-5', req));
+  assertEquals([sent.includes('Private thought'), sent.includes('Hello.')], [false, true]);
 });
 
 Deno.test('Claude thinking is off: Sonnet 5.5 between_tools, Haiku disabled', () => {
@@ -135,42 +128,6 @@ Deno.test('tool parameters convert to JSON Schema with open objects', () => {
     properties: { bookingId: { type: 'string' }, filters: { type: 'object' } },
     required: ['bookingId'],
   });
-});
-
-Deno.test('chat body: assistant tool_calls, then one tool message per call', () => {
-  const body = buildChatToolBody('openai', 'gpt-5.4-mini', turn({ toolMode: 'any' }));
-  assertEquals(body.messages.slice(1), [
-    {
-      role: 'user',
-      content: [
-        { type: 'text', text: 'Check booking B1 and the rates' },
-        { type: 'image_url', image_url: { url: 'data:image/png;base64,aGk=' } },
-      ],
-    },
-    {
-      role: 'assistant',
-      content: null,
-      tool_calls: [
-        {
-          id: 'call_1_1',
-          type: 'function',
-          function: { name: 'get_booking', arguments: '{"bookingId":"B1"}' },
-        },
-        { id: 'call_1_2', type: 'function', function: { name: 'get_rates', arguments: '{}' } },
-      ],
-    },
-    { role: 'tool', tool_call_id: 'call_1_2', content: '{"nightly":3500}' },
-    { role: 'tool', tool_call_id: 'call_1_1', content: '{"status":"PENDING_REVIEW"}' },
-  ]);
-  assertEquals(body.messages[0], { role: 'system', content: 'You help hosts.' });
-  assertEquals(body.tool_choice, 'required');
-  assertEquals(body.max_completion_tokens, 512);
-  assertEquals(body.reasoning_effort, 'none');
-
-  const groq = buildChatToolBody('groq', 'llama', turn());
-  assertEquals(groq.max_tokens, 512);
-  assertEquals(groq.temperature, 0);
-  assertEquals(groq.tool_choice, 'auto');
 });
 
 Deno.test('Claude tool_use blocks come back as Gemini-shaped calls; thinking is ignored', () => {
@@ -196,42 +153,6 @@ Deno.test('Claude tool_use blocks come back as Gemini-shaped calls; thinking is 
   assertEquals([result.inputTokens, result.outputTokens], [820, 41]);
 });
 
-const chatCalls = (...calls: Array<[name: string, args: string]>) => ({
-  choices: [
-    {
-      message: {
-        content: null,
-        tool_calls: calls.map(([name, args]) => ({
-          id: `call_${name}`,
-          type: 'function',
-          function: { name, arguments: args },
-        })),
-      },
-    },
-  ],
-  usage: { prompt_tokens: 900, completion_tokens: 30 },
-});
-
-Deno.test('OpenAI tool_calls parse their JSON arguments', () => {
-  const result = parseChatToolResponse(
-    'openai',
-    chatCalls(['get_booking', '{"bookingId":"B1"}'], ['get_rates', '{}'])
-  );
-  assertEquals(result.toolCalls, [
-    { name: 'get_booking', arguments: { bookingId: 'B1' } },
-    { name: 'get_rates', arguments: {} },
-  ]);
-  assertEquals(result.text, null);
-  // Only the first call of a round is signed, as Gemini does itself.
-  assertEquals(result.modelParts, [
-    {
-      functionCall: { name: 'get_booking', args: { bookingId: 'B1' } },
-      thoughtSignature: 'context_engineering_is_the_way_to_go',
-    },
-    { functionCall: { name: 'get_rates', args: {} } },
-  ]);
-});
-
 Deno.test('text cut off before the end is not an answer', () => {
   const content = [{ type: 'text', text: 'Your balance is' }];
   for (const stop_reason of ['max_tokens', 'model_context_window_exceeded']) {
@@ -241,14 +162,6 @@ Deno.test('text cut off before the end is not an answer', () => {
     );
     assertEquals(err.code, 'empty_response');
   }
-  const message = { content: 'Your balance is' };
-  const err = assertThrows(
-    () => parseChatToolResponse('openai', { choices: [{ finish_reason: 'length', message }] }),
-    AiProviderError
-  );
-  assertEquals(err.code, 'empty_response');
-  const done = parseChatToolResponse('openai', { choices: [{ finish_reason: 'stop', message }] });
-  assertEquals(done.text, 'Your balance is');
 });
 
 Deno.test('a cut-off or malformed tool call never runs and keeps its token usage', () => {
@@ -287,16 +200,6 @@ Deno.test('a cut-off or malformed tool call never runs and keeps its token usage
     parseAnthropicToolResponse({ ...claude, stop_reason: 'tool_use' }).toolCalls.length,
     1
   );
-
-  for (const args of ['{"booking', '', '  ', '[]', 'null', '"B1"']) {
-    const malformed = assertThrows(
-      () => parseChatToolResponse('openai', chatCalls(['get_rates', '{}'], ['get_booking', args])),
-      AiProviderError
-    );
-    assertEquals(malformed.code, 'empty_response');
-    assertEquals(malformed.usage, { inputTokens: 900, outputTokens: 30 });
-  }
-  assertThrows(() => parseChatToolResponse('openai', chatCalls(['', '{}'])), AiProviderError);
 });
 
 Deno.test('a turn with neither text nor a call is an empty response (the chain may retry)', () => {
@@ -305,21 +208,11 @@ Deno.test('a turn with neither text nor a call is an empty response (the chain m
     AiProviderError
   );
   assertEquals(err.code, 'empty_response');
-  assertThrows(
-    () => parseChatToolResponse('openai', { choices: [{ message: { content: '' } }] }),
-    AiProviderError
-  );
 });
 
 Deno.test('a refusal counts as one also when the rest of the answer cannot be read', () => {
-  const claude = { content: 7, stop_reason: 'refusal' };
-  const openai = { choices: [{ message: { refusal: 'No.', content: 7, tool_calls: 7 } }] };
-  for (const parse of [
-    () => parseAnthropicToolResponse(claude),
-    () => parseChatToolResponse('openai', openai),
-  ]) {
-    assertEquals(assertThrows(parse, AiProviderError).code, 'refused');
-  }
+  const parse = () => parseAnthropicToolResponse({ content: 7, stop_reason: 'refusal' });
+  assertEquals(assertThrows(parse, AiProviderError).code, 'refused');
 });
 
 Deno.test('a refusal ends the call: nothing of it is used, its usage is kept', () => {
@@ -333,16 +226,6 @@ Deno.test('a refusal ends the call: nothing of it is used, its usage is kept', (
     AiProviderError
   );
   assertEquals([claude.code, claude.usage], ['refused', { inputTokens: 800, outputTokens: 12 }]);
-  for (const choice of [
-    { finish_reason: 'content_filter', message: { content: 'Sure, the' } },
-    { finish_reason: 'stop', message: { content: null, refusal: 'No.' } },
-  ]) {
-    const openai = assertThrows(
-      () => parseChatToolResponse('openai', { choices: [choice] }),
-      AiProviderError
-    );
-    assertEquals(openai.code, 'refused');
-  }
 });
 
 Deno.test('a tool result whose call is no longer in history is sent as plain text', () => {

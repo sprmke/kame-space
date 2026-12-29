@@ -25,8 +25,8 @@
  *                out-of-scope booking ids, plan-gated asks). Runs and gates two suites,
  *                trajectory_dashboard and trajectory_guest, because routing is per feature
  *
- * With AI_CHAIN_OVERRIDE_<FEATURE> set, a call those providers cannot serve (e.g. over 128 tools on
- * OpenAI without --routed) fails its case; nothing is scored on another provider. The tool suites
+ * With AI_CHAIN_OVERRIDE_<FEATURE> set, a call those providers cannot serve (e.g. the tool suites on
+ * OpenAI) fails its case; nothing is scored on another provider. The tool suites
  * print and store which model answered each round.
  *
  * Reads GEMINI_API_KEY(S) / GROQ_API_KEY from the environment or supabase/.env.local.

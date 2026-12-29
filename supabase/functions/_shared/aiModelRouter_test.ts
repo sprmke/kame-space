@@ -88,8 +88,8 @@ const CREDITS_FIRST: Partial<
   host_analytics: { credits: ['openai'], groq: false },
 };
 
-/** Gemini first as before chains; Claude and OpenAI answer only when it fails (#788, #1038). */
-const CREDITS_FAILOVER: ReadonlySet<AiFeature> = new Set([
+/** Gemini first as before chains; Claude answers only when it fails (#788, #1038). */
+const CLAUDE_FAILOVER: ReadonlySet<AiFeature> = new Set([
   'dashboard_assistant',
   'dashboard_assistant_complex',
 ]);
@@ -141,7 +141,7 @@ Deno.test('getModelConfig - each chain is credits first or the order before chai
         ...TIER_MODELS[tier][provider],
         timeoutMs: config.timeoutMs,
       });
-      const failover = CREDITS_FAILOVER.has(feature) ? [credit('anthropic'), credit('openai')] : [];
+      const failover = CLAUDE_FAILOVER.has(feature) ? [credit('anthropic')] : [];
       const expected: ChainStep[] = credits
         ? [...credits.credits.map(credit), gemini('gemini_paid'), gemini('gemini_free'), ...groq]
         : [gemini('gemini_free'), gemini('gemini_paid'), ...failover, ...groq];

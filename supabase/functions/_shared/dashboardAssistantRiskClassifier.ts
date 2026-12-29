@@ -102,11 +102,6 @@ export const TIER1_ONLY_TOOL_NAMES = new Set([
   ...PARITY_TIER1_TOOL_NAMES,
 ]);
 
-/** Writes that `classifyActionRisk` can let through without the host's Confirm. */
-export function canRunUnasked(toolName: string): boolean {
-  return TIER1_ONLY_TOOL_NAMES.has(toolName) || toolName === 'propose_transition_booking';
-}
-
 /** Always tier2, regardless of payload — destructive by definition. */
 export const TIER2_ONLY_TOOL_NAMES = new Set([
   'propose_cancel_booking',

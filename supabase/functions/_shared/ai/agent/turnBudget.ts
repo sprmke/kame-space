@@ -8,8 +8,11 @@
 
 /** Total soft budget for the whole turn, below the platform kill limit. */
 export const DEFAULT_TURN_DEADLINE_MS = 110_000;
-/** A new model round may only start with this much budget left (45s model timeout + headroom). */
-export const MIN_MS_FOR_ANOTHER_ROUND = 50_000;
+/**
+ * A new model round may only start with this much budget left. A round is cut at the deadline
+ * itself, so this only has to be enough for a useful answer, also after one slow round.
+ */
+export const MIN_MS_FOR_ANOTHER_ROUND = 30_000;
 
 export type TurnDeadline = {
   elapsedMs: () => number;

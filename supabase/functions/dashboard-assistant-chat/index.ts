@@ -77,7 +77,6 @@ import {
   resolveDashboardAssistantKillSwitch,
 } from '../_shared/dashboardAssistantSettings.ts';
 import {
-  canRunUnasked,
   isExternalSendTool,
   TIER1_ONLY_TOOL_NAMES,
   TIER2_ONLY_TOOL_NAMES,
@@ -227,9 +226,6 @@ const PRIOR_HISTORY_TOKEN_BUDGET = 8_000;
 const TURN_HISTORY_TOKEN_BUDGET = 60_000;
 /** Hosts cannot turn a platform-level block back on, so the message names who did. */
 const AI_OFF_BY_PLATFORM_MESSAGE = 'The AI assistant is turned off by the platform admin.';
-const BACKUP_MODEL_WRITE_ERROR =
-  'Not done. The backup assistant cannot make this change. Say so, and that the host can make it on its own page.';
-
 const WRITE_TOOL_NAMES = new Set([
   ...TIER1_ONLY_TOOL_NAMES,
   ...TIER2_ONLY_TOOL_NAMES,
@@ -933,13 +929,9 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             });
             continue;
           }
-          // OpenAI missed the dashboard eval gate, so a change that can run unasked is not done.
-          const notForThisModel = roundResult.provider === 'openai' && canRunUnasked(call.name);
-          const result = notForThisModel
-            ? { ok: false, error: BACKUP_MODEL_WRITE_ERROR }
-            : await timer.measureTool(call.name, () =>
-                executeTool(call.name, call.arguments, toolCtx)
-              );
+          const result = await timer.measureTool(call.name, () =>
+            executeTool(call.name, call.arguments, toolCtx)
+          );
           if (result.ok) {
             seenCallSignatures.add(callSig);
             anyToolSucceededThisRound = true;

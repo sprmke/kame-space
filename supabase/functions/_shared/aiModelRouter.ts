@@ -163,11 +163,10 @@ function creditsFirst(credits: readonly ProviderId[], { groq = true } = {}): Cha
 const CREDITS_FIRST = creditsFirst(['anthropic', 'openai']);
 const OPENAI_FIRST = creditsFirst(['openai', 'anthropic']);
 const OPENAI_FIRST_NO_GROQ = creditsFirst(['openai', 'anthropic'], { groq: false });
-/** Claude and OpenAI answer only when Gemini fails; Claude first needs its own eval (#1038). */
+/** Claude answers only when Gemini fails; Claude first needs its own eval (#1038). */
 const ASSISTANT_CHAIN: ChainRecipe = (primary) => [
   ...geminiSteps(primary, primary.timeoutMs),
   ...tierStep('anthropic', primary),
-  ...tierStep('openai', primary),
 ];
 
 /** Room for a retried primary attempt plus one fallback attempt. */

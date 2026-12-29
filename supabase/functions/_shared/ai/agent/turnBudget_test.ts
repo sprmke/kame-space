@@ -11,11 +11,11 @@ Deno.test('deadline has room at the start and loses it near the end', () => {
   let t = 1_000;
   const deadline = createTurnDeadline(110_000, () => t);
   assert(deadline.hasRoomForAnotherRound());
-  t += 59_000;
+  t += 79_000;
   assert(deadline.hasRoomForAnotherRound());
-  t += 2_000; // 61s elapsed, 49s left
+  t += 2_000; // 81s elapsed, 29s left
   assertEquals(deadline.hasRoomForAnotherRound(), false);
-  assertEquals(deadline.remainingMs(), 49_000);
+  assertEquals(deadline.remainingMs(), 29_000);
 });
 
 Deno.test('remaining time never goes negative', () => {

@@ -154,7 +154,7 @@ export async function runChain<T>(
     notConfigured: () => AiProviderError;
     pii: boolean;
     /** The tool loop: a step may use at most half of the time left while another model comes after
-     * it, and an empty answer moves on until every model was asked (else once per call). */
+     * it, and failures count on the tool loop's own breaker. */
     toolLoop?: boolean;
     onTrip?: (trip: BreakerTrip) => void;
   }
@@ -213,7 +213,7 @@ export async function runChain<T>(
       lastError = err;
       if (streamed || !failsOver(err)) throw err;
       if (err.code === 'empty_response') {
-        if (emptyRetried && !options.toolLoop) throw err;
+        if (emptyRetried) throw err;
         emptyRetried = true;
       }
       if (err.code === 'empty_response' || err.code === 'timeout') skipModels.add(step.model);

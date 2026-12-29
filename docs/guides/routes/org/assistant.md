@@ -77,8 +77,6 @@ AI mode turns the dashboard into a chat workspace. Ask questions or ask for chan
   A: The answer shows once it is finished and has passed a safety check. Until then you see the steps it is on.
 - Q: The assistant says it is busy. What do I do?
   A: Wait a minute, then tap **Retry**. If you asked for a change, check the page first so you do not ask for it twice.
-- Q: Why did it not make a small change this time?
-  A: When our main AI service is down, a backup may answer. Some backups cannot make small changes. Make the change on its own page, or ask again later.
 - Q: What does Continue with the rest do?
   A: The assistant already answered with what it found. Tap the chip to have it keep going from there.
 - Q: Why do extra chips appear after a change?

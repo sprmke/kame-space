@@ -2,7 +2,7 @@
  * Tool-calling (function-calling) through the AI gateway: the dashboard assistant's agent loop
  * and the guest receptionist. Shares quota, metering, failure logging, caching and tracing with
  * llmClient.ts, and runs the feature's provider chain (chainRunner.ts) on every round. History
- * stays in Gemini's shape; toolAdapters.ts translates it for Claude and OpenAI-compatible chat.
+ * stays in Gemini's shape; toolAdapters.ts translates it for Claude.
  * The model only *proposes* calls: the server-side tool registry decides what exists, validates
  * arguments and enforces authorization.
  */
@@ -36,7 +36,6 @@ import {
 import {
   AiProviderError,
   anthropicMessages,
-  chatCompletion,
   geminiModelPath,
   geminiRequest,
   type AiProvider,
@@ -50,12 +49,10 @@ import {
   providerVendor,
 } from './providers.ts';
 import {
-  answerUsage,
+  claudeUsage,
   buildAnthropicToolBody,
-  buildChatToolBody,
   MISSING_THOUGHT_SIGNATURE_PLACEHOLDER,
   parseAnthropicToolResponse,
-  parseChatToolResponse,
   type ToolTurn,
   type ToolTurnRequest,
 } from './toolAdapters.ts';
@@ -275,7 +272,7 @@ async function readable(
   } catch (err) {
     if (err instanceof AiProviderError) throw err;
     // The vendor charged for it, so what it used still counts.
-    const usage = provider === 'gemini' ? extractGeminiUsage(json ?? {}) : answerUsage(json);
+    const usage = provider === 'gemini' ? extractGeminiUsage(json ?? {}) : claudeUsage(json);
     throw emptyResponse(provider, `${provider} sent an unreadable answer`, usage);
   }
 }
@@ -313,25 +310,17 @@ function callToolStep(
         anthropicMessages(keys, buildAnthropicToolBody(step.model, turn), transport),
         parseAnthropicToolResponse
       );
-    default: {
-      const provider = step.provider;
-      return readable(
-        provider,
-        chatCompletion(provider, keys, buildChatToolBody(provider, step.model, turn), {
-          ...transport,
-          sessionId: req.requestId,
-        }),
-        (json) => parseChatToolResponse(provider, json)
-      );
-    }
+    default:
+      throw new Error(`${step.provider} has no tool adapter`);
   }
 }
 
-/** OpenAI-compatible chat rejects more tools than this in one request. */
-const CHAT_MAX_TOOLS = 128;
-
-/** Not yet run on the guest tool eval (#950). */
-const NOT_IN_TOOL_LOOP: ReadonlySet<ChainStep['provider']> = new Set(['groq']);
+/** Groq, OpenAI and OpenCode Go stay out until one passes the tool evals (#950, #1083). */
+const IN_TOOL_LOOP: ReadonlySet<ChainStep['provider']> = new Set([
+  'gemini_free',
+  'gemini_paid',
+  'anthropic',
+]);
 
 /** Forced tool calls (structured output, the assistant safety guard) are evaluated on Gemini only. */
 const canTakeForcedCall = (provider: ChainStep['provider']) =>
@@ -345,19 +334,16 @@ function toolSteps(req: LlmToolRequest): { eligible: ChainStep[]; steps: ChainSt
   const mimeTypes = (req.history ?? []).flatMap((content) =>
     content.parts.flatMap((part) => ('inlineData' in part ? [part.inlineData.mimeType] : []))
   );
-  const tooManyForChat = (req.tools?.length ?? 0) > CHAT_MAX_TOOLS;
   const forced = req.toolMode === 'any';
   const stepsIn = (chain: ChainStep[]) => {
     const eligible = chain.filter(
       (step) =>
-        !NOT_IN_TOOL_LOOP.has(step.provider) &&
+        IN_TOOL_LOOP.has(step.provider) &&
         isProviderConfigured(step.provider) &&
         (!forced || canTakeForcedCall(step.provider))
     );
-    const steps = eligible.filter(
-      (step) =>
-        mimeTypes.every((mimeType) => acceptsMimeType(step.provider, mimeType)) &&
-        !(tooManyForChat && isChatProvider(step.provider))
+    const steps = eligible.filter((step) =>
+      mimeTypes.every((mimeType) => acceptsMimeType(step.provider, mimeType))
     );
     return { eligible, steps };
   };
@@ -368,9 +354,6 @@ function toolSteps(req: LlmToolRequest): { eligible: ChainStep[]; steps: ChainSt
  * features stay on Gemini and the assistant keeps its order, whatever the variable says. */
 const toolLoopConfig = (feature: LlmToolRequest['feature']) =>
   getModelConfig(feature, { chainOverride: isStrictChainOverride(feature) });
-
-const isChatProvider = (provider: ChainStep['provider']) =>
-  provider === 'openai' || provider === 'groq' || provider === 'opencode_go';
 
 export async function generateWithTools(req: LlmToolRequest): Promise<LlmToolResult> {
   const config = toolLoopConfig(req.feature);

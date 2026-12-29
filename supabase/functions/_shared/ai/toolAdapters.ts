@@ -1,6 +1,5 @@
 /**
- * Tool-calling wire formats for Claude (Messages `tool_use`) and OpenAI-compatible chat
- * (`tool_calls`, also Groq). The tool loop keeps its history in Gemini's shape; each round is
+ * Tool-calling wire format for Claude (Messages `tool_use`). The tool loop keeps its history in Gemini's shape; each round is
  * translated here, so a turn can move between providers without the callers knowing.
  *
  * Gemini function calls carry no id, so ids are rebuilt by position on every round: the n-th
@@ -9,7 +8,6 @@
  */
 
 import { toolParametersToJsonSchema } from './jsonSchema.ts';
-import type { AiProviderError, ChatCompletionProvider } from './llmTransport.ts';
 import type { GeminiContent, GeminiContentPart, ToolDeclaration } from './llmTools.ts';
 import { emptyResponse } from './providerAdapters.ts';
 
@@ -61,12 +59,6 @@ type ClaudeBlock = {
  * they cannot sit in the shared history.
  */
 const claudeTurns = new WeakMap<GeminiContentPart[], ClaudeBlock[]>();
-
-type BlockOf<K extends Block['kind']> = Extract<Block, { kind: K }>;
-
-function ofKind<K extends Block['kind']>(blocks: Block[], ...kinds: K[]): BlockOf<K>[] {
-  return blocks.filter((block): block is BlockOf<K> => (kinds as string[]).includes(block.kind));
-}
 
 const NOT_RUN = { error: 'This tool call was not run.' };
 
@@ -216,14 +208,12 @@ export function buildAnthropicToolBody(model: string, req: ToolTurnRequest) {
   };
 }
 
-/** What a Claude or OpenAI-compatible answer says it used, also when the rest cannot be read. */
-export function answerUsage(json: unknown): { inputTokens: number; outputTokens: number } {
+/** What a Claude answer says it used, also when the rest cannot be read. */
+export function claudeUsage(json: unknown): { inputTokens: number; outputTokens: number } {
   const usage = (json as { usage?: Record<string, unknown> } | null)?.usage;
-  const count = (...names: string[]) =>
-    Number(names.map((n) => usage?.[n]).find(Boolean) ?? 0) || 0;
   return {
-    inputTokens: count('input_tokens', 'prompt_tokens'),
-    outputTokens: count('output_tokens', 'completion_tokens'),
+    inputTokens: Number(usage?.input_tokens ?? 0) || 0,
+    outputTokens: Number(usage?.output_tokens ?? 0) || 0,
   };
 }
 
@@ -232,7 +222,7 @@ export function parseAnthropicToolResponse(json: unknown): ToolTurn {
     content?: ClaudeBlock[];
     stop_reason?: string;
   };
-  const usage = answerUsage(json);
+  const usage = claudeUsage(json);
   if (body.stop_reason === 'refusal') {
     throw emptyResponse('anthropic', 'Claude declined the prompt', usage, 'refused');
   }
@@ -250,14 +240,7 @@ export function parseAnthropicToolResponse(json: unknown): ToolTurn {
       .trim() || null;
   const toolCalls = blocks
     .filter((block) => block.type === 'tool_use')
-    .map((block) =>
-      toolCall(
-        'anthropic',
-        typeof block.id === 'string' && block.id && block.name,
-        block.input,
-        usage
-      )
-    );
+    .map((block) => toolCall(block, usage));
   if (!text && toolCalls.length === 0) {
     throw emptyResponse('anthropic', 'Claude returned no text or tool call', usage);
   }
@@ -266,164 +249,14 @@ export function parseAnthropicToolResponse(json: unknown): ToolTurn {
   return { toolCalls, text, modelParts, ...usage };
 }
 
-function chatContent(blocks: BlockOf<'text' | 'media'>[]) {
-  if (!blocks.some((block) => block.kind === 'media')) {
-    return ofKind(blocks, 'text')
-      .map((block) => block.text)
-      .join('\n');
-  }
-  return blocks.map((block) =>
-    block.kind === 'media'
-      ? {
-          type: 'image_url',
-          image_url: { url: `data:${block.mimeType};base64,${block.data}` },
-        }
-      : { type: 'text', text: block.text }
-  );
-}
-
-type ChatToolBody = {
-  model: string;
-  messages: Record<string, unknown>[];
-  tools?: unknown[];
-  tool_choice?: string;
-  max_completion_tokens?: number;
-  reasoning_effort?: string;
-  temperature?: number;
-  max_tokens?: number;
-};
-
-/**
- * OpenAI-compatible chat body with `tools`. Tool results become `tool` messages right after the
- * assistant turn that called them. Same sampling rules as text calls (providerAdapters.ts).
- */
-export function buildChatToolBody(
-  provider: ChatCompletionProvider,
-  model: string,
-  req: ToolTurnRequest
-): ChatToolBody {
-  const messages: Record<string, unknown>[] = req.system.trim()
-    ? [{ role: 'system', content: req.system }]
-    : [];
-  for (const message of toMessages(req.history)) {
-    const results = ofKind(message.blocks, 'result');
-    const calls = ofKind(message.blocks, 'call');
-    const rest = ofKind(message.blocks, 'text', 'media');
-    if (message.role === 'assistant') {
-      const text = ofKind(rest, 'text')
-        .map((block) => block.text)
-        .join('\n');
-      messages.push({
-        role: 'assistant',
-        content: text || null,
-        ...(calls.length > 0
-          ? {
-              tool_calls: calls.map((call) => ({
-                id: call.id,
-                type: 'function',
-                function: {
-                  name: call.name,
-                  arguments: JSON.stringify(call.args),
-                },
-              })),
-            }
-          : {}),
-      });
-      continue;
-    }
-    for (const result of results) {
-      messages.push({
-        role: 'tool',
-        tool_call_id: result.id,
-        content: JSON.stringify(result.response),
-      });
-    }
-    if (rest.length > 0) {
-      messages.push({ role: 'user', content: chatContent(rest) });
-    }
-  }
-  const tools =
-    req.tools.length > 0
-      ? {
-          tools: req.tools.map((tool) => ({
-            type: 'function',
-            function: {
-              name: tool.name,
-              description: tool.description,
-              parameters: toolParametersToJsonSchema(tool.parameters),
-            },
-          })),
-          tool_choice: req.toolMode === 'any' ? 'required' : req.toolMode,
-        }
-      : {};
-  if (provider === 'openai') {
-    return {
-      model,
-      messages,
-      ...tools,
-      max_completion_tokens: req.maxOutputTokens,
-      ...(model.startsWith('gpt-5') ? { reasoning_effort: 'none' } : {}),
-    };
-  }
-  return {
-    model,
-    messages,
-    ...tools,
-    temperature: req.temperature,
-    max_tokens: req.maxOutputTokens,
-  };
-}
-
-/** The call's arguments, or null when they are not a JSON object (missing, cut off or malformed). */
-function parseArguments(raw: unknown): Record<string, unknown> | null {
-  try {
-    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-/** One proposed call. Without a name or readable arguments nothing of the round may run. */
+/** One proposed call. Without an id, a name or an object of arguments nothing of the round may run. */
 function toolCall(
-  provider: AiProviderError['provider'],
-  name: unknown,
-  rawArguments: unknown,
+  { id, name, input }: ClaudeBlock,
   usage: { inputTokens: number; outputTokens: number }
 ): ToolTurn['toolCalls'][number] {
-  const args = parseArguments(rawArguments);
-  if (typeof name !== 'string' || !name || !args) {
-    throw emptyResponse(provider, `${provider} returned an unreadable tool call`, usage);
+  const named = typeof id === 'string' && id && typeof name === 'string' && name;
+  if (!named || !input || typeof input !== 'object' || Array.isArray(input)) {
+    throw emptyResponse('anthropic', 'Claude returned an unreadable tool call', usage);
   }
-  return { name, arguments: args };
-}
-
-export function parseChatToolResponse(provider: ChatCompletionProvider, json: unknown): ToolTurn {
-  const body = json as {
-    choices?: Array<{
-      finish_reason?: string;
-      message?: {
-        content?: string | null;
-        refusal?: string | null;
-        tool_calls?: Array<{ function?: { name?: string; arguments?: unknown } }>;
-      };
-    }>;
-  };
-  const message = body.choices?.[0]?.message;
-  const usage = answerUsage(json);
-  const finish = body.choices?.[0]?.finish_reason;
-  if (finish === 'content_filter' || message?.refusal) {
-    throw emptyResponse(provider, `${provider} declined the prompt`, usage, 'refused');
-  }
-  if (finish === 'length') {
-    throw emptyResponse(provider, `${provider} was cut off before it finished`, usage);
-  }
-  const text = message?.content?.trim() || null;
-  const toolCalls = (message?.tool_calls ?? []).map(({ function: fn }) =>
-    toolCall(provider, fn?.name, fn?.arguments, usage)
-  );
-  if (!text && toolCalls.length === 0) {
-    throw emptyResponse(provider, `${provider} returned no text or tool call`, usage);
-  }
-  return { toolCalls, text, modelParts: modelPartsFrom(text, toolCalls), ...usage };
+  return { name, arguments: input as Record<string, unknown> };
 }
