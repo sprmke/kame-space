@@ -359,7 +359,9 @@ async function assertClaimIsScopedToToken(): Promise<void> {
     headers: { 'Idempotency-Key': 'key-1' },
     body: { bookingId: OWN_BOOKING, toStatus: 'NOT_A_STATUS' },
   });
-  const claim = db.calls.find((call) => call.path === 'request_idempotency');
+  const claim = db.calls.find(
+    (call) => call.path === 'request_idempotency' && call.method === 'POST'
+  );
   assertEquals((claim?.body as { key: string }).key, 'agent:token-0:key-1');
 }
 
