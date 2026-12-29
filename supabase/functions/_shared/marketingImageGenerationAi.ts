@@ -426,13 +426,19 @@ function openAiImageCostUsd(input: number, imageInput: number, output: number): 
   );
 }
 
-const TIER_BY_QUALITY = { low: 'draft', medium: 'standard', high: 'premium' } as const;
+/** Output tokens of a 1024 x 1024 image, from OpenAI's image guide. */
+const OUTPUT_TOKENS_1K = { low: 824, medium: 1_449, high: 1_756 } as const;
+/** OpenAI gives no count for other sizes or for input photos, so these are set high. */
+const OUTPUT_MARGIN = 1.5;
+const PHOTO_TOKENS = 4_000;
+const PROMPT_TOKENS = 2_000;
 
-/** What a request counts for when the answer does not say what it used. */
-function listPriceUsd({ config, imageSize }: GenerateMarketingImageInput): number {
-  return isImageSize(imageSize)
-    ? estimateImageCostUsd(TIER_BY_QUALITY[config.openAiQuality], imageSize)
-    : 0;
+/** What a request counts for when the answer does not say what it used: rather too much. */
+function unreportedCostUsd({ config, imageSize, references }: GenerateMarketingImageInput): number {
+  const side = Math.max(1024, OPENAI_SIZES[imageSize] ?? 1024);
+  const output = OUTPUT_TOKENS_1K[config.openAiQuality] * OUTPUT_MARGIN * (side / 1024) ** 2;
+  const photos = references.length * PHOTO_TOKENS;
+  return openAiImageCostUsd(PROMPT_TOKENS + photos, photos, output);
 }
 
 async function generateWithOpenAi(
@@ -465,7 +471,7 @@ async function generateWithOpenAi(
   const sent = Date.now() < (transport.deadlineAt ?? Infinity);
   const endpoint = input.references.length > 0 ? 'edits' : 'generations';
   const json = (await openAiImages(keys, endpoint, body, transport).catch(async (err) => {
-    if (sent && isUnanswered(err)) await countSpend(listPriceUsd(input));
+    if (sent && isUnanswered(err)) await countSpend(unreportedCostUsd(input));
     throw err;
   })) as {
     data?: Array<{ b64_json?: string }>;
@@ -482,7 +488,7 @@ async function generateWithOpenAi(
   const costUsd =
     outputTokens > 0
       ? openAiImageCostUsd(inputTokens, imageInputTokens, outputTokens)
-      : listPriceUsd(input);
+      : unreportedCostUsd(input);
   // Counted even when no image came back: OpenAI still charged for it.
   await countSpend(costUsd);
 

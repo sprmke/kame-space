@@ -81,6 +81,7 @@ Deno.test('isPolicyRejection: a key, account or region problem is not a refusal'
     [403, 'Your organization must be verified to use this model.'],
     [403, 'Country, region, or territory not supported'],
     [403, 'Your project has been denied access. Please contact support.'],
+    [403, 'The Gemini API free tier is not available for this project.'],
     [403, 'Generative Language API has not been used in project 1 before or it is disabled.'],
     [403, 'Requests to this API generativelanguage.googleapis.com are blocked.'],
     [403, 'You have insufficient permissions for this operation.'],
@@ -90,21 +91,19 @@ Deno.test('isPolicyRejection: a key, account or region problem is not a refusal'
 });
 
 Deno.test("isPolicyRejection: Google's reason tells an account problem from a refusal", () => {
-  const rejected = (reason: string | null) =>
-    isPolicyRejection(
-      new AiProviderError('gemini', 'auth', 'This request is not allowed.', 403, null, reason)
-    );
+  const rejected = (reason: string | null, message = 'This request is not allowed.') =>
+    isPolicyRejection(new AiProviderError('gemini', 'auth', message, 403, null, reason));
   assertEquals(
     ['FREE_TIER_VERIFICATION_REQUIRED', 'SERVICE_DISABLED', 'API_KEY_IP_ADDRESS_BLOCKED'].map(
-      rejected
+      (reason) => rejected(reason)
     ),
     [false, false, false]
   );
-  assertEquals([null, 'CONTENT_BLOCKED', 'SECURITY_POLICY_VIOLATED'].map(rejected), [
-    true,
-    true,
-    true,
-  ]);
+  assertEquals(
+    [null, 'CONTENT_BLOCKED', 'SECURITY_POLICY_VIOLATED'].map((reason) => rejected(reason)),
+    [true, true, true]
+  );
+  assertEquals(rejected('CONSUMER_SUSPENDED', 'Blocked by the content policy.'), true);
 });
 
 Deno.test('isPolicyRejection: an ordinary failure is not a refusal', () => {

@@ -49,6 +49,7 @@ const ACCOUNT_ERROR = new RegExp(
     'Permission denied: Consumer',
     'You have insufficient permissions for this operation',
     'Your project has been denied access',
+    'The Gemini API free tier is not available',
     'Your organization must be verified',
     'Requests to this API \\S+ .*are blocked',
     '[\\w ]+ API has not been used in project',
@@ -73,12 +74,13 @@ export function isPolicyRejection(err: AiProviderError): boolean {
   if (err.code === 'empty_response') return err.vendorCode !== MATCHED_SOURCE;
   if (err.vendorCode === UNREAD_BODY) return REFUSAL_STATUSES.has(err.status);
   if (err.vendorCode && POLICY_VENDOR_CODES.has(err.vendorCode)) return true;
-  if (err.status === null || ACCOUNT_REASON.test(err.vendorCode ?? '')) return false;
+  if (err.status === null) return false;
   if (POLICY_WORDS.test(err.message)) return true;
   return (
     REFUSAL_STATUSES.has(err.status) &&
     err.vendorCode !== 'invalid_api_key' &&
     err.code !== 'quota_exhausted' &&
+    !ACCOUNT_REASON.test(err.vendorCode ?? '') &&
     !ACCOUNT_ERROR.test(err.message)
   );
 }

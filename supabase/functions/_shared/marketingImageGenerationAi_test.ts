@@ -308,6 +308,9 @@ const OPENAI_IMAGE_BODY = {
   },
 };
 
+/** A standard 1K image without photos whose answer does not say what it used. */
+const UNREPORTED_1K_USD = 0.075205;
+
 const BOTH_KEYS = { GEMINI_API_KEY: 'paid-key', GEMINI_API_KEYS: undefined, OPENAI_API_KEY: 'oa' };
 const OPENAI_ONLY = {
   OPENAI_API_KEY: 'oa',
@@ -799,9 +802,9 @@ Deno.test('generateMarketingImage: OpenAI spend is counted even when no image co
         for (answer of [{ ...OPENAI_IMAGE_BODY, data: [] }, { data: [], usage: {} }, {}, null]) {
           await assertRejects(() => generateMarketingImage(IMAGE_INPUT), GenerationProviderError);
         }
-        // An answer that does not say what it used counts at list price.
-        const listPrice = ['openai', estimateImageCostUsd('standard', '1K')];
-        assertEquals(spend, [['openai', 0.0662], listPrice, listPrice, listPrice]);
+        // An answer that does not say what it used counts at a high estimate.
+        const estimate = ['openai', UNREPORTED_1K_USD];
+        assertEquals(spend, [['openai', 0.0662], estimate, estimate, estimate]);
       } finally {
         restoreFetch();
       }
@@ -852,8 +855,7 @@ for (const name of [
             () => generateMarketingImage({ ...IMAGE_INPUT, startedAt }),
             GenerationProviderError
           );
-          const listPrice = estimateImageCostUsd('standard', '1K');
-          assertEquals([calls, spend], late ? [0, []] : [1, [listPrice]]);
+          assertEquals([calls, spend], late ? [0, []] : [1, [UNREPORTED_1K_USD]]);
         } finally {
           AbortSignal.timeout = realTimeout;
           restoreFetch();
@@ -1174,14 +1176,14 @@ Deno.test('generateMarketingImage: the free keys take turns when a paid key is a
   )
 );
 
-Deno.test('generateMarketingImage: an OpenAI image without usage counts at list price', () =>
+Deno.test('generateMarketingImage: an OpenAI image without usage counts at a high estimate', () =>
   withEnv(OPENAI_ONLY, async () => {
     try {
       for (const usage of [undefined, null, {}, { input_tokens: 50 }]) {
         globalThis.fetch = (() =>
           Promise.resolve(jsonResponse({ data: OPENAI_IMAGE_BODY.data, usage }))) as typeof fetch;
         const { estimatedCostUsd } = await generateMarketingImage(IMAGE_INPUT);
-        assertEquals(estimatedCostUsd, estimateImageCostUsd('standard', '1K'));
+        assertEquals(estimatedCostUsd, UNREPORTED_1K_USD);
       }
     } finally {
       restoreFetch();
