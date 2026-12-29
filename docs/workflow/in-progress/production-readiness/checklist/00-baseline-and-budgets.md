@@ -2,7 +2,7 @@
 title: 'Baseline and budgets'
 status: active
 tags: [workflow, planned, production-readiness, performance, measurement]
-updated: 2026-12-29
+updated: 2026-12-28
 stage: in-progress
 kind: plan
 origin_stage: planned

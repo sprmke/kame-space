@@ -140,6 +140,21 @@ Deno.test('guard: the name is only removed as a whole word', () => {
   );
 });
 
+Deno.test('guard: a name never swallows the start of a longer price', () => {
+  const facts = { propertyName: 'Unit 1' };
+  for (const [copy, price] of [
+    ['Unit 1,500 a night.', '1,500'],
+    ['Unit 1.500 a night.', '1.500'],
+  ]) {
+    assertEquals(
+      guardPlanCopy(copy, { ...claims, rateFrom: 500 }, facts).map((v) => v.value),
+      [price]
+    );
+  }
+  // Plain punctuation after the name still ends it.
+  assertEquals(guardPlanCopy('Unit 1, open in November. Book Unit 1.', claims, facts), []);
+});
+
 Deno.test('guard: a name that is only a number or a month is still checked', () => {
   assertEquals(
     guardPlanCopy('Only 1204 a night.', claims, { propertyName: '1204' }).map((v) => v.value),
