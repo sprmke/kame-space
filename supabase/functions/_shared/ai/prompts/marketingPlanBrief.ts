@@ -5,12 +5,13 @@
  * the items it is given. Prompt id and version are recorded on every generated plan.
  */
 
+import { guardPlanCopy } from '../../marketingPlanGuard.ts';
 import { definePrompt } from '../prompt.ts';
 import { UNTRUSTED_DATA_RULE, wrapUntrusted } from '../untrusted.ts';
 
 export const MARKETING_PLAN_BRIEF_PROMPT = definePrompt({
   id: 'marketing_plan_brief',
-  version: '2026-12-27.1',
+  version: '2026-12-29.1',
 });
 
 export const MARKETING_PLAN_BRIEF_SCHEMA = {
@@ -57,8 +58,20 @@ export type PlanBriefPromptInput = {
 const LANGUAGE_RULE: Record<PlanBriefPromptInput['language'], string> = {
   en: 'Write in English.',
   fil: 'Write in Filipino. Keep sentences short and natural.',
-  taglish: 'Write in Taglish: mostly English with natural Filipino words where a host would use them.',
+  taglish:
+    'Write in Taglish: mostly English with natural Filipino words where a host would use them.',
 };
+
+/**
+ * A name with a digit or a month ("Azure North 1204", "May Residences") fails the fact guard in
+ * items whose claims do not have that number or month, so the model is not given it (#900).
+ */
+function isNameWithheld(propertyName: string): boolean {
+  return (
+    /\p{N}/u.test(propertyName) ||
+    guardPlanCopy(propertyName, {}).some((violation) => violation.kind !== 'empty')
+  );
+}
 
 const PLAN_ITEMS_MAX_CHARS = 6_000;
 
@@ -68,6 +81,7 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
   /** Keys of the items in the prompt; a long plan does not fit. */
   sentKeys: string[];
 } {
+  const withheld = isNameWithheld(input.propertyName);
   const system = [
     'You write social captions for one short-term rental property.',
     'You are given a finished plan: the dates and times are already decided and are NOT yours to change.',
@@ -78,13 +92,18 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
     '- Only numbers and months that appear in that item claims can appear in its copy.',
     '- hook: the first line, at most 8 words. title: at most 40 characters.',
     '- message: one sentence, at most 160 characters. cta: 2 to 5 words.',
+    withheld
+      ? '- Do not name the property. Refer to it in general words, such as "our place", in the writing language.'
+      : null,
     '- Instagram hashtags are not your job; leave them out.',
     '- summary: one plain sentence about the whole plan, at most 200 characters.',
     '- No em dash. No hype words (seamless, robust, unlock, elevate, delight).',
     `- ${LANGUAGE_RULE[input.language]}`,
     `- Tone: ${input.tone}.`,
     `- ${UNTRUSTED_DATA_RULE}`,
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   const itemLines: string[] = [];
   const sentKeys: string[] = [];
@@ -103,7 +122,7 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
   }
 
   const facts = [
-    `Property: ${input.propertyName}`,
+    withheld ? null : `Property: ${input.propertyName}`,
     input.area ? `Area: ${input.area}` : null,
     input.amenities.length > 0
       ? `Amenities: ${input.amenities.slice(0, 20).join(', ')}`
