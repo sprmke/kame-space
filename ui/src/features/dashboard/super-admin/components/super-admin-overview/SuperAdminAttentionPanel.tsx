@@ -39,6 +39,11 @@ export function SuperAdminAttentionPanel({
       to: superAdminPaths.parkingPayouts,
     },
     {
+      label: 'Payment receipts to review',
+      count: attention.paymentReceiptsToReview ?? 0,
+      to: superAdminPaths.paymentReviews,
+    },
+    {
       label: 'Payments held for review',
       count: attention.heldPayments ?? 0,
       to: superAdminPaths.propertySubscriptions,

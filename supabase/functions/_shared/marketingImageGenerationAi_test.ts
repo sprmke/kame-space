@@ -20,6 +20,10 @@ import { estimateImageCostUsd } from './marketingGenerationPricing.ts';
 import { isDegenerateGeneratedImage } from './marketingGenerationStorage.ts';
 import { buildSolidColorPng } from './pngTestFixtures.ts';
 import { resetKeyRotationForTests } from './ai/llmTransport.ts';
+import {
+  resetProviderBudgetForTests,
+  setProviderSpendReaderForTests,
+} from './ai/providerBudget.ts';
 
 const realFetch = globalThis.fetch;
 
@@ -27,9 +31,17 @@ function restoreFetch() {
   globalThis.fetch = realFetch;
 }
 
+/** Unset unless a test sets them; with no database, spend writes never reach the stubbed fetch. */
+const CLEARED = {
+  OPENAI_API_KEY: undefined,
+  AI_BUDGET_USD_OPENAI: undefined,
+  SUPABASE_URL: undefined,
+  SUPABASE_SERVICE_ROLE_KEY: undefined,
+};
+
 function withEnv(vars: Record<string, string | undefined>, run: () => Promise<void>) {
   const prev: Record<string, string | undefined> = {};
-  for (const [k, v] of Object.entries({ OPENAI_API_KEY: undefined, ...vars })) {
+  for (const [k, v] of Object.entries({ ...CLEARED, ...vars })) {
     prev[k] = Deno.env.get(k);
     if (v === undefined) Deno.env.delete(k);
     else Deno.env.set(k, v);
@@ -626,3 +638,75 @@ Deno.test('isDegenerateGeneratedImage: accepts a real PNG with genuine variance'
   });
   assertEquals(result.degenerate, false);
 });
+
+const IMAGE_INPUT = {
+  config: CONFIG,
+  prompt: 'a bright living room',
+  aspectRatio: '1:1',
+  imageSize: '1K',
+  references: [],
+};
+
+const FREE_AND_OPENAI = {
+  GEMINI_API_KEY: undefined,
+  GEMINI_API_KEYS: 'free-key',
+  OPENAI_API_KEY: 'oa',
+};
+
+Deno.test('generateMarketingImage: OpenAI at its budget cap is skipped', () =>
+  withEnv({ ...FREE_AND_OPENAI, AI_BUDGET_USD_OPENAI: '10' }, async () => {
+    const urls: string[] = [];
+    globalThis.fetch = ((url: string) => {
+      urls.push(String(url));
+      return Promise.resolve(jsonResponse(imageResponseBody()));
+    }) as typeof fetch;
+    resetProviderBudgetForTests();
+    setProviderSpendReaderForTests(() => Promise.resolve(10));
+
+    try {
+      const result = await generateMarketingImage(IMAGE_INPUT);
+      assertEquals(result.provider, 'gemini');
+      Deno.env.delete('GEMINI_API_KEYS');
+      await assertRejects(() => generateMarketingImage(IMAGE_INPUT), GenerationProviderError);
+      assertEquals(urls.length, 1);
+      assert(urls[0].includes('generativelanguage'));
+    } finally {
+      resetProviderBudgetForTests();
+      restoreFetch();
+    }
+  })
+);
+
+Deno.test('generateMarketingImage: OpenAI spend is counted even when no image comes back', () =>
+  withEnv(
+    {
+      ...FREE_AND_OPENAI,
+      SUPABASE_URL: 'https://db.test',
+      SUPABASE_SERVICE_ROLE_KEY: 'test',
+    },
+    async () => {
+      const spend: unknown[] = [];
+      globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes('/rpc/increment_ai_provider_usage_daily')) {
+          const { p_provider, p_cost_usd } = JSON.parse(String(init?.body));
+          spend.push([p_provider, p_cost_usd]);
+          return Promise.resolve(jsonResponse(null));
+        }
+        return Promise.resolve(
+          jsonResponse(
+            url.includes('openai') ? { ...OPENAI_IMAGE_BODY, data: [] } : imageResponseBody()
+          )
+        );
+      }) as typeof fetch;
+
+      try {
+        const result = await generateMarketingImage(IMAGE_INPUT);
+        assertEquals(result.provider, 'gemini');
+        assertEquals(spend, [['openai', 0.0662]]);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
+);

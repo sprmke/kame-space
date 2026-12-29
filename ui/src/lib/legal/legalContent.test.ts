@@ -33,6 +33,17 @@ describe('legal documents', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it('privacy names every AI provider that can receive personal data', () => {
+    const privacy = LEGAL_DOCUMENTS.privacy;
+    const ai = privacy.sections.find((s) => s.id === 'ai')?.paragraphs.join(' ') ?? '';
+    const sharing = privacy.sections.find((s) => s.id === 'sharing')?.items?.join(' ') ?? '';
+    // The providers with piiAllowed in supabase/functions/_shared/ai/providers.ts (#787, #853).
+    for (const provider of ['Anthropic', 'OpenAI', 'Gemini', 'Groq']) {
+      expect(ai).toContain(provider);
+      expect(sharing).toContain(provider);
+    }
+  });
+
   it('has no em or en dashes in policy text', () => {
     const text = JSON.stringify(LEGAL_DOCUMENTS);
     expect(text).not.toMatch(/[–—]/);

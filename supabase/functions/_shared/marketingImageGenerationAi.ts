@@ -1,7 +1,7 @@
 /**
  * Image generation for the Marketing Studio Generate tab: the paid Gemini key, then OpenAI
- * (OPENAI_IMAGE_MODEL), then the free Gemini pool. A step without its key is skipped; a safety
- * block ends the call (the same prompt would be blocked again).
+ * (OPENAI_IMAGE_MODEL), then the free Gemini pool. A step without its key, or over its provider's
+ * budget cap, is skipped; a safety block ends the call (the same prompt would be blocked again).
  *
  * Gemini uses the classic `models/{model}:generateContent` envelope through the shared AI
  * transport (_shared/ai/llmTransport.ts: per-attempt timeout, one same-key retry on 429/5xx, key
@@ -18,6 +18,7 @@ import {
   type AiProvider,
   type TransportOptions,
 } from './ai/llmTransport.ts';
+import { recordProviderSpend, stepsWithinBudget } from './ai/providerBudget.ts';
 import {
   acceptsMimeType,
   isProviderConfigured,
@@ -30,6 +31,7 @@ import {
   OPENAI_IMAGE_MODEL,
 } from './aiModelRouter.ts';
 import { extractGeminiUsage } from './aiGeminiKeys.ts';
+import { runAfterResponse } from './backgroundTask.ts';
 import { PROPERTY_MEDIA_BUCKET } from './propertyMedia.ts';
 import {
   estimateImageCostUsd,
@@ -184,13 +186,19 @@ class NoImageError extends GenerationProviderError {}
 export async function generateMarketingImage(
   input: GenerateMarketingImageInput
 ): Promise<GeneratedImage> {
-  const steps = IMAGE_STEPS.filter(
+  const usable = IMAGE_STEPS.filter(
     (step) =>
       isProviderConfigured(step) &&
       input.references.every((reference) => acceptsMimeType(step, reference.mimeType))
   );
-  if (steps.length === 0) {
+  if (usable.length === 0) {
     throw new GenerationProviderError('Image generation is not configured');
+  }
+  const steps = (await stepsWithinBudget(usable.map((provider) => ({ provider })))).map(
+    (step) => step.provider
+  );
+  if (steps.length === 0) {
+    throw new GenerationProviderError('Image generation is not available right now');
   }
   const deadlineAt = Date.now() + IMAGE_DEADLINE_MS;
   let lastError: GenerationProviderError | null = null;
@@ -360,11 +368,6 @@ async function generateWithOpenAi(
       input_tokens_details?: { image_tokens?: number; text_tokens?: number };
     };
   };
-  const data = json.data?.[0]?.b64_json;
-  if (!data) throw new NoImageError('The model did not return an image. Try rephrasing.');
-
-  const bytes = base64ToBytes(data);
-  const dimensions = readImageDimensions(bytes);
   const inputTokens = json.usage?.input_tokens ?? 0;
   const outputTokens = json.usage?.output_tokens ?? 0;
   const imageInputTokens = json.usage?.input_tokens_details?.image_tokens ?? 0;
@@ -373,6 +376,13 @@ async function generateWithOpenAi(
       imageInputTokens * OPENAI_IMAGE_MODEL.imageInputUsdPer1M +
       outputTokens * OPENAI_IMAGE_MODEL.outputUsdPer1M) /
     1_000_000;
+  // Counted even when no image came back: OpenAI still charged for it.
+  await runAfterResponse('ai-provider-spend', () => recordProviderSpend('openai', costUsd));
+
+  const data = json.data?.[0]?.b64_json;
+  if (!data) throw new NoImageError('The model did not return an image. Try rephrasing.');
+  const bytes = base64ToBytes(data);
+  const dimensions = readImageDimensions(bytes);
   return {
     bytes,
     mimeType: 'image/png',

@@ -9,6 +9,7 @@
  * Plan: docs/workflow/in-progress/marketing-video-editor-mobile-first-refine.md §4.9.
  */
 
+import { stepsWithinBudget } from './ai/providerBudget.ts';
 import { providerKeys } from './ai/providers.ts';
 import {
   SpeechProviderError,
@@ -162,7 +163,7 @@ const CAPTION_STEP_TIMEOUT_MS = 25_000;
 
 /**
  * Speech to clean caption words, through the AI gateway's speech transport: the first configured
- * step in CAPTION_STEPS, then the next one when it fails over.
+ * step in CAPTION_STEPS under its provider's budget cap, then the next one when it fails over.
  */
 export async function transcribeCaptions(input: {
   bytes: Uint8Array;
@@ -173,11 +174,15 @@ export async function transcribeCaptions(input: {
   signal?: AbortSignal;
 }): Promise<TranscribeResult> {
   const keyFor = input.keyFor ?? ((provider: SpeechProvider) => providerKeys(provider)[0]);
-  const steps = CAPTION_STEPS.flatMap((step) => {
+  const configured = CAPTION_STEPS.flatMap((step) => {
     const apiKey = keyFor(step.provider);
-    return apiKey ? [{ step, apiKey }] : [];
+    return apiKey ? [{ provider: step.provider, step, apiKey }] : [];
   });
-  if (steps.length === 0) throw new SpeechProviderError('Speech service is not configured', false);
+  if (configured.length === 0) {
+    throw new SpeechProviderError('Speech service is not configured', false);
+  }
+  const steps = await stepsWithinBudget(configured);
+  if (steps.length === 0) throw new SpeechProviderError('Speech budget cap is reached', false);
 
   let lastError: unknown = null;
   for (const { step, apiKey } of steps) {

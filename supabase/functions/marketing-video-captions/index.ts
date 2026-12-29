@@ -18,6 +18,7 @@
  */
 
 import { aiErrorResponse } from '../_shared/ai/aiErrorResponse.ts';
+import { recordProviderSpend } from '../_shared/ai/providerBudget.ts';
 import { SpeechProviderError } from '../_shared/ai/speechTransport.ts';
 import {
   AiFeatureDisabledError,
@@ -25,6 +26,7 @@ import {
   isFeatureEnabled,
   recordAiUsage,
 } from '../_shared/aiUsageService.ts';
+import { runAfterResponse } from '../_shared/backgroundTask.ts';
 import { jsonError, jsonSuccess } from '../_shared/httpResponse.ts';
 import {
   CAPTION_AUDIO_MAX_BYTES,
@@ -134,6 +136,10 @@ serveAuthenticated('marketing-video-captions', async (req, user) => {
     });
 
     const seconds = result.seconds > 0 ? result.seconds : hintSeconds;
+    const estimatedCostUsd = captionCostUsd(seconds, result.step);
+    await runAfterResponse('ai-provider-spend', () =>
+      recordProviderSpend(result.step.provider, estimatedCostUsd)
+    );
     // Recording is bookkeeping: never lose a finished transcription over it.
     try {
       await recordAiUsage({
@@ -142,7 +148,7 @@ serveAuthenticated('marketing-video-captions', async (req, user) => {
         feature: FEATURE,
         provider: result.step.provider,
         model: result.step.model,
-        estimatedCostUsd: captionCostUsd(seconds, result.step),
+        estimatedCostUsd,
         creditCostUsd: captionCostUsd(seconds, CAPTION_STEPS[0]),
         durationSeconds: seconds,
         actorUserId,

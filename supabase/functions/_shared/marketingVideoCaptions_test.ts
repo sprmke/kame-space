@@ -10,6 +10,10 @@ import {
   sniffAudioMime,
   transcribeCaptions,
 } from './marketingVideoCaptions.ts';
+import {
+  resetProviderBudgetForTests,
+  setProviderSpendReaderForTests,
+} from './ai/providerBudget.ts';
 import { SpeechProviderError } from './ai/speechTransport.ts';
 
 const bytes = (...values: number[]) => new Uint8Array([...values, ...new Array(16).fill(0)]);
@@ -288,4 +292,33 @@ Deno.test('no speech key at all is a not-configured error, not a retry', async (
     SpeechProviderError
   );
   assertEquals(err.retryable, false);
+});
+
+Deno.test('OpenAI at its budget cap never gets the audio', async () => {
+  const savedCap = Deno.env.get('AI_BUDGET_USD_OPENAI');
+  Deno.env.set('AI_BUDGET_USD_OPENAI', '10');
+  resetProviderBudgetForTests();
+  setProviderSpendReaderForTests(() => Promise.resolve(10));
+  const urls: string[] = [];
+  try {
+    await assertRejects(
+      () =>
+        transcribeCaptions({
+          bytes: bytes(...text('OggS')),
+          mime: 'audio/ogg',
+          language: 'auto',
+          keyFor: (provider) => `${provider}-key`,
+          fetchImpl: ((url: string) => {
+            urls.push(url);
+            return Promise.resolve(new Response('{}', { status: 503 }));
+          }) as typeof fetch,
+        }),
+      SpeechProviderError
+    );
+    assertEquals(urls, ['https://api.groq.com/openai/v1/audio/transcriptions']);
+  } finally {
+    resetProviderBudgetForTests();
+    if (savedCap === undefined) Deno.env.delete('AI_BUDGET_USD_OPENAI');
+    else Deno.env.set('AI_BUDGET_USD_OPENAI', savedCap);
+  }
 });
