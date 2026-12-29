@@ -6,15 +6,10 @@
  * still time left to synthesize, run the safety guard and persist the reply.
  */
 
-import { AiProviderError } from '../llmTransport.ts';
-
 /** Total soft budget for the whole turn, below the platform kill limit. */
 export const DEFAULT_TURN_DEADLINE_MS = 110_000;
-/**
- * A new model round may only start with this much budget left. A round is cut at the deadline
- * itself, so this only has to be enough for a useful answer, also after one slow round.
- */
-export const MIN_MS_FOR_ANOTHER_ROUND = 30_000;
+/** A new model round may only start with this much budget left (45s model timeout + headroom). */
+export const MIN_MS_FOR_ANOTHER_ROUND = 50_000;
 
 export type TurnDeadline = {
   elapsedMs: () => number;
@@ -36,14 +31,6 @@ export function createTurnDeadline(
     remainingMs,
     hasRoomForAnotherRound: () => remainingMs() >= minRoundMs,
   };
-}
-
-/** True when a round timed out because the turn itself is out of time, so the host can still get
- * what earlier rounds found. Any other failure stays a failure. */
-export function ranOutOfTime(err: unknown, deadline: TurnDeadline): boolean {
-  return (
-    err instanceof AiProviderError && err.code === 'timeout' && !deadline.hasRoomForAnotherRound()
-  );
 }
 
 /** Reads the optional env override; ignores anything that is not a sane positive number. */

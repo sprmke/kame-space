@@ -213,11 +213,6 @@ export function buildBookingJourneyData(booking: Record<string, unknown>): Recor
   };
 }
 
-export const CONTINUE_REST_ACTION = {
-  label: 'Continue with the rest',
-  prompt: 'Continue with the rest of that answer.',
-} as const;
-
 /** Prepends intro text and appends actionable follow-ups around a booking-journey stepper. */
 export function wrapBlocksWithJourneyGuidance(
   blocks: ChatBlock[],
@@ -241,13 +236,6 @@ export function wrapBlocksWithJourneyGuidance(
     userMessage: options?.userMessage,
     echoLabels: [asDisplay(journey?.hostLabel), asDisplay(journey?.guestName)].filter(Boolean),
   });
-  // The rest of an unfinished answer is still worth asking for.
-  const isUnfinished = blocks.some(
-    (block) =>
-      block.type === 'quick_actions' &&
-      block.actions?.some((action) => action.prompt === CONTINUE_REST_ACTION.prompt)
-  );
-  if (isUnfinished) quickActions.unshift({ ...CONTINUE_REST_ACTION });
   const suffix: ChatBlock[] =
     quickActions.length > 0 ? [{ type: 'quick_actions', actions: quickActions }] : [];
 

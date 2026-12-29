@@ -1,13 +1,10 @@
 import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
-import { wrapBlocksWithJourneyGuidance } from './dashboardAssistantBlocks.ts';
 import {
   canSkipStructuredSynth,
-  CONTINUE_REST_ACTION,
   shapeCandidateBlocks,
   textOfBlocks,
 } from './dashboardAssistantResponseShape.ts';
-import type { ChatBlock } from './dashboardAssistantSafetyGuard.ts';
 
 Deno.test('canSkipStructuredSynth is true when hydrators have input', () => {
   assertEquals(
@@ -159,24 +156,4 @@ Deno.test('textOfBlocks - keeps what the host reads, not the draft behind it', (
   });
   assertEquals(textOfBlocks(blocks).includes('rosa@example.com'), false);
   assertEquals(textOfBlocks(blocks).includes('Rosa is checked in'), true);
-});
-
-Deno.test('an unfinished answer keeps Continue with the rest beside the journey chips', () => {
-  const journey = {
-    kind: 'booking_journey',
-    bookingId: 'b1',
-    guestName: 'Sample Guest',
-    currentStatus: 'PENDING_REVIEW',
-    currentStatusLabel: 'Pending review',
-    steps: [],
-  };
-  const labels = (rest: ChatBlock[]) =>
-    wrapBlocksWithJourneyGuidance(
-      [{ type: 'stepper', title: 'Booking journey', steps: [] } as unknown as ChatBlock, ...rest],
-      [journey]
-    ).flatMap((block) =>
-      block.type === 'quick_actions' ? (block.actions ?? []).map((action) => action.label) : []
-    );
-  const unfinished = labels([{ type: 'quick_actions', actions: [{ ...CONTINUE_REST_ACTION }] }]);
-  assertEquals(unfinished, [CONTINUE_REST_ACTION.label, ...labels([])]);
 });

@@ -528,9 +528,18 @@ Deno.test('a prompt Claude refuses ends the call and goes to nobody else', async
 
 Deno.test('a Gemini answer nobody can read goes on to Claude', async () => {
   const done = { content: [{ type: 'text', text: 'All set.' }], stop_reason: 'end_turn' };
-  const nameless = { candidates: [{ content: { parts: [{ functionCall: { args: {} } }] } }] };
+  const callNamed = (name?: unknown) => ({
+    candidates: [{ content: { parts: [{ functionCall: { name, args: {} } }] } }],
+  });
   const brokenCall = { candidates: [{ finishReason: 'MALFORMED_FUNCTION_CALL', content: {} }] };
-  for (const gemini of [{}, { promptFeedback: {} }, { candidates: [] }, nameless, brokenCall]) {
+  for (const gemini of [
+    {},
+    { promptFeedback: {} },
+    { candidates: [] },
+    callNamed(),
+    callNamed(7),
+    brokenCall,
+  ]) {
     const keys = { GEMINI_API_KEY: 'g1', ANTHROPIC_API_KEY: 'a1' };
     await withKeys(keys, async () => {
       const hosts: string[] = [];

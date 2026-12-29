@@ -15,7 +15,6 @@ import {
   nestBookingJourneyStepper,
   sanitizeAssistantChatBlocks,
   wrapBlocksWithJourneyGuidance,
-  CONTINUE_REST_ACTION,
 } from './dashboardAssistantBlocks.ts';
 import {
   finalizeAssistantBlocksForHost,
@@ -26,7 +25,10 @@ import { assertBlocksGrounded, type ChatBlock } from './dashboardAssistantSafety
 export const UNFORMATTED_ANSWER_FALLBACK =
   "I couldn't finish that answer. Try asking again, or narrow it to one question.";
 
-export { CONTINUE_REST_ACTION };
+export const CONTINUE_REST_ACTION = {
+  label: 'Continue with the rest',
+  prompt: 'Continue with the rest of that answer.',
+} as const;
 
 /** The text a host reads in these blocks, for `content_text`. */
 export function textOfBlocks(blocks: ChatBlock[]): string {

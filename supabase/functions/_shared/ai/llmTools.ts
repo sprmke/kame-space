@@ -249,8 +249,12 @@ function readGeminiAnswer(json: unknown): ToolTurn {
   if (!candidates?.length && !promptFeedback?.blockReason) throw new Error('no candidates');
   const nameless = (
     candidates as
-      Array<{ content?: { parts?: Array<{ functionCall?: { name?: string } }> } }> | undefined
-  )?.some((c) => c.content?.parts?.some((part) => part.functionCall && !part.functionCall.name));
+      Array<{ content?: { parts?: Array<{ functionCall?: { name?: unknown } }> } }> | undefined
+  )?.some((c) =>
+    c.content?.parts?.some(({ functionCall: call }) => {
+      return call && (!call.name || typeof call.name !== 'string');
+    })
+  );
   if (nameless) throw new Error('a call without a name');
   const turn = geminiTurn(json);
   const finish = (candidates as Array<{ finishReason?: string }> | undefined)?.[0]?.finishReason;

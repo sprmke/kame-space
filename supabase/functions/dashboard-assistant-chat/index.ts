@@ -134,11 +134,7 @@ import {
   countTurnIntents,
   resolveDashboardAssistantFeature,
 } from '../_shared/ai/agent/modelPolicy.ts';
-import {
-  createTurnDeadline,
-  ranOutOfTime,
-  turnDeadlineMsFromEnv,
-} from '../_shared/ai/agent/turnBudget.ts';
+import { createTurnDeadline, turnDeadlineMsFromEnv } from '../_shared/ai/agent/turnBudget.ts';
 import { TurnLedger } from '../_shared/ai/agent/turnLedger.ts';
 import { buildHeldBackBlocks } from '../_shared/ai/agent/heldBackSteps.ts';
 import {
@@ -166,7 +162,6 @@ import {
 import {
   generateStructuredViaTool,
   generateWithTools,
-  type LlmToolResult,
   type GeminiContent,
 } from '../_shared/ai/llmTools.ts';
 import {
@@ -790,30 +785,6 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
       /** Signatures of tool calls that already succeeded this turn — never rerun on a repeat. */
       const seenCallSignatures = new Set<string>();
       activity.recordPhase('understanding', 'Understood your question');
-      /** Ends the turn with what the tools found so far and a "Continue with the rest" button. */
-      const finishWithGathered = (roundText?: string | null) => {
-        const openStepsNote = describeOpenPlanSteps(taskPlan.getOpenSteps());
-        // Phase 7 telemetry: the completion check (above) found an open goal when the turn ran
-        // out of rounds/budget — see dashboardAssistantTurnTiming.ts#completion_check_miss.
-        if (openStepsNote) timer.markCompletionCheckMiss();
-        const base =
-          (roundText ?? '').trim() ||
-          (finalText || '').trim() ||
-          summarizeGatheredToolResults(toolResultsForGrounding) ||
-          openStepsNote ||
-          'I gathered part of that.';
-        const gathered =
-          openStepsNote && base !== openStepsNote ? `${base} ${openStepsNote}` : base;
-        finalText = gathered;
-        skipBlockSynthWithText = gathered;
-        inlineSynthBlocks = [
-          { type: 'text', text: gathered },
-          {
-            type: 'quick_actions',
-            actions: [{ ...CONTINUE_REST_ACTION }],
-          },
-        ];
-      };
 
       for (let round = 0; round < effectiveMaxRounds; round++) {
         assertTurnActive();
@@ -836,16 +807,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           },
         };
         // The host sees progress only: text goes out after grounding and the safety guard (#1042).
-        let roundResult: LlmToolResult;
-        try {
-          roundResult = await timer.measure('model', () => generateWithTools(modelReq));
-        } catch (err) {
-          const gathered = toolResultsForGrounding.length > 0;
-          if (!gathered || !ranOutOfTime(err, turnDeadline)) throw err;
-          assertTurnActive();
-          if (!proposedAction) finishWithGathered();
-          break;
-        }
+        const roundResult = await timer.measure('model', () => generateWithTools(modelReq));
         turnCreditsConsumed += roundResult.creditsConsumed;
         assertTurnActive();
 
@@ -1096,7 +1058,27 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           !turnDeadline.hasRoomForAnotherRound() ||
           turnCreditsConsumed >= orgSettings.turnCreditCeiling
         ) {
-          finishWithGathered(roundResult.text);
+          const openStepsNote = describeOpenPlanSteps(taskPlan.getOpenSteps());
+          // Phase 7 telemetry: the completion check (above) found an open goal when the turn ran
+          // out of rounds/budget — see dashboardAssistantTurnTiming.ts#completion_check_miss.
+          if (openStepsNote) timer.markCompletionCheckMiss();
+          const base =
+            (roundResult.text ?? '').trim() ||
+            (finalText || '').trim() ||
+            summarizeGatheredToolResults(toolResultsForGrounding) ||
+            openStepsNote ||
+            'I gathered part of that.';
+          const gathered =
+            openStepsNote && base !== openStepsNote ? `${base} ${openStepsNote}` : base;
+          finalText = gathered;
+          skipBlockSynthWithText = gathered;
+          inlineSynthBlocks = [
+            { type: 'text', text: gathered },
+            {
+              type: 'quick_actions',
+              actions: [{ ...CONTINUE_REST_ACTION }],
+            },
+          ];
           break;
         }
       }
