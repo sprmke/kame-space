@@ -35,6 +35,7 @@ serveAuthenticated('voice-receptionist-voice-preview', async (req, user) => {
   try {
     await assertOrgAndPropertyAiQuota(ctx.org.id, null, 'voice_receptionist');
   } catch (err) {
+    if (isAiQuotaError(err) && !err.upgradeHook) return jsonError(req, err.message, 429);
     if (isAiQuotaError(err) || isAiPlatformDisabledError(err)) {
       return jsonUpgradeHook(req, err.message, { feature: 'aiReceptionist' });
     }

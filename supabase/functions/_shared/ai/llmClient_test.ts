@@ -571,8 +571,9 @@ Deno.test('generateText - an image-heavy receipt on Claude never costs a host mo
   assert(claude.credits > 0 && claude.credits <= gemini.credits, `${claude.credits} credits`);
 });
 
-Deno.test('generateText - a paid attempt that failed over counts as real cost only', async () => {
-  const orgDay: Record<string, number>[] = [];
+Deno.test('generateText - a paid attempt that failed over is absorbed, not charged', async () => {
+  const orgDay: Record<string, unknown>[] = [];
+  const absorbed: Record<string, unknown>[] = [];
   await withEnv(
     {
       SUPABASE_URL: 'https://db.test',
@@ -582,9 +583,8 @@ Deno.test('generateText - a paid attempt that failed over counts as real cost on
     },
     async () => {
       stubFetch(({ url, body }) => {
-        if (url.includes('/rpc/increment_ai_platform_usage_daily')) {
-          orgDay.push(body as Record<string, number>);
-        }
+        if (url.includes('/rpc/increment_ai_platform_usage_daily')) orgDay.push(body);
+        if (url.includes('/rpc/add_ai_platform_absorbed_cost')) absorbed.push(body);
         if (url.startsWith('https://db.test')) return Response.json([]);
         return url.includes('anthropic')
           ? Response.json({
@@ -608,8 +608,12 @@ Deno.test('generateText - a paid attempt that failed over counts as real cost on
   const claude = getModelConfig('receipt_validation').chain.find(
     (s) => s.provider === 'anthropic'
   )!;
-  const failed = orgDay.find((row) => row.p_call_count === 0);
-  assertEquals(orgDay.length, 2);
-  assertEquals(failed?.p_estimated_cost_usd, claude.inputUsdPer1M);
-  assertEquals([failed?.p_charged_cost_usd, failed?.p_credits_consumed], [0, 0]);
+  assertEquals(
+    absorbed.map((row) => [row.p_organization_id, row.p_cost_usd]),
+    [['org-1', claude.inputUsdPer1M]]
+  );
+  assertEquals(
+    orgDay.map((row) => row.p_call_count),
+    [1]
+  );
 });

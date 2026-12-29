@@ -23,6 +23,7 @@ import {
   type ResolvedAiLimits,
 } from './aiLimitResolver.ts';
 import {
+  getAiPlatformGlobalSettings,
   orgRealCostStopped,
   upsertAiPlatformOrgSettings,
   upsertAiPlatformPropertySettings,
@@ -722,13 +723,14 @@ export async function loadMatrix(filters: MatrixFilters): Promise<{
   const orgRows = (orgs ?? []).slice(0, MATRIX_ORG_CAP);
   const ids = orgRows.map((o) => String(o.id));
 
-  const [resolved, enabledRes, usageRes] = await Promise.all([
+  const [resolved, { enforceQuotas }, enabledRes, usageRes] = await Promise.all([
     resolveOrgAiLimitsBatch(ids),
+    getAiPlatformGlobalSettings(),
     sb.from('ai_platform_org_settings').select('organization_id, enabled').limit(50_000),
     sb
       .from('ai_platform_usage_daily')
       .select(
-        'organization_id, usage_date, call_count, estimated_cost_usd, charged_cost_usd, credits_consumed'
+        'organization_id, usage_date, call_count, estimated_cost_usd, charged_cost_usd, absorbed_cost_usd, credits_consumed'
       )
       .gte('usage_date', monthStartUtc())
       .limit(200_000),
@@ -757,7 +759,10 @@ export async function loadMatrix(filters: MatrixFilters): Promise<{
     if (r.usage_date === today) {
       u.todayCalls += Number(r.call_count ?? 0);
       u.todayCostUsd += Number(r.charged_cost_usd ?? 0);
-      todayRealCostUsd.set(id, Number(r.estimated_cost_usd ?? 0));
+      todayRealCostUsd.set(
+        id,
+        Number(r.estimated_cost_usd ?? 0) + Number(r.absorbed_cost_usd ?? 0)
+      );
     }
     usage.set(id, u);
   }
@@ -781,7 +786,8 @@ export async function loadMatrix(filters: MatrixFilters): Promise<{
       u.todayCalls >= (l.dailyCallLimit.value ?? Infinity) ||
       u.monthCalls >= (l.monthlyCallLimit.value ?? Infinity) ||
       u.todayCostUsd >= (l.dailyCostUsdLimit.value ?? Infinity) ||
-      orgRealCostStopped(todayRealCostUsd.get(id) ?? 0, l.dailyCostUsdLimit.value ?? Infinity);
+      (enforceQuotas &&
+        orgRealCostStopped(todayRealCostUsd.get(id) ?? 0, l.dailyCostUsdLimit.value ?? Infinity));
     all.push({
       organizationId: id,
       name: String(o.name),

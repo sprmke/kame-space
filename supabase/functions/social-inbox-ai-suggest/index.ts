@@ -93,7 +93,11 @@ serveAuthenticated('social-inbox-ai-suggest', async (req, user) => {
     });
   } catch (e) {
     if (isAiQuotaError(e)) {
-      return jsonResponse(req, { success: false, error: e.message, upgradeHook: true }, 429);
+      return jsonResponse(
+        req,
+        { success: false, error: e.message, upgradeHook: e.upgradeHook },
+        429
+      );
     }
     if (isAiPlatformDisabledError(e)) {
       return jsonError(req, e.message, 503);

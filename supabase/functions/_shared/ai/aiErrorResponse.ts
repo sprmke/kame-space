@@ -23,7 +23,11 @@ export function aiErrorResponse(
   fallback = HOST_FACING_GENERATION_FAILED
 ): Response | Promise<Response> {
   if (isAiQuotaError(err)) {
-    return jsonResponse(req, { success: false, error: err.message, upgradeHook: true }, 429);
+    return jsonResponse(
+      req,
+      { success: false, error: err.message, upgradeHook: err.upgradeHook },
+      429
+    );
   }
   if (isAiPlatformDisabledError(err) || isAiFeatureDisabledError(err)) {
     return jsonError(req, err.message, 503);

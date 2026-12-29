@@ -178,7 +178,7 @@ function callStep(
   }
 }
 
-/** Adds a failed step's reported tokens to the provider and org real cost, then rethrows. */
+/** Adds a failed step's reported tokens to the provider and org spend, then rethrows. */
 function meterFailedStep(billing: LlmBilling, step: ChainStep, err: unknown): never {
   if (err instanceof AiProviderError && err.usage) {
     const costUsd = estimateTokenCostUsd(step, err.usage.inputTokens, err.usage.outputTokens);

@@ -357,9 +357,7 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
     return jsonError(req, TREND_UNAVAILABLE_MESSAGE, 400);
   }
   const trendContext = trend.ok ? trend.context : null;
-  const modelPrompt = trendContext
-    ? `${prompt}\n\n${buildTrendPromptBlock(trendContext)}`
-    : prompt;
+  const modelPrompt = trendContext ? `${prompt}\n\n${buildTrendPromptBlock(trendContext)}` : prompt;
 
   const enhancement = plan.parentJobId
     ? {
@@ -851,7 +849,7 @@ async function checkQuotaAndBudget(
     if (isAiQuotaError(err)) {
       return jsonResponse(
         req,
-        { success: false, error: (err as Error).message, upgradeHook: true },
+        { success: false, error: err.message, upgradeHook: err.upgradeHook },
         429
       );
     }

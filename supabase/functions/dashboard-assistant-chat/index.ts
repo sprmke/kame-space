@@ -1765,7 +1765,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
     if (isAiQuotaError(err)) {
       return jsonResponse(
         req,
-        { success: false, error: (err as Error).message, upgradeHook: true },
+        { success: false, error: err.message, upgradeHook: err.upgradeHook },
         429
       );
     }

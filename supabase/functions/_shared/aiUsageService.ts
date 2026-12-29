@@ -32,9 +32,12 @@ import {
 
 export class AiQuotaExceededError extends Error {
   readonly code = 'AI_QUOTA_EXCEEDED';
-  readonly upgradeHook = true;
 
-  constructor(message = 'AI usage limit reached for this organization') {
+  /** `upgradeHook` false: a higher plan does not lift this limit, so no upgrade is offered. */
+  constructor(
+    message = 'AI usage limit reached for this organization',
+    readonly upgradeHook = true
+  ) {
     super(message);
     this.name = 'AiQuotaExceededError';
   }
@@ -733,8 +736,8 @@ export function orgRealCostStopped(realCostUsd: number, dailyCostUsdLimit: numbe
 }
 
 /**
- * Refuses an AI call once the organization's real spend today reaches the stop. Separate from
- * `getOrgAiUsageSummary`, which hosts see and which holds only what they are charged.
+ * Refuses an AI call once the organization's real spend today, absorbed spend included, reaches
+ * the stop. Separate from `getOrgAiUsageSummary`, which hosts see.
  */
 async function assertOrgRealSpend(
   organizationId: string,
@@ -742,30 +745,33 @@ async function assertOrgRealSpend(
 ): Promise<void> {
   const { data, error } = await db()
     .from('ai_platform_usage_daily')
-    .select('estimated_cost_usd')
+    .select('estimated_cost_usd, absorbed_cost_usd')
     .eq('organization_id', organizationId)
     .eq('usage_date', todayUtcDate())
     .maybeSingle();
   if (error) throw new Error(error.message);
-  if (orgRealCostStopped(Number(data?.estimated_cost_usd ?? 0), dailyCostUsdLimit)) {
-    throw new AiQuotaExceededError('Daily AI limit reached for this organization');
+  const realCostUsd = Number(data?.estimated_cost_usd ?? 0) + Number(data?.absorbed_cost_usd ?? 0);
+  if (orgRealCostStopped(realCostUsd, dailyCostUsdLimit)) {
+    throw new AiQuotaExceededError(
+      'Daily AI limit reached for this organization. It resets at 8 AM Manila time.',
+      false
+    );
   }
 }
 
 /**
- * Adds spend the platform absorbs to the organization's real cost today, for the real-cost stop
- * and the platform ceiling. No call, credits or charge, so nothing a host sees or pays changes.
+ * Adds spend the platform absorbs to the organization's day, for the real-cost stop only. It has
+ * its own column, so host usage and the super admin spend figures do not change.
  */
-export async function recordOrgAbsorbedCost(organizationId: string, costUsd: number) {
-  const { error } = await db().rpc('increment_ai_platform_usage_daily', {
+export async function recordOrgAbsorbedCost(
+  organizationId: string,
+  costUsd: number
+): Promise<void> {
+  if (costUsd <= 0) return;
+  const { error } = await db().rpc('add_ai_platform_absorbed_cost', {
     p_organization_id: organizationId,
     p_usage_date: todayUtcDate(),
-    p_call_count: 0,
-    p_input_tokens: 0,
-    p_output_tokens: 0,
-    p_estimated_cost_usd: costUsd,
-    p_credits_consumed: 0,
-    p_charged_cost_usd: 0,
+    p_cost_usd: costUsd,
   });
   if (error) throw new Error(error.message);
 }
@@ -1162,8 +1168,8 @@ export async function assertPropertyAiQuotaOptional(
  * "Decision 2" in docs/workflow/in-progress/marketing-ai-image-quality-hardening.md — must
  * not go through that function, or a host generating images would silently eat the
  * enhancement's credits too. This writes the append-only audit row in
- * `ai_platform_usage_events` and adds the real cost to the org's day, which the platform
- * ceiling and the real-cost stop read — so the spend never reaches a host's balance.
+ * `ai_platform_usage_events`, which `super-admin-ai-usage` reads, and adds the cost to the
+ * org's absorbed cost, which the real-cost stop reads — so it never reaches a host's balance.
  *
  * Best-effort: a failure here must never block or fail the caller's already-completed
  * generation, so every error is caught and logged.

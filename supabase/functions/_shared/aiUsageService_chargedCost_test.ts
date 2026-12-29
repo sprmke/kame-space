@@ -4,6 +4,7 @@
  */
 import { assertEquals, assertRejects } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
+import { aiErrorResponse } from './ai/aiErrorResponse.ts';
 import { loadMatrix } from './aiLimitAdmin.ts';
 import { clearAiLimitCache } from './aiLimitResolver.ts';
 import {
@@ -29,6 +30,7 @@ function freshDay() {
     call_count: 0,
     estimated_cost_usd: 0,
     charged_cost_usd: 0,
+    absorbed_cost_usd: 0,
     credits_consumed: 0,
   };
 }
@@ -42,6 +44,10 @@ function fakeFetch(input: string | URL | Request, init?: RequestInit): Promise<R
     today.estimated_cost_usd += body.p_estimated_cost_usd;
     today.charged_cost_usd += body.p_charged_cost_usd;
     today.credits_consumed += body.p_credits_consumed;
+    return Promise.resolve(Response.json(null));
+  }
+  if (url.includes('/rpc/add_ai_platform_absorbed_cost')) {
+    today.absorbed_cost_usd += JSON.parse(String(init?.body)).p_cost_usd;
     return Promise.resolve(Response.json(null));
   }
   let rows: unknown[] = [];
@@ -131,6 +137,22 @@ Deno.test('an organization stops at 3 times its daily limit in real cost', async
   });
 });
 
+Deno.test('only the daily limit refusal offers an upgrade, not the real-cost stop', async () => {
+  const offersUpgrade = async () => {
+    const err = await assertRejects(gate, AiQuotaExceededError);
+    const res = await aiErrorResponse(new Request('https://db.test'), err, 'test');
+    return [res.status, (await res.json()).upgradeHook];
+  };
+  await withUsageDb({}, async () => {
+    await record(30, 2);
+    assertEquals(await offersUpgrade(), [429, false]);
+  });
+  await withUsageDb({}, async () => {
+    await record(10, 10);
+    assertEquals(await offersUpgrade(), [429, true]);
+  });
+});
+
 Deno.test("the real-cost stop follows the organization's own limit", async () => {
   await withUsageDb({ default_daily_cost_usd_limit: 0.1 }, async () => {
     await record(0.3, 0.05);
@@ -152,7 +174,7 @@ Deno.test('a call the platform absorbs counts toward the stop and never the host
       [summary.todayCostUsd, summary.monthCostUsd, summary.todayCreditsConsumed],
       [0, 0, 0]
     );
-    assertEquals(summary.todayCallCount, 0);
+    assertEquals([today.call_count, today.estimated_cost_usd], [0, 0]);
     await assertRejects(gate, AiQuotaExceededError, 'Daily AI limit reached');
   });
 });
@@ -172,5 +194,7 @@ Deno.test('the super admin list flags an organization stopped by its real cost',
     assertEquals([(await row()).usage.todayCostUsd, (await row()).breach], [2, false]);
     await record(0.01, 0);
     assertEquals((await row()).breach, true);
+    settings.enforce_quotas = false;
+    assertEquals((await row()).breach, false);
   });
 });
