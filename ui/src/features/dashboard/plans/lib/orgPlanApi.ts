@@ -1,6 +1,7 @@
 import type { PlanFeatures } from '@/features/dashboard/plans/lib/planFeatures';
 import type { VolumeDiscountTier } from '@/features/dashboard/plans/lib/planPricing';
 
+import type { ManualCheckout } from '@/lib/payments/manualPayment';
 import { supabase } from '@/lib/supabase/client';
 
 function supabaseBaseUrl(): string {
@@ -118,6 +119,17 @@ export type OrgPlanResponse = {
   pendingCheckoutPurpose?: OrgPaymentPurpose | null;
   transactions: OrgPaymentTransactionDto[];
   transactionsNextCursor?: string | null;
+  /** `manual` while PayMongo is off and a payee account exists. */
+  paymentMode?: 'online' | 'manual';
+  /** The open bank transfer payment, if any. */
+  manualPayment?: OrgManualPayment | null;
+};
+
+export type OrgManualCheckout = ManualCheckout & { expiresAt: string | null };
+
+export type OrgManualPayment = OrgManualCheckout & {
+  planId: string;
+  purpose: OrgPaymentPurpose | null;
 };
 
 /** A billing request the server refused on purpose, with a stable code the UI can act on. */
@@ -210,6 +222,8 @@ export type CreateOrgPlanCheckoutResult = {
   paidWithCredit: boolean;
   purpose: OrgPaymentPurpose;
   chargePhp: number;
+  /** Set while online payments are off: pay by bank transfer and upload the receipt. */
+  manual?: OrgManualCheckout | null;
 };
 
 /** First purchase, upgrade, renewal, retry and reactivation. Billing covers every billable

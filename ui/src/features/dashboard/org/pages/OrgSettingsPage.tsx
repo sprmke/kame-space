@@ -2,7 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { AlertTriangle, Award, Info, Save, ScrollText, Share2, Sparkles } from 'lucide-react';
+import {
+  AlertTriangle,
+  Award,
+  Info,
+  KeyRound,
+  Save,
+  ScrollText,
+  Share2,
+  Sparkles,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ActivitySettingsSection } from '@/features/dashboard/activity/components/ActivitySettingsSection';
@@ -14,6 +23,7 @@ import {
 } from '@/features/dashboard/bookings/components/AdminSectionNavLayout';
 import { RequireAdmin } from '@/features/dashboard/bookings/components/RequireAdmin';
 import { storedOrgSettingsMediaUrl } from '@/features/dashboard/lib/storedMediaDisplay';
+import { AgentAccessSettingsSection } from '@/features/dashboard/org/components/org-settings/AgentAccessSettingsSection';
 import { OrgAiSettingsSection } from '@/features/dashboard/org/components/org-settings/OrgAiSettingsSection';
 import {
   AI_SETTINGS_NAV_LABEL,
@@ -72,13 +82,14 @@ const SETTINGS_SECTIONS: AdminSectionNavItem[] = [
   { id: 'superhost', label: 'Superhost', icon: Award },
   { id: AI_SETTINGS_SECTION_ID, label: AI_SETTINGS_NAV_LABEL, icon: Sparkles },
   { id: 'activity', label: 'Activity', icon: ScrollText },
+  { id: 'agent-access', label: 'Agent access', icon: KeyRound },
   { id: 'danger', label: 'Danger zone', icon: AlertTriangle },
 ];
 
 const SETTINGS_SECTION_GROUP_IDS: { label: string; ids: string[] }[] = [
   { label: 'Profile', ids: ['basic', 'branding', 'superhost'] },
   { label: 'AI', ids: [AI_SETTINGS_SECTION_ID] },
-  { label: 'Account', ids: ['activity', 'danger'] },
+  { label: 'Account', ids: ['activity', 'agent-access', 'danger'] },
 ];
 
 function buildSettingsSectionGroups(navSections: AdminSectionNavItem[]): AdminSectionNavGroup[] {
@@ -568,6 +579,10 @@ export function OrgSettingsPage() {
                 <ActivitySettingsSection scope="org" />
               </AdminSection>
             ) : null}
+
+            <AdminSection id="agent-access" title="Agent access" icon={KeyRound}>
+              <AgentAccessSettingsSection />
+            </AdminSection>
 
             {canDeleteOrganization ? (
               <OrgDangerZoneSection
