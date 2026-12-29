@@ -91,10 +91,11 @@ plan can always be explained after the defaults change.
 `generate` with `mode: 'ai'` runs the rules skeleton first, then `maybeDraftPlanBriefs` rewrites the
 words for those exact items. The model cannot add an item, a date, a time or a channel. Item copy
 goes through `marketingPlanGuard`, which rejects any number or month the item's claims do not
-support (the plan summary is not checked yet, #1051). A property name with a digit or a month
-("Azure North 1204") would fail that check, so the model is not given it and is told not to name the
-property. Rejected or unavailable AI leaves rules copy in place, and the plan records `mode`,
-`credits_consumed` and the prompt id and version.
+support (the plan summary is not checked yet, #1051). The guard would reject a property name with a
+digit or a month ("Azure North 1204") in any item whose claims do not have that number or month, so
+the `Property:` fact is left out for such a name and the model is told not to name the property. An
+event name or a stored title can still contain it (#1063). Rejected or unavailable AI leaves rules
+copy in place, and the plan records `mode`, `credits_consumed` and the prompt id and version.
 
 Credits are derived rather than hand-priced: `recordAiUsage` divides the measured token cost by the
 platform credit unit (`credit_unit_usd`, default `$0.001`). A brief is roughly 2,000 input and 1,000

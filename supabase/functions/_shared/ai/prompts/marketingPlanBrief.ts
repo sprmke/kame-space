@@ -63,8 +63,8 @@ const LANGUAGE_RULE: Record<PlanBriefPromptInput['language'], string> = {
 };
 
 /**
- * A name with a digit or a month ("Azure North 1204", "May Residences") would fail the fact guard
- * in every item that uses it, so the model is not given it (#900).
+ * A name with a digit or a month ("Azure North 1204", "May Residences") fails the fact guard in
+ * items whose claims do not have that number or month, so the model is not given it (#900).
  */
 function nameForModel(propertyName: string): string | null {
   const fails = /\p{N}/u.test(propertyName) || guardPlanCopy(propertyName, {}).length > 0;
