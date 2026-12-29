@@ -32,6 +32,7 @@ import {
 } from './aiModelRouter.ts';
 import { extractGeminiUsage } from './aiGeminiKeys.ts';
 import { runAfterResponse } from './backgroundTask.ts';
+import { HOST_FACING_BUSY, HOST_FACING_GENERATION_FAILED } from './hostFacingError.ts';
 import { PROPERTY_MEDIA_BUCKET } from './propertyMedia.ts';
 import {
   estimateImageCostUsd,
@@ -102,6 +103,11 @@ export type ReferenceInlineData = { mimeType: string; data: string };
  *  edge function's 256 MB of memory. */
 export const MAX_REFERENCE_TOTAL_BYTES = 30 * 1024 * 1024;
 
+export function referencesFit(references: Array<{ byte_size: number }>): boolean {
+  const total = references.reduce((sum, reference) => sum + reference.byte_size, 0);
+  return total <= MAX_REFERENCE_TOTAL_BYTES;
+}
+
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
   const chunk = 0x8000;
@@ -163,7 +169,7 @@ const PROVIDER_TIMEOUT_MS = 45_000;
 /** OpenAI's larger and `high` quality images take longer than Gemini's. */
 const OPENAI_TIMEOUT_MS = 90_000;
 
-/** All steps together stay under the edge function's 150 s wall clock. */
+/** From the request start; leaves 30 s of the edge function's 150 s to save the image and answer. */
 const IMAGE_DEADLINE_MS = 120_000;
 
 /** Kept free for the last step, so two slow providers cannot use up the whole deadline. */
@@ -176,6 +182,8 @@ export type GenerateMarketingImageInput = {
   aspectRatio: string;
   imageSize: string;
   references: ReferenceImage[];
+  /** When the request came in, so the work before this call counts toward the deadline too. */
+  startedAt?: number;
 };
 
 const IMAGE_STEPS = [
@@ -200,8 +208,29 @@ const GEMINI_POLICY_FINISH_REASONS: ReadonlySet<string> = new Set([
   'PUP_LIMITED_DISABLED',
 ]);
 
+const POLICY_VENDOR_CODES: ReadonlySet<string> = new Set([
+  'moderation_blocked',
+  'content_policy_violation',
+]);
+
+/** Either vendor refused the prompt or a photo with an HTTP error instead of a finish reason. */
+function isPolicyRejection(err: AiProviderError): boolean {
+  if (err.vendorCode && POLICY_VENDOR_CODES.has(err.vendorCode)) return true;
+  return (
+    err.code === 'bad_request' &&
+    /safety|moderation|responsible ai|prohibited|(content|usage) polic/i.test(err.message)
+  );
+}
+
 /** The model could not produce an image this time; another provider may. */
 class NoImageError extends GenerationProviderError {}
+
+/** The host sees this and it is saved on the job, so a provider's own words stay in the log. */
+function hostMessage(err: AiProviderError): string {
+  if (err.code === 'timeout') return 'Image generation timed out';
+  const busy = err.retryable || err.code === 'rate_limited' || err.code === 'quota_exhausted';
+  return busy ? HOST_FACING_BUSY : HOST_FACING_GENERATION_FAILED;
+}
 
 /** Unreadable base64 is the provider's fault, so the next step runs. */
 function decodeImage(base64: string): Uint8Array<ArrayBuffer> {
@@ -239,8 +268,8 @@ export async function generateMarketingImage(
   if (steps.length === 0) {
     throw new GenerationProviderError('Image generation is not available right now');
   }
-  const deadlineAt = Date.now() + IMAGE_DEADLINE_MS;
-  let lastError: GenerationProviderError | GenerationOutputError | null = null;
+  const deadlineAt = (input.startedAt ?? Date.now()) + IMAGE_DEADLINE_MS;
+  let lastError: unknown = null;
   for (const [index, step] of steps.entries()) {
     const last = index === steps.length - 1;
     const transport: TransportOptions = {
@@ -256,22 +285,18 @@ export async function generateMarketingImage(
       await assertUsableImage(image, input.aspectRatio);
       return image;
     } catch (err) {
+      if (err instanceof GenerationSafetyError) throw err;
       if (err instanceof AiProviderError) {
-        if (err.code === 'aborted') throw new GenerationProviderError(err.message);
-        if (
-          step === 'openai' &&
-          err.code === 'bad_request' &&
-          (err.vendorCode === 'moderation_blocked' || /safety|moderation/i.test(err.message))
-        ) {
-          throw new GenerationSafetyError();
-        }
-        lastError = new GenerationProviderError(
-          err.code === 'timeout' ? 'Image generation timed out' : err.message
-        );
+        console.warn(`[marketingImageGenerationAi] ${step} failed:`, err.code, err.message);
+        if (err.code === 'aborted') throw new GenerationProviderError(hostMessage(err));
+        if (isPolicyRejection(err)) throw new GenerationSafetyError();
+        lastError = new GenerationProviderError(hostMessage(err));
       } else if (err instanceof NoImageError || err instanceof GenerationOutputError) {
         lastError = err;
       } else {
-        throw err;
+        // The answer had a shape the parser cannot walk: that provider's fault, so move on.
+        console.warn(`[marketingImageGenerationAi] unreadable answer from ${step}:`, err);
+        lastError = new NoImageError('The model did not return an image. Try rephrasing.');
       }
     }
   }
@@ -374,6 +399,24 @@ export function openAiImageSize(aspectRatio: string, imageSize: string): string 
   return `${width}x${height}`;
 }
 
+function openAiImageCostUsd(input: number, imageInput: number, output: number): number {
+  return (
+    ((input - imageInput) * OPENAI_IMAGE_MODEL.textInputUsdPer1M +
+      imageInput * OPENAI_IMAGE_MODEL.imageInputUsdPer1M +
+      output * OPENAI_IMAGE_MODEL.outputUsdPer1M) /
+    1_000_000
+  );
+}
+
+const TIER_BY_QUALITY = { low: 'draft', medium: 'standard', high: 'premium' } as const;
+
+/** What an image counts for when the answer does not say what it used. */
+function listPriceUsd({ config, imageSize }: GenerateMarketingImageInput): number {
+  return isImageSize(imageSize)
+    ? estimateImageCostUsd(TIER_BY_QUALITY[config.openAiQuality], imageSize)
+    : 0;
+}
+
 async function generateWithOpenAi(
   input: GenerateMarketingImageInput,
   transport: TransportOptions
@@ -414,17 +457,16 @@ async function generateWithOpenAi(
   const inputTokens = json?.usage?.input_tokens ?? 0;
   const outputTokens = json?.usage?.output_tokens ?? 0;
   const imageInputTokens = json?.usage?.input_tokens_details?.image_tokens ?? 0;
+  const image = json?.data?.[0]?.b64_json;
   const costUsd =
-    ((inputTokens - imageInputTokens) * OPENAI_IMAGE_MODEL.textInputUsdPer1M +
-      imageInputTokens * OPENAI_IMAGE_MODEL.imageInputUsdPer1M +
-      outputTokens * OPENAI_IMAGE_MODEL.outputUsdPer1M) /
-    1_000_000;
+    image && !(outputTokens > 0)
+      ? listPriceUsd(input)
+      : openAiImageCostUsd(inputTokens, imageInputTokens, outputTokens);
   // Counted even when no image came back: OpenAI still charged for it.
   await runAfterResponse('ai-provider-spend', () => recordProviderSpend('openai', costUsd));
 
-  const data = json?.data?.[0]?.b64_json;
-  if (!data) throw new NoImageError('The model did not return an image. Try rephrasing.');
-  const bytes = decodeImage(data);
+  if (!image) throw new NoImageError('The model did not return an image. Try rephrasing.');
+  const bytes = decodeImage(image);
   const dimensions = readImageDimensions(bytes);
   return {
     bytes,

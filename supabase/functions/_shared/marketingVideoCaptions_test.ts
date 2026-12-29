@@ -232,7 +232,19 @@ for (const [name, answer] of [
   ['breaks off', () => brokenBody(new TypeError('connection reset'))],
   ['is not JSON', () => new Response('<html>')],
   ['has no transcript', () => Response.json({})],
-  ['has no word timings', () => Response.json({ text: 'Hello', words: [] })],
+  ['is null', () => Response.json(null)],
+  ['has no words', () => Response.json({ text: 'Hello', words: [] })],
+  [
+    'has timings but no words',
+    () => Response.json({ text: 'Hello', words: [{ word: '', start: 0, end: 1 }] }),
+  ],
+  [
+    'says the spend limit is reached',
+    () => Response.json({ error: { code: 'blocked_api_access' } }, { status: 400 }),
+  ],
+  ['says the model is gone', () => new Response('{}', { status: 404 })],
+  ['asks for payment', () => new Response('', { status: 402 })],
+  ['has no word timings', () => Response.json({ text: 'Hello', words: [{ word: 'Hello' }] })],
 ] as const) {
   Deno.test(`a Groq answer that ${name} still goes to OpenAI`, async () => {
     const urls: string[] = [];

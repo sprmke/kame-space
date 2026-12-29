@@ -9,13 +9,14 @@
  * Plan: docs/workflow/in-progress/marketing-video-editor-mobile-first-refine.md §4.9.
  */
 
-import { stepsWithinBudget } from './ai/providerBudget.ts';
+import { recordProviderSpend, stepsWithinBudget } from './ai/providerBudget.ts';
 import { providerKeys } from './ai/providers.ts';
 import {
   SpeechProviderError,
   transcribeSpeech,
   type SpeechProvider,
 } from './ai/speechTransport.ts';
+import { runAfterResponse } from './backgroundTask.ts';
 
 export const CAPTION_AUDIO_MAX_BYTES = 2 * 1024 * 1024;
 /** The editor caps a video at 60 s; allow a little slack for container rounding. */
@@ -151,10 +152,12 @@ export type TranscribeResult = {
   step: CaptionStep;
 };
 
+/** Account, key or model problems: the audio is fine, so the next provider can take it. */
+const ACCOUNT_STATUSES: ReadonlySet<number | null> = new Set([401, 402, 403, 404]);
+
 function failsOver(error: unknown): boolean {
   return (
-    error instanceof SpeechProviderError &&
-    (error.retryable || error.status === 401 || error.status === 403)
+    error instanceof SpeechProviderError && (error.retryable || ACCOUNT_STATUSES.has(error.status))
   );
 }
 
@@ -208,6 +211,13 @@ export async function transcribeCaptions(input: {
         step,
       };
     } catch (error) {
+      if (error instanceof SpeechProviderError && error.status === 200) {
+        // An unusable answer is still billed. Its length is unknown, so it counts as the longest.
+        const spent = captionCostUsd(CAPTION_AUDIO_MAX_SECONDS, step);
+        await runAfterResponse('ai-provider-spend', () =>
+          recordProviderSpend(step.provider, spent)
+        );
+      }
       if (input.signal?.aborted || !failsOver(error)) throw error;
       lastError = error;
     }

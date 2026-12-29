@@ -65,7 +65,7 @@ import {
   imageCreditCapUsd,
   isGenerationSafetyError,
   loadReferenceImages,
-  MAX_REFERENCE_TOTAL_BYTES,
+  referencesFit,
   toInlineData,
   type ReferenceInlineData,
 } from '../_shared/marketingImageGenerationAi.ts';
@@ -93,6 +93,7 @@ import {
   MARKETING_IMAGE_GENERATE_FEATURE,
   MARKETING_VIDEO_GENERATE_FEATURE,
 } from '../_shared/marketingGenerationFeatureConfig.ts';
+import { MAX_PROPERTY_IMAGE_BYTES } from '../_shared/propertyMedia.ts';
 import {
   extensionForVisualMime,
   marketingGenerationStoragePath,
@@ -112,6 +113,9 @@ import { capturePostHogEvent } from '../_shared/posthog.ts';
 const MAX_REFERENCE_IDS = 14;
 /** Video jobs run for up to ~6 minutes (Veo p99); expire the row if it never finishes. */
 const VIDEO_JOB_TTL_MS = 45 * 60_000;
+
+/** Past the function's own 150 s limit: a job still open then lost its function mid-image. */
+const IMAGE_JOB_TTL_MS = 10 * 60_000;
 /** Formats Veo accepts for the first frame. */
 const VIDEO_START_FRAME_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
@@ -136,6 +140,7 @@ type SessionPlan = {
 };
 
 serveAuthenticated('generate-marketing-media', async (req) => {
+  const startedAt = Date.now();
   if (req.method !== 'POST') {
     return jsonError(req, 'Method not allowed', 405);
   }
@@ -262,11 +267,11 @@ serveAuthenticated('generate-marketing-media', async (req) => {
       body,
       feature,
       plan,
+      startedAt,
     });
   }
 
-  const referenceBytes = references.reduce((sum, row) => sum + row.byte_size, 0);
-  if (referenceBytes > MAX_REFERENCE_TOTAL_BYTES) {
+  if (!referencesFit(references)) {
     return jsonError(req, 'These photos are too large together. Remove some and try again.', 400);
   }
 
@@ -283,6 +288,7 @@ serveAuthenticated('generate-marketing-media', async (req) => {
     body,
     feature,
     plan,
+    startedAt,
   });
 });
 
@@ -299,6 +305,7 @@ type GenerationRequestContext = {
   body: Record<string, unknown>;
   feature: 'marketing_image_generate' | 'marketing_video_generate';
   plan: SessionPlan;
+  startedAt: number;
 };
 
 async function handleImageGeneration(req: Request, ctx: GenerationRequestContext) {
@@ -314,6 +321,7 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
     references,
     body,
     plan,
+    startedAt,
   } = ctx;
   const sampleId = readSampleId(body.sampleId);
 
@@ -429,6 +437,7 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
     estimatedCredits,
     estimatedCostUsd: 0,
     triggeredBy: actorUserId,
+    expiresAt: new Date(Date.now() + IMAGE_JOB_TTL_MS).toISOString(),
   });
   const jobId = String(job.id);
 
@@ -440,6 +449,7 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
       aspectRatio: options.aspectRatio,
       imageSize: options.imageSize,
       references: await loadReferenceImages(sb, references),
+      startedAt,
     });
 
     const storagePath = marketingGenerationStoragePath(
@@ -947,7 +957,7 @@ async function planGenerationSession(
       storage_path: String(parent.output_storage_path),
       public_url: String(parent.output_url ?? ''),
       mime_type: String(parent.output_mime_type ?? 'image/png'),
-      byte_size: Number(parent.output_bytes ?? 0),
+      byte_size: Number(parent.output_bytes ?? MAX_PROPERTY_IMAGE_BYTES),
     };
   } else if (parent && mediaType === 'video') {
     // Same start photo as the clip being refined, when it is still in the library

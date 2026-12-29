@@ -11,6 +11,9 @@ export const TRANSCRIPTION_URLS = {
   openai: 'https://api.openai.com/v1/audio/transcriptions',
 } as const;
 
+/** Groq answers 400 with this code for every key once the monthly spend limit is reached. */
+const GROQ_SPEND_LIMIT_CODE = 'blocked_api_access';
+
 export type SpeechProvider = keyof typeof TRANSCRIPTION_URLS;
 
 export class SpeechProviderError extends Error {
@@ -67,7 +70,11 @@ export async function transcribeSpeech(input: {
   }
 
   if (!response.ok) {
-    const retryable = response.status === 429 || response.status >= 500;
+    const body = await response.json().catch(() => null);
+    const retryable =
+      response.status === 429 ||
+      response.status >= 500 ||
+      body?.error?.code === GROQ_SPEND_LIMIT_CODE;
     throw new SpeechProviderError(
       `Speech service returned ${response.status}`,
       retryable,
@@ -80,13 +87,24 @@ export async function transcribeSpeech(input: {
     json = await response.json();
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    throw new SpeechProviderError('Speech service sent an unreadable answer', true);
+    throw new SpeechProviderError(
+      'Speech service sent an unreadable answer',
+      true,
+      response.status
+    );
   }
-  // Silence comes back with an empty text or word list; words without timings are no use here.
-  const timed = Array.isArray(json?.words) ? json.words.length : null;
+  const words = Array.isArray(json?.words) ? json.words : null;
   const text = typeof json?.text === 'string' ? json.text.trim() : null;
-  if (text ? !timed : text === null && timed === null) {
-    throw new SpeechProviderError('Speech service sent an answer without a transcript', true);
+  const silent = text === '' || (text === null && words?.length === 0);
+  const timed = words?.some(
+    (word) => Number.isFinite(word?.end) && typeof word.word === 'string' && word.word.trim()
+  );
+  if (!silent && !timed) {
+    throw new SpeechProviderError(
+      'Speech service sent an answer without word timings',
+      true,
+      response.status
+    );
   }
   return {
     words: json.words,
