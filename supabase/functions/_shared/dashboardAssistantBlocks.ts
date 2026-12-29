@@ -345,12 +345,21 @@ function sanitizeDataTable(block: Extract<ChatBlock, { type: 'data_table' }>): C
     );
 
   if (kept.length === 0) return null;
-  const { rowTargets: _rowTargets, ...rest } = block;
+  const { rowTargets: _rowTargets, phoneColumns, ...rest } = block;
+  // A phone shows only these, so a name the table does not have must not hide the others.
+  const hints = Array.isArray(phoneColumns)
+    ? phoneColumns.map((name) => String(name).trim().toLowerCase())
+    : [];
+  const shown = columns.filter((col) => hints.includes(col.toLowerCase()));
   const rows = kept.map((entry) => entry.row);
   const rowTargets = kept.map((entry) => entry.target);
-  return rowTargets.some(Boolean)
-    ? { ...rest, columns, rows, rowTargets }
-    : { ...rest, columns, rows };
+  return {
+    ...rest,
+    ...(shown.length > 0 && { phoneColumns: shown }),
+    columns,
+    rows,
+    ...(rowTargets.some(Boolean) && { rowTargets }),
+  };
 }
 
 function asRowTarget(value: unknown): DataTableRowTarget | null {

@@ -96,16 +96,17 @@ const TEXTS: ReadonlySet<string> = new Set([
   'prompt',
 ]);
 
-/** A card or a row in one: every field is a plain value, except the lists and groups cards have. The
- * browser loads a picture at once, so its address must come from a tool result. */
-function isDrawable(entry: unknown, groundingText: string): boolean {
+/** Fields only the server sets: `hydrated` spares a card the grounding check, a row target opens a
+ * booking, and the browser loads a picture at once. */
+const SERVER_FIELDS: ReadonlySet<string> = new Set(['hydrated', 'rowTargets', 'imageUrl']);
+
+/** A card or a row in one: every field is a plain value, except the lists and groups cards have. */
+function isDrawable(entry: unknown): boolean {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
   return Object.entries(entry).every(([name, value]) => {
     if (value === null || value === undefined) return true;
-    if (LISTS.has(name))
-      return Array.isArray(value) && value.every((row) => isDrawable(row, groundingText));
-    if (GROUPS.has(name)) return isDrawable(value, groundingText);
-    if (name === 'imageUrl') return typeof value === 'string' && groundingText.includes(value);
+    if (LISTS.has(name)) return Array.isArray(value) && value.every(isDrawable);
+    if (GROUPS.has(name)) return isDrawable(value);
     if (TEXTS.has(name)) return typeof value === 'string';
     if (name === 'columns')
       return Array.isArray(value) && value.every((v) => typeof v === 'string');
@@ -115,10 +116,10 @@ function isDrawable(entry: unknown, groundingText: string): boolean {
 }
 
 /** A model can write a block with missing or wrong fields. That block goes, not the whole answer. */
-function isReadableBlock(block: unknown, groundingText: string): boolean {
+function isReadableBlock(block: unknown): boolean {
   const { type, title } = (block ?? {}) as { type?: unknown; title?: unknown };
   if (typeof (title ?? '') !== 'string') return false;
-  if (PASSED_ON.has(type) && !isDrawable(block, groundingText)) return false;
+  if (PASSED_ON.has(type) && !isDrawable(block)) return false;
   try {
     sanitizeAssistantChatBlocks([block as ChatBlock]);
     return true;
@@ -130,22 +131,15 @@ function isReadableBlock(block: unknown, groundingText: string): boolean {
 /** Stage 1: sanitize → hydrate from tools → drop ungrounded blocks → sanitize → never empty. */
 export function shapeCandidateBlocks(input: ShapeCandidateInput): ShapeCandidateResult {
   const draft = (input.draftText ?? '').trim();
-  const written = (
-    input.modelBlocks as Array<{
-      type?: unknown;
-      hydrated?: unknown;
-      phoneColumns?: unknown;
-      rowTargets?: unknown;
-    }>
-  )
-    .filter(
-      (block) => isReadableBlock(block, input.groundingText) && !SERVER_BLOCKS.has(block.type)
+  const modelBlocks: Array<{ type?: unknown }> = JSON.parse(
+    JSON.stringify(input.modelBlocks, (name, value) =>
+      SERVER_FIELDS.has(name) ? undefined : value
     )
-    // Only the server marks a card as built from tool results, which spares it the grounding check,
-    // and picks a table's phone columns and links, and only the submit handler marks a form as sent.
-    .map(({ hydrated: _hydrated, phoneColumns: _phone, rowTargets: _targets, ...block }) =>
-      block.type === 'dynamic_form' ? { ...block, status: 'pending' } : block
-    );
+  );
+  const written = modelBlocks
+    .filter((block) => isReadableBlock(block) && !SERVER_BLOCKS.has(block.type))
+    // Only the submit handler marks a form as sent.
+    .map((block) => (block.type === 'dynamic_form' ? { ...block, status: 'pending' } : block));
   const seed: unknown[] =
     written.length > 0 ? written : draft ? [{ type: 'text', text: draft }] : [];
 
