@@ -44,6 +44,9 @@ function stubModel(answerKey: (key: string) => string, extraIds: string[]): void
       Response.json({
         candidates: [{ content: { parts: [{ text }] } }],
         usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+        // The same answer in OpenAI's shape.
+        choices: [{ message: { content: text }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 10, completion_tokens: 5 },
       })
     );
   }) as typeof fetch;
@@ -51,6 +54,7 @@ function stubModel(answerKey: (key: string) => string, extraIds: string[]): void
 
 const ENV_KEYS = [
   'GEMINI_API_KEYS',
+  'OPENAI_API_KEY',
   'AI_RESPONSE_CACHE_DISABLED',
   'AI_CHAIN_OVERRIDE_MARKETING_PLAN_BRIEF',
 ] as const;
@@ -58,13 +62,15 @@ const ENV_KEYS = [
 async function draftWith(
   answerKey: (key: string) => string,
   items: PlanBriefItemInput[] = ITEMS,
-  extraIds: string[] = []
+  extraIds: string[] = [],
+  provider = 'gemini_free'
 ) {
   const realFetch = globalThis.fetch;
   const saved = ENV_KEYS.map((k) => [k, Deno.env.get(k)] as const);
   Deno.env.set('GEMINI_API_KEYS', 'free1');
+  Deno.env.set('OPENAI_API_KEY', 'test');
   Deno.env.set('AI_RESPONSE_CACHE_DISABLED', '1');
-  Deno.env.delete('AI_CHAIN_OVERRIDE_MARKETING_PLAN_BRIEF');
+  Deno.env.set('AI_CHAIN_OVERRIDE_MARKETING_PLAN_BRIEF', provider);
   resetKeyRotationForTests();
   resetBreakersForTests();
   stubModel(answerKey, extraIds);
@@ -98,7 +104,6 @@ Deno.test('draftPlanBriefs - keeps every brief when the model shortens item keys
     ITEMS.map((item) => item.key)
   );
   assertEquals(result.rejected, 0);
-  assertEquals(result.model, 'gemini-2.5-flash');
 });
 
 Deno.test('draftPlanBriefs - an id the model made up is still rejected', async () => {
@@ -124,4 +129,9 @@ Deno.test('draftPlanBriefs - an item left out of a long prompt gets no AI copy',
   assertEquals(result.copies.has('weekend_open:0'), true);
   assertEquals(result.copies.has('weekend_open:39'), false);
   assertEquals(result.rejected, 1);
+});
+
+Deno.test('draftPlanBriefs - reports the model that answered', async () => {
+  assertEquals((await draftWith((key) => key)).model, 'gemini-2.5-flash');
+  assertEquals((await draftWith((key) => key, ITEMS, [], 'openai')).model, 'gpt-5.4-mini');
 });

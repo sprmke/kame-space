@@ -71,6 +71,21 @@ function nameForModel(propertyName: string): string | null {
   return fails ? null : propertyName;
 }
 
+/** A name that is only a date, a number or a night count: it would match the item's own facts. */
+const DATE_OR_COUNT =
+  /^(?:\P{L}|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|nights?)\b)*$/iu;
+
+/** Swap a name the model is not given for "our place", so it cannot repeat it from another field. */
+function hideName(text: string, propertyName: string): string {
+  const name = propertyName.trim();
+  if (DATE_OR_COUNT.test(name)) return text;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(
+    new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, 'giu'),
+    'our place'
+  );
+}
+
 const PLAN_ITEMS_MAX_CHARS = 6_000;
 
 export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
@@ -80,6 +95,7 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
   sentKeys: string[];
 } {
   const name = nameForModel(input.propertyName);
+  const hostText = (text: string) => (name ? text : hideName(text, input.propertyName));
   const system = [
     'You write social captions for one short-term rental property.',
     'You are given a finished plan: the dates and times are already decided and are NOT yours to change.',
@@ -107,7 +123,7 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
   for (const item of input.items) {
     const line = [
       `- itemKey=${item.key} | ${item.opportunityType} | ${item.format} on ${item.channel}`,
-      `  why: ${item.evidence}`,
+      `  why: ${hostText(item.evidence)}`,
       `  claims: ${item.claimsSummary || 'none'}`,
     ].join('\n');
     itemChars += line.length + (itemLines.length > 0 ? 1 : 0);
@@ -119,9 +135,9 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
 
   const facts = [
     name ? `Property: ${name}` : null,
-    input.area ? `Area: ${input.area}` : null,
+    input.area ? `Area: ${hostText(input.area)}` : null,
     input.amenities.length > 0
-      ? `Amenities: ${input.amenities.slice(0, 20).join(', ')}`
+      ? `Amenities: ${hostText(input.amenities.slice(0, 20).join(', '))}`
       : 'Amenities: none recorded',
     `Plan horizon ends ${input.horizonEnd}.`,
   ]
