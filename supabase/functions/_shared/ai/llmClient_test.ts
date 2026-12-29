@@ -617,3 +617,49 @@ Deno.test('generateText - a paid attempt that failed over is absorbed, not charg
     [1]
   );
 });
+
+for (const backup of ['answers', 'fails'] as const) {
+  Deno.test(`generateText - absorbed spend is saved first when the backup ${backup}`, async () => {
+    const order: string[] = [];
+    await withEnv(
+      {
+        SUPABASE_URL: 'https://db.test',
+        SUPABASE_SERVICE_ROLE_KEY: 'test',
+        ANTHROPIC_API_KEY: 'key',
+        OPENAI_API_KEY: 'key',
+      },
+      async () => {
+        stubFetch(async ({ url }) => {
+          if (url.includes('/rpc/add_ai_platform_absorbed_cost')) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            order.push('saved');
+          }
+          if (url.startsWith('https://db.test')) return Response.json([]);
+          if (url.includes('anthropic')) {
+            return Response.json({
+              type: 'message',
+              content: [],
+              usage: { input_tokens: 1_000, output_tokens: 0 },
+            });
+          }
+          order.push('backup called');
+          return backup === 'answers'
+            ? Response.json({
+                choices: [{ message: { content: 'ok' } }],
+                usage: { prompt_tokens: 100, completion_tokens: 10 },
+              })
+            : new Response('bad request', { status: 400 });
+        });
+        await generateText({
+          ...baseRequest,
+          feature: 'receipt_validation',
+          billing: { organizationId: 'org-1', quotaChecked: true },
+        }).then(
+          () => order.push('answers'),
+          () => order.push('fails')
+        );
+      }
+    );
+    assertEquals(order, ['backup called', 'saved', backup]);
+  });
+}

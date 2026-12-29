@@ -179,16 +179,23 @@ function callStep(
 }
 
 /** Adds a failed step's reported tokens to the provider and org spend, then rethrows. */
-function meterFailedStep(billing: LlmBilling, step: ChainStep, err: unknown): never {
+function meterFailedStep(
+  billing: LlmBilling,
+  step: ChainStep,
+  err: unknown,
+  orgSpendWrites: Promise<void>[]
+): never {
   if (err instanceof AiProviderError && err.usage) {
     const costUsd = estimateTokenCostUsd(step, err.usage.inputTokens, err.usage.outputTokens);
-    // Not awaited: the next provider must not wait on the spend writes.
+    // Not awaited here: the next provider must not wait on the spend writes.
     void runAfterResponse('ai-provider-spend', () =>
       recordProviderSpend(providerVendor(step.provider), costUsd)
     );
     const { organizationId, mode } = billing;
     if (organizationId && mode !== 'none') {
-      void runAfterResponse('ai-org-spend', () => recordOrgAbsorbedCost(organizationId, costUsd));
+      const write = recordOrgAbsorbedCost(organizationId, costUsd);
+      orgSpendWrites.push(write);
+      void runAfterResponse('ai-org-spend', () => write);
     }
   }
   throw err;
@@ -220,6 +227,7 @@ async function callProviders(
     parts.every((p) => 'text' in p || acceptsMimeType(step.provider, p.inlineData.mimeType))
   );
   const { organizationId, mode } = req.billing;
+  const orgSpendWrites: Promise<void>[] = [];
   const { value, step, fallbackUsed } = await runChain(
     steps,
     (step, ctx) =>
@@ -231,7 +239,7 @@ async function callProviders(
         sessionId: requestId,
       }).then(
         (completion) => ({ ...completion, model: step.model }),
-        (err) => meterFailedStep(req.billing, step, err)
+        (err) => meterFailedStep(req.billing, step, err, orgSpendWrites)
       ),
     {
       deadlineMs: config.deadlineMs,
@@ -245,7 +253,7 @@ async function callProviders(
           'No AI provider is configured (GEMINI_API_KEY)'
         ),
     }
-  );
+  ).finally(() => Promise.allSettled(orgSpendWrites));
   return {
     raw: {
       ...value,

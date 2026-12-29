@@ -14,6 +14,7 @@ import {
   recordAiUsage,
   recordAiUsagePlatformOnly,
 } from './aiUsageService.ts';
+import { resolveVoiceReceptionistSessionBudget } from './voiceReceptionistService.ts';
 
 const ORG = 'org-1';
 const ENV_KEYS = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'AI_PLATFORM_DAILY_COST_USD_CAP'];
@@ -122,6 +123,23 @@ Deno.test('an organization stops at its daily limit in charged cost', async () =
   await withUsageDb({}, async () => {
     await record(10, 10);
     await assertRejects(gate, AiQuotaExceededError, 'Daily AI cost limit reached');
+  });
+});
+
+Deno.test('guest voice calls get shorter as the charged cost nears the daily limit', async () => {
+  await withUsageDb({}, async () => {
+    const maxSeconds = async (chargedCostUsd: number) => {
+      today.charged_cost_usd = chargedCostUsd;
+      // Above the limit of 10: only the charged cost may shorten or refuse a call.
+      today.estimated_cost_usd = 12;
+      const { dailyCostRemaining } = await getOrgAiUsageSummary(ORG);
+      return resolveVoiceReceptionistSessionBudget(540, dailyCostRemaining).effectiveMaxSeconds;
+    };
+    assertEquals(await maxSeconds(7), 540);
+    assertEquals(await maxSeconds(7.01), 180);
+    assertEquals(await maxSeconds(9), 180);
+    assertEquals(await maxSeconds(9.01), 90);
+    assertEquals(await maxSeconds(10), 0);
   });
 });
 
