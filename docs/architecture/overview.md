@@ -73,7 +73,7 @@ flowchart LR
   subgraph vendors [Vendors]
     R[Resend]
     P[PayMongo]
-    AI[Gemini / Groq / Veo]
+    AI[Claude / OpenAI / Gemini / Groq / Veo]
     M[Meta]
     TG[Telegram]
     PH[PostHog]
@@ -308,7 +308,7 @@ flowchart LR
   EF[Edge Functions]
   EF --> Resend[Resend email + inbound approvals]
   EF --> PayMongo[PayMongo checkout + webhooks]
-  EF --> Gemini[Gemini / Groq / Veo]
+  EF --> Gemini[Claude / OpenAI / Gemini / Groq / Veo]
   EF --> Meta[Meta Graph inbox + publish]
   EF --> Telegram[Telegram bots per property]
   EF --> PostHog[PostHog events + errors]
@@ -317,15 +317,15 @@ flowchart LR
   PN --> Push[push-fanout → preferences filter → Web Push]
 ```
 
-| Vendor              | Role                                                                                                                                                                                                                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Resend              | Transactional mail, GAF/pet inbound, bounce suppression                                                                                                                                                                                                                                     |
-| PayMongo            | Org subscription links + parking guest checkout. Switch: `platform_payment_settings.paymongo_enabled` (default off); when off and at least one payee account is saved, payers upload a transfer receipt (`submit-manual-payment`) and the super admin reviews it (`manual-payment-reviews`) |
-| Gemini / Groq / Veo | Receipt OCR, booking AI review, assistant, marketing image/video, analytics copy. All calls go through the `_shared/ai/` gateway ([`ai-platform.md`](ai-platform.md))                                                                                                                       |
-| Meta Graph          | Inbox DMs + marketing publish (parking has no Meta UI)                                                                                                                                                                                                                                      |
-| Telegram            | Per-property bots: marketing, staff, ops, finance, maintenance                                                                                                                                                                                                                              |
-| PostHog             | Product events + exceptions (UI catalog + edge conversions)                                                                                                                                                                                                                                 |
-| Google Maps         | Listing location pickers and public maps                                                                                                                                                                                                                                                    |
+| Vendor                                | Role                                                                                                                                                                                                                                                                                        |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Resend                                | Transactional mail, GAF/pet inbound, bounce suppression                                                                                                                                                                                                                                     |
+| PayMongo                              | Org subscription links + parking guest checkout. Switch: `platform_payment_settings.paymongo_enabled` (default off); when off and at least one payee account is saved, payers upload a transfer receipt (`submit-manual-payment`) and the super admin reviews it (`manual-payment-reviews`) |
+| Claude / OpenAI / Gemini / Groq / Veo | Receipt OCR, booking AI review, assistant, marketing image/video, analytics copy. All calls go through the `_shared/ai/` gateway, which tries each feature's provider chain in order ([`ai-platform.md`](ai-platform.md) §2a)                                                               |
+| Meta Graph                            | Inbox DMs + marketing publish (parking has no Meta UI)                                                                                                                                                                                                                                      |
+| Telegram                              | Per-property bots: marketing, staff, ops, finance, maintenance                                                                                                                                                                                                                              |
+| PostHog                               | Product events + exceptions (UI catalog + edge conversions)                                                                                                                                                                                                                                 |
+| Google Maps                           | Listing location pickers and public maps                                                                                                                                                                                                                                                    |
 
 **Cron examples:** `sd-refund-cron`, `calendar-sync-cron` (30m), `smart-pricing-cron`, `platform-billing-cron`, `expire-parking-broadcasts` (5m), `send-parking-reminders` and `complete-parking-bookings` (daily), five `telegram-*-cron` jobs, `meta-inbox-webhook-healthcheck`, `superhost-assessment-cron`, `analytics-ai-review-cron`, SQL-only `ai-data-retention-nightly`, `marketing-generation-sweeper` (1m), `activity-log-retention-cron`, `query-cache-sweep-cron`, `review-lifecycle-cron` (hourly). Hosted only; local has no `pg_cron` unless you install it. Runbook: [`scheduled-jobs-and-testing.md`](../archive/operations/scheduled-jobs-and-testing.md). Detail: [`integrations.md`](integrations.md).
 
