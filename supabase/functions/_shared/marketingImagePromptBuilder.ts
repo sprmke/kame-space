@@ -24,7 +24,7 @@
  */
 
 import { generateText } from './ai/llmClient.ts';
-import { AiProviderError, isGeminiConfigured } from './ai/llmTransport.ts';
+import { AiProviderError, isGeminiConfigured, type AiProvider } from './ai/llmTransport.ts';
 import { isPolicyRejection } from './ai/policyRefusal.ts';
 import { definePrompt } from './ai/prompt.ts';
 import { withUntrustedDataRule, wrapUntrusted } from './ai/untrusted.ts';
@@ -35,7 +35,7 @@ const FEATURE = 'marketing_image_prompt_enhance' as const;
 export const IMAGE_PROMPT_ENHANCE_PROMPT = definePrompt({
   id: 'marketing_image_prompt_enhance',
   // Bumped for the refusal check: answers cached before it could be part of a refusal.
-  version: '2026-12-29.1',
+  version: '2026-12-29.2',
 });
 
 /**
@@ -197,6 +197,9 @@ export function buildImageEditPrompt(input: { instruction: string; aspectRatio: 
   ].join('\n\n');
 }
 
+/** The model marks a scene with this. An answer without it can be a refusal in words. */
+const SCENE_MARKER = /^\W*SCENE\W*:\W*/i;
+
 export type EnhanceMarketingImagePromptInput = {
   organizationId: string;
   propertyId: string;
@@ -214,16 +217,16 @@ export type EnhanceMarketingImagePromptResult = {
   prompt: string;
   /** True only when the LLM rewrite ran and its output was used. */
   enhanced: boolean;
-  /** The provider refused the prompt itself: stop, never send it to an image model. */
-  refused?: boolean;
+  /** The provider that refused the prompt itself: no other provider may get it. */
+  refusedBy?: AiProvider;
 };
 
 /**
  * Rewrites the host's shorthand into a full scene description. Fail-open: any error,
  * non-ok response, empty output, or timeout falls back to the structured prompt and
  * returns `enhanced: false` — it never throws, so a caller can await this unconditionally
- * without a try/catch of its own. A refusal is not a failure: it comes back as `refused`, and the
- * caller must not send the prompt to any image model.
+ * without a try/catch of its own. A refusal also falls back, and comes back as `refusedBy`: the
+ * caller must not send the prompt to any other provider.
  */
 export async function enhanceMarketingImagePrompt(
   input: EnhanceMarketingImagePromptInput
@@ -244,8 +247,10 @@ export async function enhanceMarketingImagePrompt(
       'detailed scene description for a photorealistic image model. Follow this shape: ' +
       'subject and action, setting, lighting, camera angle and lens, in flowing sentences ' +
       '(not a keyword list). Stay under 120 words. Do not invent people, brand names, or ' +
-      "text to render. Do not contradict the host's request. Output only the finished " +
-      'scene description, nothing else. No preamble, no quotes, no labels.'
+      "text to render. Do not contradict the host's request. Start your answer " +
+      'with SCENE: and then write only the finished scene description, nothing else. No ' +
+      'preamble, no quotes, no other labels. If you will not describe the request, say so ' +
+      'without writing SCENE:.'
   );
 
   const userPrompt = [
@@ -285,10 +290,14 @@ export async function enhanceMarketingImagePrompt(
     });
     const text = result.text.trim();
     if (!text) return { prompt: fallback, enhanced: false };
-    return { prompt: text, enhanced: true };
+    const scene = text.replace(SCENE_MARKER, '');
+    if (scene === text) {
+      return { prompt: fallback, enhanced: false, refusedBy: result.provider };
+    }
+    return scene ? { prompt: scene, enhanced: true } : { prompt: fallback, enhanced: false };
   } catch (err) {
     if (err instanceof AiProviderError && isPolicyRejection(err)) {
-      return { prompt: fallback, enhanced: false, refused: true };
+      return { prompt: fallback, enhanced: false, refusedBy: err.provider };
     }
     console.warn('[marketingImagePromptBuilder] enhancement failed open:', (err as Error).message);
     return { prompt: fallback, enhanced: false };

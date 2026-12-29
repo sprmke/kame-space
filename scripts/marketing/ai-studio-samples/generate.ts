@@ -163,7 +163,6 @@ async function makePhoto(sample: PhotoSample) {
         actorUserId: null,
       })
     : null;
-  if (enhancement?.refused) throw new Error('Auto-improve refused this prompt');
   const config = getMarketingImageModel(sample.tier);
   const generated = await generateMarketingImage({
     config,
@@ -172,6 +171,7 @@ async function makePhoto(sample: PhotoSample) {
     aspectRatio: sample.aspect,
     imageSize: sample.imageSize,
     references: [reference],
+    refusedBy: enhancement?.refusedBy,
   });
   const { dir, n } = await nextAttempt(sample.id);
   const ext = generated.mimeType.includes('png') ? 'png' : 'jpg';

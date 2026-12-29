@@ -175,7 +175,9 @@ Deno.test('enhanceMarketingImagePrompt: uses the model output on a clean respons
             candidates: [
               {
                 content: {
-                  parts: [{ text: 'A photorealistic wide shot of a sunlit condo living room.' }],
+                  parts: [
+                    { text: 'SCENE: A photorealistic wide shot of a sunlit condo living room.' },
+                  ],
                 },
               },
             ],
@@ -288,6 +290,24 @@ const REFUSALS: Array<[string, unknown, number]> = [
     { candidates: [{ finishReason: 'SAFETY', content: { parts: [{ text: 'A wide' }] } }] },
     200,
   ],
+  [
+    'an answer in words',
+    {
+      candidates: [
+        {
+          finishReason: 'STOP',
+          content: { parts: [{ text: "I'm sorry, I can't help with that." }] },
+        },
+      ],
+    },
+    200,
+  ],
+  [
+    'an answer without the scene marker',
+    { candidates: [{ content: { parts: [{ text: 'No puedo ayudar con esa imagen.' }] } }] },
+    200,
+  ],
+  ['a 403 that does not say why', { error: { message: 'Request blocked.' } }, 403],
   ['a 400 policy error', { error: { message: 'Blocked by our safety system.' } }, 400],
   ['a 403 policy error', { error: { message: 'Violates the content policy.' } }, 403],
 ];
@@ -321,7 +341,7 @@ for (const [name, body, status] of REFUSALS) {
             property: PROPERTY,
             hasReferenceImages: false,
           });
-          assertEquals(result.refused, true);
+          assertEquals(result.refusedBy, 'gemini');
           assertEquals(result.enhanced, false);
           assertEquals(modelCalls.length, 1);
         } finally {
@@ -368,7 +388,9 @@ Deno.test(
           }
           return Promise.resolve(
             jsonResponse({
-              candidates: [{ content: { parts: [{ text: 'A photorealistic wide shot.' }] } }],
+              candidates: [
+                { content: { parts: [{ text: 'SCENE: A photorealistic wide shot.' }] } },
+              ],
               usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 20 },
             })
           );
@@ -418,7 +440,9 @@ Deno.test(
           }
           return Promise.resolve(
             jsonResponse({
-              candidates: [{ content: { parts: [{ text: 'A photorealistic wide shot.' }] } }],
+              candidates: [
+                { content: { parts: [{ text: 'SCENE: A photorealistic wide shot.' }] } },
+              ],
               usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 20 },
             })
           );

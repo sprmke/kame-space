@@ -5,7 +5,8 @@
 
 import { AiProviderError, UNREAD_BODY, type AiProvider } from './llmTransport.ts';
 
-/** Every documented Gemini policy stop. */
+/** Every finish reason that is a policy stop, plus the ones that do not say why: in doubt,
+ * the prompt goes nowhere else. */
 const GEMINI_POLICY_FINISH_REASONS: ReadonlySet<string> = new Set([
   'SAFETY',
   'PROHIBITED_CONTENT',
@@ -17,6 +18,8 @@ const GEMINI_POLICY_FINISH_REASONS: ReadonlySet<string> = new Set([
   'IMAGE_RECITATION',
   'ESCALATION',
   'PUP_LIMITED_DISABLED',
+  'IMAGE_OTHER',
+  'OTHER',
 ]);
 
 /** Set by `assertNotRefused` on an answer that is itself a refusal. */
@@ -28,6 +31,12 @@ const POLICY_VENDOR_CODES: ReadonlySet<string> = new Set([
   'content_policy_violation',
 ]);
 
+const POLICY_WORDS = /safety|moderation|responsible ai|prohibited|(content|usage) polic/i;
+
+/** What a key, account or region problem says. */
+const ACCOUNT_WORDS =
+  /api[ _-]?key|permission|credential|authenticat|unauthorized|billing|quota|account|project|organi[sz]ation|region|location|requests to this api/i;
+
 /** A policy refusal comes with one of these, and so do key and request problems. */
 const REFUSAL_STATUSES: ReadonlySet<number | null> = new Set([400, 401, 403]);
 
@@ -36,10 +45,13 @@ const REFUSAL_STATUSES: ReadonlySet<number | null> = new Set([400, 401, 403]);
 export function isPolicyRejection(err: AiProviderError): boolean {
   if (err.vendorCode === UNREAD_BODY) return REFUSAL_STATUSES.has(err.status);
   if (err.vendorCode && POLICY_VENDOR_CODES.has(err.vendorCode)) return true;
-  // A 401 or 403 reads as a key problem to the transport, but its message can still be a refusal.
+  if (err.status === null) return false;
+  if (POLICY_WORDS.test(err.message)) return true;
   return (
-    (err.code === 'bad_request' || err.code === 'auth') &&
-    /safety|moderation|responsible ai|prohibited|(content|usage) polic/i.test(err.message)
+    REFUSAL_STATUSES.has(err.status) &&
+    err.vendorCode !== 'invalid_api_key' &&
+    err.code !== 'quota_exhausted' &&
+    !ACCOUNT_WORDS.test(err.message)
   );
 }
 
@@ -47,15 +59,20 @@ type SafetyRatings = Array<{ blocked?: boolean } | null>;
 
 type GeminiAnswer = {
   promptFeedback?: { blockReason?: string; safetyRatings?: SafetyRatings };
-  candidates?: Array<{ finishReason?: string; safetyRatings?: SafetyRatings }>;
+  candidates?: Array<{
+    finishReason?: string;
+    finishMessage?: string;
+    safetyRatings?: SafetyRatings;
+  }>;
 } | null;
 
-/** A block reason or a blocked safety rating, whatever the finish reason says. */
+/** A block reason, a blocked safety rating or a policy message, whatever the finish reason says. */
 function hasBlockSignal(json: unknown): boolean {
   const { promptFeedback, candidates } = (json as GeminiAnswer) ?? {};
   const ratings = [promptFeedback?.safetyRatings, candidates?.[0]?.safetyRatings];
   return (
     Boolean(promptFeedback?.blockReason) ||
+    POLICY_WORDS.test(String(candidates?.[0]?.finishMessage ?? '')) ||
     ratings.some((list) => Array.isArray(list) && list.some((rating) => rating?.blocked))
   );
 }

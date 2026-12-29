@@ -14,6 +14,10 @@ const REFUSED: Array<[string, unknown]> = [
     'gemini blocked rating on text that matched a source',
     { candidates: [{ finishReason: 'RECITATION', safetyRatings: [{ blocked: true }] }] },
   ],
+  [
+    'gemini policy message with a general finish',
+    { candidates: [{ finishReason: 'OTHER', finishMessage: 'Blocked by the content policy.' }] },
+  ],
   ['gemini blocked prompt', { promptFeedback: { safetyRatings: [{ blocked: true }] } }],
   ['claude refusal', { stop_reason: 'refusal', content: [] }],
   ['openai content filter', { choices: [{ finish_reason: 'content_filter' }] }],

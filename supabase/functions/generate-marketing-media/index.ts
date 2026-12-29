@@ -62,7 +62,6 @@ import {
 } from '../_shared/marketingGenerationJobs.ts';
 import {
   generateMarketingImage,
-  GenerationSafetyError,
   imageCreditCapUsd,
   isGenerationSafetyError,
   loadReferenceInlineData,
@@ -434,8 +433,6 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
   const jobId = String(job.id);
 
   try {
-    // Refused while it was being improved: no image model gets it, on any provider.
-    if (enhancement.refused) throw new GenerationSafetyError();
     const generated = await generateMarketingImage({
       config: options.config,
       prompt: enhancement.prompt,
@@ -443,6 +440,7 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
       aspectRatio: options.aspectRatio,
       imageSize: options.imageSize,
       references: await loadReferenceInlineData(sb, references),
+      refusedBy: enhancement.refusedBy,
       startedAt,
     });
 

@@ -1,7 +1,8 @@
 /**
- * Image generation for the Marketing Studio Generate tab: the paid Gemini key, then OpenAI
- * (OPENAI_IMAGE_MODEL), then the free Gemini pool. A step without its key, or over its provider's
- * budget cap, is skipped; a safety block ends the call (the same prompt would be blocked again).
+ * Image generation for the Marketing Studio Generate tab: the paid Gemini key, the free Gemini pool,
+ * then OpenAI (OPENAI_IMAGE_MODEL). A step without its key, or over its provider's budget cap, is
+ * skipped. A safety block, or an answer without a picture, ends the call: it can be a refusal in
+ * words, so the prompt goes to nobody else.
  *
  * Gemini uses the classic `models/{model}:generateContent` envelope through the shared AI
  * transport (_shared/ai/llmTransport.ts: per-attempt timeout, one same-key retry on 429/5xx, key
@@ -154,8 +155,8 @@ const OPENAI_TIMEOUT_MS = 90_000;
 /** From the request start; leaves 30 s of the edge function's 150 s to save the image and answer. */
 const IMAGE_DEADLINE_MS = 120_000;
 
-/** Kept free for the last step, so two slow providers cannot use up the whole deadline. */
-const LAST_STEP_RESERVE_MS = 20_000;
+/** Kept free for the last step, however slow the ones before it were. */
+const LAST_STEP_RESERVE_MS = PROVIDER_TIMEOUT_MS;
 
 export type GenerateMarketingImageInput = {
   config: AiImageModelConfig;
@@ -164,14 +165,16 @@ export type GenerateMarketingImageInput = {
   aspectRatio: string;
   imageSize: string;
   references: ReferenceInlineData[];
+  /** Who refused this prompt while improving it: no other provider may see it. */
+  refusedBy?: AiProvider;
   /** When the request came in, so the work before this call counts toward the deadline too. */
   startedAt?: number;
 };
 
 const IMAGE_STEPS = [
   'gemini_paid',
-  'openai',
   'gemini_free',
+  'openai',
 ] as const satisfies readonly ProviderId[];
 
 /** What `images/edits` takes. OpenAI chat also reads GIF, so the shared provider list is wider. */
@@ -185,6 +188,9 @@ const OPENAI_EDIT_MIME_TYPES: ReadonlySet<string> = new Set([
  *  30 MB of photos) they must stay well under the edge function's 256 MB of memory. */
 const OPENAI_MAX_REFERENCE_CHARS = 40 * 1024 * 1024;
 
+/** OpenAI's largest picture is well under Gemini's 4K, and a host must not get less than they chose. */
+const OPENAI_SIZES: Record<string, number> = { '512px': 512, '1K': 1024, '2K': 2048 };
+
 function openAiCanRead(references: ReferenceInlineData[]): boolean {
   const chars = references.reduce((sum, reference) => sum + reference.data.length, 0);
   return (
@@ -193,10 +199,11 @@ function openAiCanRead(references: ReferenceInlineData[]): boolean {
   );
 }
 
-type ImageStep = (typeof IMAGE_STEPS)[number];
+/** OpenAI can charge for a picture it made but could not hand over, so it is not asked again. */
+const isUnanswered = (err: unknown): boolean =>
+  err instanceof AiProviderError && (err.code === 'timeout' || err.code === 'network');
 
-/** The model could not produce an image this time; another provider may. */
-class NoImageError extends GenerationProviderError {}
+const NO_IMAGE = 'The model did not return an image. Try rephrasing.';
 
 /** The host sees this and it is saved on the job, so a provider's own words stay in the log. */
 function hostMessage(err: AiProviderError): string {
@@ -210,7 +217,7 @@ function decodeImage(base64: string): Uint8Array<ArrayBuffer> {
   try {
     return base64ToBytes(base64);
   } catch {
-    throw new NoImageError('The model returned an unreadable image. Please try again.');
+    throw new GenerationOutputError('The model returned an unreadable image. Please try again.');
   }
 }
 
@@ -231,7 +238,14 @@ export async function generateMarketingImage(
   if (configured.length === 0) {
     throw new GenerationProviderError('Image generation is not configured');
   }
-  const usable = configured.filter((step) => step !== 'openai' || openAiCanRead(input.references));
+  if (input.refusedBy && input.refusedBy !== 'gemini') throw new GenerationSafetyError();
+  const allowed = input.refusedBy ? configured.filter((step) => step !== 'openai') : configured;
+  if (allowed.length === 0) throw new GenerationSafetyError();
+  const sized = allowed.filter((step) => step !== 'openai' || input.imageSize in OPENAI_SIZES);
+  if (sized.length === 0) {
+    throw new GenerationProviderError('This size is not available right now. Pick a smaller one.');
+  }
+  const usable = sized.filter((step) => step !== 'openai' || openAiCanRead(input.references));
   if (usable.length === 0) {
     throw new GenerationProviderError(
       'These photos cannot be used right now. Use smaller JPEG, PNG or WebP photos.'
@@ -244,35 +258,51 @@ export async function generateMarketingImage(
     throw new GenerationProviderError('Image generation is not available right now');
   }
   const deadlineAt = (input.startedAt ?? Date.now()) + IMAGE_DEADLINE_MS;
+  let queue = [...steps];
+  let geminiTimedOut = false;
   let lastError: unknown = null;
-  for (const [index, step] of steps.entries()) {
-    const last = index === steps.length - 1;
+  for (let step = queue.shift(); step; step = queue.shift()) {
+    const last = queue.length === 0;
+    const beforeOpenAi = queue.includes('openai');
+    // Other requests can reach the cap while an earlier step runs.
+    if (lastError && (await stepsWithinBudget([{ provider: step }])).length === 0) continue;
+    const own = providerKeys(step);
+    // The last step tries every key twice, and every other key before the same one again.
+    const keys = last && own.length > 1 ? [...own, ...own] : own;
     const transport: TransportOptions = {
       timeoutMs: step === 'openai' ? OPENAI_TIMEOUT_MS : PROVIDER_TIMEOUT_MS,
-      deadlineAt: last ? deadlineAt : deadlineAt - LAST_STEP_RESERVE_MS,
-      attemptsPerKey: last ? 2 : 1,
-      stopOn: isPolicyRejection,
+      deadlineAt: last || geminiTimedOut ? deadlineAt : deadlineAt - LAST_STEP_RESERVE_MS,
+      attemptsPerKey: last && own.length === 1 ? 2 : 1,
+      stopOn: (err) =>
+        isPolicyRejection(err) ||
+        (step === 'openai' ? isUnanswered(err) : beforeOpenAi && err.code === 'timeout'),
     };
     try {
       const image =
         step === 'openai'
-          ? await generateWithOpenAi(input, transport)
-          : await generateWithGemini(step, input, transport);
+          ? await generateWithOpenAi(input, keys, transport)
+          : await generateWithGemini(input, keys, transport);
       await assertUsableImage(image, input.aspectRatio);
       return image;
     } catch (err) {
-      if (err instanceof GenerationSafetyError) throw err;
+      if (err instanceof GenerationSafetyError || err instanceof GenerationProviderError) throw err;
       if (err instanceof AiProviderError) {
-        console.warn(`[marketingImageGenerationAi] ${step} failed:`, err.code, err.message);
+        console.warn(`[marketingImageGenerationAi] ${step} failed:`, err.code, err.status);
         if (err.code === 'aborted') throw new GenerationProviderError(hostMessage(err));
         if (isPolicyRejection(err)) throw new GenerationSafetyError();
         lastError = new GenerationProviderError(hostMessage(err));
-      } else if (err instanceof NoImageError || err instanceof GenerationOutputError) {
+        if (err.code === 'timeout' && beforeOpenAi) {
+          // Every Gemini key runs the same slow model: OpenAI is next with all the time that is
+          // left, and the free keys come after it.
+          geminiTimedOut = true;
+          queue = ['openai', ...steps.filter((other) => other === 'gemini_free')];
+        }
+      } else if (err instanceof GenerationOutputError) {
         lastError = err;
       } else {
-        // The answer had a shape the parser cannot walk: that provider's fault, so move on.
+        // The answer had a shape the parser cannot walk, so it counts as one without a picture.
         console.warn(`[marketingImageGenerationAi] unreadable answer from ${step}:`, err);
-        lastError = new NoImageError('The model did not return an image. Try rephrasing.');
+        throw new GenerationProviderError(NO_IMAGE);
       }
     }
   }
@@ -280,8 +310,8 @@ export async function generateMarketingImage(
 }
 
 async function generateWithGemini(
-  step: Exclude<ImageStep, 'openai'>,
   input: GenerateMarketingImageInput,
+  keys: string[],
   transport: TransportOptions
 ): Promise<GeneratedImage> {
   const body = {
@@ -306,7 +336,7 @@ async function generateWithGemini(
 
   const raw = await geminiRequest(geminiModelPath(input.config.model, 'generateContent'), body, {
     ...transport,
-    keys: providerKeys(step),
+    keys,
   });
 
   const json = raw as {
@@ -318,7 +348,7 @@ async function generateWithGemini(
 
   const imagePart = json?.candidates?.[0]?.content?.parts?.find((part) => part.inlineData?.data);
   if (!imagePart?.inlineData?.data) {
-    throw new NoImageError('The model did not return an image. Try rephrasing.');
+    throw new GenerationProviderError(NO_IMAGE);
   }
 
   const bytes = decodeImage(imagePart.inlineData.data);
@@ -339,30 +369,18 @@ async function generateWithGemini(
 }
 
 const OPENAI_MIN_PIXELS = 655_360;
-const OPENAI_MAX_PIXELS = 8_294_400;
 const OPENAI_MAX_EDGE = 3840;
-const LONG_EDGE: Record<string, number> = { '512px': 512, '1K': 1024, '2K': 2048, '4K': 3840 };
 
 /**
- * OpenAI custom size (`WIDTHxHEIGHT`) for a Gemini aspect ratio and size: the long edge from the
- * size, edges in multiples of 16, total pixels inside OpenAI's bounds.
+ * OpenAI custom size (`WIDTHxHEIGHT`) for a Gemini aspect ratio and size: as many pixels as a square
+ * of that size, like Gemini, with edges in multiples of 16 and inside OpenAI's bounds.
  */
 export function openAiImageSize(aspectRatio: string, imageSize: string): string {
   const [w, h] = aspectRatio.split(':').map(Number);
-  const longEdge = LONG_EDGE[imageSize] ?? 1024;
-  let width = w >= h ? longEdge : (longEdge * w) / h;
-  let height = w >= h ? (longEdge * h) / w : longEdge;
-  const pixels = width * height;
-  const scale =
-    pixels < OPENAI_MIN_PIXELS
-      ? Math.sqrt(OPENAI_MIN_PIXELS / pixels)
-      : pixels > OPENAI_MAX_PIXELS
-        ? Math.sqrt(OPENAI_MAX_PIXELS / pixels)
-        : 1;
-  const round = scale >= 1 ? Math.ceil : Math.floor;
-  width = Math.min(OPENAI_MAX_EDGE, round((width * scale) / 16) * 16);
-  height = Math.min(OPENAI_MAX_EDGE, round((height * scale) / 16) * 16);
-  return `${width}x${height}`;
+  const side = OPENAI_SIZES[imageSize] ?? 1024;
+  const pixels = Math.max(side * side, OPENAI_MIN_PIXELS);
+  const edge = (length: number) => Math.min(OPENAI_MAX_EDGE, Math.ceil(length / 16) * 16);
+  return `${edge(Math.sqrt((pixels * w) / h))}x${edge(Math.sqrt((pixels * h) / w))}`;
 }
 
 function openAiImageCostUsd(input: number, imageInput: number, output: number): number {
@@ -385,6 +403,7 @@ function listPriceUsd({ config, imageSize }: GenerateMarketingImageInput): numbe
 
 async function generateWithOpenAi(
   input: GenerateMarketingImageInput,
+  keys: string[],
   transport: TransportOptions
 ): Promise<GeneratedImage> {
   const fields: Record<string, string> = {
@@ -407,12 +426,13 @@ async function generateWithOpenAi(
     }
     body = form;
   }
-  const json = (await openAiImages(
-    providerKeys('openai'),
-    input.references.length > 0 ? 'edits' : 'generations',
-    body,
-    transport
-  )) as {
+  const countSpend = (usd: number) =>
+    runAfterResponse('ai-provider-spend', () => recordProviderSpend('openai', usd));
+  const endpoint = input.references.length > 0 ? 'edits' : 'generations';
+  const json = (await openAiImages(keys, endpoint, body, transport).catch(async (err) => {
+    if (isUnanswered(err)) await countSpend(listPriceUsd(input));
+    throw err;
+  })) as {
     data?: Array<{ b64_json?: string }>;
     usage?: {
       input_tokens?: number;
@@ -429,9 +449,9 @@ async function generateWithOpenAi(
       ? openAiImageCostUsd(inputTokens, imageInputTokens, outputTokens)
       : listPriceUsd(input);
   // Counted even when no image came back: OpenAI still charged for it.
-  await runAfterResponse('ai-provider-spend', () => recordProviderSpend('openai', costUsd));
+  await countSpend(costUsd);
 
-  if (!image) throw new NoImageError('The model did not return an image. Try rephrasing.');
+  if (!image) throw new GenerationProviderError(NO_IMAGE);
   const bytes = decodeImage(image);
   const dimensions = readImageDimensions(bytes);
   return {

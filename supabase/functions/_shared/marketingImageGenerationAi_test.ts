@@ -183,6 +183,8 @@ for (const finishReason of [
   'IMAGE_SAFETY',
   'IMAGE_PROHIBITED_CONTENT',
   'IMAGE_RECITATION',
+  'IMAGE_OTHER',
+  'OTHER',
 ]) {
   Deno.test(`generateMarketingImage: a Gemini ${finishReason} stop never reaches OpenAI`, () =>
     withEnv(BOTH_KEYS, async () => {
@@ -246,8 +248,7 @@ Deno.test('generateMarketingImage: rotates to the next key on a 5xx, succeeds on
     globalThis.fetch = ((url: string) => {
       seenUrls.push(String(url));
       call += 1;
-      // First key: two attempts (Phase 4a same-key retry), both 503.
-      // Second key: succeeds immediately.
+      // Both keys fail once, then the first one works.
       if (call <= 2)
         return Promise.resolve(jsonResponse({ error: { message: 'overloaded' } }, 503));
       return Promise.resolve(jsonResponse(imageResponseBody()));
@@ -262,7 +263,6 @@ Deno.test('generateMarketingImage: rotates to the next key on a 5xx, succeeds on
         references: [],
       });
       assertEquals(result.mimeType, 'image/png');
-      // 2 attempts on the first key (same-key retry) + 1 on the second = 3 calls.
       assertEquals(call, 3);
     } finally {
       restoreFetch();
@@ -309,6 +309,11 @@ const OPENAI_IMAGE_BODY = {
 };
 
 const BOTH_KEYS = { GEMINI_API_KEY: 'paid-key', GEMINI_API_KEYS: undefined, OPENAI_API_KEY: 'oa' };
+const OPENAI_ONLY = {
+  OPENAI_API_KEY: 'oa',
+  GEMINI_API_KEY: undefined,
+  GEMINI_API_KEYS: undefined,
+};
 
 Deno.test('generateMarketingImage: Gemini 503 fails over to OpenAI generations', () =>
   withEnv(BOTH_KEYS, async () => {
@@ -380,7 +385,7 @@ Deno.test('generateMarketingImage: reference images go to OpenAI edits as multip
 
 Deno.test('generateMarketingImage: an OpenAI safety rejection ends the call', () =>
   withEnv(
-    { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'free-key', OPENAI_API_KEY: 'oa' },
+    { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: undefined, OPENAI_API_KEY: 'oa' },
     async () => {
       const urls: string[] = [];
       globalThis.fetch = ((u: string) => {
@@ -479,30 +484,22 @@ Deno.test('generateMarketingImage: a Gemini safety block does not try OpenAI', (
   })
 );
 
-Deno.test('generateMarketingImage: OpenAI 503 falls through to the free Gemini pool', () =>
+Deno.test('generateMarketingImage: OpenAI is asked after both kinds of Gemini key', () =>
   withEnv(
-    { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'free-key', OPENAI_API_KEY: 'oa' },
+    { GEMINI_API_KEY: 'paid-key', GEMINI_API_KEYS: 'free-key', OPENAI_API_KEY: 'oa' },
     async () => {
-      const urls: string[] = [];
-      globalThis.fetch = ((u: string) => {
-        urls.push(String(u));
+      const keys: string[] = [];
+      globalThis.fetch = ((url: string, init?: RequestInit) => {
+        keys.push(new Headers(init?.headers).get('x-goog-api-key') ?? 'openai');
         return Promise.resolve(
-          String(u).includes('openai')
-            ? jsonResponse({ error: { message: 'overloaded' } }, 503)
-            : jsonResponse(imageResponseBody())
+          url.includes('openai')
+            ? jsonResponse(OPENAI_IMAGE_BODY)
+            : jsonResponse({ error: { message: 'overloaded' } }, 503)
         );
       }) as typeof fetch;
-
       try {
-        const result = await generateMarketingImage({
-          config: CONFIG,
-          prompt: 'anything',
-          aspectRatio: '1:1',
-          imageSize: '1K',
-          references: [],
-        });
-        assertEquals(result.provider, 'gemini');
-        assertEquals(urls.filter((u) => u.includes('openai')).length, 1);
+        assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'openai');
+        assertEquals(keys, ['paid-key', 'free-key', 'openai']);
       } finally {
         restoreFetch();
       }
@@ -599,13 +596,61 @@ for (const [name, reference] of [
   });
 }
 
+for (const [name, change, onlyOpenAi] of [
+  ['a 4K picture', { imageSize: '4K' }, 'This size is not available right now.'],
+  ['a prompt Gemini refused to improve', { refusedBy: 'gemini' }, 'That prompt was blocked.'],
+] as const) {
+  Deno.test(`generateMarketingImage: ${name} stays on Gemini`, async () => {
+    const input = { ...IMAGE_INPUT, ...change };
+    const hosts = new Set<string>();
+    globalThis.fetch = ((url: string) => {
+      hosts.add(new URL(url).host);
+      return Promise.resolve(jsonResponse({ error: { message: 'overloaded' } }, 503));
+    }) as typeof fetch;
+    try {
+      await withEnv(BOTH_KEYS, async () => {
+        await assertRejects(() => generateMarketingImage(input), GenerationProviderError);
+      });
+      assertEquals([...hosts], ['generativelanguage.googleapis.com']);
+      await withEnv(OPENAI_ONLY, async () => {
+        const err = await assertRejects(() => generateMarketingImage(input), Error);
+        assertEquals(err.message.startsWith(onlyOpenAi), true, err.message);
+      });
+      assertEquals(hosts.size, 1);
+    } finally {
+      restoreFetch();
+    }
+  });
+}
+
+for (const refusedBy of ['openai', 'anthropic'] as const) {
+  Deno.test(`generateMarketingImage: a prompt ${refusedBy} refused to improve goes nowhere`, () =>
+    withEnv(BOTH_KEYS, async () => {
+      let calls = 0;
+      globalThis.fetch = (() => {
+        calls += 1;
+        return Promise.resolve(jsonResponse(imageResponseBody()));
+      }) as typeof fetch;
+      try {
+        await assertRejects(
+          () => generateMarketingImage({ ...IMAGE_INPUT, refusedBy }),
+          GenerationSafetyError
+        );
+        assertEquals(calls, 0);
+      } finally {
+        restoreFetch();
+      }
+    })
+  );
+}
+
 Deno.test('openAiImageSize: keeps the ratio inside the OpenAI size limits', () => {
   for (const [ratio, size, expected] of [
     ['1:1', '1K', '1024x1024'],
     ['1:1', '512px', '816x816'],
-    ['1:1', '4K', '2880x2880'],
-    ['9:16', '1K', '608x1088'],
-    ['16:9', '2K', '2048x1152'],
+    ['9:16', '512px', '608x1088'],
+    ['9:16', '1K', '768x1376'],
+    ['16:9', '2K', '2736x1536'],
   ] as const) {
     const got = openAiImageSize(ratio, size);
     assertEquals(got, expected, `${ratio} ${size}`);
@@ -727,10 +772,35 @@ Deno.test('generateMarketingImage: OpenAI at its budget cap is skipped', () =>
   })
 );
 
+Deno.test('generateMarketingImage: a cap reached while Gemini runs keeps OpenAI out', () =>
+  withEnv({ ...BOTH_KEYS, AI_BUDGET_USD_OPENAI: '10' }, async () => {
+    resetProviderBudgetForTests();
+    setProviderSpendReaderForTests(() => Promise.resolve(0));
+    const urls: string[] = [];
+    globalThis.fetch = ((url: string) => {
+      urls.push(String(url));
+      resetProviderBudgetForTests();
+      setProviderSpendReaderForTests(() => Promise.resolve(10));
+      return Promise.resolve(jsonResponse({ error: { message: 'overloaded' } }, 503));
+    }) as typeof fetch;
+
+    try {
+      await assertRejects(() => generateMarketingImage(IMAGE_INPUT), GenerationProviderError);
+      assertEquals(
+        urls.filter((url) => url.includes('openai')),
+        []
+      );
+    } finally {
+      resetProviderBudgetForTests();
+      restoreFetch();
+    }
+  })
+);
+
 Deno.test('generateMarketingImage: OpenAI spend is counted even when no image comes back', () =>
   withEnv(
     {
-      ...FREE_AND_OPENAI,
+      ...OPENAI_ONLY,
       SUPABASE_URL: 'https://db.test',
       SUPABASE_SERVICE_ROLE_KEY: 'test',
     },
@@ -744,12 +814,12 @@ Deno.test('generateMarketingImage: OpenAI spend is counted even when no image co
           spend.push([p_provider, p_cost_usd]);
           return Promise.resolve(jsonResponse(null));
         }
-        return Promise.resolve(jsonResponse(url.includes('openai') ? answer : imageResponseBody()));
+        return Promise.resolve(jsonResponse(answer));
       }) as typeof fetch;
 
       try {
         for (answer of [{ ...OPENAI_IMAGE_BODY, data: [] }, { data: [], usage: {} }, {}, null]) {
-          assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'gemini');
+          await assertRejects(() => generateMarketingImage(IMAGE_INPUT), GenerationProviderError);
         }
         // An answer that does not say what it used counts at list price.
         const listPrice = ['openai', estimateImageCostUsd('standard', '1K')];
@@ -760,6 +830,47 @@ Deno.test('generateMarketingImage: OpenAI spend is counted even when no image co
     }
   )
 );
+
+for (const [name, abortTimer] of [
+  ['timed out', true],
+  ['lost its connection', false],
+] as const) {
+  Deno.test(`generateMarketingImage: an OpenAI call that ${name} is counted, not repeated`, () =>
+    withEnv(
+      {
+        ...OPENAI_ONLY,
+        OPENAI_API_KEY: 'oa-1',
+        SUPABASE_URL: 'https://db.test',
+        SUPABASE_SERVICE_ROLE_KEY: 'test',
+      },
+      async () => {
+        const realTimeout = AbortSignal.timeout;
+        const timer = new AbortController();
+        AbortSignal.timeout = () => timer.signal;
+        let calls = 0;
+        const spend: unknown[] = [];
+        globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+          const url = String(input);
+          if (url.includes('/rpc/increment_ai_provider_usage_daily')) {
+            spend.push(JSON.parse(String(init?.body)).p_cost_usd);
+            return Promise.resolve(jsonResponse(null));
+          }
+          if (!url.includes('api.openai.com')) return Promise.resolve(jsonResponse([]));
+          calls += 1;
+          if (abortTimer) timer.abort();
+          return Promise.reject(new TypeError('no answer'));
+        }) as typeof fetch;
+        try {
+          await assertRejects(() => generateMarketingImage(IMAGE_INPUT), GenerationProviderError);
+          assertEquals([calls, spend], [1, [estimateImageCostUsd('standard', '1K')]]);
+        } finally {
+          AbortSignal.timeout = realTimeout;
+          restoreFetch();
+        }
+      }
+    )
+  );
+}
 
 for (const [name, base64] of [
   ['malformed base64', 'not*base64'],
@@ -783,47 +894,36 @@ for (const [name, base64] of [
   );
 }
 
-for (const answer of [
+const NO_IMAGE_ANSWERS = [
   null,
   [],
   { candidates: 'x' },
   { candidates: [{ content: { parts: [null] } }] },
-]) {
-  Deno.test(
-    `generateMarketingImage: Gemini answering ${JSON.stringify(answer)} goes on to OpenAI`,
-    () =>
-      withEnv(BOTH_KEYS, async () => {
-        globalThis.fetch = ((url: string) =>
-          Promise.resolve(
-            jsonResponse(String(url).includes('openai') ? OPENAI_IMAGE_BODY : answer)
-          )) as typeof fetch;
+  { candidates: [{ finishReason: 'NO_IMAGE' }] },
+  // How Gemini turns a request down in words.
+  { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: "I can't make that." }] } }] },
+  { data: 'x' },
+  { data: [null] },
+];
 
+for (const answer of NO_IMAGE_ANSWERS) {
+  Deno.test(`generateMarketingImage: ${JSON.stringify(answer)} ends the call`, async () => {
+    for (const env of [{ ...BOTH_KEYS, GEMINI_API_KEYS: 'free-key' }, OPENAI_ONLY]) {
+      await withEnv(env, async () => {
+        let calls = 0;
+        globalThis.fetch = (() => {
+          calls += 1;
+          return Promise.resolve(jsonResponse(answer));
+        }) as typeof fetch;
         try {
-          assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'openai');
+          await assertRejects(() => generateMarketingImage(IMAGE_INPUT), GenerationProviderError);
+          assertEquals(calls, 1);
         } finally {
           restoreFetch();
         }
-      })
-  );
-}
-
-for (const answer of [null, { data: 'x' }, { data: [null] }, { data: [{ b64_json: 1 }] }]) {
-  Deno.test(
-    `generateMarketingImage: OpenAI answering ${JSON.stringify(answer)} goes on to Gemini`,
-    () =>
-      withEnv(FREE_AND_OPENAI, async () => {
-        globalThis.fetch = ((url: string) =>
-          Promise.resolve(
-            jsonResponse(String(url).includes('openai') ? answer : imageResponseBody())
-          )) as typeof fetch;
-
-        try {
-          assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'gemini');
-        } finally {
-          restoreFetch();
-        }
-      })
-  );
+      });
+    }
+  });
 }
 
 const TWO_FREE_KEYS = { ...BOTH_KEYS, GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'f1,f2' };
@@ -833,12 +933,16 @@ for (const [vendor, env, status, error] of [
   ['Gemini', BOTH_KEYS, 400, { message: "It violates Google's Responsible AI practices." }],
   ['Gemini', BOTH_KEYS, 400, { message: 'The input image was flagged as prohibited content.' }],
   ['Gemini', BOTH_KEYS, 403, { message: 'This prompt was rejected by our moderation system.' }],
+  ['Gemini', BOTH_KEYS, 503, { message: 'Rejected by our content policy.' }],
+  ['OpenAI', OPENAI_ONLY, 429, { message: 'This prompt violates our usage policies.' }],
   ['Gemini, two keys,', FREE_ONLY, 403, { message: 'Blocked for safety reasons.' }],
-  ['OpenAI', FREE_AND_OPENAI, 400, { code: 'content_policy_violation', message: 'Rejected.' }],
-  ['OpenAI', FREE_AND_OPENAI, 400, { message: 'This request goes against our usage policies.' }],
-  ['OpenAI', FREE_AND_OPENAI, 403, { message: 'This request goes against our usage policies.' }],
-  ['OpenAI', FREE_AND_OPENAI, 500, { code: 'moderation_blocked', message: 'Rejected.' }],
-  ['OpenAI', FREE_AND_OPENAI, 500, { code: 'moderation_blocked', message: '' }],
+  ['OpenAI', OPENAI_ONLY, 400, { code: 'content_policy_violation', message: 'Rejected.' }],
+  ['OpenAI', OPENAI_ONLY, 400, { message: 'This request goes against our usage policies.' }],
+  ['OpenAI', OPENAI_ONLY, 403, { message: 'This request goes against our usage policies.' }],
+  ['OpenAI', OPENAI_ONLY, 500, { code: 'moderation_blocked', message: 'Rejected.' }],
+  ['OpenAI', OPENAI_ONLY, 500, { code: 'moderation_blocked', message: '' }],
+  ['Gemini', BOTH_KEYS, 400, { message: 'Request contains an invalid argument.' }],
+  ['Gemini, two keys,', FREE_ONLY, 403, { message: 'Request blocked.' }],
 ] as const) {
   Deno.test(`generateMarketingImage: a ${vendor} ${status} "${error.message}" ends the call`, () =>
     withEnv(env, async () => {
@@ -882,6 +986,18 @@ for (const [name, text, status, next] of [
   ['a 400 with only a general code', '{"error":{"code":"bad"}}', 400, false],
   ['a 401 with only a key code', '{"error":{"code":"invalid_api_key"}}', 401, true],
   ['a 401 that is null', 'null', 401, false],
+  [
+    'a region problem',
+    '{"error":{"message":"User location is not supported for the API use."}}',
+    400,
+    true,
+  ],
+  [
+    'a key that may not use this API',
+    '{"error":{"message":"Requests to this API generativelanguage.googleapis.com are blocked."}}',
+    403,
+    true,
+  ],
   ['a 503 that is null', 'null', 503, true],
 ] as const) {
   Deno.test(`generateMarketingImage: ${name} ${next ? 'goes on' : 'never goes'} to OpenAI`, () =>
@@ -927,12 +1043,6 @@ Deno.test('generateMarketingImage: the free keys take turns when a paid key is a
     }
   )
 );
-
-const OPENAI_ONLY = {
-  OPENAI_API_KEY: 'oa',
-  GEMINI_API_KEY: undefined,
-  GEMINI_API_KEYS: undefined,
-};
 
 Deno.test('generateMarketingImage: an OpenAI image without usage counts at list price', () =>
   withEnv(OPENAI_ONLY, async () => {
@@ -992,49 +1102,111 @@ Deno.test('generateMarketingImage: a blank image from the last provider is an ou
   })
 );
 
-Deno.test('generateMarketingImage: two slow providers leave time for the last one', () =>
-  withEnv(
-    { GEMINI_API_KEY: 'paid-key', GEMINI_API_KEYS: 'free-key', OPENAI_API_KEY: 'oa' },
-    async () => {
-      const realNow = Date.now;
-      const realTimeout = AbortSignal.timeout;
-      let now = realNow();
-      let allowed = 0;
-      Date.now = () => now;
-      AbortSignal.timeout = (ms) => {
-        allowed = ms;
-        return new AbortController().signal;
-      };
-      const steps: Array<[string, number]> = [];
-      globalThis.fetch = ((url: string, init?: RequestInit) => {
-        const key = new Headers(init?.headers).get('x-goog-api-key') ?? 'openai';
-        steps.push([key, allowed]);
-        if (key === 'free-key') return Promise.resolve(jsonResponse(imageResponseBody()));
-        now += allowed;
-        return Promise.reject(new DOMException('Signal timed out.', 'TimeoutError'));
-      }) as typeof fetch;
-
-      try {
-        assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'gemini');
-        assertEquals(steps, [
-          ['paid-key', 45_000],
-          ['openai', 55_000],
-          ['free-key', 20_000],
-        ]);
-
-        steps.length = 0;
-        const startedAt = now - 60_000;
-        await generateMarketingImage({ ...IMAGE_INPUT, startedAt });
-        assertEquals(
-          steps.reduce((sum, [, ms]) => sum + ms, 0),
-          60_000,
-          'time spent before the call counts toward the deadline'
+Deno.test(
+  'generateMarketingImage: a slow Gemini leaves the last provider enough time',
+  async () => {
+    const realNow = Date.now;
+    const realTimeout = AbortSignal.timeout;
+    let now = realNow();
+    let allowed = 0;
+    let timer = new AbortController();
+    Date.now = () => now;
+    AbortSignal.timeout = (ms) => {
+      allowed = ms;
+      timer = new AbortController();
+      return timer.signal;
+    };
+    let steps: Array<[string, number]> = [];
+    let answering = '';
+    globalThis.fetch = ((_url: string, init?: RequestInit) => {
+      const key = new Headers(init?.headers).get('x-goog-api-key') ?? 'openai';
+      steps.push([key, allowed]);
+      if (key === answering) {
+        return Promise.resolve(
+          jsonResponse(key === 'openai' ? OPENAI_IMAGE_BODY : imageResponseBody())
         );
-      } finally {
-        Date.now = realNow;
-        AbortSignal.timeout = realTimeout;
-        restoreFetch();
       }
+      if (key === 'openai')
+        return Promise.resolve(jsonResponse({ error: { message: 'busy' } }, 503));
+      now += allowed;
+      timer.abort();
+      return Promise.reject(new DOMException('Signal timed out.', 'TimeoutError'));
+    }) as typeof fetch;
+
+    const all = { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: 'f1,f2', OPENAI_API_KEY: 'oa' };
+    try {
+      for (const [env, key, spentMs, expected] of [
+        [
+          all,
+          'openai',
+          0,
+          [
+            ['paid', 45_000],
+            ['openai', 75_000],
+          ],
+        ],
+        [
+          all,
+          'openai',
+          60_000,
+          [
+            ['paid', 15_000],
+            ['openai', 45_000],
+          ],
+        ],
+        [
+          { ...all, GEMINI_API_KEY: undefined },
+          'openai',
+          0,
+          [
+            ['f1', 45_000],
+            ['openai', 75_000],
+          ],
+        ],
+        [
+          all,
+          'f1',
+          0,
+          [
+            ['paid', 45_000],
+            ['openai', 75_000],
+            ['f1', 45_000],
+          ],
+        ],
+        [
+          FREE_ONLY,
+          'f2',
+          0,
+          [
+            ['f1', 45_000],
+            ['f2', 45_000],
+          ],
+        ],
+        [
+          { ...all, GEMINI_API_KEYS: 'f1', OPENAI_API_KEY: undefined },
+          'f1',
+          0,
+          [
+            ['paid', 45_000],
+            ['f1', 45_000],
+          ],
+        ],
+      ] as const) {
+        resetKeyRotationForTests();
+        steps = [];
+        answering = key;
+        await withEnv(env, async () => {
+          await generateMarketingImage({ ...IMAGE_INPUT, startedAt: now - spentMs });
+        });
+        assertEquals(
+          steps,
+          expected.map(([name, ms]) => [name, ms])
+        );
+      }
+    } finally {
+      Date.now = realNow;
+      AbortSignal.timeout = realTimeout;
+      restoreFetch();
     }
-  )
+  }
 );

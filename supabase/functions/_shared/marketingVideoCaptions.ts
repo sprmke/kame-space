@@ -2,44 +2,23 @@
  * Auto captions for the Videos editor: one short audio clip in, timed words out.
  *
  * The browser sends only the part of the video that plays (a few hundred KB of mono audio), the
- * function checks it, asks Groq Whisper (OpenAI Whisper when Groq fails) for word timestamps and
- * returns them. Nothing is stored.
+ * function checks it, asks Groq Whisper for word timestamps and returns them. Nothing is stored.
  * Pure helpers live here so they are unit tested with a mocked `fetch`.
  *
  * Plan: docs/workflow/in-progress/marketing-video-editor-mobile-first-refine.md §4.9.
  */
 
-import { recordProviderSpend, stepsWithinBudget } from './ai/providerBudget.ts';
-import { providerKeys } from './ai/providers.ts';
-import {
-  SpeechProviderError,
-  transcribeSpeech,
-  type SpeechProvider,
-} from './ai/speechTransport.ts';
-import { runAfterResponse } from './backgroundTask.ts';
+import { transcribeSpeech } from './ai/speechTransport.ts';
 
 export const CAPTION_AUDIO_MAX_BYTES = 2 * 1024 * 1024;
 /** The editor caps a video at 60 s; allow a little slack for container rounding. */
 export const CAPTION_AUDIO_MAX_SECONDS = 65;
 export const CAPTION_MAX_WORDS = 600;
-
-export type CaptionStep = {
-  provider: SpeechProvider;
-  model: string;
-  /** List price, USD per hour of audio. */
-  usdPerHour: number;
-  minBilledSeconds: number;
-};
-
-/**
- * Tried in order. Groq bills at least 10 seconds per request. `whisper-1` is the only OpenAI
- * transcription model that returns word timestamps ($0.006 a minute); OpenAI shuts it down on
- * Feb 26, 2027 (developers.openai.com/api/docs/guides/speech-to-text).
- */
-export const CAPTION_STEPS: readonly CaptionStep[] = [
-  { provider: 'groq', model: 'whisper-large-v3-turbo', usdPerHour: 0.04, minBilledSeconds: 10 },
-  { provider: 'openai', model: 'whisper-1', usdPerHour: 0.36, minBilledSeconds: 1 },
-];
+export const CAPTION_MODEL = 'whisper-large-v3-turbo';
+/** Groq list price for whisper-large-v3-turbo, USD per hour of audio. */
+export const CAPTION_USD_PER_HOUR = 0.04;
+/** Groq bills at least 10 seconds per request. */
+export const CAPTION_MIN_BILLED_SECONDS = 10;
 
 export type CaptionWord = { text: string; startMs: number; endMs: number };
 
@@ -111,10 +90,10 @@ export function extensionForAudioMime(mime: string): string {
   }
 }
 
-/** Estimated provider cost for `seconds` of audio (billed in whole seconds, with a minimum). */
-export function captionCostUsd(seconds: number, step: CaptionStep): number {
-  const billed = Math.max(step.minBilledSeconds, Math.ceil(Math.max(0, seconds)));
-  return (billed / 3600) * step.usdPerHour;
+/** Estimated provider cost for `seconds` of audio (billed in whole seconds, 10 s minimum). */
+export function captionCostUsd(seconds: number): number {
+  const billed = Math.max(CAPTION_MIN_BILLED_SECONDS, Math.ceil(Math.max(0, seconds)));
+  return (billed / 3600) * CAPTION_USD_PER_HOUR;
 }
 
 type RawWord = { word?: unknown; start?: unknown; end?: unknown };
@@ -130,13 +109,11 @@ export function normalizeWords(raw: unknown, maxMs: number): CaptionWord[] {
   for (const entry of raw as RawWord[]) {
     if (words.length >= CAPTION_MAX_WORDS) break;
     const text = typeof entry?.word === 'string' ? entry.word.trim() : '';
-    const { start, end } = entry ?? {};
-    // A word without both times cannot be placed, and must not look like speech at 0:00.
-    if (!text || typeof start !== 'number' || typeof end !== 'number') continue;
-    if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
-    if (start < 0 && end <= 0) continue; // before the clip
+    if (!text) continue;
+    const start = typeof entry.start === 'number' && Number.isFinite(entry.start) ? entry.start : 0;
+    const end = typeof entry.end === 'number' && Number.isFinite(entry.end) ? entry.end : start;
     let startMs = Math.max(cursor, Math.round(start * 1000));
-    if (startMs >= maxMs) continue;
+    if (startMs > maxMs) break;
     let endMs = Math.max(startMs + 1, Math.round(end * 1000));
     endMs = Math.min(endMs, maxMs);
     if (endMs <= startMs) startMs = Math.max(0, endMs - 1);
@@ -146,99 +123,26 @@ export function normalizeWords(raw: unknown, maxMs: number): CaptionWord[] {
   return words;
 }
 
-export type TranscribeResult = {
-  words: CaptionWord[];
-  language: string | null;
-  seconds: number;
-  /** The step that answered, for metering. */
-  step: CaptionStep;
-};
+export type TranscribeResult = { words: CaptionWord[]; language: string | null; seconds: number };
 
-/** Account, key or model problems: the audio is fine, so the next provider can take it. */
-const ACCOUNT_STATUSES: ReadonlySet<number | null> = new Set([401, 402, 403, 404]);
-
-function failsOver(error: unknown): boolean {
-  return (
-    error instanceof SpeechProviderError && (error.retryable || ACCOUNT_STATUSES.has(error.status))
-  );
-}
-
-/** For a step with another one after it, so a hung Groq still falls back within the caller's limit. */
-const CAPTION_STEP_TIMEOUT_MS = 25_000;
-
-/**
- * Speech to clean caption words, through the AI gateway's speech transport: the first configured
- * step in CAPTION_STEPS under its provider's budget cap, then the next one when it fails over.
- */
+/** Speech to clean caption words, through the AI gateway's speech transport. */
 export async function transcribeCaptions(input: {
+  apiKey: string;
   bytes: Uint8Array;
   mime: string;
   language: CaptionLanguage;
-  /** Length of the clip; words after it are dropped. Null when the caller does not know it. */
-  clipSeconds: number | null;
-  keyFor?: (provider: SpeechProvider) => string | undefined;
   fetchImpl?: typeof fetch;
   signal?: AbortSignal;
 }): Promise<TranscribeResult> {
-  const keyFor = input.keyFor ?? ((provider: SpeechProvider) => providerKeys(provider)[0]);
-  const configured = CAPTION_STEPS.flatMap((step) => {
-    const apiKey = keyFor(step.provider);
-    return apiKey ? [{ provider: step.provider, step, apiKey }] : [];
+  const raw = await transcribeSpeech({
+    ...input,
+    model: CAPTION_MODEL,
+    fileName: `audio.${extensionForAudioMime(input.mime)}`,
+    language: input.language === 'auto' ? null : input.language,
   });
-  if (configured.length === 0) {
-    throw new SpeechProviderError('Speech service is not configured', false);
-  }
-  const steps = await stepsWithinBudget(configured);
-  if (steps.length === 0) throw new SpeechProviderError('Speech budget cap is reached', false);
-
-  const clipSeconds = Math.min(
-    input.clipSeconds ?? CAPTION_AUDIO_MAX_SECONDS,
-    CAPTION_AUDIO_MAX_SECONDS
-  );
-  let lastError: unknown = null;
-  for (const [index, { step, apiKey }] of steps.entries()) {
-    const last = index === steps.length - 1;
-    try {
-      const raw = await transcribeSpeech({
-        provider: step.provider,
-        apiKey,
-        bytes: input.bytes,
-        mime: input.mime,
-        model: step.model,
-        fileName: `audio.${extensionForAudioMime(input.mime)}`,
-        language: input.language === 'auto' ? null : input.language,
-        fetchImpl: input.fetchImpl,
-        signal: AbortSignal.any([
-          ...(input.signal ? [input.signal] : []),
-          ...(last ? [] : [AbortSignal.timeout(CAPTION_STEP_TIMEOUT_MS)]),
-        ]),
-      });
-      const words = normalizeWords(raw.words, Math.round(clipSeconds * 1000));
-      if (words.length === 0 && !raw.silent) {
-        throw new SpeechProviderError(
-          'Speech service sent no word inside the clip',
-          true,
-          200,
-          raw.seconds
-        );
-      }
-      return {
-        words,
-        language: raw.language,
-        seconds: raw.seconds,
-        step,
-      };
-    } catch (error) {
-      if (error instanceof SpeechProviderError && error.status === 200) {
-        // An unusable answer is still billed, for the length the provider measured or else the clip.
-        const spent = captionCostUsd(error.seconds || clipSeconds, step);
-        await runAfterResponse('ai-provider-spend', () =>
-          recordProviderSpend(step.provider, spent)
-        );
-      }
-      if (input.signal?.aborted || !failsOver(error)) throw error;
-      lastError = error;
-    }
-  }
-  throw lastError;
+  return {
+    words: normalizeWords(raw.words, Math.round(CAPTION_AUDIO_MAX_SECONDS * 1000)),
+    language: raw.language,
+    seconds: raw.seconds,
+  };
 }

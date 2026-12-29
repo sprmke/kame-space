@@ -4,8 +4,7 @@
  * POST multipart/form-data  ?property_id=
  *   audio       a short mono clip of the part of the video that plays (m4a, webm, ogg, wav, mp3)
  *   language    auto | en | tl   (default auto)
- *   durationMs  optional clip length: words after it are dropped, and it prices the call when the
- *               provider omits the length
+ *   durationMs  optional length hint, used only to estimate cost when the provider omits it
  * Returns { words: [{ text, startMs, endMs }], language }. Empty `words` means no speech found.
  *
  * Auth: `marketing.generate:add` plus the `aiMarketingGeneration` plan feature, like every other
@@ -19,20 +18,19 @@
  */
 
 import { aiErrorResponse } from '../_shared/ai/aiErrorResponse.ts';
-import { recordProviderSpend } from '../_shared/ai/providerBudget.ts';
 import { SpeechProviderError } from '../_shared/ai/speechTransport.ts';
+import { getGroqApiKey } from '../_shared/aiGeminiKeys.ts';
 import {
   AiFeatureDisabledError,
   assertOrgAndPropertyAiQuota,
   isFeatureEnabled,
   recordAiUsage,
 } from '../_shared/aiUsageService.ts';
-import { runAfterResponse } from '../_shared/backgroundTask.ts';
 import { jsonError, jsonSuccess } from '../_shared/httpResponse.ts';
 import {
   CAPTION_AUDIO_MAX_BYTES,
   CAPTION_AUDIO_MAX_SECONDS,
-  CAPTION_STEPS,
+  CAPTION_MODEL,
   captionCostUsd,
   parseCaptionLanguage,
   readBoundedBody,
@@ -129,29 +127,27 @@ serveAuthenticated('marketing-video-captions', async (req, user) => {
     if (!(await isFeatureEnabled(FEATURE))) throw new AiFeatureDisabledError(FEATURE);
     await assertOrgAndPropertyAiQuota(organizationId, propertyId, FEATURE);
 
+    const apiKey = getGroqApiKey();
+    if (!apiKey) return jsonError(req, UNAVAILABLE, 503);
+
     const result = await transcribeCaptions({
+      apiKey,
       bytes,
       mime,
       language,
-      clipSeconds: hintSeconds || null,
       signal: AbortSignal.timeout(60_000),
     });
 
     const seconds = result.seconds > 0 ? result.seconds : hintSeconds;
-    const estimatedCostUsd = captionCostUsd(seconds, result.step);
-    await runAfterResponse('ai-provider-spend', () =>
-      recordProviderSpend(result.step.provider, estimatedCostUsd)
-    );
     // Recording is bookkeeping: never lose a finished transcription over it.
     try {
       await recordAiUsage({
         organizationId,
         propertyId,
         feature: FEATURE,
-        provider: result.step.provider,
-        model: result.step.model,
-        estimatedCostUsd,
-        creditCostUsd: captionCostUsd(seconds, CAPTION_STEPS[0]),
+        provider: 'groq',
+        model: CAPTION_MODEL,
+        estimatedCostUsd: captionCostUsd(seconds),
         durationSeconds: seconds,
         actorUserId,
         actorType: 'staff',
