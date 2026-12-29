@@ -4,6 +4,7 @@ import {
   buildMarketingPlanBriefPrompt,
   MARKETING_PLAN_BRIEF_PROMPT,
   MARKETING_PLAN_BRIEF_SCHEMA,
+  titleForModel,
 } from './marketingPlanBrief.ts';
 
 const base = {
@@ -76,31 +77,18 @@ Deno.test('plan brief prompt: a name the fact guard would reject is not given (#
   assert(!system.includes('Do not name the property'));
 });
 
-Deno.test('plan brief prompt: a name that is not given is hidden in the other fields too', () => {
-  const { user } = buildMarketingPlanBriefPrompt({
-    ...base,
-    propertyName: 'Tower 2',
-    area: 'Near Tower 2, Tagaytay',
-    amenities: ['Tower 2 roof deck', 'Tower 20 gym'],
-    items: [{ ...base.items[0], evidence: 'Nov 13 is open. Existing title: Stay at TOWER 2.' }],
-  });
-  assert(user.includes('Area: Near our place, Tagaytay'));
-  assert(user.includes('our place roof deck, Tower 20 gym'));
-  assert(user.includes('Nov 13 is open. Existing title: Stay at our place.'));
-
-  // These would match a date or a count in the evidence, so nothing is replaced.
-  for (const propertyName of ['13', 'Nov', 'Nov 13']) {
-    const { user: kept } = buildMarketingPlanBriefPrompt({ ...base, propertyName });
-    assert(kept.includes('(Nov 13, Nov 14)'), propertyName);
+Deno.test('titleForModel: hides a name the model is not given, and nothing else', () => {
+  for (const [name, title, expected] of [
+    ['Azure North 1204', 'Weekend at Azure North 1204', 'Weekend at our place'],
+    ['Azure North 1204', "AZURE\u00a0NORTH  1204's pool", "our place's pool"],
+    ['Caf\u00e9 2', 'Stay at Cafe\u0301 2', 'Stay at our place'],
+    ['Tower 2 (B)', 'Stay at Tower 2 (B).', 'Stay at our place.'],
+    ['Tower 2', 'Tower 20 weekend', 'Tower 20 weekend'],
+    ['Casa Azul', 'Weekend at Casa Azul', 'Weekend at Casa Azul'],
+    [' ', 'Open weekend', 'Open weekend'],
+  ]) {
+    assertEquals(titleForModel(title, name), expected);
   }
-  const mayfair = { ...base.items[0], evidence: 'Existing title: Stay at Mayfair.' };
-  assert(
-    buildMarketingPlanBriefPrompt({
-      ...base,
-      propertyName: 'Mayfair',
-      items: [mayfair],
-    }).user.includes('Stay at our place.')
-  );
 });
 
 Deno.test('plan brief prompt: property text is fenced as untrusted data', () => {
