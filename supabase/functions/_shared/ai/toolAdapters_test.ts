@@ -226,13 +226,11 @@ Deno.test('text cut off before the end is not an answer', () => {
     assertEquals(err.code, 'empty_response');
   }
   const message = { content: 'Your balance is' };
-  for (const finish_reason of ['length', 'content_filter']) {
-    const err = assertThrows(
-      () => parseChatToolResponse('openai', { choices: [{ finish_reason, message }] }),
-      AiProviderError
-    );
-    assertEquals(err.code, 'empty_response');
-  }
+  const err = assertThrows(
+    () => parseChatToolResponse('openai', { choices: [{ finish_reason: 'length', message }] }),
+    AiProviderError
+  );
+  assertEquals(err.code, 'empty_response');
   const done = parseChatToolResponse('openai', { choices: [{ finish_reason: 'stop', message }] });
   assertEquals(done.text, 'Your balance is');
 });
@@ -251,14 +249,6 @@ Deno.test('a cut-off or malformed tool call never runs and keeps its token usage
   );
   assertEquals(cutOff.code, 'empty_response');
   assertEquals(cutOff.usage, { inputTokens: 800, outputTokens: 512 });
-  assertThrows(
-    () =>
-      parseAnthropicToolResponse({
-        content: [{ type: 'text', text: 'Sure, the' }],
-        stop_reason: 'refusal',
-      }),
-    AiProviderError
-  );
   assertThrows(
     () => parseAnthropicToolResponse({ ...claude, stop_reason: 'model_context_window_exceeded' }),
     AiProviderError
@@ -288,7 +278,7 @@ Deno.test('a cut-off or malformed tool call never runs and keeps its token usage
 
 Deno.test('a turn with neither text nor a call is an empty response (the chain may retry)', () => {
   const err = assertThrows(
-    () => parseAnthropicToolResponse({ content: [], stop_reason: 'refusal' }),
+    () => parseAnthropicToolResponse({ content: [], stop_reason: 'end_turn' }),
     AiProviderError
   );
   assertEquals(err.code, 'empty_response');
@@ -296,6 +286,30 @@ Deno.test('a turn with neither text nor a call is an empty response (the chain m
     () => parseChatToolResponse('openai', { choices: [{ message: { content: '' } }] }),
     AiProviderError
   );
+});
+
+Deno.test('a refusal is a blank turn: its text and calls are dropped, its usage kept', () => {
+  const blank = { toolCalls: [], text: null, modelParts: [] };
+  const content = [
+    { type: 'text', text: 'Sure, the' },
+    { type: 'tool_use', name: 'get_rates', input: {} },
+  ];
+  const usage = { input_tokens: 800, output_tokens: 12 };
+  assertEquals(parseAnthropicToolResponse({ content, stop_reason: 'refusal', usage }), {
+    ...blank,
+    inputTokens: 800,
+    outputTokens: 12,
+  });
+  for (const choice of [
+    { finish_reason: 'content_filter', message: { content: 'Sure, the' } },
+    { finish_reason: 'stop', message: { content: null, refusal: 'No.' } },
+  ]) {
+    assertEquals(parseChatToolResponse('openai', { choices: [choice] }), {
+      ...blank,
+      inputTokens: 0,
+      outputTokens: 0,
+    });
+  }
 });
 
 Deno.test('a tool result whose call is no longer in history is sent as plain text', () => {

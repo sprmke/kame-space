@@ -14,6 +14,7 @@ const ENV: Record<string, string | null> = {
   OPENAI_API_KEY: null,
   GEMINI_API_KEY: null,
   GROQ_API_KEY: null,
+  AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT: 'anthropic,gemini_free',
 };
 
 const request: LlmRequest = {

@@ -43,7 +43,6 @@ import {
   type AiProvider,
 } from './llmTransport.ts';
 import type { PromptRef } from './prompt.ts';
-import { emptyResponse } from './providerAdapters.ts';
 import {
   acceptsMimeType,
   isProviderConfigured,
@@ -412,9 +411,8 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
   try {
     result = await runChain(
       steps,
-      (step, ctx) => {
-        const vendor = providerVendor(step.provider);
-        return attempt(
+      (step, ctx) =>
+        attempt(
           step,
           turn,
           {
@@ -423,18 +421,7 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
             deadlineAt: ctx.deadlineAt,
           },
           ctx
-        )
-          .then((value) => {
-            // Without another model to ask, a blank Gemini turn stands: the assistant can still
-            // finish from the tool results it has.
-            const blank = !value.text && value.toolCalls.length === 0;
-            if (blank && ctx.canAskAnotherModel()) {
-              throw emptyResponse(vendor, `${vendor} returned no text or tool call`, value);
-            }
-            return value;
-          })
-          .catch((err) => meterFailedStep(step, err));
-      },
+        ).catch((err) => meterFailedStep(step, err)),
       {
         deadlineMs: Math.min(config.deadlineMs, req.deadlineMs ?? Infinity),
         shareDeadline: true,

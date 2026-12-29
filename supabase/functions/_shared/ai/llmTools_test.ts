@@ -446,9 +446,9 @@ Deno.test('a round over the OpenAI tool limit goes to the next step', async () =
     return urls;
   };
   const gemini = 'generativelanguage.googleapis.com';
-  assertEquals(await hosts(), ['api.anthropic.com', gemini]);
+  assertEquals(await hosts('anthropic,openai,gemini_paid'), ['api.anthropic.com', gemini]);
   assertEquals(await hosts('openai,gemini_paid'), [gemini]);
-  assertEquals(await hosts('openai'), ['api.anthropic.com', gemini]);
+  assertEquals(await hosts('openai'), [gemini]);
 });
 
 Deno.test('the guest tool loop does not fall back to Groq', async () => {
@@ -625,55 +625,43 @@ Deno.test('a Claude that hangs leaves Gemini half of the time', async () => {
       );
     }) as typeof fetch;
     const { onTextDelta: _, ...plain } = streamRequest([]);
-    const result = await generateWithTools({ ...plain, deadlineMs: 5_000 });
+    Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'anthropic,gemini_paid');
+    const result = await generateWithTools({ ...plain, deadlineMs: 5_000 }).finally(() =>
+      Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT')
+    );
     assertEquals(result.text, 'All set.');
     assert(geminiAt < 3_000, `Gemini was asked after ${geminiAt} ms of 5000`);
   });
 });
 
-Deno.test('a blank Gemini answer tries another model when the chain has one', async () => {
-  const blank = { candidates: [{ finishReason: 'MALFORMED_FUNCTION_CALL' }] };
-  await withKeys({ ANTHROPIC_API_KEY: 'a1', GEMINI_API_KEY: 'g1' }, async () => {
-    globalThis.fetch = ((url: string) =>
-      Promise.resolve(
-        Response.json(
-          String(url).includes('googleapis')
-            ? blank
-            : { content: [{ type: 'text', text: 'All set.' }], stop_reason: 'end_turn' }
-        )
-      )) as typeof fetch;
-    const { onTextDelta: _, ...plain } = streamRequest([]);
-    Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'gemini_paid,anthropic');
-    try {
-      assertEquals((await generateWithTools(plain)).text, 'All set.');
-      Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'gemini_paid');
-      assertEquals((await generateWithTools(plain)).text, null);
-    } finally {
-      Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT');
-    }
-  });
-});
-
-Deno.test('a blank Gemini answer stands when the only other model is parked', async () => {
-  await withKeys({ ANTHROPIC_API_KEY: 'a1', GEMINI_API_KEY: 'g1' }, async () => {
-    const down = { error: { type: 'rate_limit_error', message: 'slow down' } };
-    globalThis.fetch = ((url: string) =>
-      Promise.resolve(
-        String(url).includes('googleapis')
-          ? Response.json({ candidates: [{ finishReason: 'STOP' }] })
-          : Response.json(down, { status: 429, headers: { 'retry-after': '600' } })
-      )) as typeof fetch;
-    const { onTextDelta: _, ...plain } = streamRequest([]);
-    Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'anthropic,gemini_paid');
-    try {
-      // Claude answers 429 here, which parks it.
-      await generateWithTools(plain);
-      Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'gemini_paid,anthropic');
-      assertEquals((await generateWithTools(plain)).text, null);
-    } finally {
-      Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT');
-    }
-  });
+Deno.test('a blank or refused answer stands and asks no other provider', async () => {
+  const claude = { content: [{ type: 'text', text: 'Sure, the' }], stop_reason: 'refusal' };
+  const openai = { choices: [{ finish_reason: 'stop', message: { refusal: 'No.' } }] };
+  const cases: Array<[string, string, unknown]> = [
+    ['gemini_paid,anthropic', 'googleapis', { candidates: [{ finishReason: 'SAFETY' }] }],
+    ['gemini_paid,anthropic', 'googleapis', { promptFeedback: { blockReason: 'OTHER' } }],
+    ['anthropic,openai', 'anthropic', claude],
+    ['openai,anthropic', 'openai', openai],
+  ];
+  for (const [override, host, answer] of cases) {
+    const keys = { ANTHROPIC_API_KEY: 'a1', OPENAI_API_KEY: 'o1', GEMINI_API_KEY: 'g1' };
+    await withKeys(keys, async () => {
+      const urls: string[] = [];
+      globalThis.fetch = ((url: string) => {
+        urls.push(String(url));
+        return Promise.resolve(Response.json(answer));
+      }) as typeof fetch;
+      const { onTextDelta: _, ...plain } = streamRequest([]);
+      Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', override);
+      try {
+        const result = await generateWithTools(plain);
+        assertEquals([result.text, result.toolCalls], [null, []]);
+        assertEquals([urls.length, urls[0].includes(host)], [1, true]);
+      } finally {
+        Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT');
+      }
+    });
+  }
 });
 
 Deno.test('a Claude answer nobody can read goes to Gemini', async () => {
@@ -684,7 +672,12 @@ Deno.test('a Claude answer nobody can read goes to Gemini', async () => {
           Response.json(String(url).includes('googleapis') ? textEvent('All set.') : answer)
         )) as typeof fetch;
       const { onTextDelta: _, ...plain } = streamRequest([]);
-      assertEquals((await generateWithTools(plain)).text, 'All set.');
+      Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'anthropic,gemini_paid');
+      try {
+        assertEquals((await generateWithTools(plain)).text, 'All set.');
+      } finally {
+        Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT');
+      }
     });
   }
 });
@@ -710,18 +703,43 @@ Deno.test(
   }
 );
 
-Deno.test('a complex turn never asks Claude', async () => {
-  await withKeys({ ANTHROPIC_API_KEY: 'a1', GEMINI_API_KEY: 'g1' }, async () => {
-    const hosts: string[] = [];
-    globalThis.fetch = ((url: string) => {
-      hosts.push(new URL(url).host);
-      return Promise.resolve(Response.json(textEvent('All set.')));
-    }) as typeof fetch;
-    const { onTextDelta: _, ...plain } = streamRequest([]);
-    await generateWithTools({ ...plain, feature: 'dashboard_assistant_complex' });
-    assertEquals(hosts, ['generativelanguage.googleapis.com']);
+for (const feature of ['dashboard_assistant', 'dashboard_assistant_complex'] as const) {
+  Deno.test(`${feature}: Claude and OpenAI answer only when Gemini fails`, async () => {
+    const gemini = 'generativelanguage.googleapis.com';
+    const asked = async (down: string[]) => {
+      const hosts: string[] = [];
+      const keys = { ANTHROPIC_API_KEY: 'a1', OPENAI_API_KEY: 'o1', GEMINI_API_KEY: 'g1' };
+      await withKeys(keys, async () => {
+        globalThis.fetch = ((url: string) => {
+          const { host } = new URL(url);
+          if (hosts.at(-1) !== host) hosts.push(host);
+          if (down.includes(host)) {
+            return Promise.resolve(
+              Response.json({ error: { type: 'authentication_error' } }, { status: 401 })
+            );
+          }
+          return Promise.resolve(
+            Response.json({
+              ...textEvent('All set.'),
+              content: [{ type: 'text', text: 'All set.' }],
+              choices: [{ finish_reason: 'stop', message: { content: 'All set.' } }],
+            })
+          );
+        }) as typeof fetch;
+        const { onTextDelta: _, ...plain } = streamRequest([]);
+        assertEquals((await generateWithTools({ ...plain, feature })).text, 'All set.');
+      });
+      return hosts;
+    };
+    assertEquals(await asked([]), [gemini]);
+    assertEquals(await asked([gemini]), [gemini, 'api.anthropic.com']);
+    assertEquals(await asked([gemini, 'api.anthropic.com']), [
+      gemini,
+      'api.anthropic.com',
+      'api.openai.com',
+    ]);
   });
-});
+}
 
 Deno.test('in an eval an override with no usable provider asks nobody else', async () => {
   const tools = Array.from({ length: 129 }, (_, i) => ({ ...lookup, name: `tool_${i}` }));
@@ -878,9 +896,10 @@ Deno.test('a tool round on Claude never costs a host more than on Gemini', async
 });
 
 Deno.test('an empty Claude round still counts toward its spend before failing over', async () => {
+  Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'anthropic,gemini_paid');
   const { spend } = await billedRound({ ANTHROPIC_API_KEY: 'a1', GEMINI_API_KEY: 'g1' }, (url) =>
     url.includes('anthropic') ? claudeAnswer([]) : noCall()
-  );
+  ).finally(() => Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT'));
   // Gemini answered; it has no cap, so only Claude's spend is recorded.
   assertEquals(spend, [['anthropic', true]]);
 });

@@ -85,9 +85,13 @@ const CREDITS_FIRST: Partial<
   smart_pricing: { credits: ['openai', 'anthropic'], groq: false },
   // Claude failed this eval (schema errors and timeouts), so it is left out.
   host_analytics: { credits: ['openai'], groq: false },
-  // OpenAI missed the dashboard trajectory gate, so it is left out (issue #788).
-  dashboard_assistant: { credits: ['anthropic'], groq: false },
 };
+
+/** Gemini first as before chains; Claude and OpenAI answer only when it fails (#788, #1038). */
+const CREDITS_FAILOVER: ReadonlySet<AiFeature> = new Set([
+  'dashboard_assistant',
+  'dashboard_assistant_complex',
+]);
 
 const TIER_MODELS = {
   flash_lite: {
@@ -131,18 +135,15 @@ Deno.test('getModelConfig - each chain is credits first or the order before chai
         (credits?.groq ?? before.groq)
           ? [{ provider: 'groq' as const, ...GROQ_FALLBACK_MODEL, timeoutMs: config.timeoutMs }]
           : [];
+      const credit = (provider: 'anthropic' | 'openai') => ({
+        provider,
+        ...TIER_MODELS[tier][provider],
+        timeoutMs: config.timeoutMs,
+      });
+      const failover = CREDITS_FAILOVER.has(feature) ? [credit('anthropic'), credit('openai')] : [];
       const expected: ChainStep[] = credits
-        ? [
-            ...credits.credits.map((provider) => ({
-              provider,
-              ...TIER_MODELS[tier][provider],
-              timeoutMs: config.timeoutMs,
-            })),
-            gemini('gemini_paid'),
-            gemini('gemini_free'),
-            ...groq,
-          ]
-        : [gemini('gemini_free'), gemini('gemini_paid'), ...groq];
+        ? [...credits.credits.map(credit), gemini('gemini_paid'), gemini('gemini_free'), ...groq]
+        : [gemini('gemini_free'), gemini('gemini_paid'), ...failover, ...groq];
       assertEquals(
         config.chain.filter((s) => !s.toolLoopOnly),
         expected,
@@ -284,22 +285,6 @@ Deno.test(
   }
 );
 
-Deno.test(
-  'getModelConfig - an override cannot send complex turns to a provider with no eval',
-  () => {
-    const providers = (override: string) => {
-      let ids: string[] = [];
-      withEnv({ AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT_COMPLEX: override }, () => {
-        ids = getModelConfig('dashboard_assistant_complex').chain.map((s) => s.provider);
-      });
-      return ids;
-    };
-    assertEquals(providers('anthropic'), ['gemini_free', 'gemini_paid']);
-    assertEquals(providers('openai,groq,opencode_go'), ['gemini_free', 'gemini_paid']);
-    assertEquals(providers('anthropic,gemini_paid'), ['gemini_paid']);
-  }
-);
-
 Deno.test('a strict override (evals) never brings back a provider it does not list', () => {
   const chainOf = (feature: AiFeature, override: string) => {
     let ids: string[] = [];
@@ -313,7 +298,7 @@ Deno.test('a strict override (evals) never brings back a provider it does not li
   };
   // Lenient, the Gemini tool-loop retry step stays in and an unusable override is ignored.
   assertEquals(chainOf('inbox_auto_reply', 'openai'), ['openai']);
-  assertEquals(chainOf('dashboard_assistant_complex', 'openai'), []);
+  assertEquals(chainOf('dashboard_assistant_complex', 'openai'), ['openai']);
   assertEquals(chainOf('marketing_caption', 'nonsense'), []);
   // Without an override the switch changes nothing.
   withEnv({ AI_CHAIN_OVERRIDE_STRICT: '1' }, () => {

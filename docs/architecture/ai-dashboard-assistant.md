@@ -536,7 +536,7 @@ Preferences and house style were removed (`20261316126900` drops `ai_dashboard_a
 
 ### 9.8 Model routing
 
-One model per feature, not per turn. Routing and titles make no model call (the deterministic router; titles come from the first message), which is cheaper than Flash-Lite. The gateway runs the feature's chain on every round (`_shared/aiModelRouter.ts`): Claude Sonnet first, then Gemini Flash on the paid key and the free pool. Complex turns (`dashboard_assistant_complex`) stay on Gemini (#1038). A round moves to the next step only when one fails; calls Claude made reach Gemini with Google's skip-validation thought signature (`ai-platform.md` §2a). `GEMINI_MODEL_OVERRIDE_DASHBOARD_ASSISTANT` changes the Gemini steps only.
+One model per feature, not per turn. Routing and titles make no model call (the deterministic router; titles come from the first message), which is cheaper than Flash-Lite. The gateway runs the feature's chain on every round (`_shared/aiModelRouter.ts`): Gemini Flash on the free pool and the paid key, then Claude Sonnet, then OpenAI, for normal and complex turns alike. A round moves to the next step only when one fails; a blank or refused answer stands and asks nobody else. The safety guard and the last-resort summary run on Gemini only, so while Gemini is down a turn that needs them still fails safe (Claude first: #1038); calls Claude made reach Gemini with Google's skip-validation thought signature (`ai-platform.md` §2a). `GEMINI_MODEL_OVERRIDE_DASHBOARD_ASSISTANT` changes the Gemini steps only.
 
 ### 9.9 Canvas layout
 

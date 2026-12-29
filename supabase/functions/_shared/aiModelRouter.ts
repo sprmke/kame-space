@@ -162,8 +162,12 @@ function creditsFirst(credits: readonly ProviderId[], { groq = true } = {}): Cha
 const CREDITS_FIRST = creditsFirst(['anthropic', 'openai']);
 const OPENAI_FIRST = creditsFirst(['openai', 'anthropic']);
 const OPENAI_FIRST_NO_GROQ = creditsFirst(['openai', 'anthropic'], { groq: false });
-/** OpenAI missed the dashboard trajectory gate (21 of 32 against 75%), so it is left out (#788). */
-const ASSISTANT_CHAIN = creditsFirst(['anthropic'], { groq: false });
+/** Claude and OpenAI answer only when Gemini fails; Claude first needs its own eval (#1038). */
+const ASSISTANT_CHAIN: ChainRecipe = (primary) => [
+  ...geminiSteps(primary, primary.timeoutMs),
+  ...tierStep('anthropic', primary),
+  ...tierStep('openai', primary),
+];
 
 /** Room for a retried primary attempt plus one fallback attempt. */
 const DEADLINE_ATTEMPTS = 3;
@@ -394,8 +398,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 2048,
     timeoutMs: 45000,
     pii: true,
-    // Claude has not run a complex-turn eval yet (#1038).
-    chain: GEMINI_ONLY,
+    chain: ASSISTANT_CHAIN,
   },
   smart_pricing: {
     model: 'gemini-2.5-flash',
@@ -509,7 +512,6 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
  * `AI_CHAIN_OVERRIDE_<FEATURE>=anthropic,gemini_free` replaces the feature's chain with those
  * providers in that order (local testing of one provider, or an emergency switch). A provider the
  * chain does not list uses its tier model from PROVIDER_TIER_MODELS; unknown ids are ignored.
- * For a feature in OWN_CHAIN_ONLY it can only reorder or drop the providers already in its chain.
  * With no usable step it is ignored, except in an eval (`isStrictChainOverride`): then the chain is
  * empty and the call fails, so a run never scores a provider it did not ask for.
  */
@@ -552,9 +554,6 @@ export function isStrictChainOverride(feature: AiFeature): boolean {
   );
 }
 
-/** Not evaluated on any other provider, so an override cannot send it to one (#1038). */
-const OWN_CHAIN_ONLY: ReadonlySet<AiFeature> = new Set(['dashboard_assistant_complex']);
-
 function applyChainOverride(
   feature: AiFeature,
   primary: Omit<FeatureSpec, 'chain'>,
@@ -566,7 +565,6 @@ function applyChainOverride(
     .split(',')
     .map((id) => id.trim())
     .filter(isProviderId)
-    .filter((id) => !OWN_CHAIN_ONLY.has(feature) || chain.some((s) => s.provider === id))
     .flatMap((id) => {
       const own = chain.filter((s) => s.provider === id && !s.toolLoopOnly);
       return own.length > 0 ? own : tierStep(id, primary);

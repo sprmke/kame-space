@@ -121,8 +121,6 @@ export type StepContext = {
   /** Call once output has reached the caller; later failures no longer fail over (the
    * streaming tool loop, llmTools.ts). */
   markStreamed: () => void;
-  /** Whether an empty answer now would still reach a step with a different model. */
-  canAskAnotherModel: () => boolean;
 };
 
 export type ChainResult<T> = {
@@ -193,17 +191,6 @@ export async function runChain<T>(
       const value = await attempt(step, {
         deadlineAt: stepDeadlineAt,
         markStreamed: () => (streamed = true),
-        canAskAnotherModel: () =>
-          !emptyRetried &&
-          deadlineAt - Date.now() >= MIN_STEP_MS &&
-          order
-            .slice(i + 1)
-            .some(
-              (s) =>
-                s.model !== step.model &&
-                !skipModels.has(s.model) &&
-                !skipAdapters.has(adapterOf(s))
-            ),
       });
       breakers.delete(breakerKey(step));
       return { value, step, fallbackUsed: steps.indexOf(step) > 0 };

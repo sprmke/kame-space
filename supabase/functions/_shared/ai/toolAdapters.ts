@@ -195,6 +195,11 @@ export function buildAnthropicToolBody(model: string, req: ToolTurnRequest) {
   };
 }
 
+/** The provider refused the prompt. The turn stands blank, so no other provider is asked. */
+function refusedTurn(usage: { inputTokens: number; outputTokens: number }): ToolTurn {
+  return { toolCalls: [], text: null, modelParts: [], ...usage };
+}
+
 export function parseAnthropicToolResponse(json: unknown): ToolTurn {
   const body = json as {
     content?: Array<{ type?: string; text?: string; name?: string; input?: unknown }>;
@@ -212,9 +217,7 @@ export function parseAnthropicToolResponse(json: unknown): ToolTurn {
     inputTokens: Number(body.usage?.input_tokens ?? 0),
     outputTokens: Number(body.usage?.output_tokens ?? 0),
   };
-  if (body.stop_reason === 'refusal') {
-    throw emptyResponse('anthropic', 'Claude declined to answer', usage);
-  }
+  if (body.stop_reason === 'refusal') return refusedTurn(usage);
   const cutOff =
     body.stop_reason === 'max_tokens' || body.stop_reason === 'model_context_window_exceeded';
   if (cutOff) {
@@ -367,6 +370,7 @@ export function parseChatToolResponse(provider: ChatCompletionProvider, json: un
       finish_reason?: string;
       message?: {
         content?: string | null;
+        refusal?: string | null;
         tool_calls?: Array<{ function?: { name?: string; arguments?: unknown } }>;
       };
     }>;
@@ -379,8 +383,9 @@ export function parseChatToolResponse(provider: ChatCompletionProvider, json: un
     outputTokens: Number(body.usage?.completion_tokens ?? 0),
   };
   const finish = body.choices?.[0]?.finish_reason;
-  if (finish === 'length' || finish === 'content_filter') {
-    throw emptyResponse(provider, `${provider} stopped before it finished (${finish})`, usage);
+  if (finish === 'content_filter' || message?.refusal) return refusedTurn(usage);
+  if (finish === 'length') {
+    throw emptyResponse(provider, `${provider} was cut off before it finished`, usage);
   }
   const toolCalls = (message?.tool_calls ?? []).map(({ function: fn }) =>
     toolCall(provider, fn?.name, fn?.arguments, usage)
