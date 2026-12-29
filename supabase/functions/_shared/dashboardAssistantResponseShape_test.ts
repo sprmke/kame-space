@@ -72,6 +72,8 @@ Deno.test('shapeCandidateBlocks - a broken block is dropped, not the whole answe
   const broken = [
     null,
     'text',
+    {},
+    { type: 'bar_chart', title: 'Sales' },
     { type: 'kpi', label: 7, value: 7 },
     { type: 'kpi', label: 'Paid', value: 'All', delta: 'up' },
     { type: 'checklist', title: 'To do', items: 'x' },
@@ -92,7 +94,7 @@ Deno.test('shapeCandidateBlocks - a broken block is dropped, not the whole answe
     { type: 'chart', title: 'Sales', series: [{ points: 'x' }] },
   ];
   for (const block of broken) {
-    const { blocks } = shapeCandidateBlocks({
+    const { blocks, grounded } = shapeCandidateBlocks({
       modelBlocks: [block, { type: 'text', text: 'Here is the booking.' }],
       draftText: '',
       toolResults: [],
@@ -100,6 +102,7 @@ Deno.test('shapeCandidateBlocks - a broken block is dropped, not the whole answe
       userMessage: 'Show the booking',
     });
     assertEquals(blocks, [{ type: 'text', text: 'Here is the booking.' }]);
+    assertEquals(grounded, true);
   }
 });
 
@@ -142,23 +145,28 @@ Deno.test('shapeCandidateBlocks - a model cannot add a picture or a row link', (
   assertEquals(blocks as unknown[], [card, units, table]);
 });
 
-Deno.test('shapeCandidateBlocks - a chart hint is used up and leaves the answer grounded', () => {
+Deno.test('shapeCandidateBlocks - a chart hint is used up only when its chart was built', () => {
   const finance = { totalIncome: 51750, totalExpenses: 1860 };
-  const shaped = shapeCandidateBlocks({
-    modelBlocks: [
-      { type: 'text', text: 'Here is this month.' },
-      { type: 'visual', kind: 'chart', source: 'finance' },
-    ],
-    draftText: '',
-    toolResults: [finance],
-    groundingText: JSON.stringify(finance),
-    userMessage: 'Show it',
-  });
-  assertEquals(
-    shaped.blocks.map((block) => block.type),
-    ['text', 'chart']
-  );
-  assertEquals([shaped.grounded, shaped.rejectedCount], [true, 0]);
+  for (const [toolResults, types, grounded] of [
+    [[finance], ['text', 'chart'], true],
+    [[], ['text'], false],
+  ] as const) {
+    const shaped = shapeCandidateBlocks({
+      modelBlocks: [
+        { type: 'text', text: 'Here is this month.' },
+        { type: 'visual', kind: 'chart', source: 'finance' },
+      ],
+      draftText: '',
+      toolResults: [...toolResults],
+      groundingText: JSON.stringify(toolResults),
+      userMessage: 'Show it',
+    });
+    assertEquals(
+      shaped.blocks.map((block) => block.type),
+      [...types]
+    );
+    assertEquals(shaped.grounded, grounded);
+  }
 });
 
 Deno.test('shapeCandidateBlocks - a callout never links outside the app', () => {

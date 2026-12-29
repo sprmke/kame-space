@@ -20,7 +20,12 @@ import {
   finalizeAssistantBlocksForHost,
   summarizeGatheredToolResults,
 } from './dashboardAssistantHostDisplay.ts';
-import { assertBlocksGrounded, type ChatBlock } from './dashboardAssistantSafetyGuard.ts';
+import {
+  assertBlocksGrounded,
+  KNOWN_BLOCK_TYPES,
+  type ChatBlock,
+} from './dashboardAssistantSafetyGuard.ts';
+import { isHydratedBlock } from './dashboardAssistantVisuals.ts';
 
 export const UNFORMATTED_ANSWER_FALLBACK =
   "I couldn't finish that answer. Try asking again, or narrow it to one question.";
@@ -146,9 +151,11 @@ function isDrawable(entry: unknown): boolean {
   });
 }
 
-/** A model can write a block with missing or wrong fields. That block goes, not the whole answer. */
+/** A model can write an unknown block, or one with missing or wrong fields. That block goes, not the
+ * whole answer. */
 function isReadableBlock(block: unknown): boolean {
   const { type, title } = (block ?? {}) as { type?: unknown; title?: unknown };
+  if (type !== 'visual' && !KNOWN_BLOCK_TYPES.has(type as ChatBlock['type'])) return false;
   if (typeof (title ?? '') !== 'string') return false;
   const { phoneColumns = [] } = (block ?? {}) as { phoneColumns?: unknown };
   if (!isTextList(phoneColumns)) return false;
@@ -172,16 +179,20 @@ export function shapeCandidateBlocks(input: ShapeCandidateInput): ShapeCandidate
   const seed: unknown[] =
     written.length > 0 ? written : draft ? [{ type: 'text', text: draft }] : [];
 
-  const candidate = hydrateAssistantBlocksFromTools(
+  const hydrated = hydrateAssistantBlocksFromTools(
     sanitizeAssistantChatBlocks(seed as ChatBlock[]),
     input.toolResults,
     input.userMessage,
     { attachedContext: input.attachedContext ?? [], rawModelBlocks: seed }
-  ).filter(
+  );
+  // A `visual` hint whose card was built has done its work. Left in, it would count as an ungrounded
+  // block and send the answer to the model safety check, as a hint without a card still does.
+  const isUsedHint = (block: { type: string; kind?: unknown }) =>
+    block.type === 'visual' &&
+    hydrated.some((card) => card.type === block.kind && isHydratedBlock(card));
+  const candidate = hydrated.filter(
     (block) =>
-      // A `visual` hint has done its work once the cards are built. Left in, it would count as an
-      // ungrounded block and send every such answer to the model safety check.
-      (block.type as string) !== 'visual' &&
+      !isUsedHint(block) &&
       (block.type !== 'text' ||
         !/i couldn't generate a response\.?/i.test((block as { text?: string }).text ?? ''))
   );
