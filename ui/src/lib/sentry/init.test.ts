@@ -117,6 +117,14 @@ describe('filterNoiseEvent', () => {
     expect(filterNoiseEvent(event)).toBe(event);
   });
 
+  it('keeps an app error whose cause chain only mentions the noise', () => {
+    const event = {
+      exception: { values: [{ value: DELETED }, { value: 'Could not restore the draft' }] },
+    } as unknown as ErrorEvent;
+
+    expect(filterNoiseEvent(event)).toBe(event);
+  });
+
   it('keeps other faults, including a different parameter count', () => {
     for (const value of ['Cannot read properties of undefined', `${EXTENSION}0`]) {
       const event = rejection(value);

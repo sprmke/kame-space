@@ -102,7 +102,9 @@ const NOT_APP_FILES = new Set(['', '<anonymous>', '[native code]']);
 
 export function filterNoiseEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent | null {
   const values = event.exception?.values ?? [];
-  if (!values.some(({ value }) => FRAMELESS_NOISE.some((p) => p.test(value ?? '')))) {
+  // Sentry lists causes first; the last value is the error that was actually thrown.
+  const thrown = values.at(-1)?.value ?? '';
+  if (!FRAMELESS_NOISE.some((pattern) => pattern.test(thrown))) {
     return event;
   }
   const hasAppFrame = values.some((v) =>
