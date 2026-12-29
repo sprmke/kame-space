@@ -17,7 +17,6 @@ import {
   type GeminiContent,
   type ToolDeclaration,
 } from '../../_shared/ai/llmTools.ts';
-import { AiProviderError } from '../../_shared/ai/llmTransport.ts';
 import type { PromptRef } from '../../_shared/ai/prompt.ts';
 import { RESPOND_WITH_BLOCKS_NAME } from '../../_shared/ai/prompts/dashboardAssistant.ts';
 import {
@@ -116,37 +115,17 @@ export async function runTrajectory(input: {
   let stoppedBy: TrajectoryResult['stoppedBy'] = 'no_more_calls';
 
   for (let round = 0; round < maxRounds; round++) {
-    // One retry per round for a transient provider error (e.g. a flaky "bad_request" / thought
-    // signature rejection under rapid-fire eval traffic) — the real turn loop gets this for free
-    // from its own fallback-model retry; this harness has no such wrapper, so without a retry a
-    // single flaky call kills the whole multi-round case and drowns the real trajectory signal.
-    let res;
-    try {
-      res = await generateWithTools({
-        feature: input.feature,
-        prompt: input.prompt,
-        system: input.system,
-        history,
-        tools: input.tools,
-        toolMode: 'auto',
-        maxOutputTokens: 512,
-        billing: { organizationId: null },
-      });
-    } catch (err) {
-      // Production ends the turn on a declined prompt; a second try would score another answer.
-      if (err instanceof AiProviderError && err.code === 'refused') throw err;
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      res = await generateWithTools({
-        feature: input.feature,
-        prompt: input.prompt,
-        system: input.system,
-        history,
-        tools: input.tools,
-        toolMode: 'auto',
-        maxOutputTokens: 512,
-        billing: { organizationId: null },
-      });
-    }
+    // No second try: when the whole provider chain fails, production ends the turn there too.
+    const res = await generateWithTools({
+      feature: input.feature,
+      prompt: input.prompt,
+      system: input.system,
+      history,
+      tools: input.tools,
+      toolMode: 'auto',
+      maxOutputTokens: 512,
+      billing: { organizationId: null },
+    });
 
     models.push(res.model);
 

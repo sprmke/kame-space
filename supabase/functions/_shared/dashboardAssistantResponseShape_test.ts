@@ -79,6 +79,8 @@ Deno.test('shapeCandidateBlocks - a broken block is dropped, not the whole answe
     { type: 'checklist', title: 'To do', items: [{ label: 'Pay', done: false, prompt: 7 }] },
     { type: 'timeline', title: 'History', items: [{ at: 'today', label: { en: 'Paid' } }] },
     { type: 'entity_card', title: 'Unit', facts: 'x' },
+    { type: 'entity_card', title: 'Unit', imageUrl: 'https://example.com/a.png' },
+    { type: 'carousel', title: 'Units', items: [{ title: 'A', imageUrl: 'https://x.test/a' }] },
     { type: 'carousel', title: 'Units', items: [{ title: 'Unit', facts: [7] }] },
     { type: 'comparison', title: 'Rates', columns: 'x', rows: [{ label: 'Now' }] },
     { type: 'calendar', title: 'July', days: 'x' },
@@ -113,6 +115,19 @@ Deno.test('shapeCandidateBlocks - a model cannot vouch for its own numbers', () 
     userMessage: 'Show it',
   });
   assertEquals(shaped.blocks, [{ type: 'text', text: 'Here it is.' }]);
+});
+
+Deno.test('shapeCandidateBlocks - a picture from a tool result stays, table hints go', () => {
+  const card = { type: 'entity_card', title: 'Unit', imageUrl: 'https://example.com/a.png' };
+  const table = { type: 'data_table', title: 'Units', columns: ['Name'], rows: [{ Name: 'A' }] };
+  const { blocks } = shapeCandidateBlocks({
+    modelBlocks: [card, { ...table, phoneColumns: 'Name', rowTargets: 'x' }],
+    draftText: '',
+    toolResults: [],
+    groundingText: 'photo https://example.com/a.png',
+    userMessage: 'Show it',
+  });
+  assertEquals(blocks as unknown[], [card, table]);
 });
 
 Deno.test('shapeCandidateBlocks - a callout never links outside the app', () => {
