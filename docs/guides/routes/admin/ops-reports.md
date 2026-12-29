@@ -89,7 +89,7 @@ Plans and team permissions: N/A. This is a platform-only console, not a host fea
 | Detail page                | `ui/src/features/dashboard/super-admin/pages/SuperAdminOpsReportDetailPage.tsx` |
 | Hooks                      | `ui/src/features/dashboard/super-admin/hooks/useOpsReports.ts`                  |
 | UI types                   | `ui/src/features/dashboard/super-admin/lib/opsReports.ts`                       |
-| Routes                     | `ui/src/features/dashboard/super-admin/routes/index.tsx`                        |
+| Routes                     | `ui/src/features/dashboard/super-admin/routes/SuperAdminRoutes.tsx`             |
 | Nav                        | `ui/src/features/dashboard/super-admin/lib/superAdminPlatformNav.ts`            |
 | Report builder             | `supabase/functions/_shared/opsReport.ts`                                       |
 | Sentry source              | `supabase/functions/_shared/opsReportSentry.ts`                                 |

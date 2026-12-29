@@ -3,6 +3,7 @@
  * Sync with importTargetSchemas.ts (server) and importBatchWorkflow.ts.
  */
 
+import type { AiProviderDisplay } from '@/features/dashboard/bookings/lib/aiProviderDisplay';
 import type { ImportBatchStatus } from '@/features/dashboard/import/lib/importBatchWorkflow';
 
 // ── AI mapping response shapes ────────────────────────────────────────────────
@@ -21,7 +22,7 @@ export type ImportColumnMappingEntry = {
 export type ImportColumnMapping = {
   version: number;
   generatedAt: string;
-  provider: 'gemini' | 'groq' | 'none';
+  provider: AiProviderDisplay;
   degraded: boolean;
   mappings: ImportColumnMappingEntry[];
   lastSavedAt?: string;
@@ -37,7 +38,7 @@ export type AiMapColumnsResult = {
     total: number;
   };
   degraded: boolean;
-  provider: 'gemini' | 'groq' | 'none';
+  provider: AiProviderDisplay;
 };
 
 // ── Batch record ──────────────────────────────────────────────────────────────

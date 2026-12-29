@@ -1,8 +1,8 @@
 {
   "_comment": "Production-readiness performance budgets (plan doc 00, Phase 0.5). Consumed by scripts/performance/check-budgets.mjs. Numbers start conservative — tighten as docs 01-17 land real fixes. bundle.entryGzipKib / initialGzipKib are already enforced by scripts/performance/check-initial-bundle-budget.mjs; this file adds the rest.",
   "bundle": {
-    "entryGzipKib": 500,
-    "initialGzipKib": 1200,
+    "entryGzipKib": 266,
+    "initialGzipKib": 676,
     "totalJsGzipKib": 4200,
     "totalCssGzipKib": 400
   },
