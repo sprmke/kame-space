@@ -181,8 +181,7 @@ async function attemptJson(
 
   let json: Record<string, unknown>;
   try {
-    const parsed: unknown = await res.json();
-    json = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+    json = (await res.json()) as Record<string, unknown>;
   } catch {
     if (options.signal?.aborted) {
       throw new AiProviderError(provider, 'aborted', 'AI request cancelled');
@@ -197,6 +196,7 @@ async function attemptJson(
     json = {};
   }
   if (!res.ok) {
+    json ??= {};
     const message = providerError(json, `${provider} API returned ${res.status}`);
     throw new AiProviderError(
       provider,

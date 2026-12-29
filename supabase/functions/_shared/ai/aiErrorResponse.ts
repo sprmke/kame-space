@@ -12,22 +12,20 @@ import {
   HOST_FACING_BUSY,
   HOST_FACING_GENERATION_FAILED,
   HOST_FACING_UNAVAILABLE,
-  toHostFacingError,
 } from '../hostFacingError.ts';
 import { handleEdgeError, jsonError, jsonResponse } from '../httpResponse.ts';
 import { AiOutputValidationError, AiProviderError } from './llmClient.ts';
 
-/** What a host reads when an AI call failed: busy, unavailable or the fallback, never the
- * provider's own text. */
+/** What a host reads when an AI call failed. The kind of failure picks it, so the provider's own
+ * text never shows. */
 export function aiFailureMessage(
   err: AiProviderError | AiOutputValidationError,
   fallback: string
 ): string {
   if (err instanceof AiOutputValidationError) return fallback;
+  if (err.code === 'aborted') return 'Request cancelled';
   if (err.code === 'not_configured') return HOST_FACING_UNAVAILABLE;
-  const busy =
-    err.code === 'quota_exhausted' || err.retryable || toHostFacingError(err) === HOST_FACING_BUSY;
-  return busy ? HOST_FACING_BUSY : fallback;
+  return err.code === 'quota_exhausted' || err.retryable ? HOST_FACING_BUSY : fallback;
 }
 
 export function aiErrorResponse(
@@ -43,8 +41,7 @@ export function aiErrorResponse(
     return jsonError(req, err.message, 503);
   }
   if (err instanceof AiProviderError) {
-    if (err.code === 'aborted') return jsonError(req, 'Request cancelled', 499);
-    return jsonError(req, aiFailureMessage(err, fallback), 503);
+    return jsonError(req, aiFailureMessage(err, fallback), err.code === 'aborted' ? 499 : 503);
   }
   if (err instanceof AiOutputValidationError) {
     return jsonError(req, fallback, 502);

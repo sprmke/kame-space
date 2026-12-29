@@ -5,8 +5,8 @@ import {
   HOST_FACING_GENERATION_FAILED,
   HOST_FACING_UNAVAILABLE,
 } from '../hostFacingError.ts';
-import { aiErrorResponse } from './aiErrorResponse.ts';
-import { AiProviderError } from './llmTransport.ts';
+import { aiErrorResponse, aiFailureMessage } from './aiErrorResponse.ts';
+import { AiOutputValidationError, AiProviderError } from './llmClient.ts';
 
 const req = new Request('https://app.example/functions/v1/generate-marketing-caption', {
   method: 'POST',
@@ -60,4 +60,19 @@ Deno.test("aiErrorResponse - a host never reads the provider's own words", async
       HOST_FACING_UNAVAILABLE,
     ]);
   }
+});
+
+Deno.test('aiFailureMessage - the kind of failure picks the message, never its text', () => {
+  const read = (...args: ConstructorParameters<typeof AiProviderError>) =>
+    aiFailureMessage(new AiProviderError(...args), 'Fallback.');
+  assertEquals(
+    read('gemini', 'auth', 'Blocked for generativelanguage.googleapis.com', 403),
+    'Fallback.'
+  );
+  assertEquals(read('gemini', 'empty_response', 'gemini returned no text'), 'Fallback.');
+  assertEquals(read('gemini', 'rate_limited', 'Slow down', 429), HOST_FACING_BUSY);
+  assertEquals(read('gemini', 'timeout', 'gemini took 45000 ms'), HOST_FACING_BUSY);
+  assertEquals(read('gemini', 'aborted', 'AI request cancelled'), 'Request cancelled');
+  const unreadable = new AiOutputValidationError('tokens.x is required', ['tokens.x']);
+  assertEquals(aiFailureMessage(unreadable, 'Fallback.'), 'Fallback.');
 });

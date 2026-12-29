@@ -792,7 +792,7 @@ It reads your live dashboard data and the help guides for the page you are on. I
 - source: docs/guides/routes/org/assistant.md
 - order: 40
 
-Wait a minute, then tap Retry. If you asked for a change, check the page first so you do not ask for it twice.
+Wait a minute, then tap Retry, or send your message again if you do not see it. If you asked for a change, check the page first so you do not ask for it twice.
 
 ### Can I connect my own AI agent to Kame Space?
 
