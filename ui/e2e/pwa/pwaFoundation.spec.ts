@@ -124,15 +124,13 @@ test.describe('@pwa installability and lifecycle', () => {
 
     await context.setOffline(true);
     await page.goto('/properties/does-not-exist/form').catch(() => undefined);
-    // The shell HTML arrives from the precache; the app still has to mount before body has
-    // text. Offline that mount waits out the navigation network timeout, so poll instead of
-    // reading innerText once — in CI the single read landed before React painted.
-    await page.waitForFunction(() => document.body.innerText.trim().length > 0, null, {
-      timeout: 30_000,
-    });
-    const body = await page.locator('body').innerText();
-    expect(body.length).toBeGreaterThan(0);
-    expect(body).not.toContain('ERR_INTERNET_DISCONNECTED');
+    // The shell HTML arrives from the precache, but the page can still reload itself while it
+    // starts (#1097), so read the text and check it in one step that retries as a whole.
+    await expect(async () => {
+      const body = await page.locator('body').innerText();
+      expect(body.trim()).not.toBe('');
+      expect(body).not.toContain('ERR_INTERNET_DISCONNECTED');
+    }).toPass({ timeout: 30_000 });
     await context.setOffline(false);
   });
 
