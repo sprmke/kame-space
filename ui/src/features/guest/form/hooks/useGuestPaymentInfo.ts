@@ -101,9 +101,9 @@ export async function fetchGuestPaymentInfo(
     error?: string;
     data?: GuestPaymentInfo;
   };
-  if (!res.ok || !json.success || !json.data) {
+  if (!json.success || !json.data) {
     throw Object.assign(new Error(json.error ?? 'Failed to load payment info'), {
-      status: res.status,
+      status: res.ok ? undefined : res.status,
     });
   }
   return json.data;

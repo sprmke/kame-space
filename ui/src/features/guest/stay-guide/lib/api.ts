@@ -135,7 +135,7 @@ export async function fetchGuestStayGuide(
           ('error' in json && json.error) ||
           'This stay guide is not available right now.'
       ),
-      { status: res.status }
+      { status: res.ok ? undefined : res.status }
     );
   }
   return json.data;

@@ -54,7 +54,7 @@ async function guestEdgePost(path: string, body: Record<string, unknown>) {
     body: JSON.stringify(body),
   });
   const json = (await res.json()) as EdgeJson;
-  return unwrapEdgePayload(json, res.status);
+  return unwrapEdgePayload(json, res.ok ? undefined : res.status);
 }
 
 async function guestEdgeGet(path: string, search: URLSearchParams) {
@@ -67,7 +67,7 @@ async function guestEdgeGet(path: string, search: URLSearchParams) {
     },
   });
   const json = (await res.json()) as EdgeJson;
-  return unwrapEdgePayload(json, res.status);
+  return unwrapEdgePayload(json, res.ok ? undefined : res.status);
 }
 
 export type GuestChatStartResult = {
@@ -139,7 +139,7 @@ async function guestEdgePatch(path: string, body: Record<string, unknown>) {
     body: JSON.stringify(body),
   });
   const json = (await res.json()) as EdgeJson;
-  return unwrapEdgePayload(json, res.status);
+  return unwrapEdgePayload(json, res.ok ? undefined : res.status);
 }
 
 export type GuestChatAttachment = {
@@ -231,7 +231,7 @@ async function guestEdgePostForm(path: string, formData: FormData) {
     body: formData,
   });
   const json = (await res.json()) as EdgeJson;
-  return unwrapEdgePayload(json, res.status);
+  return unwrapEdgePayload(json, res.ok ? undefined : res.status);
 }
 
 export async function uploadGuestChatAttachment(

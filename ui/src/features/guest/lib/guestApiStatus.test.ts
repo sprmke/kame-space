@@ -91,4 +91,25 @@ describe('guest public API helpers keep the HTTP status on errors', () => {
       )
     ).toBe(400);
   });
+
+  it('a broken 200 response carries no status, so it is still reported', async () => {
+    vi.mocked(fetch).mockImplementation(async () => jsonResponse(200, { success: false }));
+    for (const call of [
+      () => fetchGuestPaymentInfo('test-property'),
+      () => fetchSdForm('booking-1'),
+      () => fetchGuestReview('booking-1'),
+      () => fetchGuestStayGuide('test-property', 'token'),
+      () => fetchPublicParking('test-parking'),
+      () => startGuestWebChat({} as Parameters<typeof startGuestWebChat>[0]),
+    ]) {
+      expect(await statusOf(call())).toBeUndefined();
+    }
+  });
+
+  it('payment info keeps accepting a success payload on a non-2xx response', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      jsonResponse(404, { success: true, data: { bankName: 'x' } })
+    );
+    await expect(fetchGuestPaymentInfo('test-property')).resolves.toEqual({ bankName: 'x' });
+  });
 });

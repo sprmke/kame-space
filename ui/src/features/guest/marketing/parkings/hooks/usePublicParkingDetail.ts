@@ -73,7 +73,9 @@ export async function fetchPublicParking(slug: string): Promise<PublicParkingDet
     error?: string;
   };
   if (!res.ok || !json.success || !json.data) {
-    throw Object.assign(new Error(json.error ?? 'Parking not found'), { status: res.status });
+    throw Object.assign(new Error(json.error ?? 'Parking not found'), {
+      status: res.ok ? undefined : res.status,
+    });
   }
   return json.data;
 }
