@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useParams, useSearchParams } from 'react-router-dom';
 
 import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 
+import type { ChatComposerHandle } from '@/features/dashboard/ai-assistant/components/ChatComposer';
 import { useAiAssistantAccess } from '@/features/dashboard/ai-assistant/hooks/useAiAssistantAccess';
 import { useAiAssistantChat } from '@/features/dashboard/ai-assistant/hooks/useAiAssistantChat';
 import { useAiDashboardAssistantSettings } from '@/features/dashboard/ai-assistant/hooks/useAiDashboardAssistantSettings';
@@ -21,9 +23,11 @@ import { resolveAssistantAiOffReason } from '@/features/dashboard/ai-assistant/l
 import {
   EMPTY_ASSISTANT_DRAFT,
   assistantDraftKey,
+  hasOtherContent,
   readActiveConversationId,
   readAssistantDraft,
   writeActiveConversationId,
+  withUnsent,
   writeAssistantDraft,
   type AssistantDraft,
 } from '@/features/dashboard/ai-assistant/lib/assistantDraftStore';
@@ -35,7 +39,7 @@ import {
   SUGGESTION_VISIBLE_COUNT,
   pickRandomSuggestions,
 } from '@/features/dashboard/ai-assistant/lib/assistantSuggestions';
-import type { AttachedContextItem } from '@/features/dashboard/ai-assistant/lib/attachedContext';
+import { type AttachedContextItem } from '@/features/dashboard/ai-assistant/lib/attachedContext';
 import type { ChatSendInput } from '@/features/dashboard/ai-assistant/lib/chatAttachments';
 import {
   dynamicFormValuesToLines,
@@ -137,19 +141,62 @@ export function AiAssistantSessionProvider({ children }: { children: ReactNode }
     [draftKey]
   );
 
-  // Stop before the turn was saved: put the text back so the host can edit and resend.
+  const composerRef = useRef<ChatComposerHandle>(null);
+
+  // Stop before the turn was saved: put the text back in its chat so the host can edit and resend,
+  // or keep it next to other text, pins or files there.
   useEffect(() => {
     if (!cancelledDraft) return;
+    const message = { text: cancelledDraft.text, context: cancelledDraft.attachedContext };
+    const key = assistantDraftKey(orgKey, cancelledDraft.conversationId);
+    const composerBusy = key === draftKey && Boolean(composerRef.current?.busyMessage);
+    const giveBack = (current: AssistantDraft): AssistantDraft =>
+      composerBusy || hasOtherContent(current, message)
+        ? withUnsent(current, message)
+        : { ...current, ...message };
+    if (key === draftKey) {
+      setDraftState((prev) => ({
+        key,
+        draft: giveBack(prev.key === key ? prev.draft : readAssistantDraft(key)),
+      }));
+    } else {
+      writeAssistantDraft(key, giveBack(readAssistantDraft(key)));
+    }
+    consumeCancelledDraft();
+  }, [cancelledDraft, consumeCancelledDraft, draftKey, orgKey]);
+
+  // An edit whose answer is in the chat was saved.
+  useEffect(() => {
     setDraftState((prev) => {
-      const current = prev.key === draftKey ? prev.draft : EMPTY_ASSISTANT_DRAFT;
-      if (current.text.trim()) return prev;
+      const unsent = prev.draft.unsent?.filter(
+        (item) => !messages.some((message) => message.id === item.id)
+      );
+      if (unsent?.length === prev.draft.unsent?.length) return prev;
+      return { ...prev, draft: { ...prev.draft, unsent } };
+    });
+  }, [draftState, messages]);
+
+  /** Puts the oldest unsent message in the composer; the text and pins there take its place. */
+  const restoreUnsent = useCallback(() => {
+    const busy = composerRef.current?.busyMessage;
+    if (busy) {
+      toast.error(busy);
+      return;
+    }
+    setDraftState((prev) => {
+      const [next, ...rest] = prev.draft.unsent ?? [];
+      if (!next) return prev;
+      const { text, context } = prev.draft;
+      const restored = { text: next.text, context: next.context, unsent: rest };
       return {
-        key: draftKey,
-        draft: { text: cancelledDraft.text, context: cancelledDraft.attachedContext },
+        key: prev.key,
+        draft: hasOtherContent(prev.draft, next)
+          ? withUnsent(restored, { text, context })
+          : restored,
       };
     });
-    consumeCancelledDraft();
-  }, [cancelledDraft, consumeCancelledDraft, draftKey]);
+    composerRef.current?.focus();
+  }, []);
 
   const [composerKey, setComposerKey] = useState(0);
   const [suggestionNonce, setSuggestionNonce] = useState(0);
@@ -250,11 +297,10 @@ export function AiAssistantSessionProvider({ children }: { children: ReactNode }
   const send = useCallback(
     (input: ChatSendInput) => {
       if (blocked() || sending || pending) return;
-      setDraftState({ key: draftKey, draft: { ...EMPTY_ASSISTANT_DRAFT, context: draft.context } });
-      setEditingMessageId(null);
+      setDraftState({ key: draftKey, draft: { ...draft, text: '' } });
       void sendMessage(input);
     },
-    [blocked, sending, pending, draftKey, draft.context, sendMessage]
+    [blocked, sending, pending, draftKey, draft, sendMessage]
   );
 
   const pickSuggestion = useCallback(
@@ -301,11 +347,15 @@ export function AiAssistantSessionProvider({ children }: { children: ReactNode }
 
   const submitEdit = useCallback(
     (messageId: string, text: string) => {
-      if (blocked()) return;
+      if (blocked() || sending || pending) return;
       setEditingMessageId(null);
-      void editAndResend(messageId, text);
+      // Kept before it is sent, so a refresh meanwhile does not lose it.
+      const id = crypto.randomUUID();
+      const context = messages.find((message) => message.id === messageId)?.attachedContext ?? [];
+      setDraftState({ key: draftKey, draft: withUnsent(draft, { id, text, context }) });
+      void editAndResend(messageId, text, id);
     },
-    [blocked, editAndResend]
+    [blocked, draft, draftKey, editAndResend, messages, pending, sending]
   );
 
   const editLastMessage = useCallback(() => {
@@ -404,6 +454,8 @@ export function AiAssistantSessionProvider({ children }: { children: ReactNode }
       aiOffReason,
       usageLabel,
       draft,
+      restoreUnsent,
+      composerRef,
       setDraftText,
       setDraftContext,
       composerKey,
@@ -433,6 +485,7 @@ export function AiAssistantSessionProvider({ children }: { children: ReactNode }
       aiOffReason,
       usageLabel,
       draft,
+      restoreUnsent,
       setDraftText,
       setDraftContext,
       composerKey,

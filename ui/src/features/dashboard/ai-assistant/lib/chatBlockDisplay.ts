@@ -259,6 +259,17 @@ export function patchDynamicFormStatus(
   );
 }
 
+/** Saved blocks always hold an empty form; keeps the ones filled in on screen (`shown`). */
+export function keepFilledForms(saved: ChatBlock[], shown: ChatBlock[] = []): ChatBlock[] {
+  return shown.reduce(
+    (blocks, block) =>
+      block.type === 'dynamic_form' && block.status === 'submitted'
+        ? patchDynamicFormStatus(blocks, block.formId, block.values ?? {})
+        : blocks,
+    saved
+  );
+}
+
 export function patchActionConfirmationStatus(
   blocks: ChatBlock[],
   actionId: string,

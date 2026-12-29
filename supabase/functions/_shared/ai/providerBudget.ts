@@ -26,7 +26,7 @@ const DEFAULT_DB_TIMEOUT_MS = 2_000;
 let dbTimeoutMs = DEFAULT_DB_TIMEOUT_MS;
 
 /** Rejects when `work` takes longer than the database timeout, so a hung table never stalls a call. */
-function withDbTimeout<T>(work: PromiseLike<T>): Promise<T> {
+export function withDbTimeout<T>(work: PromiseLike<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('timed out')), dbTimeoutMs);
     work.then(

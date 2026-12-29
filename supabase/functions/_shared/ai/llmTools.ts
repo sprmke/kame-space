@@ -7,15 +7,30 @@
 
 import type { z } from 'zod';
 
-import { extractGeminiText, extractGeminiUsage, getGeminiApiKeys } from '../aiGeminiKeys.ts';
-import { getModelConfig } from '../aiModelRouter.ts';
+import {
+  extractGeminiText,
+  extractGeminiUsage,
+  getGeminiApiKeys,
+  isPaidGeminiKey,
+} from '../aiGeminiKeys.ts';
+import { estimateTokenCostUsd, getModelConfig } from '../aiModelRouter.ts';
 import {
   computePromptFingerprint,
   getCachedAiResponse,
   setCachedAiResponse,
 } from '../aiQuotaCache.ts';
-import { assertOrgAndPropertyAiQuota, type AiCallTrace } from '../aiUsageService.ts';
-import { logCall, meter, recordCallFailure, type LlmBilling } from './llmClient.ts';
+import {
+  assertOrgAndPropertyAiQuota,
+  settleOrgSpend,
+  type AiCallTrace,
+} from '../aiUsageService.ts';
+import {
+  absorbFailedAttempt,
+  logCall,
+  meter,
+  recordCallFailure,
+  type LlmBilling,
+} from './llmClient.ts';
 import {
   AiProviderError,
   GEMINI_API_BASE,
@@ -392,7 +407,14 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
     }
     if (buf.trim()) consumeEvent(buf);
   } catch {
-    return generateWithTools(req);
+    const { inputTokens, outputTokens } = extractGeminiUsage(lastJson);
+    const costUsd = isPaidGeminiKey(key)
+      ? estimateTokenCostUsd(config, inputTokens, outputTokens)
+      : 0;
+    const spendWrite = absorbFailedAttempt(req.billing, costUsd);
+    // Same request, so the limits are not checked again.
+    const billing = { ...req.billing, quotaChecked: true };
+    return generateWithTools({ ...req, billing }).finally(() => settleOrgSpend([spendWrite]));
   }
 
   trace.latencyMs = Date.now() - started;

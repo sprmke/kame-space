@@ -147,6 +147,7 @@ export function ChatThread({ emptyState, className }: Props) {
                     Boolean(message.text?.trim())
                   }
                   editing={editingMessageId === message.id}
+                  busy={busy}
                   onStartEdit={() => setEditingMessageId(message.id)}
                   onCancelEdit={() => setEditingMessageId(null)}
                   onSubmitEdit={(text) => submitEdit(message.id, text)}

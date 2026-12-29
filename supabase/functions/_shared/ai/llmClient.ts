@@ -32,6 +32,8 @@ import {
   recordAiFailure,
   recordAiUsage,
   recordAiUsagePlatformOnly,
+  recordOrgAbsorbedCost,
+  settleOrgSpend,
   type AiActorType,
   type AiCallTrace,
 } from '../aiUsageService.ts';
@@ -177,17 +179,29 @@ function callStep(
   }
 }
 
-/** Adds a failed step's reported tokens to its provider rollup, then rethrows the error. */
-function meterFailedStep(step: ChainStep, err: unknown): never {
-  if (err instanceof AiProviderError && err.usage) {
-    const { inputTokens, outputTokens } = err.usage;
-    // Not awaited: the next provider must not wait on the spend write.
+/** @internal gateway helper (also used by llmTools.ts). Starts saving a failed attempt's cost. */
+export function absorbFailedAttempt(
+  { organizationId, mode }: LlmBilling,
+  costUsd: number
+): Promise<void> {
+  if (!organizationId || mode === 'none') return Promise.resolve();
+  return recordOrgAbsorbedCost(organizationId, costUsd);
+}
+
+/** Adds a failed step's reported tokens to the provider and org spend, then rethrows. */
+function meterFailedStep(
+  billing: LlmBilling,
+  step: ChainStep,
+  err: unknown,
+  orgSpendWrites: Promise<void>[]
+): never {
+  if (err instanceof AiProviderError && err.usage && step.provider !== 'gemini_free') {
+    const costUsd = estimateTokenCostUsd(step, err.usage.inputTokens, err.usage.outputTokens);
+    // Not awaited here: the next provider must not wait on the spend writes.
     void runAfterResponse('ai-provider-spend', () =>
-      recordProviderSpend(
-        providerVendor(step.provider),
-        estimateTokenCostUsd(step, inputTokens, outputTokens)
-      )
+      recordProviderSpend(providerVendor(step.provider), costUsd)
     );
+    orgSpendWrites.push(absorbFailedAttempt(billing, costUsd));
   }
   throw err;
 }
@@ -218,6 +232,7 @@ async function callProviders(
     parts.every((p) => 'text' in p || acceptsMimeType(step.provider, p.inlineData.mimeType))
   );
   const { organizationId, mode } = req.billing;
+  const orgSpendWrites: Promise<void>[] = [];
   const { value, step, fallbackUsed } = await runChain(
     steps,
     (step, ctx) =>
@@ -229,7 +244,7 @@ async function callProviders(
         sessionId: requestId,
       }).then(
         (completion) => ({ ...completion, model: step.model }),
-        (err) => meterFailedStep(step, err)
+        (err) => meterFailedStep(req.billing, step, err, orgSpendWrites)
       ),
     {
       deadlineMs: config.deadlineMs,
@@ -243,7 +258,7 @@ async function callProviders(
           'No AI provider is configured (GEMINI_API_KEY)'
         ),
     }
-  );
+  ).finally(() => settleOrgSpend(orgSpendWrites));
   return {
     raw: {
       ...value,

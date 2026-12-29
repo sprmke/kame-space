@@ -250,12 +250,13 @@ export function collectKnownFacts(messages: readonly ConversationMessageRow[]): 
 
 /**
  * Load prior messages for this conversation (excludes the current user row when provided).
+ * `before` leaves out the saved messages a regenerate or an edit is about to replace.
  */
 export async function loadConversationContext(
   // deno-lint-ignore no-explicit-any
   sb: any,
   conversationId: string,
-  options?: { excludeMessageId?: string | null }
+  options?: { excludeMessageId?: string | null; before?: string }
 ): Promise<LoadedConversationContext> {
   const { data, error } = await sb
     .from('ai_dashboard_assistant_messages')
@@ -263,6 +264,7 @@ export async function loadConversationContext(
       'id, role, content_text, blocks, attachments, created_at, latency_breakdown, entity_refs'
     )
     .eq('conversation_id', conversationId)
+    .lt('created_at', options?.before ?? 'infinity')
     .order('created_at', { ascending: false })
     .limit(MAX_PRIOR_MESSAGES + 4);
 

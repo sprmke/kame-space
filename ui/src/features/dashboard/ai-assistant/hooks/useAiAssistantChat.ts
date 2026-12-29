@@ -36,8 +36,10 @@ import {
   hostFacingUserMessageText,
   patchActionConfirmationStatus,
   patchActionPlanStatus,
+  keepFilledForms,
   patchDynamicFormStatus,
 } from '@/features/dashboard/ai-assistant/lib/chatBlockDisplay';
+import { assistantBlocksToPlainText } from '@/features/dashboard/ai-assistant/lib/messagePlainText';
 import { useOrgScopeKey, useOrgSlugParam } from '@/features/dashboard/org/lib/adminApiScope';
 
 export type ChatThreadMessage = {
@@ -52,7 +54,17 @@ export type ChatThreadMessage = {
 };
 
 /** Text + pins of a turn the host stopped before it was saved — offered back to the composer. */
-export type CancelledDraft = { text: string; attachedContext: AttachedContextItem[] };
+export type CancelledDraft = {
+  text: string;
+  attachedContext: AttachedContextItem[];
+  /** The chat it was sent in; the host may have opened another one since. */
+  conversationId: string | null;
+};
+
+/** The turn ended before the server could say what it did. */
+const CHECK_CHANGES = 'Some changes may already be made. Check before you try again.';
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Last turn that errored; `started` means the server already saved the user message. */
 type FailedTurn = { payload: ChatSendInput; started: boolean; localUserId?: string };
@@ -78,6 +90,10 @@ export function useAiAssistantChat(pageContext: PageContext) {
   const { orgId } = useOrgScopeKey();
   const queryClient = useQueryClient();
   const abortRef = useRef<AbortController | null>(null);
+  /** Only the newest load may change the chat; a new chat cancels it. */
+  const loadCountRef = useRef(0);
+  /** The full thread while a regenerate or edit hides the messages it replaces. */
+  const fullThreadRef = useRef<ChatThreadMessage[] | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversation, setConversation] = useState<AiAssistantConversationSummary | null>(null);
   const [messages, setMessages] = useState<ChatThreadMessage[]>([]);
@@ -116,8 +132,12 @@ export function useAiAssistantChat(pageContext: PageContext) {
     });
   }, [queryClient, orgSlug, orgId]);
 
+  /** The turn is over and the saved thread is being read: there is nothing left to stop. */
+  const [checkingSaved, setCheckingSaved] = useState(false);
+
   const resetTurnState = useCallback(() => {
     setSending(false);
+    setCheckingSaved(false);
     setSendStartedAtMs(null);
     setTurnProgress(null);
     setStreamingText('');
@@ -125,6 +145,7 @@ export function useAiAssistantChat(pageContext: PageContext) {
 
   const loadConversation = useCallback(
     async (id: string) => {
+      const load = ++loadCountRef.current;
       abortRef.current?.abort();
       abortRef.current = null;
       resetTurnState();
@@ -135,20 +156,28 @@ export function useAiAssistantChat(pageContext: PageContext) {
       setPartialCancelEffects(null);
       try {
         const res = await fetchAiAssistantConversationMessages(id);
+        if (load !== loadCountRef.current) return;
         setConversationId(id);
         setConversation(res.conversation);
         setMessages(rowsToThread(res.messages));
         setFeedbackState(res.feedback ?? {});
       } catch (err) {
+        if (load !== loadCountRef.current) return;
+        if (fullThreadRef.current) setMessages(fullThreadRef.current);
         setError(err instanceof Error ? err.message : 'Failed to load conversation');
       } finally {
-        setPending(false);
+        if (load === loadCountRef.current) {
+          fullThreadRef.current = null;
+          setPending(false);
+        }
       }
     },
     [resetTurnState]
   );
 
   const startNewConversation = useCallback(() => {
+    loadCountRef.current += 1;
+    fullThreadRef.current = null;
     abortRef.current?.abort();
     abortRef.current = null;
     setConversationId(null);
@@ -175,6 +204,10 @@ export function useAiAssistantChat(pageContext: PageContext) {
         skipUserBubble?: boolean;
         regenerate?: boolean;
         editMessageId?: string;
+        /** The thread before a regenerate or edit hid the messages it replaces. */
+        previousMessages?: ChatThreadMessage[];
+        /** The id its answer gets when it is saved, so it can be looked up later. */
+        answerId?: string;
       }
     ) => {
       const text = (payload.text ?? '').trim();
@@ -183,6 +216,7 @@ export function useAiAssistantChat(pageContext: PageContext) {
       if (!orgSlug || (!text && attachments.length === 0)) return;
       if (options?.regenerate && !conversationId) return;
 
+      fullThreadRef.current = options?.previousMessages ?? null;
       setPending(true);
       setSending(true);
       setSendStartedAtMs(Date.now());
@@ -214,9 +248,80 @@ export function useAiAssistantChat(pageContext: PageContext) {
       const controller = new AbortController();
       abortRef.current = controller;
 
+      let turnConversationId = conversationId;
+      const giveTextBack = () =>
+        setCancelledDraft({
+          text: displayText,
+          attachedContext,
+          conversationId: turnConversationId,
+        });
+      const ownsChat = () => abortRef.current === controller;
+
+      const answerId = options?.answerId;
+
+      /**
+       * After a failed or stopped regenerate or edit: shows the new answer when it was saved after
+       * all (returns true), else the saved messages.
+       */
+      const restoreReplacedMessages = async (interrupted: boolean): Promise<boolean> => {
+        const previous = options?.previousMessages;
+        if (!conversationId || !previous) return false;
+        if (ownsChat()) {
+          setCheckingSaved(true);
+          setStreamingText('');
+          setTurnProgress({
+            steps: [{ id: 'checking', label: 'Checking what was saved', status: 'active' }],
+          });
+        }
+        let saved: Awaited<ReturnType<typeof fetchAiAssistantConversationMessages>> | null = null;
+        let answerIndex = -1;
+        // An interrupted turn may still be saving; one the server ended is over.
+        for (let check = 0; check < (interrupted ? 3 : 1) && answerIndex < 0; check += 1) {
+          if (interrupted) await wait(1200);
+          const latest = await Promise.race([
+            fetchAiAssistantConversationMessages(conversationId).catch(() => null),
+            wait(2000).then(() => null),
+          ]);
+          saved = latest ?? saved;
+          answerIndex = saved?.messages.findIndex((row) => row.id === answerId) ?? -1;
+        }
+        // The host opened another chat meanwhile.
+        if (!ownsChat()) return true;
+        // Saved rows do not have the pins a message was sent with or which forms were filled in, so
+        // take those from the screen.
+        const thread = saved
+          ? rowsToThread(saved.messages).map((row, index) => {
+              const shown = previous.find((msg) => msg.id === row.id);
+              return {
+                ...row,
+                attachedContext:
+                  index === answerIndex - 1 ? attachedContext : shown?.attachedContext,
+                blocks: keepFilledForms(row.blocks, shown?.blocks),
+              };
+            })
+          : previous;
+        if (saved) setFeedbackState(saved.feedback ?? {});
+        setMessages(thread);
+        if (answerIndex >= 0) {
+          invalidateUsage();
+          invalidateConversations();
+          return true;
+        }
+        return false;
+      };
+
       const applySuccessfulTurn = (res: StreamChatMessageResult) => {
+        // No saved answer (the assistant's own message limit): nothing was replaced.
+        const replacementRefused = !res.messageId && options?.previousMessages;
+        // The host opened another chat meanwhile.
+        if (!ownsChat()) return;
         const isNewConversation = res.conversationId !== conversationId;
         setConversationId(res.conversationId);
+        if (replacementRefused) {
+          setMessages(replacementRefused);
+          setError(assistantBlocksToPlainText(res.blocks));
+          return;
+        }
         setUpgradeHook(Boolean(res.upgradeHook));
         setMessages((prev) => [
           ...prev.map((msg) =>
@@ -241,8 +346,10 @@ export function useAiAssistantChat(pageContext: PageContext) {
       const streamHandlers = {
         signal: controller.signal,
         onEvent: (event: AssistantStreamEvent) => {
+          if (!ownsChat()) return;
           if (event.type === 'turn_started' && event.conversationId) {
             turnStarted = true;
+            turnConversationId = event.conversationId;
             setConversationId(event.conversationId);
             return;
           }
@@ -274,18 +381,30 @@ export function useAiAssistantChat(pageContext: PageContext) {
             attachments: attachments.length > 0 ? attachments : undefined,
             regenerate: options?.regenerate === true,
             editMessageId: options?.editMessageId,
+            answerId,
+            lastMessageId: options?.previousMessages?.filter((msg) => msg.persisted).at(-1)?.id,
           },
           streamHandlers
         );
         applySuccessfulTurn(res);
       } catch (err) {
+        const appliedEffects =
+          err instanceof AssistantStreamAbortedError ? (err.appliedEffects ?? []) : [];
+        if (!ownsChat()) {
+          if (options?.previousMessages) await restoreReplacedMessages(true);
+          else if (isAbortError(err) && appliedEffects.length === 0 && displayText) giveTextBack();
+          return;
+        }
         if (isAbortError(err)) {
-          const appliedEffects =
-            err instanceof AssistantStreamAbortedError ? (err.appliedEffects ?? []) : [];
           if (appliedEffects.length > 0) setPartialCancelEffects(appliedEffects);
+          if (options?.previousMessages) {
+            const saved = await restoreReplacedMessages(appliedEffects.length === 0);
+            if (!saved && appliedEffects.length === 0) setError(`Stopped. ${CHECK_CHANGES}`);
+            return;
+          }
           // Nothing was applied: the server dropped the user row, so hand the text back.
           if (appliedEffects.length === 0 && !options?.regenerate && displayText) {
-            setCancelledDraft({ text: displayText, attachedContext });
+            giveTextBack();
           }
           const reloadId =
             conversationId ??
@@ -293,6 +412,7 @@ export function useAiAssistantChat(pageContext: PageContext) {
           if (reloadId) {
             try {
               const res = await fetchAiAssistantConversationMessages(reloadId);
+              if (!ownsChat()) return;
               setMessages(rowsToThread(res.messages));
               setFeedbackState(res.feedback ?? {});
             } catch {
@@ -306,6 +426,12 @@ export function useAiAssistantChat(pageContext: PageContext) {
           return;
         }
 
+        if (await restoreReplacedMessages(isInterruptedStreamError(err))) return;
+        if (options?.previousMessages && isInterruptedStreamError(err)) {
+          setError(`Connection lost. ${CHECK_CHANGES}`);
+          return;
+        }
+
         // Local `functions serve` hot-reload (and similar) cuts SSE mid-flight —
         // recover once via regenerate so the host doesn't see a raw "network error".
         const retryConversationId =
@@ -315,6 +441,7 @@ export function useAiAssistantChat(pageContext: PageContext) {
           isInterruptedStreamError(err) &&
           Boolean(retryConversationId) &&
           options?.regenerate !== true &&
+          !options?.editMessageId &&
           attachments.length === 0 &&
           !controller.signal.aborted;
 
@@ -339,7 +466,7 @@ export function useAiAssistantChat(pageContext: PageContext) {
             applySuccessfulTurn(retry);
             return;
           } catch (retryErr) {
-            if (isAbortError(retryErr)) return;
+            if (isAbortError(retryErr) || !ownsChat()) return;
             setFailedTurn({ payload, started: true, localUserId });
             const retryBlocker = aiBlockerFromError(retryErr);
             if (retryBlocker) handleAiBlocked(retryBlocker);
@@ -362,9 +489,13 @@ export function useAiAssistantChat(pageContext: PageContext) {
         setError(humanizeAssistantStreamError(err));
         if (isUpgradeHook) setUpgradeHook(true);
       } finally {
-        if (abortRef.current === controller) abortRef.current = null;
-        resetTurnState();
-        setPending(false);
+        // Another chat opened meanwhile owns the busy state now.
+        if (ownsChat()) {
+          abortRef.current = null;
+          fullThreadRef.current = null;
+          resetTurnState();
+          setPending(false);
+        }
       }
     },
     [
@@ -422,13 +553,21 @@ export function useAiAssistantChat(pageContext: PageContext) {
         text: userMsg.text ?? '',
         attachedContext: userMsg.attachedContext,
       },
-      { skipUserBubble: true, regenerate: true }
+      {
+        skipUserBubble: true,
+        regenerate: true,
+        previousMessages: messages,
+        answerId: crypto.randomUUID(),
+      }
     );
   }, [messages, runTurn, sending, pending]);
 
-  /** Edit & resend: drop `messageId` and everything after it, then send the new text. */
+  /**
+   * Edit & resend: drop `messageId` and everything after it, then send the new text. The caller
+   * keeps the text until a message with `answerId` shows up.
+   */
   const editAndResend = useCallback(
-    async (messageId: string, nextText: string) => {
+    async (messageId: string, nextText: string, answerId: string) => {
       if (sending || pending) return;
       const index = messages.findIndex((msg) => msg.id === messageId);
       const target = messages[index];
@@ -437,7 +576,7 @@ export function useAiAssistantChat(pageContext: PageContext) {
       setMessages((prev) => prev.slice(0, index));
       await runTurn(
         { text: nextText, attachedContext: target.attachedContext },
-        { editMessageId: messageId }
+        { editMessageId: messageId, previousMessages: messages, answerId }
       );
     },
     [messages, pending, runTurn, sending]
@@ -558,10 +697,13 @@ export function useAiAssistantChat(pageContext: PageContext) {
 
   const canRegenerate = (() => {
     if (sending || pending || messages.length < 2) return false;
-    if (messages[messages.length - 1]?.role !== 'assistant') return false;
+    const answer = messages[messages.length - 1];
+    // The server replaces saved messages only; a refused question is not saved.
+    if (answer.role !== 'assistant' || !answer.persisted) return false;
     for (let i = messages.length - 2; i >= 0; i -= 1) {
       if (messages[i]?.role === 'user') {
-        return !messages[i].attachments?.length && Boolean((messages[i].text ?? '').trim());
+        const { attachments, text, persisted } = messages[i];
+        return Boolean(persisted && !attachments?.length && (text ?? '').trim());
       }
     }
     return false;
@@ -588,6 +730,7 @@ export function useAiAssistantChat(pageContext: PageContext) {
     sendMessage,
     submitDynamicForm,
     cancelTurn,
+    canCancel: !checkingSaved,
     regenerateLastTurn,
     editAndResend,
     resolveAction,

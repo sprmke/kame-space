@@ -99,6 +99,10 @@ export type StreamChatMessageInput = {
   regenerate?: boolean;
   /** Edit & resend: drop this user message and everything after it, then send `message`. */
   editMessageId?: string;
+  /** Regenerate / edit & resend: the id to save the new answer with. */
+  answerId?: string;
+  /** The newest saved message shown; the server refuses a replacement when it has a newer one. */
+  lastMessageId?: string;
 };
 
 export type StreamChatMessageResult = {

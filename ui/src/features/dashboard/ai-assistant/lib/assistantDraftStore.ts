@@ -1,4 +1,7 @@
-import type { AttachedContextItem } from '@/features/dashboard/ai-assistant/lib/attachedContext';
+import {
+  attachedContextKey,
+  type AttachedContextItem,
+} from '@/features/dashboard/ai-assistant/lib/attachedContext';
 
 /**
  * Composer draft per conversation (text + pinned context), kept in sessionStorage so a
@@ -6,12 +9,37 @@ import type { AttachedContextItem } from '@/features/dashboard/ai-assistant/lib/
  * File attachments are not kept: they are large base64 payloads and are re-picked cheaply.
  */
 
-export type AssistantDraft = {
+type DraftMessage = {
   text: string;
   context: AttachedContextItem[];
 };
 
+export type AssistantDraft = DraftMessage & {
+  /**
+   * Edits being sent, and messages that were not saved, until the host puts them back in the
+   * composer. An edit has the id of its answer: once the chat has that message, it was saved.
+   */
+  unsent?: (DraftMessage & { id: string })[];
+};
+
 export const EMPTY_ASSISTANT_DRAFT: AssistantDraft = { text: '', context: [] };
+
+/** The composer holds text, or pins other than the ones of `message`. */
+export function hasOtherContent({ text, context }: AssistantDraft, message: DraftMessage): boolean {
+  const keys = new Set(message.context.map(attachedContextKey));
+  const samePins =
+    context.length === message.context.length &&
+    context.every((pin) => keys.has(attachedContextKey(pin)));
+  return Boolean(text.trim()) || (context.length > 0 && !samePins);
+}
+
+export function withUnsent(
+  draft: AssistantDraft,
+  message: DraftMessage & { id?: string }
+): AssistantDraft {
+  const unsent = [...(draft.unsent ?? []), { id: crypto.randomUUID(), ...message }];
+  return { ...draft, unsent };
+}
 
 const PREFIX = 'kame-assistant-draft:';
 const NEW_CONVERSATION_KEY = 'new';
@@ -58,7 +86,7 @@ export function writeAssistantDraft(
 ): void {
   if (!storage) return;
   try {
-    if (!draft.text.trim() && draft.context.length === 0) {
+    if (!draft.text.trim() && draft.context.length === 0 && !draft.unsent?.length) {
       storage.removeItem(key);
       return;
     }

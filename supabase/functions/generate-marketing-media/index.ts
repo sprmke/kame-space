@@ -357,9 +357,7 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
     return jsonError(req, TREND_UNAVAILABLE_MESSAGE, 400);
   }
   const trendContext = trend.ok ? trend.context : null;
-  const modelPrompt = trendContext
-    ? `${prompt}\n\n${buildTrendPromptBlock(trendContext)}`
-    : prompt;
+  const modelPrompt = trendContext ? `${prompt}\n\n${buildTrendPromptBlock(trendContext)}` : prompt;
 
   const enhancement = plan.parentJobId
     ? {
@@ -384,6 +382,17 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
           }),
           enhanced: false,
         };
+
+  // The enhancement is paid too, so re-check before the job row and the render, as video does.
+  if (enhancementRequested && !plan.parentJobId) {
+    const recheckError = await checkQuotaAndBudget(req, {
+      organizationId,
+      propertyId,
+      feature: 'marketing_image_generate',
+      estimatedCredits,
+    });
+    if (recheckError) return recheckError;
+  }
 
   const sessionId = await ensureGenerationSession(sb, plan, {
     organizationId,
@@ -851,7 +860,7 @@ async function checkQuotaAndBudget(
     if (isAiQuotaError(err)) {
       return jsonResponse(
         req,
-        { success: false, error: (err as Error).message, upgradeHook: true },
+        { success: false, error: err.message, upgradeHook: err.upgradeHook },
         429
       );
     }

@@ -14,6 +14,8 @@ type Props = {
   /** Edit & resend is offered on saved text messages without files. */
   canEdit: boolean;
   editing: boolean;
+  /** A turn is running, so an edit cannot be sent yet. */
+  busy: boolean;
   onStartEdit: () => void;
   onCancelEdit: () => void;
   onSubmitEdit: (text: string) => void;
@@ -24,6 +26,7 @@ export function UserMessageBubble({
   message,
   canEdit,
   editing,
+  busy,
   onStartEdit,
   onCancelEdit,
   onSubmitEdit,
@@ -80,7 +83,7 @@ export function UserMessageBubble({
             type="button"
             size="sm"
             className="min-h-[40px]"
-            disabled={!trimmed}
+            disabled={!trimmed || busy}
             onClick={() => onSubmitEdit(trimmed)}
           >
             Send

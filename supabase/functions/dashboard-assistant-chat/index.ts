@@ -2,18 +2,19 @@
  * dashboard-assistant-chat — main AI dashboard assistant turn endpoint.
  * Docs: docs/workflow/planned/ai-dashboard-assistant.md §1 (turn flow), §2 (tools), §5 (guardrails).
  *
- * Body: { conversationId?, orgSlug, pageContext: { propertyId?, parkingId?, bookingId? }, attachedContext?: AttachedContextItem[], message, displayMessage?, attachments?: [{ name, mimeType, dataBase64 }], stream?: boolean, regenerate?: boolean, editMessageId?: string }
+ * Body: { conversationId?, orgSlug, pageContext: { propertyId?, parkingId?, bookingId? }, attachedContext?: AttachedContextItem[], message, displayMessage?, attachments?: [{ name, mimeType, dataBase64 }], stream?: boolean, regenerate?: boolean, editMessageId?: string, lastMessageId?: string, answerId?: string }
  *
  * `displayMessage` (optional) is the host-facing text stored on the user row / shown in History.
  * `message` is what the model receives for this turn (may include richer chip guidance).
  * Never persist tool-name / system-instruction prompts as the visible user bubble.
  *
- * `regenerate: true` reuses the last user message in `conversationId`, deletes later assistant
- * rows, and does not insert a duplicate user message. Attachments are not supported on regenerate.
+ * `regenerate: true` reuses the last user message in `conversationId`, replaces later assistant
+ * rows when the new answer is saved, and does not insert a duplicate user message. Attachments are not supported on regenerate.
  *
- * `editMessageId` (edit & resend) deletes that user message and every later row in the
- * conversation, expires their pending actions, then runs `message` as a normal new turn.
- * Tier-1 writes that already ran are not undone.
+ * `editMessageId` (edit & resend) runs `message` as a new turn without that user message and every
+ * later row, and replaces them when the new answer is saved. Tier-1 writes that already ran are not
+ * undone. `lastMessageId` makes both refuse when the chat has a newer message than the host sees.
+ * `answerId` (a new UUID from the app) is the id their answer is saved with.
  *
  * The response (JSON `data` or the terminal SSE `blocks` event) carries `messageId` (assistant
  * row) and `userMessageId` so the client can attach feedback, copy and edit to real rows.
@@ -107,6 +108,7 @@ import {
   CONTINUE_REST_ACTION,
   finalizeResponseBlocks,
   shapeCandidateBlocks,
+  UNFORMATTED_ANSWER_FALLBACK,
 } from '../_shared/dashboardAssistantResponseShape.ts';
 import {
   guardDashboardAssistantResponse,
@@ -220,6 +222,7 @@ const MAX_TOOL_CALLS_PER_ROUND = 8;
 const PRIOR_HISTORY_TOKEN_BUDGET = 8_000;
 /** Whole-turn input budget; once tool results exceed it the turn stops calling tools and answers. */
 const TURN_HISTORY_TOKEN_BUDGET = 60_000;
+const CHAT_CHANGED_MESSAGE = 'This chat changed in another tab. Check it and try again.';
 /** Hosts cannot turn a platform-level block back on, so the message names who did. */
 const AI_OFF_BY_PLATFORM_MESSAGE = 'The AI assistant is turned off by the platform admin.';
 const WRITE_TOOL_NAMES = new Set([
@@ -306,6 +309,8 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
     const conversationIdInput = body.conversationId ? String(body.conversationId).trim() : null;
     const regenerate = body.regenerate === true;
     const editMessageId = body.editMessageId ? String(body.editMessageId).trim() : null;
+    /** The newest saved message the host sees; a regenerate or edit must not touch newer ones. */
+    const lastMessageId = body.lastMessageId ? String(body.lastMessageId).trim() : null;
     const incomingAttachments = parseIncomingAttachments(body.attachments);
     const pageContext = {
       propertyId: body.pageContext?.propertyId ? String(body.pageContext.propertyId) : null,
@@ -463,6 +468,39 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
     let persistedUserText = displayMessage || message;
     /** True when this request inserted the user row — safe to delete on abort. */
     let insertedUserMessageThisTurn = false;
+    /** Regenerate / edit & resend: the saved messages this turn replaces once its answer is saved. */
+    let replaced: { from: string; messageIds: string[] } | null = null;
+    /** Chosen by the app, so it can ask later whether this very answer was saved. */
+    const replacementAnswerId = z.string().uuid().safeParse(body.answerId).success
+      ? String(body.answerId)
+      : crypto.randomUUID();
+    /** Edit & resend: saved together with its answer. Until then the turn belongs to the old one. */
+    let editedQuestion: {
+      id: string;
+      content_text: string | null;
+      attachments: typeof storedAttachments;
+    } | null = null;
+
+    // Read before the messages: a proposal applied from here on must keep its message.
+    let openActions: { id: string; message_id: string | null }[] = [];
+    if (regenerate || editMessageId) {
+      const tenMinutesAgo = new Date(Date.now() - 10 * 60_000).toISOString();
+      const { data, error } = await sb
+        .from('ai_dashboard_assistant_pending_actions')
+        .select('id, message_id')
+        .eq('conversation_id', conversationId)
+        // Also one being applied right now. It can start until it expires, and is cut off within
+        // 10 minutes.
+        .or(`status.eq.pending,and(status.eq.confirmed,expires_at.gt.${tenMinutesAgo})`)
+        .order('created_at', { ascending: false })
+        .limit(500);
+      if (error) return jsonError(req, `Failed to load conversation: ${error.message}`, 500);
+      openActions = data;
+    }
+    const openActionIds = () =>
+      openActions
+        .filter((action) => replaced?.messageIds.includes(String(action.message_id)))
+        .map((action) => action.id);
 
     if (regenerate) {
       const { data: recentMessages, error: recentError } = await sb
@@ -474,6 +512,9 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
       if (recentError) {
         return jsonError(req, `Failed to load conversation: ${recentError.message}`, 500);
       }
+      if (lastMessageId && recentMessages?.[0]?.id !== lastMessageId) {
+        return jsonError(req, CHAT_CHANGED_MESSAGE, 409);
+      }
       const lastUser = (recentMessages ?? []).find((row) => row.role === 'user');
       if (!lastUser) {
         return jsonError(req, 'No user message to regenerate from', 400);
@@ -483,15 +524,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           (row) => row.role === 'assistant' && String(row.created_at) >= String(lastUser.created_at)
         )
         .map((row) => row.id);
-      if (assistantIds.length > 0) {
-        await sb.from('ai_dashboard_assistant_messages').delete().in('id', assistantIds);
-      }
-      await sb
-        .from('ai_dashboard_assistant_pending_actions')
-        .update({ status: 'expired' })
-        .eq('message_id', lastUser.id)
-        .eq('status', 'pending');
-
+      replaced = { from: String(lastUser.created_at), messageIds: assistantIds };
       userMessageRow = { id: lastUser.id };
       turnMessage = String(lastUser.content_text ?? '').trim() || message;
       storedAttachments = Array.isArray(lastUser.attachments)
@@ -518,21 +551,26 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         ) {
           return jsonError(req, 'Message to edit was not found', 404);
         }
-        const { data: dropped } = await sb
+        const { data: dropped, error: droppedError } = await sb
           .from('ai_dashboard_assistant_messages')
           .select('id')
           .eq('conversation_id', conversationId)
           .gte('created_at', String(edited.created_at))
+          .order('created_at', { ascending: false })
           .limit(500);
-        const droppedIds = (dropped ?? []).map((row) => row.id as string);
-        if (droppedIds.length > 0) {
-          await sb
-            .from('ai_dashboard_assistant_pending_actions')
-            .update({ status: 'expired' })
-            .in('message_id', droppedIds)
-            .eq('status', 'pending');
-          await sb.from('ai_dashboard_assistant_messages').delete().in('id', droppedIds);
+        if (droppedError) {
+          return jsonError(req, `Failed to load conversation: ${droppedError.message}`, 500);
         }
+        if (
+          !dropped.some((row) => row.id === editMessageId) ||
+          (lastMessageId && dropped[0].id !== lastMessageId)
+        ) {
+          return jsonError(req, CHAT_CHANGED_MESSAGE, 409);
+        }
+        replaced = {
+          from: String(edited.created_at),
+          messageIds: dropped.map((row) => row.id as string),
+        };
       }
 
       try {
@@ -552,26 +590,35 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         );
       }
 
-      const { data: insertedUser, error: userMessageError } = await sb
-        .from('ai_dashboard_assistant_messages')
-        .insert({
-          conversation_id: conversationId,
-          role: 'user',
+      if (editMessageId) {
+        editedQuestion = {
+          id: crypto.randomUUID(),
           content_text: persistedUserText || null,
-          blocks: [],
           attachments: storedAttachments,
-        })
-        .select('id')
-        .single();
-      if (userMessageError || !insertedUser) {
-        return jsonError(
-          req,
-          `Failed to persist message: ${userMessageError?.message ?? 'unknown error'}`,
-          500
-        );
+        };
+        userMessageRow = { id: editMessageId };
+      } else {
+        const { data: insertedUser, error: userMessageError } = await sb
+          .from('ai_dashboard_assistant_messages')
+          .insert({
+            conversation_id: conversationId,
+            role: 'user',
+            content_text: persistedUserText || null,
+            blocks: [],
+            attachments: storedAttachments,
+          })
+          .select('id')
+          .single();
+        if (userMessageError || !insertedUser) {
+          return jsonError(
+            req,
+            `Failed to persist message: ${userMessageError?.message ?? 'unknown error'}`,
+            500
+          );
+        }
+        userMessageRow = insertedUser;
+        insertedUserMessageThisTurn = true;
       }
-      userMessageRow = insertedUser;
-      insertedUserMessageThisTurn = true;
     }
 
     const attachedContextLine = attachedContextPromptLines(attachedContext);
@@ -595,7 +642,9 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
       ),
       loadConversationContext(sb, conversationId!, {
         excludeMessageId: userMessageRow.id,
+        before: replaced?.from,
       }).catch((err) => {
+        if (replaced) throw err;
         console.warn(
           'dashboard-assistant-chat: conversation context load failed',
           err instanceof Error ? err.message : err
@@ -622,7 +671,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
       : '';
     const systemPrompt = `${SYSTEM_PROMPT_PREFIX}\n\nKnown facts:\n${groundingPrompt}\n\npageContext: ${JSON.stringify(pageContext)}${attachedContextLine}${attachedTemplate.promptText}${attachmentLine}${conversationContextPromptSection(conversationSummary)}${conversationCtx.knownFactsText}${resumeNote}`;
 
-    /** True once the assistant reply + usage increment have been committed. */
+    /** True once the assistant reply has been saved. */
     let turnCommitted = false;
     /** Tier-1 writes applied before abort during end-of-turn commit (partial cancel). */
     let partialAppliedEffects: AssistantAppliedEffect[] = [];
@@ -639,24 +688,76 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
       await sb.from('ai_dashboard_assistant_messages').delete().eq('id', userMessageRow.id);
     };
 
+    let pendingActionId: string | null = null;
+    /** Set instead of pendingActionId when 2+ write proposals land in one turn — Phase 3. */
+    let planId: string | null = null;
+
+    /** Proposals of a replacement that was not saved must not stay open. Saved ones moved to the answer. */
+    const expireUnsavedProposals = async () => {
+      if (!replaced || turnCommitted) return;
+      if (pendingActionId) {
+        await sb
+          .from('ai_dashboard_assistant_pending_actions')
+          .update({ status: 'expired' })
+          .eq('id', pendingActionId)
+          .eq('message_id', userMessageRow.id)
+          .eq('status', 'pending');
+      }
+      if (planId) {
+        await Promise.all([
+          sb
+            .from('ai_dashboard_assistant_pending_actions')
+            .update({ status: 'expired' })
+            .eq('plan_id', planId)
+            .eq('message_id', userMessageRow.id)
+            .eq('status', 'pending'),
+          sb
+            .from('ai_dashboard_assistant_action_plans')
+            .update({ status: 'expired' })
+            .eq('id', planId)
+            .eq('message_id', userMessageRow.id)
+            .eq('status', 'proposed'),
+        ]);
+      }
+    };
+
+    /** Applies nothing for a replacement that saving would refuse (another tab changed the chat). */
+    const assertReplacedUnchanged = async () => {
+      if (!replaced) return;
+      const { error } = await sb.rpc('replace_ai_dashboard_assistant_messages', {
+        p_conversation_id: conversationId,
+        p_question_id: userMessageRow.id,
+        p_answer: null,
+        p_replaced_ids: replaced.messageIds,
+        p_open_action_ids: openActionIds(),
+      });
+      if (error) throw new Error(error.message);
+    };
+
+    const auditIds: string[] = [];
     const auditExecutedActions = async (
       actions: Array<{ toolName: string; result: ToolResult }>,
       ctx: ToolExecutionContext
     ) => {
       for (const action of actions) {
-        await sb.from('ai_dashboard_assistant_action_audit').insert({
+        const auditId = crypto.randomUUID();
+        auditIds.push(auditId);
+        const { error } = await sb.from('ai_dashboard_assistant_action_audit').insert({
+          id: auditId,
           organization_id: orgCtx.org.id,
           property_id: action.result.auditPropertyId ?? effectivePropertyId,
           booking_id: action.result.auditBookingId ?? null,
           user_id: user.id,
           conversation_id: conversationId,
-          message_id: userMessageRow.id,
+          // A replacement links its rows when it is saved: another tab may delete the old question.
+          message_id: replaced ? null : userMessageRow.id,
           tool_name: action.toolName,
           risk_tier: 'tier1_auto',
           input_payload: action.result.data ?? {},
           result_status: action.result.ok ? 'success' : 'failed',
           result_summary: action.result.error ?? null,
         });
+        if (error) console.error('dashboard-assistant-chat: audit row not saved', error.message);
         await logAssistantWriteActivity(ctx, action.toolName, action.result, 'tier1_auto');
       }
       if (actions.length > 0) {
@@ -756,10 +857,19 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
       let proposedAction: { toolName: string; result: ToolResult } | null = null;
       /** Extra Tier-2 proposals beyond the first in the same round — never silently dropped. */
       const extraProposals: Array<{ toolName: string; result: ToolResult }> = [];
-      let pendingActionId: string | null = null;
-      /** Set instead of pendingActionId when 2+ write proposals land in one turn — Phase 3. */
-      let planId: string | null = null;
       let executedActions: Array<{ toolName: string; result: ToolResult }> = [];
+      /** A refusal does not replace the saved messages, unless changes were made. */
+      const failReplacement = async (reason: string) => {
+        if (!replaced || executedActions.length > 0) return;
+        // The host got a reply, so it counts like any other.
+        await incrementDashboardAssistantUsage(orgCtx.org.id, {
+          message: true,
+          creditsConsumed: turnCreditsConsumed,
+        });
+        throw new Error(reason);
+      };
+      /** The tool loop ran out before anything could be said. */
+      let gatheredNothing = false;
       let journeyGuidanceIntro: string | null = null;
       let finalText = '';
       /** Tool already produced host-facing copy (e.g. Meta attachment refuse) — skip block synth. */
@@ -1077,12 +1187,12 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           // Phase 7 telemetry: the completion check (above) found an open goal when the turn ran
           // out of rounds/budget — see dashboardAssistantTurnTiming.ts#completion_check_miss.
           if (openStepsNote) timer.markCompletionCheckMiss();
-          const base =
+          const found =
             (roundResult.text ?? '').trim() ||
             (finalText || '').trim() ||
-            summarizeGatheredToolResults(toolResultsForGrounding) ||
-            openStepsNote ||
-            'I gathered part of that.';
+            summarizeGatheredToolResults(toolResultsForGrounding);
+          gatheredNothing = !found;
+          const base = found || openStepsNote || 'I gathered part of that.';
           const gathered =
             openStepsNote && base !== openStepsNote ? `${base} ${openStepsNote}` : base;
           finalText = gathered;
@@ -1383,6 +1493,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         blocks.push(...prependTaskPlan(proposedBlocks, taskPlan));
       } else if (skipBlockSynthWithText && !inlineSynthBlocks) {
         // Host-facing tool refusal already set (e.g. Meta attachment refuse).
+        await failReplacement(skipBlockSynthWithText);
         taskPlan.markSynthRunning();
         activity.recordPhase('synthesizing', 'Prepared your answer');
         blocks.push({ type: 'text', text: skipBlockSynthWithText.trim() });
@@ -1463,12 +1574,15 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           .join(' ');
         const quickScan = quickSafetyScan(combinedText);
         let safetyApproved = false;
+        const refuse = async (text: string) => {
+          await failReplacement(text);
+          blocks.push({ type: 'text', text });
+        };
         if (!quickScan.ok) {
           timer.setGuardMode('blocked');
-          blocks.push({
-            type: 'text',
-            text: "I can't share that. It touches something outside what I'm allowed to discuss.",
-          });
+          await refuse(
+            "I can't share that. It touches something outside what I'm allowed to discuss."
+          );
         } else {
           assertTurnActive();
           const runLlmGuard = shouldRunLlmGuard({
@@ -1503,10 +1617,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             turnCreditsConsumed += safetyCheck.creditsConsumed;
             assertTurnActive();
             if (!safetyCheck.ok) {
-              blocks.push({
-                type: 'text',
-                text: "I can't share that response. It didn't pass a safety check.",
-              });
+              await refuse("I can't share that response. It didn't pass a safety check.");
             } else {
               blocks.push(...safeBlocks);
               safetyApproved = true;
@@ -1534,10 +1645,11 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         ) {
           // Daily write cap reached: commit nothing (all-or-nothing keeps the turn coherent).
           deferredWrites.length = 0;
-          blocks.push({ type: 'text', text: DASHBOARD_ASSISTANT_WRITE_LIMIT_MESSAGE });
+          await refuse(DASHBOARD_ASSISTANT_WRITE_LIMIT_MESSAGE);
         }
 
         if (safetyApproved && deferredWrites.length > 0) {
+          await assertReplacedUnchanged();
           activity.recordPhase('tool', 'Applying changes');
           emit?.({ type: 'phase', phase: 'executing', label: 'Applying changes' });
           const commitResult = await commitDeferredTier1Writes({
@@ -1555,6 +1667,8 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             await auditExecutedActions(commitResult.executed, toolCtx);
             throw new AssistantTurnAbortedError(undefined, commitResult.appliedEffects);
           }
+          // The answer was written before this was known.
+          await failReplacement('The change could not be made. Check it and try again.');
           blocks.push(...tier1ConfirmationBlocks(commitResult.executed));
         }
 
@@ -1585,6 +1699,18 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
               propertySlug: await propertySlugFor(effectivePropertyId),
             });
       const handoffBlocks = intentPage ? [...fromTools, intentPage] : fromTools;
+      const noAnswer = finalizedBlocks.some(
+        (block) =>
+          block.type === 'text' &&
+          (block.text === UNFORMATTED_ANSWER_FALLBACK ||
+            /^i couldn['’]t generate a response\b/i.test(block.text))
+      );
+      const onlyNotes = finalizedBlocks.every((block) =>
+        ['text', 'quick_actions', 'activity_timeline', 'task_plan'].includes(block.type)
+      );
+      if ((noAnswer || (gatheredNothing && onlyNotes)) && handoffBlocks.length === 0) {
+        await failReplacement(UNFORMATTED_ANSWER_FALLBACK);
+      }
       const merged: ChatBlock[] = intentPage
         ? [
             ...finalizedBlocks.filter(
@@ -1599,42 +1725,62 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
       // `turn_timing` SSE event / JSON `timing` field carry the complete figure.
       timer.addCredits(turnCreditsConsumed);
       const persistedTiming = timer.snapshot();
-      const { data: assistantRow } = await sb
-        .from('ai_dashboard_assistant_messages')
-        .insert({
-          conversation_id: conversationId,
-          role: 'assistant',
-          content_text: finalText || null,
-          blocks: responseBlocks,
-          // Audit copy only (never fed back to the model) — contact / identity fields redacted.
-          tool_calls:
-            toolResultsForGrounding.length > 0
-              ? redactSensitiveFields(toolResultsForGrounding)
-              : [],
-          latency_breakdown: persistedTiming,
-          guard_mode: persistedTiming.guard_mode,
-          entity_refs: capEntityRefs(dedupeEntityRefs(turnEntityRefs)),
-        })
-        .select('id')
-        .single();
+      const answer = {
+        content_text: finalText || null,
+        blocks: responseBlocks,
+        // Audit copy only (never fed back to the model) — contact / identity fields redacted.
+        tool_calls:
+          toolResultsForGrounding.length > 0 ? redactSensitiveFields(toolResultsForGrounding) : [],
+        latency_breakdown: persistedTiming,
+        guard_mode: persistedTiming.guard_mode,
+        entity_refs: capEntityRefs(dedupeEntityRefs(turnEntityRefs)),
+      };
+      let assistantMessageId: string | undefined;
+      if (replaced) {
+        assertTurnActive();
+        const { data, error } = await sb.rpc('replace_ai_dashboard_assistant_messages', {
+          p_conversation_id: conversationId,
+          p_question_id: userMessageRow.id,
+          p_edited_question: editedQuestion,
+          p_audit_ids: auditIds,
+          p_open_action_ids: openActionIds(),
+          p_answer: { ...answer, id: replacementAnswerId },
+          p_replaced_ids: replaced.messageIds,
+          p_pending_action_id: pendingActionId,
+          p_plan_id: planId,
+        });
+        if (error && partialAppliedEffects.length > 0) {
+          throw new AssistantTurnAbortedError(undefined, partialAppliedEffects);
+        }
+        if (error) throw new Error(`Failed to save the answer: ${error.message}`);
+        assistantMessageId = data as string;
+      } else {
+        const { data: assistantRow } = await sb
+          .from('ai_dashboard_assistant_messages')
+          .insert({ conversation_id: conversationId, role: 'assistant', ...answer })
+          .select('id')
+          .single();
+        assistantMessageId = assistantRow?.id as string | undefined;
 
-      if (pendingActionId && assistantRow?.id) {
-        await sb
-          .from('ai_dashboard_assistant_pending_actions')
-          .update({ message_id: assistantRow.id })
-          .eq('id', pendingActionId);
-      }
+        if (pendingActionId && assistantMessageId) {
+          await sb
+            .from('ai_dashboard_assistant_pending_actions')
+            .update({ message_id: assistantMessageId })
+            .eq('id', pendingActionId);
+        }
 
-      if (planId && assistantRow?.id) {
-        await sb
-          .from('ai_dashboard_assistant_action_plans')
-          .update({ message_id: assistantRow.id })
-          .eq('id', planId);
-        await sb
-          .from('ai_dashboard_assistant_pending_actions')
-          .update({ message_id: assistantRow.id })
-          .eq('plan_id', planId);
+        if (planId && assistantMessageId) {
+          await sb
+            .from('ai_dashboard_assistant_action_plans')
+            .update({ message_id: assistantMessageId })
+            .eq('id', planId);
+          await sb
+            .from('ai_dashboard_assistant_pending_actions')
+            .update({ message_id: assistantMessageId })
+            .eq('plan_id', planId);
+        }
       }
+      turnCommitted = true;
 
       await sb
         .from('ai_dashboard_assistant_conversations')
@@ -1646,13 +1792,12 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         creditsConsumed: turnCreditsConsumed,
       });
 
-      turnCommitted = true;
       timer.record('commit', Date.now() - commitStartedAt);
       return {
         conversationId: conversationId!,
         blocks: responseBlocks,
-        messageId: (assistantRow?.id as string | undefined) ?? undefined,
-        userMessageId: userMessageRow.id,
+        messageId: assistantMessageId,
+        userMessageId: editedQuestion?.id ?? userMessageRow.id,
         timing: timer.snapshot(),
         hadPendingAction: Boolean(pendingActionId),
       };
@@ -1668,7 +1813,10 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             try {
               // Emit early so the client can recover via regenerate if the stream is cut
               // (e.g. local functions serve hot-reload → ERR_INCOMPLETE_CHUNKED_ENCODING).
-              emit({ type: 'turn_started', conversationId: conversationId! });
+              emit({
+                type: 'turn_started',
+                conversationId: conversationId!,
+              });
               const result = await runTurn(emit);
               await streamAssistantTextPreview(emit, result.blocks, {
                 signal: turnAbort.signal,
@@ -1692,6 +1840,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
               });
               controller.close();
             } catch (err) {
+              await expireUnsavedProposals();
               if (isAssistantTurnAbortedError(err)) {
                 await cleanupAbortedTurn();
                 const appliedEffects =
@@ -1752,6 +1901,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         timing: result.timing,
       });
     } catch (err) {
+      await expireUnsavedProposals();
       if (isAssistantTurnAbortedError(err)) {
         await cleanupAbortedTurn();
         return jsonError(req, 'Turn cancelled', 499);
@@ -1765,7 +1915,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
     if (isAiQuotaError(err)) {
       return jsonResponse(
         req,
-        { success: false, error: (err as Error).message, upgradeHook: true },
+        { success: false, error: err.message, upgradeHook: err.upgradeHook },
         429
       );
     }

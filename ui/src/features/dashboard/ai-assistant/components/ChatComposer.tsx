@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  type Ref,
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import { FileText, ImagePlus, Paperclip, Send, Square, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -60,6 +70,12 @@ function syncComposerHeight(textarea: HTMLTextAreaElement | null, maxRows: numbe
   textarea.style.overflowY = textarea.scrollHeight > next + 1 ? 'auto' : 'hidden';
 }
 
+export type ChatComposerHandle = {
+  /** Why other text cannot be put in the composer now: its files or voice input would mix in. */
+  busyMessage: string | null;
+  focus: () => void;
+};
+
 type Props = {
   onSend: (input: ChatSendInput) => void;
   /** Draft text — owned by the assistant session so it survives mode switches. */
@@ -84,6 +100,7 @@ type Props = {
   /** `/` commands offered in this surface (omit to disable slash commands). */
   slashCommands?: SlashCommand[];
   onSlashCommand?: (command: SlashCommand) => void;
+  handleRef?: Ref<ChatComposerHandle>;
 };
 
 export function ChatComposer({
@@ -104,6 +121,7 @@ export function ChatComposer({
   className,
   slashCommands,
   onSlashCommand,
+  handleRef,
 }: Props) {
   const setValue = onValueChange;
   const attachedContextRef = useRef(attachedContext);
@@ -114,6 +132,7 @@ export function ChatComposer({
     [onAttachedContextChange]
   );
   const [attachments, setAttachments] = useState<ChatAttachmentPayload[]>([]);
+  const [fileReads, setFileReads] = useState(0);
   const [attachOpen, setAttachOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteMounted, setPaletteMounted] = useState(false);
@@ -137,6 +156,7 @@ export function ChatComposer({
   const {
     supported: speechSupported,
     listening,
+    starting: speechStarting,
     toggle: toggleSpeech,
     stop: stopSpeech,
   } = useSpeechToText({
@@ -144,6 +164,15 @@ export function ChatComposer({
     onChange: setValue,
     disabled,
   });
+
+  let busyMessage: string | null = null;
+  if (attachments.length > 0 || fileReads > 0) busyMessage = 'Send or remove the files first';
+  else if (listening || speechStarting) busyMessage = 'Stop voice input first';
+  useImperativeHandle(
+    handleRef,
+    () => ({ busyMessage, focus: () => textareaRef.current?.focus() }),
+    [busyMessage]
+  );
 
   const openPalette = () => {
     setPaletteMounted(true);
@@ -182,11 +211,14 @@ export function ChatComposer({
       toast.error(error);
       return;
     }
+    setFileReads((count) => count + 1);
     try {
       const next = await Promise.all(files.map(fileToBase64Payload));
       setAttachments((prev) => [...prev, ...next]);
     } catch {
       toast.error('Could not read file');
+    } finally {
+      setFileReads((count) => count - 1);
     }
   };
 
@@ -560,7 +592,7 @@ export function ChatComposer({
 
             {speechSupported ? (
               <ChatComposerVoiceButton
-                listening={listening}
+                listening={listening || speechStarting}
                 disabled={disabled}
                 onClick={() => {
                   toggleSpeech();

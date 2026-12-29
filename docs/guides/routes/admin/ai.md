@@ -36,6 +36,8 @@ The org detail sheet shows every resolved number with a badge for its source (Ov
 
 Calls (daily, monthly), daily cost USD, credits (daily, monthly), assistant messages (daily, monthly) and daily write actions, voice max session seconds / sessions per guest per day / concurrent sessions, image and video monthly credit caps (blank = 60% of the org allowance), assistant max tool rounds / max plan steps / turn credit ceiling, and guest requests per day. The last four (added for guardrails on the assistant's autonomy) are organization-scope only — no property-level override.
 
+**Daily cost USD** counts what the host is charged. An organization's AI also stops for the day once its real cost reaches 3 times this limit, which can happen when a dearer provider answers or a paid attempt fails over. The host sees **Daily AI limit reached for this organization. It resets at 8 AM Manila time.** when they use an AI feature. Raising the daily cost limit raises both. That second stop applies only while quotas are enforced, and the Limits tab does not flag it yet: its **At limit** badge compares the charged cost with the limit. Spend figures here do not include paid attempts that failed over.
+
 ## Common tasks
 
 - **Change a plan's budget:** Profiles tab, edit the plan's profile. The dialog shows affected orgs and spend before you save.

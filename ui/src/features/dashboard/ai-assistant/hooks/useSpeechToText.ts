@@ -19,7 +19,9 @@ type Options = {
 
 export function useSpeechToText({ value, onChange, disabled }: Options) {
   const [listening, setListening] = useState(false);
+  const [starting, setStarting] = useState(false);
   const wantListeningRef = useRef(false);
+  const startCountRef = useRef(0);
   const recognitionRef = useRef<SpeechRecognition | null>(null);
   const prefixRef = useRef('');
   const valueRef = useRef(value);
@@ -59,6 +61,7 @@ export function useSpeechToText({ value, onChange, disabled }: Options) {
   const stop = useCallback(() => {
     wantListeningRef.current = false;
     releaseRecognition({ abort: true });
+    setStarting(false);
     setListening(false);
   }, [releaseRecognition]);
 
@@ -115,15 +118,21 @@ export function useSpeechToText({ value, onChange, disabled }: Options) {
       return;
     }
 
+    wantListeningRef.current = true;
+    setStarting(true);
+    const startCount = ++startCountRef.current;
     const micOk = await ensureMicrophoneAccess();
+    // Stopped (and maybe started again), or another chat opened, while the browser asked.
+    if (!wantListeningRef.current || startCount !== startCountRef.current) return;
+    setStarting(false);
     if (!micOk) {
+      wantListeningRef.current = false;
       toast.error('Microphone access blocked');
       return;
     }
 
     releaseRecognition({ abort: true });
     prefixRef.current = valueRef.current.trim() ? `${valueRef.current.trim()} ` : '';
-    wantListeningRef.current = true;
 
     const recognition = new Ctor();
     recognition.continuous = true;
@@ -162,5 +171,5 @@ export function useSpeechToText({ value, onChange, disabled }: Options) {
     [releaseRecognition]
   );
 
-  return { supported: isSpeechRecognitionSupported(), listening, start, stop, toggle };
+  return { supported: isSpeechRecognitionSupported(), listening, starting, start, stop, toggle };
 }

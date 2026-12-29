@@ -1,6 +1,5 @@
 /**
- * Tool-calling gateway tests. `fetch` is stubbed (no network) and billing has no org, so nothing
- * touches the database.
+ * Tool-calling gateway tests. `fetch` is stubbed, so nothing touches the network or the database.
  */
 import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 import { z } from 'zod';
@@ -8,8 +7,10 @@ import { z } from 'zod';
 import {
   generateStructuredViaTool,
   generateWithTools,
+  generateWithToolsStream,
   shouldTryFallbackModel,
 } from './llmTools.ts';
+import { getModelConfig } from '../aiModelRouter.ts';
 import { AiProviderError, resetKeyRotationForTests } from './llmTransport.ts';
 
 const realFetch = globalThis.fetch;
@@ -274,3 +275,55 @@ Deno.test('generateWithTools never falls back for a non-retryable error', async 
     );
   });
 });
+
+for (const [pool, writes] of [
+  ['paid', 1],
+  ['free', 0],
+] as const) {
+  Deno.test(`a dropped stream on a ${pool} key adds ${writes} absorbed spend`, async () => {
+    const absorbed: Record<string, unknown>[] = [];
+    const env = { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'test' };
+    const saved = Object.keys(env).map((key) => [key, Deno.env.get(key)] as const);
+    for (const [key, value] of Object.entries(env)) Deno.env.set(key, value);
+    try {
+      await withGemini(async () => {
+        if (pool === 'free') Deno.env.set('GEMINI_API_KEYS', 'free-1,free-2');
+        globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+          const url = input instanceof Request ? input.url : String(input);
+          if (url.includes('/rpc/add_ai_platform_absorbed_cost')) {
+            absorbed.push(JSON.parse(String(init?.body)));
+          }
+          if (url.startsWith('https://db.test')) return Promise.resolve(Response.json([]));
+          if (!url.includes('alt=sse')) return Promise.resolve(noCall());
+          const event = { usageMetadata: { promptTokenCount: 1_000_000, candidatesTokenCount: 0 } };
+          let sent = false;
+          const body = new ReadableStream({
+            pull(controller) {
+              if (sent) return controller.error(new Error('dropped'));
+              sent = true;
+              controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`));
+            },
+          });
+          return Promise.resolve(new Response(body));
+        }) as typeof fetch;
+        const result = await generateWithToolsStream({
+          ...request,
+          billing: { organizationId: 'org-1', quotaChecked: true },
+          onTextDelta: () => {},
+        });
+        assertEquals(result.text, 'sorry');
+      });
+    } finally {
+      Deno.env.delete('GEMINI_API_KEYS');
+      for (const [key, value] of saved) {
+        if (value === undefined) Deno.env.delete(key);
+        else Deno.env.set(key, value);
+      }
+    }
+    const { inputUsdPer1M } = getModelConfig('dashboard_assistant');
+    assertEquals(
+      absorbed.map((row) => [row.p_organization_id, row.p_cost_usd]),
+      writes === 1 ? [['org-1', inputUsdPer1M]] : []
+    );
+  });
+}

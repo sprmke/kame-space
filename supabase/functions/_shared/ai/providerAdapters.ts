@@ -51,8 +51,9 @@ export function buildGeminiBody(req: NeutralRequest) {
 
 export function parseGeminiResponse(json: unknown): Completion {
   const text = extractGeminiText(json);
-  if (!text) throw new AiProviderError('gemini', 'empty_response', 'Gemini returned no text');
-  return { text, ...extractGeminiUsage(json) };
+  const usage = extractGeminiUsage(json);
+  if (!text) throw emptyResponse('gemini', 'Gemini returned no text', usage);
+  return { text, ...usage };
 }
 
 function chatUserContent(parts: LlmPart[]) {

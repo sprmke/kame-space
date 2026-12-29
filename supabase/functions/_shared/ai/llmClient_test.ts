@@ -504,15 +504,19 @@ Deno.test(
   }
 );
 
-/** Credits and real cost recorded for one org-billed receipt check answered by `answer`. */
+/** What is recorded for one org-billed receipt check answered by `answer`. */
 async function billedReceipt(keys: Record<string, string>, answer: () => Response) {
   let daily: Record<string, unknown> = {};
+  let property: Record<string, unknown> = {};
+  let event: Record<string, unknown> = {};
   await withEnv(
     { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'test', ...keys },
     async () => {
       stubFetch(({ url, body }) => {
         if (!url.startsWith('https://db.test')) return answer();
         if (url.includes('/rpc/increment_ai_platform_usage_daily')) daily = body;
+        if (url.includes('/rpc/increment_ai_platform_property_usage_daily')) property = body;
+        if (url.includes('/ai_platform_usage_events')) event = body;
         // A small credit unit, so rounding up to whole credits hides no difference.
         return Response.json(
           url.includes('global_settings') ? [{ id: 1, credit_unit_usd: 0.000001 }] : []
@@ -527,11 +531,20 @@ async function billedReceipt(keys: Record<string, string>, answer: () => Respons
           { inlineData: { mimeType: 'image/jpeg', data: 'aGk=' } },
           { inlineData: { mimeType: 'image/jpeg', data: 'aGk=' } },
         ],
-        billing: { organizationId: 'org-1', quotaChecked: true },
+        billing: { organizationId: 'org-1', propertyId: 'property-1', quotaChecked: true },
       });
     }
   );
-  return { credits: Number(daily.p_credits_consumed), costUsd: Number(daily.p_estimated_cost_usd) };
+  return {
+    credits: Number(daily.p_credits_consumed),
+    costUsd: Number(daily.p_estimated_cost_usd),
+    chargedUsd: {
+      orgDay: daily.p_charged_cost_usd,
+      propertyDay: property.p_charged_cost_usd,
+      event: event.charged_cost_usd,
+    },
+    eventCostUsd: Number(event.estimated_cost_usd),
+  };
 }
 
 Deno.test('generateText - an image-heavy receipt on Claude never costs a host more', async () => {
@@ -551,6 +564,191 @@ Deno.test('generateText - an image-heavy receipt on Claude never costs a host mo
     })
   );
   assertEquals(gemini.credits, 536);
-  assertEquals(claude.costUsd, 0.00965);
+  assertEquals([claude.costUsd, claude.eventCostUsd], [0.00965, 0.00965]);
+  const everywhere = (usd: number) => ({ orgDay: usd, propertyDay: usd, event: usd });
+  assertEquals(gemini.chargedUsd, everywhere(gemini.costUsd));
+  assertEquals(claude.chargedUsd, everywhere(claude.credits / 1_000_000));
   assert(claude.credits > 0 && claude.credits <= gemini.credits, `${claude.credits} credits`);
 });
+
+Deno.test('generateText - a paid attempt that failed over is absorbed, not charged', async () => {
+  const orgDay: Record<string, unknown>[] = [];
+  const absorbed: Record<string, unknown>[] = [];
+  await withEnv(
+    {
+      SUPABASE_URL: 'https://db.test',
+      SUPABASE_SERVICE_ROLE_KEY: 'test',
+      ANTHROPIC_API_KEY: 'key',
+      OPENAI_API_KEY: 'key',
+    },
+    async () => {
+      stubFetch(({ url, body }) => {
+        if (url.includes('/rpc/increment_ai_platform_usage_daily')) orgDay.push(body);
+        if (url.includes('/rpc/add_ai_platform_absorbed_cost')) absorbed.push(body);
+        if (url.startsWith('https://db.test')) return Response.json([]);
+        return url.includes('anthropic')
+          ? Response.json({
+              type: 'message',
+              content: [],
+              usage: { input_tokens: 1_000_000, output_tokens: 0 },
+            })
+          : Response.json({
+              choices: [{ message: { content: 'ok' } }],
+              usage: { prompt_tokens: 100, completion_tokens: 10 },
+            });
+      });
+      const result = await generateText({
+        ...baseRequest,
+        feature: 'receipt_validation',
+        billing: { organizationId: 'org-1', quotaChecked: true },
+      });
+      assertEquals(result.provider, 'openai');
+    }
+  );
+  const claude = getModelConfig('receipt_validation').chain.find(
+    (s) => s.provider === 'anthropic'
+  )!;
+  assertEquals(
+    absorbed.map((row) => [row.p_organization_id, row.p_cost_usd]),
+    [['org-1', claude.inputUsdPer1M]]
+  );
+  assertEquals(
+    orgDay.map((row) => row.p_call_count),
+    [1]
+  );
+});
+
+for (const [pool, writes] of [
+  ['gemini_paid', 1],
+  ['gemini_free', 0],
+] as const) {
+  Deno.test(`generateText - an empty ${pool} answer adds ${writes} absorbed spend`, async () => {
+    const absorbed: Record<string, unknown>[] = [];
+    await withEnv(
+      {
+        SUPABASE_URL: 'https://db.test',
+        SUPABASE_SERVICE_ROLE_KEY: 'test',
+        GEMINI_API_KEY: 'key',
+        GEMINI_API_KEYS: 'key',
+        OPENAI_API_KEY: 'key',
+        AI_CHAIN_OVERRIDE_RECEIPT_VALIDATION: `${pool},openai`,
+      },
+      async () => {
+        stubFetch(({ url, body }) => {
+          if (url.includes('/rpc/add_ai_platform_absorbed_cost')) absorbed.push(body);
+          if (url.startsWith('https://db.test')) return Response.json([]);
+          return url.includes('generativelanguage')
+            ? Response.json({ candidates: [], usageMetadata: { promptTokenCount: 1_000_000 } })
+            : Response.json({
+                choices: [{ message: { content: 'ok' } }],
+                usage: { prompt_tokens: 100, completion_tokens: 10 },
+              });
+        });
+        const result = await generateText({
+          ...baseRequest,
+          feature: 'receipt_validation',
+          billing: { organizationId: 'org-1', quotaChecked: true },
+        });
+        assertEquals(result.provider, 'openai');
+      }
+    );
+    assertEquals(absorbed.filter((row) => Number(row.p_cost_usd) > 0).length, writes);
+  });
+}
+
+for (const backup of ['answers', 'fails'] as const) {
+  Deno.test(`generateText - absorbed spend is saved first when the backup ${backup}`, async () => {
+    const order: string[] = [];
+    await withEnv(
+      {
+        SUPABASE_URL: 'https://db.test',
+        SUPABASE_SERVICE_ROLE_KEY: 'test',
+        ANTHROPIC_API_KEY: 'key',
+        OPENAI_API_KEY: 'key',
+      },
+      async () => {
+        stubFetch(async ({ url }) => {
+          if (url.includes('/rpc/add_ai_platform_absorbed_cost')) {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            order.push('saved');
+          }
+          if (url.startsWith('https://db.test')) return Response.json([]);
+          if (url.includes('anthropic')) {
+            return Response.json({
+              type: 'message',
+              content: [],
+              usage: { input_tokens: 1_000, output_tokens: 0 },
+            });
+          }
+          order.push('backup called');
+          return backup === 'answers'
+            ? Response.json({
+                choices: [{ message: { content: 'ok' } }],
+                usage: { prompt_tokens: 100, completion_tokens: 10 },
+              })
+            : new Response('bad request', { status: 400 });
+        });
+        await generateText({
+          ...baseRequest,
+          feature: 'receipt_validation',
+          billing: { organizationId: 'org-1', quotaChecked: true },
+        }).then(
+          () => order.push('answers'),
+          () => order.push('fails')
+        );
+      }
+    );
+    assertEquals(order, ['backup called', 'saved', backup]);
+  });
+}
+
+Deno.test(
+  'generateText - a stuck absorbed spend write holds the answer 2 seconds at most',
+  async () => {
+    let finishWrite = () => {};
+    const calls = { absorbed: 0 };
+    let waitedMs = 0;
+    await withEnv(
+      {
+        SUPABASE_URL: 'https://db.test',
+        SUPABASE_SERVICE_ROLE_KEY: 'test',
+        ANTHROPIC_API_KEY: 'key',
+        OPENAI_API_KEY: 'key',
+      },
+      async () => {
+        stubFetch(({ url }) => {
+          if (url.includes('/rpc/add_ai_platform_absorbed_cost')) {
+            calls.absorbed += 1;
+            return new Promise<Response>((resolve) => {
+              finishWrite = () => resolve(Response.json(null));
+            });
+          }
+          if (url.startsWith('https://db.test')) return Response.json([]);
+          return url.includes('anthropic')
+            ? Response.json({
+                type: 'message',
+                content: [],
+                usage: { input_tokens: 1_000, output_tokens: 0 },
+              })
+            : Response.json({
+                choices: [{ message: { content: 'ok' } }],
+                usage: { prompt_tokens: 100, completion_tokens: 10 },
+              });
+        });
+        const giveUp = setTimeout(() => finishWrite(), 4_000);
+        const startedAt = Date.now();
+        const result = await generateText({
+          ...baseRequest,
+          feature: 'receipt_validation',
+          billing: { organizationId: 'org-1', quotaChecked: true },
+        });
+        waitedMs = Date.now() - startedAt;
+        clearTimeout(giveUp);
+        finishWrite();
+        assertEquals(result.text, 'ok');
+      }
+    );
+    assertEquals(calls.absorbed, 1);
+    assert(waitedMs >= 1_900 && waitedMs < 3_000, `waited ${waitedMs} ms`);
+  }
+);

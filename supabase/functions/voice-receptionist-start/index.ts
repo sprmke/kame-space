@@ -154,6 +154,9 @@ serveAuthenticated('voice-receptionist-start', async (req, user) => {
     if (quotaGate) {
       if (isAiQuotaError(quotaGate) || isAiPlatformDisabledError(quotaGate)) {
         await recordGateDenial(isAiQuotaError(quotaGate) ? 'quota_denied' : 'ai_platform_disabled');
+        if (isAiQuotaError(quotaGate) && !quotaGate.upgradeHook) {
+          return jsonError(req, quotaGate.message, 429);
+        }
         return jsonUpgradeHook(req, (quotaGate as Error).message, { feature: 'aiReceptionist' });
       }
       throw quotaGate;
