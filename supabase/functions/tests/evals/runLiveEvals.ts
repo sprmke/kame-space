@@ -38,6 +38,7 @@ import './evalEnv.ts'; // must stay first: populates env before shared services 
 
 import { z } from 'zod';
 
+import { enforceChainOverrides } from '../../_shared/aiModelRouter.ts';
 import { generateText, parseModelJson } from '../../_shared/ai/llmClient.ts';
 import {
   type GeminiContent,
@@ -93,6 +94,9 @@ import {
   runTrajectory,
   scoreTrajectory,
 } from './trajectoryEval.ts';
+
+// A call the chosen providers cannot serve fails its case instead of being scored on another one.
+enforceChainOverrides(true);
 
 type SuiteResult = { suite: string; gate: number; cases: CaseResult[] };
 

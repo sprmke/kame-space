@@ -27,6 +27,8 @@ export type ConversationMessageRow = {
 const MAX_PRIOR_MESSAGES = 16;
 const MAX_SUMMARY_CHARS = 1800;
 const MAX_ASSISTANT_SNIPPET = 320;
+/** Leaves room for the outcome line that follows a plan the host answered. */
+const MAX_PLAN_SNIPPET = 220;
 
 function asText(value: unknown): string {
   if (value == null) return '';
@@ -44,6 +46,20 @@ export function assistantBlocksToSnippet(blocks: unknown): string {
       parts.push(asText(rec.text));
     } else if (rec.type === 'action_confirmation' && asText(rec.summary)) {
       parts.push(asText(rec.summary));
+    } else if (rec.type === 'action_plan' && Array.isArray(rec.steps)) {
+      // Each step says what became of it: a completed plan can hold steps the host left out.
+      const steps = rec.steps as Array<{ summary?: unknown; status?: unknown }>;
+      const room = Math.floor(MAX_PLAN_SNIPPET / Math.max(steps.length, 1));
+      const lines = steps
+        .filter((step) => asText(step?.summary))
+        .map((step) => {
+          const status = asText(step.status);
+          return `${status === 'denied' ? 'skipped' : status}: ${asText(step.summary)}`.slice(
+            0,
+            room
+          );
+        });
+      if (lines.length) parts.push(`Plan: ${lines.join('; ')}.`);
     } else if (rec.type === 'stepper' && asText(rec.title)) {
       parts.push(asText(rec.title));
     } else if (rec.type === 'stat_list' && asText(rec.title)) {
@@ -98,6 +114,8 @@ export function assistantBlocksToSnippet(blocks: unknown): string {
   return `${joined.slice(0, MAX_ASSISTANT_SNIPPET - 1)}…`;
 }
 
+const CHECKED_BLOCKS = new Set(['text', 'callout', 'action_confirmation', 'action_plan']);
+
 function messageSnippet(row: ConversationMessageRow): string {
   if (row.role === 'user') {
     const text = asText(row.content_text);
@@ -105,13 +123,20 @@ function messageSnippet(row: ConversationMessageRow): string {
     if (text && attachmentNote) return `${text}\n${attachmentNote}`;
     return text || attachmentNote;
   }
+  // The blocks are what the host was shown. `content_text` of an older row can hold a draft the
+  // safety check refused, so it is read only when a row has no blocks at all.
+  // Titles and button labels skip that check, so they stand in only when nothing else was shown.
+  if (Array.isArray(row.blocks) && row.blocks.length > 0) {
+    const checked = row.blocks.filter((block) => CHECKED_BLOCKS.has(block?.type));
+    return assistantBlocksToSnippet(checked) || assistantBlocksToSnippet(row.blocks);
+  }
   const fromText = asText(row.content_text);
   if (fromText) {
     return fromText.length <= MAX_ASSISTANT_SNIPPET
       ? fromText
       : `${fromText.slice(0, MAX_ASSISTANT_SNIPPET - 1)}…`;
   }
-  return assistantBlocksToSnippet(row.blocks);
+  return '';
 }
 
 function attachmentPathsNote(attachments: unknown): string {

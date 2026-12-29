@@ -4,7 +4,8 @@
  * translated here, so a turn can move between providers without the callers knowing.
  *
  * Gemini function calls carry no id, so ids are rebuilt by position on every round: the n-th
- * call of a model turn pairs with the response of the same name in the next user turn.
+ * call of a model turn pairs with the response of the same name in the next user turn. A turn
+ * Claude wrote keeps its own message and ids (`claudeTurns`).
  */
 
 import { toolParametersToJsonSchema } from './jsonSchema.ts';
@@ -44,7 +45,22 @@ type Block =
   | { kind: 'call'; id: string; name: string; args: Record<string, unknown> }
   | { kind: 'result'; id: string; response: Record<string, unknown> };
 
-type Message = { role: 'user' | 'assistant'; blocks: Block[] };
+type Message = { role: 'user' | 'assistant'; blocks: Block[]; claude?: ClaudeBlock[] };
+
+type ClaudeBlock = {
+  type?: string;
+  text?: string;
+  id?: string;
+  name?: string;
+  input?: unknown;
+};
+
+/**
+ * Claude's own message for the turns it wrote, by the `modelParts` the caller puts in history.
+ * Claude asks for its signed progress blocks back unchanged; Gemini refuses unknown fields, so
+ * they cannot sit in the shared history.
+ */
+const claudeTurns = new WeakMap<GeminiContentPart[], ClaudeBlock[]>();
 
 type BlockOf<K extends Block['kind']> = Extract<Block, { kind: K }>;
 
@@ -74,9 +90,11 @@ function toMessages(history: GeminiContent[]): Message[] {
     const blocks: Block[] = [];
     if (content.role === 'model') {
       closePending();
+      const claude = claudeTurns.get(content.parts);
+      const claudeIds = claude?.filter((b) => b.type === 'tool_use').map((b) => b.id) ?? [];
       for (const [index, part] of content.parts.entries()) {
         if ('functionCall' in part) {
-          const id = `call_${turn}_${index}`;
+          const id = claudeIds.shift() ?? `call_${turn}_${index}`;
           pending.push({ id, name: part.functionCall.name });
           blocks.push({
             kind: 'call',
@@ -88,7 +106,7 @@ function toMessages(history: GeminiContent[]): Message[] {
           blocks.push({ kind: 'text', text: part.text });
         }
       }
-      if (blocks.length > 0) out.push({ role: 'assistant', blocks });
+      if (blocks.length > 0) out.push({ role: 'assistant', blocks, claude });
       continue;
     }
     const results: Block[] = [];
@@ -137,43 +155,45 @@ export function modelPartsFrom(
 }
 
 /**
- * Claude Messages body. Thinking stays off in the tool loop: the Gemini-shaped history cannot
- * carry Claude's thinking blocks back, and dropping them is only safe with thinking off. Sonnet
- * 5.5 turns it off with `between_tools`.
+ * Claude Messages body. Thinking stays off in the tool loop. Sonnet 5.5 turns it off with
+ * `between_tools` and can still send signed progress blocks, which go back as they came.
  */
 export function buildAnthropicToolBody(model: string, req: ToolTurnRequest) {
   const sonnet = model.startsWith('claude-sonnet');
-  const messages = toMessages(req.history).map((message) => ({
+  type Content = Record<string, unknown>[];
+  const messages = toMessages(req.history).map((message): { role: string; content: Content } => ({
     role: message.role,
-    content: message.blocks.map((block) => {
-      switch (block.kind) {
-        case 'text':
-          return { type: 'text', text: block.text };
-        case 'media': {
-          const source = {
-            type: 'base64',
-            media_type: block.mimeType,
-            data: block.data,
-          };
-          return block.mimeType === 'application/pdf'
-            ? { type: 'document', source }
-            : { type: 'image', source };
+    content:
+      message.claude ??
+      message.blocks.map((block) => {
+        switch (block.kind) {
+          case 'text':
+            return { type: 'text', text: block.text };
+          case 'media': {
+            const source = {
+              type: 'base64',
+              media_type: block.mimeType,
+              data: block.data,
+            };
+            return block.mimeType === 'application/pdf'
+              ? { type: 'document', source }
+              : { type: 'image', source };
+          }
+          case 'call':
+            return {
+              type: 'tool_use',
+              id: block.id,
+              name: block.name,
+              input: block.args,
+            };
+          case 'result':
+            return {
+              type: 'tool_result',
+              tool_use_id: block.id,
+              content: JSON.stringify(block.response),
+            };
         }
-        case 'call':
-          return {
-            type: 'tool_use',
-            id: block.id,
-            name: block.name,
-            input: block.args,
-          };
-        case 'result':
-          return {
-            type: 'tool_result',
-            tool_use_id: block.id,
-            content: JSON.stringify(block.response),
-          };
-      }
-    }),
+      }),
   }));
   return {
     model,
@@ -195,17 +215,31 @@ export function buildAnthropicToolBody(model: string, req: ToolTurnRequest) {
   };
 }
 
-/** The provider refused the prompt. The turn stands blank, so no other provider is asked. */
-function refusedTurn(usage: { inputTokens: number; outputTokens: number }): ToolTurn {
-  return { toolCalls: [], text: null, modelParts: [], ...usage };
+/** What a Claude or OpenAI-compatible answer says it used, also when the rest cannot be read. */
+export function answerUsage(json: unknown): { inputTokens: number; outputTokens: number } {
+  const usage = (json as { usage?: Record<string, unknown> } | null)?.usage;
+  const count = (...names: string[]) =>
+    Number(names.map((n) => usage?.[n]).find(Boolean) ?? 0) || 0;
+  return {
+    inputTokens: count('input_tokens', 'prompt_tokens'),
+    outputTokens: count('output_tokens', 'completion_tokens'),
+  };
 }
 
 export function parseAnthropicToolResponse(json: unknown): ToolTurn {
   const body = json as {
-    content?: Array<{ type?: string; text?: string; name?: string; input?: unknown }>;
+    content?: ClaudeBlock[];
     stop_reason?: string;
-    usage?: { input_tokens?: number; output_tokens?: number };
   };
+  const usage = answerUsage(json);
+  if (body.stop_reason === 'refusal') {
+    throw emptyResponse('anthropic', 'Claude declined the prompt', usage, 'refused');
+  }
+  const cutOff =
+    body.stop_reason === 'max_tokens' || body.stop_reason === 'model_context_window_exceeded';
+  if (cutOff) {
+    throw emptyResponse('anthropic', 'Claude was cut off before it finished', usage);
+  }
   const blocks = body.content ?? [];
   const text =
     blocks
@@ -213,23 +247,22 @@ export function parseAnthropicToolResponse(json: unknown): ToolTurn {
       .map((block) => block.text ?? '')
       .join('')
       .trim() || null;
-  const usage = {
-    inputTokens: Number(body.usage?.input_tokens ?? 0),
-    outputTokens: Number(body.usage?.output_tokens ?? 0),
-  };
-  if (body.stop_reason === 'refusal') return refusedTurn(usage);
-  const cutOff =
-    body.stop_reason === 'max_tokens' || body.stop_reason === 'model_context_window_exceeded';
-  if (cutOff) {
-    throw emptyResponse('anthropic', 'Claude was cut off before it finished', usage);
-  }
   const toolCalls = blocks
     .filter((block) => block.type === 'tool_use')
-    .map((block) => toolCall('anthropic', block.name, block.input, usage));
+    .map((block) =>
+      toolCall(
+        'anthropic',
+        typeof block.id === 'string' && block.id && block.name,
+        block.input,
+        usage
+      )
+    );
   if (!text && toolCalls.length === 0) {
     throw emptyResponse('anthropic', 'Claude returned no text or tool call', usage);
   }
-  return { toolCalls, text, modelParts: modelPartsFrom(text, toolCalls), ...usage };
+  const modelParts = modelPartsFrom(text, toolCalls);
+  claudeTurns.set(modelParts, blocks);
+  return { toolCalls, text, modelParts, ...usage };
 }
 
 function chatContent(blocks: BlockOf<'text' | 'media'>[]) {
@@ -353,12 +386,12 @@ function parseArguments(raw: unknown): Record<string, unknown> | null {
 /** One proposed call. Without a name or readable arguments nothing of the round may run. */
 function toolCall(
   provider: AiProviderError['provider'],
-  name: string | undefined,
+  name: unknown,
   rawArguments: unknown,
   usage: { inputTokens: number; outputTokens: number }
 ): ToolTurn['toolCalls'][number] {
   const args = parseArguments(rawArguments);
-  if (!name || !args) {
+  if (typeof name !== 'string' || !name || !args) {
     throw emptyResponse(provider, `${provider} returned an unreadable tool call`, usage);
   }
   return { name, arguments: args };
@@ -374,19 +407,17 @@ export function parseChatToolResponse(provider: ChatCompletionProvider, json: un
         tool_calls?: Array<{ function?: { name?: string; arguments?: unknown } }>;
       };
     }>;
-    usage?: { prompt_tokens?: number; completion_tokens?: number };
   };
   const message = body.choices?.[0]?.message;
-  const text = message?.content?.trim() || null;
-  const usage = {
-    inputTokens: Number(body.usage?.prompt_tokens ?? 0),
-    outputTokens: Number(body.usage?.completion_tokens ?? 0),
-  };
+  const usage = answerUsage(json);
   const finish = body.choices?.[0]?.finish_reason;
-  if (finish === 'content_filter' || message?.refusal) return refusedTurn(usage);
+  if (finish === 'content_filter' || message?.refusal) {
+    throw emptyResponse(provider, `${provider} declined the prompt`, usage, 'refused');
+  }
   if (finish === 'length') {
     throw emptyResponse(provider, `${provider} was cut off before it finished`, usage);
   }
+  const text = message?.content?.trim() || null;
   const toolCalls = (message?.tool_calls ?? []).map(({ function: fn }) =>
     toolCall(provider, fn?.name, fn?.arguments, usage)
   );

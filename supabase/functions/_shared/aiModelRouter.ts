@@ -134,6 +134,7 @@ const GEMINI_THEN_GROQ: ChainRecipe = (primary) => [
 function withToolLoopRetry(retry: ModelPrice, recipe: ChainRecipe): ChainRecipe {
   return (primary) => {
     const steps = recipe(primary);
+    if (retry.model === primary.model) return steps;
     const at = steps.findIndex((s) => !s.provider.startsWith('gemini_'));
     const retrySteps = geminiSteps(retry, primary.timeoutMs, { toolLoopOnly: true });
     return at < 0
@@ -512,6 +513,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
  * `AI_CHAIN_OVERRIDE_<FEATURE>=anthropic,gemini_free` replaces the feature's chain with those
  * providers in that order (local testing of one provider, or an emergency switch). A provider the
  * chain does not list uses its tier model from PROVIDER_TIER_MODELS; unknown ids are ignored.
+ * The tool loop follows it in evals only (`toolLoopConfig` in llmTools.ts).
  * With no usable step it is ignored, except in an eval (`isStrictChainOverride`): then the chain is
  * empty and the call fails, so a run never scores a provider it did not ask for.
  */
@@ -546,12 +548,17 @@ function env(name: string): string | undefined {
   return (typeof Deno !== 'undefined' ? Deno.env.get(name) : undefined)?.trim() || undefined;
 }
 
-/** The live evals set `AI_CHAIN_OVERRIDE_STRICT=1`; true when this feature also has an override. */
+let evalOverrides = false;
+
+/** Live evals and tests only: a chain override is strict and also reaches the tool loop. A call, not
+ * an env var, so no setting on a deployed project can turn it on. */
+export function enforceChainOverrides(on: boolean): void {
+  evalOverrides = on;
+}
+
+/** True in a live eval when this feature has an override. */
 export function isStrictChainOverride(feature: AiFeature): boolean {
-  return (
-    env('AI_CHAIN_OVERRIDE_STRICT') === '1' &&
-    Boolean(env(`AI_CHAIN_OVERRIDE_${feature.toUpperCase()}`))
-  );
+  return evalOverrides && Boolean(env(`AI_CHAIN_OVERRIDE_${feature.toUpperCase()}`));
 }
 
 function applyChainOverride(

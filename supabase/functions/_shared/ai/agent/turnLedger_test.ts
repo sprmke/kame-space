@@ -58,3 +58,12 @@ Deno.test('proposals keep call order', () => {
     ['a', 'b']
   );
 });
+
+Deno.test('a model that may not write unasked has every write confirmed', () => {
+  assertEquals(new TurnLedger().planRound(['propose_note'], isWrite), false);
+  assertEquals(new TurnLedger().planRound(['propose_note'], isWrite, true), true);
+  // Its later read leaves a change another model queued alone.
+  const ledger = new TurnLedger();
+  assertEquals(ledger.planRound(['set_price'], isWrite), false);
+  assertEquals(ledger.planRound(['list_bookings'], isWrite, true), false);
+});

@@ -36,11 +36,17 @@ export class TurnLedger<T = unknown> {
    * to host confirmation. Escalate when:
    *   - guest-written text was read earlier in the turn (injected instructions never auto-run),
    *   - this round plus earlier rounds hold more than one write,
-   *   - a write shares a round with any other call.
+   *   - a write shares a round with any other call,
+   *   - the model behind this round may not write unasked (`confirmAll`).
    */
-  planRound(toolNames: readonly string[], isWrite: (toolName: string) => boolean): boolean {
+  planRound(
+    toolNames: readonly string[],
+    isWrite: (toolName: string) => boolean,
+    confirmAll = false
+  ): boolean {
     const roundWrites = toolNames.filter(isWrite).length;
     const escalate =
+      (confirmAll && roundWrites > 0) ||
       this.untrusted ||
       this.writeCalls + roundWrites > 1 ||
       (toolNames.length >= 2 && roundWrites >= 1);

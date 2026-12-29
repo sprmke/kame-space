@@ -342,7 +342,7 @@ export function logCall(
 }
 
 /** Ops/eval switch: `AI_RESPONSE_CACHE_DISABLED=1` bypasses the response cache entirely. */
-const responseCacheDisabled = () => Deno.env.get('AI_RESPONSE_CACHE_DISABLED') === '1';
+export const responseCacheDisabled = () => Deno.env.get('AI_RESPONSE_CACHE_DISABLED') === '1';
 
 /** @internal exported for tests. The chain is part of the key, so an override never serves a
  * cached answer from the previous providers. */

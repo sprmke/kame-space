@@ -6,7 +6,7 @@
 
 import { extractGeminiText, extractGeminiUsage } from '../aiGeminiKeys.ts';
 import { geminiSchemaToJsonSchema, isStrictCompatible } from './jsonSchema.ts';
-import { AiProviderError, type ChatCompletionProvider } from './llmTransport.ts';
+import { AiProviderError, type AiErrorCode, type ChatCompletionProvider } from './llmTransport.ts';
 
 export type LlmPart = { text: string } | { inlineData: { mimeType: string; data: string } };
 
@@ -22,13 +22,14 @@ export type NeutralRequest = {
 
 export type Completion = { text: string; inputTokens: number; outputTokens: number };
 
-/** An empty answer, with the tokens it still cost so the provider's spend is counted. */
+/** An empty or refused answer, with the tokens it still cost so the provider's spend is counted. */
 export function emptyResponse(
   provider: AiProviderError['provider'],
   message: string,
-  usage: Omit<Completion, 'text'>
+  usage: Omit<Completion, 'text'>,
+  code: AiErrorCode = 'empty_response'
 ): AiProviderError {
-  const err = new AiProviderError(provider, 'empty_response', message);
+  const err = new AiProviderError(provider, code, message);
   if (usage.inputTokens > 0 || usage.outputTokens > 0) err.usage = usage;
   return err;
 }

@@ -22,27 +22,27 @@ import {
   setCachedAiResponse,
 } from '../aiQuotaCache.ts';
 import { assertOrgAndPropertyAiQuota, type AiCallTrace } from '../aiUsageService.ts';
-import { logEvent } from '../requestLog.ts';
 import { reportBreakerTrip } from './breakerReport.ts';
-import { runChain, type ChainResult, type StepContext } from './chainRunner.ts';
+import { runChain, type ChainResult } from './chainRunner.ts';
 import { geminiToolTokenFloor } from './geminiTokens.ts';
 import {
   logCall,
   meter,
   meterFailedStep,
   recordCallFailure,
+  responseCacheDisabled,
   type LlmBilling,
 } from './llmClient.ts';
 import {
   AiProviderError,
   anthropicMessages,
   chatCompletion,
-  GEMINI_API_BASE,
   geminiModelPath,
   geminiRequest,
   type AiProvider,
 } from './llmTransport.ts';
 import type { PromptRef } from './prompt.ts';
+import { emptyResponse } from './providerAdapters.ts';
 import {
   acceptsMimeType,
   isProviderConfigured,
@@ -50,6 +50,7 @@ import {
   providerVendor,
 } from './providers.ts';
 import {
+  answerUsage,
   buildAnthropicToolBody,
   buildChatToolBody,
   MISSING_THOUGHT_SIGNATURE_PLACEHOLDER,
@@ -110,6 +111,7 @@ export type LlmToolResult = {
   modelParts?: GeminiContentPart[];
   latencyMs: number;
   model: string;
+  provider: AiProvider;
 };
 
 function buildToolRequestBody(
@@ -226,17 +228,51 @@ function toolTurnRequest(req: LlmToolRequest, maxOutputTokens: number): ToolTurn
   };
 }
 
+/** Gemini tried to call a tool and failed, so a turn it leaves blank is a failed one. */
+const BROKEN_CALL_FINISHES: ReadonlySet<string | undefined> = new Set([
+  'MALFORMED_FUNCTION_CALL',
+  'MALFORMED_RESPONSE',
+  'UNEXPECTED_TOOL_CALL',
+  'TOO_MANY_TOOL_CALLS',
+  'MISSING_THOUGHT_SIGNATURE',
+]);
+
+/** For a call another model can take over. A blank answer stands, also a blocked one; one with no
+ * candidates at all is a broken body (the transport reads it as `{}`) and moves on, and so does a
+ * tool call that went wrong. */
+function readGeminiAnswer(json: unknown): ToolTurn {
+  const { candidates, promptFeedback } = json as {
+    candidates?: unknown[];
+    promptFeedback?: { blockReason?: string };
+  };
+  if (!candidates?.length && !promptFeedback?.blockReason) throw new Error('no candidates');
+  const nameless = (
+    candidates as
+      Array<{ content?: { parts?: Array<{ functionCall?: { name?: string } }> } }> | undefined
+  )?.some((c) => c.content?.parts?.some((part) => part.functionCall && !part.functionCall.name));
+  if (nameless) throw new Error('a call without a name');
+  const turn = geminiTurn(json);
+  const finish = (candidates as Array<{ finishReason?: string }> | undefined)?.[0]?.finishReason;
+  if (!turn.text && turn.toolCalls.length === 0 && BROKEN_CALL_FINISHES.has(finish)) {
+    throw new Error(`finished with ${finish}`);
+  }
+  return turn;
+}
+
 /** An answer the parser cannot walk (JSON `null`, wrong types) counts as empty: the next step runs. */
 async function readable(
   provider: AiProvider,
   answer: Promise<unknown>,
   parse: (json: unknown) => ToolTurn
 ): Promise<ToolTurn> {
+  const json = await answer;
   try {
-    return parse(await answer);
+    return parse(json);
   } catch (err) {
     if (err instanceof AiProviderError) throw err;
-    throw new AiProviderError(provider, 'empty_response', `${provider} sent an unreadable answer`);
+    // The vendor charged for it, so what it used still counts.
+    const usage = provider === 'gemini' ? extractGeminiUsage(json ?? {}) : answerUsage(json);
+    throw emptyResponse(provider, `${provider} sent an unreadable answer`, usage);
   }
 }
 
@@ -244,6 +280,7 @@ type StepTransport = {
   timeoutMs: number;
   signal?: AbortSignal;
   deadlineAt: number;
+  hasOtherModel: boolean;
 };
 
 function callToolStep(
@@ -264,7 +301,7 @@ function callToolStep(
           buildToolRequestBody(req, config.thinkingBudget, config.defaultMaxOutputTokens),
           { ...transport, keys }
         ),
-        geminiTurn
+        transport.hasOtherModel ? readGeminiAnswer : geminiTurn
       );
     case 'anthropic':
       return readable(
@@ -320,34 +357,19 @@ function toolSteps(req: LlmToolRequest): { eligible: ChainStep[]; steps: ChainSt
     );
     return { eligible, steps };
   };
-  const configured = stepsIn(getModelConfig(req.feature).chain);
-  // An override with no step for this call (no key, no Gemini for the safety guard, too many
-  // tools) must not switch AI off. In an eval it must: another provider's answer is no result.
-  if (configured.steps.length > 0 || isStrictChainOverride(req.feature)) return configured;
-  const fallback = stepsIn(getModelConfig(req.feature, { chainOverride: false }).chain);
-  if (fallback.steps.length > 0) {
-    logEvent('warn', {
-      fn: 'ai-gateway',
-      requestId: req.requestId ?? 'none',
-      event: 'ai.chain.override_unusable',
-      meta: { feature: req.feature },
-    });
-  }
-  return fallback;
+  return stepsIn(toolLoopConfig(req.feature).chain);
 }
+
+/** The tool loop follows `AI_CHAIN_OVERRIDE_<FEATURE>` in live evals only. Deployed, the guest
+ * features stay on Gemini and the assistant keeps its order, whatever the variable says. */
+const toolLoopConfig = (feature: LlmToolRequest['feature']) =>
+  getModelConfig(feature, { chainOverride: isStrictChainOverride(feature) });
 
 const isChatProvider = (provider: ChainStep['provider']) =>
   provider === 'openai' || provider === 'groq' || provider === 'opencode_go';
 
-type ToolAttempt = (
-  step: ChainStep,
-  turn: ToolTurnRequest,
-  transport: StepTransport,
-  ctx: StepContext
-) => Promise<ToolTurn>;
-
-async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<LlmToolResult> {
-  const config = getModelConfig(req.feature);
+export async function generateWithTools(req: LlmToolRequest): Promise<LlmToolResult> {
+  const config = toolLoopConfig(req.feature);
   const started = Date.now();
   const trace: AiCallTrace = {
     promptId: req.prompt.id,
@@ -359,7 +381,8 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
     await assertOrgAndPropertyAiQuota(organizationId, req.billing.propertyId ?? null, req.feature);
   }
 
-  const cacheable = Boolean(req.cache) && !(req.history && req.history.length > 0);
+  const cacheable =
+    Boolean(req.cache) && !responseCacheDisabled() && !(req.history && req.history.length > 0);
   const cacheKey = cacheable
     ? await computePromptFingerprint({
         prompt: `${req.prompt.id}@${req.prompt.version}`,
@@ -401,6 +424,7 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
         creditsConsumed,
         latencyMs: trace.latencyMs,
         model: cached.model,
+        provider: cached.provider,
       };
     }
   }
@@ -412,19 +436,19 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
     result = await runChain(
       steps,
       (step, ctx) =>
-        attempt(
-          step,
-          turn,
-          {
-            timeoutMs: req.timeoutMs ?? step.timeoutMs,
-            signal: req.signal,
-            deadlineAt: ctx.deadlineAt,
-          },
-          ctx
-        ).catch((err) => meterFailedStep(step, err)),
+        callToolStep(step, req, turn, {
+          timeoutMs: req.timeoutMs ?? step.timeoutMs,
+          signal: req.signal,
+          deadlineAt: ctx.deadlineAt,
+          hasOtherModel: ctx.hasOtherModel,
+        }).catch((err) => meterFailedStep(step, err)),
       {
-        deadlineMs: Math.min(config.deadlineMs, req.deadlineMs ?? Infinity),
-        shareDeadline: true,
+        // The caller's time runs from the call, not from the end of the quota check.
+        deadlineMs: Math.min(
+          config.deadlineMs,
+          (req.deadlineMs ?? Infinity) - (Date.now() - started)
+        ),
+        toolLoop: true,
         pii: config.pii,
         onTrip:
           organizationId && mode !== 'none' ? (trip) => void reportBreakerTrip(trip) : undefined,
@@ -447,7 +471,14 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
     inputTokens: value.inputTokens,
     outputTokens: value.outputTokens,
   };
-  const geminiTokens = raw.provider === 'gemini' ? undefined : geminiToolTokenFloor(turn, value);
+  // A host never pays more than the feature's own Gemini model would cost: not for another vendor,
+  // and not for a dearer Gemini retry model.
+  const geminiTokens =
+    raw.provider !== 'gemini'
+      ? geminiToolTokenFloor(turn, value)
+      : step.model === config.model
+        ? undefined
+        : { inputTokens: value.inputTokens, outputTokens: value.outputTokens };
   const creditsConsumed = await meter(req, { ...raw, step, geminiTokens }, trace, false);
 
   if (cacheKey) {
@@ -474,134 +505,8 @@ async function runToolCall(req: LlmToolRequest, attempt: ToolAttempt): Promise<L
     modelParts: value.modelParts,
     latencyMs: trace.latencyMs,
     model: step.model,
+    provider: raw.provider,
   };
-}
-
-export function generateWithTools(req: LlmToolRequest): Promise<LlmToolResult> {
-  return runToolCall(req, (step, turn, transport) => callToolStep(step, req, turn, transport));
-}
-
-export type LlmStreamToolRequest = LlmToolRequest & {
-  onTextDelta?: (delta: string) => void;
-};
-
-/**
- * Streams the round's text on a Gemini step (`streamGenerateContent`) until a function call
- * appears (then the caller should retract the preview); other providers answer in one piece.
- * A stream that fails before its first delta is retried on the same step without streaming;
- * once text reached the caller, a failure ends the call (no failover after the first token).
- * No surface calls this today: the assistant shows text only after its checks (#1042).
- */
-export function generateWithToolsStream(req: LlmStreamToolRequest): Promise<LlmToolResult> {
-  const onTextDelta = req.onTextDelta;
-  if (!onTextDelta) return generateWithTools(req);
-  return runToolCall(req, async (step, turn, transport, ctx) => {
-    if (!step.provider.startsWith('gemini_')) {
-      return callToolStep(step, req, turn, transport);
-    }
-    const streamed = await streamGeminiStep(step, req, transport, onTextDelta, ctx);
-    return streamed ?? callToolStep(step, req, turn, transport);
-  });
-}
-
-type GeminiEvent = {
-  candidates?: Array<{ finishReason?: string; content?: { parts?: GeminiStreamPart[] } }>;
-  usageMetadata?: unknown;
-  error?: { message?: string };
-};
-
-type GeminiStreamPart = { text?: string; thought?: boolean; functionCall?: unknown };
-
-/** The streamed Gemini turn, or null when the stream failed before any text reached the caller. */
-async function streamGeminiStep(
-  step: ChainStep,
-  req: LlmToolRequest,
-  transport: StepTransport,
-  onTextDelta: (delta: string) => void,
-  ctx: StepContext
-): Promise<ToolTurn | null> {
-  const config = getModelConfig(req.feature);
-  const key = providerKeys(step.provider)[0];
-  const url = `${GEMINI_API_BASE}/v1beta/${geminiModelPath(
-    step.model,
-    'streamGenerateContent'
-  )}?alt=sse`;
-  const timeoutSignal = AbortSignal.timeout(
-    Math.max(1, Math.min(transport.timeoutMs, transport.deadlineAt - Date.now()))
-  );
-  const signal = req.signal ? AbortSignal.any([timeoutSignal, req.signal]) : timeoutSignal;
-
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify(
-        buildToolRequestBody(req, config.thinkingBudget, config.defaultMaxOutputTokens)
-      ),
-      signal,
-    });
-  } catch {
-    if (req.signal?.aborted) {
-      throw new AiProviderError('gemini', 'aborted', 'AI request cancelled');
-    }
-    return null;
-  }
-  if (!res.ok || !res.body) {
-    await res.body?.cancel().catch(() => undefined);
-    return null;
-  }
-
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buf = '';
-  let seenToolCall = false;
-  let streamedText = false;
-  let finished = false;
-  let last: GeminiEvent = {};
-  let usageMetadata: unknown;
-  const parts: GeminiStreamPart[] = [];
-
-  // Each event carries only what is new, so the turn is every event's parts put together.
-  const consumeEvent = (raw: string) => {
-    const line = raw.trim();
-    if (!line.startsWith('data:')) return;
-    last = (JSON.parse(line.slice(5)) ?? {}) as GeminiEvent;
-    if (last.error) throw new Error(last.error.message ?? 'Gemini sent an error in the stream');
-    finished ||= Boolean(last.candidates?.[0]?.finishReason);
-    usageMetadata = last.usageMetadata ?? usageMetadata;
-    const added = last.candidates?.[0]?.content?.parts ?? [];
-    parts.push(...added);
-    if (parseToolCalls(last).length > 0) seenToolCall = true;
-    if (seenToolCall) return;
-    const delta = added.map((part) => (part.thought ? '' : (part.text ?? ''))).join('');
-    if (!delta) return;
-    streamedText = true;
-    ctx.markStreamed();
-    onTextDelta(delta);
-  };
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf += decoder.decode(value, { stream: true });
-      const events = buf.split(/\r?\n\r?\n/);
-      buf = events.pop() ?? '';
-      for (const event of events) consumeEvent(event);
-    }
-    if (buf.trim()) consumeEvent(buf);
-    if (!finished) throw new Error('Gemini stream ended early');
-  } catch (err) {
-    await reader.cancel().catch(() => undefined);
-    if (!streamedText) return null;
-    throw new AiProviderError(
-      'gemini',
-      req.signal?.aborted ? 'aborted' : timeoutSignal.aborted ? 'timeout' : 'network',
-      err instanceof Error ? err.message : 'Gemini stream failed'
-    );
-  }
-  return geminiTurn({ ...last, usageMetadata, candidates: [{ content: { parts } }] });
 }
 
 export type LlmToolStructuredResult<T> = {

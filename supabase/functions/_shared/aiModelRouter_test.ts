@@ -3,6 +3,7 @@ import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 import { AI_CHAIN_OVERRIDE_FEATURES } from '../../../scripts/dev/env-file-schemas.mjs';
 import {
   AI_FEATURES,
+  enforceChainOverrides,
   getModelConfig,
   GROQ_FALLBACK_MODEL,
   hostCostUsd,
@@ -43,6 +44,7 @@ const BEFORE_CHAINS: Record<AiFeature, { groq: boolean; toolLoopRetry?: string }
 const OVERRIDE_ENV = [
   'GEMINI_MODEL_OVERRIDE',
   'GEMINI_MODEL_OVERRIDE_MARKETING_CAPTION',
+  'GEMINI_MODEL_OVERRIDE_INBOX_SUGGEST',
   'AI_CHAIN_OVERRIDE_MARKETING_CAPTION',
   'AI_CHAIN_OVERRIDE_RECEIPT_VALIDATION',
   'AI_CHAIN_OVERRIDE_IMPORT_COLUMN_MAP',
@@ -50,7 +52,6 @@ const OVERRIDE_ENV = [
   'AI_CHAIN_OVERRIDE_SMART_PRICING',
   'AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT_COMPLEX',
   'AI_CHAIN_OVERRIDE_INBOX_AUTO_REPLY',
-  'AI_CHAIN_OVERRIDE_STRICT',
   'OPENCODE_GO_MODEL',
 ];
 
@@ -171,6 +172,15 @@ Deno.test('getModelConfig - OpenCode Go stays out of credits-first chains until 
   });
 });
 
+Deno.test('getModelConfig - a model override equal to the retry model is not asked twice', () => {
+  withEnv({ GEMINI_MODEL_OVERRIDE_INBOX_SUGGEST: 'gemini-2.5-flash' }, () => {
+    assertEquals(
+      getModelConfig('inbox_suggest').chain.map((s) => s.provider),
+      ['gemini_free', 'gemini_paid', 'groq']
+    );
+  });
+});
+
 Deno.test('getModelConfig - GEMINI_MODEL_OVERRIDE changes the Gemini steps only', () => {
   withEnv({ GEMINI_MODEL_OVERRIDE_MARKETING_CAPTION: 'gemini-x' }, () => {
     const config = getModelConfig('marketing_caption');
@@ -288,20 +298,22 @@ Deno.test(
 Deno.test('a strict override (evals) never brings back a provider it does not list', () => {
   const chainOf = (feature: AiFeature, override: string) => {
     let ids: string[] = [];
-    withEnv(
-      { AI_CHAIN_OVERRIDE_STRICT: '1', [`AI_CHAIN_OVERRIDE_${feature.toUpperCase()}`]: override },
-      () => {
-        ids = getModelConfig(feature).chain.map((s) => s.provider);
-      }
-    );
+    withEnv({ [`AI_CHAIN_OVERRIDE_${feature.toUpperCase()}`]: override }, () => {
+      ids = getModelConfig(feature).chain.map((s) => s.provider);
+    });
     return ids;
   };
-  // Lenient, the Gemini tool-loop retry step stays in and an unusable override is ignored.
-  assertEquals(chainOf('inbox_auto_reply', 'openai'), ['openai']);
-  assertEquals(chainOf('dashboard_assistant_complex', 'openai'), ['openai']);
-  assertEquals(chainOf('marketing_caption', 'nonsense'), []);
-  // Without an override the switch changes nothing.
-  withEnv({ AI_CHAIN_OVERRIDE_STRICT: '1' }, () => {
-    assertEquals(getModelConfig('marketing_caption').chain.length > 1, true);
-  });
+  enforceChainOverrides(true);
+  try {
+    // Lenient, the Gemini tool-loop retry step stays in and an unusable override is ignored.
+    assertEquals(chainOf('inbox_auto_reply', 'openai'), ['openai']);
+    assertEquals(chainOf('dashboard_assistant_complex', 'openai'), ['openai']);
+    assertEquals(chainOf('marketing_caption', 'nonsense'), []);
+    // Without an override the switch changes nothing.
+    withEnv({}, () => {
+      assertEquals(getModelConfig('marketing_caption').chain.length > 1, true);
+    });
+  } finally {
+    enforceChainOverrides(false);
+  }
 });

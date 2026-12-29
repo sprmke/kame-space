@@ -36,6 +36,7 @@ Deno.test('providerFailureMessage - the provider text never reaches a host', () 
   for (const err of [
     new AiProviderError('anthropic', 'auth', 'invalid x-api-key', 401),
     new AiProviderError('anthropic', 'bad_request', 'messages: text must be non-empty', 400),
+    new AiProviderError('anthropic', 'refused', 'Claude declined the prompt'),
   ]) {
     assertEquals(providerFailureMessage(err, HOST_FACING_GENERIC), HOST_FACING_GENERIC);
   }

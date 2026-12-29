@@ -107,6 +107,7 @@ import {
   CONTINUE_REST_ACTION,
   finalizeResponseBlocks,
   shapeCandidateBlocks,
+  textOfBlocks,
 } from '../_shared/dashboardAssistantResponseShape.ts';
 import {
   guardDashboardAssistantResponse,
@@ -818,9 +819,11 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         // Turn-level, not per-round: a write is judged against every write and every
         // guest-text read this whole turn, so spreading writes across rounds cannot dodge
         // escalation (docs/workflow/in-progress/agentic-ai-assistants.md, Phase 0).
+        // OpenAI missed the dashboard eval gate, so the host confirms every write it proposes.
         toolCtx.isBulk = bulkLedger.planRound(
           roundResult.toolCalls.map((tc) => tc.name),
-          (name) => WRITE_TOOL_NAMES.has(name)
+          (name) => WRITE_TOOL_NAMES.has(name),
+          roundResult.provider === 'openai'
         );
 
         history.push({
@@ -1445,6 +1448,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         const combinedText = safeBlocks
           .map((b) => ('text' in b ? b.text : 'summary' in b ? b.summary : ''))
           .join(' ');
+        activity.recordPhase('safety', 'Checked response safety');
         const quickScan = quickSafetyScan(combinedText);
         let safetyApproved = false;
         if (!quickScan.ok) {
@@ -1507,7 +1511,6 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             if (citations) blocks.push(citations);
           }
         }
-        activity.recordPhase('safety', 'Checked response safety');
         taskPlan.markSynthDone();
 
         if (
@@ -1588,7 +1591,8 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         .insert({
           conversation_id: conversationId,
           role: 'assistant',
-          content_text: finalText || null,
+          // Only what the host was shown: the browser and later turns read this back.
+          content_text: textOfBlocks(responseBlocks) || null,
           blocks: responseBlocks,
           // Audit copy only (never fed back to the model) — contact / identity fields redacted.
           tool_calls:

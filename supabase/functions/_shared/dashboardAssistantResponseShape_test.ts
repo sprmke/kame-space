@@ -1,6 +1,10 @@
 import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
-import { canSkipStructuredSynth, shapeCandidateBlocks } from './dashboardAssistantResponseShape.ts';
+import {
+  canSkipStructuredSynth,
+  shapeCandidateBlocks,
+  textOfBlocks,
+} from './dashboardAssistantResponseShape.ts';
 
 Deno.test('canSkipStructuredSynth is true when hydrators have input', () => {
   assertEquals(
@@ -70,26 +74,29 @@ Deno.test('shapeCandidateBlocks - template tool result answers when the model is
   assertEquals(texts.includes('Quiet hours start at 10 PM.'), true);
   assertEquals(texts.includes('Which listing or dates should I use?'), false);
 });
-Deno.test('shapeCandidateBlocks - replaces the model dead-end line with the attached template', () => {
-  const shaped = shapeCandidateBlocks({
-    modelBlocks: [{ type: 'text', text: 'Which listing or dates should I use?' }],
-    draftText: '',
-    toolResults: [],
-    groundingText: 'House Rules Quiet hours start at 10 PM.',
-    userMessage: 'What does the house rules content?',
-    attachedTemplateText: 'Here is House Rules:\n\nQuiet hours start at 10 PM.',
-  });
-  const texts = shaped.blocks
-    .filter((block) => block.type === 'text')
-    .map((block) => block.text)
-    .join(' ');
-  assertEquals(texts.includes('Quiet hours start at 10 PM.'), true);
-  assertEquals(texts.includes('Which listing or dates should I use?'), false);
-  assertEquals(
-    shaped.blocks.some((block) => block.type === 'quick_actions'),
-    false
-  );
-});
+Deno.test(
+  'shapeCandidateBlocks - replaces the model dead-end line with the attached template',
+  () => {
+    const shaped = shapeCandidateBlocks({
+      modelBlocks: [{ type: 'text', text: 'Which listing or dates should I use?' }],
+      draftText: '',
+      toolResults: [],
+      groundingText: 'House Rules Quiet hours start at 10 PM.',
+      userMessage: 'What does the house rules content?',
+      attachedTemplateText: 'Here is House Rules:\n\nQuiet hours start at 10 PM.',
+    });
+    const texts = shaped.blocks
+      .filter((block) => block.type === 'text')
+      .map((block) => block.text)
+      .join(' ');
+    assertEquals(texts.includes('Quiet hours start at 10 PM.'), true);
+    assertEquals(texts.includes('Which listing or dates should I use?'), false);
+    assertEquals(
+      shaped.blocks.some((block) => block.type === 'quick_actions'),
+      false
+    );
+  }
+);
 
 Deno.test('shapeCandidateBlocks - skip-synth with tools does not show a generate failure', () => {
   const shaped = shapeCandidateBlocks({
@@ -122,4 +129,16 @@ Deno.test('shapeCandidateBlocks - skip-synth with tools does not show a generate
     shaped.blocks.some((block) => block.type === 'booking_card' || block.type === 'data_table'),
     true
   );
+});
+
+Deno.test('textOfBlocks - keeps what the host reads, not the draft behind it', () => {
+  const { blocks } = shapeCandidateBlocks({
+    modelBlocks: [],
+    draftText: 'Rosa is checked in. Write to rosa@example.com for more.',
+    toolResults: [],
+    groundingText: 'Rosa is checked in',
+    userMessage: 'Is Rosa here?',
+  });
+  assertEquals(textOfBlocks(blocks).includes('rosa@example.com'), false);
+  assertEquals(textOfBlocks(blocks).includes('Rosa is checked in'), true);
 });

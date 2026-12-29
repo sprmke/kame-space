@@ -17,6 +17,7 @@ import {
   type GeminiContent,
   type ToolDeclaration,
 } from '../../_shared/ai/llmTools.ts';
+import { AiProviderError } from '../../_shared/ai/llmTransport.ts';
 import type { PromptRef } from '../../_shared/ai/prompt.ts';
 import { RESPOND_WITH_BLOCKS_NAME } from '../../_shared/ai/prompts/dashboardAssistant.ts';
 import {
@@ -131,7 +132,9 @@ export async function runTrajectory(input: {
         maxOutputTokens: 512,
         billing: { organizationId: null },
       });
-    } catch {
+    } catch (err) {
+      // Production ends the turn on a declined prompt; a second try would score another answer.
+      if (err instanceof AiProviderError && err.code === 'refused') throw err;
       await new Promise((resolve) => setTimeout(resolve, 500));
       res = await generateWithTools({
         feature: input.feature,

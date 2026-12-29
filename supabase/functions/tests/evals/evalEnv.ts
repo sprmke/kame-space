@@ -2,9 +2,7 @@
  * Side-effect module: import it FIRST in live eval entry points. Shared services create their
  * Supabase clients at module load, so env must be populated before those imports evaluate.
  *
- * Also disables the AI response cache so every case measures a fresh model answer, and makes a
- * chain override strict: a call the chosen providers cannot serve fails its case instead of being
- * answered, and scored, by another provider.
+ * Also disables the AI response cache so every case measures a fresh model answer.
  *
  * Loads supabase/.env.local without overriding the process environment. The live evals never
  * need the database (billing has no org, the response cache is best-effort), so SUPABASE_URL
@@ -26,4 +24,3 @@ if (!Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')) {
   Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'eval-placeholder');
 }
 Deno.env.set('AI_RESPONSE_CACHE_DISABLED', '1');
-Deno.env.set('AI_CHAIN_OVERRIDE_STRICT', '1');

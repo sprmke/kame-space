@@ -253,7 +253,14 @@ Deno.test('a cut-off or malformed tool call never runs and keeps its token usage
     () => parseAnthropicToolResponse({ ...claude, stop_reason: 'model_context_window_exceeded' }),
     AiProviderError
   );
-  for (const broken of [{ name: undefined }, { input: undefined }, { input: 'B1' }]) {
+  for (const broken of [
+    { name: undefined },
+    { name: 42 },
+    { id: '' },
+    { id: 42 },
+    { input: undefined },
+    { input: 'B1' },
+  ]) {
     const content = [{ ...claude.content[1], ...broken }];
     assertThrows(
       () => parseAnthropicToolResponse({ ...claude, content, stop_reason: 'tool_use' }),
@@ -288,27 +295,37 @@ Deno.test('a turn with neither text nor a call is an empty response (the chain m
   );
 });
 
-Deno.test('a refusal is a blank turn: its text and calls are dropped, its usage kept', () => {
-  const blank = { toolCalls: [], text: null, modelParts: [] };
+Deno.test('a refusal counts as one also when the rest of the answer cannot be read', () => {
+  const claude = { content: 7, stop_reason: 'refusal' };
+  const openai = { choices: [{ message: { refusal: 'No.', content: 7, tool_calls: 7 } }] };
+  for (const parse of [
+    () => parseAnthropicToolResponse(claude),
+    () => parseChatToolResponse('openai', openai),
+  ]) {
+    assertEquals(assertThrows(parse, AiProviderError).code, 'refused');
+  }
+});
+
+Deno.test('a refusal ends the call: nothing of it is used, its usage is kept', () => {
   const content = [
     { type: 'text', text: 'Sure, the' },
     { type: 'tool_use', name: 'get_rates', input: {} },
   ];
   const usage = { input_tokens: 800, output_tokens: 12 };
-  assertEquals(parseAnthropicToolResponse({ content, stop_reason: 'refusal', usage }), {
-    ...blank,
-    inputTokens: 800,
-    outputTokens: 12,
-  });
+  const claude = assertThrows(
+    () => parseAnthropicToolResponse({ content, stop_reason: 'refusal', usage }),
+    AiProviderError
+  );
+  assertEquals([claude.code, claude.usage], ['refused', { inputTokens: 800, outputTokens: 12 }]);
   for (const choice of [
     { finish_reason: 'content_filter', message: { content: 'Sure, the' } },
     { finish_reason: 'stop', message: { content: null, refusal: 'No.' } },
   ]) {
-    assertEquals(parseChatToolResponse('openai', { choices: [choice] }), {
-      ...blank,
-      inputTokens: 0,
-      outputTokens: 0,
-    });
+    const openai = assertThrows(
+      () => parseChatToolResponse('openai', { choices: [choice] }),
+      AiProviderError
+    );
+    assertEquals(openai.code, 'refused');
   }
 });
 

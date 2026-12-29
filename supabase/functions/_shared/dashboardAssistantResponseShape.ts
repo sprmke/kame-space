@@ -30,6 +30,11 @@ export const CONTINUE_REST_ACTION = {
   prompt: 'Continue with the rest of that answer.',
 } as const;
 
+/** The text a host reads in these blocks, for `content_text`. */
+export function textOfBlocks(blocks: ChatBlock[]): string {
+  return blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n\n');
+}
+
 export type ShapeCandidateInput = {
   /** Raw model blocks (may be empty; a text fallback is synthesized then). */
   modelBlocks: unknown[];
@@ -99,9 +104,7 @@ export function shapeCandidateBlocks(input: ShapeCandidateInput): ShapeCandidate
           : block.type === 'quick_actions'
       );
     if (deadEndOnly && answer) {
-      const kept = safe.filter(
-        (block) => block.type !== 'text' && block.type !== 'quick_actions'
-      );
+      const kept = safe.filter((block) => block.type !== 'text' && block.type !== 'quick_actions');
       safe.length = 0;
       safe.push({ type: 'text', text: humanizeStatusCodesInText(answer) }, ...kept);
     }

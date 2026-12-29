@@ -265,6 +265,28 @@ Deno.test(
   }
 );
 
+Deno.test(
+  'runChain - the tool loop leaves half of the time to a retry model on the same keys',
+  async () => {
+    setup();
+    const lite = step('gemini_free', 'gemini-3.1-flash-lite');
+    const flash = step('gemini_free', 'gemini-2.5-flash');
+    const left: number[] = [];
+    await runChain(
+      [lite, flash],
+      (s, ctx) => {
+        left.push(ctx.deadlineAt - Date.now());
+        return s === flash ? Promise.resolve('ok') : Promise.reject(fail('timeout'));
+      },
+      { ...options, deadlineMs: 10_000, toolLoop: true }
+    );
+    assertEquals(
+      left.map((ms) => Math.round(ms / 1000)),
+      [5, 10]
+    );
+  }
+);
+
 Deno.test('runChain - a step cut at its half of the time does not count as an outage', async () => {
   setup();
   for (let i = 0; i < 3; i++) {
@@ -275,7 +297,7 @@ Deno.test('runChain - a step cut at its half of the time does not count as an ou
         await new Promise((r) => setTimeout(r, Math.max(0, ctx.deadlineAt - Date.now())));
         throw fail('timeout');
       },
-      { ...options, deadlineMs: 2_600, shareDeadline: true }
+      { ...options, deadlineMs: 2_600, toolLoop: true }
     );
     assertEquals(answered, OPENAI);
   }

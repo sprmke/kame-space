@@ -55,6 +55,65 @@ Deno.test('priorMessagesToGeminiHistory starts with user and merges same roles',
   assertEqual(history[1]?.role, 'model', 'model turn');
 });
 
+Deno.test('a stored draft the host never saw does not reach a later turn', () => {
+  const messages: ConversationMessageRow[] = [
+    { id: '1', role: 'user', content_text: 'Who is staying?' },
+    {
+      id: '2',
+      role: 'assistant',
+      content_text: 'A draft with a guest phone number',
+      blocks: [
+        { type: 'text', text: "I can't share that response." },
+        { type: 'quick_actions', actions: [{ label: 'An unchecked label' }] },
+      ],
+    },
+    { id: '3', role: 'user', content_text: 'Then add two reminders' },
+    {
+      id: '4',
+      role: 'assistant',
+      content_text: 'Another draft with a guest phone number',
+      blocks: [
+        {
+          type: 'action_plan',
+          status: 'proposed',
+          steps: [{ summary: 'Add a filter reminder', status: 'proposed' }],
+        },
+      ],
+    },
+    {
+      id: '5',
+      role: 'assistant',
+      content_text: 'A third draft with a guest phone number',
+      blocks: [{ type: 'activity', items: [] }],
+    },
+  ];
+  const sent = JSON.stringify([
+    buildConversationSummary(messages),
+    priorMessagesToGeminiHistory(messages),
+  ]);
+  assertEqual(sent.includes('phone number'), false, 'draft is not sent');
+  assertEqual(sent.includes("I can't share that response."), true, 'shown text is sent');
+  assertEqual(sent.includes('Add a filter reminder'), true, 'shown plan is sent');
+  assertEqual(sent.includes('unchecked label'), false, 'button label is not sent');
+});
+
+Deno.test('a plan is quoted with the outcome of every step', () => {
+  const snippet = assistantBlocksToSnippet([
+    {
+      type: 'action_plan',
+      status: 'completed',
+      steps: [
+        { summary: `Add a filter reminder ${'x'.repeat(300)}`, status: 'executed' },
+        { summary: 'Send the guest a message', status: 'denied' },
+      ],
+    },
+    { type: 'text', text: 'Completed 1 of 2 steps, 1 skipped.' },
+  ]);
+  assertEqual(snippet.includes('executed: Add a filter reminder'), true, 'done step');
+  assertEqual(snippet.includes('skipped: Send the guest a message'), true, 'left out step');
+  assertEqual(snippet.includes('Completed 1 of 2 steps, 1 skipped.'), true, 'outcome kept');
+});
+
 Deno.test('assistantBlocksToSnippet prefers text then titles', () => {
   const snippet = assistantBlocksToSnippet([
     { type: 'stat_list', title: 'This month' },

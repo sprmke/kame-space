@@ -12,6 +12,7 @@
  * | not_configured                              | yes                  | none                             |
  * | empty_response (refusal, blocked output)    | once, another model  | none                             |
  * | bad_request (400)                           | to another adapter   | none                             |
+ * | refused (tool loop: prompt declined)        | no                   | none                             |
  * | aborted                                     | no                   | none                             |
  *
  * A provider at or over its `AI_BUDGET_USD_<PROVIDER>` cap is dropped before the first call
@@ -104,7 +105,7 @@ function recordFailure(step: ChainStep, err: AiProviderError, now: number): Brea
 }
 
 function failsOver(err: AiProviderError): boolean {
-  return err.code !== 'aborted' && err.code !== 'invalid_output';
+  return err.code !== 'aborted' && err.code !== 'invalid_output' && err.code !== 'refused';
 }
 
 type Adapter = 'gemini' | 'anthropic' | 'chat';
@@ -118,9 +119,11 @@ export type StepContext = {
   /** Epoch ms this step must finish by (the call deadline less the time later providers are
    * owed); pass to the transport as `deadlineAt`. */
   deadlineAt: number;
-  /** Call once output has reached the caller; later failures no longer fail over (the
-   * streaming tool loop, llmTools.ts). */
+  /** Call once output has reached the caller; later failures no longer fail over. No caller
+   * yet. */
   markStreamed: () => void;
+  /** True while a later step can ask another model. */
+  hasOtherModel: boolean;
 };
 
 export type ChainResult<T> = {
@@ -142,8 +145,9 @@ export async function runChain<T>(
     deadlineMs: number;
     notConfigured: () => AiProviderError;
     pii: boolean;
-    /** A step may use at most half of the time left while another vendor comes after it. */
-    shareDeadline?: boolean;
+    /** The tool loop: a step may use at most half of the time left while another model comes after
+     * it, and an empty answer moves on until every model was asked (else once per call). */
+    toolLoop?: boolean;
     onTrip?: (trip: BreakerTrip) => void;
   }
 ): Promise<ChainResult<T>> {
@@ -170,18 +174,15 @@ export async function runChain<T>(
   for (const [i, step] of order.entries()) {
     if (skipModels.has(step.model) || skipAdapters.has(adapterOf(step))) continue;
     if (i > 0 && deadlineAt - Date.now() < MIN_STEP_MS) break;
-    const laterProviders = new Set(
-      order
-        .slice(i + 1)
-        .filter((s) => !skipModels.has(s.model) && !skipAdapters.has(adapterOf(s)))
-        .map((s) => s.provider)
-    );
+    const later = order
+      .slice(i + 1)
+      .filter((s) => !skipModels.has(s.model) && !skipAdapters.has(adapterOf(s)));
+    const laterProviders = new Set(later.map((s) => s.provider));
     laterProviders.delete(step.provider);
     const now = Date.now();
     const reservedAt = deadlineAt - laterProviders.size * (MIN_STEP_MS + HANDOFF_MARGIN_MS);
-    const vendor = providerVendor(step.provider);
-    const halved =
-      options.shareDeadline && [...laterProviders].some((p) => providerVendor(p) !== vendor);
+    const hasOtherModel = later.some((s) => s.model !== step.model);
+    const halved = options.toolLoop && hasOtherModel;
     const stepDeadlineAt = Math.min(
       deadlineAt,
       Math.max(halved ? now + (reservedAt - now) / 2 : reservedAt, now + MIN_STEP_MS)
@@ -191,6 +192,7 @@ export async function runChain<T>(
       const value = await attempt(step, {
         deadlineAt: stepDeadlineAt,
         markStreamed: () => (streamed = true),
+        hasOtherModel,
       });
       breakers.delete(breakerKey(step));
       return { value, step, fallbackUsed: steps.indexOf(step) > 0 };
@@ -203,7 +205,7 @@ export async function runChain<T>(
       lastError = err;
       if (streamed || !failsOver(err)) throw err;
       if (err.code === 'empty_response') {
-        if (emptyRetried) throw err;
+        if (emptyRetried && !options.toolLoop) throw err;
         emptyRetried = true;
       }
       if (err.code === 'empty_response' || err.code === 'timeout') skipModels.add(step.model);
