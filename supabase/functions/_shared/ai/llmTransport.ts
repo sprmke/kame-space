@@ -279,15 +279,6 @@ async function withRetries(
   let otherKeyError: AiProviderError | null = null;
   let keyError: AiProviderError | null = null;
   let sawAuth = false;
-  /** When a key that failed may be asked again: a pool can hold the same key twice. */
-  const askAgainAt = new Map<string, number>();
-  const waitFor = (key: string) =>
-    sleep(
-      Math.min(askAgainAt.get(key) ?? 0, options.deadlineAt ?? Infinity) - Date.now(),
-      options.signal
-    ).catch(() => {
-      throw new AiProviderError(provider, 'aborted', 'AI request cancelled');
-    });
   // The last failure of the key being tried joins `otherKeyError` once the key is done, so a
   // key that fails twice counts once, by its final outcome.
   const settleKey = () => {
@@ -308,7 +299,6 @@ async function withRetries(
   for (let k = 0; k < keys.length; k++) {
     const key = keys[(start + k) % keys.length];
     for (let attempt = 0; attempt < attemptsPerKey; attempt++) {
-      if (askAgainAt.has(key)) await waitFor(key);
       const remainingMs = (options.deadlineAt ?? Infinity) - Date.now();
       if (remainingMs <= 0) {
         throw poolError() ?? new AiProviderError(provider, 'timeout', 'AI call deadline reached');
@@ -328,7 +318,15 @@ async function withRetries(
         if (options.stopOn?.(error)) throw error;
         if (error.code === 'auth') break; // key-specific: next key, no retry
         if (!error.retryable) break;
-        askAgainAt.set(key, Date.now() + backoffDelayMs(attempt, error.retryAfter));
+        if (attempt < attemptsPerKey - 1) {
+          const waitMs = Math.min(
+            backoffDelayMs(attempt, error.retryAfter),
+            (options.deadlineAt ?? Infinity) - Date.now()
+          );
+          await sleep(Math.max(0, waitMs), options.signal).catch(() => {
+            throw new AiProviderError(provider, 'aborted', 'AI request cancelled');
+          });
+        }
       }
     }
     settleKey();

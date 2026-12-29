@@ -1120,28 +1120,6 @@ Deno.test('generateMarketingImage: a lost answer is not paid for twice', () =>
   )
 );
 
-Deno.test('generateMarketingImage: a busy free key gets its second try after a bad picture', () =>
-  withEnv(
-    { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'free1,free2', OPENAI_API_KEY: undefined },
-    async () => {
-      resetKeyRotationForTests();
-      const used: string[] = [];
-      globalThis.fetch = ((_url: string, init: RequestInit) => {
-        used.push(new Headers(init.headers).get('x-goog-api-key') ?? '');
-        if (used.length === 1) return Promise.resolve(jsonResponse({}, 503));
-        const picture = used.at(-1) === 'free2' ? 'not*base64' : undefined;
-        return Promise.resolve(jsonResponse(imageResponseBody(picture)));
-      }) as typeof fetch;
-      try {
-        assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'gemini');
-        assertEquals(used, ['free1', 'free2', 'free1']);
-      } finally {
-        restoreFetch();
-      }
-    }
-  )
-);
-
 Deno.test('generateMarketingImage: OpenAI is asked twice when no free key is left', () =>
   withEnv(
     { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'free1', OPENAI_API_KEY: 'openai' },
@@ -1218,33 +1196,6 @@ Deno.test('generateMarketingImage: a project Google limits asks the next free ke
       try {
         assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'gemini');
         assertEquals(calls, 2);
-      } finally {
-        restoreFetch();
-      }
-    }
-  )
-);
-
-Deno.test('generateMarketingImage: a busy key is not asked again before it said it could be', () =>
-  withEnv(
-    { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'free1,free2', OPENAI_API_KEY: undefined },
-    async () => {
-      const askedAt: number[] = [];
-      globalThis.fetch = (() => {
-        askedAt.push(Date.now());
-        return Promise.resolve(
-          askedAt.length < 3
-            ? new Response(JSON.stringify({ error: { message: 'Slow down.' } }), {
-                status: 429,
-                headers: { 'retry-after': '1' },
-              })
-            : jsonResponse(imageResponseBody())
-        );
-      }) as typeof fetch;
-      try {
-        assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'gemini');
-        assertEquals([askedAt.length, askedAt[2] - askedAt[0] >= 990], [3, true]);
-        assertEquals(askedAt[1] - askedAt[0] < 500, true);
       } finally {
         restoreFetch();
       }

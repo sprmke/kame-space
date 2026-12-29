@@ -270,9 +270,6 @@ export async function generateMarketingImage(
   let queue = [...steps];
   let geminiTimedOut = false;
   let geminiAnswerLost = false;
-  let askedKey = '';
-  const busyFreeKeys = new Set<string>();
-  let busyKeysAskedAgain = false;
   const triedFreeKeys = new Set<string>();
   const untriedFreeKeys = () =>
     providerKeys('gemini_free').filter((key) => !triedFreeKeys.has(key));
@@ -280,10 +277,8 @@ export async function generateMarketingImage(
   for (let step = queue.shift(); step; step = queue.shift()) {
     const last = queue.length === 0;
     const beforeOpenAi = queue.includes('openai');
-    const own = step === 'gemini_free' ? untriedFreeKeys() : providerKeys(step);
-    if (own.length === 0) continue;
-    // The last step tries every key twice, and every other key before the same one again.
-    const keys = last && own.length > 1 ? [...own, ...own] : own;
+    const keys = step === 'gemini_free' ? untriedFreeKeys() : providerKeys(step);
+    if (keys.length === 0) continue;
     const freeKeyLeft = queue.includes('gemini_free') && untriedFreeKeys().length > 0;
     let stepDeadline = last || geminiTimedOut ? deadlineAt : deadlineAt - LAST_STEP_RESERVE_MS;
     if (step === 'openai' && freeKeyLeft) {
@@ -294,19 +289,17 @@ export async function generateMarketingImage(
       timeoutMs: step === 'openai' ? OPENAI_TIMEOUT_MS : PROVIDER_TIMEOUT_MS,
       deadlineAt: stepDeadline,
       brokenAnswerIsLost: true,
-      attemptsPerKey: last && own.length === 1 ? 2 : 1,
-      onAttempt: (key) => {
-        askedKey = key;
-        if (step === 'gemini_free') triedFreeKeys.add(key);
-      },
+      attemptsPerKey: last ? 2 : 1,
+      onAttempt: (key) => step === 'gemini_free' && triedFreeKeys.add(key),
       stopOn: (err) => {
         if (isPolicyRejection(err)) return true;
         if (step === 'openai') return isUnanswered(err);
         const answerLost = mayBeRefusal(err);
         geminiAnswerLost ||= answerLost;
-        if (step === 'gemini_free' && err.retryable) busyFreeKeys.add(askedKey);
         // The paid key was charged for the answer that got lost, so it is not asked again.
-        return (answerLost && step === 'gemini_paid') || (beforeOpenAi && err.code === 'timeout');
+        if (answerLost && step === 'gemini_paid') return true;
+        const otherFreeKey = step === 'gemini_free' && untriedFreeKeys().length > 0;
+        return err.code === 'timeout' && (beforeOpenAi || otherFreeKey);
       },
     };
     try {
@@ -330,11 +323,11 @@ export async function generateMarketingImage(
           const freeKeyLeft = steps.includes('gemini_free') && untriedFreeKeys().length > 0;
           queue = freeKeyLeft ? ['openai', 'gemini_free'] : ['openai'];
         } else if (
-          err.code === 'bad_request' &&
+          (err.code === 'bad_request' || err.code === 'timeout') &&
           step === 'gemini_free' &&
           untriedFreeKeys().length
         ) {
-          // One key's own problem, such as its region: the pool stops there, another key may work.
+          // One key's own problem, such as its region, or a slow answer: another key may work.
           queue.unshift(step);
         }
       } else if (err instanceof GenerationOutputError) {
@@ -347,12 +340,6 @@ export async function generateMarketingImage(
         throw new GenerationProviderError(NO_IMAGE);
       }
       if (geminiAnswerLost) queue = queue.filter((next) => next !== 'openai');
-      if (queue.length === 0 && err instanceof GenerationOutputError && !busyKeysAskedAgain) {
-        // After a bad picture, a free key that only had a passing problem still has a try left.
-        busyKeysAskedAgain = true;
-        for (const key of busyFreeKeys) triedFreeKeys.delete(key);
-        queue = ['gemini_free'];
-      }
     }
   }
   throw lastError;
