@@ -181,7 +181,13 @@ jobs:
           # Deploying all 345 functions took ~19 minutes per deploy. Narrow it to the changed
           # directories, but deploy everything whenever shared code moved: `_shared/**` is
           # bundled into every function at deploy time, so a change there can affect all.
-          if git diff --quiet FETCH_HEAD "$GITHUB_SHA" -- supabase/functions; then
+          # Deno test files are never bundled into a deployed function, so a change that only
+          # touches them needs no deploy. Filter them out before the config check below, or a
+          # config fix that ships with its own test deploys nothing.
+          changed_functions=$(git diff --name-only FETCH_HEAD "$GITHUB_SHA" -- supabase/functions \
+            | grep -vE '(_test\.ts|\.test\.ts)$' || true)
+
+          if [[ -z "$changed_functions" ]]; then
             if [[ "$config_changed" == "true" ]]; then
               if [[ -n "$config_functions" ]]; then
                 echo "functions=$config_functions" >> "$GITHUB_OUTPUT"
@@ -193,19 +199,7 @@ jobs:
               exit 0
             fi
             echo "functions=none" >> "$GITHUB_OUTPUT"
-            echo "Only migrations changed; functions deploy skipped."
-            exit 0
-          fi
-
-          # Deno test files are never bundled into a deployed function, so a change that only
-          # touches them needs no deploy. Filtering them out first is what keeps a test-only
-          # merge from redeploying all 345 functions.
-          changed_functions=$(git diff --name-only FETCH_HEAD "$GITHUB_SHA" -- supabase/functions \
-            | grep -vE '(_test\.ts|\.test\.ts)$' || true)
-
-          if [[ -z "$changed_functions" ]]; then
-            echo "functions=none" >> "$GITHUB_OUTPUT"
-            echo "Only edge test files changed; functions deploy skipped."
+            echo "No deployable function code changed; functions deploy skipped."
             exit 0
           fi
 

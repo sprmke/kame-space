@@ -36,6 +36,7 @@ const TRANSITION_EMAIL_FUNCTIONS = [
   'transition-parking-booking',
   'create-parking-payment-checkout',
   'social-inbox-send',
+  'dashboard-assistant-chat',
 ];
 
 async function configBlock(fn: string): Promise<string | null> {

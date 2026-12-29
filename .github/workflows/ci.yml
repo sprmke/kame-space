@@ -52,6 +52,9 @@ jobs:
       - name: Vercel ignore build step tests
         run: bun test scripts/deploy/vercel-ignore-build.test.ts
 
+      - name: Production function selection tests
+        run: bun test scripts/deploy/cd-prod-function-selection.test.ts
+
       - name: Migration conventions
         run: |
           bash scripts/dev/check-migration-versions.sh
