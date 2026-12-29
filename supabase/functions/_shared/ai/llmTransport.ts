@@ -196,6 +196,7 @@ async function attemptJson(
     json = {};
   }
   if (!res.ok) {
+    json ??= {};
     const message = providerError(json, `${provider} API returned ${res.status}`);
     throw new AiProviderError(
       provider,
