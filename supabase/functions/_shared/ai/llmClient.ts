@@ -161,27 +161,38 @@ function callStep(
   const { provider, model } = step;
   const keys = providerKeys(provider);
   const transport = stopOnRefusal ? { ...rest, stopOn: isPolicyRejection } : rest;
-  const checked = (json: unknown) => {
-    if (stopOnRefusal) assertNotRefused(providerVendor(provider), json);
-    return json;
-  };
+  const vendor = providerVendor(provider);
+  const read =
+    (parse: (json: unknown) => Completion) =>
+    (json: unknown): Completion => {
+      if (!stopOnRefusal) return parse(json);
+      assertNotRefused(vendor, json);
+      try {
+        return parse(json);
+      } catch (err) {
+        if (err instanceof AiProviderError) throw err;
+        // An answer nobody can read may have been a refusal.
+        throw new AiProviderError(vendor, 'empty_response', `${vendor} sent an unreadable answer`);
+      }
+    };
   switch (provider) {
     case 'gemini_free':
     case 'gemini_paid':
       return geminiRequest(geminiModelPath(model, 'generateContent'), buildGeminiBody(neutral), {
         ...transport,
         keys,
-      })
-        .then(checked)
-        .then(parseGeminiResponse);
+      }).then(read(parseGeminiResponse));
     case 'anthropic':
-      return anthropicMessages(keys, buildAnthropicBody(model, neutral), transport)
-        .then(checked)
-        .then(parseAnthropicResponse);
+      return anthropicMessages(keys, buildAnthropicBody(model, neutral), transport).then(
+        read(parseAnthropicResponse)
+      );
     default:
-      return chatCompletion(provider, keys, buildChatBody(provider, model, neutral), transport)
-        .then(checked)
-        .then((json) => parseChatResponse(provider, json));
+      return chatCompletion(
+        provider,
+        keys,
+        buildChatBody(provider, model, neutral),
+        transport
+      ).then(read((json) => parseChatResponse(provider, json)));
   }
 }
 

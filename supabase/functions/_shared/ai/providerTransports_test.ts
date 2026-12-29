@@ -10,7 +10,12 @@ import { estimateTokenCostUsd, getModelConfig } from '../aiModelRouter.ts';
 import { runTrendClassify } from '../marketingTrends/marketingTrendsClassify.ts';
 import { resetBreakersForTests } from './chainRunner.ts';
 import { AiProviderError, generateStructured, generateText, type LlmRequest } from './llmClient.ts';
-import { chatCompletion, openCodeSessionId, resetKeyRotationForTests } from './llmTransport.ts';
+import {
+  chatCompletion,
+  geminiRequest,
+  openCodeSessionId,
+  resetKeyRotationForTests,
+} from './llmTransport.ts';
 import { DOCUMENT_VERDICT_JSON_SCHEMA } from './prompts/documentValidation.ts';
 import { IDENTITY_EXTRACTION_JSON_SCHEMA } from './prompts/identityExtraction.ts';
 
@@ -583,3 +588,20 @@ Deno.test('transport - a 2xx body cut off by the caller is aborted', async () =>
     assertEquals(err.code, 'aborted');
   });
 });
+
+Deno.test('a good answer that breaks off is asked again only when the caller says so', () =>
+  withEnv({ GEMINI_API_KEY: 'g1' }, async () => {
+    const broken = () =>
+      new Response(
+        new ReadableStream({ pull: (controller) => controller.error(new TypeError('reset')) })
+      );
+    const submit = (brokenAnswerIsLost?: boolean) =>
+      geminiRequest('models/veo:predictLongRunning', {}, { timeoutMs: 1_000, brokenAnswerIsLost });
+    // A Veo submit is paid once Google took it, so it is never sent twice.
+    let calls = stubFetch(broken);
+    assertEquals([await submit(), calls.length], [{}, 1]);
+    calls = stubFetch(broken);
+    await assertRejects(() => submit(true), AiProviderError);
+    assertEquals(calls.length, 2);
+  })
+);

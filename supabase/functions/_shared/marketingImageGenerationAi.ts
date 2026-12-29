@@ -159,6 +159,9 @@ const IMAGE_DEADLINE_MS = 120_000;
 /** Kept free for the last step, however slow the ones before it were. */
 const LAST_STEP_RESERVE_MS = PROVIDER_TIMEOUT_MS;
 
+/** Kept free for a free Gemini key not asked yet while OpenAI draws; most pictures take less. */
+const FREE_KEY_RESERVE_MS = 25_000;
+
 export type GenerateMarketingImageInput = {
   config: AiImageModelConfig;
   prompt: string;
@@ -280,9 +283,16 @@ export async function generateMarketingImage(
     if (own.length === 0) continue;
     // The last step tries every key twice, and every other key before the same one again.
     const keys = last && own.length > 1 ? [...own, ...own] : own;
+    const freeKeyLeft = queue.includes('gemini_free') && untriedFreeKeys().length > 0;
+    let stepDeadline = last || geminiTimedOut ? deadlineAt : deadlineAt - LAST_STEP_RESERVE_MS;
+    if (step === 'openai' && freeKeyLeft) {
+      const enough = Date.now() + LAST_STEP_RESERVE_MS;
+      stepDeadline = Math.min(deadlineAt, Math.max(enough, deadlineAt - FREE_KEY_RESERVE_MS));
+    }
     const transport: TransportOptions = {
       timeoutMs: step === 'openai' ? OPENAI_TIMEOUT_MS : PROVIDER_TIMEOUT_MS,
-      deadlineAt: last || geminiTimedOut ? deadlineAt : deadlineAt - LAST_STEP_RESERVE_MS,
+      deadlineAt: stepDeadline,
+      brokenAnswerIsLost: true,
       attemptsPerKey: last && own.length === 1 ? 2 : 1,
       onAttempt: (key) => step === 'gemini_free' && triedFreeKeys.add(key),
       stopOn: (err) =>

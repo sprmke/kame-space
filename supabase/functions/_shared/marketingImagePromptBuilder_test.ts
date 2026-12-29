@@ -312,6 +312,8 @@ const REFUSALS: Array<[string, unknown, number]> = [
     200,
   ],
   ['a cut-off answer without text', { candidates: [{ finishReason: 'MAX_TOKENS' }] }, 200],
+  ['an answer that is null', null, 200],
+  ['an answer in an unknown shape', { candidates: [{ content: { parts: 'text' } }] }, 200],
   ['a blank answer', { candidates: [{ finishReason: 'STOP', content: { parts: [] } }] }, 200],
   ['a declined request', verdict(false, ''), 200],
   ['a declined request with a long explanation', verdict(false, SCENE_TEXT), 200],

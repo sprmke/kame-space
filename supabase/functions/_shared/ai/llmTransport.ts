@@ -95,6 +95,9 @@ export type TransportOptions = {
   stopOn?: (error: AiProviderError) => boolean;
   /** Called with the key of each attempt, just before it is sent. */
   onAttempt?: (key: string) => void;
+  /** A good answer that breaks off on the way is a lost connection, so it is asked again. Else it
+   * reads as an empty answer: a second Veo submit, for one, would be a second paid video. */
+  brokenAnswerIsLost?: boolean;
   /** Epoch ms after which no new attempt starts; each attempt's timeout is capped to it. */
   deadlineAt?: number;
 };
@@ -222,8 +225,7 @@ async function attemptJson(
         res.ok ? undefined : UNREAD_BODY
       );
     }
-    // A good answer that broke off on the way is a lost connection, not an empty answer.
-    if (res.ok && !(err instanceof SyntaxError)) {
+    if (options.brokenAnswerIsLost && res.ok && !(err instanceof SyntaxError)) {
       throw new AiProviderError(provider, 'network', 'The answer broke off');
     }
     json = {};
