@@ -119,6 +119,14 @@ export function filterNoiseEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent | 
   return hasAppFrame ? event : null;
 }
 
+/**
+ * Runs the filter before every other integration. Dedupe remembers each event it sees, so a
+ * rejection dropped after it would still swallow a later report of the same error.
+ */
+export function noiseFilterFirst<T extends { name: string }>(integrations: T[]) {
+  return [{ name: 'FramelessNoise', processEvent: filterNoiseEvent }, ...integrations];
+}
+
 export function initSentry(): void {
   if (!dsn || initialised) return;
 
@@ -139,22 +147,24 @@ export function initSentry(): void {
       initialScope: {
         tags: { app_track: detectAppTrack(), runtime: 'browser' },
       },
-      integrations: [
-        // Route-aware: transactions are named by route pattern
-        // (`/org/:orgSlug/property/:propertySlug/bookings`), never by slug. A raw pathname
-        // would create one transaction per tenant and make latency unreadable.
-        Sentry.reactRouterBrowserTracingIntegration({
-          useLocation,
-          useNavigationType,
-          createRoutesFromChildren,
-          matchRoutes,
-        }),
-        // Console breadcrumbs are not an option in SDK 11; DOM/fetch/history carry the
-        // useful trail without capturing arbitrary console output.
-        Sentry.breadcrumbsIntegration({ dom: true, fetch: true, history: true }),
-        Sentry.dedupeIntegration(),
-        Sentry.httpContextIntegration(),
-      ],
+      integrations: (defaults) =>
+        noiseFilterFirst([
+          ...defaults,
+          // Route-aware: transactions are named by route pattern
+          // (`/org/:orgSlug/property/:propertySlug/bookings`), never by slug. A raw pathname
+          // would create one transaction per tenant and make latency unreadable.
+          Sentry.reactRouterBrowserTracingIntegration({
+            useLocation,
+            useNavigationType,
+            createRoutesFromChildren,
+            matchRoutes,
+          }),
+          // Console breadcrumbs are not an option in SDK 11; DOM/fetch/history carry the
+          // useful trail without capturing arbitrary console output.
+          Sentry.breadcrumbsIntegration({ dom: true, fetch: true, history: true }),
+          Sentry.dedupeIntegration(),
+          Sentry.httpContextIntegration(),
+        ]),
       tracesSampleRate: resolveTracesSampleRate(),
       tracePropagationTargets: resolveTracePropagationTargets(),
       // Browser extensions throw constantly and nothing in them is ours to fix.
@@ -170,10 +180,7 @@ export function initSentry(): void {
         'ResizeObserver loop completed with undelivered notifications',
         'Non-Error promise rejection captured with value: undefined',
       ],
-      beforeSend: (event) => {
-        const kept = filterNoiseEvent(event);
-        return kept && scrubEvent(kept);
-      },
+      beforeSend: scrubEvent,
       beforeBreadcrumb: scrubBreadcrumb,
     });
     initialised = true;

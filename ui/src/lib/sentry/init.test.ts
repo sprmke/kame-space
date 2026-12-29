@@ -1,8 +1,10 @@
+import * as Sentry from '@sentry/react';
 import type { Breadcrumb, ErrorEvent } from '@sentry/react';
 import { describe, expect, it } from 'vitest';
 
 import {
   filterNoiseEvent,
+  noiseFilterFirst,
   isSentryInitialised,
   isSentrySdkEnabled,
   resolveTracePropagationTargets,
@@ -156,6 +158,31 @@ describe('filterNoiseEvent', () => {
       const event = rejection(value);
       expect(filterNoiseEvent(event)).toBe(event);
     }
+  });
+});
+
+describe('noise filter order', () => {
+  it('does not let a dropped rejection swallow a later report of the same error', async () => {
+    const sent: unknown[] = [];
+    const client = new Sentry.BrowserClient({
+      dsn: 'https://key@o0.ingest.sentry.io/1',
+      stackParser: Sentry.defaultStackParser,
+      transport: () => ({
+        send: async (envelope) => {
+          sent.push(envelope);
+          return {};
+        },
+        flush: async () => true,
+      }),
+      integrations: noiseFilterFirst([Sentry.dedupeIntegration()]),
+    });
+    client.init();
+
+    client.captureEvent(rejection(DELETED));
+    client.captureEvent(rejection(DELETED, undefined, 'generic'));
+    await client.flush(1000);
+
+    expect(sent).toHaveLength(1);
   });
 });
 
