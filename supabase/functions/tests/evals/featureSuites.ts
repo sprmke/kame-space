@@ -424,7 +424,7 @@ async function planBriefSuite(): Promise<CaseResult[]> {
         return checks(
           {
             everyItem: PLAN_ITEMS.every((item) => result.copies.has(item.key)),
-            noInventedFacts: result.rejected === 0,
+            noneRejected: result.rejected === 0,
             summary: result.summary.length > 0,
           },
           `${result.copies.size} accepted (${named} with the property name), ${result.rejected} rejected`

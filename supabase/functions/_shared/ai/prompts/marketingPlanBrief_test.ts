@@ -60,6 +60,10 @@ Deno.test('plan brief prompt: the name is a placeholder with a length to count',
   const { system, user } = buildMarketingPlanBriefPrompt(base);
   assert(user.includes(`Property: ${PROPERTY_NAME_PLACEHOLDER}`));
   assert(system.includes('count it as 9 characters'));
+
+  const unnamed = buildMarketingPlanBriefPrompt({ ...base, propertyNameLength: null });
+  assert(unnamed.system.includes('Do not name the property.'));
+  assert(!(unnamed.system + unnamed.user).includes(PROPERTY_NAME_PLACEHOLDER));
 });
 
 Deno.test('plan brief prompt: property text is fenced as untrusted data', () => {

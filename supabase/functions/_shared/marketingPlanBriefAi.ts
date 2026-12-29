@@ -14,11 +14,16 @@ import {
   buildMarketingPlanBriefPrompt,
   MARKETING_PLAN_BRIEF_PROMPT,
   MARKETING_PLAN_BRIEF_SCHEMA,
-  PROPERTY_NAME_PLACEHOLDER,
 } from './ai/prompts/marketingPlanBrief.ts';
 import { assertOrgAndPropertyAiQuota } from './aiUsageService.ts';
 import { describeClaims, type PlannerClaims } from './marketingClaims.ts';
 import { guardPlanBriefs, type GuardedItemCopy } from './marketingPlanGuard.ts';
+import {
+  hidePropertyName,
+  insertPropertyName,
+  mentionsPlaceholder,
+  nameForCopy,
+} from './marketingPlanPropertyName.ts';
 
 export const PLAN_BRIEF_FEATURE = 'marketing_plan_brief' as const;
 
@@ -68,8 +73,10 @@ const ResponseSchema = z
   })
   .passthrough();
 
+/** Cut to length, except text that still waits for the property name: `finishCopy` measures that. */
 function clamp(value: string, max: number): string {
-  return value.trim().slice(0, max);
+  const text = value.trim();
+  return mentionsPlaceholder(text) ? text : text.slice(0, max);
 }
 
 const COPY_MAX = { title: 40, hook: 80, message: 160, cta: 40 } as const;
@@ -84,36 +91,12 @@ function clampCopy(itemKey: string, copy: PlanBriefCopy): GuardedItemCopy {
   };
 }
 
-/** The placeholder as a word of its own, not joined to a number, price or night count. */
-const NAME_SLOT = new RegExp(
-  [
-    '(?<=^|[\\s("\'“‘])',
-    '(?<!(?:[\\p{N}\\p{Sc}]|\\bphp)\\s*(?:(?:to|and|[-–—])\\s*)?)',
-    PROPERTY_NAME_PLACEHOLDER.replace(/[[\]]/g, '\\$&'),
-    '(?=$|[\\s.,!?:;)"\'”’])',
-    '(?![.,:]\\p{N}|\\s+(?:nights?|dates?|slots?|pesos?|percent|off)\\b|\\s+%)',
-  ].join(''),
-  'giu'
-);
-
-/**
- * Put the real name into copy the guard has already checked. Null when a placeholder is
- * malformed or would join a claim ("[property]-night stays"), or the result is too long.
- */
-function insertPropertyName(text: string, propertyName: string, max: number): string | null {
-  const name = propertyName.trim();
-  if (/[[\]{}]/.test(text.replace(NAME_SLOT, ''))) return null;
-  const named = text.replace(NAME_SLOT, () => name);
-  if (named !== text && !name) return null;
-  return named.length <= max ? named : null;
-}
-
 /** Copy ready to save, or null so the item keeps its rules copy. */
-function finishCopy(copy: GuardedItemCopy, propertyName: string): PlanBriefCopy | null {
-  const title = insertPropertyName(copy.title ?? '', propertyName, COPY_MAX.title);
-  const hook = insertPropertyName(copy.hook ?? '', propertyName, COPY_MAX.hook);
-  const message = insertPropertyName(copy.message ?? '', propertyName, COPY_MAX.message);
-  const cta = insertPropertyName(copy.cta ?? '', propertyName, COPY_MAX.cta);
+function finishCopy(copy: GuardedItemCopy, name: string | null): PlanBriefCopy | null {
+  const title = insertPropertyName(copy.title ?? '', name, COPY_MAX.title);
+  const hook = insertPropertyName(copy.hook ?? '', name, COPY_MAX.hook);
+  const message = insertPropertyName(copy.message ?? '', name, COPY_MAX.message);
+  const cta = insertPropertyName(copy.cta ?? '', name, COPY_MAX.cta);
   return title && hook && message && cta ? { title, hook, message, cta } : null;
 }
 
@@ -167,8 +150,9 @@ export async function draftPlanBriefs(
   // Planner keys carry a date after a colon (`weekend_open:2026-11-13`), which models shorten,
   // so the model sees `item1`, `item2`, ... and accepted copies are mapped back (#885).
   const itemById = new Map(input.items.map((item, i) => [`item${i + 1}`, item]));
+  const name = nameForCopy(input.propertyName);
   const { system, user, sentKeys } = buildMarketingPlanBriefPrompt({
-    propertyNameLength: input.propertyName.trim().length,
+    propertyNameLength: name?.length ?? null,
     area: input.area,
     amenities: input.amenities,
     language: input.language,
@@ -205,13 +189,13 @@ export async function draftPlanBriefs(
   const accepted = new Map<string, PlanBriefCopy>();
   for (const copy of guarded.accepted) {
     const item = itemById.get(copy.itemKey);
-    const finished = finishCopy(copy, input.propertyName);
+    const finished = finishCopy(copy, name);
     if (item && finished) accepted.set(item.key, finished);
     else rejected += 1;
   }
 
   return {
-    summary: insertPropertyName(clamp(result.data.summary, 200), input.propertyName, 200) ?? '',
+    summary: insertPropertyName(clamp(result.data.summary, 200), name, 200) ?? '',
     copies: accepted,
     creditsConsumed: result.creditsConsumed,
     rejected,
@@ -276,11 +260,10 @@ export async function rewritePlanBrief(
   input: PlanBriefRewriteInput,
   billing: LlmBilling
 ): Promise<PlanBriefRewrite | null> {
-  const name = input.propertyName.trim();
-  // The stored title may already hold the name.
-  const title = name ? input.title.replaceAll(name, PROPERTY_NAME_PLACEHOLDER) : input.title;
+  const name = nameForCopy(input.propertyName);
+  const title = hidePropertyName(input.title, name);
   const { system, user } = buildMarketingPlanBriefPrompt({
-    propertyNameLength: name.length,
+    propertyNameLength: name?.length ?? null,
     area: null,
     amenities: input.amenities,
     language: input.instruction === 'taglish' ? 'taglish' : input.language,
@@ -317,6 +300,6 @@ export async function rewritePlanBrief(
     new Map([[input.itemKey, input.claim]])
   );
   const accepted = guarded.accepted[0];
-  const copy = accepted ? finishCopy(accepted, input.propertyName) : null;
+  const copy = accepted ? finishCopy(accepted, name) : null;
   return copy ? { copy, creditsConsumed: result.creditsConsumed } : null;
 }

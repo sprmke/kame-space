@@ -51,8 +51,8 @@ export type PlanBriefPromptItem = {
 };
 
 export type PlanBriefPromptInput = {
-  /** Length of the real name, so the model can keep copy within the limits. */
-  propertyNameLength: number;
+  /** Length of the real name, to keep copy within the limits. Null: the copy may not name it. */
+  propertyNameLength: number | null;
   area: string | null;
   amenities: readonly string[];
   language: 'en' | 'fil' | 'taglish';
@@ -76,6 +76,11 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
   /** Keys of the items in the prompt; a long plan does not fit. */
   sentKeys: string[];
 } {
+  const nameRule =
+    input.propertyNameLength === null
+      ? 'Do not name the property.'
+      : `The property is called ${PROPERTY_NAME_PLACEHOLDER}. Use it like a name, as in "Stay at ${PROPERTY_NAME_PLACEHOLDER}". The real name goes in later; count it as ${input.propertyNameLength} characters.`;
+
   const system = [
     'You write social captions for one short-term rental property.',
     'You are given a finished plan: the dates and times are already decided and are NOT yours to change.',
@@ -86,7 +91,7 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
     '- Only numbers and months that appear in that item claims can appear in its copy.',
     '- hook: the first line, at most 8 words. title: at most 40 characters.',
     '- message: one sentence, at most 160 characters. cta: 2 to 5 words.',
-    `- The property is called ${PROPERTY_NAME_PLACEHOLDER}. Use it like a name, as in "Stay at ${PROPERTY_NAME_PLACEHOLDER}". The real name goes in later; count it as ${input.propertyNameLength} characters.`,
+    `- ${nameRule}`,
     '- Instagram hashtags are not your job; leave them out.',
     '- summary: one plain sentence about the whole plan, at most 200 characters.',
     '- No em dash. No hype words (seamless, robust, unlock, elevate, delight).',
@@ -112,7 +117,7 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
   }
 
   const facts = [
-    `Property: ${PROPERTY_NAME_PLACEHOLDER}`,
+    input.propertyNameLength === null ? null : `Property: ${PROPERTY_NAME_PLACEHOLDER}`,
     input.area ? `Area: ${input.area}` : null,
     input.amenities.length > 0
       ? `Amenities: ${input.amenities.slice(0, 20).join(', ')}`

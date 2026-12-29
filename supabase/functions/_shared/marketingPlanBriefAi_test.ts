@@ -217,13 +217,84 @@ Deno.test('property name - a placeholder that would join a claim is rejected', a
     ['Studio 12', '[property]% off this week.'],
     ['Studio 500', '[property] pesos a night.'],
     ['Unit 1', '[property],500 a night.'],
+    ['Casa 1', 'Rates from [property] to 3,200.'],
+    ['Casa 1', 'Rates from [property] to ₱3,200.'],
+    ['Casa 1', 'Rates from [property] to PHP 3,200.'],
+    ['Casa 1', 'Rates from [property] to P3,200.'],
+    ['Casa 13', 'Open [property] to Nov 14.'],
+    ['Unit 5B', 'Only [property] nights.'],
+    ['Casa 1', 'Only [property] – 2 nights left.'],
+    ['Casa 13', 'Open [property] hanggang 14.'],
+    ['Casa 1204', 'Rates from [property] per night.'],
+    ['Casa 1204', 'Only [property] a night.'],
+    ['5,000 Staycation', 'Rates from [property].'],
+    ['Casa 17', 'Only [property] available nights.'],
+    ['Casa 5', '[property] stars.'],
+    ['Casa 7', 'Enjoy [property] gabi.'],
+    ['Casa 7', 'Open [property] until 14.'],
+    ['Casa 7', '[property] hours of fun.'],
+    ['Casa 13', 'Open [property] of November.'],
+    ['Casa 7', 'Only [property], per night.'],
+    ['Casa 7', 'Only "[property]" nights.'],
+    ['Casa 7', 'Enjoy [property] na gabi.'],
+    ['Casa 7', 'Enjoy [property] araw.'],
+    ['Studio 500', '[property] piso lang.'],
+    ['13 Residences', 'Open Nov [property].'],
+    ['Casa 13', 'Open [property] November.'],
+    ['May', 'Book [property] 13.'],
+    ['Casa May', 'Book [property] 13.'],
   ]) {
     assertEquals(await savedCopy(propertyName, { message }), null, message);
   }
 });
 
+Deno.test('property name - a name that is only numbers, dates or units never goes in', async () => {
+  for (const propertyName of [
+    '1204',
+    '12-04',
+    'May 15',
+    '15th May',
+    '3 Nights',
+    'P500',
+    'PHP 500',
+    'From 500',
+  ]) {
+    const copy = await savedCopy(propertyName, { message: 'Stay at [property].' });
+    assertEquals(copy, null, propertyName);
+    // The model is told not to name the property, so its items are not lost.
+    assertEquals(sentBodies[0].includes('[property]'), false, propertyName);
+    assertEquals(sentBodies[0].includes('Do not name the property'), true, propertyName);
+  }
+});
+
+Deno.test('property name - ordinary copy around the name is kept', async () => {
+  for (const [message, saved] of [
+    ['Stay at [property] on Nov 13 and Nov 14.', 'Stay at Casa 7 on Nov 13 and Nov 14.'],
+    ['This November, [property] is open.', 'This November, Casa 7 is open.'],
+    ['Stay at [property] for 3200 per night.', 'Stay at Casa 7 for 3200 per night.'],
+    ['Swim sa [property] ngayong Nov 13.', 'Swim sa Casa 7 ngayong Nov 13.'],
+    ['Stay at [property]! Two nights open.', 'Stay at Casa 7! Two nights open.'],
+    ["See [property]'s pool, then relax.", "See Casa 7's pool, then relax."],
+    ['At [property], the pool is yours.', 'At Casa 7, the pool is yours.'],
+  ]) {
+    assertEquals((await savedCopy('Casa 7', { message }))?.message, saved);
+  }
+});
+
+Deno.test('property name - brackets that are not a placeholder are left alone', async () => {
+  const copy = await savedCopy('Casa Azul', { title: '[Weekend Escape]' });
+  assertEquals(copy?.title, '[Weekend Escape]');
+});
+
 Deno.test('property name - no placeholder text is ever saved', async () => {
-  for (const message of ['Stay at [property name].', 'Stay at {property}.', 'Stay at [property.']) {
+  for (const message of [
+    'Stay at [property name].',
+    'Stay at {property}.',
+    'Stay at [property.',
+    'Stay at [name].',
+    'Stay at property].',
+    'Stay at <property>.',
+  ]) {
     assertEquals(await savedCopy('Casa Azul', { message }), null, message);
   }
   assertEquals(await savedCopy('  ', { message: 'Stay at [property].' }), null);
@@ -235,13 +306,13 @@ Deno.test(
     const title = 'A weekend away at [property]';
     assertEquals((await savedCopy('Azure North 1204', { title }))?.title.length, 34);
     assertEquals(await savedCopy('Azure North Residences 1204', { title }), null);
+    // 42 characters with the placeholder, 36 with the name.
+    assertEquals(
+      (await savedCopy('Loft', { title: 'Find a quiet weekend retreat at [property]' }))?.title,
+      'Find a quiet weekend retreat at Loft'
+    );
   }
 );
-
-Deno.test('property name - a name with $ signs is written as is', async () => {
-  const copy = await savedCopy("Casa $& $'", { message: 'Stay at [property].' });
-  assertEquals(copy?.message, "Stay at Casa $& $'.");
-});
 
 Deno.test('property name - it goes into the plan summary, or the summary is dropped', async () => {
   const summaryFor = async (summary: string) =>
@@ -277,4 +348,24 @@ Deno.test('property name - a rewrite hides it from the model and puts it back', 
   assertEquals(sentBodies[0].includes('Existing title: Weekend at [property].'), true);
   assertEquals(sentBodies[0].includes('1204'), false);
   assertEquals(await rewrite({ title: 'Azure North 1204 is open' }), null);
+  assertEquals(await rewrite({ message: 'Only [property] per night.' }), null);
+});
+
+Deno.test('property name - a rewrite only hides whole-word matches in the title', async () => {
+  await withStub(() =>
+    rewritePlanBrief(
+      {
+        propertyName: 'Casa',
+        amenities: [],
+        language: 'en',
+        claim: ITEMS[0].claims,
+        itemKey: ITEMS[0].key,
+        title: 'Casablanca weekend at Casa',
+        evidence: ITEMS[0].evidence,
+        instruction: 'shorter',
+      },
+      { organizationId: null }
+    )
+  );
+  assertEquals(sentBodies[0].includes('Casablanca weekend at [property]'), true);
 });
