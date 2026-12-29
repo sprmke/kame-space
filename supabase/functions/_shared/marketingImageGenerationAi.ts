@@ -19,7 +19,12 @@ import {
   type AiProvider,
   type TransportOptions,
 } from './ai/llmTransport.ts';
-import { geminiBlocked, isPolicyRejection, mayBeRefusal } from './ai/policyRefusal.ts';
+import {
+  GEMINI_ACCOUNT_LIMITED,
+  geminiBlocked,
+  isPolicyRejection,
+  mayBeRefusal,
+} from './ai/policyRefusal.ts';
 import { recordProviderSpend, stepsWithinBudget } from './ai/providerBudget.ts';
 import { isProviderConfigured, providerKeys, type ProviderId } from './ai/providers.ts';
 import {
@@ -285,10 +290,9 @@ export async function generateMarketingImage(
     const last = queue.length === 0;
     const beforeOpenAi = queue.includes('openai');
     const keys = step === 'gemini_free' ? untriedFreeKeys() : providerKeys(step);
-    const reserved = deadlineAt - LAST_STEP_RESERVE_MS;
-    // A slow start can use up the time before the reserve: Gemini is still asked first.
-    const useAll = last || geminiTimedOut || Date.now() >= reserved;
-    let stepDeadline = useAll ? deadlineAt : reserved;
+    // After a slow start the reserve is half of what is left, so this step still gets its turn.
+    const reserve = Math.min(LAST_STEP_RESERVE_MS, (deadlineAt - Date.now()) / 2);
+    let stepDeadline = last || geminiTimedOut ? deadlineAt : deadlineAt - reserve;
     if (step === 'openai' && queue.includes('gemini_free')) {
       const enough = Date.now() + LAST_STEP_RESERVE_MS;
       stepDeadline = Math.min(deadlineAt, Math.max(enough, deadlineAt - FREE_KEY_RESERVE_MS));
@@ -385,10 +389,14 @@ async function generateWithGemini(
 
   const json = raw as {
     candidates?: Array<{
+      finishReason?: string;
       content?: { parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }> };
     }>;
   } | null;
   if (geminiBlocked(json)) throw new GenerationSafetyError();
+  if (json?.candidates?.[0]?.finishReason === GEMINI_ACCOUNT_LIMITED) {
+    throw new AiProviderError('gemini', 'bad_request', 'The account of this key is limited');
+  }
 
   const imagePart = json?.candidates?.[0]?.content?.parts?.find((part) => part.inlineData?.data);
   if (!imagePart?.inlineData?.data) {

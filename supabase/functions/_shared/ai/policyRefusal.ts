@@ -17,10 +17,12 @@ const GEMINI_POLICY_FINISH_REASONS: ReadonlySet<string> = new Set([
   'RECITATION',
   'IMAGE_RECITATION',
   'ESCALATION',
-  'PUP_LIMITED_DISABLED',
   'IMAGE_OTHER',
   'OTHER',
 ]);
+
+/** Google limited or disabled the account behind the key: nothing about this prompt. */
+export const GEMINI_ACCOUNT_LIMITED = 'PUP_LIMITED_DISABLED';
 
 /** Set by `assertNotRefused` on an answer that is itself a refusal. */
 const REFUSED = 'refused';

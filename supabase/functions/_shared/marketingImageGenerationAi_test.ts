@@ -179,7 +179,6 @@ for (const finishReason of [
   'SPII',
   'RECITATION',
   'ESCALATION',
-  'PUP_LIMITED_DISABLED',
   'IMAGE_SAFETY',
   'IMAGE_PROHIBITED_CONTENT',
   'IMAGE_RECITATION',
@@ -1243,6 +1242,26 @@ Deno.test('generateMarketingImage: a lost OpenAI answer does not go back to Gemi
   )
 );
 
+Deno.test('generateMarketingImage: a limited account leads to the next Gemini key', () =>
+  withEnv(
+    { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: 'free1', OPENAI_API_KEY: 'openai' },
+    async () => {
+      const used: string[] = [];
+      globalThis.fetch = ((_url: string, init: RequestInit) => {
+        used.push(new Headers(init.headers).get('x-goog-api-key') ?? 'openai');
+        const limited = { candidates: [{ finishReason: 'PUP_LIMITED_DISABLED' }] };
+        return Promise.resolve(jsonResponse(used.length === 1 ? limited : imageResponseBody()));
+      }) as typeof fetch;
+      try {
+        await generateMarketingImage(IMAGE_INPUT);
+        assertEquals(used, ['paid', 'free1']);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
+);
+
 Deno.test('generateMarketingImage: Gemini is asked first after a slow start', () =>
   withEnv(BOTH_KEYS, async () => {
     const used: string[] = [];
@@ -1490,8 +1509,8 @@ Deno.test(
           'openai',
           60_000,
           [
-            ['paid', 15_000],
-            ['openai', 45_000],
+            ['paid', 30_000],
+            ['openai', 30_000],
           ],
         ],
         [
