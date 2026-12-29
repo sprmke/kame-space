@@ -221,7 +221,7 @@ export async function maybeRefreshPlanBrief(input: {
     horizonEnd: '',
     items: [
       {
-        key: 'item1',
+        key: input.itemKey,
         opportunityType: 'refresh',
         format: 'post',
         channel: 'facebook_page',

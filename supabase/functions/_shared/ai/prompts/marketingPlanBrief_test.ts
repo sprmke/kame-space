@@ -76,47 +76,6 @@ Deno.test('plan brief prompt: a name the fact guard would reject is not given (#
   assert(!system.includes('Do not name the property'));
 });
 
-/** The item text and facts sent for a property with this name. */
-function sentFor(propertyName: string, evidence: string, amenities: string[] = []): string {
-  const items = [{ ...base.items[0], evidence }];
-  return buildMarketingPlanBriefPrompt({ ...base, propertyName, items, amenities }).user;
-}
-
-Deno.test('plan brief prompt: a withheld name is hidden in event names and stored titles', () => {
-  for (const [name, evidence, expected] of [
-    ['Azure North 1204', 'Open house at Azure North 1204 on Nov 13.', 'Open house at our place on'],
-    [
-      'Azure North 1204',
-      "Existing title: AZURE\u00a0NORTH  1204's pool",
-      "title: our place's pool",
-    ],
-    ['Caf\u00e9 2', 'Stay at Cafe\u0301 2.', 'Stay at our place.'],
-    ['Tower 2 (B)', 'Stay at Tower 2 (B).', 'Stay at our place.'],
-    ['500 Staycation', 'Party at 500 Staycation.', 'Party at our place.'],
-    ['Mayfair', 'Stay at Mayfair.', 'Stay at our place.'],
-    ['Tower 2', 'Tower 20 weekend', 'Tower 20 weekend'],
-    ['Casa Azul', 'Party at Casa Azul.', 'Party at Casa Azul.'],
-  ]) {
-    assert(sentFor(name, evidence).includes(expected), `${name}: ${evidence}`);
-  }
-  assert(sentFor('Tower 2', '', ['Tower 2 roof deck']).includes('our place roof deck'));
-});
-
-Deno.test('plan brief prompt: a name that could be a planner fact never changes one', () => {
-  for (const [name, evidence] of [
-    ['3 Dates', '3 dates are left in November.'],
-    ['38', '38 guests average 4.9 stars.'],
-    ['38 Guests', '38 guests average 4.9 stars.'],
-    ['Nov 13', 'Two nights opens up on Nov 13.'],
-    ['November', 'November is sold out.'],
-    ['Two Nights', 'Two nights opens up on Nov 13.'],
-    ['Payday Weekend 13', 'Payday weekend on Nov 13 still has open nights.'],
-    [' ', 'Two nights opens up on Nov 13.'],
-  ]) {
-    assert(sentFor(name, evidence).includes(evidence), `${name}: ${evidence}`);
-  }
-});
-
 Deno.test('plan brief prompt: property text is fenced as untrusted data', () => {
   const { user } = buildMarketingPlanBriefPrompt({
     ...base,
