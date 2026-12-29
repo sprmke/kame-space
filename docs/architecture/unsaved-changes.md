@@ -27,6 +27,10 @@ If validation blocks the save (or the request fails) the user stays, sees the
 field errors / toast, and nothing is lost. If a surface cannot save from where it
 is, only **Keep editing** and **Discard** are shown ("Discard your changes?").
 
+A guard can bring its own `question` (title, description, both buttons) for something that
+is not an edit, such as a new agent token that shows only once. It is used only when
+nothing else would be lost.
+
 Refreshing with the keyboard (**F5**, **Cmd/Ctrl+R**) opens the same app dialog,
 with **Save & leave** / **Discard** reloading the page. Browsers do not allow
 custom UI inside `beforeunload`, so the toolbar reload button, tab close, and

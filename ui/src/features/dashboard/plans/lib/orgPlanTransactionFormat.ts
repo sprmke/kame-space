@@ -33,6 +33,7 @@ const METHOD_LABELS: Record<string, string> = {
   dob: 'Online banking',
   dob_ubp: 'UnionBank',
   brankas: 'Online banking',
+  manual: 'Bank transfer',
 };
 
 /** A paid row that was kept as account credit reads as such, not as a plain paid plan payment. */
@@ -77,7 +78,9 @@ export function paymentMethodIcon(method: string | null): LucideIcon {
   if (key === 'qrph') return QrCode;
   if (key === 'gcash' || key === 'paymaya') return Wallet;
   if (key === 'card') return CreditCard;
-  if (key === 'dob' || key === 'dob_ubp' || key === 'brankas') return Landmark;
+  if (key === 'dob' || key === 'dob_ubp' || key === 'brankas' || key === 'manual') {
+    return Landmark;
+  }
   return Receipt;
 }
 

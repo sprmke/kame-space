@@ -3,7 +3,20 @@ import { toast } from 'sonner';
 
 import { callEdgeFunction } from '@/features/dashboard/org/lib/edgeClient';
 
+import type { ManualPaymentAccount as PayerManualPaymentAccount } from '@/lib/payments/manualPayment';
+
+/** The payer's view of an account plus where its QR image is stored. */
+export type ManualPaymentAccount = Omit<PayerManualPaymentAccount, 'qrUrl'> & {
+  qrPath: string | null;
+  qrUrl?: string | null;
+};
+
 export type PlatformPaymentSettings = {
+  paymongoEnabled: boolean;
+  /** PAYMONGO_SECRET_KEY is set on the server, so the switch can be turned on. */
+  paymongoConfigured: boolean;
+  manualPaymentAccounts: ManualPaymentAccount[];
+  manualPaymentInstructions: string;
   enabledPaymentMethods: string[];
   enabledBanks: string[];
   renewalLinkLeadDays: number;
@@ -25,10 +38,16 @@ export function usePlatformPaymentSettings() {
   });
 }
 
+export type PlatformPaymentSettingsInput = Partial<
+  Omit<PlatformPaymentSettings, 'manualPaymentAccounts' | 'paymongoConfigured' | 'updatedAt'>
+> & {
+  manualPaymentAccounts?: Omit<ManualPaymentAccount, 'qrUrl'>[];
+};
+
 export function useUpdatePlatformPaymentSettings() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: Partial<PlatformPaymentSettings>) =>
+    mutationFn: (input: PlatformPaymentSettingsInput) =>
       callEdgeFunction<{ settings: PlatformPaymentSettings }>('platform-payment-settings', {
         method: 'PUT',
         body: JSON.stringify(input),
@@ -39,6 +58,24 @@ export function useUpdatePlatformPaymentSettings() {
     },
     onError: (error: Error) => {
       toast.error(error.message || 'Could not save settings');
+    },
+  });
+}
+
+export function useUploadManualPaymentQr() {
+  return useMutation({
+    mutationFn: ({ accountId, file }: { accountId: string; file: File }) => {
+      const body = new FormData();
+      body.append('action', 'upload_qr');
+      body.append('accountId', accountId);
+      body.append('file', file);
+      return callEdgeFunction<{ qrPath: string; qrUrl: string | null }>(
+        'platform-payment-settings',
+        { method: 'POST', body }
+      );
+    },
+    onError: (error: Error) => {
+      toast.error(error.message || 'Could not upload the QR image');
     },
   });
 }

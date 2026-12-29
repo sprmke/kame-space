@@ -17,6 +17,7 @@
 import { redactBookingForPermissions } from '../_shared/bookingPayload.ts';
 import { computeTotalGuestBalanceFromBooking } from '../_shared/totalGuestBalance.ts';
 import { jsonError, jsonSuccess } from '../_shared/httpResponse.ts';
+import { markParkingPaymentsUnderReview } from '../_shared/manualPaymentDetails.ts';
 import { createServiceClient, verifyParkingTeamAccess } from '../_shared/orgAuth.ts';
 import {
   listPropertyIdsForOrganization,
@@ -140,10 +141,11 @@ serveAuthenticated('get-booking', async (req) => {
   }
 
   if (wantFullRow) {
+    const [row] = await markParkingPaymentsUnderReview([booking]);
     // Owner / platform admin carry the full catalog, so this is a no-op for them.
     return jsonSuccess(
       req,
-      callerPermissions ? redactBookingForPermissions(booking, callerPermissions) : booking
+      callerPermissions ? redactBookingForPermissions(row, callerPermissions) : row
     );
   }
 

@@ -90,7 +90,7 @@ when the sidebar is collapsed.
 | Sidebar       | `ui/src/features/dashboard/bookings/lib/adminSidebarNav.ts` (`buildSuperAdminNavSections`)                                              |
 | Shell / guard | `SuperAdminShell.tsx` / `RequireSuperAdmin.tsx`                                                                                         |
 | Paths         | `ui/src/features/dashboard/super-admin/lib/superAdminPaths.ts`                                                                          |
-| Routes        | `ui/src/features/dashboard/super-admin/routes/index.tsx`                                                                                |
+| Routes        | `ui/src/features/dashboard/super-admin/routes/SuperAdminRoutes.tsx`                                                                     |
 
 ---
 
