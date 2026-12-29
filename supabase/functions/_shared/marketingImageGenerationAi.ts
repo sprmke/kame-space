@@ -199,9 +199,13 @@ function openAiCanRead(references: ReferenceInlineData[]): boolean {
   );
 }
 
+/** A gateway in front of OpenAI gave up waiting, or lost the connection. */
+const GATEWAY_STATUSES: ReadonlySet<number | null> = new Set([408, 502, 504, 520, 522, 524]);
+
 /** OpenAI can charge for a picture it made but could not hand over, so it is not asked again. */
 const isUnanswered = (err: unknown): boolean =>
-  err instanceof AiProviderError && (err.code === 'timeout' || err.code === 'network');
+  err instanceof AiProviderError &&
+  (err.code === 'timeout' || err.code === 'network' || GATEWAY_STATUSES.has(err.status));
 
 const NO_IMAGE = 'The model did not return an image. Try rephrasing.';
 
@@ -260,6 +264,7 @@ export async function generateMarketingImage(
   const deadlineAt = (input.startedAt ?? Date.now()) + IMAGE_DEADLINE_MS;
   let queue = [...steps];
   let geminiTimedOut = false;
+  let otherFreeKeys = providerKeys('gemini_free').length - 1;
   let lastError: unknown = null;
   for (let step = queue.shift(); step; step = queue.shift()) {
     const last = queue.length === 0;
@@ -299,6 +304,8 @@ export async function generateMarketingImage(
         }
       } else if (err instanceof GenerationOutputError) {
         lastError = err;
+        // A picture that cannot be used: the next free key draws it again before another provider.
+        if (step === 'gemini_free' && otherFreeKeys-- > 0) queue.unshift(step);
       } else {
         // The answer had a shape the parser cannot walk, so it counts as one without a picture.
         console.warn(`[marketingImageGenerationAi] unreadable answer from ${step}:`, err);
@@ -428,9 +435,10 @@ async function generateWithOpenAi(
   }
   const countSpend = (usd: number) =>
     runAfterResponse('ai-provider-spend', () => recordProviderSpend('openai', usd));
+  const sent = Date.now() < (transport.deadlineAt ?? Infinity);
   const endpoint = input.references.length > 0 ? 'edits' : 'generations';
   const json = (await openAiImages(keys, endpoint, body, transport).catch(async (err) => {
-    if (isUnanswered(err)) await countSpend(listPriceUsd(input));
+    if (sent && isUnanswered(err)) await countSpend(listPriceUsd(input));
     throw err;
   })) as {
     data?: Array<{ b64_json?: string }>;

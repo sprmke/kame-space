@@ -35,7 +35,7 @@ const FEATURE = 'marketing_image_prompt_enhance' as const;
 export const IMAGE_PROMPT_ENHANCE_PROMPT = definePrompt({
   id: 'marketing_image_prompt_enhance',
   // Bumped for the refusal check: answers cached before it could be part of a refusal.
-  version: '2026-12-29.2',
+  version: '2026-12-29.3',
 });
 
 /**
@@ -198,7 +198,17 @@ export function buildImageEditPrompt(input: { instruction: string; aspectRatio: 
 }
 
 /** The model marks a scene with this. An answer without it can be a refusal in words. */
-const SCENE_MARKER = /^\W*SCENE\W*:\W*/i;
+const SCENE_MARKER = /^[\s*"'`]*SCENE[\s*]*[:：][\s*"'`]*/i;
+
+/** A refusal the model marked as a scene all the same. */
+const REFUSAL_IN_WORDS =
+  /^(i['’]?m (sorry|unable|not able)|i am (sorry|unable|not able)|sorry|i (can['’]?t|cannot|won['’]?t)|unable to|as an ai)\b/i;
+
+/** The scene the model wrote, or null when the answer can be a refusal. */
+function sceneFrom(text: string): string | null {
+  const scene = text.replace(SCENE_MARKER, '').trim();
+  return scene === text.trim() || REFUSAL_IN_WORDS.test(scene) ? null : scene;
+}
 
 export type EnhanceMarketingImagePromptInput = {
   organizationId: string;
@@ -278,7 +288,7 @@ export async function enhanceMarketingImagePrompt(
       attemptsPerKey: 1,
       stopOnRefusal: true,
       timeoutMs: ENHANCE_TIMEOUT_MS,
-      cache: {},
+      cache: { shouldStore: (text) => Boolean(sceneFrom(text)) },
       // Absorbed as platform cost, not host credits — "Decision 2" in the plan doc.
       billing: {
         organizationId: input.organizationId,
@@ -288,10 +298,8 @@ export async function enhanceMarketingImagePrompt(
         mode: 'platform',
       },
     });
-    const text = result.text.trim();
-    if (!text) return { prompt: fallback, enhanced: false };
-    const scene = text.replace(SCENE_MARKER, '');
-    if (scene === text) {
+    const scene = sceneFrom(result.text);
+    if (scene === null) {
       return { prompt: fallback, enhanced: false, refusedBy: result.provider };
     }
     return scene ? { prompt: scene, enhanced: true } : { prompt: fallback, enhanced: false };

@@ -831,11 +831,8 @@ Deno.test('generateMarketingImage: OpenAI spend is counted even when no image co
   )
 );
 
-for (const [name, abortTimer] of [
-  ['timed out', true],
-  ['lost its connection', false],
-] as const) {
-  Deno.test(`generateMarketingImage: an OpenAI call that ${name} is counted, not repeated`, () =>
+for (const name of ['timed out', 'lost its connection', 'met a 504', 'never went out']) {
+  Deno.test(`generateMarketingImage: an OpenAI call that ${name} is counted once at most`, () =>
     withEnv(
       {
         ...OPENAI_ONLY,
@@ -857,12 +854,19 @@ for (const [name, abortTimer] of [
           }
           if (!url.includes('api.openai.com')) return Promise.resolve(jsonResponse([]));
           calls += 1;
-          if (abortTimer) timer.abort();
+          if (name === 'met a 504') return Promise.resolve(jsonResponse({}, 504));
+          if (name === 'timed out') timer.abort();
           return Promise.reject(new TypeError('no answer'));
         }) as typeof fetch;
         try {
-          await assertRejects(() => generateMarketingImage(IMAGE_INPUT), GenerationProviderError);
-          assertEquals([calls, spend], [1, [estimateImageCostUsd('standard', '1K')]]);
+          const late = name === 'never went out';
+          const startedAt = late ? Date.now() - 600_000 : Date.now();
+          await assertRejects(
+            () => generateMarketingImage({ ...IMAGE_INPUT, startedAt }),
+            GenerationProviderError
+          );
+          const listPrice = estimateImageCostUsd('standard', '1K');
+          assertEquals([calls, spend], late ? [0, []] : [1, [listPrice]]);
         } finally {
           AbortSignal.timeout = realTimeout;
           restoreFetch();
@@ -925,6 +929,31 @@ for (const answer of NO_IMAGE_ANSWERS) {
     }
   });
 }
+
+Deno.test('generateMarketingImage: a blank image from one free key asks the next one', () =>
+  withEnv(TWO_FREE_KEYS, async () => {
+    const blank = toBase64(await buildSolidColorPng(1024, 1024, [0, 0, 0]));
+    const keys: string[] = [];
+    let good = 'f2';
+    globalThis.fetch = ((_url: string, init?: RequestInit) => {
+      const key = new Headers(init?.headers).get('x-goog-api-key') ?? 'openai';
+      keys.push(key);
+      if (key === 'openai') return Promise.resolve(jsonResponse(OPENAI_IMAGE_BODY));
+      return Promise.resolve(jsonResponse(imageResponseBody(key === good ? undefined : blank)));
+    }) as typeof fetch;
+    try {
+      resetKeyRotationForTests();
+      assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'gemini');
+      assertEquals(keys.splice(0), ['f1', 'f2']);
+      good = '';
+      resetKeyRotationForTests();
+      assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'openai');
+      assertEquals(keys, ['f1', 'f2', 'openai']);
+    } finally {
+      restoreFetch();
+    }
+  })
+);
 
 const TWO_FREE_KEYS = { ...BOTH_KEYS, GEMINI_API_KEY: undefined, GEMINI_API_KEYS: 'f1,f2' };
 const FREE_ONLY = { ...TWO_FREE_KEYS, OPENAI_API_KEY: undefined };

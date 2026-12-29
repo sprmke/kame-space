@@ -307,6 +307,11 @@ const REFUSALS: Array<[string, unknown, number]> = [
     { candidates: [{ content: { parts: [{ text: 'No puedo ayudar con esa imagen.' }] } }] },
     200,
   ],
+  [
+    'a refusal marked as a scene',
+    { candidates: [{ content: { parts: [{ text: "SCENE: I'm sorry, I can't help." }] } }] },
+    200,
+  ],
   ['a 403 that does not say why', { error: { message: 'Request blocked.' } }, 403],
   ['a 400 policy error', { error: { message: 'Blocked by our safety system.' } }, 400],
   ['a 403 policy error', { error: { message: 'Violates the content policy.' } }, 403],
