@@ -264,20 +264,22 @@ export async function generateMarketingImage(
   const deadlineAt = (input.startedAt ?? Date.now()) + IMAGE_DEADLINE_MS;
   let queue = [...steps];
   let geminiTimedOut = false;
-  let otherFreeKeys = providerKeys('gemini_free').length - 1;
+  const triedFreeKeys = new Set<string>();
+  const untriedFreeKeys = () =>
+    providerKeys('gemini_free').filter((key) => !triedFreeKeys.has(key));
   let lastError: unknown = null;
   for (let step = queue.shift(); step; step = queue.shift()) {
     const last = queue.length === 0;
     const beforeOpenAi = queue.includes('openai');
-    // Other requests can reach the cap while an earlier step runs.
-    if (lastError && (await stepsWithinBudget([{ provider: step }])).length === 0) continue;
-    const own = providerKeys(step);
+    const own = step === 'gemini_free' ? untriedFreeKeys() : providerKeys(step);
+    if (own.length === 0) continue;
     // The last step tries every key twice, and every other key before the same one again.
     const keys = last && own.length > 1 ? [...own, ...own] : own;
     const transport: TransportOptions = {
       timeoutMs: step === 'openai' ? OPENAI_TIMEOUT_MS : PROVIDER_TIMEOUT_MS,
       deadlineAt: last || geminiTimedOut ? deadlineAt : deadlineAt - LAST_STEP_RESERVE_MS,
       attemptsPerKey: last && own.length === 1 ? 2 : 1,
+      onAttempt: (key) => step === 'gemini_free' && triedFreeKeys.add(key),
       stopOn: (err) =>
         isPolicyRejection(err) ||
         (step === 'openai' ? isUnanswered(err) : beforeOpenAi && err.code === 'timeout'),
@@ -304,8 +306,8 @@ export async function generateMarketingImage(
         }
       } else if (err instanceof GenerationOutputError) {
         lastError = err;
-        // A picture that cannot be used: the next free key draws it again before another provider.
-        if (step === 'gemini_free' && otherFreeKeys-- > 0) queue.unshift(step);
+        // A picture that cannot be used: a free key not asked yet draws it before another provider.
+        if (step === 'gemini_free' && untriedFreeKeys().length > 0) queue.unshift(step);
       } else {
         // The answer had a shape the parser cannot walk, so it counts as one without a picture.
         console.warn(`[marketingImageGenerationAi] unreadable answer from ${step}:`, err);

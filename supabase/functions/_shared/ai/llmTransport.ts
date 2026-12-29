@@ -93,6 +93,8 @@ export type TransportOptions = {
   keySpecificStatuses?: number[];
   /** A failure this returns true for is thrown at once: no retry and no other key. */
   stopOn?: (error: AiProviderError) => boolean;
+  /** Called with the key of each attempt, just before it is sent. */
+  onAttempt?: (key: string) => void;
   /** Epoch ms after which no new attempt starts; each attempt's timeout is capped to it. */
   deadlineAt?: number;
 };
@@ -206,7 +208,7 @@ async function attemptJson(
   let json: Record<string, unknown>;
   try {
     json = (await res.json()) as Record<string, unknown>;
-  } catch {
+  } catch (err) {
     if (options.signal?.aborted) {
       throw new AiProviderError(provider, 'aborted', 'AI request cancelled');
     }
@@ -219,6 +221,10 @@ async function attemptJson(
         null,
         res.ok ? undefined : UNREAD_BODY
       );
+    }
+    // A good answer that broke off on the way is a lost connection, not an empty answer.
+    if (res.ok && !(err instanceof SyntaxError)) {
+      throw new AiProviderError(provider, 'network', 'The answer broke off');
     }
     json = {};
   }
@@ -291,6 +297,7 @@ async function withRetries(
       if (remainingMs <= 0) {
         throw poolError() ?? new AiProviderError(provider, 'timeout', 'AI call deadline reached');
       }
+      options.onAttempt?.(key);
       try {
         return await attemptJson(provider, buildAttempt(key), {
           ...options,

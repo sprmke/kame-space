@@ -35,7 +35,7 @@ const FEATURE = 'marketing_image_prompt_enhance' as const;
 export const IMAGE_PROMPT_ENHANCE_PROMPT = definePrompt({
   id: 'marketing_image_prompt_enhance',
   // Bumped for the refusal check: answers cached before it could be part of a refusal.
-  version: '2026-12-29.3',
+  version: '2026-12-29.4',
 });
 
 /**
@@ -200,14 +200,18 @@ export function buildImageEditPrompt(input: { instruction: string; aspectRatio: 
 /** The model marks a scene with this. An answer without it can be a refusal in words. */
 const SCENE_MARKER = /^[\s*"'`]*SCENE[\s*]*[:：][\s*"'`]*/i;
 
-/** A refusal the model marked as a scene all the same. */
+/** A real scene runs to several sentences (636 to 711 characters live); a refusal the model marked as one, in any language, is
+ * shorter. */
+const MIN_SCENE_CHARS = 300;
+
 const REFUSAL_IN_WORDS =
   /^(i['’]?m (sorry|unable|not able)|i am (sorry|unable|not able)|sorry|i (can['’]?t|cannot|won['’]?t)|unable to|as an ai)\b/i;
 
 /** The scene the model wrote, or null when the answer can be a refusal. */
 function sceneFrom(text: string): string | null {
   const scene = text.replace(SCENE_MARKER, '').trim();
-  return scene === text.trim() || REFUSAL_IN_WORDS.test(scene) ? null : scene;
+  const marked = scene !== text.trim();
+  return marked && scene.length >= MIN_SCENE_CHARS && !REFUSAL_IN_WORDS.test(scene) ? scene : null;
 }
 
 export type EnhanceMarketingImagePromptInput = {

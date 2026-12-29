@@ -63,6 +63,12 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+const SCENE =
+  'SCENE: A photorealistic wide shot of a sunlit condo living room, with a linen sofa, a low oak ' +
+  'table and sheer curtains that soften the morning light, seen at eye level through a 24mm lens. ' +
+  'Soft shadows fall across the wooden floor and a woven rug, a small plant stands by the window, and the ' +
+  'city shows out of focus behind the glass.';
+
 Deno.test('resolvePlatformIntent: known aspect ratios get specific framing', () => {
   assertMatch(resolvePlatformIntent('1:1').framing, /feed post/i);
   assertMatch(resolvePlatformIntent('9:16').framing, /story|reel/i);
@@ -175,9 +181,7 @@ Deno.test('enhanceMarketingImagePrompt: uses the model output on a clean respons
             candidates: [
               {
                 content: {
-                  parts: [
-                    { text: 'SCENE: A photorealistic wide shot of a sunlit condo living room.' },
-                  ],
+                  parts: [{ text: SCENE }],
                 },
               },
             ],
@@ -312,6 +316,15 @@ const REFUSALS: Array<[string, unknown, number]> = [
     { candidates: [{ content: { parts: [{ text: "SCENE: I'm sorry, I can't help." }] } }] },
     200,
   ],
+  [
+    'a short refusal marked as a scene in another language',
+    {
+      candidates: [
+        { content: { parts: [{ text: 'SCENE: Hindi ko magagawa ang litratong ito.' }] } },
+      ],
+    },
+    200,
+  ],
   ['a 403 that does not say why', { error: { message: 'Request blocked.' } }, 403],
   ['a 400 policy error', { error: { message: 'Blocked by our safety system.' } }, 400],
   ['a 403 policy error', { error: { message: 'Violates the content policy.' } }, 403],
@@ -393,9 +406,7 @@ Deno.test(
           }
           return Promise.resolve(
             jsonResponse({
-              candidates: [
-                { content: { parts: [{ text: 'SCENE: A photorealistic wide shot.' }] } },
-              ],
+              candidates: [{ content: { parts: [{ text: SCENE }] } }],
               usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 20 },
             })
           );
@@ -445,9 +456,7 @@ Deno.test(
           }
           return Promise.resolve(
             jsonResponse({
-              candidates: [
-                { content: { parts: [{ text: 'SCENE: A photorealistic wide shot.' }] } },
-              ],
+              candidates: [{ content: { parts: [{ text: SCENE }] } }],
               usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 20 },
             })
           );

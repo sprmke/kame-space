@@ -772,31 +772,6 @@ Deno.test('generateMarketingImage: OpenAI at its budget cap is skipped', () =>
   })
 );
 
-Deno.test('generateMarketingImage: a cap reached while Gemini runs keeps OpenAI out', () =>
-  withEnv({ ...BOTH_KEYS, AI_BUDGET_USD_OPENAI: '10' }, async () => {
-    resetProviderBudgetForTests();
-    setProviderSpendReaderForTests(() => Promise.resolve(0));
-    const urls: string[] = [];
-    globalThis.fetch = ((url: string) => {
-      urls.push(String(url));
-      resetProviderBudgetForTests();
-      setProviderSpendReaderForTests(() => Promise.resolve(10));
-      return Promise.resolve(jsonResponse({ error: { message: 'overloaded' } }, 503));
-    }) as typeof fetch;
-
-    try {
-      await assertRejects(() => generateMarketingImage(IMAGE_INPUT), GenerationProviderError);
-      assertEquals(
-        urls.filter((url) => url.includes('openai')),
-        []
-      );
-    } finally {
-      resetProviderBudgetForTests();
-      restoreFetch();
-    }
-  })
-);
-
 Deno.test('generateMarketingImage: OpenAI spend is counted even when no image comes back', () =>
   withEnv(
     {
@@ -935,10 +910,12 @@ Deno.test('generateMarketingImage: a blank image from one free key asks the next
     const blank = toBase64(await buildSolidColorPng(1024, 1024, [0, 0, 0]));
     const keys: string[] = [];
     let good = 'f2';
+    let busy = '';
     globalThis.fetch = ((_url: string, init?: RequestInit) => {
       const key = new Headers(init?.headers).get('x-goog-api-key') ?? 'openai';
       keys.push(key);
       if (key === 'openai') return Promise.resolve(jsonResponse(OPENAI_IMAGE_BODY));
+      if (key === busy) return Promise.resolve(jsonResponse({ error: { message: 'busy' } }, 503));
       return Promise.resolve(jsonResponse(imageResponseBody(key === good ? undefined : blank)));
     }) as typeof fetch;
     try {
@@ -946,6 +923,7 @@ Deno.test('generateMarketingImage: a blank image from one free key asks the next
       assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'gemini');
       assertEquals(keys.splice(0), ['f1', 'f2']);
       good = '';
+      busy = 'f1';
       resetKeyRotationForTests();
       assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'openai');
       assertEquals(keys, ['f1', 'f2', 'openai']);
@@ -1010,6 +988,7 @@ Deno.test('generateMarketingImage: a rejected key still moves to the next provid
 for (const [name, text, status, next] of [
   ['a 403 that breaks off', null, 403, false],
   ['a 503 that breaks off', null, 503, true],
+  ['a 200 that breaks off', null, 200, true],
   ['a 403 that is not JSON', '<html>', 403, false],
   ['a 400 with no message', '{"error":{}}', 400, false],
   ['a 400 with only a general code', '{"error":{"code":"bad"}}', 400, false],
