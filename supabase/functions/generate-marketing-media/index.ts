@@ -65,9 +65,7 @@ import {
   GenerationSafetyError,
   imageCreditCapUsd,
   isGenerationSafetyError,
-  loadReferenceImages,
-  referencesFit,
-  toInlineData,
+  loadReferenceInlineData,
   type ReferenceInlineData,
 } from '../_shared/marketingImageGenerationAi.ts';
 import {
@@ -95,7 +93,6 @@ import {
   MARKETING_IMAGE_GENERATE_FEATURE,
   MARKETING_VIDEO_GENERATE_FEATURE,
 } from '../_shared/marketingGenerationFeatureConfig.ts';
-import { MAX_PROPERTY_IMAGE_BYTES } from '../_shared/propertyMedia.ts';
 import {
   extensionForVisualMime,
   marketingGenerationStoragePath,
@@ -124,13 +121,7 @@ const IMAGE_JOB_TTL_MS = 5 * 60_000;
 /** Formats Veo accepts for the first frame. */
 const VIDEO_START_FRAME_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-type ReferenceRow = {
-  id: string;
-  storage_path: string;
-  public_url: string;
-  mime_type: string;
-  byte_size: number;
-};
+type ReferenceRow = { id: string; storage_path: string; public_url: string; mime_type: string };
 
 /**
  * Where this version goes in AI Studio. `sessionId` is the existing conversation (null:
@@ -222,7 +213,7 @@ serveAuthenticated('generate-marketing-media', async (req) => {
   if (referenceIds.length > 0) {
     const { data, error } = await sb
       .from('marketing_generation_references')
-      .select('id, property_id, storage_path, public_url, mime_type, media_type, byte_size')
+      .select('id, property_id, storage_path, public_url, mime_type, media_type')
       .in('id', referenceIds);
     if (error) return jsonError(req, error.message, 500);
 
@@ -274,10 +265,6 @@ serveAuthenticated('generate-marketing-media', async (req) => {
       plan,
       startedAt,
     });
-  }
-
-  if (!referencesFit(references)) {
-    return jsonError(req, 'These photos are too large together. Remove some and try again.', 400);
   }
 
   return handleImageGeneration(req, {
@@ -455,7 +442,7 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
       negativePrompt,
       aspectRatio: options.aspectRatio,
       imageSize: options.imageSize,
-      references: await loadReferenceImages(sb, references),
+      references: await loadReferenceInlineData(sb, references),
       startedAt,
     });
 
@@ -655,8 +642,7 @@ async function handleVideoGeneration(req: Request, ctx: GenerationRequestContext
   let startFrame: ReferenceInlineData | null = null;
   if (startFrameReference) {
     try {
-      const [photo] = await loadReferenceImages(sb, [startFrameReference]);
-      startFrame = toInlineData(photo);
+      [startFrame] = await loadReferenceInlineData(sb, [startFrameReference]);
     } catch (err) {
       return jsonError(req, (err as Error).message, 400);
     }
@@ -921,7 +907,7 @@ async function planGenerationSession(
     const { data, error } = await sb
       .from('marketing_generation_jobs')
       .select(
-        'id, property_id, session_id, media_type, job_status, output_storage_path, output_url, output_mime_type, output_bytes, reference_paths, reference_urls'
+        'id, property_id, session_id, media_type, job_status, output_storage_path, output_url, output_mime_type, reference_paths, reference_urls'
       )
       .eq('id', body.parentJobId)
       .maybeSingle();
@@ -964,7 +950,6 @@ async function planGenerationSession(
       storage_path: String(parent.output_storage_path),
       public_url: String(parent.output_url ?? ''),
       mime_type: String(parent.output_mime_type ?? 'image/png'),
-      byte_size: Number(parent.output_bytes ?? MAX_PROPERTY_IMAGE_BYTES),
     };
   } else if (parent && mediaType === 'video') {
     // Same start photo as the clip being refined, when it is still in the library
@@ -975,7 +960,7 @@ async function planGenerationSession(
     if (startPath) {
       const { data } = await sb
         .from('marketing_generation_references')
-        .select('id, storage_path, public_url, mime_type, byte_size')
+        .select('id, storage_path, public_url, mime_type')
         .eq('property_id', propertyId)
         .eq('storage_path', startPath)
         .maybeSingle();

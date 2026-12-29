@@ -150,6 +150,7 @@ const ids = { organizationId: '', propertyId: '' };
 
 async function makePhoto(sample: PhotoSample) {
   const bytes = await Deno.readFile(await sourcePhoto(sample.source.id));
+  const reference = { mimeType: 'image/jpeg', data: toBase64(bytes) };
   const prompt = samplePrompt(sample);
   const enhancement = sample.enhancePrompt
     ? await enhanceMarketingImagePrompt({
@@ -162,6 +163,7 @@ async function makePhoto(sample: PhotoSample) {
         actorUserId: null,
       })
     : null;
+  if (enhancement?.refused) throw new Error('Auto-improve refused this prompt');
   const config = getMarketingImageModel(sample.tier);
   const generated = await generateMarketingImage({
     config,
@@ -169,7 +171,7 @@ async function makePhoto(sample: PhotoSample) {
     negativePrompt: null,
     aspectRatio: sample.aspect,
     imageSize: sample.imageSize,
-    references: [{ mimeType: 'image/jpeg', bytes }],
+    references: [reference],
   });
   const { dir, n } = await nextAttempt(sample.id);
   const ext = generated.mimeType.includes('png') ? 'png' : 'jpg';
@@ -179,7 +181,7 @@ async function makePhoto(sample: PhotoSample) {
     JSON.stringify(
       {
         sampleId: sample.id,
-        model: config.model,
+        model: generated.model,
         hostPrompt: prompt,
         sentPrompt: enhancement?.prompt ?? prompt,
         promptEnhanced: enhancement?.enhanced ?? false,

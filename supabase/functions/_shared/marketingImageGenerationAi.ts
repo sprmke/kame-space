@@ -18,7 +18,7 @@ import {
   type AiProvider,
   type TransportOptions,
 } from './ai/llmTransport.ts';
-import { GEMINI_POLICY_FINISH_REASONS, isPolicyRejection } from './ai/policyRefusal.ts';
+import { geminiBlocked, isPolicyRejection } from './ai/policyRefusal.ts';
 import { recordProviderSpend, stepsWithinBudget } from './ai/providerBudget.ts';
 import { isProviderConfigured, providerKeys, type ProviderId } from './ai/providers.ts';
 import {
@@ -91,18 +91,7 @@ export type GeneratedImage = {
   estimatedCostUsd: number;
 };
 
-export type ReferenceImage = { mimeType: string; bytes: Uint8Array<ArrayBuffer> };
-
 export type ReferenceInlineData = { mimeType: string; data: string };
-
-/** A request body holds the photos again as base64, so together they must stay well under the
- *  edge function's 256 MB of memory. */
-export const MAX_REFERENCE_TOTAL_BYTES = 30 * 1024 * 1024;
-
-export function referencesFit(references: Array<{ byte_size: number }>): boolean {
-  const total = references.reduce((sum, reference) => sum + reference.byte_size, 0);
-  return total <= MAX_REFERENCE_TOTAL_BYTES;
-}
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -113,10 +102,6 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-export function toInlineData(reference: ReferenceImage): ReferenceInlineData {
-  return { mimeType: reference.mimeType, data: bytesToBase64(reference.bytes) };
-}
-
 function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
@@ -124,11 +109,11 @@ function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-/** Pull reference objects out of the public bucket; each provider encodes them its own way. */
-export async function loadReferenceImages(
+/** Pull reference objects out of the public bucket and inline them for the model. */
+export async function loadReferenceInlineData(
   sb: SupabaseClient,
   references: Array<{ storage_path: string; mime_type: string }>
-): Promise<ReferenceImage[]> {
+): Promise<ReferenceInlineData[]> {
   // Independent reads (up to 14) — fetch concurrently instead of one round trip at a time.
   return Promise.all(
     references.map(async (reference) => {
@@ -138,7 +123,8 @@ export async function loadReferenceImages(
       if (error || !data) {
         throw new Error('One of the reference files could not be read. Remove it and try again.');
       }
-      return { mimeType: reference.mime_type, bytes: new Uint8Array(await data.arrayBuffer()) };
+      const bytes = new Uint8Array(await data.arrayBuffer());
+      return { mimeType: reference.mime_type, data: bytesToBase64(bytes) };
     })
   );
 }
@@ -177,7 +163,7 @@ export type GenerateMarketingImageInput = {
   negativePrompt?: string | null;
   aspectRatio: string;
   imageSize: string;
-  references: ReferenceImage[];
+  references: ReferenceInlineData[];
   /** When the request came in, so the work before this call counts toward the deadline too. */
   startedAt?: number;
 };
@@ -194,6 +180,18 @@ const OPENAI_EDIT_MIME_TYPES: ReadonlySet<string> = new Set([
   'image/png',
   'image/webp',
 ]);
+
+/** OpenAI gets the photos decoded on top of the base64 copy, so together (as base64 characters,
+ *  30 MB of photos) they must stay well under the edge function's 256 MB of memory. */
+const OPENAI_MAX_REFERENCE_CHARS = 40 * 1024 * 1024;
+
+function openAiCanRead(references: ReferenceInlineData[]): boolean {
+  const chars = references.reduce((sum, reference) => sum + reference.data.length, 0);
+  return (
+    chars <= OPENAI_MAX_REFERENCE_CHARS &&
+    references.every((reference) => OPENAI_EDIT_MIME_TYPES.has(reference.mimeType))
+  );
+}
 
 type ImageStep = (typeof IMAGE_STEPS)[number];
 
@@ -233,13 +231,10 @@ export async function generateMarketingImage(
   if (configured.length === 0) {
     throw new GenerationProviderError('Image generation is not configured');
   }
-  const openAiCanRead = input.references.every((reference) =>
-    OPENAI_EDIT_MIME_TYPES.has(reference.mimeType)
-  );
-  const usable = configured.filter((step) => step !== 'openai' || openAiCanRead);
+  const usable = configured.filter((step) => step !== 'openai' || openAiCanRead(input.references));
   if (usable.length === 0) {
     throw new GenerationProviderError(
-      'A GIF or HEIC photo cannot be used right now. Replace it with a JPEG, PNG or WebP photo.'
+      'These photos cannot be used right now. Use smaller JPEG, PNG or WebP photos.'
     );
   }
   const steps = (await stepsWithinBudget(usable.map((provider) => ({ provider })))).map(
@@ -296,7 +291,7 @@ async function generateWithGemini(
         role: 'user',
         parts: [
           { text: input.prompt.trim() },
-          ...input.references.map((reference) => ({ inlineData: toInlineData(reference) })),
+          ...input.references.map((reference) => ({ inlineData: reference })),
         ],
       },
     ],
@@ -316,22 +311,12 @@ async function generateWithGemini(
 
   const json = raw as {
     candidates?: Array<{
-      finishReason?: string;
       content?: { parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }> };
     }>;
-    promptFeedback?: { blockReason?: string };
   } | null;
-  if (json?.promptFeedback?.blockReason) {
-    throw new GenerationSafetyError();
-  }
+  if (geminiBlocked(json)) throw new GenerationSafetyError();
 
-  const candidate = json?.candidates?.[0];
-  const finishReason = candidate?.finishReason ?? '';
-  if (GEMINI_POLICY_FINISH_REASONS.has(finishReason)) {
-    throw new GenerationSafetyError();
-  }
-
-  const imagePart = candidate?.content?.parts?.find((part) => part.inlineData?.data);
+  const imagePart = json?.candidates?.[0]?.content?.parts?.find((part) => part.inlineData?.data);
   if (!imagePart?.inlineData?.data) {
     throw new NoImageError('The model did not return an image. Try rephrasing.');
   }
@@ -391,7 +376,7 @@ function openAiImageCostUsd(input: number, imageInput: number, output: number): 
 
 const TIER_BY_QUALITY = { low: 'draft', medium: 'standard', high: 'premium' } as const;
 
-/** What an image counts for when the answer does not say what it used. */
+/** What a request counts for when the answer does not say what it used. */
 function listPriceUsd({ config, imageSize }: GenerateMarketingImageInput): number {
   return isImageSize(imageSize)
     ? estimateImageCostUsd(TIER_BY_QUALITY[config.openAiQuality], imageSize)
@@ -415,7 +400,7 @@ async function generateWithOpenAi(
     for (const [name, value] of Object.entries(fields)) form.append(name, value);
     for (const [i, reference] of input.references.entries()) {
       const name = `reference-${i}${extensionForVisualMime(reference.mimeType)}`;
-      const file = new File([reference.bytes], name, {
+      const file = new File([base64ToBytes(reference.data)], name, {
         type: reference.mimeType,
       });
       form.append('image[]', file);
@@ -440,9 +425,9 @@ async function generateWithOpenAi(
   const imageInputTokens = json?.usage?.input_tokens_details?.image_tokens ?? 0;
   const image = json?.data?.[0]?.b64_json;
   const costUsd =
-    image && !(outputTokens > 0)
-      ? listPriceUsd(input)
-      : openAiImageCostUsd(inputTokens, imageInputTokens, outputTokens);
+    outputTokens > 0
+      ? openAiImageCostUsd(inputTokens, imageInputTokens, outputTokens)
+      : listPriceUsd(input);
   // Counted even when no image came back: OpenAI still charged for it.
   await runAfterResponse('ai-provider-spend', () => recordProviderSpend('openai', costUsd));
 

@@ -16,7 +16,6 @@ import {
   imageCreditCapUsd,
   isGenerationSafetyError,
   openAiImageSize,
-  referencesFit,
 } from './marketingImageGenerationAi.ts';
 import {
   HOST_FACING_BUSY,
@@ -200,7 +199,7 @@ for (const finishReason of [
           () =>
             generateMarketingImage({
               ...IMAGE_INPUT,
-              references: [{ mimeType: 'image/png', bytes: PNG_BYTES }],
+              references: [{ mimeType: 'image/png', data: toBase64(PNG_BYTES) }],
             }),
           GenerationSafetyError
         );
@@ -365,7 +364,7 @@ Deno.test('generateMarketingImage: reference images go to OpenAI edits as multip
           prompt: 'restyle this room',
           aspectRatio: '1:1',
           imageSize: '1K',
-          references: [{ mimeType: 'image/png', bytes: PNG_BYTES }],
+          references: [{ mimeType: 'image/png', data: toBase64(PNG_BYTES) }],
         });
         assertEquals(url, 'https://api.openai.com/v1/images/edits');
         const form = body as FormData;
@@ -558,7 +557,7 @@ Deno.test('generateMarketingImage: a HEIC reference skips OpenAI', () =>
             prompt: 'anything',
             aspectRatio: '1:1',
             imageSize: '1K',
-            references: [{ mimeType: 'image/heic', bytes: PNG_BYTES }],
+            references: [{ mimeType: 'image/heic', data: toBase64(PNG_BYTES) }],
           }),
         GenerationProviderError
       );
@@ -570,30 +569,35 @@ Deno.test('generateMarketingImage: a HEIC reference skips OpenAI', () =>
   })
 );
 
-Deno.test('generateMarketingImage: a GIF reference never goes to OpenAI', async () => {
-  const gif = {
-    ...IMAGE_INPUT,
-    references: [{ mimeType: 'image/gif', bytes: new Uint8Array([71, 73, 70]) }],
-  };
-  const hosts: string[] = [];
-  globalThis.fetch = ((url: string) => {
-    hosts.push(new URL(url).host);
-    return Promise.resolve(jsonResponse(imageResponseBody()));
-  }) as typeof fetch;
-  try {
-    await withEnv(FREE_AND_OPENAI, async () => {
-      assertEquals((await generateMarketingImage(gif)).provider, 'gemini');
-    });
-    await withEnv(OPENAI_ONLY, async () => {
-      const err = await assertRejects(() => generateMarketingImage(gif), GenerationProviderError);
-      assertEquals(toHostFacingError(err.message), err.message);
-      assertEquals(err.message.startsWith('A GIF or HEIC photo'), true);
-    });
-    assertEquals(hosts, ['generativelanguage.googleapis.com']);
-  } finally {
-    restoreFetch();
-  }
-});
+for (const [name, reference] of [
+  ['a GIF', { mimeType: 'image/gif', data: 'R0lG' }],
+  ['more than 30 MB of photos', { mimeType: 'image/png', data: 'A'.repeat(41 * 1024 * 1024) }],
+] as const) {
+  Deno.test(`generateMarketingImage: ${name} never goes to OpenAI`, async () => {
+    const photos = { ...IMAGE_INPUT, references: [reference] };
+    const hosts: string[] = [];
+    globalThis.fetch = ((url: string) => {
+      hosts.push(new URL(url).host);
+      return Promise.resolve(jsonResponse(imageResponseBody()));
+    }) as typeof fetch;
+    try {
+      await withEnv(FREE_AND_OPENAI, async () => {
+        assertEquals((await generateMarketingImage(photos)).provider, 'gemini');
+      });
+      await withEnv(OPENAI_ONLY, async () => {
+        const err = await assertRejects(
+          () => generateMarketingImage(photos),
+          GenerationProviderError
+        );
+        assertEquals(toHostFacingError(err.message), err.message);
+        assertEquals(err.message.startsWith('These photos cannot'), true);
+      });
+      assertEquals(hosts, ['generativelanguage.googleapis.com']);
+    } finally {
+      restoreFetch();
+    }
+  });
+}
 
 Deno.test('openAiImageSize: keeps the ratio inside the OpenAI size limits', () => {
   for (const [ratio, size, expected] of [
@@ -732,6 +736,7 @@ Deno.test('generateMarketingImage: OpenAI spend is counted even when no image co
     },
     async () => {
       const spend: unknown[] = [];
+      let answer: unknown;
       globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
         const url = String(input);
         if (url.includes('/rpc/increment_ai_provider_usage_daily')) {
@@ -739,17 +744,16 @@ Deno.test('generateMarketingImage: OpenAI spend is counted even when no image co
           spend.push([p_provider, p_cost_usd]);
           return Promise.resolve(jsonResponse(null));
         }
-        return Promise.resolve(
-          jsonResponse(
-            url.includes('openai') ? { ...OPENAI_IMAGE_BODY, data: [] } : imageResponseBody()
-          )
-        );
+        return Promise.resolve(jsonResponse(url.includes('openai') ? answer : imageResponseBody()));
       }) as typeof fetch;
 
       try {
-        const result = await generateMarketingImage(IMAGE_INPUT);
-        assertEquals(result.provider, 'gemini');
-        assertEquals(spend, [['openai', 0.0662]]);
+        for (answer of [{ ...OPENAI_IMAGE_BODY, data: [] }, { data: [], usage: {} }, {}, null]) {
+          assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'gemini');
+        }
+        // An answer that does not say what it used counts at list price.
+        const listPrice = ['openai', estimateImageCostUsd('standard', '1K')];
+        assertEquals(spend, [['openai', 0.0662], listPrice, listPrice, listPrice]);
       } finally {
         restoreFetch();
       }
@@ -834,6 +838,7 @@ for (const [vendor, env, status, error] of [
   ['OpenAI', FREE_AND_OPENAI, 400, { message: 'This request goes against our usage policies.' }],
   ['OpenAI', FREE_AND_OPENAI, 403, { message: 'This request goes against our usage policies.' }],
   ['OpenAI', FREE_AND_OPENAI, 500, { code: 'moderation_blocked', message: 'Rejected.' }],
+  ['OpenAI', FREE_AND_OPENAI, 500, { code: 'moderation_blocked', message: '' }],
 ] as const) {
   Deno.test(`generateMarketingImage: a ${vendor} ${status} "${error.message}" ends the call`, () =>
     withEnv(env, async () => {
@@ -867,6 +872,60 @@ Deno.test('generateMarketingImage: a rejected key still moves to the next provid
       restoreFetch();
     }
   })
+);
+
+for (const [name, text, status, next] of [
+  ['a 403 that breaks off', null, 403, false],
+  ['a 503 that breaks off', null, 503, true],
+  ['a 403 that is not JSON', '<html>', 403, false],
+  ['a 400 with no message', '{"error":{}}', 400, false],
+  ['a 400 with only a general code', '{"error":{"code":"bad"}}', 400, false],
+  ['a 401 with only a key code', '{"error":{"code":"invalid_api_key"}}', 401, true],
+  ['a 401 that is null', 'null', 401, false],
+  ['a 503 that is null', 'null', 503, true],
+] as const) {
+  Deno.test(`generateMarketingImage: ${name} ${next ? 'goes on' : 'never goes'} to OpenAI`, () =>
+    withEnv(BOTH_KEYS, async () => {
+      const hosts: string[] = [];
+      globalThis.fetch = ((url: string) => {
+        hosts.push(new URL(url).host);
+        if (url.includes('openai')) return Promise.resolve(jsonResponse(OPENAI_IMAGE_BODY));
+        const body =
+          text ??
+          new ReadableStream({ pull: (controller) => controller.error(new TypeError('reset')) });
+        return Promise.resolve(new Response(body, { status }));
+      }) as typeof fetch;
+      try {
+        if (next) assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'openai');
+        else await assertRejects(() => generateMarketingImage(IMAGE_INPUT), GenerationSafetyError);
+        assertEquals(hosts.includes('api.openai.com'), next);
+      } finally {
+        restoreFetch();
+      }
+    })
+  );
+}
+
+Deno.test('generateMarketingImage: the free keys take turns when a paid key is asked first', () =>
+  withEnv(
+    { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: 'free1,free2', OPENAI_API_KEY: undefined },
+    async () => {
+      const used: string[] = [];
+      globalThis.fetch = ((_url: string, init: RequestInit) => {
+        const key = new Headers(init.headers).get('x-goog-api-key') ?? '';
+        if (key === 'paid') return Promise.resolve(jsonResponse({}, 503));
+        used.push(key);
+        return Promise.resolve(jsonResponse(imageResponseBody()));
+      }) as typeof fetch;
+      try {
+        await generateMarketingImage(IMAGE_INPUT);
+        await generateMarketingImage(IMAGE_INPUT);
+        assertEquals(new Set(used).size, 2);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
 );
 
 const OPENAI_ONLY = {
@@ -918,13 +977,6 @@ for (const [status, body, shown] of [
     })
   );
 }
-
-Deno.test('referencesFit: 30 MB together, not one byte more', () => {
-  const mb = 1024 * 1024;
-  assertEquals(referencesFit([]), true);
-  assertEquals(referencesFit([{ byte_size: 10 * mb }, { byte_size: 20 * mb }]), true);
-  assertEquals(referencesFit([{ byte_size: 10 * mb }, { byte_size: 20 * mb + 1 }]), false);
-});
 
 Deno.test('generateMarketingImage: a blank image from the last provider is an output error', () =>
   withEnv({ GEMINI_API_KEY: 'paid-key', GEMINI_API_KEYS: undefined }, async () => {

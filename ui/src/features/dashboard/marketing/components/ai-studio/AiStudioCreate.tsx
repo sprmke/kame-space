@@ -32,7 +32,6 @@ import {
   type AiCreateRequest,
 } from '@/features/dashboard/marketing/lib/aiStudioCreatePayload';
 import { takePendingAiStartPhoto } from '@/features/dashboard/marketing/lib/aiStudioHandoff';
-import { referenceSizeProblem } from '@/features/dashboard/marketing/lib/aiStudioReferenceSize';
 import type { PendingAiTrend } from '@/features/dashboard/marketing/lib/trends/trendTypes';
 import {
   OUTPUT_FEATURE,
@@ -120,33 +119,10 @@ const PLACEHOLDER: Record<AiStudioOutput, string> = {
 
 const POST_PROMPT_MAX = 500;
 
-const PHOTO_PROBLEM_ID = 'ai-studio-photo-problem';
-
-/** Everything in the form but the text (the parent keeps that), so a refused request can bring it back. */
-export type AiCreateDraft = {
-  output: AiStudioOutput;
-  goal: PosterGoal;
-  format: DesignTemplateFormat;
-  aspect: string;
-  lookId: string | null;
-  tier: MarketingGenerationTier;
-  imageSize: ImageSize;
-  resolution: VideoResolution;
-  cameraMove: VideoCameraMoveId;
-  sound: VideoSoundMode;
-  enhance: boolean;
-  references: MarketingGenerationReference[];
-  advancedOpen: boolean;
-  trend: PendingAiTrend | null;
-  sampleId: string | null;
-};
-
 type Props = {
   output: AiStudioOutput;
   onOutputChange: (output: AiStudioOutput) => void;
-  /** `draft` is the form as sent; pass it back as `draft` when the request was refused. */
-  onSubmit: (request: AiCreateRequest, draft: AiCreateDraft) => void;
-  draft: AiCreateDraft | null;
+  onSubmit: (request: AiCreateRequest) => void;
   busy: boolean;
   /** Role may start this output. */
   canStart: boolean;
@@ -191,7 +167,6 @@ export function AiStudioCreate({
   output,
   onOutputChange,
   onSubmit,
-  draft,
   busy,
   canStart,
   planAllowed,
@@ -218,33 +193,28 @@ export function AiStudioCreate({
   const resolvedTheme = theme?.resolved ?? null;
   const coverPhotoUrl = theme?.coverPhotoUrl;
 
-  const [goal, setGoal] = useState<PosterGoal>(draft?.goal ?? 'vibe');
-  const [format, setFormat] = useState<DesignTemplateFormat>(draft?.format ?? 'instagram-portrait');
+  const [goal, setGoal] = useState<PosterGoal>('vibe');
+  const [format, setFormat] = useState<DesignTemplateFormat>('instagram-portrait');
   const [aspect, setAspect] = useState(
-    draft?.aspect ?? (isVideo ? DEFAULT_VIDEO_ASPECT_RATIO : DEFAULT_IMAGE_ASPECT_RATIO)
+    isVideo ? DEFAULT_VIDEO_ASPECT_RATIO : DEFAULT_IMAGE_ASPECT_RATIO
   );
-  const [lookId, setLookId] = useState<string | null>(draft ? draft.lookId : themePhotoLook);
-  const [tier, setTier] = useState<MarketingGenerationTier>(draft?.tier ?? DEFAULT_TIER);
-  const [imageSize, setImageSize] = useState<ImageSize>(draft?.imageSize ?? DEFAULT_IMAGE_SIZE);
-  const [resolution, setResolution] = useState<VideoResolution>(
-    draft?.resolution ?? DEFAULT_VIDEO_RESOLUTION
-  );
-  const [cameraMove, setCameraMove] = useState<VideoCameraMoveId>(
-    draft?.cameraMove ?? DEFAULT_VIDEO_CAMERA_MOVE
-  );
-  const [sound, setSound] = useState<VideoSoundMode>(draft?.sound ?? DEFAULT_VIDEO_SOUND);
-  const [enhance, setEnhance] = useState(draft?.enhance ?? true);
+  const [lookId, setLookId] = useState<string | null>(themePhotoLook);
+  const [tier, setTier] = useState<MarketingGenerationTier>(DEFAULT_TIER);
+  const [imageSize, setImageSize] = useState<ImageSize>(DEFAULT_IMAGE_SIZE);
+  const [resolution, setResolution] = useState<VideoResolution>(DEFAULT_VIDEO_RESOLUTION);
+  const [cameraMove, setCameraMove] = useState<VideoCameraMoveId>(DEFAULT_VIDEO_CAMERA_MOVE);
+  const [sound, setSound] = useState<VideoSoundMode>(DEFAULT_VIDEO_SOUND);
+  const [enhance, setEnhance] = useState(true);
   const [references, setReferences] = useState<MarketingGenerationReference[]>(() => {
-    if (draft) return draft.references;
     const handoff = takePendingAiStartPhoto();
     return handoff ? [handoff] : [];
   });
-  const [advancedOpen, setAdvancedOpen] = useState(draft?.advancedOpen ?? false);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const promptRef = useRef<HTMLTextAreaElement>(null);
 
   // A trend picked in the Trends sheet: the topic key travels with the request,
   // the server loads the topic itself.
-  const [activeTrend, setActiveTrend] = useState<PendingAiTrend | null>(draft?.trend ?? null);
+  const [activeTrend, setActiveTrend] = useState<PendingAiTrend | null>(null);
   useEffect(() => {
     if (!trend) return;
     setActiveTrend(trend);
@@ -272,7 +242,7 @@ export function AiStudioCreate({
 
   // ── Examples ──────────────────────────────────────────────────────────────
   const [openPhotos, setOpenPhotos] = useState(0);
-  const appliedSampleId = useRef<string | null>(draft?.sampleId ?? null);
+  const appliedSampleId = useRef<string | null>(null);
   const snapshot = () => ({
     text,
     goal,
@@ -375,7 +345,6 @@ export function AiStudioCreate({
   const effectiveResolution: VideoResolution =
     tier === 'draft' || !allowHighResolution ? DRAFT_VIDEO_RESOLUTION : resolution;
   const locked = busy || !canStart || generateBlocked;
-  const sizeProblem = output === 'image' ? referenceSizeProblem(references) : null;
 
   const creditsFor = (nextTier: MarketingGenerationTier) =>
     isVideo
@@ -411,7 +380,7 @@ export function AiStudioCreate({
 
   const tierOptions = isVideo ? videoTierOptions(allowPremium) : imageTierOptions(allowPremium);
   const hasContent = isPost || text.trim().length > 0 || hasStartFrame;
-  const canSubmit = hasContent && !locked && !sizeProblem;
+  const canSubmit = hasContent && !locked;
   const feature = OUTPUT_FEATURE[output];
 
   const handleTier = (next: MarketingGenerationTier) => {
@@ -432,9 +401,7 @@ export function AiStudioCreate({
       return;
     }
     if (!canSubmit) {
-      if (locked) return;
-      if (!hasContent) promptRef.current?.focus();
-      else if (sizeProblem) toast.error(sizeProblem);
+      if (!locked && !hasContent) promptRef.current?.focus();
       return;
     }
     if (!planAllowed) {
@@ -460,24 +427,7 @@ export function AiStudioCreate({
         sampleId: sample?.id ?? null,
         preferredArchetype: sample?.output === 'post' ? sample.archetype : null,
         trendTopicKey: activeTrend?.topicKey ?? null,
-      }),
-      {
-        output,
-        goal,
-        format,
-        aspect,
-        lookId,
-        tier,
-        imageSize,
-        resolution,
-        cameraMove,
-        sound,
-        enhance,
-        references,
-        advancedOpen,
-        trend: activeTrend,
-        sampleId: sample?.id ?? null,
-      }
+      })
     );
   };
 
@@ -640,8 +590,6 @@ export function AiStudioCreate({
             <AiStudioPhotoPicker
               references={references}
               maxPhotos={maxPhotos}
-              problem={sizeProblem}
-              problemId={PHOTO_PROBLEM_ID}
               disabled={locked}
               startFrame={isVideo}
               need={sample && sample.output !== 'post' ? sample.need : null}
@@ -803,7 +751,6 @@ export function AiStudioCreate({
                       disabled={locked}
                       dim={!canSubmit && !locked}
                       label={`Generate · ${credits(creditsFor(tier))}`}
-                      describedBy={sizeProblem ? PHOTO_PROBLEM_ID : undefined}
                     />
                   </FeatureAvailabilityButton>
                 ) : (
@@ -814,7 +761,6 @@ export function AiStudioCreate({
                     disabled={locked}
                     dim={!canSubmit && !locked}
                     label={`Generate · ${credits(creditsFor(tier))}`}
-                    describedBy={sizeProblem ? PHOTO_PROBLEM_ID : undefined}
                   />
                 )}
               </div>
@@ -1006,7 +952,6 @@ function GenerateButton({
   disabled,
   dim,
   label,
-  describedBy,
   className,
 }: {
   feature: PlanFeatureKey;
@@ -1014,8 +959,6 @@ function GenerateButton({
   disabled: boolean;
   dim: boolean;
   label: string;
-  /** Id of the line that says why Generate is dimmed. */
-  describedBy?: string;
   className?: string;
 }) {
   return (
@@ -1024,7 +967,6 @@ function GenerateButton({
         type="submit"
         disabled={disabled}
         aria-disabled={dim}
-        aria-describedby={describedBy}
         className={cn('h-11 w-full gap-2 px-4 font-semibold', dim && 'opacity-60')}
       >
         {busy ? (

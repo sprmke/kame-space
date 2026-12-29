@@ -78,6 +78,19 @@ Deno.test('normalizeWords drops words without a time', () => {
   );
 });
 
+Deno.test('normalizeWords skips words outside the clip and keeps the ones after it', () => {
+  const words = [
+    { word: 'early', start: -2, end: -1 },
+    { word: 'one', start: 0, end: 0.5 },
+    { word: 'stray', start: 90, end: 91 },
+    { word: 'two', start: 1, end: 1.5 },
+  ];
+  assertEquals(
+    normalizeWords(words, 60_000).map((word) => word.text),
+    ['one', 'two']
+  );
+});
+
 Deno.test('normalizeWords stops at the time limit and at the word cap', () => {
   const late = normalizeWords(
     [
@@ -243,6 +256,7 @@ for (const [name, answer] of [
   ['breaks off', () => brokenBody(new TypeError('connection reset'))],
   ['is not JSON', () => new Response('<html>')],
   ['has no transcript', () => Response.json({})],
+  ['has an empty word list and no transcript', () => Response.json({ words: [] })],
   ['is null', () => Response.json(null)],
   ['has no words', () => Response.json({ text: 'Hello', words: [] })],
   [
@@ -254,6 +268,21 @@ for (const [name, answer] of [
     () => Response.json({ error: { code: 'blocked_api_access' } }, { status: 400 }),
   ],
   ['says the model is gone', () => new Response('{}', { status: 404 })],
+  [
+    'says the model is retired',
+    () => Response.json({ error: { code: 'model_decommissioned' } }, { status: 400 }),
+  ],
+  [
+    'has no word with both times',
+    () =>
+      Response.json({
+        text: 'Hi you',
+        words: [
+          { word: 'Hi', start: 0 },
+          { word: 'you', end: 1 },
+        ],
+      }),
+  ],
   ['asks for payment', () => new Response('', { status: 402 })],
   [
     'has only words past the end of the clip',
@@ -396,25 +425,33 @@ Deno.test('a caller that cancels mid-answer does not start OpenAI', async () => 
   assertEquals(urls.length, 1);
 });
 
-Deno.test('audio Groq rejects as invalid is not sent to OpenAI too', async () => {
-  let calls = 0;
-  await assertRejects(
-    () =>
-      transcribeCaptions({
-        bytes: bytes(...text('OggS')),
-        mime: 'audio/ogg',
-        language: 'auto',
-        clipSeconds: null,
-        keyFor: (provider) => `${provider}-key`,
-        fetchImpl: (() => {
-          calls++;
-          return Promise.resolve(new Response('{}', { status: 400 }));
-        }) as typeof fetch,
-      }),
-    SpeechProviderError
-  );
-  assertEquals(calls, 1);
-});
+for (const [name, body] of [
+  ['rejects as invalid', () => '{}'],
+  [
+    'rejects with an error that never arrives',
+    () => brokenBody(new DOMException('Timed out.', 'TimeoutError')).body,
+  ],
+] as const) {
+  Deno.test(`audio Groq ${name} is not sent to OpenAI too`, async () => {
+    let calls = 0;
+    await assertRejects(
+      () =>
+        transcribeCaptions({
+          bytes: bytes(...text('OggS')),
+          mime: 'audio/ogg',
+          language: 'auto',
+          clipSeconds: null,
+          keyFor: (provider) => `${provider}-key`,
+          fetchImpl: (() => {
+            calls++;
+            return Promise.resolve(new Response(body(), { status: 400 }));
+          }) as typeof fetch,
+        }),
+      SpeechProviderError
+    );
+    assertEquals(calls, 1);
+  });
+}
 
 Deno.test('with only an OpenAI key, captions go straight to OpenAI', async () => {
   const urls: string[] = [];

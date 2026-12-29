@@ -28,7 +28,6 @@ import {
   OUTPUT_FEATURE,
   POST_FORMATS,
   SizeSelect,
-  type AiCreateDraft,
   type AiCreateRequest,
 } from '@/features/dashboard/marketing/components/ai-studio/AiStudioCreate';
 import { useAiOutputAccess } from '@/features/dashboard/marketing/components/ai-studio/AiStudioHome';
@@ -53,6 +52,7 @@ import {
 } from '@/features/dashboard/marketing/hooks/useMarketingAiSessions';
 import {
   GenerationRequestError,
+  failedJobFromError,
   handleGenerationError,
 } from '@/features/dashboard/marketing/hooks/useMarketingGenerationApi';
 import {
@@ -257,8 +257,6 @@ export function AiStudioConversation({ onPublish, onOpenInDesign }: Props) {
 
   const [text, setText] = useState('');
   const [started, setStarted] = useState(false);
-  /** The form as last sent: a refused or failed request puts the photos and settings back. */
-  const [createDraft, setCreateDraft] = useState<AiCreateDraft | null>(null);
 
   // A Marketing Planner item opened in AI Studio: start from its finished copy, once.
   useEffect(() => {
@@ -408,7 +406,6 @@ export function AiStudioConversation({ onPublish, onOpenInDesign }: Props) {
   const openCreated = useCallback(
     (id: string) => {
       setCreatedId(id);
-      setCreateDraft(null);
       replaceDraftWithItem(id);
     },
     [replaceDraftWithItem]
@@ -497,9 +494,13 @@ export function AiStudioConversation({ onPublish, onOpenInDesign }: Props) {
       });
       setPending((current) => current.map((turn) => ({ ...turn, awaitId: job.id })));
       if (job.sessionId) openCreated(job.sessionId);
-    } catch {
-      // The toast says why. A failed version may be saved among the creations; the host stays here.
+    } catch (error) {
+      const failed = failedJobFromError(error);
       setPending([]);
+      if (failed?.sessionId) {
+        openCreated(failed.sessionId);
+        return;
+      }
       setStarted(false);
     }
   };
@@ -802,11 +803,7 @@ export function AiStudioConversation({ onPublish, onOpenInDesign }: Props) {
               setNewOutput(next);
               startAiSession(next, { replace: true });
             }}
-            onSubmit={(request, draft) => {
-              setCreateDraft(draft);
-              void create(request);
-            }}
-            draft={createDraft?.output === newOutput ? createDraft : null}
+            onSubmit={(request) => void create(request)}
             busy={busy}
             canStart={access[newOutput]}
             planAllowed={planAllowed[newOutput]}

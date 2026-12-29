@@ -126,16 +126,12 @@ export function backoffDelayMs(attempt: number, retryAfterHeader: string | null)
 }
 
 /** Prepaid credits or plan quota used up: Anthropic `credit balance`, OpenAI `insufficient_quota`. */
-function isQuotaExhausted(json: Record<string, unknown>, message: string): boolean {
-  const code = (json.error as { code?: unknown } | undefined)?.code;
+function isQuotaExhausted(json: unknown, message: string): boolean {
+  const code = (json as { error?: { code?: unknown } } | null)?.error?.code;
   return code === 'insufficient_quota' || /credit balance is too low/i.test(message);
 }
 
-function classifyStatus(
-  status: number,
-  message: string,
-  json: Record<string, unknown>
-): AiErrorCode {
+function classifyStatus(status: number, message: string, json: unknown): AiErrorCode {
   if (isQuotaExhausted(json, message)) return 'quota_exhausted';
   if (status === 429) return 'rate_limited';
   if (status === 401 || status === 403) return 'auth';
@@ -153,10 +149,22 @@ type HttpAttempt = {
   method?: 'POST' | 'GET';
 };
 
-function vendorErrorCode(json: Record<string, unknown>): string | null {
-  const code = (json.error as { code?: unknown } | undefined)?.code;
-  return typeof code === 'string' ? code : null;
+/** Codes that say enough without a message: the key, the account or a refused prompt. */
+const CLEAR_CODES: ReadonlySet<string | null> = new Set([
+  'invalid_api_key',
+  'insufficient_quota',
+  'moderation_blocked',
+  'content_policy_violation',
+]);
+
+function vendorErrorCode(json: unknown): string | null {
+  const code = (json as { error?: { code?: unknown } } | null)?.error?.code;
+  const known = typeof code === 'string' ? code : null;
+  return providerError(json, '') || CLEAR_CODES.has(known) ? known : UNREAD_BODY;
 }
+
+/** `vendorCode` of an HTTP error that does not say why: cut off, not JSON, or without a message. */
+export const UNREAD_BODY = 'unread_body';
 
 /** One HTTP attempt with timeout + caller signal. Returns parsed JSON or throws AiProviderError. */
 async function attemptJson(
@@ -206,7 +214,10 @@ async function attemptJson(
       throw new AiProviderError(
         provider,
         'timeout',
-        `AI request timed out after ${options.timeoutMs}ms`
+        `AI request timed out after ${options.timeoutMs}ms`,
+        res.status,
+        null,
+        res.ok ? undefined : UNREAD_BODY
       );
     }
     json = {};
@@ -327,6 +338,8 @@ export function resetKeyRotationForTests(): void {
 
 /** Round-robin starting key per isolate so free-tier load spreads across projects. */
 function nextKeyStartIndex(provider: AiProvider, keyCount: number): number {
+  // A pool of one has nothing to rotate, and must not reset the turn of its provider's larger pool.
+  if (keyCount === 1) return 0;
   const start = keyCursor[provider] % keyCount;
   keyCursor[provider] = (keyCursor[provider] + 1) % keyCount;
   return start;

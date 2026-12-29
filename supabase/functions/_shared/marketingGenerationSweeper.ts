@@ -141,12 +141,17 @@ export async function runMarketingGenerationSweeper(): Promise<Record<string, un
     return 0;
   });
 
-  const finalized = await runFinalizePass(sb);
+  const expire = (mediaType: 'image' | 'video') =>
+    expireStaleMarketingGenerationJobs(sb, [mediaType]).catch((err) => {
+      console.error(`[marketing-generation-sweeper] ${mediaType} expire pass failed:`, err.message);
+      return 0;
+    });
 
-  const expired = await expireStaleMarketingGenerationJobs(sb).catch((err) => {
-    console.error('[marketing-generation-sweeper] expire pass failed:', err.message);
-    return 0;
-  });
+  // Images first: slow video polls must not keep a crashed image's credits reserved. A video that
+  // finished late still gets its finalize pass before it can expire.
+  const expiredImages = await expire('image');
+  const finalized = await runFinalizePass(sb);
+  const expired = expiredImages + (await expire('video'));
 
   const repaired = await runBillingRepairPass(sb);
   const pruned = await runReferencePrunePass(sb).catch((err) => {

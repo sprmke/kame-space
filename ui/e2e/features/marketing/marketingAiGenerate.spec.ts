@@ -9,7 +9,6 @@ import {
  * AI Studio, photo and clip. Step 1 picks what to make, step 2 is one short form,
  * and a finished creation opens as a conversation with its versions.
  */
-const BLOCKED = 'That prompt was blocked. Try rephrasing.';
 const SEEDED_TITLE = 'Sunset shot of the rooftop pool deck';
 
 const startCard = (page: Page, title: 'Post' | 'Photo' | 'Clip') =>
@@ -117,74 +116,6 @@ test.describe('@ci @flaky marketing AI generate tab', () => {
     const uploadsTab = chooser.getByRole('tab', { name: /Uploads/ });
     if (await uploadsTab.isVisible()) await uploadsTab.click();
     await expect(page.getByRole('button', { name: /Use balcony\.jpg/i })).toBeVisible();
-  });
-
-  test('photos over 30 MB together are caught before Generate, and a blocked photo keeps the form', async ({
-    page,
-  }) => {
-    await installPropertyTeamRbacMocks(page, 'full_access');
-    const photo = (id: string, megabytes: number) => ({
-      id,
-      media_type: 'image',
-      storage_path: `marketing-ai-refs/${id}.jpg`,
-      public_url: '/images/logo.png',
-      mime_type: 'image/jpeg',
-      file_name: `${id}.jpg`,
-      byte_size: megabytes * 1024 * 1024,
-    });
-    await page.route('**/functions/v1/upload-marketing-generation-reference**', (route) =>
-      route.fulfill({
-        json: { success: true, data: { references: [photo('pool', 20), photo('sofa', 18)] } },
-      })
-    );
-    let sent = 0;
-    await page.route('**/functions/v1/generate-marketing-media**', (route) => {
-      sent += 1;
-      // As the handler answers a policy refusal: the failed job is saved, with its conversation.
-      return route.fulfill({
-        status: 400,
-        json: {
-          success: false,
-          error: BLOCKED,
-          data: { job: { id: 'job-1', sessionId: 'session-1', status: 'failed' } },
-        },
-      });
-    });
-    await openStudio(page);
-    await startNew(page, 'Photo');
-    const composer = page.locator('#ai-studio-composer');
-    const generate = composer.getByRole('button', { name: /^Generate/ });
-
-    await page.locator('#ai-studio-prompt').fill('Pool deck at golden hour');
-    await composer.getByRole('button', { name: /Advanced/ }).click();
-    await composer.getByRole('tab', { name: 'Large', exact: true }).click();
-    await composer.getByRole('button', { name: /Add photos/ }).click();
-    const chooser = page.getByRole('dialog', { name: 'Choose photos' });
-    const uploadsTab = chooser.getByRole('tab', { name: /Uploads/ });
-    if (await uploadsTab.isVisible()) await uploadsTab.click();
-    await chooser.getByRole('button', { name: /Use pool\.jpg/ }).click();
-    await chooser.getByRole('button', { name: /Use sofa\.jpg/ }).click();
-    await chooser.getByRole('button', { name: /^Done/ }).click();
-
-    await expect(composer.getByRole('alert')).toContainText('38 MB of 30 MB');
-    await expect(generate).toHaveAttribute('aria-disabled', 'true');
-    await expect(generate).toHaveAccessibleDescription(/38 MB of 30 MB/);
-    await generate.click({ force: true });
-    await expect(page.locator('[data-sonner-toast]')).toContainText('38 MB of 30 MB');
-    expect(sent).toBe(0);
-
-    await composer.getByRole('button', { name: 'Remove photo' }).first().click();
-    await expect(composer.getByRole('alert')).toHaveCount(0);
-    await generate.click();
-    await expect.poll(() => sent).toBe(1);
-
-    await expect(page.getByText(BLOCKED)).toBeVisible();
-    await expect(page.locator('#ai-studio-prompt')).toHaveValue('Pool deck at golden hour');
-    await expect(composer.getByRole('button', { name: 'Remove photo' })).toHaveCount(1);
-    await expect(composer.getByRole('tab', { name: 'Large', exact: true })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
   });
 
   // fixme: Marketing Studio entry moved to the New post gallery on 2026-10-30 (ledger PR-133).

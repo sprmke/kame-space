@@ -300,7 +300,10 @@ export async function listMarketingVideoJobsDueForPoll(
 }
 
 /** Sweeper pass 3 — in-flight jobs past their deadline, failed without a charge. */
-export async function expireStaleMarketingGenerationJobs(sb: SupabaseClient): Promise<number> {
+export async function expireStaleMarketingGenerationJobs(
+  sb: SupabaseClient,
+  mediaTypes: Array<'image' | 'video'> = ['image', 'video']
+): Promise<number> {
   const { data, error } = await sb
     .from('marketing_generation_jobs')
     .update({
@@ -311,6 +314,7 @@ export async function expireStaleMarketingGenerationJobs(sb: SupabaseClient): Pr
       completed_at: new Date().toISOString(),
     })
     .in('job_status', ['pending', 'processing', 'finalizing'])
+    .in('media_type', mediaTypes)
     .lt('expires_at', new Date().toISOString())
     .select('id');
   if (error) throw new Error(error.message);

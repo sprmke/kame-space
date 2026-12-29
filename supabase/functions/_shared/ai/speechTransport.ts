@@ -11,8 +11,12 @@ export const TRANSCRIPTION_URLS = {
   openai: 'https://api.openai.com/v1/audio/transcriptions',
 } as const;
 
-/** Groq answers 400 with this code for every key once the monthly spend limit is reached. */
-const GROQ_SPEND_LIMIT_CODE = 'blocked_api_access';
+/** Groq 400s about the account or the model, not the audio: the monthly spend limit is reached, or
+ * the model is gone. */
+const GROQ_FAILOVER_CODES: ReadonlySet<unknown> = new Set([
+  'blocked_api_access',
+  'model_decommissioned',
+]);
 
 export type SpeechProvider = keyof typeof TRANSCRIPTION_URLS;
 
@@ -20,11 +24,14 @@ export class SpeechProviderError extends Error {
   readonly retryable: boolean;
   /** HTTP status the provider answered with, null when it never answered. */
   readonly status: number | null;
-  constructor(message: string, retryable: boolean, status: number | null = null) {
+  /** Audio length the provider measured for an answer that cannot be used, 0 when it did not say. */
+  readonly seconds: number;
+  constructor(message: string, retryable: boolean, status: number | null = null, seconds = 0) {
     super(message);
     this.name = 'SpeechProviderError';
     this.retryable = retryable;
     this.status = status;
+    this.seconds = seconds;
   }
 }
 
@@ -76,7 +83,7 @@ export async function transcribeSpeech(input: {
     const retryable =
       response.status === 429 ||
       response.status >= 500 ||
-      body?.error?.code === GROQ_SPEND_LIMIT_CODE;
+      GROQ_FAILOVER_CODES.has(body?.error?.code);
     throw new SpeechProviderError(
       `Speech service returned ${response.status}`,
       retryable,
@@ -97,24 +104,31 @@ export async function transcribeSpeech(input: {
       timedOut ? null : response.status
     );
   }
-  const words = Array.isArray(json?.words) ? json.words : null;
+  const seconds =
+    typeof json?.duration === 'number' && Number.isFinite(json.duration) ? json.duration : 0;
   const text = typeof json?.text === 'string' ? json.text.trim() : null;
-  const silent = text === '' || (text === null && words?.length === 0);
-  const timed = words?.some(
-    (word) => Number.isFinite(word?.end) && typeof word.word === 'string' && word.word.trim()
-  );
+  const silent = text === '';
+  const timed =
+    Array.isArray(json?.words) &&
+    json.words.some(
+      (word) =>
+        Number.isFinite(word?.start) &&
+        Number.isFinite(word.end) &&
+        typeof word.word === 'string' &&
+        word.word.trim()
+    );
   if (!silent && !timed) {
     throw new SpeechProviderError(
       'Speech service sent an answer without word timings',
       true,
-      response.status
+      response.status,
+      seconds
     );
   }
   return {
     words: json.words,
     silent,
     language: typeof json.language === 'string' ? json.language.slice(0, 12) : null,
-    seconds:
-      typeof json.duration === 'number' && Number.isFinite(json.duration) ? json.duration : 0,
+    seconds,
   };
 }

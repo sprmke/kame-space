@@ -130,12 +130,13 @@ export function normalizeWords(raw: unknown, maxMs: number): CaptionWord[] {
   for (const entry of raw as RawWord[]) {
     if (words.length >= CAPTION_MAX_WORDS) break;
     const text = typeof entry?.word === 'string' ? entry.word.trim() : '';
-    // A word without a time cannot be placed, and must not look like speech at 0:00.
-    if (!text || typeof entry.start !== 'number' || !Number.isFinite(entry.start)) continue;
-    const { start } = entry;
-    const end = typeof entry.end === 'number' && Number.isFinite(entry.end) ? entry.end : start;
+    const { start, end } = entry ?? {};
+    // A word without both times cannot be placed, and must not look like speech at 0:00.
+    if (!text || typeof start !== 'number' || typeof end !== 'number') continue;
+    if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+    if (start < 0 && end <= 0) continue; // before the clip
     let startMs = Math.max(cursor, Math.round(start * 1000));
-    if (startMs >= maxMs) break;
+    if (startMs >= maxMs) continue;
     let endMs = Math.max(startMs + 1, Math.round(end * 1000));
     endMs = Math.min(endMs, maxMs);
     if (endMs <= startMs) startMs = Math.max(0, endMs - 1);
@@ -214,7 +215,12 @@ export async function transcribeCaptions(input: {
       });
       const words = normalizeWords(raw.words, Math.round(clipSeconds * 1000));
       if (words.length === 0 && !raw.silent) {
-        throw new SpeechProviderError('Speech service sent no word inside the clip', true, 200);
+        throw new SpeechProviderError(
+          'Speech service sent no word inside the clip',
+          true,
+          200,
+          raw.seconds
+        );
       }
       return {
         words,
@@ -224,8 +230,8 @@ export async function transcribeCaptions(input: {
       };
     } catch (error) {
       if (error instanceof SpeechProviderError && error.status === 200) {
-        // An unusable answer is still billed. It counts as the length of the clip.
-        const spent = captionCostUsd(clipSeconds, step);
+        // An unusable answer is still billed, for the length the provider measured or else the clip.
+        const spent = captionCostUsd(error.seconds || clipSeconds, step);
         await runAfterResponse('ai-provider-spend', () =>
           recordProviderSpend(step.provider, spent)
         );
