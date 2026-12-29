@@ -14,8 +14,11 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import {
+  canRunUnasked,
   classifyActionRisk,
   isTierSufficient,
+  TIER1_ONLY_TOOL_NAMES,
+  TIER2_ONLY_TOOL_NAMES,
   type ActionRiskInput,
 } from './dashboardAssistantRiskClassifier.ts';
 
@@ -23,6 +26,16 @@ const PROPERTY_A = '00000000-0000-0000-0000-0000000000a1';
 const PROPERTY_B = '00000000-0000-0000-0000-0000000000b2';
 const BOOKING_A = '00000000-0000-0000-0000-0000000000c3';
 const BOOKING_B = '00000000-0000-0000-0000-0000000000d4';
+
+Deno.test('canRunUnasked - every write that skips Confirm, and no other', () => {
+  for (const name of [...TIER1_ONLY_TOOL_NAMES, 'propose_transition_booking']) {
+    assertEquals(canRunUnasked(name), true, name);
+  }
+  const confirmed = [...TIER2_ONLY_TOOL_NAMES].filter((name) => !TIER1_ONLY_TOOL_NAMES.has(name));
+  for (const name of [...confirmed, 'list_bookings', 'unknown_tool']) {
+    assertEquals(canRunUnasked(name), false, name);
+  }
+});
 
 // ─── isTierSufficient ────────────────────────────────────────────────────────
 

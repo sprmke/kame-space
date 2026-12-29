@@ -3171,8 +3171,7 @@ async function toolProposeMarkInboxThreadRead(
       ok: true,
       proposed: true,
       riskTier: tier,
-      // Confirm looks the thread up again, so it needs the property or parking too.
-      data: { ...scopeArgs, conversationId, summary: 'Mark this conversation as read.' },
+      data: { conversationId, summary: 'Mark this conversation as read.' },
     };
   }
 
@@ -4363,21 +4362,7 @@ export async function executeConfirmedAction(
     if (!scopeArgs.propertyId && !scopeArgs.parkingId) {
       return { ok: false, error: 'Malformed proposal payload' };
     }
-    let orgId: string;
-    try {
-      const inboxCtx = await resolveInboxAccess(ctx.req, 'reply', scopeArgs);
-      const metaConnectionIds = await resolveMetaConnectionIdsForScope(
-        inboxCtx.orgId,
-        inboxCtx.scope
-      );
-      await loadInboxConversationInScope(inboxCtx, conversationId, new Set(metaConnectionIds));
-      orgId = inboxCtx.orgId;
-    } catch (err) {
-      // Nothing is written yet and the card is already claimed, so this is the card's result.
-      const reason = err instanceof InboxSendReplyError ? err.message : null;
-      if (!reason) console.warn('[dashboardAssistantTools] mark as read lookup failed:', err);
-      return { ok: false, error: reason ?? 'This conversation could not be opened.' };
-    }
+    const inboxCtx = await resolveInboxAccess(ctx.req, 'reply', scopeArgs);
 
     await assertActionSafeToExecute({
       toolName: 'propose_mark_inbox_thread_read',
@@ -4387,7 +4372,7 @@ export async function executeConfirmedAction(
       expectedTier: 'tier2_confirmed',
     });
 
-    await markConversationRead(orgId, conversationId);
+    await markConversationRead(inboxCtx.orgId, conversationId);
     return { ok: true, riskTier: 'tier2_confirmed', data: { conversationId, read: true } };
   }
 

@@ -58,10 +58,21 @@ export type ShapeCandidateResult = {
 };
 
 /** Stage 1: sanitize → hydrate from tools → drop ungrounded blocks → sanitize → never empty. */
+/** Only the server builds these: they say what was done or is waiting for the host. */
+const SERVER_BLOCKS: ReadonlySet<unknown> = new Set([
+  'action_confirmation',
+  'action_plan',
+  'activity_timeline',
+  'task_plan',
+]);
+
 export function shapeCandidateBlocks(input: ShapeCandidateInput): ShapeCandidateResult {
   const draft = (input.draftText ?? '').trim();
+  const written = input.modelBlocks.filter(
+    (block) => !SERVER_BLOCKS.has((block as { type?: unknown } | null)?.type)
+  );
   const seed: unknown[] =
-    input.modelBlocks.length > 0 ? input.modelBlocks : draft ? [{ type: 'text', text: draft }] : [];
+    written.length > 0 ? written : draft ? [{ type: 'text', text: draft }] : [];
 
   const candidate = hydrateAssistantBlocksFromTools(
     sanitizeAssistantChatBlocks(seed as ChatBlock[]),

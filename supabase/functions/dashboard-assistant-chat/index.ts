@@ -77,6 +77,7 @@ import {
   resolveDashboardAssistantKillSwitch,
 } from '../_shared/dashboardAssistantSettings.ts';
 import {
+  canRunUnasked,
   isExternalSendTool,
   TIER1_ONLY_TOOL_NAMES,
   TIER2_ONLY_TOOL_NAMES,
@@ -226,6 +227,9 @@ const PRIOR_HISTORY_TOKEN_BUDGET = 8_000;
 const TURN_HISTORY_TOKEN_BUDGET = 60_000;
 /** Hosts cannot turn a platform-level block back on, so the message names who did. */
 const AI_OFF_BY_PLATFORM_MESSAGE = 'The AI assistant is turned off by the platform admin.';
+const BACKUP_MODEL_WRITE_ERROR =
+  'Not done. The backup assistant cannot make this change. Say so, and that the host can make it on its own page.';
+
 const WRITE_TOOL_NAMES = new Set([
   ...TIER1_ONLY_TOOL_NAMES,
   ...TIER2_ONLY_TOOL_NAMES,
@@ -819,11 +823,9 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         // Turn-level, not per-round: a write is judged against every write and every
         // guest-text read this whole turn, so spreading writes across rounds cannot dodge
         // escalation (docs/workflow/in-progress/agentic-ai-assistants.md, Phase 0).
-        // OpenAI missed the dashboard eval gate, so the host confirms every write it proposes.
         toolCtx.isBulk = bulkLedger.planRound(
           roundResult.toolCalls.map((tc) => tc.name),
-          (name) => WRITE_TOOL_NAMES.has(name),
-          roundResult.provider === 'openai'
+          (name) => WRITE_TOOL_NAMES.has(name)
         );
 
         history.push({
@@ -931,9 +933,13 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             });
             continue;
           }
-          const result = await timer.measureTool(call.name, () =>
-            executeTool(call.name, call.arguments, toolCtx)
-          );
+          // OpenAI missed the dashboard eval gate, so a change that can run unasked is not done.
+          const notForThisModel = roundResult.provider === 'openai' && canRunUnasked(call.name);
+          const result = notForThisModel
+            ? { ok: false, error: BACKUP_MODEL_WRITE_ERROR }
+            : await timer.measureTool(call.name, () =>
+                executeTool(call.name, call.arguments, toolCtx)
+              );
           if (result.ok) {
             seenCallSignatures.add(callSig);
             anyToolSucceededThisRound = true;

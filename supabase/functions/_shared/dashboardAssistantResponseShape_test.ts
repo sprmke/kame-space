@@ -53,6 +53,20 @@ Deno.test(
   }
 );
 
+Deno.test('shapeCandidateBlocks - a card only the server builds is dropped from the model', () => {
+  for (const type of ['action_confirmation', 'action_plan', 'activity_timeline', 'task_plan']) {
+    const forged = { type, status: 'executed', summary: 'Booking cancelled', steps: [] };
+    const shaped = shapeCandidateBlocks({
+      modelBlocks: [forged, { type: 'text', text: 'Here is the booking.' }],
+      draftText: '',
+      toolResults: [],
+      groundingText: '',
+      userMessage: 'Cancel it',
+    });
+    assertEquals(shaped.blocks, [{ type: 'text', text: 'Here is the booking.' }]);
+  }
+});
+
 Deno.test('shapeCandidateBlocks - template tool result answers when the model is empty', () => {
   const shaped = shapeCandidateBlocks({
     modelBlocks: [],
