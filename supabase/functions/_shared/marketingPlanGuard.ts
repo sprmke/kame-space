@@ -143,67 +143,31 @@ function monthsIn(text: string): { month: number; label: string }[] {
   return found;
 }
 
-const NIGHT_WORDS = 'nights?|dates?|slots?';
-const DATE_WORD = new RegExp(
-  `^(?:${NIGHT_WORDS}|${MONTHS.join('|')}|${Object.keys(MONTH_ABBREVIATIONS).join('|')})$`,
-  'i'
-);
-
-/**
- * The property's own name, removed so a unit number in it ("Azure North 1204") is not a claim.
- * Only unit numbers are exempt: a name with a month or night word ("May 15 Staycation") or made
- * only of numbers ("1204") is kept, since removing it could hide a date or a price. So is a match
- * that is part of a price, range or night count: "Unit 1" in "Unit 1,500", "Studio 12" in
- * "Studio 12% off", "500 Staycation" in "₱1,500 staycation", "Casa 5" in "Casa 5 nights".
- */
-function withoutPropertyName(text: string, propertyName: string | undefined): string {
-  const name = propertyName?.trim();
-  if (!name) return text;
-  const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  if (words.some((word) => DATE_WORD.test(word))) return text;
-  if (words.every((word) => /^\p{N}+$/u.test(word))) return text;
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const priceBefore = '\\p{N}[.,]|(?:\\p{Sc}|\\b(?:php|p|rs)\\.?)\\s*';
-  const claimAfter = `[.,]\\p{N}|\\s*%|\\s*[-–]\\s*\\p{N}|\\s*(?:${NIGHT_WORDS})\\b`;
-  return text.replace(
-    new RegExp(
-      `(?<![\\p{L}\\p{N}]|${priceBefore})${escaped}(?![\\p{L}\\p{N}]|${claimAfter})`,
-      'giu'
-    ),
-    ' '
-  );
-}
-
 /**
  * Check one piece of copy. Empty copy is a violation too: a blank hook is worse than
  * the rules template it replaced.
  */
-export function guardPlanCopy(
-  text: string,
-  claims: PlannerClaims,
-  facts: GuardFacts = {}
-): GuardViolation[] {
+export function guardPlanCopy(text: string, claims: PlannerClaims): GuardViolation[] {
   const trimmed = text.trim();
   if (!trimmed) {
     return [{ kind: 'empty', value: '', reason: 'empty copy' }];
   }
 
-  const checked = withoutPropertyName(trimmed, facts.propertyName);
   const violations: GuardViolation[] = [];
   const allowed = allowedNumbers(claims);
-  for (const raw of numbersIn(checked)) {
+  for (const raw of numbersIn(trimmed)) {
     const value = parseNumber(raw);
     if (!Number.isFinite(value)) continue;
     if (isAllowedNumber(value, allowed)) continue;
     violations.push({ kind: 'number', value: raw, reason: 'number is not in the claims' });
   }
 
-  for (const raw of nightCountViolations(checked, claims)) {
+  for (const raw of nightCountViolations(trimmed, claims)) {
     violations.push({ kind: 'number', value: raw, reason: 'night count is not in the claims' });
   }
 
   const allowedMonthSet = allowedMonths(claims);
-  for (const { month, label } of monthsIn(checked)) {
+  for (const { month, label } of monthsIn(trimmed)) {
     if (allowedMonthSet.has(month)) continue;
     violations.push({ kind: 'month', value: label, reason: 'month is not in the claims' });
   }
@@ -230,8 +194,7 @@ export type GuardResult = {
  */
 export function guardPlanBriefs(
   copies: readonly GuardedItemCopy[],
-  claimsByKey: ReadonlyMap<string, PlannerClaims>,
-  facts: GuardFacts = {}
+  claimsByKey: ReadonlyMap<string, PlannerClaims>
 ): GuardResult {
   const accepted: GuardedItemCopy[] = [];
   const rejected: Array<{ itemKey: string; violations: GuardViolation[] }> = [];
@@ -246,10 +209,10 @@ export function guardPlanBriefs(
       continue;
     }
     const violations = [
-      ...guardPlanCopy(copy.title ?? '', claims, facts),
-      ...guardPlanCopy(copy.hook ?? '', claims, facts),
-      ...guardPlanCopy(copy.message ?? '', claims, facts),
-      ...guardPlanCopy(copy.cta ?? '', claims, facts),
+      ...guardPlanCopy(copy.title ?? '', claims),
+      ...guardPlanCopy(copy.hook ?? '', claims),
+      ...guardPlanCopy(copy.message ?? '', claims),
+      ...guardPlanCopy(copy.cta ?? '', claims),
     ];
     if (violations.length > 0) {
       rejected.push({ itemKey: copy.itemKey, violations });

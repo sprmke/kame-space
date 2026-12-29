@@ -91,7 +91,10 @@ plan can always be explained after the defaults change.
 `generate` with `mode: 'ai'` runs the rules skeleton first, then `maybeDraftPlanBriefs` rewrites the
 words for those exact items. The model cannot add an item, a date, a time or a channel. Every
 returned string goes through `marketingPlanGuard`, which rejects any number or month the item's
-claims do not support. Rejected or unavailable AI leaves rules copy in place, and the plan records
+claims do not support. The model gets `[property]` instead of the property's name, so a unit number
+or a month in the name never needs an exception in the guard. The real name goes in after the check
+(`insertPropertyName`); copy is rejected when the placeholder is malformed, sits next to a number,
+price or night count, or makes the text too long. Rejected or unavailable AI leaves rules copy in place, and the plan records
 `mode`, `credits_consumed` and the prompt id and version.
 
 Credits are derived rather than hand-priced: `recordAiUsage` divides the measured token cost by the

@@ -159,7 +159,7 @@ Deno.test('plan brief eval: one rejected item never blocks its neighbours', () =
 
 Deno.test('plan brief eval: the prompt keeps the scheduler authoritative', () => {
   const { system } = buildMarketingPlanBriefPrompt({
-    propertyName: 'Demo Stay',
+    propertyNameLength: 9,
     area: 'Tagaytay',
     amenities: ['Wifi'],
     language: 'en',

@@ -10,8 +10,14 @@ import { UNTRUSTED_DATA_RULE, wrapUntrusted } from '../untrusted.ts';
 
 export const MARKETING_PLAN_BRIEF_PROMPT = definePrompt({
   id: 'marketing_plan_brief',
-  version: '2026-12-27.1',
+  version: '2026-12-29.1',
 });
+
+/**
+ * Stands in for the property's name, which can hold numbers or a month ("Azure North 1204").
+ * The model never sees the name, so the fact guard needs no exception for it (#1046).
+ */
+export const PROPERTY_NAME_PLACEHOLDER = '[property]';
 
 export const MARKETING_PLAN_BRIEF_SCHEMA = {
   type: 'OBJECT',
@@ -45,7 +51,8 @@ export type PlanBriefPromptItem = {
 };
 
 export type PlanBriefPromptInput = {
-  propertyName: string;
+  /** Length of the real name, so the model can keep copy within the limits. */
+  propertyNameLength: number;
   area: string | null;
   amenities: readonly string[];
   language: 'en' | 'fil' | 'taglish';
@@ -57,7 +64,8 @@ export type PlanBriefPromptInput = {
 const LANGUAGE_RULE: Record<PlanBriefPromptInput['language'], string> = {
   en: 'Write in English.',
   fil: 'Write in Filipino. Keep sentences short and natural.',
-  taglish: 'Write in Taglish: mostly English with natural Filipino words where a host would use them.',
+  taglish:
+    'Write in Taglish: mostly English with natural Filipino words where a host would use them.',
 };
 
 const PLAN_ITEMS_MAX_CHARS = 6_000;
@@ -78,6 +86,7 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
     '- Only numbers and months that appear in that item claims can appear in its copy.',
     '- hook: the first line, at most 8 words. title: at most 40 characters.',
     '- message: one sentence, at most 160 characters. cta: 2 to 5 words.',
+    `- The property is called ${PROPERTY_NAME_PLACEHOLDER}. Use it like a name, as in "Stay at ${PROPERTY_NAME_PLACEHOLDER}". The real name goes in later; count it as ${input.propertyNameLength} characters.`,
     '- Instagram hashtags are not your job; leave them out.',
     '- summary: one plain sentence about the whole plan, at most 200 characters.',
     '- No em dash. No hype words (seamless, robust, unlock, elevate, delight).',
@@ -103,7 +112,7 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
   }
 
   const facts = [
-    `Property: ${input.propertyName}`,
+    `Property: ${PROPERTY_NAME_PLACEHOLDER}`,
     input.area ? `Area: ${input.area}` : null,
     input.amenities.length > 0
       ? `Amenities: ${input.amenities.slice(0, 20).join(', ')}`
