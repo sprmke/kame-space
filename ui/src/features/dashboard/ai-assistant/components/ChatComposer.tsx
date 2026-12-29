@@ -275,6 +275,15 @@ export function ChatComposer({
     const trimmed = value.trim();
     if (disabled) return;
     if (!trimmed && attachments.length === 0) return;
+    // Text and pins put back from an unsaved turn can take the draft over the limits.
+    if (trimmed.length > CHAT_MESSAGE_MAX_CHARS) {
+      toast.error(`Up to ${CHAT_MESSAGE_MAX_CHARS} characters`);
+      return;
+    }
+    if (attachedContext.length > ATTACHED_CONTEXT_MAX) {
+      toast.error(`Up to ${ATTACHED_CONTEXT_MAX} items`);
+      return;
+    }
     stopSpeech();
     onSend({
       text: trimmed,

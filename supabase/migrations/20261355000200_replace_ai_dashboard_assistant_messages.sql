@@ -1,7 +1,9 @@
 -- Regenerate and edit & resend in the dashboard assistant (issue #1050): save the new answer (with
 -- the edited question, whose old version is `p_question_id` and one of the replaced messages) and
 -- remove the messages it replaces in one transaction, so a host never loses one without the other.
--- Refuses when another tab added or removed messages in that part of the chat first.
+-- Refuses when another tab added or removed messages in that part of the chat first, or confirmed
+-- one of the proposals (`p_open_action_ids`) that were still open when the turn started. Without an
+-- answer it only checks that, for a turn about to apply changes.
 
 CREATE FUNCTION public.replace_ai_dashboard_assistant_messages(
   p_conversation_id UUID,
@@ -10,6 +12,7 @@ CREATE FUNCTION public.replace_ai_dashboard_assistant_messages(
   p_replaced_ids UUID[],
   p_edited_question JSONB DEFAULT NULL,
   p_audit_ids UUID[] DEFAULT '{}',
+  p_open_action_ids UUID[] DEFAULT '{}',
   p_pending_action_id UUID DEFAULT NULL,
   p_plan_id UUID DEFAULT NULL
 )
@@ -38,8 +41,44 @@ BEGIN
       WHERE conversation_id = p_conversation_id AND id = ANY (v_expected)
     );
 
-  IF v_found IS NULL OR NOT (v_found @> v_expected AND v_found <@ v_expected) THEN
-    RAISE EXCEPTION 'This chat changed in another tab. Open it again to see the latest.';
+  -- Lock the proposals of the replaced messages, so none is confirmed while they go away.
+  PERFORM 1
+  FROM public.ai_dashboard_assistant_action_plans
+  WHERE message_id = ANY (v_expected)
+  FOR UPDATE;
+
+  PERFORM 1
+  FROM public.ai_dashboard_assistant_pending_actions
+  WHERE message_id = ANY (v_expected)
+  FOR UPDATE;
+
+  IF v_found IS NULL
+    OR NOT (v_found @> v_expected AND v_found <@ v_expected)
+    -- Confirmed since the turn started.
+    OR EXISTS (
+      SELECT 1
+      FROM public.ai_dashboard_assistant_pending_actions
+      WHERE id = ANY (p_open_action_ids) AND status IN ('confirmed', 'executed', 'failed')
+    )
+    -- Still being applied. An older one was cut off and never finishes.
+    OR EXISTS (
+      SELECT 1
+      FROM public.ai_dashboard_assistant_pending_actions
+      WHERE message_id = ANY (v_expected) AND status = 'confirmed' AND expires_at > now()
+    )
+    OR EXISTS (
+      SELECT 1
+      FROM public.ai_dashboard_assistant_action_plans
+      WHERE message_id = ANY (v_expected)
+        AND status IN ('approved', 'running')
+        AND expires_at > now()
+    )
+  THEN
+    RAISE EXCEPTION 'This chat changed in another tab. Check it and try again.';
+  END IF;
+
+  IF p_answer IS NULL THEN
+    RETURN NULL;
   END IF;
 
   IF p_edited_question IS NOT NULL THEN
@@ -62,6 +101,7 @@ BEGIN
   END IF;
 
   INSERT INTO public.ai_dashboard_assistant_messages (
+    id,
     conversation_id,
     role,
     created_at,
@@ -73,6 +113,7 @@ BEGIN
     entity_refs
   )
   VALUES (
+    (p_answer ->> 'id')::UUID,
     p_conversation_id,
     'assistant',
     clock_timestamp(),
@@ -107,8 +148,8 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.replace_ai_dashboard_assistant_messages(
-  UUID, UUID, JSONB, UUID[], JSONB, UUID[], UUID, UUID
+  UUID, UUID, JSONB, UUID[], JSONB, UUID[], UUID[], UUID, UUID
 ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.replace_ai_dashboard_assistant_messages(
-  UUID, UUID, JSONB, UUID[], JSONB, UUID[], UUID, UUID
+  UUID, UUID, JSONB, UUID[], JSONB, UUID[], UUID[], UUID, UUID
 ) TO service_role;

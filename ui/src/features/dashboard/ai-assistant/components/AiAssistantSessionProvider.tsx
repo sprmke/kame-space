@@ -81,7 +81,6 @@ export function AiAssistantSessionProvider({ children }: { children: ReactNode }
     pending,
     cancelledDraft,
     consumeCancelledDraft,
-    failedEdit,
     loadConversation,
     startNewConversation,
     sendMessage,
@@ -138,29 +137,35 @@ export function AiAssistantSessionProvider({ children }: { children: ReactNode }
     [draftKey]
   );
 
-  // Stop before the turn was saved: put the text back so the host can edit and resend.
+  // The turn was not saved: put its text back below what the host typed, in the chat it was sent in.
   useEffect(() => {
     if (!cancelledDraft) return;
-    setDraftState((prev) => {
-      const current = prev.key === draftKey ? prev.draft : EMPTY_ASSISTANT_DRAFT;
-      if (current.text.trim()) return prev;
-      return {
-        key: draftKey,
-        draft: { text: cancelledDraft.text, context: cancelledDraft.attachedContext },
-      };
+    const { text, attachedContext } = cancelledDraft;
+    const addTo = (current: AssistantDraft): AssistantDraft => ({
+      text: current.text.trim() ? `${current.text}\n${text}` : text,
+      context: [
+        ...current.context,
+        ...attachedContext.filter(
+          (item) => !current.context.some((pin) => pin.type === item.type && pin.id === item.id)
+        ),
+      ],
     });
+    const key = assistantDraftKey(orgKey, cancelledDraft.conversationId);
+    if (key === draftKey) {
+      setDraftState((prev) => ({
+        key,
+        draft: addTo(prev.key === key ? prev.draft : readAssistantDraft(key)),
+      }));
+    } else {
+      writeAssistantDraft(key, addTo(readAssistantDraft(key)));
+    }
     consumeCancelledDraft();
-  }, [cancelledDraft, consumeCancelledDraft, draftKey]);
+  }, [cancelledDraft, consumeCancelledDraft, draftKey, orgKey]);
 
   const [composerKey, setComposerKey] = useState(0);
   const [suggestionNonce, setSuggestionNonce] = useState(0);
   const [canvasBlock, setCanvasBlock] = useState<ChatBlock | null>(null);
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
-
-  // A failed edit opens again with its text, so the composer keeps what is typed there.
-  useEffect(() => {
-    if (failedEdit) setEditingMessageId(failedEdit.messageId);
-  }, [failedEdit]);
 
   // ── Suggestions (contextual to pins, else a random starter pool) ──────────────────────────
   const pinnedModuleTypes = useMemo(

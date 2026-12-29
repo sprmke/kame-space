@@ -26,7 +26,7 @@ import {
 } from '../_shared/propertyScope.ts';
 import { serveAuthenticated } from '../_shared/serveEdge.ts';
 
-/** Thread load cap; far above any real conversation, bounds a runaway row count. */
+/** Thread load cap (newest first); far above any real conversation, bounds a runaway row count. */
 const MAX_THREAD_MESSAGES = 500;
 
 serveAuthenticated('dashboard-assistant-conversations', async (req, user) => {
@@ -96,17 +96,19 @@ serveAuthenticated('dashboard-assistant-conversations', async (req, user) => {
     if (!conversation) return jsonError(req, 'Conversation not found', 404);
     const { user_id: _user, organization_id: _org, ...summary } = conversation;
 
-    const { data: messages, error: messagesError } = await sb
+    const { data: newestFirst, error: messagesError } = await sb
       .from('ai_dashboard_assistant_messages')
       .select('id, role, content_text, blocks, attachments, created_at')
       .eq('conversation_id', conversationId)
-      .order('created_at', { ascending: true })
+      .order('created_at', { ascending: false })
       .limit(MAX_THREAD_MESSAGES);
     if (messagesError) {
       return jsonError(req, `Failed to load messages: ${messagesError.message}`, 500);
     }
 
-    const assistantIds = (messages ?? [])
+    const messages = (newestFirst ?? []).reverse();
+
+    const assistantIds = messages
       .filter((row) => row.role === 'assistant')
       .map((row) => row.id as string);
     const feedback: Record<string, 1 | -1> = {};
@@ -122,7 +124,7 @@ serveAuthenticated('dashboard-assistant-conversations', async (req, user) => {
       }
     }
 
-    return jsonSuccess(req, { conversation: summary, messages: messages ?? [], feedback });
+    return jsonSuccess(req, { conversation: summary, messages, feedback });
   }
 
   const orgSlug = readOrgSlugFromUrl(url);

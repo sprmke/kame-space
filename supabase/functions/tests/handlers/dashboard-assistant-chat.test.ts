@@ -33,7 +33,7 @@ const savedThread = (): Row[] => [
 type Outcome = 'answers' | 'provider fails' | 'save fails' | 'history fails';
 
 /** What the first model call asks for, and whether another tab posts while it runs. */
-type Extras = { cancelsInvitation?: boolean; otherTab?: boolean };
+type Extras = { cancelsInvitation?: boolean; proposesInvite?: boolean; otherTab?: boolean };
 
 /** The rows the messages table would return for a PostgREST query string. */
 function select(thread: Row[], query: URLSearchParams): Row[] {
@@ -58,6 +58,9 @@ let prompts: string[] = [];
 let added = 0;
 let extras: Extras = {};
 let writes: string[] = [];
+let expired: string[] = [];
+let messagesRead = false;
+let openActionIds: string[] = [];
 
 function addMessage(role: string, text: string | null): Row {
   added += 1;
@@ -87,6 +90,10 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
       const args = { invitationId: 'inv-1' };
       part = { functionCall: { name: 'propose_revoke_invitation', args } };
     }
+    if (first && extras.proposesInvite) {
+      const args = { email: 'new@example.test' };
+      part = { functionCall: { name: 'propose_invite_team_member', args } };
+    }
     if (String(init?.body).includes('You are a safety reviewer')) {
       const args = { ok: true, violation: null };
       part = { functionCall: { name: 'extract_structured_data', args } };
@@ -98,7 +105,14 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
   }
   if (url.pathname.endsWith('/auth/v1/user')) return Response.json(USER);
   if (url.pathname.endsWith('/rpc/replace_ai_dashboard_assistant_messages')) {
+    openActionIds = payload.p_open_action_ids;
     if (outcome === 'save fails') return Response.json({ message: 'down' }, { status: 500 });
+    const from = thread.findIndex((row) => row.id === payload.p_question_id);
+    const known = [payload.p_question_id, ...payload.p_replaced_ids];
+    if (thread.slice(from).some((row) => !known.includes(row.id))) {
+      return Response.json({ message: 'This chat changed in another tab.' }, { status: 400 });
+    }
+    if (!payload.p_answer) return Response.json(null);
     thread = thread.filter((row) => !payload.p_replaced_ids.includes(row.id));
     if (payload.p_edited_question) addMessage('user', payload.p_edited_question.content_text);
     return Response.json(addMessage('assistant', payload.p_answer.content_text).id);
@@ -108,6 +122,21 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
   if (url.pathname.includes('invitations')) {
     if (method !== 'GET') writes.push(`${method} ${url.pathname.split('/').pop()}`);
     return reply([{ id: 'inv-1', organization_id: ORG.id, status: 'pending' }]);
+  }
+  if (url.pathname.endsWith('/ai_dashboard_assistant_pending_actions')) {
+    if (method === 'POST') return reply([{ id: 'this-turn' }]);
+    if (method === 'PATCH') {
+      expired.push(`${url.searchParams.get('id')} ${url.searchParams.get('message_id')}`);
+    }
+    // Another tab confirms every proposal as soon as the chat is read.
+    return reply(
+      messagesRead
+        ? []
+        : [
+            { id: 'open-a1', message_id: 'a1' },
+            { id: 'open-a2', message_id: 'a2' },
+          ]
+    );
   }
   if (url.pathname.endsWith('/ai_dashboard_assistant_global_settings')) {
     return reply([{ id: true, enabled: true, agentic_mode_enabled: true }]);
@@ -129,6 +158,7 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
     if (outcome === 'history fails' && url.searchParams.get('select')?.includes('entity_refs')) {
       return Response.json({ message: 'down' }, { status: 500 });
     }
+    messagesRead = true;
     const rows = select(thread, url.searchParams);
     if (method === 'DELETE') {
       for (const row of rows) thread.splice(thread.indexOf(row), 1);
@@ -151,6 +181,9 @@ async function runTurn(
   added = 0;
   extras = turnExtras;
   writes = [];
+  expired = [];
+  messagesRead = false;
+  openActionIds = [];
   const realFetch = globalThis.fetch;
   const env = { GEMINI_API_KEY: 'test', SUPER_ADMIN_EMAILS: USER.email };
   for (const [key, value] of Object.entries(env)) Deno.env.set(key, value);
@@ -167,7 +200,7 @@ async function runTurn(
       })
     );
     const { success } = await response.json();
-    return { success, ids: thread.map((row) => row.id), prompts, writes };
+    return { success, ids: thread.map((row) => row.id), prompts, writes, expired, openActionIds };
   } finally {
     globalThis.fetch = realFetch;
     for (const key of Object.keys(env)) Deno.env.delete(key);
@@ -225,4 +258,33 @@ Deno.test('a replacement applies no changes when another tab changed the chat', 
   const raced = await runTurn(ask, 'answers', { cancelsInvitation: true, otherTab: true });
   assertEquals([raced.success, raced.writes], [false, []]);
   assertEquals(raced.ids, ['q1', 'a1', 'q2', 'a2', 'new1']);
+});
+
+Deno.test(
+  'a replacement is refused when the chat has a newer message than the host sees',
+  async () => {
+    for (const body of [regenerate, edit]) {
+      const stale = await runTurn({ ...body, lastMessageId: 'a1' }, 'answers');
+      assertEquals([stale.success, stale.prompts.length], [false, 0]);
+      assertEquals(stale.ids, ['q1', 'a1', 'q2', 'a2']);
+
+      const current = await runTurn({ ...body, lastMessageId: 'a2' }, 'answers');
+      assertEquals(current.success, true);
+    }
+  }
+);
+
+Deno.test('a replacement that is not saved closes only its own proposal', async () => {
+  const turn = await runTurn(
+    { editMessageId: 'q2', message: 'Invite new@example.test to the team' },
+    'save fails',
+    { proposesInvite: true }
+  );
+  assertEquals([turn.success, turn.expired], [false, ['eq.this-turn eq.q2']]);
+});
+
+Deno.test('a save is checked against the proposals open before the chat was read', async () => {
+  for (const body of [regenerate, edit]) {
+    assertEquals((await runTurn(body, 'answers')).openActionIds, ['open-a2']);
+  }
 });

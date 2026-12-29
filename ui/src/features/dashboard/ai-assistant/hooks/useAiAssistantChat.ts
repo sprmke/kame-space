@@ -38,6 +38,7 @@ import {
   patchActionPlanStatus,
   patchDynamicFormStatus,
 } from '@/features/dashboard/ai-assistant/lib/chatBlockDisplay';
+import { assistantBlocksToPlainText } from '@/features/dashboard/ai-assistant/lib/messagePlainText';
 import { useOrgScopeKey, useOrgSlugParam } from '@/features/dashboard/org/lib/adminApiScope';
 
 export type ChatThreadMessage = {
@@ -51,13 +52,15 @@ export type ChatThreadMessage = {
   persisted?: boolean;
 };
 
-/** Text + pins of a turn the host stopped before it was saved — offered back to the composer. */
-export type CancelledDraft = { text: string; attachedContext: AttachedContextItem[] };
+/** Text + pins of a stopped turn or failed edit that was not saved — offered back to the composer. */
+export type CancelledDraft = {
+  text: string;
+  attachedContext: AttachedContextItem[];
+  /** The chat it was sent in; the host may have opened another one since. */
+  conversationId: string | null;
+};
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-/** An edit whose turn failed: the message it would have replaced, and the new text. */
-export type FailedEdit = { messageId: string; text: string };
 
 /** Last turn that errored; `started` means the server already saved the user message. */
 type FailedTurn = { payload: ChatSendInput; started: boolean; localUserId?: string };
@@ -100,7 +103,6 @@ export function useAiAssistantChat(pageContext: PageContext) {
   /** AI switch the last turn hit. Org / property blocks show the Settings card instead of an error. */
   const [aiBlocker, setAiBlocker] = useState<AssistantAiBlocker | null>(null);
   const [cancelledDraft, setCancelledDraft] = useState<CancelledDraft | null>(null);
-  const [failedEdit, setFailedEdit] = useState<FailedEdit | null>(null);
   const [failedTurn, setFailedTurn] = useState<FailedTurn | null>(null);
 
   const invalidateUsage = useCallback(() => {
@@ -137,7 +139,6 @@ export function useAiAssistantChat(pageContext: PageContext) {
       setPending(true);
       setError(null);
       setCancelledDraft(null);
-      setFailedEdit(null);
       setFailedTurn(null);
       setPartialCancelEffects(null);
       try {
@@ -167,7 +168,6 @@ export function useAiAssistantChat(pageContext: PageContext) {
     resetTurnState();
     setPartialCancelEffects(null);
     setCancelledDraft(null);
-    setFailedEdit(null);
     setFailedTurn(null);
     setPending(false);
   }, [resetTurnState]);
@@ -224,60 +224,82 @@ export function useAiAssistantChat(pageContext: PageContext) {
       const controller = new AbortController();
       abortRef.current = controller;
 
-      /** The saved question this turn answers, from `turn_started`. */
-      let questionId: string | undefined;
+      let turnConversationId = conversationId;
+      const giveTextBack = () =>
+        setCancelledDraft({
+          text: displayText,
+          attachedContext,
+          conversationId: turnConversationId,
+        });
+      const ownsChat = () => abortRef.current === controller;
 
-      const reopenEdit = () => {
-        if (options?.editMessageId) {
-          setFailedEdit({ messageId: options.editMessageId, text: displayText });
-        }
-      };
+      /** The id a replacement's answer gets when it is saved, from `turn_started`. */
+      let answerId: string | undefined;
 
       /**
-       * A failed or stopped regenerate or edit replaced nothing on the server, so show its
-       * messages again. Returns true when the new answer was saved before the connection ended.
+       * After a failed or stopped regenerate or edit: shows the new answer when it was saved after
+       * all (returns true), else the saved messages, with the edited text back in the composer.
        */
-      const restoreReplacedMessages = async (
-        err: unknown,
-        serverReported = false
-      ): Promise<boolean> => {
+      const restoreReplacedMessages = async (interrupted: boolean): Promise<boolean> => {
         const previous = options?.previousMessages;
-        if (!conversationId || !previous || abortRef.current !== controller) return false;
-        setMessages(previous);
-        resetTurnState();
-        if (!serverReported && (isInterruptedStreamError(err) || isAbortError(err))) {
-          const lastSavedId = previous.filter((msg) => msg.persisted).at(-1)?.id;
-          let rows: Awaited<ReturnType<typeof fetchAiAssistantConversationMessages>> | null = null;
-          const has = (id?: string) => Boolean(rows?.messages.some((row) => row.id === id));
-          for (let check = 0; check < 3; check += 1) {
-            await wait(1200);
-            rows = await Promise.race([
-              fetchAiAssistantConversationMessages(conversationId).catch(() => null),
-              wait(2000).then(() => null),
-            ]);
-            // The host opened another chat meanwhile.
-            if (abortRef.current !== controller) return true;
-            // The server saves this turn's question and answer and drops the old ones in one step.
-            if (rows && has(questionId) && !has(lastSavedId)) {
-              setMessages(rowsToThread(rows.messages));
-              setFeedbackState(rows.feedback ?? {});
-              return true;
-            }
-          }
+        if (!conversationId || !previous) return false;
+        if (ownsChat()) {
+          setStreamingText('');
+          setTurnProgress({
+            steps: [{ id: 'checking', label: 'Checking what was saved', status: 'active' }],
+          });
         }
-        reopenEdit();
+        let saved: Awaited<ReturnType<typeof fetchAiAssistantConversationMessages>> | null = null;
+        let answerIndex = -1;
+        // An interrupted turn may still be saving; one the server ended is over.
+        for (let check = 0; check < (interrupted ? 3 : 1) && answerIndex < 0; check += 1) {
+          if (interrupted) await wait(1200);
+          const latest = await Promise.race([
+            fetchAiAssistantConversationMessages(conversationId).catch(() => null),
+            wait(2000).then(() => null),
+          ]);
+          saved = latest ?? saved;
+          answerIndex = saved?.messages.findIndex((row) => row.id === answerId) ?? -1;
+        }
+        if (answerIndex < 0 && options.editMessageId) giveTextBack();
+        // The host opened another chat meanwhile.
+        if (!ownsChat()) return true;
+        // Saved rows do not have the pins a message was sent with, so take those from the screen.
+        const thread = saved
+          ? rowsToThread(saved.messages).map((row, index) => ({
+              ...row,
+              attachedContext:
+                index === answerIndex - 1
+                  ? attachedContext
+                  : previous.find((msg) => msg.id === row.id)?.attachedContext,
+            }))
+          : previous;
+        if (saved) setFeedbackState(saved.feedback ?? {});
+        setMessages(thread);
+        if (answerIndex >= 0) {
+          invalidateUsage();
+          invalidateConversations();
+          return true;
+        }
         return false;
       };
 
       const applySuccessfulTurn = (res: StreamChatMessageResult) => {
+        // No saved answer (the assistant's own message limit): nothing was replaced.
+        const replacementRefused = !res.messageId && options?.previousMessages;
+        if (replacementRefused && options.editMessageId) giveTextBack();
+        // The host opened another chat meanwhile.
+        if (!ownsChat()) return;
         const isNewConversation = res.conversationId !== conversationId;
         setConversationId(res.conversationId);
+        if (replacementRefused) {
+          setMessages(replacementRefused);
+          setError(assistantBlocksToPlainText(res.blocks));
+          return;
+        }
         setUpgradeHook(Boolean(res.upgradeHook));
-        // No saved answer (the assistant's own message limit): nothing was replaced.
-        const kept = res.messageId ? undefined : options?.previousMessages;
-        if (kept) reopenEdit();
         setMessages((prev) => [
-          ...(kept ?? prev).map((msg) =>
+          ...prev.map((msg) =>
             msg.id === localUserId && res.userMessageId
               ? { ...msg, id: res.userMessageId, persisted: true }
               : msg
@@ -299,9 +321,11 @@ export function useAiAssistantChat(pageContext: PageContext) {
       const streamHandlers = {
         signal: controller.signal,
         onEvent: (event: AssistantStreamEvent) => {
+          if (!ownsChat()) return;
           if (event.type === 'turn_started' && event.conversationId) {
             turnStarted = true;
-            questionId = event.userMessageId;
+            answerId = event.messageId;
+            turnConversationId = event.conversationId;
             setConversationId(event.conversationId);
             return;
           }
@@ -333,22 +357,28 @@ export function useAiAssistantChat(pageContext: PageContext) {
             attachments: attachments.length > 0 ? attachments : undefined,
             regenerate: options?.regenerate === true,
             editMessageId: options?.editMessageId,
+            lastMessageId: options?.previousMessages?.filter((msg) => msg.persisted).at(-1)?.id,
           },
           streamHandlers
         );
         applySuccessfulTurn(res);
       } catch (err) {
+        const appliedEffects =
+          err instanceof AssistantStreamAbortedError ? (err.appliedEffects ?? []) : [];
+        if (!ownsChat()) {
+          if (options?.previousMessages) await restoreReplacedMessages(true);
+          else if (isAbortError(err) && appliedEffects.length === 0 && displayText) giveTextBack();
+          return;
+        }
         if (isAbortError(err)) {
-          const appliedEffects =
-            err instanceof AssistantStreamAbortedError ? (err.appliedEffects ?? []) : [];
           if (appliedEffects.length > 0) setPartialCancelEffects(appliedEffects);
           if (options?.previousMessages) {
-            await restoreReplacedMessages(err, appliedEffects.length > 0);
+            await restoreReplacedMessages(appliedEffects.length === 0);
             return;
           }
           // Nothing was applied: the server dropped the user row, so hand the text back.
           if (appliedEffects.length === 0 && !options?.regenerate && displayText) {
-            setCancelledDraft({ text: displayText, attachedContext });
+            giveTextBack();
           }
           const reloadId =
             conversationId ??
@@ -356,7 +386,7 @@ export function useAiAssistantChat(pageContext: PageContext) {
           if (reloadId) {
             try {
               const res = await fetchAiAssistantConversationMessages(reloadId);
-              if (abortRef.current !== controller) return;
+              if (!ownsChat()) return;
               setMessages(rowsToThread(res.messages));
               setFeedbackState(res.feedback ?? {});
             } catch {
@@ -370,7 +400,7 @@ export function useAiAssistantChat(pageContext: PageContext) {
           return;
         }
 
-        if (await restoreReplacedMessages(err)) return;
+        if (await restoreReplacedMessages(isInterruptedStreamError(err))) return;
 
         // Local `functions serve` hot-reload (and similar) cuts SSE mid-flight —
         // recover once via regenerate so the host doesn't see a raw "network error".
@@ -430,7 +460,7 @@ export function useAiAssistantChat(pageContext: PageContext) {
         if (isUpgradeHook) setUpgradeHook(true);
       } finally {
         // Another chat opened meanwhile owns the busy state now.
-        if (abortRef.current === controller) {
+        if (ownsChat()) {
           abortRef.current = null;
           resetTurnState();
           setPending(false);
@@ -608,7 +638,6 @@ export function useAiAssistantChat(pageContext: PageContext) {
   );
 
   const consumeCancelledDraft = useCallback(() => setCancelledDraft(null), []);
-  const discardFailedEdit = useCallback(() => setFailedEdit(null), []);
 
   /** Retry after an error: regenerate when the user row was saved, else resend it fresh. */
   const retryFailedTurn = useCallback(async () => {
@@ -654,7 +683,6 @@ export function useAiAssistantChat(pageContext: PageContext) {
     aiBlocker,
     canRegenerate,
     cancelledDraft,
-    failedEdit,
     canRetry: failedTurn != null && !sending && !pending,
     retryFailedTurn,
     sendMessage,
@@ -668,7 +696,6 @@ export function useAiAssistantChat(pageContext: PageContext) {
     loadConversation,
     startNewConversation,
     consumeCancelledDraft,
-    discardFailedEdit,
   };
 }
 

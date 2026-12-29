@@ -20,7 +20,8 @@ export type AssistantStreamTaskPlanStep = {
 };
 
 export type AssistantStreamEvent =
-  | { type: 'turn_started'; conversationId: string; userMessageId?: string }
+  /** `messageId`: the id the answer of a regenerate or edit gets once it is saved. */
+  | { type: 'turn_started'; conversationId: string; messageId?: string }
   | { type: 'phase'; phase: AssistantStreamPhase; label?: string }
   | { type: 'tool_start'; toolName: string; label: string; stepId?: string }
   | {

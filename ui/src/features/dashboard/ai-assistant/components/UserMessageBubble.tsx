@@ -16,8 +16,6 @@ type Props = {
   editing: boolean;
   /** A turn is running, so an edit cannot be sent yet. */
   busy: boolean;
-  /** What the editor opens with. */
-  editText: string;
   onStartEdit: () => void;
   onCancelEdit: () => void;
   onSubmitEdit: (text: string) => void;
@@ -29,24 +27,23 @@ export function UserMessageBubble({
   canEdit,
   editing,
   busy,
-  editText,
   onStartEdit,
   onCancelEdit,
   onSubmitEdit,
   surface,
 }: Props) {
-  const [draft, setDraft] = useState(editText);
+  const [draft, setDraft] = useState(message.text ?? '');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!editing) return;
-    setDraft(editText);
+    setDraft(message.text ?? '');
     const node = textareaRef.current;
     if (node) {
       node.focus();
       node.setSelectionRange(node.value.length, node.value.length);
     }
-  }, [editing, editText]);
+  }, [editing, message.text]);
 
   if (editing) {
     const trimmed = draft.trim();
