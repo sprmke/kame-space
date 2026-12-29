@@ -143,6 +143,8 @@ export async function runChain<T>(
     notConfigured: () => AiProviderError;
     pii: boolean;
     onTrip?: (trip: BreakerTrip) => void;
+    /** A failure this returns true for ends the call: no other step gets the request. */
+    stopOn?: (err: AiProviderError) => boolean;
   }
 ): Promise<ChainResult<T>> {
   const started = Date.now();
@@ -197,7 +199,7 @@ export async function runChain<T>(
       const trip = cutByDeadline ? null : recordFailure(step, err, Date.now());
       if (trip) options.onTrip?.(trip);
       lastError = err;
-      if (streamed || !failsOver(err)) throw err;
+      if (streamed || !failsOver(err) || options.stopOn?.(err)) throw err;
       if (err.code === 'empty_response') {
         if (emptyRetried) throw err;
         emptyRetried = true;

@@ -24,7 +24,8 @@
  */
 
 import { generateText } from './ai/llmClient.ts';
-import { isGeminiConfigured } from './ai/llmTransport.ts';
+import { AiProviderError, isGeminiConfigured } from './ai/llmTransport.ts';
+import { isPolicyRejection } from './ai/policyRefusal.ts';
 import { definePrompt } from './ai/prompt.ts';
 import { withUntrustedDataRule, wrapUntrusted } from './ai/untrusted.ts';
 import { resolveAmenityLabels } from './publicPropertyAmenities.ts';
@@ -212,13 +213,16 @@ export type EnhanceMarketingImagePromptResult = {
   prompt: string;
   /** True only when the LLM rewrite ran and its output was used. */
   enhanced: boolean;
+  /** The provider refused the prompt itself: stop, never send it to an image model. */
+  refused?: boolean;
 };
 
 /**
  * Rewrites the host's shorthand into a full scene description. Fail-open: any error,
  * non-ok response, empty output, or timeout falls back to the structured prompt and
  * returns `enhanced: false` — it never throws, so a caller can await this unconditionally
- * without a try/catch of its own.
+ * without a try/catch of its own. A refusal is not a failure: it comes back as `refused`, and the
+ * caller must not send the prompt to any image model.
  */
 export async function enhanceMarketingImagePrompt(
   input: EnhanceMarketingImagePromptInput
@@ -236,11 +240,11 @@ export async function enhanceMarketingImagePrompt(
 
   const systemPrompt = withUntrustedDataRule(
     'You expand short image requests for a vacation-rental marketing tool into one ' +
-    'detailed scene description for a photorealistic image model. Follow this shape: ' +
-    'subject and action, setting, lighting, camera angle and lens, in flowing sentences ' +
-    '(not a keyword list). Stay under 120 words. Do not invent people, brand names, or ' +
-    "text to render. Do not contradict the host's request. Output only the finished " +
-    'scene description, nothing else. No preamble, no quotes, no labels.'
+      'detailed scene description for a photorealistic image model. Follow this shape: ' +
+      'subject and action, setting, lighting, camera angle and lens, in flowing sentences ' +
+      '(not a keyword list). Stay under 120 words. Do not invent people, brand names, or ' +
+      "text to render. Do not contradict the host's request. Output only the finished " +
+      'scene description, nothing else. No preamble, no quotes, no labels.'
   );
 
   const userPrompt = [
@@ -266,6 +270,7 @@ export async function enhanceMarketingImagePrompt(
       // Fail-open + latency-critical: each key gets one attempt with its own timeout (a dead
       // first key must never starve a healthy second key), no same-key retry, no fallback.
       attemptsPerKey: 1,
+      stopOnRefusal: true,
       timeoutMs: ENHANCE_TIMEOUT_MS,
       cache: {},
       // Absorbed as platform cost, not host credits — "Decision 2" in the plan doc.
@@ -281,6 +286,9 @@ export async function enhanceMarketingImagePrompt(
     if (!text) return { prompt: fallback, enhanced: false };
     return { prompt: text, enhanced: true };
   } catch (err) {
+    if (err instanceof AiProviderError && isPolicyRejection(err)) {
+      return { prompt: fallback, enhanced: false, refused: true };
+    }
     console.warn('[marketingImagePromptBuilder] enhancement failed open:', (err as Error).message);
     return { prompt: fallback, enhanced: false };
   }

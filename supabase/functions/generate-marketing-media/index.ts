@@ -62,6 +62,7 @@ import {
 } from '../_shared/marketingGenerationJobs.ts';
 import {
   generateMarketingImage,
+  GenerationSafetyError,
   imageCreditCapUsd,
   isGenerationSafetyError,
   loadReferenceImages,
@@ -74,6 +75,7 @@ import {
   buildImageEditPrompt,
   buildStructuredImagePrompt,
   enhanceMarketingImagePrompt,
+  type EnhanceMarketingImagePromptResult,
   type MarketingImagePropertyContext,
 } from '../_shared/marketingImagePromptBuilder.ts';
 import { startMarketingVideoJob } from '../_shared/marketingVideoGenerationAi.ts';
@@ -382,7 +384,7 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
   const trendContext = trend.ok ? trend.context : null;
   const modelPrompt = trendContext ? `${prompt}\n\n${buildTrendPromptBlock(trendContext)}` : prompt;
 
-  const enhancement = plan.parentJobId
+  const enhancement: EnhanceMarketingImagePromptResult = plan.parentJobId
     ? {
         prompt: buildImageEditPrompt({ instruction: prompt, aspectRatio: options.aspectRatio }),
         enhanced: false,
@@ -445,6 +447,8 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
   const jobId = String(job.id);
 
   try {
+    // Refused while it was being improved: no image model gets it, on any provider.
+    if (enhancement.refused) throw new GenerationSafetyError();
     const generated = await generateMarketingImage({
       config: options.config,
       prompt: enhancement.prompt,

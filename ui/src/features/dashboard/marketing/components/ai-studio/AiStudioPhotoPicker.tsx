@@ -25,6 +25,8 @@ type Props = {
   onAdd: (reference: MarketingGenerationReference) => void;
   onRemove: (referenceId: string) => void;
   maxPhotos: number;
+  /** Why these photos cannot be used together, shown under them. */
+  problem?: string | null;
   disabled?: boolean;
   /** Video: one photo that becomes the first frame. Veo takes JPEG, PNG or WebP only;
    *  leaving HEIC out of `accept` makes iOS convert to JPEG on pick. */
@@ -47,6 +49,7 @@ export function AiStudioPhotoPicker({
   onAdd,
   onRemove,
   maxPhotos,
+  problem = null,
   disabled,
   startFrame = false,
   need = null,
@@ -289,6 +292,12 @@ export function AiStudioPhotoPicker({
           )}
         </div>
       )}
+
+      {problem ? (
+        <p role="alert" className="text-destructive text-xs">
+          {problem}
+        </p>
+      ) : null}
 
       <input
         ref={inputRef}

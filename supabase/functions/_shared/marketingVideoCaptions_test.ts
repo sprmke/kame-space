@@ -71,6 +71,13 @@ Deno.test('normalizeWords cleans, orders and caps what Whisper sends', () => {
   }
 });
 
+Deno.test('normalizeWords drops words without a time', () => {
+  assertEquals(
+    normalizeWords([{ word: 'untimed' }, { word: 'nan', start: NaN, end: 1 }], 60_000),
+    []
+  );
+});
+
 Deno.test('normalizeWords stops at the time limit and at the word cap', () => {
   const late = normalizeWords(
     [

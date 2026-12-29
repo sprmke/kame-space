@@ -130,8 +130,9 @@ export function normalizeWords(raw: unknown, maxMs: number): CaptionWord[] {
   for (const entry of raw as RawWord[]) {
     if (words.length >= CAPTION_MAX_WORDS) break;
     const text = typeof entry?.word === 'string' ? entry.word.trim() : '';
-    if (!text) continue;
-    const start = typeof entry.start === 'number' && Number.isFinite(entry.start) ? entry.start : 0;
+    // A word without a time cannot be placed, and must not look like speech at 0:00.
+    if (!text || typeof entry.start !== 'number' || !Number.isFinite(entry.start)) continue;
+    const { start } = entry;
     const end = typeof entry.end === 'number' && Number.isFinite(entry.end) ? entry.end : start;
     let startMs = Math.max(cursor, Math.round(start * 1000));
     if (startMs >= maxMs) break;

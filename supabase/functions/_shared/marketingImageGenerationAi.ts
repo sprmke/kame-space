@@ -18,6 +18,7 @@ import {
   type AiProvider,
   type TransportOptions,
 } from './ai/llmTransport.ts';
+import { GEMINI_POLICY_FINISH_REASONS, isPolicyRejection } from './ai/policyRefusal.ts';
 import { recordProviderSpend, stepsWithinBudget } from './ai/providerBudget.ts';
 import { isProviderConfigured, providerKeys, type ProviderId } from './ai/providers.ts';
 import {
@@ -195,35 +196,6 @@ const OPENAI_EDIT_MIME_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 type ImageStep = (typeof IMAGE_STEPS)[number];
-
-/** Every documented policy stop. The prompt and photos must not go on to another provider. */
-const GEMINI_POLICY_FINISH_REASONS: ReadonlySet<string> = new Set([
-  'SAFETY',
-  'PROHIBITED_CONTENT',
-  'IMAGE_SAFETY',
-  'IMAGE_PROHIBITED_CONTENT',
-  'BLOCKLIST',
-  'SPII',
-  'RECITATION',
-  'IMAGE_RECITATION',
-  'ESCALATION',
-  'PUP_LIMITED_DISABLED',
-]);
-
-const POLICY_VENDOR_CODES: ReadonlySet<string> = new Set([
-  'moderation_blocked',
-  'content_policy_violation',
-]);
-
-/** Either vendor refused the prompt or a photo with an HTTP error instead of a finish reason. */
-function isPolicyRejection(err: AiProviderError): boolean {
-  if (err.vendorCode && POLICY_VENDOR_CODES.has(err.vendorCode)) return true;
-  // A 401 or 403 reads as a key problem to the transport, but its message can still be a refusal.
-  return (
-    (err.code === 'bad_request' || err.code === 'auth') &&
-    /safety|moderation|responsible ai|prohibited|(content|usage) polic/i.test(err.message)
-  );
-}
 
 /** The model could not produce an image this time; another provider may. */
 class NoImageError extends GenerationProviderError {}

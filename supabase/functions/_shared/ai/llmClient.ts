@@ -60,6 +60,7 @@ import {
   type LlmPart,
   type NeutralRequest,
 } from './providerAdapters.ts';
+import { assertNotRefused, isPolicyRejection } from './policyRefusal.ts';
 import type { PromptRef } from './prompt.ts';
 import { recordProviderSpend } from './providerBudget.ts';
 import {
@@ -103,6 +104,9 @@ export type LlmRequest = {
   /** Attempts per key for transient failures (default 2). Use 1 on latency-critical, fail-open paths. */
   attemptsPerKey?: number;
   signal?: AbortSignal;
+  /** End the call when a provider refuses the prompt (`isPolicyRejection`): no other key or step
+   * gets it, and the caller sees the refusal. By default a refusal is an empty answer. */
+  stopOnRefusal?: boolean;
   /** Short-term response cache (aiQuotaCache). `shouldStore` lets callers cache only accepted output. */
   cache?: { extras?: Record<string, unknown>; shouldStore?: (text: string) => boolean };
   /** Gemini responseSchema (OpenAPI subset). Switches every provider to JSON mode. */
@@ -152,28 +156,32 @@ type RawCompletion = Completion & {
 function callStep(
   step: ChainStep,
   neutral: NeutralRequest,
-  transport: TransportOptions & { sessionId?: string }
+  { stopOnRefusal, ...rest }: TransportOptions & { sessionId?: string; stopOnRefusal?: boolean }
 ): Promise<Completion> {
   const { provider, model } = step;
   const keys = providerKeys(provider);
+  const transport = stopOnRefusal ? { ...rest, stopOn: isPolicyRejection } : rest;
+  const checked = (json: unknown) => {
+    if (stopOnRefusal) assertNotRefused(providerVendor(provider), json);
+    return json;
+  };
   switch (provider) {
     case 'gemini_free':
     case 'gemini_paid':
       return geminiRequest(geminiModelPath(model, 'generateContent'), buildGeminiBody(neutral), {
         ...transport,
         keys,
-      }).then(parseGeminiResponse);
+      })
+        .then(checked)
+        .then(parseGeminiResponse);
     case 'anthropic':
-      return anthropicMessages(keys, buildAnthropicBody(model, neutral), transport).then(
-        parseAnthropicResponse
-      );
+      return anthropicMessages(keys, buildAnthropicBody(model, neutral), transport)
+        .then(checked)
+        .then(parseAnthropicResponse);
     default:
-      return chatCompletion(
-        provider,
-        keys,
-        buildChatBody(provider, model, neutral),
-        transport
-      ).then((json) => parseChatResponse(provider, json));
+      return chatCompletion(provider, keys, buildChatBody(provider, model, neutral), transport)
+        .then(checked)
+        .then((json) => parseChatResponse(provider, json));
   }
 }
 
@@ -227,6 +235,7 @@ async function callProviders(
         attemptsPerKey: req.attemptsPerKey,
         deadlineAt: ctx.deadlineAt,
         sessionId: requestId,
+        stopOnRefusal: req.stopOnRefusal,
       }).then(
         (completion) => ({ ...completion, model: step.model }),
         (err) => meterFailedStep(step, err)
@@ -234,6 +243,7 @@ async function callProviders(
     {
       deadlineMs: config.deadlineMs,
       pii: config.pii,
+      stopOn: req.stopOnRefusal ? isPolicyRejection : undefined,
       onTrip:
         organizationId && mode !== 'none' ? (trip) => void reportBreakerTrip(trip) : undefined,
       notConfigured: () =>

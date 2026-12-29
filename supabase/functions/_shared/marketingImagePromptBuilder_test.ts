@@ -16,6 +16,7 @@ import {
   resolvePlatformIntent,
   type MarketingImagePropertyContext,
 } from './marketingImagePromptBuilder.ts';
+import { resetBreakersForTests } from './ai/chainRunner.ts';
 import { resetKeyRotationForTests } from './ai/llmTransport.ts';
 
 const realFetch = globalThis.fetch;
@@ -276,6 +277,61 @@ Deno.test('enhanceMarketingImagePrompt: fail-open when the model returns no usab
     }
   )
 );
+
+/** Every way a provider can refuse the prompt while it is being improved. */
+const REFUSALS: Array<[string, unknown, number]> = [
+  ['a blocked prompt', { promptFeedback: { blockReason: 'SAFETY' } }, 200],
+  ['an undocumented block reason', { promptFeedback: { blockReason: 'OTHER' } }, 200],
+  ['a policy finish', { candidates: [{ finishReason: 'PROHIBITED_CONTENT' }] }, 200],
+  [
+    'a policy finish after some text',
+    { candidates: [{ finishReason: 'SAFETY', content: { parts: [{ text: 'A wide' }] } }] },
+    200,
+  ],
+  ['a 400 policy error', { error: { message: 'Blocked by our safety system.' } }, 400],
+  ['a 403 policy error', { error: { message: 'Violates the content policy.' } }, 403],
+];
+
+for (const [name, body, status] of REFUSALS) {
+  Deno.test(`enhanceMarketingImagePrompt: ${name} is a refusal and asks nobody else`, () =>
+    withEnv(
+      {
+        GEMINI_API_KEY: 'paid',
+        GEMINI_API_KEYS: 'free-a,free-b',
+        OPENAI_API_KEY: 'openai',
+        AI_CHAIN_OVERRIDE_MARKETING_IMAGE_PROMPT_ENHANCE: 'gemini_free,gemini_paid,openai',
+        AI_RESPONSE_CACHE_DISABLED: '1',
+      },
+      async () => {
+        resetKeyRotationForTests();
+        resetBreakersForTests();
+        const modelCalls: string[] = [];
+        globalThis.fetch = ((input: string | URL | Request) => {
+          const url = String(input instanceof Request ? input.url : input);
+          if (!/googleapis|openai/.test(url)) return Promise.resolve(jsonResponse([]));
+          modelCalls.push(url);
+          return Promise.resolve(jsonResponse(body, status));
+        }) as typeof fetch;
+        try {
+          const result = await enhanceMarketingImagePrompt({
+            organizationId: 'org-1',
+            propertyId: 'prop-1',
+            prompt: 'bright living room',
+            aspectRatio: '1:1',
+            property: PROPERTY,
+            hasReferenceImages: false,
+          });
+          assertEquals(result.refused, true);
+          assertEquals(result.enhanced, false);
+          assertEquals(modelCalls.length, 1);
+        } finally {
+          restoreFetch();
+          resetBreakersForTests();
+        }
+      }
+    )
+  );
+}
 
 /**
  * Regression test for a real bug caught by live-key testing: the per-attempt
