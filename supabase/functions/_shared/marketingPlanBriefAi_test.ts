@@ -29,8 +29,16 @@ const ITEMS: PlanBriefItemInput[] = [
 ];
 
 /** A stub model that answers each item with `answerKey(key it was given)`. */
-function stubModel(answerKey: (key: string) => string, extraIds: string[]): void {
-  globalThis.fetch = ((_input: string | URL | Request, init?: RequestInit) => {
+function stubModel(
+  answerKey: (key: string) => string,
+  extraIds: string[],
+  geminiDown: boolean
+): void {
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (geminiDown && new URL(url).hostname === 'generativelanguage.googleapis.com') {
+      return Promise.resolve(new Response('down', { status: 503 }));
+    }
     const keys = [...String(init?.body ?? '').matchAll(/itemKey=([^\s|\\]+)/g)].map((m) => m[1]);
     const items = [...keys.map(answerKey), ...extraIds].map((itemKey) => ({
       itemKey,
@@ -65,7 +73,7 @@ async function draftWith(
   answerKey: (key: string) => string,
   items: PlanBriefItemInput[] = ITEMS,
   extraIds: string[] = [],
-  provider = 'gemini_free'
+  geminiDown = false
 ) {
   const realFetch = globalThis.fetch;
   const saved = ENV_KEYS.map((k) => [k, Deno.env.get(k)] as const);
@@ -74,10 +82,10 @@ async function draftWith(
   Deno.env.set('AI_RESPONSE_CACHE_DISABLED', '1');
   Deno.env.delete('GEMINI_MODEL_OVERRIDE');
   Deno.env.delete('GEMINI_MODEL_OVERRIDE_MARKETING_PLAN_BRIEF');
-  Deno.env.set('AI_CHAIN_OVERRIDE_MARKETING_PLAN_BRIEF', provider);
+  Deno.env.set('AI_CHAIN_OVERRIDE_MARKETING_PLAN_BRIEF', 'gemini_free,openai');
   resetKeyRotationForTests();
   resetBreakersForTests();
-  stubModel(answerKey, extraIds);
+  stubModel(answerKey, extraIds, geminiDown);
   try {
     return await draftPlanBriefs(
       {
@@ -137,5 +145,5 @@ Deno.test('draftPlanBriefs - an item left out of a long prompt gets no AI copy',
 
 Deno.test('draftPlanBriefs - reports the model that answered', async () => {
   assertEquals((await draftWith((key) => key)).model, 'gemini-2.5-flash');
-  assertEquals((await draftWith((key) => key, ITEMS, [], 'openai')).model, 'gpt-5.4-mini');
+  assertEquals((await draftWith((key) => key, ITEMS, [], true)).model, 'gpt-5.4-mini');
 });
