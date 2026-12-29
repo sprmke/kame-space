@@ -57,8 +57,7 @@ export type PlanBriefPromptInput = {
 const LANGUAGE_RULE: Record<PlanBriefPromptInput['language'], string> = {
   en: 'Write in English.',
   fil: 'Write in Filipino. Keep sentences short and natural.',
-  taglish:
-    'Write in Taglish: mostly English with natural Filipino words where a host would use them.',
+  taglish: 'Write in Taglish: mostly English with natural Filipino words where a host would use them.',
 };
 
 const PLAN_ITEMS_MAX_CHARS = 6_000;
@@ -66,7 +65,7 @@ const PLAN_ITEMS_MAX_CHARS = 6_000;
 export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
   system: string;
   user: string;
-  /** Keys of the items that fit in the prompt. */
+  /** Keys of the items in the prompt; a long plan does not fit. */
   sentKeys: string[];
 } {
   const system = [
@@ -96,8 +95,9 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
       `  why: ${item.evidence}`,
       `  claims: ${item.claimsSummary || 'none'}`,
     ].join('\n');
-    itemChars += line.length + 1;
-    if (itemChars > PLAN_ITEMS_MAX_CHARS) break;
+    itemChars += line.length + (itemLines.length > 0 ? 1 : 0);
+    // The first item always goes in, so a single-item rewrite is never empty.
+    if (itemLines.length > 0 && itemChars > PLAN_ITEMS_MAX_CHARS) break;
     itemLines.push(line);
     sentKeys.push(item.key);
   }
