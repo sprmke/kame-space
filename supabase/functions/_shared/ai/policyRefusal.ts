@@ -41,6 +41,7 @@ const POLICY_WORDS = /safety|moderation|responsible ai|prohibited|(content|usage
 const ACCOUNT_ERROR = new RegExp(
   `^(${[
     'API key (not valid|not found|expired)',
+    'Your API key was reported',
     'Incorrect API key provided',
     "You didn't provide an API key",
     'Request (had invalid|is missing required) authentication credential',

@@ -77,6 +77,7 @@ Deno.test('isPolicyRejection: a key, account or region problem is not a refusal'
     [401, 'Request had invalid authentication credentials.'],
     [401, 'Incorrect API key provided.'],
     [403, 'The caller does not have permission'],
+    [403, 'Your API key was reported as leaked. Please use another API key.'],
     [403, 'Your organization must be verified to use this model.'],
     [403, 'Country, region, or territory not supported'],
     [403, 'Your project has been denied access. Please contact support.'],

@@ -454,6 +454,9 @@ Deno.test('imageCreditCapUsd: a fallback image costs the host at most the shown 
   assertEquals(imageCreditCapUsd('gemini', 'premium', '4K'), undefined);
   assertEquals(imageCreditCapUsd('openai', 'premium', '4K'), estimateImageCostUsd('premium', '4K'));
   assertEquals(imageCreditCapUsd('openai', 'draft', '1K'), estimateImageCostUsd('draft', '1K'));
+  // The 2K estimate is the 4K price, so Gemini's own 2K price is the lower one.
+  assertEquals(imageCreditCapUsd('openai', 'standard', '2K'), 0.101);
+  assertEquals(imageCreditCapUsd('openai', 'premium', '2K'), 0.134);
   assertEquals(imageCreditCapUsd('openai', 'unknown', '1K'), undefined);
 });
 

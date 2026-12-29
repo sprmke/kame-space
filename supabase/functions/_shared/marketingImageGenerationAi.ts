@@ -503,9 +503,17 @@ async function generateWithOpenAi(
 const isImageSize = (value: string): value is ImageSize =>
   (IMAGE_SIZES as readonly string[]).includes(value);
 
+/** What Gemini lists for a 2K image. The estimate table uses the 4K price for that size. */
+const GEMINI_2K_LIST_USD = {
+  draft: 0.0336,
+  standard: 0.101,
+  premium: 0.134,
+};
+
 /**
  * Host credits for an image a fallback provider answered: at most the estimate the host saw
- * before generating, so a fallback never raises what hosts pay (as #856 does for text).
+ * before generating and at most Gemini's own list price, so a fallback never raises what hosts
+ * pay (as #856 does for text).
  */
 export function imageCreditCapUsd(
   provider: string,
@@ -513,5 +521,6 @@ export function imageCreditCapUsd(
   size: string
 ): number | undefined {
   if (provider === 'gemini' || !isGenerationTier(tier) || !isImageSize(size)) return undefined;
-  return estimateImageCostUsd(tier, size);
+  const estimate = estimateImageCostUsd(tier, size);
+  return size === '2K' ? Math.min(estimate, GEMINI_2K_LIST_USD[tier]) : estimate;
 }
