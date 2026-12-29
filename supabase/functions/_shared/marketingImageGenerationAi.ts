@@ -39,7 +39,11 @@ import {
   isGenerationTier,
   type ImageSize,
 } from './marketingGenerationPricing.ts';
-import { extensionForVisualMime, readImageDimensions } from './marketingGenerationStorage.ts';
+import {
+  extensionForVisualMime,
+  isDegenerateGeneratedImage,
+  readImageDimensions,
+} from './marketingGenerationStorage.ts';
 import { IMAGE_SYSTEM_INSTRUCTION } from './marketingImagePromptBuilder.ts';
 
 /** Google's own wording for a safety stop, surfaced to the host as rephrase-and-retry. */
@@ -90,7 +94,13 @@ export type GeneratedImage = {
   estimatedCostUsd: number;
 };
 
+export type ReferenceImage = { mimeType: string; bytes: Uint8Array<ArrayBuffer> };
+
 export type ReferenceInlineData = { mimeType: string; data: string };
+
+/** A request body holds the photos again as base64, so together they must stay well under the
+ *  edge function's 256 MB of memory. */
+export const MAX_REFERENCE_TOTAL_BYTES = 30 * 1024 * 1024;
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -101,6 +111,10 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+export function toInlineData(reference: ReferenceImage): ReferenceInlineData {
+  return { mimeType: reference.mimeType, data: bytesToBase64(reference.bytes) };
+}
+
 function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
@@ -108,11 +122,11 @@ function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-/** Pull reference objects out of the public bucket and inline them for the model. */
-export async function loadReferenceInlineData(
+/** Pull reference objects out of the public bucket; each provider encodes them its own way. */
+export async function loadReferenceImages(
   sb: SupabaseClient,
   references: Array<{ storage_path: string; mime_type: string }>
-): Promise<ReferenceInlineData[]> {
+): Promise<ReferenceImage[]> {
   // Independent reads (up to 14) — fetch concurrently instead of one round trip at a time.
   return Promise.all(
     references.map(async (reference) => {
@@ -122,8 +136,7 @@ export async function loadReferenceInlineData(
       if (error || !data) {
         throw new Error('One of the reference files could not be read. Remove it and try again.');
       }
-      const bytes = new Uint8Array(await data.arrayBuffer());
-      return { mimeType: reference.mime_type, data: bytesToBase64(bytes) };
+      return { mimeType: reference.mime_type, bytes: new Uint8Array(await data.arrayBuffer()) };
     })
   );
 }
@@ -153,13 +166,16 @@ const OPENAI_TIMEOUT_MS = 90_000;
 /** All steps together stay under the edge function's 150 s wall clock. */
 const IMAGE_DEADLINE_MS = 120_000;
 
+/** Kept free for the last step, so two slow providers cannot use up the whole deadline. */
+const LAST_STEP_RESERVE_MS = 20_000;
+
 export type GenerateMarketingImageInput = {
   config: AiImageModelConfig;
   prompt: string;
   negativePrompt?: string | null;
   aspectRatio: string;
   imageSize: string;
-  references: ReferenceInlineData[];
+  references: ReferenceImage[];
 };
 
 const IMAGE_STEPS = [
@@ -170,18 +186,41 @@ const IMAGE_STEPS = [
 
 type ImageStep = (typeof IMAGE_STEPS)[number];
 
-/** Gemini stopped for content: the same prompt would be blocked again elsewhere. */
-const GEMINI_SAFETY_FINISH_REASONS: ReadonlySet<string> = new Set([
+/** Every documented policy stop. The prompt and photos must not go on to another provider. */
+const GEMINI_POLICY_FINISH_REASONS: ReadonlySet<string> = new Set([
   'SAFETY',
   'PROHIBITED_CONTENT',
   'IMAGE_SAFETY',
   'IMAGE_PROHIBITED_CONTENT',
   'BLOCKLIST',
   'SPII',
+  'RECITATION',
+  'IMAGE_RECITATION',
+  'ESCALATION',
+  'PUP_LIMITED_DISABLED',
 ]);
 
 /** The model could not produce an image this time; another provider may. */
 class NoImageError extends GenerationProviderError {}
+
+/** Unreadable base64 is the provider's fault, so the next step runs. */
+function decodeImage(base64: string): Uint8Array<ArrayBuffer> {
+  try {
+    return base64ToBytes(base64);
+  } catch {
+    throw new NoImageError('The model returned an unreadable image. Please try again.');
+  }
+}
+
+async function assertUsableImage(image: GeneratedImage, aspectRatio: string): Promise<void> {
+  const { bytes, width, height } = image;
+  const result = await isDegenerateGeneratedImage({
+    bytes,
+    dimensions: width && height ? { width, height } : null,
+    requestedAspectRatio: aspectRatio,
+  });
+  if (result.degenerate) throw new GenerationOutputError(result.reason);
+}
 
 export async function generateMarketingImage(
   input: GenerateMarketingImageInput
@@ -201,17 +240,21 @@ export async function generateMarketingImage(
     throw new GenerationProviderError('Image generation is not available right now');
   }
   const deadlineAt = Date.now() + IMAGE_DEADLINE_MS;
-  let lastError: GenerationProviderError | null = null;
+  let lastError: GenerationProviderError | GenerationOutputError | null = null;
   for (const [index, step] of steps.entries()) {
+    const last = index === steps.length - 1;
     const transport: TransportOptions = {
       timeoutMs: step === 'openai' ? OPENAI_TIMEOUT_MS : PROVIDER_TIMEOUT_MS,
-      deadlineAt,
-      attemptsPerKey: index < steps.length - 1 ? 1 : 2,
+      deadlineAt: last ? deadlineAt : deadlineAt - LAST_STEP_RESERVE_MS,
+      attemptsPerKey: last ? 2 : 1,
     };
     try {
-      return step === 'openai'
-        ? await generateWithOpenAi(input, transport)
-        : await generateWithGemini(step, input, transport);
+      const image =
+        step === 'openai'
+          ? await generateWithOpenAi(input, transport)
+          : await generateWithGemini(step, input, transport);
+      await assertUsableImage(image, input.aspectRatio);
+      return image;
     } catch (err) {
       if (err instanceof AiProviderError) {
         if (err.code === 'aborted') throw new GenerationProviderError(err.message);
@@ -225,7 +268,7 @@ export async function generateMarketingImage(
         lastError = new GenerationProviderError(
           err.code === 'timeout' ? 'Image generation timed out' : err.message
         );
-      } else if (err instanceof NoImageError) {
+      } else if (err instanceof NoImageError || err instanceof GenerationOutputError) {
         lastError = err;
       } else {
         throw err;
@@ -247,7 +290,7 @@ async function generateWithGemini(
         role: 'user',
         parts: [
           { text: input.prompt.trim() },
-          ...input.references.map((reference) => ({ inlineData: reference })),
+          ...input.references.map((reference) => ({ inlineData: toInlineData(reference) })),
         ],
       },
     ],
@@ -278,7 +321,7 @@ async function generateWithGemini(
 
   const candidate = json.candidates?.[0];
   const finishReason = candidate?.finishReason ?? '';
-  if (GEMINI_SAFETY_FINISH_REASONS.has(finishReason)) {
+  if (GEMINI_POLICY_FINISH_REASONS.has(finishReason)) {
     throw new GenerationSafetyError();
   }
 
@@ -287,7 +330,7 @@ async function generateWithGemini(
     throw new NoImageError('The model did not return an image. Try rephrasing.');
   }
 
-  const bytes = base64ToBytes(imagePart.inlineData.data);
+  const bytes = decodeImage(imagePart.inlineData.data);
   const dimensions = readImageDimensions(bytes);
   const { inputTokens, outputTokens } = extractGeminiUsage(json);
 
@@ -348,7 +391,7 @@ async function generateWithOpenAi(
     for (const [name, value] of Object.entries(fields)) form.append(name, value);
     for (const [i, reference] of input.references.entries()) {
       const name = `reference-${i}${extensionForVisualMime(reference.mimeType)}`;
-      const file = new File([base64ToBytes(reference.data)], name, {
+      const file = new File([reference.bytes], name, {
         type: reference.mimeType,
       });
       form.append('image[]', file);
@@ -381,7 +424,7 @@ async function generateWithOpenAi(
 
   const data = json.data?.[0]?.b64_json;
   if (!data) throw new NoImageError('The model did not return an image. Try rephrasing.');
-  const bytes = base64ToBytes(data);
+  const bytes = decodeImage(data);
   const dimensions = readImageDimensions(bytes);
   return {
     bytes,

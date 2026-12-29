@@ -9,6 +9,7 @@ import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.224
 
 import type { AiImageModelConfig } from './aiModelRouter.ts';
 import {
+  GenerationOutputError,
   GenerationProviderError,
   GenerationSafetyError,
   generateMarketingImage,
@@ -56,10 +57,10 @@ function withEnv(vars: Record<string, string | undefined>, run: () => Promise<vo
   return run().finally(done);
 }
 
-// 1x1 transparent PNG, base64-encoded — small but a structurally valid PNG header
-// (readImageDimensions reads width/height straight from these bytes: 1x1).
-const TINY_PNG_BASE64 =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+
+const PNG_BYTES = new Uint8Array(await buildSolidColorPng(64, 64, [0, 0, 0], true));
+const PNG_BASE64 = toBase64(PNG_BYTES);
 
 const CONFIG: AiImageModelConfig = {
   model: 'gemini-3.1-flash-image',
@@ -82,7 +83,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function imageResponseBody(base64 = TINY_PNG_BASE64) {
+function imageResponseBody(base64 = PNG_BASE64) {
   return {
     candidates: [
       {
@@ -166,31 +167,45 @@ Deno.test('generateMarketingImage: finishReason IMAGE_SAFETY -> GenerationSafety
   })
 );
 
-Deno.test('generateMarketingImage: a Gemini BLOCKLIST stop is a safety block, not a retry', () =>
-  withEnv(BOTH_KEYS, async () => {
-    let calls = 0;
-    globalThis.fetch = (() => {
-      calls += 1;
-      return Promise.resolve(
-        jsonResponse({ candidates: [{ finishReason: 'BLOCKLIST', content: { parts: [] } }] })
-      );
-    }) as typeof fetch;
+for (const finishReason of [
+  'SAFETY',
+  'PROHIBITED_CONTENT',
+  'BLOCKLIST',
+  'SPII',
+  'RECITATION',
+  'ESCALATION',
+  'PUP_LIMITED_DISABLED',
+  'IMAGE_SAFETY',
+  'IMAGE_PROHIBITED_CONTENT',
+  'IMAGE_RECITATION',
+]) {
+  Deno.test(`generateMarketingImage: a Gemini ${finishReason} stop never reaches OpenAI`, () =>
+    withEnv(BOTH_KEYS, async () => {
+      const urls: string[] = [];
+      globalThis.fetch = ((url: string) => {
+        urls.push(String(url));
+        return Promise.resolve(
+          jsonResponse({ candidates: [{ finishReason, content: { parts: [] } }] })
+        );
+      }) as typeof fetch;
 
-    try {
-      const err = await generateMarketingImage({
-        config: CONFIG,
-        prompt: 'anything',
-        aspectRatio: '1:1',
-        imageSize: '1K',
-        references: [],
-      }).catch((e) => e);
-      assertEquals(isGenerationSafetyError(err), true);
-      assertEquals(calls, 1);
-    } finally {
-      restoreFetch();
-    }
-  })
-);
+      try {
+        await assertRejects(
+          () =>
+            generateMarketingImage({
+              ...IMAGE_INPUT,
+              references: [{ mimeType: 'image/png', bytes: PNG_BYTES }],
+            }),
+          GenerationSafetyError
+        );
+        assertEquals(urls.length, 1);
+        assert(urls[0].includes('generativelanguage'));
+      } finally {
+        restoreFetch();
+      }
+    })
+  );
+}
 
 Deno.test('generateMarketingImage: no image part -> GenerationProviderError', () =>
   withEnv({ GEMINI_API_KEY: 'test-key', GEMINI_API_KEYS: undefined }, async () => {
@@ -280,7 +295,7 @@ Deno.test(
 );
 
 const OPENAI_IMAGE_BODY = {
-  data: [{ b64_json: TINY_PNG_BASE64 }],
+  data: [{ b64_json: PNG_BASE64 }],
   usage: {
     input_tokens: 1000,
     output_tokens: 2000,
@@ -344,7 +359,7 @@ Deno.test('generateMarketingImage: reference images go to OpenAI edits as multip
           prompt: 'restyle this room',
           aspectRatio: '1:1',
           imageSize: '1K',
-          references: [{ mimeType: 'image/png', data: TINY_PNG_BASE64 }],
+          references: [{ mimeType: 'image/png', bytes: PNG_BYTES }],
         });
         assertEquals(url, 'https://api.openai.com/v1/images/edits');
         const form = body as FormData;
@@ -537,7 +552,7 @@ Deno.test('generateMarketingImage: a HEIC reference skips OpenAI', () =>
             prompt: 'anything',
             aspectRatio: '1:1',
             imageSize: '1K',
-            references: [{ mimeType: 'image/heic', data: TINY_PNG_BASE64 }],
+            references: [{ mimeType: 'image/heic', bytes: PNG_BYTES }],
           }),
         GenerationProviderError
       );
@@ -705,6 +720,80 @@ Deno.test('generateMarketingImage: OpenAI spend is counted even when no image co
         assertEquals(result.provider, 'gemini');
         assertEquals(spend, [['openai', 0.0662]]);
       } finally {
+        restoreFetch();
+      }
+    }
+  )
+);
+
+for (const [name, base64] of [
+  ['malformed base64', 'not*base64'],
+  ['a blank image', toBase64(await buildSolidColorPng(1024, 1024, [0, 0, 0]))],
+]) {
+  Deno.test(`generateMarketingImage: ${name} from Gemini goes on to OpenAI`, () =>
+    withEnv(BOTH_KEYS, async () => {
+      globalThis.fetch = ((url: string) =>
+        Promise.resolve(
+          jsonResponse(
+            String(url).includes('openai') ? OPENAI_IMAGE_BODY : imageResponseBody(base64)
+          )
+        )) as typeof fetch;
+
+      try {
+        assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'openai');
+      } finally {
+        restoreFetch();
+      }
+    })
+  );
+}
+
+Deno.test('generateMarketingImage: a blank image from the last provider is an output error', () =>
+  withEnv({ GEMINI_API_KEY: 'paid-key', GEMINI_API_KEYS: undefined }, async () => {
+    const blank = toBase64(await buildSolidColorPng(1024, 1024, [0, 0, 0]));
+    globalThis.fetch = (() =>
+      Promise.resolve(jsonResponse(imageResponseBody(blank)))) as typeof fetch;
+
+    try {
+      await assertRejects(() => generateMarketingImage(IMAGE_INPUT), GenerationOutputError);
+    } finally {
+      restoreFetch();
+    }
+  })
+);
+
+Deno.test('generateMarketingImage: two slow providers leave time for the last one', () =>
+  withEnv(
+    { GEMINI_API_KEY: 'paid-key', GEMINI_API_KEYS: 'free-key', OPENAI_API_KEY: 'oa' },
+    async () => {
+      const realNow = Date.now;
+      const realTimeout = AbortSignal.timeout;
+      let now = realNow();
+      let allowed = 0;
+      Date.now = () => now;
+      AbortSignal.timeout = (ms) => {
+        allowed = ms;
+        return new AbortController().signal;
+      };
+      const steps: Array<[string, number]> = [];
+      globalThis.fetch = ((url: string, init?: RequestInit) => {
+        const key = new Headers(init?.headers).get('x-goog-api-key') ?? 'openai';
+        steps.push([key, allowed]);
+        if (key === 'free-key') return Promise.resolve(jsonResponse(imageResponseBody()));
+        now += allowed;
+        return Promise.reject(new DOMException('Signal timed out.', 'TimeoutError'));
+      }) as typeof fetch;
+
+      try {
+        assertEquals((await generateMarketingImage(IMAGE_INPUT)).provider, 'gemini');
+        assertEquals(steps, [
+          ['paid-key', 45_000],
+          ['openai', 55_000],
+          ['free-key', 20_000],
+        ]);
+      } finally {
+        Date.now = realNow;
+        AbortSignal.timeout = realTimeout;
         restoreFetch();
       }
     }

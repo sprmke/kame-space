@@ -144,16 +144,25 @@ function withToolLoopRetry(retry: ModelPrice, recipe: ChainRecipe): ChainRecipe 
 }
 
 /**
- * Claude, then OpenAI, at the feature's tier, before Gemini: their monthly API credits expire
- * unused. Then the paid Gemini key, the free pool and Groq. A provider without its key drops out
- * at call time.
+ * Claude and OpenAI at the feature's tier, in the order its live evals chose, before Gemini: their
+ * monthly API credits expire unused. Then the paid Gemini key, the free pool and Groq. OpenCode Go
+ * joins only after its own eval. A provider without its key drops out at call time.
  */
-const CREDITS_FIRST: ChainRecipe = (primary) => [
-  ...tierStep('anthropic', primary),
-  ...tierStep('openai', primary),
-  ...geminiSteps(primary, primary.timeoutMs).reverse(),
-  ...tierStep('groq', primary),
-];
+function creditsFirst(credits: readonly ProviderId[], { groq = true } = {}): ChainRecipe {
+  return (primary) => {
+    const [free, paid] = geminiSteps(primary, primary.timeoutMs);
+    return [
+      ...credits.flatMap((id) => tierStep(id, primary)),
+      paid,
+      free,
+      ...(groq ? tierStep('groq', primary) : []),
+    ];
+  };
+}
+
+const CREDITS_FIRST = creditsFirst(['anthropic', 'openai']);
+const OPENAI_FIRST = creditsFirst(['openai', 'anthropic']);
+const OPENAI_FIRST_NO_GROQ = creditsFirst(['openai', 'anthropic'], { groq: false });
 
 /** Room for a retried primary attempt plus one fallback attempt. */
 const DEADLINE_ATTEMPTS = 3;
@@ -326,7 +335,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 0,
     timeoutMs: 45000,
     pii: true,
-    chain: GEMINI_THEN_GROQ,
+    chain: creditsFirst(['openai']),
   },
   booking_ai_summary_pets: {
     model: 'gemini-2.5-flash',
@@ -337,7 +346,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 0,
     timeoutMs: 45000,
     pii: true,
-    chain: GEMINI_THEN_GROQ,
+    chain: OPENAI_FIRST,
   },
   booking_ai_summary_pricing: {
     model: 'gemini-2.5-flash',
@@ -348,7 +357,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 0,
     timeoutMs: 45000,
     pii: true,
-    chain: GEMINI_THEN_GROQ,
+    chain: OPENAI_FIRST,
   },
   voice_receptionist: {
     model: GEMINI_LIVE_MODEL,
@@ -395,7 +404,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 0,
     timeoutMs: 30000,
     pii: false,
-    chain: GEMINI_ONLY,
+    chain: OPENAI_FIRST_NO_GROQ,
   },
   host_analytics: {
     model: 'gemini-2.5-flash',
@@ -406,7 +415,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 0,
     timeoutMs: 45000,
     pii: true,
-    chain: GEMINI_ONLY,
+    chain: creditsFirst(['openai'], { groq: false }),
   },
   review_draft: {
     model: 'gemini-3.1-flash-lite',

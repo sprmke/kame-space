@@ -80,11 +80,7 @@ export async function transcribeSpeech(input: {
     json = await response.json();
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    const timedOut = error instanceof DOMException && error.name === 'TimeoutError';
-    throw new SpeechProviderError(
-      timedOut ? 'Speech service timed out' : 'Speech service sent an unreadable answer',
-      timedOut
-    );
+    throw new SpeechProviderError('Speech service sent an unreadable answer', true);
   }
   return {
     words: json.words,

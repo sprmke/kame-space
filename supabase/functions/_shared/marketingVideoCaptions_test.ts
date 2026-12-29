@@ -224,26 +224,48 @@ Deno.test(
   }
 );
 
-Deno.test('a Groq answer that stalls past its timeout still goes to OpenAI', async () => {
-  const urls: string[] = [];
-  const result = await transcribeCaptions({
-    bytes: bytes(...text('OggS')),
-    mime: 'audio/ogg',
-    language: 'auto',
-    keyFor: (provider) => `${provider}-key`,
-    fetchImpl: ((url: string) => {
-      urls.push(url);
-      if (!url.includes('groq')) return Promise.resolve(whisperAnswer());
-      const stalled = new ReadableStream({
-        pull(controller) {
-          controller.error(new DOMException('Signal timed out.', 'TimeoutError'));
-        },
-      });
-      return Promise.resolve(new Response(stalled, { status: 200 }));
-    }) as typeof fetch,
+const brokenBody = (error: Error) =>
+  new Response(new ReadableStream({ pull: (controller) => controller.error(error) }));
+
+for (const [name, answer] of [
+  ['stalls past its timeout', () => brokenBody(new DOMException('Timed out.', 'TimeoutError'))],
+  ['breaks off', () => brokenBody(new TypeError('connection reset'))],
+  ['is not JSON', () => new Response('<html>')],
+] as const) {
+  Deno.test(`a Groq answer that ${name} still goes to OpenAI`, async () => {
+    const urls: string[] = [];
+    const result = await transcribeCaptions({
+      bytes: bytes(...text('OggS')),
+      mime: 'audio/ogg',
+      language: 'auto',
+      keyFor: (provider) => `${provider}-key`,
+      fetchImpl: ((url: string) => {
+        urls.push(url);
+        return Promise.resolve(url.includes('groq') ? answer() : whisperAnswer());
+      }) as typeof fetch,
+    });
+    assertEquals(urls.length, 2);
+    assertEquals(result.step.provider, 'openai');
   });
-  assertEquals(urls.length, 2);
-  assertEquals(result.step.provider, 'openai');
+}
+
+Deno.test('a caller that cancels mid-answer does not start OpenAI', async () => {
+  const urls: string[] = [];
+  await assertRejects(
+    () =>
+      transcribeCaptions({
+        bytes: bytes(...text('OggS')),
+        mime: 'audio/ogg',
+        language: 'auto',
+        keyFor: (provider) => `${provider}-key`,
+        fetchImpl: ((url: string) => {
+          urls.push(url);
+          return Promise.resolve(brokenBody(new DOMException('Cancelled.', 'AbortError')));
+        }) as typeof fetch,
+      }),
+    DOMException
+  );
+  assertEquals(urls.length, 1);
 });
 
 Deno.test('audio Groq rejects as invalid is not sent to OpenAI too', async () => {

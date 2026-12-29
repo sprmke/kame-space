@@ -61,11 +61,12 @@ import {
   touchGenerationReferences,
 } from '../_shared/marketingGenerationJobs.ts';
 import {
-  GenerationOutputError,
   generateMarketingImage,
   imageCreditCapUsd,
   isGenerationSafetyError,
-  loadReferenceInlineData,
+  loadReferenceImages,
+  MAX_REFERENCE_TOTAL_BYTES,
+  toInlineData,
   type ReferenceInlineData,
 } from '../_shared/marketingImageGenerationAi.ts';
 import {
@@ -94,7 +95,6 @@ import {
 } from '../_shared/marketingGenerationFeatureConfig.ts';
 import {
   extensionForVisualMime,
-  isDegenerateGeneratedImage,
   marketingGenerationStoragePath,
   uploadGenerationBytes,
 } from '../_shared/marketingGenerationStorage.ts';
@@ -115,7 +115,13 @@ const VIDEO_JOB_TTL_MS = 45 * 60_000;
 /** Formats Veo accepts for the first frame. */
 const VIDEO_START_FRAME_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-type ReferenceRow = { id: string; storage_path: string; public_url: string; mime_type: string };
+type ReferenceRow = {
+  id: string;
+  storage_path: string;
+  public_url: string;
+  mime_type: string;
+  byte_size: number;
+};
 
 /**
  * Where this version goes in AI Studio. `sessionId` is the existing conversation (null:
@@ -206,7 +212,7 @@ serveAuthenticated('generate-marketing-media', async (req) => {
   if (referenceIds.length > 0) {
     const { data, error } = await sb
       .from('marketing_generation_references')
-      .select('id, property_id, storage_path, public_url, mime_type, media_type')
+      .select('id, property_id, storage_path, public_url, mime_type, media_type, byte_size')
       .in('id', referenceIds);
     if (error) return jsonError(req, error.message, 500);
 
@@ -257,6 +263,11 @@ serveAuthenticated('generate-marketing-media', async (req) => {
       feature,
       plan,
     });
+  }
+
+  const referenceBytes = references.reduce((sum, row) => sum + row.byte_size, 0);
+  if (referenceBytes > MAX_REFERENCE_TOTAL_BYTES) {
+    return jsonError(req, 'These photos are too large together. Remove some and try again.', 400);
   }
 
   return handleImageGeneration(req, {
@@ -358,9 +369,7 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
     return jsonError(req, TREND_UNAVAILABLE_MESSAGE, 400);
   }
   const trendContext = trend.ok ? trend.context : null;
-  const modelPrompt = trendContext
-    ? `${prompt}\n\n${buildTrendPromptBlock(trendContext)}`
-    : prompt;
+  const modelPrompt = trendContext ? `${prompt}\n\n${buildTrendPromptBlock(trendContext)}` : prompt;
 
   const enhancement = plan.parentJobId
     ? {
@@ -424,28 +433,14 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
   const jobId = String(job.id);
 
   try {
-    const inlineReferences = await loadReferenceInlineData(sb, references);
     const generated = await generateMarketingImage({
       config: options.config,
       prompt: enhancement.prompt,
       negativePrompt,
       aspectRatio: options.aspectRatio,
       imageSize: options.imageSize,
-      references: inlineReferences,
+      references: await loadReferenceImages(sb, references),
     });
-
-    const dimensions =
-      generated.width && generated.height
-        ? { width: generated.width, height: generated.height }
-        : null;
-    const degenerate = await isDegenerateGeneratedImage({
-      bytes: generated.bytes,
-      dimensions,
-      requestedAspectRatio: options.aspectRatio,
-    });
-    if (degenerate.degenerate) {
-      throw new GenerationOutputError(degenerate.reason);
-    }
 
     const storagePath = marketingGenerationStoragePath(
       propertyId,
@@ -643,7 +638,8 @@ async function handleVideoGeneration(req: Request, ctx: GenerationRequestContext
   let startFrame: ReferenceInlineData | null = null;
   if (startFrameReference) {
     try {
-      [startFrame] = await loadReferenceInlineData(sb, [startFrameReference]);
+      const [photo] = await loadReferenceImages(sb, [startFrameReference]);
+      startFrame = toInlineData(photo);
     } catch (err) {
       return jsonError(req, (err as Error).message, 400);
     }
@@ -908,7 +904,7 @@ async function planGenerationSession(
     const { data, error } = await sb
       .from('marketing_generation_jobs')
       .select(
-        'id, property_id, session_id, media_type, job_status, output_storage_path, output_url, output_mime_type, reference_paths, reference_urls'
+        'id, property_id, session_id, media_type, job_status, output_storage_path, output_url, output_mime_type, output_bytes, reference_paths, reference_urls'
       )
       .eq('id', body.parentJobId)
       .maybeSingle();
@@ -951,6 +947,7 @@ async function planGenerationSession(
       storage_path: String(parent.output_storage_path),
       public_url: String(parent.output_url ?? ''),
       mime_type: String(parent.output_mime_type ?? 'image/png'),
+      byte_size: Number(parent.output_bytes ?? 0),
     };
   } else if (parent && mediaType === 'video') {
     // Same start photo as the clip being refined, when it is still in the library
@@ -961,7 +958,7 @@ async function planGenerationSession(
     if (startPath) {
       const { data } = await sb
         .from('marketing_generation_references')
-        .select('id, storage_path, public_url, mime_type')
+        .select('id, storage_path, public_url, mime_type, byte_size')
         .eq('property_id', propertyId)
         .eq('storage_path', startPath)
         .maybeSingle();
