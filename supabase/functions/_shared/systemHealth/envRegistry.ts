@@ -277,6 +277,26 @@ export const EDGE_ENV_REGISTRY: EnvDef[] = [
     features: ['All AI features'],
   },
   {
+    key: 'ANTHROPIC_API_KEY',
+    group: AI,
+    level: 'optional',
+    features: ['AI credits, used first'],
+    console: 'https://platform.claude.com/settings/keys',
+  },
+  {
+    key: 'OPENAI_API_KEY',
+    group: AI,
+    level: 'optional',
+    features: ['AI credits, used first'],
+    console: 'https://platform.openai.com/api-keys',
+  },
+  {
+    key: 'OPENCODE_GO_API_KEY',
+    group: AI,
+    level: 'optional',
+    features: ['Off unless a chain lists it'],
+  },
+  {
     key: 'GROQ_API_KEY',
     group: AI,
     level: 'recommended',

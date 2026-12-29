@@ -1374,6 +1374,20 @@ verify_jwt = false
 [functions.platform-payment-settings]
 verify_jwt = false
 
+[functions.submit-manual-payment]
+verify_jwt = false
+static_files = [
+  "./functions/_shared/email-templates/*.html",
+  "./functions/_shared/email-templates/fragments/*.html",
+]
+
+[functions.manual-payment-reviews]
+verify_jwt = false
+static_files = [
+  "./functions/_shared/email-templates/*.html",
+  "./functions/_shared/email-templates/fragments/*.html",
+]
+
 [functions.platform-billing-cron]
 verify_jwt = false
 
@@ -1602,4 +1616,13 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.booking-help]
+verify_jwt = false
+
+[functions.agent-tokens]
+verify_jwt = false
+
+[functions.agent-manifest]
+verify_jwt = false
+
+[functions.agent-summary]
 verify_jwt = false
