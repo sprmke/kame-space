@@ -20,7 +20,8 @@ export type OrgBillingMessageKind =
   | 'payment_credited'
   | 'payment_failed'
   | 'trial_ending'
-  | 'price_change';
+  | 'price_change'
+  | 'manual_payment_rejected';
 
 export type OrgBillingMessageParams = {
   orgName: string;
@@ -40,6 +41,8 @@ export type OrgBillingMessageParams = {
   newPricePhp?: number;
   checkoutUrl?: string | null;
   purpose?: string | null;
+  /** Why a manual payment receipt was rejected, written by the reviewer. */
+  reason?: string | null;
 };
 
 export type OrgBillingMessage = {
@@ -262,6 +265,20 @@ export function buildOrgBillingMessage(
           `Your current period is not affected. You can change or cancel your plan before then.`,
         ],
         ctaLabel: 'View plan',
+        ctaTarget: 'plans',
+      };
+    case 'manual_payment_rejected':
+      return {
+        subject: `We could not confirm the ${org} payment`,
+        headline: 'Payment not confirmed',
+        paragraphs: [
+          `We checked the receipt you sent${
+            p.amountPhp != null ? ` for ${formatPhp(p.amountPhp)}` : ''
+          } and could not confirm it.`,
+          ...(p.reason ? [`Reason: ${p.reason}`] : []),
+          `Open Plans & Billing to send a new receipt.`,
+        ],
+        ctaLabel: 'Send a new receipt',
         ctaTarget: 'plans',
       };
   }
