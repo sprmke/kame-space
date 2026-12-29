@@ -524,15 +524,19 @@ export class WorkflowOrchestrator {
     }
 
     // 3. Compute derived fields
-    if (isReviewProceedAttempt) {
-      assertBookingBalanceNonNegative(
-        { booking_rate: payload.booking_rate, down_payment: payload.down_payment },
-        booking
-      );
-    }
     const balance = isReviewProceedAttempt
       ? computeBalance(payload.booking_rate, payload.down_payment)
       : null;
+    if (isReviewProceedAttempt) {
+      assertBookingBalanceNonNegative(
+        {
+          booking_rate: payload.booking_rate,
+          down_payment: payload.down_payment,
+          balance,
+        },
+        booking
+      );
+    }
 
     // 4. Build workflow fields to persist in DB
     const workflowFields: Record<string, unknown> = {};

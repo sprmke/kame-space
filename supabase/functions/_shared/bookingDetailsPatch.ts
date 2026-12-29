@@ -360,7 +360,8 @@ export function assertBookingBalanceNonNegative(
   existing: Record<string, unknown> = {}
 ): void {
   const changesAmounts = ['booking_rate', 'down_payment'].some(
-    (key) => patch[key] != null && Number(patch[key]) !== Number(existing[key])
+    (key) =>
+      patch[key] != null && (existing[key] == null || Number(patch[key]) !== Number(existing[key]))
   );
   const rate = patch.booking_rate ?? existing.booking_rate;
   const down = patch.down_payment ?? existing.down_payment;

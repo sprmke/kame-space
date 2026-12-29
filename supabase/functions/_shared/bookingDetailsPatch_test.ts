@@ -347,3 +347,15 @@ Deno.test('assertBookingBalanceNonNegative treats a resent unchanged amount as n
     { booking_rate: 5000, down_payment: 6000 }
   );
 });
+
+Deno.test('assertBookingBalanceNonNegative rejects setting a missing rate to zero under a down payment', () => {
+  assertThrows(
+    () =>
+      assertBookingBalanceNonNegative(
+        { booking_rate: 0 },
+        { booking_rate: null, down_payment: 1000 }
+      ),
+    Error,
+    'Down payment cannot exceed booking rate'
+  );
+});
