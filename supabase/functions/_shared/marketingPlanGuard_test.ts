@@ -121,15 +121,15 @@ Deno.test('guard: a number elsewhere is still checked when it matches the name d
   );
 });
 
-Deno.test('guard: a month in the property name is not a claimed month', () => {
-  assertEquals(
-    guardPlanCopy('May Residences has two nights open.', claims, {
-      propertyName: 'May Residences',
-    }),
-    []
-  );
+Deno.test('guard: a month in the property name still has to be claimed', () => {
+  const copy = 'May Residences has two nights open.';
   assert(
-    guardPlanCopy('May Residences has two nights open.', claims).some((v) => v.kind === 'month')
+    guardPlanCopy(copy, claims, { propertyName: 'May Residences' }).some((v) => v.kind === 'month')
+  );
+  // Only the word itself counts as a month.
+  assertEquals(
+    guardPlanCopy('Mayfair 1204 is open.', claims, { propertyName: 'Mayfair 1204' }),
+    []
   );
 });
 
@@ -170,6 +170,9 @@ Deno.test('guard: a name that reads as a date or a night count is still checked'
     ['May 15', 'Available May 15.'],
     ['15th May', 'Open 15th May.'],
     ['3 Nights', 'Only 3 nights open.'],
+    ['May 15 Staycation', 'Book your May 15 staycation.'],
+    ['15 November Staycation', 'Book your 15 November staycation.'],
+    ['3 Nights Staycation', 'A 3 nights staycation.'],
   ]) {
     assert(guardPlanCopy(copy, claims, { propertyName }).length > 0, copy);
   }
@@ -180,7 +183,11 @@ Deno.test('guard: a name never swallows the end of a price or the start of a nig
     ['500 Staycation', 'A ₱1,500 staycation deal.', '1,500'],
     ['500 Staycation', 'A ₱500 staycation deal.', '500'],
     ['500 Staycation', 'A PHP 500 staycation deal.', '500'],
+    ['500 Staycation', 'A P500 staycation deal.', '500'],
+    ['500 Staycation', 'A P 500 staycation deal.', '500'],
     ['Casa 5', 'Casa 5 nights open.', '5'],
+    ['Studio 12', 'Studio 12% off.', '12'],
+    ['Unit 1', 'Unit 1-3 nights.', '1'],
   ]) {
     assert(
       guardPlanCopy(copy, claims, { propertyName }).some((v) => v.value === value),

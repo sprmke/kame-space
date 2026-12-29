@@ -144,26 +144,30 @@ function monthsIn(text: string): { month: number; label: string }[] {
 }
 
 const NIGHT_WORDS = 'nights?|dates?|slots?';
-const CHECKED_WORD = new RegExp(
-  `^(?:\\p{N}+(?:st|nd|rd|th)?|${NIGHT_WORDS}|${MONTHS.join('|')}|${Object.keys(MONTH_ABBREVIATIONS).join('|')})$`,
-  'iu'
+const DATE_WORD = new RegExp(
+  `^(?:${NIGHT_WORDS}|${MONTHS.join('|')}|${Object.keys(MONTH_ABBREVIATIONS).join('|')})$`,
+  'i'
 );
 
 /**
  * The property's own name, removed so a unit number in it ("Azure North 1204") is not a claim.
- * A name made only of words this guard checks ("1204", "May 15", "3 Nights") is kept, since
- * removing it would hide a price, date or night count. So is a match that is part of one:
- * "Unit 1" in "Unit 1,500", "500 Staycation" in "₱1,500 staycation", "Casa 5" in "Casa 5 nights".
+ * Only unit numbers are exempt: a name with a month or night word ("May 15 Staycation") or made
+ * only of numbers ("1204") is kept, since removing it could hide a date or a price. So is a match
+ * that is part of a price, range or night count: "Unit 1" in "Unit 1,500", "Studio 12" in
+ * "Studio 12% off", "500 Staycation" in "₱1,500 staycation", "Casa 5" in "Casa 5 nights".
  */
 function withoutPropertyName(text: string, propertyName: string | undefined): string {
   const name = propertyName?.trim();
   if (!name) return text;
   const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  if (words.every((word) => CHECKED_WORD.test(word))) return text;
+  if (words.some((word) => DATE_WORD.test(word))) return text;
+  if (words.every((word) => /^\p{N}+$/u.test(word))) return text;
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const priceBefore = '\\p{N}[.,]|(?:\\p{Sc}|\\b(?:php|p|rs)\\.?)\\s*';
+  const claimAfter = `[.,]\\p{N}|\\s*%|\\s*[-–]\\s*\\p{N}|\\s*(?:${NIGHT_WORDS})\\b`;
   return text.replace(
     new RegExp(
-      `(?<![\\p{L}\\p{N}]|\\p{N}[.,]|(?:\\p{Sc}|php)\\s*)${escaped}(?![\\p{L}\\p{N}]|[.,]\\p{N}|\\s*(?:${NIGHT_WORDS})\\b)`,
+      `(?<![\\p{L}\\p{N}]|${priceBefore})${escaped}(?![\\p{L}\\p{N}]|${claimAfter})`,
       'giu'
     ),
     ' '
