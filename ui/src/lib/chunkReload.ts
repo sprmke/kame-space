@@ -102,7 +102,9 @@ export function chunkFailureReport(
   now: number = Date.now()
 ): ChunkFailureReport | null {
   const report = failureReports.get(pageId);
-  return report && now - report.at < RELOAD_WINDOW_MS ? report : null;
+  if (!report) return null;
+  // A give-up lasts as long as the document: retrying would swallow the next failed import.
+  return report.kind === 'give-up' || now - report.at < RELOAD_WINDOW_MS ? report : null;
 }
 
 function sessionStorageOrNull(): Pick<Storage, 'getItem' | 'setItem'> | null {

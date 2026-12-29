@@ -201,6 +201,14 @@ describe('installChunkErrorRecovery', () => {
     await expect(loadRoute()).rejects.toBe(browserError);
   });
 
+  it('stays exhausted for the lifetime of the document', async () => {
+    const { browserError, loadRoute } = await setUpGiveUp();
+    await loadRoute().catch(() => undefined);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    await expect(loadRoute()).rejects.toBe(browserError);
+    vi.restoreAllMocks();
+  });
+
   it('hands the give-up report ID to the crash screen', async () => {
     const { capture, loadRoute } = await setUpGiveUp();
     capture.mockReturnValue('event-1');
