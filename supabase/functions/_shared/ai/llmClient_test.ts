@@ -480,7 +480,6 @@ Deno.test(
     for (const feature of [
       'import_column_map',
       'receipt_validation',
-      'review_draft',
       'booking_ai_summary_guests',
       'booking_ai_summary_pets',
       'booking_ai_summary_pricing',

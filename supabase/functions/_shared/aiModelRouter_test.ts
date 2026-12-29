@@ -75,9 +75,9 @@ const CREDITS_FIRST: Partial<
 > = {
   receipt_validation: { credits: ['anthropic', 'openai'], groq: true },
   import_column_map: { credits: ['anthropic', 'openai'], groq: true },
-  review_draft: { credits: ['anthropic', 'openai'], groq: true },
   booking_ai_summary_pets: { credits: ['openai', 'anthropic'], groq: true },
-  booking_ai_summary_guests: { credits: ['openai', 'anthropic'], groq: true },
+  // Claude never returned the guest's age, which production compares with the form.
+  booking_ai_summary_guests: { credits: ['openai'], groq: true },
   booking_ai_summary_pricing: { credits: ['openai', 'anthropic'], groq: true },
   smart_pricing: { credits: ['openai', 'anthropic'], groq: false },
   // Claude failed this eval (schema errors and timeouts), so it is left out.

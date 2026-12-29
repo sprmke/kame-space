@@ -335,7 +335,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 0,
     timeoutMs: 45000,
     pii: true,
-    chain: OPENAI_FIRST,
+    chain: creditsFirst(['openai']),
   },
   booking_ai_summary_pets: {
     model: 'gemini-2.5-flash',
@@ -426,7 +426,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 0,
     timeoutMs: 20000,
     pii: true,
-    chain: CREDITS_FIRST,
+    chain: GEMINI_THEN_GROQ,
   },
   // Media generation is priced from MARKETING_IMAGE_MODELS / MARKETING_VIDEO_MODELS
   // below, not from these rows. They exist so getModelConfig() and the kill-switch
