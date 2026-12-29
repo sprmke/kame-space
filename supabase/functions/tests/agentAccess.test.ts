@@ -350,7 +350,7 @@ agentTest('a write to another organization is refused and still recorded', async
   );
 });
 
-agentTest('an idempotency key from a token cannot collide with another caller', async () => {
+async function assertClaimIsScopedToToken(): Promise<void> {
   const token = await addToken({ scopes: ['read', 'write'] });
   await callFunction('transition-booking', {
     method: 'POST',
@@ -361,6 +361,22 @@ agentTest('an idempotency key from a token cannot collide with another caller', 
   });
   const claim = db.calls.find((call) => call.path === 'request_idempotency');
   assertEquals((claim?.body as { key: string }).key, 'agent:token-0:key-1');
+}
+
+agentTest(
+  'an idempotency key from a token cannot collide with another caller',
+  assertClaimIsScopedToToken
+);
+
+agentTest('the claim stays token scoped when the expired-row clean-up runs first', async () => {
+  const random = Math.random;
+  Math.random = () => 0;
+  try {
+    await assertClaimIsScopedToToken();
+  } finally {
+    Math.random = random;
+  }
+  assertEquals(db.calls.find((call) => call.path === 'request_idempotency')?.method, 'DELETE');
 });
 
 agentTest('a token over its rate limit is 429', async () => {
