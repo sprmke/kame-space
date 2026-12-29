@@ -20,6 +20,7 @@ import {
   aiBlockerFromError,
   buildTurnProgressFromStreamEvent,
   humanizeAssistantStreamError,
+  isAiLimitError,
   isAbortError,
   isInterruptedStreamError,
   streamChatMessage,
@@ -340,7 +341,9 @@ export function useAiAssistantChat(pageContext: PageContext) {
             return;
           } catch (retryErr) {
             if (isAbortError(retryErr)) return;
-            setFailedTurn({ payload, started: true, localUserId });
+            if (!isAiLimitError(retryErr)) {
+              setFailedTurn({ payload, started: true, localUserId });
+            }
             const retryBlocker = aiBlockerFromError(retryErr);
             if (retryBlocker) handleAiBlocked(retryBlocker);
             if (retryBlocker && retryBlocker !== 'platform') return;
@@ -353,7 +356,8 @@ export function useAiAssistantChat(pageContext: PageContext) {
         }
 
         const isUpgradeHook = err instanceof Error && 'upgradeHook' in err && err.upgradeHook;
-        if (!isUpgradeHook && !options?.regenerate && !options?.editMessageId) {
+        const canRetry = !isUpgradeHook && !isAiLimitError(err);
+        if (canRetry && !options?.regenerate && !options?.editMessageId) {
           setFailedTurn({ payload, started: turnStarted, localUserId });
         }
         const blocker = aiBlockerFromError(err);

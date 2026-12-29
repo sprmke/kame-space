@@ -1719,6 +1719,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
                       ? err.message
                       : 'Turn failed',
                 ...(aiBlocker ? { aiBlocker } : {}),
+                ...(isAiQuotaError(err) ? { limitReached: true } : {}),
               });
               try {
                 controller.close();

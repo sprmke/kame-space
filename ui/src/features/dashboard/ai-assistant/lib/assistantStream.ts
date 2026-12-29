@@ -58,6 +58,7 @@ export type AssistantStreamEvent =
       message: string;
       upgradeHook?: boolean;
       aiBlocker?: AssistantAiBlocker;
+      limitReached?: boolean;
       aborted?: boolean;
       appliedEffects?: AssistantAppliedEffect[];
     };
@@ -193,6 +194,11 @@ export function aiBlockerFromError(err: unknown): AssistantAiBlocker | null {
     : null;
 }
 
+/** An AI usage limit refused the turn, so a retry cannot work until the limit resets. */
+export function isAiLimitError(err: unknown): boolean {
+  return err instanceof Error && 'limitReached' in err && err.limitReached === true;
+}
+
 export function humanizeAssistantStreamError(err: unknown): string {
   if (isInterruptedStreamError(err)) {
     return 'Connection interrupted. Try again.';
@@ -302,9 +308,11 @@ export async function streamChatMessage(
           const err = new Error(event.message) as Error & {
             upgradeHook?: boolean;
             aiBlocker?: AssistantAiBlocker;
+            limitReached?: boolean;
           };
           err.upgradeHook = event.upgradeHook;
           err.aiBlocker = event.aiBlocker;
+          err.limitReached = event.limitReached;
           throw err;
         }
       }

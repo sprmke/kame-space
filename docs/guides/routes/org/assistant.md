@@ -47,6 +47,8 @@ AI mode turns the dashboard into a chat workspace. Ask questions or ask for chan
   A: Tap **Open AI settings** on that card. It takes you to the AI section in Settings, where you can switch AI on for your organization. If you don't see the button, ask your organization owner to turn it on.
 - Q: The assistant says it is turned off by the platform admin.
   A: AI has been turned off for the whole platform, so it can't be turned on from your Settings. Contact support if you need it.
+- Q: The assistant says the daily AI limit is reached. What now?
+  A: Your organization has used its AI for today. It works again at 8 AM Manila time. Your chat stays, so you can send the message again then.
 - Q: Will I lose my chat or my page when I switch?
   A: No. The same conversation, your unsent message and the page you had open carry over in both directions.
 - Q: What are the cards on the empty chat screen?
@@ -145,7 +147,7 @@ Which switch is off decides what the host sees. `GET dashboard-assistant-setting
 | Either of the above                                                 | Anyone else                                             | Same card, asks them to contact the owner (no button)                                                        |
 | Platform switch or `dashboard_assistant` missing from the allowlist | Everyone                                                | Composer stays. Sending shows the red error "The AI assistant is turned off by the platform admin." + Retry  |
 
-Hosts cannot lift a platform block, so it never shows the card or a link. The card shows before the host types for an org block, and after a failed turn for a property block. A mini switch on the card slides to on when the CTA is hovered or focused (no motion with reduced motion). **Try again** shows when a failed turn can be retried. Turning AI on in Settings refreshes the assistant queries, so the composer comes back without a reload. Resolver: `lib/assistantAiOff.ts` (unit tested).
+Hosts cannot lift a platform block, so it never shows the card or a link. The card shows before the host types for an org block, and after a failed turn for a property block. A mini switch on the card slides to on when the CTA is hovered or focused (no motion with reduced motion). **Try again** shows when a failed turn can be retried. A turn refused by an AI usage limit shows its message with no **Retry**, because it cannot work until the limit resets. Turning AI on in Settings refreshes the assistant queries, so the composer comes back without a reload. Resolver: `lib/assistantAiOff.ts` (unit tested).
 
 ---
 
