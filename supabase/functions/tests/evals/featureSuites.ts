@@ -419,15 +419,13 @@ async function planBriefSuite(): Promise<CaseResult[]> {
           },
           NO_ORG
         );
-        const saved = [...result.copies.values()].map((copy) => Object.values(copy).join(' '));
-        const named = saved.filter((copy) => copy.includes(PROPERTY.name)).length;
         return checks(
           {
             everyItem: PLAN_ITEMS.every((item) => result.copies.has(item.key)),
-            noneRejected: result.rejected === 0,
+            noInventedFacts: result.rejected === 0,
             summary: result.summary.length > 0,
           },
-          `${result.copies.size} accepted (${named} with the property name), ${result.rejected} rejected`
+          `${result.copies.size} accepted, ${result.rejected} rejected`
         );
       })
     );

@@ -18,12 +18,6 @@ import {
 import { assertOrgAndPropertyAiQuota } from './aiUsageService.ts';
 import { describeClaims, type PlannerClaims } from './marketingClaims.ts';
 import { guardPlanBriefs, type GuardedItemCopy } from './marketingPlanGuard.ts';
-import {
-  hidePropertyName,
-  insertPropertyName,
-  mentionsPlaceholder,
-  nameForCopy,
-} from './marketingPlanPropertyName.ts';
 
 export const PLAN_BRIEF_FEATURE = 'marketing_plan_brief' as const;
 
@@ -44,7 +38,6 @@ export type PlanBriefCopy = {
 };
 
 export type PlanBriefAiResult = {
-  /** Empty when the property name does not fit in it. */
   summary: string;
   /** Keyed by item key. Items missing here keep their rules copy. */
   copies: Map<string, PlanBriefCopy>;
@@ -73,31 +66,8 @@ const ResponseSchema = z
   })
   .passthrough();
 
-/** Cut to length, except text that still waits for the property name: `finishCopy` measures that. */
 function clamp(value: string, max: number): string {
-  const text = value.trim();
-  return mentionsPlaceholder(text) ? text : text.slice(0, max);
-}
-
-const COPY_MAX = { title: 40, hook: 80, message: 160, cta: 40 } as const;
-
-function clampCopy(itemKey: string, copy: PlanBriefCopy): GuardedItemCopy {
-  return {
-    itemKey,
-    title: clamp(copy.title, COPY_MAX.title),
-    hook: clamp(copy.hook, COPY_MAX.hook),
-    message: clamp(copy.message, COPY_MAX.message),
-    cta: clamp(copy.cta, COPY_MAX.cta),
-  };
-}
-
-/** Copy ready to save, or null so the item keeps its rules copy. */
-function finishCopy(copy: GuardedItemCopy, name: string | null): PlanBriefCopy | null {
-  const title = insertPropertyName(copy.title ?? '', name, COPY_MAX.title);
-  const hook = insertPropertyName(copy.hook ?? '', name, COPY_MAX.hook);
-  const message = insertPropertyName(copy.message ?? '', name, COPY_MAX.message);
-  const cta = insertPropertyName(copy.cta ?? '', name, COPY_MAX.cta);
-  return title && hook && message && cta ? { title, hook, message, cta } : null;
+  return value.trim().slice(0, max);
 }
 
 type PlanBriefDraftInput = {
@@ -150,9 +120,8 @@ export async function draftPlanBriefs(
   // Planner keys carry a date after a colon (`weekend_open:2026-11-13`), which models shorten,
   // so the model sees `item1`, `item2`, ... and accepted copies are mapped back (#885).
   const itemById = new Map(input.items.map((item, i) => [`item${i + 1}`, item]));
-  const name = nameForCopy(input.propertyName);
   const { system, user, sentKeys } = buildMarketingPlanBriefPrompt({
-    propertyNameLength: name?.length ?? null,
+    propertyName: input.propertyName,
     area: input.area,
     amenities: input.amenities,
     language: input.language,
@@ -181,24 +150,32 @@ export async function draftPlanBriefs(
 
   // Only ids the model was shown: a long plan does not fit in the prompt.
   const claimsById = new Map(sentKeys.map((id) => [id, itemById.get(id)!.claims]));
-  const guarded = guardPlanBriefs(
-    result.data.items.map((item) => clampCopy(item.itemKey, item)),
-    claimsById
-  );
-  let rejected = guarded.rejected.length;
+  const copies: GuardedItemCopy[] = result.data.items.map((item) => ({
+    itemKey: item.itemKey,
+    title: clamp(item.title, 40),
+    hook: clamp(item.hook, 80),
+    message: clamp(item.message, 160),
+    cta: clamp(item.cta, 40),
+  }));
+
+  const guarded = guardPlanBriefs(copies, claimsById);
   const accepted = new Map<string, PlanBriefCopy>();
   for (const copy of guarded.accepted) {
     const item = itemById.get(copy.itemKey);
-    const finished = finishCopy(copy, name);
-    if (item && finished) accepted.set(item.key, finished);
-    else rejected += 1;
+    if (!item || !copy.title || !copy.hook || !copy.message || !copy.cta) continue;
+    accepted.set(item.key, {
+      title: copy.title,
+      hook: copy.hook,
+      message: copy.message,
+      cta: copy.cta,
+    });
   }
 
   return {
-    summary: insertPropertyName(clamp(result.data.summary, 200), name, 200) ?? '',
+    summary: clamp(result.data.summary, 200),
     copies: accepted,
     creditsConsumed: result.creditsConsumed,
-    rejected,
+    rejected: guarded.rejected.length,
     model: result.model,
   };
 }
@@ -212,7 +189,13 @@ const INSTRUCTION_RULE: Record<RefreshInstruction, string> = {
   taglish: 'Rewrite it in natural Taglish. Keep every fact.',
 };
 
-type PlanBriefRewriteInput = {
+/**
+ * Rewrite one item's copy on request. Same guard as the batch pass: an invented number
+ * or month returns null and the stored copy stays.
+ */
+export async function maybeRefreshPlanBrief(input: {
+  organizationId: string;
+  propertyId: string;
   propertyName: string;
   amenities: readonly string[];
   language: 'en' | 'fil' | 'taglish';
@@ -221,49 +204,16 @@ type PlanBriefRewriteInput = {
   title: string;
   evidence: string;
   instruction: RefreshInstruction;
-};
-
-type PlanBriefRewrite = { copy: PlanBriefCopy; creditsConsumed: number };
-
-/**
- * Rewrite one item's copy on request. Same guard as the batch pass: an invented number
- * or month returns null and the stored copy stays.
- */
-export async function maybeRefreshPlanBrief(
-  input: PlanBriefRewriteInput & {
-    organizationId: string;
-    propertyId: string;
-    actorType: 'staff' | 'system';
-  }
-): Promise<PlanBriefRewrite | null> {
+  actorType: 'staff' | 'system';
+}): Promise<{ copy: PlanBriefCopy; creditsConsumed: number } | null> {
   try {
     await assertOrgAndPropertyAiQuota(input.organizationId, input.propertyId, PLAN_BRIEF_FEATURE);
   } catch {
     return null;
   }
 
-  try {
-    return await rewritePlanBrief(input, {
-      organizationId: input.organizationId,
-      propertyId: input.propertyId,
-      actorType: input.actorType,
-      quotaChecked: true,
-    });
-  } catch (err) {
-    console.warn('[marketingPlanBriefAi] refresh failed:', (err as Error).message);
-    return null;
-  }
-}
-
-/** The model call and fact guard, after the caller has checked quota. Throws on AI failure. */
-export async function rewritePlanBrief(
-  input: PlanBriefRewriteInput,
-  billing: LlmBilling
-): Promise<PlanBriefRewrite | null> {
-  const name = nameForCopy(input.propertyName);
-  const title = hidePropertyName(input.title, name);
   const { system, user } = buildMarketingPlanBriefPrompt({
-    propertyNameLength: name?.length ?? null,
+    propertyName: input.propertyName,
     area: null,
     amenities: input.amenities,
     language: input.instruction === 'taglish' ? 'taglish' : input.language,
@@ -275,31 +225,55 @@ export async function rewritePlanBrief(
         opportunityType: 'refresh',
         format: 'post',
         channel: 'facebook_page',
-        evidence: `${input.evidence} Existing title: ${title}. ${INSTRUCTION_RULE[input.instruction]}`,
+        evidence: `${input.evidence} Existing title: ${input.title}. ${INSTRUCTION_RULE[input.instruction]}`,
         claimsSummary: describeClaims(input.claim).join(' '),
       },
     ],
   });
 
-  const result = await generateStructured({
-    feature: PLAN_BRIEF_FEATURE,
-    prompt: MARKETING_PLAN_BRIEF_PROMPT,
-    system,
-    user,
-    temperature: 0.6,
-    schema: ResponseSchema,
-    jsonSchema: MARKETING_PLAN_BRIEF_SCHEMA as unknown as Record<string, unknown>,
-    billing,
-  });
+  let result;
+  try {
+    result = await generateStructured({
+      feature: PLAN_BRIEF_FEATURE,
+      prompt: MARKETING_PLAN_BRIEF_PROMPT,
+      system,
+      user,
+      temperature: 0.6,
+      schema: ResponseSchema,
+      jsonSchema: MARKETING_PLAN_BRIEF_SCHEMA as unknown as Record<string, unknown>,
+      billing: {
+        organizationId: input.organizationId,
+        propertyId: input.propertyId,
+        actorType: input.actorType,
+        quotaChecked: true,
+      },
+    });
+  } catch (err) {
+    console.warn('[marketingPlanBriefAi] refresh failed:', (err as Error).message);
+    return null;
+  }
 
   const first = result.data.items[0];
   if (!first) return null;
 
-  const guarded = guardPlanBriefs(
-    [clampCopy(input.itemKey, first)],
-    new Map([[input.itemKey, input.claim]])
-  );
+  const copy: GuardedItemCopy = {
+    itemKey: input.itemKey,
+    title: clamp(first.title, 40),
+    hook: clamp(first.hook, 80),
+    message: clamp(first.message, 160),
+    cta: clamp(first.cta, 40),
+  };
+  const guarded = guardPlanBriefs([copy], new Map([[input.itemKey, input.claim]]));
   const accepted = guarded.accepted[0];
-  const copy = accepted ? finishCopy(accepted, name) : null;
-  return copy ? { copy, creditsConsumed: result.creditsConsumed } : null;
+  if (!accepted?.title || !accepted.hook || !accepted.message || !accepted.cta) return null;
+
+  return {
+    copy: {
+      title: accepted.title,
+      hook: accepted.hook,
+      message: accepted.message,
+      cta: accepted.cta,
+    },
+    creditsConsumed: result.creditsConsumed,
+  };
 }

@@ -5,6 +5,7 @@
  * the items it is given. Prompt id and version are recorded on every generated plan.
  */
 
+import { guardPlanCopy } from '../../marketingPlanGuard.ts';
 import { definePrompt } from '../prompt.ts';
 import { UNTRUSTED_DATA_RULE, wrapUntrusted } from '../untrusted.ts';
 
@@ -12,12 +13,6 @@ export const MARKETING_PLAN_BRIEF_PROMPT = definePrompt({
   id: 'marketing_plan_brief',
   version: '2026-12-29.1',
 });
-
-/**
- * Stands in for the property's name, which can hold numbers or a month ("Azure North 1204").
- * The model never sees the name, so the fact guard needs no exception for it (#1046).
- */
-export const PROPERTY_NAME_PLACEHOLDER = '[property]';
 
 export const MARKETING_PLAN_BRIEF_SCHEMA = {
   type: 'OBJECT',
@@ -51,8 +46,7 @@ export type PlanBriefPromptItem = {
 };
 
 export type PlanBriefPromptInput = {
-  /** Length of the real name, to keep copy within the limits. Null: the copy may not name it. */
-  propertyNameLength: number | null;
+  propertyName: string;
   area: string | null;
   amenities: readonly string[];
   language: 'en' | 'fil' | 'taglish';
@@ -68,6 +62,15 @@ const LANGUAGE_RULE: Record<PlanBriefPromptInput['language'], string> = {
     'Write in Taglish: mostly English with natural Filipino words where a host would use them.',
 };
 
+/**
+ * A name with a digit or a month ("Azure North 1204", "May Residences") would fail the fact guard
+ * in every item that uses it, so the model is not given it (#900).
+ */
+function nameForModel(propertyName: string): string | null {
+  const fails = /\p{N}/u.test(propertyName) || guardPlanCopy(propertyName, {}).length > 0;
+  return fails ? null : propertyName;
+}
+
 const PLAN_ITEMS_MAX_CHARS = 6_000;
 
 export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
@@ -76,11 +79,7 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
   /** Keys of the items in the prompt; a long plan does not fit. */
   sentKeys: string[];
 } {
-  const nameRule =
-    input.propertyNameLength === null
-      ? 'Do not name the property.'
-      : `The property is called ${PROPERTY_NAME_PLACEHOLDER}. Use it like a name, as in "Stay at ${PROPERTY_NAME_PLACEHOLDER}". The real name goes in later; count it as ${input.propertyNameLength} characters.`;
-
+  const name = nameForModel(input.propertyName);
   const system = [
     'You write social captions for one short-term rental property.',
     'You are given a finished plan: the dates and times are already decided and are NOT yours to change.',
@@ -91,14 +90,16 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
     '- Only numbers and months that appear in that item claims can appear in its copy.',
     '- hook: the first line, at most 8 words. title: at most 40 characters.',
     '- message: one sentence, at most 160 characters. cta: 2 to 5 words.',
-    `- ${nameRule}`,
+    name ? null : '- Do not name the property. Say "our place" or "here" instead.',
     '- Instagram hashtags are not your job; leave them out.',
     '- summary: one plain sentence about the whole plan, at most 200 characters.',
     '- No em dash. No hype words (seamless, robust, unlock, elevate, delight).',
     `- ${LANGUAGE_RULE[input.language]}`,
     `- Tone: ${input.tone}.`,
     `- ${UNTRUSTED_DATA_RULE}`,
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   const itemLines: string[] = [];
   const sentKeys: string[] = [];
@@ -117,7 +118,7 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
   }
 
   const facts = [
-    input.propertyNameLength === null ? null : `Property: ${PROPERTY_NAME_PLACEHOLDER}`,
+    name ? `Property: ${name}` : null,
     input.area ? `Area: ${input.area}` : null,
     input.amenities.length > 0
       ? `Amenities: ${input.amenities.slice(0, 20).join(', ')}`
