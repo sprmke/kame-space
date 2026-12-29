@@ -82,6 +82,8 @@ export type BookingRow = {
   parking_request_organization_id?: string | null;
   /** TTL while status is PENDING_PAYMENT — null once paid or released. */
   parking_payment_expires_at?: string | null;
+  /** Set by get-booking / list-bookings while a bank transfer receipt is being checked. */
+  parking_payment_under_review?: boolean;
 
   // ── Parking endorsement automation (Phase 5) ────────────────────────────────
   endorsement_sent_at?: string | null;

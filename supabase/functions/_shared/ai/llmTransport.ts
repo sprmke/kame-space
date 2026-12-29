@@ -22,7 +22,7 @@ export const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com';
 export const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
 const ANTHROPIC_MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
-const ANTHROPIC_VERSION = '2023-06-01';
+export const ANTHROPIC_VERSION = '2023-06-01';
 const OPENCODE_GO_DEFAULT_BASE_URL = 'https://opencode.ai/inference/go/openai/v1';
 
 export type AiErrorCode =
@@ -46,6 +46,8 @@ export class AiProviderError extends Error {
   readonly retryAfter: string | null;
   /** Model of the chain step that failed (set by chainRunner), for failure metering. */
   model: string | null = null;
+  /** Tokens the provider reported on a failed answer (empty text), so its spend is still metered. */
+  usage: { inputTokens: number; outputTokens: number } | null = null;
 
   constructor(
     provider: AiProvider,
@@ -209,6 +211,16 @@ async function attemptJson(
 }
 
 /**
+ * Which failure speaks for a mixed pool: a timeout, then another transient failure, then out of
+ * credit, then rate limited.
+ */
+function failureRank(error: AiProviderError): number {
+  if (error.code === 'rate_limited') return 1;
+  if (error.code === 'quota_exhausted') return 2;
+  return error.code === 'timeout' ? 4 : 3;
+}
+
+/**
  * Runs `attempt` across keys with retry/backoff. `buildAttempt(key)` returns the request for a
  * given key so each provider controls its own auth header.
  */
@@ -225,18 +237,24 @@ async function withRetries(
   const start = nextKeyStartIndex(provider, keys.length);
   let lastError: AiProviderError | null = null;
   let otherKeyError: AiProviderError | null = null;
-  // `auth` means every key was rejected (the breaker then parks the pool for an hour); a pool
-  // with some keys rejected and others failing for another reason counts as rate limited.
-  const poolError = (): AiProviderError | null =>
-    lastError?.code === 'auth' && otherKeyError
-      ? new AiProviderError(
-          provider,
-          'rate_limited',
-          otherKeyError.message,
-          otherKeyError.status,
-          otherKeyError.retryAfter
-        )
-      : lastError;
+  let keyError: AiProviderError | null = null;
+  let sawAuth = false;
+  // The last failure of the key being tried joins `otherKeyError` once the key is done, so a
+  // key that fails twice counts once, by its final outcome.
+  const settleKey = () => {
+    if (keyError && (!otherKeyError || failureRank(keyError) >= failureRank(otherKeyError))) {
+      otherKeyError = keyError;
+    }
+    keyError = null;
+  };
+  // `auth` means every key was rejected (the breaker then parks the pool for an hour). A pool
+  // with a rejected key and others failing for another reason reports that reason whatever the
+  // key order: a transient failure first (the key may be healthy), then out of credit, then rate
+  // limited.
+  const poolError = (): AiProviderError | null => {
+    settleKey();
+    return sawAuth && otherKeyError ? otherKeyError : lastError;
+  };
 
   for (let k = 0; k < keys.length; k++) {
     const key = keys[(start + k) % keys.length];
@@ -253,7 +271,8 @@ async function withRetries(
       } catch (err) {
         const error = err as AiProviderError;
         lastError = error;
-        if (error.code !== 'auth') otherKeyError = error;
+        if (error.code === 'auth') sawAuth = true;
+        keyError = error.code === 'auth' ? null : error;
         if (error.code === 'aborted' || error.code === 'bad_request') throw error;
         if (error.code === 'auth') break; // key-specific: next key, no retry
         if (!error.retryable) break;
@@ -268,6 +287,7 @@ async function withRetries(
         }
       }
     }
+    settleKey();
   }
   throw (
     poolError() ?? new AiProviderError(provider, 'provider_error', `${provider} request failed`)

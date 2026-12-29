@@ -20,6 +20,7 @@ import { BookingStayDatesCell } from '@/features/dashboard/bookings/components/B
 import { BookingStaySortControl } from '@/features/dashboard/bookings/components/BookingStaySortControl';
 import { bookingHasInvalidReceiptAi } from '@/features/dashboard/bookings/lib/bookingFlags';
 import { isStaySort } from '@/features/dashboard/bookings/lib/bookingsListSort';
+import { bookingRowStatusLabel } from '@/features/dashboard/bookings/lib/bookingStatus';
 import type { BookingRow, BookingsSort } from '@/features/dashboard/bookings/lib/types';
 
 import { BookingsTableSkeleton } from '@/components/skeletons/AdminSkeletons';
@@ -164,6 +165,7 @@ function BookingTableRow({
       <td className={adminTableCell.status}>
         <AdminTableStatusBadge
           status={row.status}
+          label={bookingRowStatusLabel(row)}
           parkingBroadcastExpiresAt={row.parking_broadcast_expires_at}
         />
         {row.cancellation_requested_at ? (

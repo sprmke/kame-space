@@ -116,7 +116,7 @@ doing it from the dedicated `/admin/pricing/subscriptions` or `/admin/approvals`
 | Hooks            | `ui/src/features/dashboard/super-admin/hooks/useSuperAdminOrgs.ts`                                                                                                                                     |
 | Edge functions   | `supabase/functions/{list-organizations-admin,get-organization-admin}/index.ts`                                                                                                                        |
 | Shared approvals | `supabase/functions/_shared/superAdminApprovalsQueue.ts`                                                                                                                                               |
-| Routes           | `ui/src/features/dashboard/super-admin/routes/index.tsx`                                                                                                                                               |
+| Routes           | `ui/src/features/dashboard/super-admin/routes/SuperAdminRoutes.tsx`                                                                                                                                    |
 | Paths            | `superAdminPaths.{organizations,organizationHub,organizationHubSection}`                                                                                                                               |
 
 ---
