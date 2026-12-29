@@ -504,15 +504,19 @@ Deno.test(
   }
 );
 
-/** Credits and real cost recorded for one org-billed receipt check answered by `answer`. */
+/** What is recorded for one org-billed receipt check answered by `answer`. */
 async function billedReceipt(keys: Record<string, string>, answer: () => Response) {
   let daily: Record<string, unknown> = {};
+  let property: Record<string, unknown> = {};
+  let event: Record<string, unknown> = {};
   await withEnv(
     { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'test', ...keys },
     async () => {
       stubFetch(({ url, body }) => {
         if (!url.startsWith('https://db.test')) return answer();
         if (url.includes('/rpc/increment_ai_platform_usage_daily')) daily = body;
+        if (url.includes('/rpc/increment_ai_platform_property_usage_daily')) property = body;
+        if (url.includes('/ai_platform_usage_events')) event = body;
         // A small credit unit, so rounding up to whole credits hides no difference.
         return Response.json(
           url.includes('global_settings') ? [{ id: 1, credit_unit_usd: 0.000001 }] : []
@@ -527,11 +531,20 @@ async function billedReceipt(keys: Record<string, string>, answer: () => Respons
           { inlineData: { mimeType: 'image/jpeg', data: 'aGk=' } },
           { inlineData: { mimeType: 'image/jpeg', data: 'aGk=' } },
         ],
-        billing: { organizationId: 'org-1', quotaChecked: true },
+        billing: { organizationId: 'org-1', propertyId: 'property-1', quotaChecked: true },
       });
     }
   );
-  return { credits: Number(daily.p_credits_consumed), costUsd: Number(daily.p_estimated_cost_usd) };
+  return {
+    credits: Number(daily.p_credits_consumed),
+    costUsd: Number(daily.p_estimated_cost_usd),
+    chargedUsd: {
+      orgDay: daily.p_charged_cost_usd,
+      propertyDay: property.p_charged_cost_usd,
+      event: event.charged_cost_usd,
+    },
+    eventCostUsd: Number(event.estimated_cost_usd),
+  };
 }
 
 Deno.test('generateText - an image-heavy receipt on Claude never costs a host more', async () => {
@@ -551,6 +564,9 @@ Deno.test('generateText - an image-heavy receipt on Claude never costs a host mo
     })
   );
   assertEquals(gemini.credits, 536);
-  assertEquals(claude.costUsd, 0.00965);
+  assertEquals([claude.costUsd, claude.eventCostUsd], [0.00965, 0.00965]);
+  const everywhere = (usd: number) => ({ orgDay: usd, propertyDay: usd, event: usd });
+  assertEquals(gemini.chargedUsd, everywhere(gemini.costUsd));
+  assertEquals(claude.chargedUsd, everywhere(claude.credits / 1_000_000));
   assert(claude.credits > 0 && claude.credits <= gemini.credits, `${claude.credits} credits`);
 });

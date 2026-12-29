@@ -1,0 +1,158 @@
+/**
+ * Charged cost (what the host pays) versus real cost (what the platform pays), from the recorded
+ * call to the daily limits (#935, #973).
+ */
+import { assertEquals, assertRejects } from 'https://deno.land/std@0.208.0/assert/mod.ts';
+
+import { loadMatrix } from './aiLimitAdmin.ts';
+import { clearAiLimitCache } from './aiLimitResolver.ts';
+import {
+  AiQuotaExceededError,
+  assertOrgAndPropertyAiQuota,
+  getOrgAiUsageSummary,
+  recordAiUsage,
+} from './aiUsageService.ts';
+
+const ORG = 'org-1';
+const ENV_KEYS = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'AI_PLATFORM_DAILY_COST_USD_CAP'];
+
+type Settings = Record<string, unknown>;
+
+let settings: Settings = {};
+let today = freshDay();
+
+function freshDay() {
+  return {
+    organization_id: ORG,
+    usage_date: new Date().toISOString().slice(0, 10),
+    call_count: 0,
+    estimated_cost_usd: 0,
+    charged_cost_usd: 0,
+    credits_consumed: 0,
+  };
+}
+
+/** One function for the whole file: the shared service client keeps the first `fetch` it sees. */
+function fakeFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  const url = String(input);
+  if (url.includes('/rpc/increment_ai_platform_usage_daily')) {
+    const body = JSON.parse(String(init?.body));
+    today.call_count += body.p_call_count;
+    today.estimated_cost_usd += body.p_estimated_cost_usd;
+    today.charged_cost_usd += body.p_charged_cost_usd;
+    today.credits_consumed += body.p_credits_consumed;
+    return Promise.resolve(Response.json(null));
+  }
+  let rows: unknown[] = [];
+  if (url.includes('/ai_platform_global_settings')) rows = [settings];
+  if (url.includes('/ai_platform_usage_daily')) rows = [today];
+  if (url.includes('/organizations')) rows = [{ id: ORG, name: 'Test org', slug: 'test-org' }];
+  return Promise.resolve(Response.json(rows));
+}
+
+async function withUsageDb(overrides: Settings, fn: () => Promise<void>) {
+  const realFetch = globalThis.fetch;
+  const saved = ENV_KEYS.map((key) => [key, Deno.env.get(key)] as const);
+  Deno.env.set('SUPABASE_URL', 'https://db.test');
+  Deno.env.set('SUPABASE_SERVICE_ROLE_KEY', 'test');
+  Deno.env.set('AI_PLATFORM_DAILY_COST_USD_CAP', '0');
+  clearAiLimitCache();
+  settings = { id: 1, credit_unit_usd: 0.001, default_daily_cost_usd_limit: 10, ...overrides };
+  today = freshDay();
+  globalThis.fetch = fakeFetch;
+  try {
+    await fn();
+  } finally {
+    globalThis.fetch = realFetch;
+    clearAiLimitCache();
+    for (const [key, value] of saved) {
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    }
+  }
+}
+
+/** One call answered by a dearer provider: the platform paid `realUsd`, the host `chargedUsd`. */
+const record = (realUsd: number, chargedUsd: number) =>
+  recordAiUsage({
+    organizationId: ORG,
+    feature: 'receipt_validation',
+    provider: 'anthropic',
+    model: 'test-model',
+    estimatedCostUsd: realUsd,
+    creditCostUsd: chargedUsd,
+  });
+
+const gate = () => assertOrgAndPropertyAiQuota(ORG, null, 'receipt_validation');
+
+Deno.test('the daily limit counts the exact charged cost, not whole credits', async () => {
+  await withUsageDb({}, async () => {
+    await record(0.02, 0.0002);
+    await record(0.02, 0.0002);
+    const summary = await getOrgAiUsageSummary(ORG);
+    assertEquals(summary.todayCostUsd, 0.0004);
+    assertEquals(summary.todayCreditsConsumed, 2);
+  });
+});
+
+Deno.test('changing the credit price does not change what was already spent today', async () => {
+  await withUsageDb({}, async () => {
+    await record(12, 2);
+    settings.credit_unit_usd = 0.01;
+    assertEquals((await getOrgAiUsageSummary(ORG)).todayCostUsd, 2);
+    await gate();
+  });
+});
+
+Deno.test('the charged cost never passes the real cost', async () => {
+  await withUsageDb({}, async () => {
+    await record(1, 5);
+    assertEquals((await getOrgAiUsageSummary(ORG)).todayCostUsd, 1);
+  });
+});
+
+Deno.test('an organization stops at its daily limit in charged cost', async () => {
+  await withUsageDb({}, async () => {
+    await record(10, 10);
+    await assertRejects(gate, AiQuotaExceededError, 'Daily AI cost limit reached');
+  });
+});
+
+Deno.test('an organization stops at 3 times its daily limit in real cost', async () => {
+  await withUsageDb({}, async () => {
+    await record(29.99, 2);
+    await gate();
+    assertEquals((await getOrgAiUsageSummary(ORG)).quotaExceeded, false);
+
+    await record(0.01, 0.001);
+    await assertRejects(gate, AiQuotaExceededError, 'Daily AI limit reached');
+    const summary = await getOrgAiUsageSummary(ORG);
+    assertEquals(summary.quotaExceeded, true);
+    assertEquals(summary.todayCostUsd, 2.001);
+  });
+});
+
+Deno.test("the real-cost stop follows the organization's own limit", async () => {
+  await withUsageDb({ default_daily_cost_usd_limit: 2 }, async () => {
+    await record(6, 0.5);
+    await assertRejects(gate, AiQuotaExceededError, 'Daily AI limit reached');
+  });
+});
+
+Deno.test('turning quotas off also lifts the real-cost stop', async () => {
+  await withUsageDb({ enforce_quotas: false }, async () => {
+    await record(50, 2);
+    await gate();
+  });
+});
+
+Deno.test('the super admin list flags an organization stopped by its real cost', async () => {
+  await withUsageDb({}, async () => {
+    const filters = { search: '', planTier: '', profileCode: '', status: 'all' as const };
+    const row = async () => (await loadMatrix({ ...filters, limit: 10, offset: 0 })).rows[0];
+    await record(29.99, 2);
+    assertEquals([(await row()).usage.todayCostUsd, (await row()).breach], [2, false]);
+    await record(0.01, 0);
+    assertEquals((await row()).breach, true);
+  });
+});

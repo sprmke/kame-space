@@ -74,6 +74,8 @@ const DEFAULT_DAILY_CREDIT_LIMIT = 100000;
 const DEFAULT_MONTHLY_CREDIT_LIMIT = 1000000;
 /** Platform-wide daily USD ceiling (cost-abuse / AI plan Phase 2). 0 = disabled. */
 const DEFAULT_PLATFORM_DAILY_COST_USD_CAP = 150;
+/** Real spend that stops an organization for the day, as a multiple of its daily cost limit. */
+const ORG_REAL_COST_LIMIT_MULTIPLE = 3;
 
 function db() {
   const url = Deno.env.get('SUPABASE_URL');
@@ -721,26 +723,22 @@ async function sumPropertyMonthCostUsd(propertyId: string): Promise<number> {
 }
 
 /**
- * Today's spend as hosts see it and as the daily cost limit counts it: the real cost, or the
- * credits charged when that is less because a dearer provider answered. Credits are whole, so this
- * can sit up to one credit per call above the Gemini cost (#935). The platform ceiling
- * (`assertPlatformSpendCeiling`) counts the real cost.
+ * Whether today's real spend stops an organization. Hosts see and use up only the charged cost,
+ * which is lower when a dearer provider answers, so this keeps one organization from spending
+ * most of the shared platform ceiling (#973).
  */
-export function limitCostUsd(costUsd: number, credits: number, creditUnitUsd: number): number {
-  return creditUnitUsd > 0 ? Math.min(costUsd, credits * creditUnitUsd) : costUsd;
+export function orgRealCostStopped(realCostUsd: number, dailyCostUsdLimit: number): boolean {
+  return realCostUsd >= dailyCostUsdLimit * ORG_REAL_COST_LIMIT_MULTIPLE;
 }
 
 export async function getOrgAiUsageSummary(organizationId: string): Promise<AiUsageSummary> {
-  const [orgSettings, { creditUnitUsd }] = await Promise.all([
-    getAiPlatformOrgSettings(organizationId),
-    getAiPlatformGlobalSettings(),
-  ]);
+  const orgSettings = await getAiPlatformOrgSettings(organizationId);
   const sb = db();
   const today = todayUtcDate();
 
   const { data: todayRow, error: todayError } = await sb
     .from('ai_platform_usage_daily')
-    .select('call_count, estimated_cost_usd, credits_consumed')
+    .select('call_count, estimated_cost_usd, charged_cost_usd, credits_consumed')
     .eq('organization_id', organizationId)
     .eq('usage_date', today)
     .maybeSingle();
@@ -748,11 +746,7 @@ export async function getOrgAiUsageSummary(organizationId: string): Promise<AiUs
 
   const todayCallCount = Number(todayRow?.call_count ?? 0);
   const todayCreditsConsumed = Number(todayRow?.credits_consumed ?? 0);
-  const todayCostUsd = limitCostUsd(
-    Number(todayRow?.estimated_cost_usd ?? 0),
-    todayCreditsConsumed,
-    creditUnitUsd
-  );
+  const todayCostUsd = Number(todayRow?.charged_cost_usd ?? 0);
   const monthCallCount = await sumMonthCallCount(organizationId);
   const monthCostUsd = await sumMonthCostUsd(organizationId);
   const monthCreditsConsumed = await sumMonthCreditsConsumed(organizationId);
@@ -760,6 +754,10 @@ export async function getOrgAiUsageSummary(organizationId: string): Promise<AiUs
   const dailyRemaining = Math.max(0, orgSettings.dailyCallLimit - todayCallCount);
   const monthlyRemaining = Math.max(0, orgSettings.monthlyCallLimit - monthCallCount);
   const dailyCostRemaining = Math.max(0, orgSettings.dailyCostUsdLimit - todayCostUsd);
+  const realCostStopped = orgRealCostStopped(
+    Number(todayRow?.estimated_cost_usd ?? 0),
+    orgSettings.dailyCostUsdLimit
+  );
 
   return {
     todayCallCount,
@@ -777,7 +775,8 @@ export async function getOrgAiUsageSummary(organizationId: string): Promise<AiUs
     monthlyRemaining,
     dailyCostRemaining,
     planTier: orgSettings.planTier,
-    quotaExceeded: dailyRemaining <= 0 || monthlyRemaining <= 0 || dailyCostRemaining <= 0,
+    quotaExceeded:
+      dailyRemaining <= 0 || monthlyRemaining <= 0 || dailyCostRemaining <= 0 || realCostStopped,
   };
 }
 
@@ -894,17 +893,17 @@ export async function getPropertyAiUsageSummary(
   const resolvedOrgId = organizationId ?? (await resolveOrgIdForProperty(propertyId));
   if (!resolvedOrgId) throw new Error(`Could not resolve organization for property ${propertyId}`);
 
-  const [{ limits: propertyLimits, planTier }, { creditUnitUsd }] = await Promise.all([
-    resolvePropertyAiLimits(resolvedOrgId, propertyId),
-    getAiPlatformGlobalSettings(),
-  ]);
+  const { limits: propertyLimits, planTier } = await resolvePropertyAiLimits(
+    resolvedOrgId,
+    propertyId
+  );
 
   const sb = db();
   const today = todayUtcDate();
 
   const { data: todayRow, error: todayError } = await sb
     .from('ai_platform_property_usage_daily')
-    .select('call_count, estimated_cost_usd, credits_consumed')
+    .select('call_count, charged_cost_usd, credits_consumed')
     .eq('property_id', propertyId)
     .eq('usage_date', today)
     .maybeSingle();
@@ -912,11 +911,7 @@ export async function getPropertyAiUsageSummary(
 
   const todayCallCount = Number(todayRow?.call_count ?? 0);
   const todayCreditsConsumed = Number(todayRow?.credits_consumed ?? 0);
-  const todayCostUsd = limitCostUsd(
-    Number(todayRow?.estimated_cost_usd ?? 0),
-    todayCreditsConsumed,
-    creditUnitUsd
-  );
+  const todayCostUsd = Number(todayRow?.charged_cost_usd ?? 0);
   const monthCallCount = await sumPropertyMonthCallCount(propertyId);
   const monthCostUsd = await sumPropertyMonthCostUsd(propertyId);
   const monthCreditsConsumed = await sumPropertyMonthCreditsConsumed(propertyId);
@@ -1053,6 +1048,9 @@ async function assertOrgAndPropertyAiQuotaInner(
   if (orgSummary.dailyCostRemaining <= 0) {
     throw new AiQuotaExceededError('Daily AI cost limit reached for this organization');
   }
+  if (orgSummary.quotaExceeded) {
+    throw new AiQuotaExceededError('Daily AI limit reached for this organization');
+  }
 
   let propertySummary: AiUsageSummary | null = null;
   if (propertyId) {
@@ -1157,6 +1155,7 @@ export async function recordAiUsagePlatformOnly(input: RecordAiUsageInput): Prom
       actor_type: input.actorType ?? null,
       cost_basis: 'tokens',
       credits_consumed: 0,
+      charged_cost_usd: 0,
       ...traceColumns(input.trace, Boolean(input.cacheHit)),
     });
     if (error) {
@@ -1193,10 +1192,9 @@ export async function recordAiUsage(
       (err as Error).message
     );
   }
+  const chargedCostUsd = Math.min(input.creditCostUsd ?? estimatedCostUsd, estimatedCostUsd);
   const creditsConsumed = estimateCreditsFromCostUsd(
-    input.cacheHit
-      ? estimatedCostUsd
-      : Math.min(input.creditCostUsd ?? estimatedCostUsd, estimatedCostUsd),
+    chargedCostUsd,
     creditUnitUsd,
     Boolean(input.cacheHit)
   );
@@ -1213,13 +1211,16 @@ export async function recordAiUsage(
     p_output_tokens: outputTokens,
     p_estimated_cost_usd: estimatedCostUsd,
     p_credits_consumed: creditsConsumed,
+    p_charged_cost_usd: chargedCostUsd,
   });
 
   if (dailyError) {
-    // Fallback when RPC not yet applied (local dev before migrate)
+    // Fallback when the RPC fails
     const { data: existing } = await sb
       .from('ai_platform_usage_daily')
-      .select('id, call_count, input_tokens, output_tokens, estimated_cost_usd, credits_consumed')
+      .select(
+        'id, call_count, input_tokens, output_tokens, estimated_cost_usd, charged_cost_usd, credits_consumed'
+      )
       .eq('organization_id', input.organizationId)
       .eq('usage_date', today)
       .maybeSingle();
@@ -1233,6 +1234,7 @@ export async function recordAiUsage(
           output_tokens: Number(existing.output_tokens ?? 0) + outputTokens,
           estimated_cost_usd: Number(existing.estimated_cost_usd ?? 0) + estimatedCostUsd,
           credits_consumed: Number(existing.credits_consumed ?? 0) + creditsConsumed,
+          charged_cost_usd: Number(existing.charged_cost_usd ?? 0) + chargedCostUsd,
         })
         .eq('id', existing.id);
     } else {
@@ -1244,6 +1246,7 @@ export async function recordAiUsage(
         output_tokens: outputTokens,
         estimated_cost_usd: estimatedCostUsd,
         credits_consumed: creditsConsumed,
+        charged_cost_usd: chargedCostUsd,
       });
     }
   }
@@ -1260,6 +1263,7 @@ export async function recordAiUsage(
         p_output_tokens: outputTokens,
         p_estimated_cost_usd: estimatedCostUsd,
         p_credits_consumed: creditsConsumed,
+        p_charged_cost_usd: chargedCostUsd,
       }
     );
 
@@ -1287,6 +1291,7 @@ export async function recordAiUsage(
       duration_seconds: input.durationSeconds ?? null,
       cost_basis: costBasis,
       credits_consumed: creditsConsumed,
+      charged_cost_usd: chargedCostUsd,
       ...traceColumns(input.trace, Boolean(input.cacheHit)),
     })
     .select('id')
@@ -1370,6 +1375,7 @@ export async function recordAiFailure(input: {
         model: input.model,
         estimated_cost_usd: 0,
         credits_consumed: 0,
+        charged_cost_usd: 0,
         cost_basis: 'tokens',
         actor_user_id: input.actorUserId ?? null,
         actor_type: input.actorType ?? null,
