@@ -18,7 +18,11 @@ import {
   openAiImageSize,
   referencesFit,
 } from './marketingImageGenerationAi.ts';
-import { HOST_FACING_BUSY, HOST_FACING_GENERATION_FAILED } from './hostFacingError.ts';
+import {
+  HOST_FACING_BUSY,
+  HOST_FACING_GENERATION_FAILED,
+  toHostFacingError,
+} from './hostFacingError.ts';
 import { estimateImageCostUsd } from './marketingGenerationPricing.ts';
 import { isDegenerateGeneratedImage } from './marketingGenerationStorage.ts';
 import { buildSolidColorPng } from './pngTestFixtures.ts';
@@ -565,6 +569,31 @@ Deno.test('generateMarketingImage: a HEIC reference skips OpenAI', () =>
     }
   })
 );
+
+Deno.test('generateMarketingImage: a GIF reference never goes to OpenAI', async () => {
+  const gif = {
+    ...IMAGE_INPUT,
+    references: [{ mimeType: 'image/gif', bytes: new Uint8Array([71, 73, 70]) }],
+  };
+  const hosts: string[] = [];
+  globalThis.fetch = ((url: string) => {
+    hosts.push(new URL(url).host);
+    return Promise.resolve(jsonResponse(imageResponseBody()));
+  }) as typeof fetch;
+  try {
+    await withEnv(FREE_AND_OPENAI, async () => {
+      assertEquals((await generateMarketingImage(gif)).provider, 'gemini');
+    });
+    await withEnv(OPENAI_ONLY, async () => {
+      const err = await assertRejects(() => generateMarketingImage(gif), GenerationProviderError);
+      assertEquals(toHostFacingError(err.message), err.message);
+      assertEquals(err.message.startsWith('A GIF or HEIC photo'), true);
+    });
+    assertEquals(hosts, ['generativelanguage.googleapis.com']);
+  } finally {
+    restoreFetch();
+  }
+});
 
 Deno.test('openAiImageSize: keeps the ratio inside the OpenAI size limits', () => {
   for (const [ratio, size, expected] of [

@@ -89,10 +89,12 @@ export async function transcribeSpeech(input: {
     json = await response.json();
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    // An answer cut off by a timeout is not counted as spend, so it carries no status.
+    const timedOut = error instanceof DOMException && error.name === 'TimeoutError';
     throw new SpeechProviderError(
       'Speech service sent an unreadable answer',
       true,
-      response.status
+      timedOut ? null : response.status
     );
   }
   const words = Array.isArray(json?.words) ? json.words : null;

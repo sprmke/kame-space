@@ -96,6 +96,7 @@ Deno.test('transcribeCaptions sends word timing and returns clean words', async 
     bytes: bytes(...text('OggS')),
     mime: 'audio/ogg',
     language: 'tl',
+    clipSeconds: null,
     fetchImpl: ((url: string, init: RequestInit) => {
       seen = {
         url,
@@ -130,6 +131,7 @@ Deno.test('transcribeCaptions lets the provider detect the language when asked t
     bytes: bytes(...text('OggS')),
     mime: 'audio/ogg',
     language: 'auto',
+    clipSeconds: null,
     fetchImpl: ((_url: string, init: RequestInit) => {
       form = init.body as FormData;
       return Promise.resolve(new Response('{"text":""}', { status: 200 }));
@@ -145,6 +147,7 @@ Deno.test('transcribeCaptions hides provider details and marks busy errors retry
       bytes: bytes(...text('OggS')),
       mime: 'audio/ogg',
       language: 'auto',
+      clipSeconds: null,
       fetchImpl: (() => Promise.resolve(new Response(body, { status }))) as typeof fetch,
     });
 
@@ -203,6 +206,7 @@ Deno.test(
       bytes: bytes(...text('OggS')),
       mime: 'audio/ogg',
       language: 'auto',
+      clipSeconds: null,
       keyFor: (provider) => `${provider}-key`,
       fetchImpl: ((url: string, init: RequestInit) => {
         calls.push({ url, model: (init.body as FormData).get('model') });
@@ -256,6 +260,7 @@ for (const [name, answer] of [
       bytes: bytes(...text('OggS')),
       mime: 'audio/ogg',
       language: 'auto',
+      clipSeconds: null,
       keyFor: (provider) => `${provider}-key`,
       fetchImpl: ((url: string) => {
         urls.push(url);
@@ -280,6 +285,7 @@ Deno.test('only a step with another one after it gets the short timeout', async 
         bytes: bytes(...text('OggS')),
         mime: 'audio/ogg',
         language: 'auto',
+        clipSeconds: null,
         keyFor,
         fetchImpl: ((url: string) =>
           Promise.resolve(
@@ -297,11 +303,44 @@ Deno.test('only a step with another one after it gets the short timeout', async 
   assertEquals(await run(groqOnly), []);
 });
 
+for (const [name, words, provider, kept] of [
+  ['only after the clip ends', [{ word: 'Late', start: 20, end: 21 }], 'openai', ['Hello']],
+  [
+    'partly after the clip ends',
+    [
+      { word: 'In', start: 1, end: 2 },
+      { word: 'Late', start: 20, end: 21 },
+    ],
+    'groq',
+    ['In'],
+  ],
+] as const) {
+  Deno.test(`words ${name} never reach a 10 second clip`, async () => {
+    const result = await transcribeCaptions({
+      bytes: bytes(...text('OggS')),
+      mime: 'audio/ogg',
+      language: 'auto',
+      clipSeconds: 10,
+      keyFor: (id) => `${id}-key`,
+      fetchImpl: ((url: string) =>
+        Promise.resolve(
+          url.includes('groq') ? Response.json({ text: 'Hello', words }) : whisperAnswer()
+        )) as typeof fetch,
+    });
+    assertEquals(result.step.provider, provider);
+    assertEquals(
+      result.words.map((word) => word.text),
+      [...kept]
+    );
+  });
+}
+
 Deno.test('a silent clip is a valid empty answer', async () => {
   const result = await transcribeCaptions({
     bytes: bytes(...text('OggS')),
     mime: 'audio/ogg',
     language: 'auto',
+    clipSeconds: null,
     keyFor: (provider) => `${provider}-key`,
     fetchImpl: (() => Promise.resolve(Response.json({ text: '', duration: 4 }))) as typeof fetch,
   });
@@ -317,6 +356,7 @@ Deno.test('a Groq failure after the caller cancelled does not start OpenAI', asy
       bytes: bytes(...text('OggS')),
       mime: 'audio/ogg',
       language: 'auto',
+      clipSeconds: null,
       keyFor: (provider) => `${provider}-key`,
       signal: caller.signal,
       fetchImpl: ((url: string) => {
@@ -337,6 +377,7 @@ Deno.test('a caller that cancels mid-answer does not start OpenAI', async () => 
         bytes: bytes(...text('OggS')),
         mime: 'audio/ogg',
         language: 'auto',
+        clipSeconds: null,
         keyFor: (provider) => `${provider}-key`,
         fetchImpl: ((url: string) => {
           urls.push(url);
@@ -356,6 +397,7 @@ Deno.test('audio Groq rejects as invalid is not sent to OpenAI too', async () =>
         bytes: bytes(...text('OggS')),
         mime: 'audio/ogg',
         language: 'auto',
+        clipSeconds: null,
         keyFor: (provider) => `${provider}-key`,
         fetchImpl: (() => {
           calls++;
@@ -373,6 +415,7 @@ Deno.test('with only an OpenAI key, captions go straight to OpenAI', async () =>
     bytes: bytes(...text('OggS')),
     mime: 'audio/ogg',
     language: 'auto',
+    clipSeconds: null,
     keyFor: (provider) => (provider === 'openai' ? 'o' : undefined),
     fetchImpl: ((url: string) => {
       urls.push(url);
@@ -389,6 +432,7 @@ Deno.test('no speech key at all is a not-configured error, not a retry', async (
         bytes: bytes(...text('OggS')),
         mime: 'audio/ogg',
         language: 'auto',
+        clipSeconds: null,
         keyFor: () => undefined,
       }),
     SpeechProviderError
@@ -409,6 +453,7 @@ Deno.test('OpenAI at its budget cap never gets the audio', async () => {
           bytes: bytes(...text('OggS')),
           mime: 'audio/ogg',
           language: 'auto',
+          clipSeconds: null,
           keyFor: (provider) => `${provider}-key`,
           fetchImpl: ((url: string) => {
             urls.push(url);

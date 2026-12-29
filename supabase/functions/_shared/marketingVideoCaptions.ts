@@ -134,7 +134,7 @@ export function normalizeWords(raw: unknown, maxMs: number): CaptionWord[] {
     const start = typeof entry.start === 'number' && Number.isFinite(entry.start) ? entry.start : 0;
     const end = typeof entry.end === 'number' && Number.isFinite(entry.end) ? entry.end : start;
     let startMs = Math.max(cursor, Math.round(start * 1000));
-    if (startMs > maxMs) break;
+    if (startMs >= maxMs) break;
     let endMs = Math.max(startMs + 1, Math.round(end * 1000));
     endMs = Math.min(endMs, maxMs);
     if (endMs <= startMs) startMs = Math.max(0, endMs - 1);
@@ -172,6 +172,8 @@ export async function transcribeCaptions(input: {
   bytes: Uint8Array;
   mime: string;
   language: CaptionLanguage;
+  /** Length of the clip; words after it are dropped. Null when the caller does not know it. */
+  clipSeconds: number | null;
   keyFor?: (provider: SpeechProvider) => string | undefined;
   fetchImpl?: typeof fetch;
   signal?: AbortSignal;
@@ -187,6 +189,10 @@ export async function transcribeCaptions(input: {
   const steps = await stepsWithinBudget(configured);
   if (steps.length === 0) throw new SpeechProviderError('Speech budget cap is reached', false);
 
+  const clipSeconds = Math.min(
+    input.clipSeconds ?? CAPTION_AUDIO_MAX_SECONDS,
+    CAPTION_AUDIO_MAX_SECONDS
+  );
   let lastError: unknown = null;
   for (const [index, { step, apiKey }] of steps.entries()) {
     const last = index === steps.length - 1;
@@ -205,7 +211,7 @@ export async function transcribeCaptions(input: {
           ...(last ? [] : [AbortSignal.timeout(CAPTION_STEP_TIMEOUT_MS)]),
         ]),
       });
-      const words = normalizeWords(raw.words, Math.round(CAPTION_AUDIO_MAX_SECONDS * 1000));
+      const words = normalizeWords(raw.words, Math.round(clipSeconds * 1000));
       if (words.length === 0 && !raw.silent) {
         throw new SpeechProviderError('Speech service sent no word inside the clip', true, 200);
       }
@@ -217,8 +223,8 @@ export async function transcribeCaptions(input: {
       };
     } catch (error) {
       if (error instanceof SpeechProviderError && error.status === 200) {
-        // An unusable answer is still billed. Its length is unknown, so it counts as the longest.
-        const spent = captionCostUsd(CAPTION_AUDIO_MAX_SECONDS, step);
+        // An unusable answer is still billed. It counts as the length of the clip.
+        const spent = captionCostUsd(clipSeconds, step);
         await runAfterResponse('ai-provider-spend', () =>
           recordProviderSpend(step.provider, spent)
         );

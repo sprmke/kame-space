@@ -19,12 +19,7 @@ import {
   type TransportOptions,
 } from './ai/llmTransport.ts';
 import { recordProviderSpend, stepsWithinBudget } from './ai/providerBudget.ts';
-import {
-  acceptsMimeType,
-  isProviderConfigured,
-  providerKeys,
-  type ProviderId,
-} from './ai/providers.ts';
+import { isProviderConfigured, providerKeys, type ProviderId } from './ai/providers.ts';
 import {
   type AiImageModelConfig,
   estimateTokenCostUsd,
@@ -192,6 +187,13 @@ const IMAGE_STEPS = [
   'gemini_free',
 ] as const satisfies readonly ProviderId[];
 
+/** What `images/edits` takes. OpenAI chat also reads GIF, so the shared provider list is wider. */
+const OPENAI_EDIT_MIME_TYPES: ReadonlySet<string> = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+
 type ImageStep = (typeof IMAGE_STEPS)[number];
 
 /** Every documented policy stop. The prompt and photos must not go on to another provider. */
@@ -255,13 +257,18 @@ async function assertUsableImage(image: GeneratedImage, aspectRatio: string): Pr
 export async function generateMarketingImage(
   input: GenerateMarketingImageInput
 ): Promise<GeneratedImage> {
-  const usable = IMAGE_STEPS.filter(
-    (step) =>
-      isProviderConfigured(step) &&
-      input.references.every((reference) => acceptsMimeType(step, reference.mimeType))
-  );
-  if (usable.length === 0) {
+  const configured = IMAGE_STEPS.filter(isProviderConfigured);
+  if (configured.length === 0) {
     throw new GenerationProviderError('Image generation is not configured');
+  }
+  const openAiCanRead = input.references.every((reference) =>
+    OPENAI_EDIT_MIME_TYPES.has(reference.mimeType)
+  );
+  const usable = configured.filter((step) => step !== 'openai' || openAiCanRead);
+  if (usable.length === 0) {
+    throw new GenerationProviderError(
+      'A GIF or HEIC photo cannot be used right now. Replace it with a JPEG, PNG or WebP photo.'
+    );
   }
   const steps = (await stepsWithinBudget(usable.map((provider) => ({ provider })))).map(
     (step) => step.provider

@@ -4,7 +4,8 @@
  * POST multipart/form-data  ?property_id=
  *   audio       a short mono clip of the part of the video that plays (m4a, webm, ogg, wav, mp3)
  *   language    auto | en | tl   (default auto)
- *   durationMs  optional length hint, used only to estimate cost when the provider omits it
+ *   durationMs  optional clip length: words after it are dropped, and it prices the call when the
+ *               provider omits the length
  * Returns { words: [{ text, startMs, endMs }], language }. Empty `words` means no speech found.
  *
  * Auth: `marketing.generate:add` plus the `aiMarketingGeneration` plan feature, like every other
@@ -132,6 +133,7 @@ serveAuthenticated('marketing-video-captions', async (req, user) => {
       bytes,
       mime,
       language,
+      clipSeconds: hintSeconds || null,
       signal: AbortSignal.any([req.signal, AbortSignal.timeout(60_000)]),
     });
 
