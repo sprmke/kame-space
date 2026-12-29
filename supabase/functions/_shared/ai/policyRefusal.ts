@@ -58,6 +58,7 @@ const ACCOUNT_ERROR = new RegExp(
     '[\\w ]+ API has not been used in project',
     'This API method requires billing to be enabled',
     'Billing hard limit has been reached',
+    '[^.]*\\b(billing|payment)\\b[^.]*\\b(issue|verif\\w+|required|needed|overdue)\\b',
     'User location is not supported for the API use',
     'Country, region, or territory not supported',
   ].join('|')})`,
