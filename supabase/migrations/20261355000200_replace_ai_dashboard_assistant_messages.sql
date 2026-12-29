@@ -60,18 +60,19 @@ BEGIN
       FROM public.ai_dashboard_assistant_pending_actions
       WHERE id = ANY (p_open_action_ids) AND status IN ('confirmed', 'executed', 'failed')
     )
-    -- Still being applied. An older one was cut off and never finishes.
+    -- Still being applied. It can start until it expires, and is cut off within 10 minutes.
     OR EXISTS (
       SELECT 1
       FROM public.ai_dashboard_assistant_pending_actions
-      WHERE message_id = ANY (v_expected) AND status = 'confirmed' AND expires_at > now()
+      WHERE message_id = ANY (v_expected) AND status = 'confirmed'
+        AND expires_at > now() - interval '10 minutes'
     )
     OR EXISTS (
       SELECT 1
       FROM public.ai_dashboard_assistant_action_plans
       WHERE message_id = ANY (v_expected)
         AND status IN ('approved', 'running')
-        AND expires_at > now()
+        AND expires_at > now() - interval '10 minutes'
     )
   THEN
     RAISE EXCEPTION 'This chat changed in another tab. Check it and try again.';
@@ -83,28 +84,26 @@ BEGIN
 
   IF p_edited_question IS NOT NULL THEN
     INSERT INTO public.ai_dashboard_assistant_messages (
-      id, conversation_id, role, content_text, attachments, created_at
+      id, conversation_id, role, content_text, attachments
     )
     VALUES (
       (p_edited_question ->> 'id')::UUID,
       p_conversation_id,
       'user',
       p_edited_question ->> 'content_text',
-      p_edited_question -> 'attachments',
-      clock_timestamp()
+      p_edited_question -> 'attachments'
     );
-
-    -- The changes this turn applied, saved before it had a question of its own.
-    UPDATE public.ai_dashboard_assistant_action_audit
-    SET message_id = (p_edited_question ->> 'id')::UUID
-    WHERE id = ANY (p_audit_ids);
   END IF;
+
+  -- The changes this turn applied before its answer was saved.
+  UPDATE public.ai_dashboard_assistant_action_audit
+  SET message_id = COALESCE((p_edited_question ->> 'id')::UUID, p_question_id)
+  WHERE id = ANY (p_audit_ids);
 
   INSERT INTO public.ai_dashboard_assistant_messages (
     id,
     conversation_id,
     role,
-    created_at,
     content_text,
     blocks,
     tool_calls,
@@ -116,7 +115,6 @@ BEGIN
     (p_answer ->> 'id')::UUID,
     p_conversation_id,
     'assistant',
-    clock_timestamp(),
     p_answer ->> 'content_text',
     p_answer -> 'blocks',
     p_answer -> 'tool_calls',
@@ -153,3 +151,31 @@ REVOKE ALL ON FUNCTION public.replace_ai_dashboard_assistant_messages(
 GRANT EXECUTE ON FUNCTION public.replace_ai_dashboard_assistant_messages(
   UUID, UUID, JSONB, UUID[], JSONB, UUID[], UUID[], UUID, UUID
 ) TO service_role;
+
+-- A message sent while the function above holds the chat waits for it, but NOW() is from before the
+-- wait and would put it above the new answer. So a new message gets its time once the chat is free.
+CREATE FUNCTION public.set_ai_dashboard_assistant_message_time()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  PERFORM 1
+  FROM public.ai_dashboard_assistant_conversations
+  WHERE id = NEW.conversation_id
+  FOR KEY SHARE;
+
+  NEW.created_at := clock_timestamp();
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.set_ai_dashboard_assistant_message_time()
+FROM PUBLIC, anon, authenticated;
+
+-- Only for the column default: a time set by the caller (seed data) stays.
+CREATE TRIGGER set_ai_dashboard_assistant_message_time
+BEFORE INSERT ON public.ai_dashboard_assistant_messages
+FOR EACH ROW
+WHEN (NEW.created_at = NOW())
+EXECUTE FUNCTION public.set_ai_dashboard_assistant_message_time();

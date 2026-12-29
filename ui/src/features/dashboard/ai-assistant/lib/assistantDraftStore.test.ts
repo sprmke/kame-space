@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_ASSISTANT_DRAFT,
   assistantDraftKey,
+  hasOtherContent,
   readActiveConversationId,
   readAssistantDraft,
   writeActiveConversationId,
   writeAssistantDraft,
 } from '@/features/dashboard/ai-assistant/lib/assistantDraftStore';
+import type { AttachedContextItem } from '@/features/dashboard/ai-assistant/lib/attachedContext';
 
 function memoryStorage() {
   const map = new Map<string, string>();
@@ -42,6 +44,13 @@ describe('assistant draft store', () => {
     expect(storage.map.has(key)).toBe(false);
   });
 
+  it('keeps an unsent message when the composer is empty', () => {
+    const storage = memoryStorage();
+    const draft = { text: '', context: [], unsent: [{ id: 'a', text: 'not sent', context: [] }] };
+    writeAssistantDraft('k', draft, storage);
+    expect(readAssistantDraft('k', storage)).toEqual(draft);
+  });
+
   it('survives corrupt JSON', () => {
     const storage = memoryStorage();
     storage.setItem('k', '{nope');
@@ -54,5 +63,17 @@ describe('assistant draft store', () => {
     expect(readActiveConversationId('acme', storage)).toBe('c9');
     writeActiveConversationId('acme', null, storage);
     expect(readActiveConversationId('acme', storage)).toBeNull();
+  });
+
+  it('sees text or other pins in the composer, not the pins of the message itself', () => {
+    const pin = (id: string): AttachedContextItem => ({ type: 'property', id, label: id });
+    const message = { text: 'q', context: [pin('a')] };
+    expect(hasOtherContent({ text: '', context: [] }, message)).toBe(false);
+    expect(hasOtherContent({ text: '', context: [pin('a')] }, message)).toBe(false);
+    expect(hasOtherContent({ text: '', context: [pin('b')] }, message)).toBe(true);
+    expect(hasOtherContent({ text: '', context: [pin('b')] }, { text: 'q', context: [] })).toBe(
+      true
+    );
+    expect(hasOtherContent({ text: 'typed', context: [] }, message)).toBe(true);
   });
 });

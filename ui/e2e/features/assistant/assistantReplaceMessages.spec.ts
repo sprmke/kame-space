@@ -6,6 +6,7 @@ import {
   queueAssistantChatBlocks,
   sendAssistantMessage,
 } from './shared/assistantConfirmHarness';
+import { openAssistantFromQuickAccess } from './shared/assistantQuickAccess';
 
 const QUESTION = 'How many check-ins today?';
 const ANSWER = 'You have 3 check-ins today.';
@@ -16,7 +17,6 @@ const refusedTurn = `data: ${JSON.stringify({ type: 'error', message: REFUSAL })
 const cutTurn = `data: ${JSON.stringify({
   type: 'turn_started',
   conversationId: 'conv-e2e-assistant-001',
-  messageId: 'new-answer',
 })}\n\n`;
 
 /** The assistant's own message limit is a normal response with nothing saved. */
@@ -30,7 +30,10 @@ const limitNotice = `data: ${JSON.stringify({
 /** An answered question; every later turn gets the next of `turns`. `saved` is what the server
  * has when the client asks again. */
 async function answeredThread(page: Page, turns: string[]) {
-  queueAssistantChatBlocks([{ type: 'text', text: ANSWER }]);
+  queueAssistantChatBlocks([
+    { type: 'text', text: ANSWER },
+    { type: 'quick_actions', actions: [{ label: 'Show tomorrow', prompt: 'Show tomorrow' }] },
+  ]);
   await installAssistantConfirmMocks(page);
   await openAssistantPanel(page);
   await sendAssistantMessage(page, QUESTION);
@@ -60,7 +63,9 @@ async function answeredThread(page: Page, turns: string[]) {
         success: true,
         data: {
           conversation: { id: 'conv-e2e-assistant-001', title: 'E2E conversation' },
-          messages: saved.messages,
+          messages: saved.messages.map((row) =>
+            row.id === 'new-answer' ? { ...row, id: requests.at(-1)?.answerId } : row
+          ),
           feedback: {},
         },
       },
@@ -103,34 +108,85 @@ test.describe('@ci AI assistant - a failed turn keeps the messages it would repl
     await expect(panel.getByText(ANSWER)).toBeVisible();
   });
 
-  test('edit and resend, and the new text moves to the message box', async ({ page }) => {
+  test('edit and resend, and the new text is kept', async ({ page }) => {
     const { panel } = await answeredThread(page, [refusedTurn]);
     await editQuestion(page, 'How many check-outs today?');
 
     await expect(panel.getByRole('alert')).toContainText(REFUSAL);
     await expect(panel.getByText(ANSWER)).toBeVisible();
-    await expect(composerOf(page)).toHaveValue('How many check-outs today?');
+    await expect(panel.getByText('Your text: How many check-outs today?')).toBeVisible();
   });
 
-  test('the new text is added below a message being typed', async ({ page }) => {
+  test('restoring the new text swaps it with a message being typed', async ({ page }) => {
     const { panel } = await answeredThread(page, [refusedTurn]);
     await composerOf(page).fill('Typed before');
     await editQuestion(page, 'How many check-outs today?');
+    await expect(panel.getByText('Your text: How many check-outs today?')).toBeVisible();
+    await expect(composerOf(page)).toHaveValue('Typed before');
 
-    await expect(composerOf(page)).toHaveValue('Typed before\nHow many check-outs today?');
-    await expect(panel.getByText(ANSWER)).toBeVisible();
+    await page.reload();
+    await openAssistantFromQuickAccess(page);
+    await panel.getByRole('button', { name: 'Restore', exact: true }).click();
+    await expect(composerOf(page)).toHaveValue('How many check-outs today?');
+    await expect(panel.getByText('Your text: Typed before')).toBeVisible();
+    await panel.getByRole('button', { name: 'Restore', exact: true }).click();
+    await expect(composerOf(page)).toHaveValue('Typed before');
   });
 
-  test('text over the limit is kept, not sent', async ({ page }) => {
-    const { panel, requests } = await answeredThread(page, [refusedTurn]);
-    await composerOf(page).fill('a'.repeat(3_990));
+  test('the new text is not restored next to files of another message', async ({ page }) => {
+    const { panel } = await answeredThread(page, [refusedTurn]);
     await editQuestion(page, 'How many check-outs today?');
-    await expect(composerOf(page)).toHaveValue(/How many check-outs today\?$/);
-    await panel.getByRole('button', { name: 'Send message' }).click();
+    await expect(panel.getByText('Your text: How many check-outs today?')).toBeVisible();
+    await panel
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from('x') });
+    await expect(panel.getByText('receipt.png')).toBeVisible();
+    await panel.getByRole('button', { name: 'Restore', exact: true }).click();
 
-    await expect(page.getByText('Up to 4000 characters')).toBeVisible();
-    await expect(composerOf(page)).toHaveValue(/How many check-outs today\?$/);
-    expect(requests).toHaveLength(1);
+    await expect(page.getByText('Send or remove the files first')).toBeVisible();
+    await expect(composerOf(page)).toHaveValue('');
+  });
+
+  test('a stopped quick question is not put next to files of another message', async ({ page }) => {
+    const { panel } = await answeredThread(page, [refusedTurn]);
+    await page.route('**/functions/v1/dashboard-assistant-chat', () => new Promise(() => {}));
+    await panel
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({ name: 'receipt.png', mimeType: 'image/png', buffer: Buffer.from('x') });
+    await expect(panel.getByText('receipt.png')).toBeVisible();
+    await panel.getByRole('button', { name: 'Show tomorrow' }).click();
+    await panel.getByRole('button', { name: 'Stop response' }).click();
+
+    await expect(panel.getByText('Your text: Show tomorrow')).toBeVisible();
+    await expect(composerOf(page)).toHaveValue('');
+  });
+
+  test('the new text is not restored during voice input', async ({ page }) => {
+    await page.addInitScript(() => {
+      class FakeRecognition {
+        start() {}
+        stop() {}
+        abort() {}
+      }
+      Object.assign(window, {
+        SpeechRecognition: FakeRecognition,
+        webkitSpeechRecognition: FakeRecognition,
+      });
+      navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    });
+    const { panel } = await answeredThread(page, [refusedTurn]);
+    await editQuestion(page, 'How many check-outs today?');
+    await expect(panel.getByText('Your text: How many check-outs today?')).toBeVisible();
+    await panel.getByRole('button', { name: 'Voice input', exact: true }).click();
+    await panel.getByRole('button', { name: 'Restore', exact: true }).click();
+    await expect(page.getByText('Stop voice input first')).toBeVisible();
+
+    await panel.getByRole('button', { name: 'Stop voice input' }).click();
+    await panel.getByRole('button', { name: 'Restore', exact: true }).click();
+    await expect(composerOf(page)).toHaveValue('How many check-outs today?');
+    await expect(composerOf(page)).toBeFocused();
   });
 
   test('the message limit of the assistant', async ({ page }) => {
@@ -145,21 +201,65 @@ test.describe('@ci AI assistant - a failed turn keeps the messages it would repl
     await expect(panel.getByText(ANSWER)).toBeVisible();
   });
 
+  test('a refused new question offers no Regenerate, which would replace the answer before it', async ({
+    page,
+  }) => {
+    const { panel } = await answeredThread(page, [limitNotice]);
+    await expect(panel.getByRole('button', { name: 'Regenerate response' })).toHaveCount(1);
+    await sendAssistantMessage(page, 'And tomorrow?');
+    await expect(panel.getByText('daily message limit').first()).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Regenerate response' })).toHaveCount(0);
+  });
+
+  test('voice input that is still starting does not write into another chat', async ({ page }) => {
+    await page.addInitScript(() => {
+      class FakeRecognition {
+        start() {
+          document.title = 'listening';
+        }
+        stop() {}
+        abort() {}
+      }
+      Object.assign(window, {
+        SpeechRecognition: FakeRecognition,
+        webkitSpeechRecognition: FakeRecognition,
+      });
+      navigator.mediaDevices.getUserMedia = () =>
+        new Promise((resolve) => {
+          window.addEventListener('allow-mic', () => resolve(new MediaStream()));
+        });
+    });
+    const { panel } = await answeredThread(page, [refusedTurn]);
+    await panel.getByRole('button', { name: 'Voice input', exact: true }).click();
+    await panel.getByRole('button', { name: 'Start new conversation' }).click();
+    await page.evaluate(async () => {
+      window.dispatchEvent(new Event('allow-mic'));
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    await expect(panel.getByRole('button', { name: 'Voice input', exact: true })).toBeVisible();
+    await expect(page).not.toHaveTitle('listening');
+  });
+
   test('stopping it', async ({ page }) => {
     const { panel } = await answeredThread(page, [refusedTurn]);
     await page.route('**/functions/v1/dashboard-assistant-chat', () => new Promise(() => {}));
     await editQuestion(page, 'How many check-outs today?');
     await panel.getByRole('button', { name: 'Stop response' }).click();
+    await expect(panel.getByText('Checking what was saved').first()).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Stop response' })).toBeDisabled();
 
+    await expect(panel.getByRole('alert')).toContainText('Some changes may already be made', {
+      timeout: 10_000,
+    });
     await expect(panel.getByText(ANSWER)).toBeVisible();
-    await expect(composerOf(page)).toHaveValue('How many check-outs today?');
+    await expect(panel.getByText('Your text: How many check-outs today?')).toBeVisible();
   });
 
   test('a cut connection: the edit is not sent twice', async ({ page }) => {
     const { panel, requests } = await answeredThread(page, [cutTurn]);
     await editQuestion(page, 'How many check-outs today?');
 
-    await expect(panel.getByRole('alert')).toContainText('Connection interrupted', {
+    await expect(panel.getByRole('alert')).toContainText('Connection lost', {
       timeout: 10_000,
     });
     await expect(panel.getByText(ANSWER)).toBeVisible();
@@ -175,10 +275,10 @@ test.describe('@ci AI assistant - a failed turn keeps the messages it would repl
     );
     await editQuestion(page, 'How many check-outs today?');
 
-    await expect(panel.getByRole('alert')).toContainText('Connection interrupted', {
+    await expect(panel.getByRole('alert')).toContainText('Connection lost', {
       timeout: 10_000,
     });
-    await expect(composerOf(page)).toHaveValue('How many check-outs today?');
+    await expect(panel.getByText('Your text: How many check-outs today?')).toBeVisible();
   });
 
   test('a new chat opened while it asks the server keeps its own Stop button', async ({ page }) => {
@@ -216,7 +316,9 @@ test.describe('@ci AI assistant - a failed turn keeps the messages it would repl
     );
     await editQuestion(page, 'How many check-outs today?');
 
-    await expect(composerOf(page)).toHaveValue('How many check-outs today?', { timeout: 15_000 });
+    await expect(panel.getByText('Your text: How many check-outs today?')).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
   test('changes applied without a saved answer: the list and the edit both show', async ({
@@ -233,7 +335,7 @@ test.describe('@ci AI assistant - a failed turn keeps the messages it would repl
 
     await expect(panel.getByText('Invite gone')).toBeVisible();
     await expect(panel.getByText(ANSWER)).toBeVisible();
-    await expect(composerOf(page)).toHaveValue('Cancel the pending invitation');
+    await expect(panel.getByText('Your text: Cancel the pending invitation')).toBeVisible();
   });
 
   test('a chat opened before the stream closes does not get the old answer', async ({ page }) => {
@@ -281,15 +383,15 @@ test.describe('@ci AI assistant - a failed turn keeps the messages it would repl
     await expect(panel.getByText('daily message limit').first()).toBeVisible();
     await editQuestion(page, 'How many check-outs today?');
 
-    await expect(panel.getByRole('alert')).toContainText('Connection interrupted', {
+    await expect(panel.getByRole('alert')).toContainText('Connection lost', {
       timeout: 10_000,
     });
     await expect(panel.getByText(ANSWER)).toBeVisible();
-    await expect(composerOf(page)).toHaveValue('How many check-outs today?');
+    await expect(panel.getByText('Your text: How many check-outs today?')).toBeVisible();
   });
 
   test('a cut connection after the edit was saved shows the new answer', async ({ page }) => {
-    const { panel, saved } = await answeredThread(page, [cutTurn]);
+    const { panel, saved } = await answeredThread(page, ['']);
     saved.messages = [
       ...editedThread,
       { id: 'other-user', role: 'user', content_text: 'Another tab', blocks: [] },
@@ -299,7 +401,7 @@ test.describe('@ci AI assistant - a failed turn keeps the messages it would repl
     await expect(panel.getByText('You have 1 check-out today.').first()).toBeVisible();
     await expect(panel.getByText('Another tab')).toBeVisible();
     await expect(panel.getByRole('alert')).toHaveCount(0);
-    await expect(composerOf(page)).toHaveValue('');
+    await expect(panel.getByText('Your text:')).toHaveCount(0);
   });
 
   test('another tab replaced the message: its chat shows and the text is not lost', async ({
@@ -308,9 +410,10 @@ test.describe('@ci AI assistant - a failed turn keeps the messages it would repl
     const { panel, requests, saved } = await answeredThread(page, [refusedTurn]);
     saved.messages = saved.messages.map((row) => ({ ...row, id: `other-${row.id}` }));
     await editQuestion(page, 'How many check-outs today?');
-    await expect(composerOf(page)).toHaveValue('How many check-outs today?');
+    await expect(panel.getByText('Your text: How many check-outs today?')).toBeVisible();
     await expect(panel.getByText(ANSWER).first()).toBeVisible();
 
+    await panel.getByRole('button', { name: 'Restore', exact: true }).click();
     await composerOf(page).press('Enter');
     await expect.poll(() => requests.length).toBe(2);
     expect([requests[1].message, requests[1].editMessageId]).toEqual([
@@ -347,7 +450,93 @@ test.describe('@ci AI assistant - a failed turn keeps the messages it would repl
       .poll(() => page.evaluate(() => JSON.stringify(Object.entries(sessionStorage))), {
         timeout: 15_000,
       })
-      .toMatch(/conv-e2e-assistant-001[^\]]*How many check-outs today\?/);
+      .toMatch(/conv-e2e-assistant-001.*unsent.*How many check-outs today\?/);
     await expect(composerOf(page)).toHaveValue('');
+  });
+
+  test('another chat that does not load during an edit: the first chat shows everything again', async ({
+    page,
+  }) => {
+    const { panel } = await answeredThread(page, [refusedTurn]);
+    await page.route('**/functions/v1/dashboard-assistant-chat', () => new Promise(() => {}));
+    await page.route(/dashboard-assistant-conversations\?(?!conversation_id)/, (route) =>
+      route.fulfill({
+        json: {
+          success: true,
+          data: {
+            conversations: [
+              { id: 'conv-other', title: 'Other chat', last_message_at: '2026-12-01T00:00:00Z' },
+            ],
+          },
+        },
+      })
+    );
+    let waitForNewChat = false;
+    let failLoad = () => {};
+    await page.route(
+      '**/dashboard-assistant-conversations?conversation_id=conv-other*',
+      (route) => {
+        const fail = () =>
+          route.fulfill({ status: 500, json: { success: false, error: 'Could not load' } });
+        if (!waitForNewChat) return fail();
+        failLoad = () => void fail();
+      }
+    );
+    await editQuestion(page, 'How many check-outs today?');
+    await expect(panel.getByText(ANSWER)).toHaveCount(0);
+    await panel.getByRole('button', { name: 'View past conversations' }).click();
+    await panel.getByText('Other chat').click();
+
+    await expect(panel.getByText(ANSWER).first()).toBeVisible();
+
+    // The same, but the host starts a new chat before the load fails.
+    waitForNewChat = true;
+    await editQuestion(page, 'How many check-outs today?');
+    await panel.getByRole('button', { name: 'View past conversations' }).click();
+    const loading = page.waitForRequest('**/*conversation_id=conv-other*');
+    await panel.getByText('Other chat').click();
+    await loading;
+    await panel.getByRole('button', { name: 'Start new conversation' }).click();
+    const failed = page.waitForResponse('**/*conversation_id=conv-other*');
+    failLoad();
+    await (await failed).finished();
+    await composerOf(page).fill('A new question');
+    await expect(panel.getByText(ANSWER)).toHaveCount(0);
+  });
+
+  test('an open edit stays open when a question is sent from the message box', async ({ page }) => {
+    const { panel, requests } = await answeredThread(page, [refusedTurn]);
+    await panel.getByText(QUESTION).hover();
+    await panel.getByRole('button', { name: 'Edit message' }).click();
+    const editor = panel.getByRole('textbox', { name: 'Edit message' });
+    await editor.fill('How many check-outs today?');
+    await composerOf(page).fill('A question');
+    await composerOf(page).press('Enter');
+    await expect.poll(() => requests.length).toBe(1);
+
+    await expect(editor).toHaveValue('How many check-outs today?');
+  });
+
+  test('a refresh while an edit is being sent keeps its text', async ({ page }) => {
+    const { panel, saved, requests } = await answeredThread(page, [refusedTurn]);
+    let answerId = '';
+    await page.route('**/functions/v1/dashboard-assistant-chat', (route) => {
+      answerId = route.request().postDataJSON().answerId;
+      return new Promise(() => {});
+    });
+    await editQuestion(page, 'How many check-outs today?');
+    await expect.poll(() => answerId).not.toBe('');
+    await page.reload();
+    await openAssistantFromQuickAccess(page);
+    await expect(panel.getByText('Your text: How many check-outs today?')).toBeVisible();
+
+    saved.messages = editedThread.map((row) =>
+      row.id === 'new-answer' ? { ...row, id: answerId } : row
+    );
+    await page.reload();
+    await openAssistantFromQuickAccess(page);
+    await expect(panel.getByText('You have 1 check-out today.').first()).toBeVisible();
+    await expect(panel.getByText('Your text:')).toHaveCount(0);
+    expect(requests).toHaveLength(0);
   });
 });

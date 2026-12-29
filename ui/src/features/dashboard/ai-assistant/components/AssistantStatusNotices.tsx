@@ -9,8 +9,17 @@ import { cn } from '@/lib/utils';
 /** Offline, stopped-mid-turn, error + Retry, and limit notices above the composer (both surfaces). */
 export function AssistantStatusNotices({ className }: { className?: string }) {
   const online = useOnlineStatus();
-  const { error, canRetry, retryFailedTurn, partialCancelEffects, upgradeHook } =
-    useAiAssistantSession();
+  const {
+    error,
+    canRetry,
+    retryFailedTurn,
+    partialCancelEffects,
+    upgradeHook,
+    sending,
+    pending,
+    draft,
+    restoreUnsent,
+  } = useAiAssistantSession();
 
   return (
     <div className={cn('space-y-1.5 empty:hidden', className)}>
@@ -58,6 +67,27 @@ export function AssistantStatusNotices({ className }: { className?: string }) {
               Retry
             </Button>
           ) : null}
+        </div>
+      ) : null}
+
+      {!sending && !pending && draft.unsent?.length ? (
+        <div
+          role="status"
+          className="bg-muted text-foreground flex items-center gap-2 rounded-lg py-0.5 pl-3 pr-1 text-xs"
+        >
+          <p className="line-clamp-2 min-w-0 flex-1">
+            Your text:{' '}
+            {draft.unsent[0].text || draft.unsent[0].context.map((pin) => pin.label).join(', ')}
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="min-h-[44px] shrink-0 px-3 text-xs"
+            onClick={restoreUnsent}
+          >
+            Restore
+          </Button>
         </div>
       ) : null}
 

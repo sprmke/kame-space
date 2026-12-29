@@ -30,10 +30,25 @@ const savedThread = (): Row[] => [
   },
 ];
 
-type Outcome = 'answers' | 'provider fails' | 'save fails' | 'history fails';
+type Outcome =
+  | 'answers'
+  | 'refused'
+  | 'empty'
+  | 'gives up'
+  | 'finds nothing'
+  | 'provider fails'
+  | 'save fails'
+  | 'history fails';
 
 /** What the first model call asks for, and whether another tab posts while it runs. */
-type Extras = { cancelsInvitation?: boolean; proposesInvite?: boolean; otherTab?: boolean };
+type Extras = {
+  cancelsInvitation?: boolean;
+  proposesInvite?: boolean;
+  otherTab?: boolean;
+  writeLimitReached?: boolean;
+  changeFails?: boolean;
+  opensPage?: boolean;
+};
 
 /** The rows the messages table would return for a PostgREST query string. */
 function select(thread: Row[], query: URLSearchParams): Row[] {
@@ -61,6 +76,9 @@ let writes: string[] = [];
 let expired: string[] = [];
 let messagesRead = false;
 let openActionIds: string[] = [];
+let answerIds: string[] = [];
+let auditedMessages: (string | null)[] = [];
+let countedMessages = 0;
 
 function addMessage(role: string, text: string | null): Row {
   added += 1;
@@ -82,13 +100,25 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
     prompts.push(String(init?.body));
     if (outcome === 'provider fails')
       return new Response('{"error":{"code":400}}', { status: 400 });
-    const text = JSON.stringify({ blocks: [{ type: 'text', text: 'New answer' }] });
+    const answerText = outcome === 'refused' ? 'password: 1234' : 'New answer';
+    const blocksJson = JSON.stringify({ blocks: [{ type: 'text', text: answerText }] });
+    const textByOutcome: Partial<Record<Outcome, string>> = {
+      empty: '',
+      'gives up': "I couldn't generate a response. Please try again.",
+    };
+    const text = textByOutcome[outcome] ?? blocksJson;
     const first = prompts.length === 1;
     if (first && extras.otherTab) addMessage('user', 'From another tab');
     let part: Record<string, unknown> = { text };
+    if (outcome === 'finds nothing') {
+      part = { functionCall: { name: 'propose_revoke_invitation', args: {} } };
+    }
     if (first && extras.cancelsInvitation) {
       const args = { invitationId: 'inv-1' };
       part = { functionCall: { name: 'propose_revoke_invitation', args } };
+    }
+    if (first && extras.opensPage) {
+      part = { functionCall: { name: 'open_page', args: { routeKey: 'org.team' } } };
     }
     if (first && extras.proposesInvite) {
       const args = { email: 'new@example.test' };
@@ -115,12 +145,20 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
     if (!payload.p_answer) return Response.json(null);
     thread = thread.filter((row) => !payload.p_replaced_ids.includes(row.id));
     if (payload.p_edited_question) addMessage('user', payload.p_edited_question.content_text);
+    answerIds.push(payload.p_answer.id);
     return Response.json(addMessage('assistant', payload.p_answer.content_text).id);
+  }
+  if (url.pathname.endsWith('/rpc/increment_ai_dashboard_assistant_usage_daily')) {
+    countedMessages += payload.p_messages;
+    return Response.json(null);
   }
   if (url.pathname.includes('/rpc/')) return Response.json(null);
   if (url.pathname.endsWith('/organizations')) return reply([ORG]);
   if (url.pathname.includes('invitations')) {
     if (method !== 'GET') writes.push(`${method} ${url.pathname.split('/').pop()}`);
+    if (method !== 'GET' && extras.changeFails) {
+      return Response.json({ message: 'down' }, { status: 500 });
+    }
     return reply([{ id: 'inv-1', organization_id: ORG.id, status: 'pending' }]);
   }
   if (url.pathname.endsWith('/ai_dashboard_assistant_pending_actions')) {
@@ -138,8 +176,15 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
           ]
     );
   }
+  if (url.pathname.endsWith('/ai_dashboard_assistant_action_audit')) {
+    auditedMessages.push(payload.message_id);
+    return reply([]);
+  }
   if (url.pathname.endsWith('/ai_dashboard_assistant_global_settings')) {
     return reply([{ id: true, enabled: true, agentic_mode_enabled: true }]);
+  }
+  if (url.pathname.endsWith('/ai_dashboard_assistant_usage_daily') && extras.writeLimitReached) {
+    return reply([{ message_count: 0, write_action_count: 1_000_000 }]);
   }
   if (url.pathname.endsWith('/ai_dashboard_assistant_org_settings')) {
     return reply([{ organization_id: ORG.id, enabled: true }]);
@@ -184,6 +229,9 @@ async function runTurn(
   expired = [];
   messagesRead = false;
   openActionIds = [];
+  answerIds = [];
+  auditedMessages = [];
+  countedMessages = 0;
   const realFetch = globalThis.fetch;
   const env = { GEMINI_API_KEY: 'test', SUPER_ADMIN_EMAILS: USER.email };
   for (const [key, value] of Object.entries(env)) Deno.env.set(key, value);
@@ -200,7 +248,17 @@ async function runTurn(
       })
     );
     const { success } = await response.json();
-    return { success, ids: thread.map((row) => row.id), prompts, writes, expired, openActionIds };
+    return {
+      success,
+      ids: thread.map((row) => row.id),
+      prompts,
+      writes,
+      expired,
+      openActionIds,
+      answerIds,
+      auditedMessages,
+      countedMessages,
+    };
   } finally {
     globalThis.fetch = realFetch;
     for (const key of Object.keys(env)) Deno.env.delete(key);
@@ -226,6 +284,24 @@ Deno.test('an answer that cannot be saved keeps the saved messages', async () =>
     assertEquals([turn.success, turn.ids], [false, ['q1', 'a1', 'q2', 'a2']]);
   }
 });
+
+for (const [label, noAnswer] of [
+  ['an answer that the safety check refuses', 'refused'],
+  ['an empty answer', 'empty'],
+  ['a model that gives up', 'gives up'],
+  ['a turn whose lookups all fail', 'finds nothing'],
+] as const) {
+  Deno.test(`${label} keeps the saved messages`, async () => {
+    for (const body of [regenerate, edit]) {
+      const turn = await runTurn(body, noAnswer);
+      assertEquals([turn.success, turn.ids], [false, ['q1', 'a1', 'q2', 'a2']]);
+      // Counted like any other reply.
+      assertEquals(turn.countedMessages, 1);
+    }
+    const newQuestion = await runTurn({ message: 'New question' }, noAnswer);
+    assertEquals(newQuestion.success, true);
+  });
+}
 
 Deno.test('a replacement does not run without the earlier messages', async () => {
   for (const body of [regenerate, edit]) {
@@ -254,10 +330,43 @@ Deno.test('a replacement applies no changes when another tab changed the chat', 
   const ask = { editMessageId: 'q2', message: 'Cancel the pending team invitation' };
   const alone = await runTurn(ask, 'answers', { cancelsInvitation: true });
   assertEquals([alone.success, alone.writes.length], [true, 1]);
+  // Not the old question: another tab may delete it before the audit row is written.
+  assertEquals(alone.auditedMessages, [null]);
 
   const raced = await runTurn(ask, 'answers', { cancelsInvitation: true, otherTab: true });
   assertEquals([raced.success, raced.writes], [false, []]);
   assertEquals(raced.ids, ['q1', 'a1', 'q2', 'a2', 'new1']);
+});
+
+Deno.test('a page to open is an answer, also without any text', async () => {
+  const turn = await runTurn(
+    { editMessageId: 'q2', message: 'Where do I manage my team?' },
+    'empty',
+    { opensPage: true }
+  );
+  assertEquals([turn.success, turn.ids], [true, ['q1', 'a1', 'new1', 'new2']]);
+});
+
+Deno.test('an answer whose change failed keeps the saved messages', async () => {
+  const ask = { editMessageId: 'q2', message: 'Cancel the pending team invitation' };
+  for (const text of ['answers', 'empty'] as const) {
+    const failed = await runTurn(ask, text, { cancelsInvitation: true, changeFails: true });
+    assertEquals([failed.success, failed.writes.length], [false, 1]);
+    assertEquals(failed.ids, ['q1', 'a1', 'q2', 'a2']);
+  }
+
+  const applied = await runTurn(ask, 'empty', { cancelsInvitation: true });
+  assertEquals([applied.success, applied.ids], [true, ['q1', 'a1', 'new1', 'new2']]);
+});
+
+Deno.test('a change refused by the daily change limit keeps the saved messages', async () => {
+  const turn = await runTurn(
+    { editMessageId: 'q2', message: 'Cancel the pending team invitation' },
+    'answers',
+    { cancelsInvitation: true, writeLimitReached: true }
+  );
+  assertEquals([turn.success, turn.writes], [false, []]);
+  assertEquals(turn.ids, ['q1', 'a1', 'q2', 'a2']);
 });
 
 Deno.test(
@@ -287,4 +396,10 @@ Deno.test('a save is checked against the proposals open before the chat was read
   for (const body of [regenerate, edit]) {
     assertEquals((await runTurn(body, 'answers')).openActionIds, ['open-a2']);
   }
+});
+
+Deno.test('a replacement is saved with the id the app chose', async () => {
+  const answerId = '00000000-0000-4000-8000-00000000000a';
+  const turn = await runTurn({ ...regenerate, answerId }, 'answers');
+  assertEquals(turn.answerIds, [answerId]);
 });

@@ -68,7 +68,7 @@ export function SessionChatComposer({ overlayContainer, autoFocus, className }: 
       onAttachedContextChange={session.setDraftContext}
       onSend={session.send}
       sending={session.sending}
-      onCancel={session.cancelTurn}
+      onCancel={session.canCancel ? session.cancelTurn : undefined}
       disabled={session.pending || session.readOnly || !online}
       overlayContainer={overlayContainer}
       onPickSuggestion={(prompt, attachedContext) =>
@@ -80,6 +80,7 @@ export function SessionChatComposer({ overlayContainer, autoFocus, className }: 
       className={className}
       slashCommands={slashCommands}
       onSlashCommand={runSlashCommand}
+      handleRef={session.composerRef}
     />
   );
 }

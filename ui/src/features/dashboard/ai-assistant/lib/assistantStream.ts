@@ -23,8 +23,7 @@ export type AssistantStreamTaskPlanStep = {
 };
 
 export type AssistantStreamEvent =
-  /** `messageId`: the id the answer of a regenerate or edit gets once it is saved. */
-  | { type: 'turn_started'; conversationId: string; messageId?: string }
+  | { type: 'turn_started'; conversationId: string }
   | { type: 'phase'; phase: AssistantStreamPhase; label?: string }
   | { type: 'tool_start'; toolName: string; label: string; stepId?: string }
   | {
@@ -100,6 +99,8 @@ export type StreamChatMessageInput = {
   regenerate?: boolean;
   /** Edit & resend: drop this user message and everything after it, then send `message`. */
   editMessageId?: string;
+  /** Regenerate / edit & resend: the id to save the new answer with. */
+  answerId?: string;
   /** The newest saved message shown; the server refuses a replacement when it has a newer one. */
   lastMessageId?: string;
 };

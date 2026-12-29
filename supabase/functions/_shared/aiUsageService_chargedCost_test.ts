@@ -2,7 +2,7 @@
  * Charged cost (what the host pays) versus real cost (what the platform pays), from the recorded
  * call to the daily limits (#935, #973).
  */
-import { assertEquals, assertRejects } from 'https://deno.land/std@0.208.0/assert/mod.ts';
+import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
 import { aiErrorResponse } from './ai/aiErrorResponse.ts';
 import { loadMatrix } from './aiLimitAdmin.ts';
@@ -31,6 +31,8 @@ let settings: Settings = {};
 let today = freshDay();
 let absorbedCostUsd = 0;
 let limitEvents = 0;
+let absorbedDelayMs = 0;
+let absorbedSignal: AbortSignal | null | undefined;
 
 function freshDay() {
   return {
@@ -59,8 +61,13 @@ function fakeFetch(input: string | URL | Request, init?: RequestInit): Promise<R
     return Promise.resolve(Response.json(null));
   }
   if (url.includes('/rpc/add_ai_platform_absorbed_cost')) {
-    absorbedCostUsd += JSON.parse(String(init?.body)).p_cost_usd;
-    return Promise.resolve(Response.json(null));
+    absorbedSignal = init?.signal;
+    return new Promise((resolve) =>
+      setTimeout(() => {
+        absorbedCostUsd += JSON.parse(String(init?.body)).p_cost_usd;
+        resolve(Response.json(null));
+      }, absorbedDelayMs)
+    );
   }
   let rows: unknown[] = [];
   if (url.includes('/ai_platform_global_settings')) rows = [settings];
@@ -228,6 +235,45 @@ Deno.test('a call the platform absorbs counts toward the stop and never the host
     );
     assertEquals([today.call_count, today.estimated_cost_usd], [0, 0]);
     await assertRejects(gate, AiQuotaExceededError, 'Daily AI limit reached');
+  });
+});
+
+Deno.test(
+  'a slow absorbed cost write holds the caller 2 seconds at most, then counts',
+  async () => {
+    await withUsageDb({}, async () => {
+      absorbedDelayMs = 3_500;
+      const startedAt = Date.now();
+      await recordAiUsagePlatformOnly({
+        organizationId: ORG,
+        feature: 'marketing_image_prompt_enhance',
+        provider: 'gemini',
+        model: 'test-model',
+        estimatedCostUsd: 30,
+      });
+      const waitedMs = Date.now() - startedAt;
+      absorbedDelayMs = 0;
+      assert(waitedMs >= 1_900 && waitedMs < 3_000, `${waitedMs} ms`);
+      await assertRejects(gate, AiQuotaExceededError, 'Daily AI limit reached');
+    });
+  }
+);
+
+Deno.test('a stuck absorbed cost write refuses the next call after 2 seconds', async () => {
+  await withUsageDb({}, async () => {
+    absorbedDelayMs = 4_500;
+    await recordAiUsagePlatformOnly({
+      organizationId: ORG,
+      feature: 'marketing_image_prompt_enhance',
+      provider: 'gemini',
+      model: 'test-model',
+      estimatedCostUsd: 1,
+    });
+    absorbedDelayMs = 0;
+    await assertRejects(gate, Error, 'timed out');
+    assert(absorbedSignal instanceof AbortSignal, 'a hung write must end');
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    await gate();
   });
 });
 

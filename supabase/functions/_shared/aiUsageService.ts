@@ -8,7 +8,9 @@
  * 4. Deterministic responses can be cached and reused.
  */
 
+import { withDbTimeout } from './ai/providerBudget.ts';
 import type { AiProvider } from './ai/providers.ts';
+import { runAfterResponse } from './backgroundTask.ts';
 import { createClient } from './supabaseJs.ts';
 import { capturePostHogEvent } from './posthog.ts';
 
@@ -79,6 +81,7 @@ const DEFAULT_MONTHLY_CREDIT_LIMIT = 1000000;
 const DEFAULT_PLATFORM_DAILY_COST_USD_CAP = 150;
 /** Real spend that stops an organization for the day, as a multiple of its daily cost limit. */
 const ORG_REAL_COST_LIMIT_MULTIPLE = 3;
+const ABSORBED_COST_WRITE_TIMEOUT_MS = 10_000;
 
 function db() {
   const url = Deno.env.get('SUPABASE_URL');
@@ -734,6 +737,8 @@ async function assertOrgRealSpend(
   organizationId: string,
   dailyCostUsdLimit: number
 ): Promise<void> {
+  // Throws after 2 seconds, like a failed read below: the spend is not known then.
+  await withDbTimeout(Promise.allSettled(absorbedCostWrites.get(organizationId) ?? []));
   const today = todayUtcDate();
   const [usage, absorbed] = await Promise.all([
     db()
@@ -762,21 +767,39 @@ async function assertOrgRealSpend(
   }
 }
 
+/** Absorbed cost writes still running, by organization: the next check waits for them. */
+const absorbedCostWrites = new Map<string, Set<Promise<void>>>();
+
 /**
  * Adds spend the platform absorbs to the organization's day, for the real-cost stop only. It has
  * its own table, so host usage and the super admin spend figures do not change.
  */
-export async function recordOrgAbsorbedCost(
-  organizationId: string,
-  costUsd: number
-): Promise<void> {
-  if (costUsd <= 0) return;
-  const { error } = await db().rpc('add_ai_platform_absorbed_cost', {
-    p_organization_id: organizationId,
-    p_usage_date: todayUtcDate(),
-    p_cost_usd: costUsd,
-  });
-  if (error) throw new Error(error.message);
+export function recordOrgAbsorbedCost(organizationId: string, costUsd: number): Promise<void> {
+  if (costUsd <= 0) return Promise.resolve();
+  const save = async () => {
+    const { error } = await db()
+      .rpc('add_ai_platform_absorbed_cost', {
+        p_organization_id: organizationId,
+        p_usage_date: todayUtcDate(),
+        p_cost_usd: costUsd,
+      })
+      // The next checks wait for this write, so a hung one must end.
+      .abortSignal(AbortSignal.timeout(ABSORBED_COST_WRITE_TIMEOUT_MS));
+    if (error) throw new Error(error.message);
+  };
+  const writes = absorbedCostWrites.get(organizationId) ?? new Set();
+  absorbedCostWrites.set(organizationId, writes);
+  const write = save().finally(() => writes.delete(write));
+  writes.add(write);
+  void runAfterResponse('ai-org-spend', () => write);
+  return write;
+}
+
+/** Waits for absorbed cost writes, 2 seconds at most; a slower one finishes in the background. */
+export function settleOrgSpend(writes: Promise<void>[]): Promise<unknown> {
+  return withDbTimeout(Promise.allSettled(writes)).catch((err) =>
+    console.warn('[aiUsageService] org spend still saving after the answer:', err?.message)
+  );
 }
 
 export async function getOrgAiUsageSummary(organizationId: string): Promise<AiUsageSummary> {
@@ -1206,7 +1229,9 @@ export async function recordAiUsagePlatformOnly(input: RecordAiUsageInput): Prom
     if (error) {
       console.warn('[aiUsageService] platform-only usage insert failed:', error.message);
     }
-    if (!input.cacheHit) await recordOrgAbsorbedCost(input.organizationId, estimatedCostUsd);
+    if (!input.cacheHit) {
+      await settleOrgSpend([recordOrgAbsorbedCost(input.organizationId, estimatedCostUsd)]);
+    }
   } catch (err) {
     console.warn(
       '[aiUsageService] recordAiUsagePlatformOnly failed (non-fatal):',

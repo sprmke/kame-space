@@ -33,6 +33,7 @@ import {
   recordAiUsage,
   recordAiUsagePlatformOnly,
   recordOrgAbsorbedCost,
+  settleOrgSpend,
   type AiActorType,
   type AiCallTrace,
 } from '../aiUsageService.ts';
@@ -62,7 +63,7 @@ import {
   type NeutralRequest,
 } from './providerAdapters.ts';
 import type { PromptRef } from './prompt.ts';
-import { recordProviderSpend, withDbTimeout } from './providerBudget.ts';
+import { recordProviderSpend } from './providerBudget.ts';
 import {
   acceptsMimeType,
   isProviderConfigured,
@@ -178,6 +179,15 @@ function callStep(
   }
 }
 
+/** @internal gateway helper (also used by llmTools.ts). Starts saving a failed attempt's cost. */
+export function absorbFailedAttempt(
+  { organizationId, mode }: LlmBilling,
+  costUsd: number
+): Promise<void> {
+  if (!organizationId || mode === 'none') return Promise.resolve();
+  return recordOrgAbsorbedCost(organizationId, costUsd);
+}
+
 /** Adds a failed step's reported tokens to the provider and org spend, then rethrows. */
 function meterFailedStep(
   billing: LlmBilling,
@@ -191,12 +201,7 @@ function meterFailedStep(
     void runAfterResponse('ai-provider-spend', () =>
       recordProviderSpend(providerVendor(step.provider), costUsd)
     );
-    const { organizationId, mode } = billing;
-    if (organizationId && mode !== 'none') {
-      const write = recordOrgAbsorbedCost(organizationId, costUsd);
-      orgSpendWrites.push(write);
-      void runAfterResponse('ai-org-spend', () => write);
-    }
+    orgSpendWrites.push(absorbFailedAttempt(billing, costUsd));
   }
   throw err;
 }
@@ -253,11 +258,7 @@ async function callProviders(
           'No AI provider is configured (GEMINI_API_KEY)'
         ),
     }
-  ).finally(() =>
-    withDbTimeout(Promise.allSettled(orgSpendWrites)).catch((err) =>
-      console.warn('[ai-gateway] org spend still saving after the answer:', err?.message)
-    )
-  );
+  ).finally(() => settleOrgSpend(orgSpendWrites));
   return {
     raw: {
       ...value,

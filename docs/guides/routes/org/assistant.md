@@ -60,7 +60,7 @@ AI mode turns the dashboard into a chat workspace. Ask questions or ask for chan
 - Q: How do I find an old conversation?
   A: Your chats are listed on the left (or under the clock icon on your phone). Search by name, and use the menu on a chat to rename, pin, archive or delete it.
 - Q: How do I edit what I asked?
-  A: Hover your message and tap the pencil, or press the Up arrow in an empty message box. The answer after it is replaced once the new answer is ready. If the new one fails, your old answer stays. Changes that were already made are not undone.
+  A: Hover your message and tap the pencil, or press the Up arrow in an empty message box. The answer after it is replaced once the new answer is ready. If the new one fails, your old answer stays and your new text is kept above the message box. Tap **Restore** to use it. Changes that were already made are not undone.
 - Q: What do the thumbs do?
   A: They tell us whether an answer helped, so we can improve the assistant. Tap the same thumb again to remove it.
 - Q: What are the / and @ shortcuts?

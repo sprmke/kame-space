@@ -18,6 +18,11 @@ export function getGeminiApiKeys(): string[] {
   return single ? [single] : [];
 }
 
+/** False for the free `GEMINI_API_KEYS` pool, whose calls cost nothing. */
+export function isPaidGeminiKey(key: string): boolean {
+  return key === Deno.env.get('GEMINI_API_KEY')?.trim();
+}
+
 export function getGroqApiKey(): string | null {
   return Deno.env.get('GROQ_API_KEY')?.trim() || null;
 }

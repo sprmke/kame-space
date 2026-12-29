@@ -14,11 +14,15 @@ import {
   dynamicFormValuesToLines,
   dynamicFormWidthClass,
   assistantBubbleWidthClass,
+  keepFilledForms,
   patchDynamicFormStatus,
   patchActionConfirmationStatus,
   patchActionPlanStatus,
 } from '@/features/dashboard/ai-assistant/lib/chatBlockDisplay';
-import type { ActionPlanBlock } from '@/features/dashboard/ai-assistant/lib/aiAssistantApi';
+import type {
+  ActionPlanBlock,
+  DynamicFormBlock,
+} from '@/features/dashboard/ai-assistant/lib/aiAssistantApi';
 
 describe('humanizeAssistantStatusText', () => {
   it('humanizeAssistantStatusText is exported', () => {
@@ -158,6 +162,21 @@ describe('assistantBubbleWidthClass', () => {
 describe('patchDynamicFormStatus', () => {
   it('patchDynamicFormStatus is exported', () => {
     expect(typeof patchDynamicFormStatus).toBe('function');
+  });
+});
+
+describe('keepFilledForms', () => {
+  it('keeps a filled form when the saved blocks are loaded again', () => {
+    const form: DynamicFormBlock = {
+      type: 'dynamic_form',
+      formId: 'f1',
+      fields: [],
+      status: 'pending',
+    };
+    const filled: DynamicFormBlock = { ...form, status: 'submitted', values: { name: 'Test' } };
+    const other: DynamicFormBlock = { ...form, formId: 'f2' };
+    expect(keepFilledForms([form, other], [filled, other])).toEqual([filled, other]);
+    expect(keepFilledForms([form])).toEqual([form]);
   });
 });
 

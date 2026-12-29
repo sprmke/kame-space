@@ -2,8 +2,9 @@
  * test: N/A — React context plus accessor hooks. The behaviour lives in the
  * provider and is covered by the assistant E2E slice.
  */
-import { createContext, useContext } from 'react';
+import { type RefObject, createContext, useContext } from 'react';
 
+import type { ChatComposerHandle } from '@/features/dashboard/ai-assistant/components/ChatComposer';
 import type { AiAssistantChatState } from '@/features/dashboard/ai-assistant/hooks/useAiAssistantChat';
 import type {
   ChatBlock,
@@ -31,6 +32,9 @@ export type AiAssistantSessionValue = AiAssistantChatState & {
   usageLabel: string | null;
 
   draft: AssistantDraft;
+  /** Puts the oldest of `draft.unsent` in the composer. */
+  restoreUnsent: () => void;
+  composerRef: RefObject<ChatComposerHandle | null>;
   setDraftText: (text: string) => void;
   setDraftContext: (context: AttachedContextItem[]) => void;
   /** Bumps when the composer must drop transient state (files, voice) — new chat, load. */
