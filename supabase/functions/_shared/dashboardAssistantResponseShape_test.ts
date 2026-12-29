@@ -88,6 +88,7 @@ Deno.test('shapeCandidateBlocks - a broken block is dropped, not the whole answe
     { type: 'link_list', links: [{ label: 'Bookings', href: '/org/a/bookings', note: {} }] },
     { type: 'booking_card', guestName: 'Sample Guest', status: 'COMPLETED', checkIn: {} },
     { type: 'data_table', title: {}, columns: ['Name'], rows: [{ Name: 'Unit' }] },
+    { type: 'data_table', columns: ['Name'], rows: [{ Name: 'Unit' }], phoneColumns: 'Name' },
     { type: 'chart', title: 'Sales', series: [{ points: 'x' }] },
   ];
   for (const block of broken) {
@@ -141,25 +142,23 @@ Deno.test('shapeCandidateBlocks - a model cannot add a picture or a row link', (
   assertEquals(blocks as unknown[], [card, units, table]);
 });
 
-Deno.test('shapeCandidateBlocks - a table keeps the phone columns it has', () => {
-  const table = {
-    type: 'data_table',
-    title: 'Units',
-    columns: ['Name', 'Floor'],
-    rows: [{ Name: 'A', Floor: 'Ground' }],
-  };
-  const phoneColumns = (hint: unknown) => {
-    const { blocks } = shapeCandidateBlocks({
-      modelBlocks: [{ ...table, phoneColumns: hint }],
-      draftText: '',
-      toolResults: [],
-      groundingText: '',
-      userMessage: 'Show it',
-    });
-    return (blocks[0] as { phoneColumns?: string[] }).phoneColumns;
-  };
-  assertEquals(phoneColumns(['name', 'Rent']), ['Name']);
-  assertEquals([phoneColumns(['Rent']), phoneColumns('Name')], [undefined, undefined]);
+Deno.test('shapeCandidateBlocks - a chart hint is used up and leaves the answer grounded', () => {
+  const finance = { totalIncome: 51750, totalExpenses: 1860 };
+  const shaped = shapeCandidateBlocks({
+    modelBlocks: [
+      { type: 'text', text: 'Here is this month.' },
+      { type: 'visual', kind: 'chart', source: 'finance' },
+    ],
+    draftText: '',
+    toolResults: [finance],
+    groundingText: JSON.stringify(finance),
+    userMessage: 'Show it',
+  });
+  assertEquals(
+    shaped.blocks.map((block) => block.type),
+    ['text', 'chart']
+  );
+  assertEquals([shaped.grounded, shaped.rejectedCount], [true, 0]);
 });
 
 Deno.test('shapeCandidateBlocks - a callout never links outside the app', () => {

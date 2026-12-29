@@ -129,6 +129,9 @@ function withoutServerFields(block: unknown): { type?: unknown } {
   );
 }
 
+const isTextList = (value: unknown): boolean =>
+  Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+
 /** A card or a row in one: every field is a plain value, except the lists and groups cards have. */
 function isDrawable(entry: unknown): boolean {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
@@ -137,8 +140,7 @@ function isDrawable(entry: unknown): boolean {
     if (LISTS.has(name)) return Array.isArray(value) && value.every(isDrawable);
     if (GROUPS.has(name)) return isDrawable(value);
     if (TEXTS.has(name)) return typeof value === 'string';
-    if (name === 'columns')
-      return Array.isArray(value) && value.every((v) => typeof v === 'string');
+    if (name === 'columns') return isTextList(value);
     if (Array.isArray(value)) return value.every((v) => typeof v !== 'object');
     return typeof value !== 'object';
   });
@@ -148,6 +150,8 @@ function isDrawable(entry: unknown): boolean {
 function isReadableBlock(block: unknown): boolean {
   const { type, title } = (block ?? {}) as { type?: unknown; title?: unknown };
   if (typeof (title ?? '') !== 'string') return false;
+  const { phoneColumns = [] } = (block ?? {}) as { phoneColumns?: unknown };
+  if (!isTextList(phoneColumns)) return false;
   if (PASSED_ON.has(type) && !(isDrawable(block) && hasRowTexts(block))) return false;
   try {
     sanitizeAssistantChatBlocks([block as ChatBlock]);
@@ -175,8 +179,11 @@ export function shapeCandidateBlocks(input: ShapeCandidateInput): ShapeCandidate
     { attachedContext: input.attachedContext ?? [], rawModelBlocks: seed }
   ).filter(
     (block) =>
-      block.type !== 'text' ||
-      !/i couldn't generate a response\.?/i.test((block as { text?: string }).text ?? '')
+      // A `visual` hint has done its work once the cards are built. Left in, it would count as an
+      // ungrounded block and send every such answer to the model safety check.
+      (block.type as string) !== 'visual' &&
+      (block.type !== 'text' ||
+        !/i couldn't generate a response\.?/i.test((block as { text?: string }).text ?? ''))
   );
 
   const grounded = assertBlocksGrounded(candidate, input.groundingText);

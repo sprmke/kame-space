@@ -16,8 +16,12 @@ import {
 import { handleEdgeError, jsonError, jsonResponse } from '../httpResponse.ts';
 import { AiOutputValidationError, AiProviderError } from './llmClient.ts';
 
-/** What a host reads when a provider call failed: busy, or the fallback. Never the provider's text. */
+const HOST_FACING_DECLINED = 'That request was declined. Try asking another way.';
+
+/** What a host reads when a provider call failed: busy, declined, or the fallback. Never the
+ * provider's text. */
 export function providerFailureMessage(err: AiProviderError, fallback: string): string {
+  if (err.code === 'refused') return HOST_FACING_DECLINED;
   const busy =
     err.code === 'rate_limited' ||
     err.code === 'timeout' ||

@@ -36,8 +36,15 @@ Deno.test('providerFailureMessage - the provider text never reaches a host', () 
   for (const err of [
     new AiProviderError('anthropic', 'auth', 'invalid x-api-key', 401),
     new AiProviderError('anthropic', 'bad_request', 'messages: text must be non-empty', 400),
-    new AiProviderError('anthropic', 'refused', 'Claude declined the prompt'),
   ]) {
     assertEquals(providerFailureMessage(err, HOST_FACING_GENERIC), HOST_FACING_GENERIC);
   }
+});
+
+Deno.test('providerFailureMessage: a declined prompt asks for other words, not for a retry', () => {
+  const err = new AiProviderError('anthropic', 'refused', 'refused');
+  assertEquals(
+    providerFailureMessage(err, 'Something went wrong. Try again.'),
+    'That request was declined. Try asking another way.'
+  );
 });
