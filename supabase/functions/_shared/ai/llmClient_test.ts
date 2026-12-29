@@ -17,6 +17,7 @@ import {
 } from './llmClient.ts';
 import { isStepDown, resetBreakersForTests } from './chainRunner.ts';
 import { backoffDelayMs, resetKeyRotationForTests } from './llmTransport.ts';
+import { isPolicyRejection } from './policyRefusal.ts';
 
 const realFetch = globalThis.fetch;
 const ENV_KEYS = [
@@ -271,6 +272,39 @@ Deno.test('generateText - a refusal keeps the tokens the provider reported', asy
       );
       assertEquals([vendor, err.usage], [vendor, { inputTokens: 7, outputTokens: 2 }]);
     });
+  }
+});
+
+Deno.test("generateText - a provider's own account error type is not a refusal", async () => {
+  const errors: Array<[string, number, Record<string, unknown>]> = [
+    ['anthropic', 401, { type: 'authentication_error', message: 'The credential is malformed.' }],
+    ['anthropic', 403, { type: 'permission_error', message: 'This resource is not enabled.' }],
+    ['gemini', 400, { status: 'FAILED_PRECONDITION', message: 'Not available in your country.' }],
+    ['gemini', 403, { status: 'PERMISSION_DENIED', message: 'Your project is restricted.' }],
+  ];
+  const refusals: typeof errors = [
+    ['anthropic', 400, { type: 'invalid_request_error', message: 'This is not allowed.' }],
+    ['gemini', 400, { status: 'INVALID_ARGUMENT', message: 'This is not allowed.' }],
+    ['gemini', 403, { status: 'PERMISSION_DENIED', message: 'Blocked by the content policy.' }],
+  ];
+  for (const [expected, cases] of [
+    [false, errors],
+    [true, refusals],
+  ] as const) {
+    for (const [vendor, status, error] of cases) {
+      const env = {
+        [`${vendor.toUpperCase()}_API_KEY`]: 'k',
+        AI_CHAIN_OVERRIDE_MARKETING_CAPTION: vendor === 'gemini' ? '' : vendor,
+      };
+      await withEnv(env, async () => {
+        stubFetch(() => Response.json({ error }, { status }));
+        const err = await assertRejects(
+          () => generateText({ ...baseRequest, stopOnRefusal: true }),
+          AiProviderError
+        );
+        assertEquals([error.message, isPolicyRejection(err)], [error.message, expected]);
+      });
+    }
   }
 });
 

@@ -105,6 +105,7 @@ Deno.test('isPolicyRejection: a key, account or region problem is not a refusal'
     [403, 'Country, region, or territory not supported'],
     [403, 'Your project has been denied access. Please contact support.'],
     [403, 'The Gemini API free tier is not available for this project.'],
+    [400, 'Gemini API free tier is not available in your country. Please enable billing.'],
     [403, 'Generative Language API has not been used in project 1 before or it is disabled.'],
     [403, 'Requests to this API generativelanguage.googleapis.com are blocked.'],
     [403, 'You have insufficient permissions for this operation.'],

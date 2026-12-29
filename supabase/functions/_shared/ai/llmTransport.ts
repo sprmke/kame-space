@@ -162,13 +162,29 @@ const CLEAR_CODES: ReadonlySet<string | null> = new Set([
   'content_policy_violation',
 ]);
 
-/** `error.code`, or the reason Google puts in `error.details` (its `error.code` is a number). */
+/** Error types about the key, the account or its region: Claude's `error.type` and Google's
+ * `error.status`. */
+export const ACCOUNT_ERROR_TYPES: ReadonlySet<unknown> = new Set([
+  'authentication_error',
+  'billing_error',
+  'permission_error',
+  'FAILED_PRECONDITION',
+  'PERMISSION_DENIED',
+  'UNAUTHENTICATED',
+]);
+
+type VendorError = { code?: unknown; type?: unknown; status?: unknown; details?: unknown };
+
+/** `error.code`, an account error type, or the reason Google puts in `error.details` (its
+ * `error.code` is a number). */
 function vendorErrorCode(json: unknown): string | null {
-  const error = (json as { error?: { code?: unknown; details?: unknown } } | null)?.error;
+  const error = (json as { error?: VendorError } | null)?.error;
   const details = Array.isArray(error?.details) ? error.details : [];
   const reason = details.map((detail) => detail?.reason).find((r) => typeof r === 'string');
   if (reason) return reason;
   const known = typeof error?.code === 'string' ? error.code : null;
+  const accountType = [error?.type, error?.status].find((type) => ACCOUNT_ERROR_TYPES.has(type));
+  if (!known && accountType) return String(accountType);
   return providerError(json, '') || CLEAR_CODES.has(known) ? known : UNREAD_BODY;
 }
 

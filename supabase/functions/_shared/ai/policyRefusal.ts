@@ -3,7 +3,12 @@
  * request, so a prompt one provider refused never goes on to another.
  */
 
-import { AiProviderError, UNREAD_BODY, type AiProvider } from './llmTransport.ts';
+import {
+  ACCOUNT_ERROR_TYPES,
+  AiProviderError,
+  UNREAD_BODY,
+  type AiProvider,
+} from './llmTransport.ts';
 
 /** Every finish reason that is a policy stop, plus the ones that do not say why: in doubt,
  * the prompt goes nowhere else. */
@@ -52,7 +57,7 @@ const ACCOUNT_ERROR = new RegExp(
     'Permission denied: Consumer',
     'You have insufficient permissions for this operation',
     'Your project has been denied access',
-    'The Gemini API free tier is not available',
+    '(The )?Gemini API free tier is not available',
     'Your organization must be verified',
     'Requests to this API \\S+ .*are blocked',
     '[\\w ]+ API has not been used in project',
@@ -86,6 +91,7 @@ export function isPolicyRejection(err: AiProviderError): boolean {
     REFUSAL_STATUSES.has(err.status) &&
     err.vendorCode !== 'invalid_api_key' &&
     err.code !== 'quota_exhausted' &&
+    !ACCOUNT_ERROR_TYPES.has(err.vendorCode) &&
     !ACCOUNT_REASON.test(err.vendorCode ?? '') &&
     !ACCOUNT_ERROR.test(err.message)
   );
