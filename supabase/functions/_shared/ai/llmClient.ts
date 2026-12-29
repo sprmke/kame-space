@@ -62,7 +62,7 @@ import {
   type NeutralRequest,
 } from './providerAdapters.ts';
 import type { PromptRef } from './prompt.ts';
-import { recordProviderSpend } from './providerBudget.ts';
+import { recordProviderSpend, withDbTimeout } from './providerBudget.ts';
 import {
   acceptsMimeType,
   isProviderConfigured,
@@ -253,7 +253,11 @@ async function callProviders(
           'No AI provider is configured (GEMINI_API_KEY)'
         ),
     }
-  ).finally(() => Promise.allSettled(orgSpendWrites));
+  ).finally(() =>
+    withDbTimeout(Promise.allSettled(orgSpendWrites)).catch((err) =>
+      console.warn('[ai-gateway] org spend still saving after the answer:', err?.message)
+    )
+  );
   return {
     raw: {
       ...value,

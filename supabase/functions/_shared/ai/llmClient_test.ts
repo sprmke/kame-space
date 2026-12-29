@@ -663,3 +663,54 @@ for (const backup of ['answers', 'fails'] as const) {
     assertEquals(order, ['backup called', 'saved', backup]);
   });
 }
+
+Deno.test(
+  'generateText - a stuck absorbed spend write holds the answer 2 seconds at most',
+  async () => {
+    let finishWrite = () => {};
+    const calls = { absorbed: 0 };
+    let waitedMs = 0;
+    await withEnv(
+      {
+        SUPABASE_URL: 'https://db.test',
+        SUPABASE_SERVICE_ROLE_KEY: 'test',
+        ANTHROPIC_API_KEY: 'key',
+        OPENAI_API_KEY: 'key',
+      },
+      async () => {
+        stubFetch(({ url }) => {
+          if (url.includes('/rpc/add_ai_platform_absorbed_cost')) {
+            calls.absorbed += 1;
+            return new Promise<Response>((resolve) => {
+              finishWrite = () => resolve(Response.json(null));
+            });
+          }
+          if (url.startsWith('https://db.test')) return Response.json([]);
+          return url.includes('anthropic')
+            ? Response.json({
+                type: 'message',
+                content: [],
+                usage: { input_tokens: 1_000, output_tokens: 0 },
+              })
+            : Response.json({
+                choices: [{ message: { content: 'ok' } }],
+                usage: { prompt_tokens: 100, completion_tokens: 10 },
+              });
+        });
+        const giveUp = setTimeout(() => finishWrite(), 4_000);
+        const startedAt = Date.now();
+        const result = await generateText({
+          ...baseRequest,
+          feature: 'receipt_validation',
+          billing: { organizationId: 'org-1', quotaChecked: true },
+        });
+        waitedMs = Date.now() - startedAt;
+        clearTimeout(giveUp);
+        finishWrite();
+        assertEquals(result.text, 'ok');
+      }
+    );
+    assertEquals(calls.absorbed, 1);
+    assert(waitedMs >= 1_900 && waitedMs < 3_000, `waited ${waitedMs} ms`);
+  }
+);
