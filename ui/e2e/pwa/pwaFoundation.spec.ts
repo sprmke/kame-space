@@ -124,8 +124,7 @@ test.describe('@pwa installability and lifecycle', () => {
 
     await context.setOffline(true);
     await page.goto('/properties/does-not-exist/form').catch(() => undefined);
-    // The shell HTML arrives from the precache, but the page can still reload itself while it
-    // starts (#1097), so read the text and check it in one step that retries as a whole.
+    // The page can reload itself while it starts (#1097).
     await expect(async () => {
       const body = await page.locator('body').innerText();
       expect(body.trim()).not.toBe('');
