@@ -1204,6 +1204,61 @@ Deno.test("generateMarketingImage: Google's own time limit leads to OpenAI next"
   )
 );
 
+const lostAnswer = () =>
+  new Response(new ReadableStream({ pull: (c) => c.error(new TypeError('reset')) }));
+
+Deno.test('generateMarketingImage: a lost answer from one free key leads to the next', () =>
+  withEnv(FREE_ONLY, async () => {
+    const used: string[] = [];
+    globalThis.fetch = ((_url: string, init: RequestInit) => {
+      used.push(new Headers(init.headers).get('x-goog-api-key') ?? '');
+      return Promise.resolve(used.length === 1 ? lostAnswer() : jsonResponse(imageResponseBody()));
+    }) as typeof fetch;
+    try {
+      await generateMarketingImage(IMAGE_INPUT);
+      assertEquals([used.length, new Set(used).size], [2, 2]);
+    } finally {
+      restoreFetch();
+    }
+  })
+);
+
+Deno.test('generateMarketingImage: a lost OpenAI answer does not go back to Gemini', () =>
+  withEnv(
+    { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: 'free1', OPENAI_API_KEY: 'openai' },
+    async () => {
+      const used: string[] = [];
+      globalThis.fetch = ((url: string) => {
+        used.push(url.includes('openai') ? 'openai' : 'gemini');
+        const slow = jsonResponse({ error: { message: 'Deadline expired.' } }, 504);
+        return Promise.resolve(used.length === 1 ? slow : lostAnswer());
+      }) as typeof fetch;
+      try {
+        await assertRejects(() => generateMarketingImage(IMAGE_INPUT), GenerationProviderError);
+        assertEquals(used, ['gemini', 'openai']);
+      } finally {
+        restoreFetch();
+      }
+    }
+  )
+);
+
+Deno.test('generateMarketingImage: Gemini is asked first after a slow start', () =>
+  withEnv(BOTH_KEYS, async () => {
+    const used: string[] = [];
+    globalThis.fetch = ((url: string) => {
+      used.push(url.includes('openai') ? 'openai' : 'gemini');
+      return Promise.resolve(jsonResponse(imageResponseBody()));
+    }) as typeof fetch;
+    try {
+      await generateMarketingImage({ ...IMAGE_INPUT, startedAt: Date.now() - 80_000 });
+      assertEquals(used, ['gemini']);
+    } finally {
+      restoreFetch();
+    }
+  })
+);
+
 Deno.test('generateMarketingImage: a lost answer is not paid for twice', () =>
   withEnv(
     { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: undefined, OPENAI_API_KEY: undefined },
