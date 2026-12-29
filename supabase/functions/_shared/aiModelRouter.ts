@@ -509,7 +509,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
  * providers in that order (local testing of one provider, or an emergency switch). A provider the
  * chain does not list uses its tier model from PROVIDER_TIER_MODELS; unknown ids are ignored.
  */
-export function getModelConfig(feature: AiFeature): AiModelConfig {
+export function getModelConfig(feature: AiFeature, { chainOverride = true } = {}): AiModelConfig {
   const { chain: recipe, ...base } = FEATURE_MODELS[feature];
   const featureKey = `GEMINI_MODEL_OVERRIDE_${feature.toUpperCase()}`;
   const override = env(featureKey) || env('GEMINI_MODEL_OVERRIDE');
@@ -517,7 +517,9 @@ export function getModelConfig(feature: AiFeature): AiModelConfig {
   const allowed = (steps: ChainStep[]) =>
     steps.filter((step) => !base.pii || allowsPii(step.provider));
   const chain = allowed(recipe({ ...base, model }));
-  const overridden = allowed(applyChainOverride(feature, { ...base, model }, chain));
+  const overridden = chainOverride
+    ? allowed(applyChainOverride(feature, { ...base, model }, chain))
+    : chain;
   return {
     ...base,
     model,

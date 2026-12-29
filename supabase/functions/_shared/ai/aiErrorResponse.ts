@@ -16,17 +16,15 @@ import {
 import { handleEdgeError, jsonError, jsonResponse } from '../httpResponse.ts';
 import { AiOutputValidationError, AiProviderError } from './llmClient.ts';
 
-/** What a host reads when a provider call failed: never the provider's auth or billing text. */
+/** What a host reads when a provider call failed: busy, or the fallback. Never the provider's text. */
 export function providerFailureMessage(err: AiProviderError, fallback: string): string {
-  if (
+  const busy =
     err.code === 'rate_limited' ||
     err.code === 'timeout' ||
     err.code === 'quota_exhausted' ||
-    err.retryable
-  ) {
-    return HOST_FACING_BUSY;
-  }
-  return err.code === 'auth' ? fallback : toHostFacingError(err, fallback);
+    err.retryable ||
+    toHostFacingError(err) === HOST_FACING_BUSY;
+  return busy ? HOST_FACING_BUSY : fallback;
 }
 
 export function aiErrorResponse(

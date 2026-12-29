@@ -50,13 +50,14 @@ const noCall = () =>
     usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2 },
   });
 
-const withCall = (args: Record<string, unknown>) =>
-  Response.json({
-    candidates: [
-      { content: { parts: [{ functionCall: { name: 'extract_structured_data', args } }] } },
-    ],
-    usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 4 },
-  });
+const callEvent = (args: Record<string, unknown>) => ({
+  candidates: [
+    { content: { parts: [{ functionCall: { name: 'extract_structured_data', args } }] } },
+  ],
+  usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 4 },
+});
+
+const withCall = (args: Record<string, unknown>) => Response.json(callEvent(args));
 
 const request = {
   feature: 'dashboard_assistant' as const,
@@ -332,29 +333,31 @@ Deno.test('the tool loop fails over from a rate-limited Claude to OpenAI tool ca
   );
 });
 
-Deno.test('a forced tool call stays on Gemini', async () => {
-  await withKeys(
-    { ANTHROPIC_API_KEY: 'a1', OPENAI_API_KEY: 'o1', GEMINI_API_KEY: 'g1' },
-    async () => {
-      Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', 'anthropic,openai,gemini_paid');
-      const urls: string[] = [];
-      globalThis.fetch = ((url: string) => {
-        urls.push(String(url));
-        return Promise.resolve(withCall({ ok: true }));
-      }) as typeof fetch;
-      try {
-        const result = await generateStructuredViaTool(request);
-        assertEquals(result.data, { ok: true });
-        assert(
-          urls.every((u) => u.includes('googleapis')),
-          'only Gemini is asked'
-        );
-      } finally {
-        Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT');
+for (const override of ['anthropic,openai,gemini_paid', 'anthropic']) {
+  Deno.test(`a forced tool call stays on Gemini with the override ${override}`, async () => {
+    await withKeys(
+      { ANTHROPIC_API_KEY: 'a1', OPENAI_API_KEY: 'o1', GEMINI_API_KEY: 'g1' },
+      async () => {
+        Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', override);
+        const urls: string[] = [];
+        globalThis.fetch = ((url: string) => {
+          urls.push(String(url));
+          return Promise.resolve(withCall({ ok: true }));
+        }) as typeof fetch;
+        try {
+          const result = await generateStructuredViaTool(request);
+          assertEquals(result.data, { ok: true });
+          assert(
+            urls.every((u) => u.includes('googleapis')),
+            'only Gemini is asked'
+          );
+        } finally {
+          Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT');
+        }
       }
-    }
-  );
-});
+    );
+  });
+}
 
 /** Runs `fn` and returns the `fallbackUsed` flags the gateway logged on success. */
 async function loggedFallbacks(fn: () => Promise<unknown>): Promise<boolean[]> {
@@ -541,6 +544,21 @@ Deno.test(
     });
   }
 );
+
+Deno.test('a stream that fails with only text the caller never saw is retried', async () => {
+  await withGemini(async () => {
+    globalThis.fetch = ((url: string) =>
+      Promise.resolve(
+        String(url).includes('streamGenerateContent')
+          ? sseResponse([callEvent({ ok: true }), textEvent('Hidden')], true)
+          : Response.json(textEvent('All set.'))
+      )) as typeof fetch;
+    const deltas: string[] = [];
+    const result = await generateWithToolsStream(streamRequest(deltas));
+    assertEquals(result.text, 'All set.');
+    assertEquals(deltas, []);
+  });
+});
 
 /** Credits, real cost and provider spend recorded for one org-billed round. */
 async function billedRound(keys: Record<string, string>, answer: (url: string) => Response) {

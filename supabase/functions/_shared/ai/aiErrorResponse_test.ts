@@ -32,7 +32,11 @@ Deno.test(
   }
 );
 
-Deno.test('providerFailureMessage - a rejected key never shows the provider text', () => {
-  const err = new AiProviderError('anthropic', 'auth', 'invalid x-api-key', 401);
-  assertEquals(providerFailureMessage(err, HOST_FACING_GENERIC), HOST_FACING_GENERIC);
+Deno.test('providerFailureMessage - the provider text never reaches a host', () => {
+  for (const err of [
+    new AiProviderError('anthropic', 'auth', 'invalid x-api-key', 401),
+    new AiProviderError('anthropic', 'bad_request', 'messages: text must be non-empty', 400),
+  ]) {
+    assertEquals(providerFailureMessage(err, HOST_FACING_GENERIC), HOST_FACING_GENERIC);
+  }
 });

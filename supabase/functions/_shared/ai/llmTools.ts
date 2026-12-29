@@ -281,11 +281,17 @@ function toolSteps(req: LlmToolRequest): { eligible: ChainStep[]; steps: ChainSt
     content.parts.flatMap((part) => ('inlineData' in part ? [part.inlineData.mimeType] : []))
   );
   const tooManyForChat = (req.tools?.length ?? 0) > CHAT_MAX_TOOLS;
-  const eligible = getModelConfig(req.feature).chain.filter(
+  const forced = req.toolMode === 'any';
+  let { chain } = getModelConfig(req.feature);
+  // An override without Gemini must not switch off the safety guard and structured output.
+  if (forced && !chain.some((step) => canTakeForcedCall(step.provider))) {
+    chain = getModelConfig(req.feature, { chainOverride: false }).chain;
+  }
+  const eligible = chain.filter(
     (step) =>
       !NOT_IN_TOOL_LOOP.has(step.provider) &&
       isProviderConfigured(step.provider) &&
-      (req.toolMode !== 'any' || canTakeForcedCall(step.provider))
+      (!forced || canTakeForcedCall(step.provider))
   );
   const steps = eligible.filter(
     (step) =>
@@ -523,13 +529,11 @@ async function streamGeminiStep(
       return;
     }
     const text = extractGeminiText(lastJson) ?? '';
-    if (text.length > emitted.length) {
+    if (!seenToolCall && text.length > emitted.length) {
       const delta = text.slice(emitted.length);
       emitted = text;
-      if (delta && !seenToolCall) {
-        ctx.markStreamed();
-        onTextDelta(delta);
-      }
+      ctx.markStreamed();
+      onTextDelta(delta);
     }
   };
 
