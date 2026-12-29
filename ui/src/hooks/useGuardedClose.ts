@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 
 import type { UnsavedChangesDialogProps } from '@/components/forms/UnsavedChangesDialog';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
-import type { GuardSaveResult } from '@/lib/unsavedChanges/registry';
+import type { GuardQuestion, GuardSaveResult } from '@/lib/unsavedChanges/registry';
 
 type Options = {
   open: boolean;
@@ -12,6 +12,8 @@ type Options = {
   onSave?: () => Promise<GuardSaveResult> | GuardSaveResult;
   /** Reset the draft when the user discards. */
   onDiscard?: () => void;
+  /** Own wording for the question, for something that is not an edit. Ignored when `onSave` is set. */
+  question?: GuardQuestion;
   enabled?: boolean;
 };
 
@@ -35,15 +37,18 @@ export function useGuardedClose({
   isDirty,
   onSave,
   onDiscard,
+  question,
   enabled = true,
 }: Options) {
   const [confirming, setConfirming] = useState(false);
+  // Taken when the dialog opens, so its words stay while it fades out.
+  const [asked, setAsked] = useState<GuardQuestion>();
   const [isSaving, setIsSaving] = useState(false);
   const active = enabled && isDirty;
   // Radix can fire a stray outside-dismiss right after the confirm unmounts; ignore it.
   const ignoreCloseUntilRef = useRef(0);
 
-  useUnsavedChangesGuard({ isDirty: active && open, onSave, onDiscard });
+  useUnsavedChangesGuard({ isDirty: active && open, onSave, onDiscard, question });
 
   const close = useCallback(() => {
     setConfirming(false);
@@ -52,9 +57,11 @@ export function useGuardedClose({
 
   const requestClose = useCallback(() => {
     if (Date.now() < ignoreCloseUntilRef.current) return;
-    if (active) setConfirming(true);
-    else onOpenChange(false);
-  }, [active, onOpenChange]);
+    if (active) {
+      setAsked(question);
+      setConfirming(true);
+    } else onOpenChange(false);
+  }, [active, onOpenChange, question]);
 
   const handleOpenChange = useCallback(
     (next: boolean) => {
@@ -67,6 +74,7 @@ export function useGuardedClose({
   const dialogProps: UnsavedChangesDialogProps = {
     open: confirming && open,
     action: 'close',
+    question: onSave ? undefined : asked,
     isSaving,
     onKeepEditing: () => {
       ignoreCloseUntilRef.current = Date.now() + 400;

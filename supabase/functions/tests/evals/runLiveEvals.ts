@@ -687,7 +687,8 @@ for (const r of results) {
     `  ${ok ? 'PASS' : 'FAIL'}  ${r.suite.padEnd(10)} ${passed}/${gated.length} ` +
       `(${Math.round(rate * 100)}%, gate ${Math.round(r.gate * 100)}%)  ` +
       `p50 ${p50}ms  p95 ${p95}ms` +
-      (LATENCY_GATED_SUITES.has(r.suite) ? ` (budget ${latencyBudgetMs}ms)` : '')
+      (LATENCY_GATED_SUITES.has(r.suite) ? ` (budget ${latencyBudgetMs}ms)` : '') +
+      (FEATURE_SUITES[r.suite] ? ' (p95 not gated: compare with a run on the current chain)' : '')
   );
   if (!latencyOk) {
     console.log(`        ✗ p95 latency ${p95}ms exceeds ${latencyBudgetMs}ms`);

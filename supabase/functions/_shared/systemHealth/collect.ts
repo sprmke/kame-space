@@ -1,3 +1,5 @@
+import { aiProviderStatuses, loadCreditProviderTraffic } from '../ai/providerHealth.ts';
+import type { SupabaseClient } from '../supabaseJs.ts';
 import { evaluateEdgeEnv } from './envRegistry.ts';
 import { evaluateJobs, jobsToChecks } from './jobsRegistry.ts';
 import { probesToChecks } from './probes.ts';
@@ -18,6 +20,21 @@ export type SystemHealthChecks = {
   sqlOnlyJobs: ReturnType<typeof evaluateJobs>['sqlOnlyJobs'];
   projectRef: string | null;
 };
+
+/** The snapshot RPC plus 24h calls for the AI providers it does not count. */
+export async function loadSystemHealthSnapshot(
+  supabase: SupabaseClient
+): Promise<SystemHealthSnapshot> {
+  const [{ data, error }, creditProviders] = await Promise.all([
+    supabase.rpc('get_system_health_snapshot'),
+    loadCreditProviderTraffic(supabase),
+  ]);
+  if (error) throw new Error(`health snapshot failed: ${error.message}`);
+  const snapshot = data as SystemHealthSnapshot;
+  return snapshot.ai_providers
+    ? { ...snapshot, ai_providers: { ...snapshot.ai_providers, ...creditProviders } }
+    : snapshot;
+}
 
 /**
  * Single source of truth for the health checks shown at `/admin/health` and embedded in
@@ -46,7 +63,7 @@ export function collectSystemHealthChecks(input: {
     ...evaluateDatabase(snapshot, get, isProd),
     ...jobsToChecks(jobs),
     ...probesToChecks(get, snapshot.probes ?? []),
-    ...evaluateAiProviders(snapshot),
+    ...evaluateAiProviders(snapshot, aiProviderStatuses(snapshot.probes ?? [])),
     ...evaluateEmailTraffic(snapshot, get),
     ...evaluatePayments(snapshot, get),
     ...evaluateTenantIntegrations(snapshot, isProd),

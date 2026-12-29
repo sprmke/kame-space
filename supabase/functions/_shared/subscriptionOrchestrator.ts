@@ -35,6 +35,10 @@ import {
 } from './orgBillingNotify.ts';
 import { createOrgSubscriptionCheckoutLink } from './orgSubscriptionCheckout.ts';
 import {
+  orgHasManualReceiptUnderReview,
+  settleStrandedOrgReceipts,
+} from './manualPaymentDetails.ts';
+import {
   fulfillOrgSubscriptionPayment,
   retryUnappliedOrgPayments,
 } from './orgPaymentFulfillment.ts';
@@ -561,6 +565,12 @@ export async function runPlatformBillingCycle(
       console.error('[platform-billing-cron] unapplied retry', err);
       counters.errors += 1;
     }
+    try {
+      await settleStrandedOrgReceipts();
+    } catch (err) {
+      console.error('[platform-billing-cron] stranded manual receipts', err);
+      counters.errors += 1;
+    }
   }
 
   // 2. Subscriptions that can have something due.
@@ -609,16 +619,25 @@ export async function runPlatformBillingCycle(
       if (!sub) continue;
       counters.subscriptionsChecked += 1;
       const ctx = await loadCronContext(sub, now, settings);
+      // A plan payment receipt under review is money in flight (#857): hold suspension,
+      // the non-payment end and payment reminders until a super admin reviews it.
+      const paymentUnderReview = await orgHasManualReceiptUnderReview(organizationId);
 
       for (let step = 0; step < 6 && sub; step += 1) {
         const transition = nextBillingTransition(toSubscriptionState(sub), now, settings, ctx);
         if (!transition) break;
+        if (
+          paymentUnderReview &&
+          (transition.type === 'suspend' || transition.type === 'auto_cancel')
+        ) {
+          break;
+        }
         const control = await applyTransition(transition, sub, settings, counters);
         if (control === 'stop') break;
         sub = await getActiveOrgSubscription(organizationId);
       }
 
-      if (sub) await sendReminders(sub, now, settings, ctx, counters);
+      if (sub && !paymentUnderReview) await sendReminders(sub, now, settings, ctx, counters);
     } catch (err) {
       console.error('[platform-billing-cron] subscription', organizationId, err);
       counters.errors += 1;

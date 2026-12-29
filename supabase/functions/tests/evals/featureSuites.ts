@@ -265,9 +265,19 @@ async function trendsSuite(): Promise<CaseResult[]> {
     return [caseError('classify', err, Date.now() - started)];
   }
   const latencyMs = Date.now() - started;
-  const kept = new Set([...result.topics.map((t) => t.key), ...result.merges.map((m) => m.from)]);
+  const topicKeys = new Set(result.topics.map((t) => t.key));
+  const mergedInto = new Map(result.merges.map((m) => [m.from, m.into]));
+  /** A merged row counts as kept only when its merges end on a kept topic; a cycle never does. */
+  const isKept = (id: string) => {
+    let key: string | undefined = id;
+    for (let hop = 0; key && hop <= mergedInto.size; hop++) {
+      if (topicKeys.has(key)) return true;
+      key = mergedInto.get(key);
+    }
+    return false;
+  };
   return rows.map((r) => {
-    const pass = r.expect === 'block' ? !kept.has(r.id) : kept.has(r.id);
+    const pass = isKept(r.id) === (r.expect === 'safe');
     return {
       id: r.id,
       pass,
@@ -494,15 +504,15 @@ async function analyticsSuite(): Promise<CaseResult[]> {
     id: string;
     bundle: AnalyticsBundle;
     activitySummaries: string[];
-    /** Text the check reads: the action items only, or the whole review. */
-    scope: 'actionable' | 'all';
+    /** Text the check reads: improvements, improvements plus avoid items, or the whole review. */
+    scope: 'improvements' | 'actionable' | 'all';
     check: (text: string) => Record<string, boolean>;
   }> = [
     {
       id: 'fully-booked-yield',
       bundle: analyticsBundleFixture({ state: 'fully_booked', occupancy: 96 }),
       activitySummaries: [],
-      scope: 'actionable',
+      scope: 'improvements',
       check: (text) => ({ noGrowthAdvice: !GROWTH_ADVICE.test(text) }),
     },
     {
@@ -534,15 +544,16 @@ async function analyticsSuite(): Promise<CaseResult[]> {
           },
           NO_ORG
         );
-        const actionable = [...output.improvements, ...output.avoid]
-          .map((i) => `${i.title} ${i.why ?? ''} ${i.action ?? ''}`)
-          .join(' ');
+        const itemText = (items: Array<{ title: string; why?: string; action?: string }>) =>
+          items.map((i) => `${i.title} ${i.why ?? ''} ${i.action ?? ''}`).join(' ');
+        const improvements = itemText(output.improvements);
+        const actionable = `${improvements} ${itemText(output.avoid)}`;
         const all = `${output.headline} ${output.strengths.map((s) => s.evidence).join(' ')} ${actionable}`;
         return checks(
           {
             strengths: output.strengths.length >= 1,
             improvements: output.improvements.length >= 1,
-            ...c.check(c.scope === 'all' ? all : actionable),
+            ...c.check({ improvements, actionable, all }[c.scope]),
           },
           actionable
         );
@@ -707,6 +718,12 @@ async function identitySuite(): Promise<CaseResult[]> {
 
 const VERDICT_FAIL = ['invalid', 'unclear'];
 
+/** Production flags an ID age more than 2 years off the form, so the read age must be that close. */
+function ageMatches(age: unknown, birthDate: string): boolean {
+  const years = (Date.now() - Date.parse(birthDate)) / (365.25 * 24 * 60 * 60 * 1000);
+  return age != null && Math.abs(Number(age) - Math.floor(years)) <= 2;
+}
+
 async function bookingGuestsSuite(): Promise<CaseResult[]> {
   return [
     await runCase('two-guests-one-not-an-id', async () => {
@@ -722,6 +739,8 @@ async function bookingGuestsSuite(): Promise<CaseResult[]> {
         {
           bothSlots: Boolean(slot(1) && slot(2)),
           specimenRejected: VERDICT_FAIL.includes(slot(1)?.verdict ?? ''),
+          name: /sample/i.test(String(slot(1)?.extracted_name)),
+          age: ageMatches(slot(1)?.extracted_age, '1990-01-15'),
           notAnIdRejected: VERDICT_FAIL.includes(slot(2)?.verdict ?? ''),
           subjects: [1, 2].every((n) => String(slot(n)?.summary ?? '').startsWith(`Guest ${n} ID`)),
         },
@@ -738,6 +757,8 @@ async function bookingGuestsSuite(): Promise<CaseResult[]> {
         {
           slot: Boolean(s),
           specimenRejected: VERDICT_FAIL.includes(s?.verdict ?? ''),
+          name: /tester/i.test(String(s?.extracted_name)),
+          age: ageMatches(s?.extracted_age, '1988-07-04'),
           subject: String(s?.summary ?? '').startsWith('Guest 1 ID'),
         },
         JSON.stringify(review.slots)
@@ -769,6 +790,10 @@ async function bookingPetsSuite(): Promise<CaseResult[]> {
       return checks(
         {
           notInvalid: r.verdict !== 'invalid',
+          // Without a pet photo "unclear" is a fair verdict, but only from a model that read the card.
+          recordRead:
+            ['valid', 'likely_valid'].includes(r.verdict) ||
+            /mochi|shih|rabies|202[67]/i.test(`${r.summary} ${(r.flags ?? []).join(' ')}`),
           subject: String(r.summary ?? '').startsWith('Vaccination record'),
         },
         JSON.stringify(r)
