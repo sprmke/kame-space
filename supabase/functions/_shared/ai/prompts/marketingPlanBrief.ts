@@ -10,7 +10,7 @@ import { UNTRUSTED_DATA_RULE, wrapUntrusted } from '../untrusted.ts';
 
 export const MARKETING_PLAN_BRIEF_PROMPT = definePrompt({
   id: 'marketing_plan_brief',
-  version: '2026-11-09.1',
+  version: '2026-12-27.1',
 });
 
 export const MARKETING_PLAN_BRIEF_SCHEMA = {
@@ -60,9 +60,13 @@ const LANGUAGE_RULE: Record<PlanBriefPromptInput['language'], string> = {
   taglish: 'Write in Taglish: mostly English with natural Filipino words where a host would use them.',
 };
 
+const PLAN_ITEMS_MAX_CHARS = 6_000;
+
 export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
   system: string;
   user: string;
+  /** Keys of the items in the prompt; a long plan does not fit. */
+  sentKeys: string[];
 } {
   const system = [
     'You write social captions for one short-term rental property.',
@@ -82,13 +86,21 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
     `- ${UNTRUSTED_DATA_RULE}`,
   ].join('\n');
 
-  const itemLines = input.items.map((item) =>
-    [
+  const itemLines: string[] = [];
+  const sentKeys: string[] = [];
+  let itemChars = 0;
+  for (const item of input.items) {
+    const line = [
       `- itemKey=${item.key} | ${item.opportunityType} | ${item.format} on ${item.channel}`,
       `  why: ${item.evidence}`,
       `  claims: ${item.claimsSummary || 'none'}`,
-    ].join('\n')
-  );
+    ].join('\n');
+    itemChars += line.length + (itemLines.length > 0 ? 1 : 0);
+    // The first item always goes in, so a single-item rewrite is never empty.
+    if (itemLines.length > 0 && itemChars > PLAN_ITEMS_MAX_CHARS) break;
+    itemLines.push(line);
+    sentKeys.push(item.key);
+  }
 
   const facts = [
     `Property: ${input.propertyName}`,
@@ -103,9 +115,9 @@ export function buildMarketingPlanBriefPrompt(input: PlanBriefPromptInput): {
 
   const user = [
     wrapUntrusted('property_facts', facts, 1_200),
-    wrapUntrusted('plan_items', itemLines.join('\n'), 6_000),
+    wrapUntrusted('plan_items', itemLines.join('\n'), PLAN_ITEMS_MAX_CHARS),
     'Emit one JSON object.',
   ].join('\n\n');
 
-  return { system, user };
+  return { system, user, sentKeys };
 }

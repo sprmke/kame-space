@@ -115,15 +115,18 @@ export async function draftPlanBriefs(
   input: PlanBriefDraftInput,
   billing: LlmBilling
 ): Promise<PlanBriefAiResult> {
-  const { system, user } = buildMarketingPlanBriefPrompt({
+  // Planner keys carry a date after a colon (`weekend_open:2026-11-13`), which models shorten,
+  // so the model sees `item1`, `item2`, ... and accepted copies are mapped back (#885).
+  const itemById = new Map(input.items.map((item, i) => [`item${i + 1}`, item]));
+  const { system, user, sentKeys } = buildMarketingPlanBriefPrompt({
     propertyName: input.propertyName,
     area: input.area,
     amenities: input.amenities,
     language: input.language,
     tone: input.tone,
     horizonEnd: input.horizonEnd,
-    items: input.items.map((item) => ({
-      key: item.key,
+    items: [...itemById].map(([id, item]) => ({
+      key: id,
       opportunityType: item.opportunityType,
       format: item.format,
       channel: item.channel,
@@ -143,7 +146,8 @@ export async function draftPlanBriefs(
     billing,
   });
 
-  const claimsByKey = new Map(input.items.map((item) => [item.key, item.claims]));
+  // Only ids the model was shown: a long plan does not fit in the prompt.
+  const claimsById = new Map(sentKeys.map((id) => [id, itemById.get(id)!.claims]));
   const copies: GuardedItemCopy[] = result.data.items.map((item) => ({
     itemKey: item.itemKey,
     title: clamp(item.title, 40),
@@ -152,11 +156,12 @@ export async function draftPlanBriefs(
     cta: clamp(item.cta, 40),
   }));
 
-  const guarded = guardPlanBriefs(copies, claimsByKey);
+  const guarded = guardPlanBriefs(copies, claimsById);
   const accepted = new Map<string, PlanBriefCopy>();
   for (const copy of guarded.accepted) {
-    if (!copy.title || !copy.hook || !copy.message || !copy.cta) continue;
-    accepted.set(copy.itemKey, {
+    const item = itemById.get(copy.itemKey);
+    if (!item || !copy.title || !copy.hook || !copy.message || !copy.cta) continue;
+    accepted.set(item.key, {
       title: copy.title,
       hook: copy.hook,
       message: copy.message,
