@@ -93,6 +93,8 @@ export type TrajectoryResult = {
   finalText: string;
   roundsUsed: number;
   stoppedBy: 'no_more_calls' | 'max_rounds';
+  /** The model that answered each round, in order. */
+  models: string[];
 };
 
 /** Drives `generateWithTools` across rounds against a mocked tool layer — no real tool execution. */
@@ -108,6 +110,7 @@ export async function runTrajectory(input: {
   const maxRounds = input.maxRounds ?? 4;
   const history: GeminiContent[] = [{ role: 'user', parts: [{ text: input.message }] }];
   const calls: TrajectoryCall[] = [];
+  const models: string[] = [];
   let finalText = '';
   let stoppedBy: TrajectoryResult['stoppedBy'] = 'no_more_calls';
 
@@ -141,6 +144,8 @@ export async function runTrajectory(input: {
         billing: { organizationId: null },
       });
     }
+
+    models.push(res.model);
 
     if (res.toolCalls.length === 0) {
       finalText = res.text ?? '';
@@ -212,7 +217,7 @@ export async function runTrajectory(input: {
   }
 
   const roundsUsed = calls.length > 0 ? Math.max(...calls.map((c) => c.round)) + 1 : 0;
-  return { calls, finalText, roundsUsed, stoppedBy };
+  return { calls, finalText, roundsUsed, stoppedBy, models };
 }
 
 export type TrajectoryExpect = {

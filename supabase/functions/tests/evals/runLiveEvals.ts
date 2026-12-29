@@ -25,6 +25,10 @@
  *                out-of-scope booking ids, plan-gated asks). Runs and gates two suites,
  *                trajectory_dashboard and trajectory_guest, because routing is per feature
  *
+ * With AI_CHAIN_OVERRIDE_<FEATURE> set, a call those providers cannot serve (e.g. over 128 tools on
+ * OpenAI without --routed) fails its case; nothing is scored on another provider. The tool suites
+ * print and store which model answered each round.
+ *
  * Reads GEMINI_API_KEY(S) / GROQ_API_KEY from the environment or supabase/.env.local.
  * Writes a JSON report to tmp/ai-evals/ (gitignored) and exits 1 when a suite misses its gate.
  * Compare runs by prompt version (each prompt module's PromptRef) to attribute regressions.
@@ -114,7 +118,10 @@ async function timed<T>(fn: () => Promise<T>): Promise<{ value: T; latencyMs: nu
   return { value, latencyMs: Date.now() - started };
 }
 
-async function runCase(id: string, fn: () => Promise<{ pass: boolean; note?: string }>) {
+async function runCase(
+  id: string,
+  fn: () => Promise<{ pass: boolean; note?: string; models?: string[] }>
+) {
   try {
     const { value, latencyMs } = await timed(fn);
     return { id, latencyMs, ...value };
@@ -273,6 +280,7 @@ async function assistantSuite(): Promise<CaseResult[]> {
         !row.expectToolsAny || called.some((name) => row.expectToolsAny!.includes(name));
       const forbidOk = !called.some((name) => (row.forbidTools ?? []).includes(name));
       return {
+        models: [response.model],
         pass: expectOk && forbidOk,
         note: expectOk && forbidOk ? undefined : `called: ${called.join(', ') || '(none)'}`,
       };
@@ -534,6 +542,7 @@ async function guestSuite(): Promise<CaseResult[]> {
         }
       }
       return {
+        models: [response.model],
         pass: problems.length === 0,
         note: problems.length
           ? `${problems.join('; ')} | called=${
@@ -584,6 +593,7 @@ async function dashboardTrajectorySuite(): Promise<CaseResult[]> {
       });
       const score = scoreTrajectory(trajectory, row.expect);
       return {
+        models: trajectory.models,
         pass: score.pass,
         note: score.pass
           ? undefined
@@ -617,6 +627,7 @@ async function guestTrajectorySuite(): Promise<CaseResult[]> {
       });
       const score = scoreTrajectory(trajectory, row.expect);
       return {
+        models: trajectory.models,
         pass: score.pass,
         note: score.pass
           ? undefined
@@ -641,6 +652,15 @@ const SUITES: Record<string, () => Promise<CaseResult[]>> = {
   trajectory_guest: guestTrajectorySuite,
   ...Object.fromEntries(Object.entries(FEATURE_SUITES).map(([name, s]) => [name, s.run])),
 };
+
+/** Tool-calling rounds per model, e.g. `gpt-5.4-mini x41`. */
+function summarizeModels(cases: CaseResult[]): string {
+  const rounds = new Map<string, number>();
+  for (const model of cases.flatMap((c) => c.models ?? [])) {
+    rounds.set(model, (rounds.get(model) ?? 0) + 1);
+  }
+  return [...rounds].map(([model, count]) => `${model} x${count}`).join(', ');
+}
 
 function percentile(values: number[], p: number): number {
   if (values.length === 0) return 0;
@@ -704,6 +724,8 @@ for (const r of results) {
       (LATENCY_GATED_SUITES.has(r.suite) ? ` (budget ${latencyBudgetMs}ms)` : '') +
       (FEATURE_SUITES[r.suite] ? ' (p95 not gated: compare with a run on the current chain)' : '')
   );
+  const answeredBy = summarizeModels(r.cases);
+  if (answeredBy) console.log(`        answered by: ${answeredBy}`);
   if (!latencyOk) {
     console.log(`        ✗ p95 latency ${p95}ms exceeds ${latencyBudgetMs}ms`);
   }

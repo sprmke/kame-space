@@ -49,6 +49,8 @@ const OVERRIDE_ENV = [
   'AI_CHAIN_OVERRIDE_HOST_ANALYTICS',
   'AI_CHAIN_OVERRIDE_SMART_PRICING',
   'AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT_COMPLEX',
+  'AI_CHAIN_OVERRIDE_INBOX_AUTO_REPLY',
+  'AI_CHAIN_OVERRIDE_STRICT',
   'OPENCODE_GO_MODEL',
 ];
 
@@ -297,3 +299,24 @@ Deno.test(
     assertEquals(providers('anthropic,gemini_paid'), ['gemini_paid']);
   }
 );
+
+Deno.test('a strict override (evals) never brings back a provider it does not list', () => {
+  const chainOf = (feature: AiFeature, override: string) => {
+    let ids: string[] = [];
+    withEnv(
+      { AI_CHAIN_OVERRIDE_STRICT: '1', [`AI_CHAIN_OVERRIDE_${feature.toUpperCase()}`]: override },
+      () => {
+        ids = getModelConfig(feature).chain.map((s) => s.provider);
+      }
+    );
+    return ids;
+  };
+  // Lenient, the Gemini tool-loop retry step stays in and an unusable override is ignored.
+  assertEquals(chainOf('inbox_auto_reply', 'openai'), ['openai']);
+  assertEquals(chainOf('dashboard_assistant_complex', 'openai'), []);
+  assertEquals(chainOf('marketing_caption', 'nonsense'), []);
+  // Without an override the switch changes nothing.
+  withEnv({ AI_CHAIN_OVERRIDE_STRICT: '1' }, () => {
+    assertEquals(getModelConfig('marketing_caption').chain.length > 1, true);
+  });
+});

@@ -10,7 +10,12 @@
 import type { z } from 'zod';
 
 import { extractGeminiText, extractGeminiUsage } from '../aiGeminiKeys.ts';
-import { getModelConfig, type AiFeature, type ChainStep } from '../aiModelRouter.ts';
+import {
+  getModelConfig,
+  isStrictChainOverride,
+  type AiFeature,
+  type ChainStep,
+} from '../aiModelRouter.ts';
 import {
   computePromptFingerprint,
   getCachedAiResponse,
@@ -318,8 +323,8 @@ function toolSteps(req: LlmToolRequest): { eligible: ChainStep[]; steps: ChainSt
   };
   const configured = stepsIn(getModelConfig(req.feature).chain);
   // An override with no step for this call (no key, no Gemini for the safety guard, too many
-  // tools) must not switch AI off.
-  if (configured.steps.length > 0) return configured;
+  // tools) must not switch AI off. In an eval it must: another provider's answer is no result.
+  if (configured.steps.length > 0 || isStrictChainOverride(req.feature)) return configured;
   const fallback = stepsIn(getModelConfig(req.feature, { chainOverride: false }).chain);
   if (fallback.steps.length > 0) {
     logEvent('warn', {

@@ -510,6 +510,8 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
  * providers in that order (local testing of one provider, or an emergency switch). A provider the
  * chain does not list uses its tier model from PROVIDER_TIER_MODELS; unknown ids are ignored.
  * For a feature in OWN_CHAIN_ONLY it can only reorder or drop the providers already in its chain.
+ * With no usable step it is ignored, except in an eval (`isStrictChainOverride`): then the chain is
+ * empty and the call fails, so a run never scores a provider it did not ask for.
  */
 export function getModelConfig(feature: AiFeature, { chainOverride = true } = {}): AiModelConfig {
   const { chain: recipe, ...base } = FEATURE_MODELS[feature];
@@ -519,13 +521,14 @@ export function getModelConfig(feature: AiFeature, { chainOverride = true } = {}
   const allowed = (steps: ChainStep[]) =>
     steps.filter((step) => !base.pii || allowsPii(step.provider));
   const chain = allowed(recipe({ ...base, model }));
+  const strict = isStrictChainOverride(feature);
   const overridden = chainOverride
     ? allowed(applyChainOverride(feature, { ...base, model }, chain))
     : chain;
   return {
     ...base,
     model,
-    chain: overridden.some((step) => !step.toolLoopOnly) ? overridden : chain,
+    chain: strict || overridden.some((step) => !step.toolLoopOnly) ? overridden : chain,
     deadlineMs: base.timeoutMs * DEADLINE_ATTEMPTS,
   };
 }
@@ -539,6 +542,14 @@ export function isAiVerifyChainConfigured(): boolean {
 
 function env(name: string): string | undefined {
   return (typeof Deno !== 'undefined' ? Deno.env.get(name) : undefined)?.trim() || undefined;
+}
+
+/** The live evals set `AI_CHAIN_OVERRIDE_STRICT=1`; true when this feature also has an override. */
+export function isStrictChainOverride(feature: AiFeature): boolean {
+  return (
+    env('AI_CHAIN_OVERRIDE_STRICT') === '1' &&
+    Boolean(env(`AI_CHAIN_OVERRIDE_${feature.toUpperCase()}`))
+  );
 }
 
 /** Not evaluated on any other provider, so an override cannot send it to one (#1038). */
@@ -560,6 +571,7 @@ function applyChainOverride(
       const own = chain.filter((s) => s.provider === id && !s.toolLoopOnly);
       return own.length > 0 ? own : tierStep(id, primary);
     });
+  if (isStrictChainOverride(feature)) return steps;
   return steps.length > 0 ? [...steps, ...chain.filter((s) => s.toolLoopOnly)] : chain;
 }
 

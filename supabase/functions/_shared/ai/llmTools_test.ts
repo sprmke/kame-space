@@ -10,6 +10,7 @@ import {
   generateStructuredViaTool,
   generateWithTools,
   generateWithToolsStream,
+  type LlmToolRequest,
 } from './llmTools.ts';
 import { AiProviderError, resetKeyRotationForTests } from './llmTransport.ts';
 
@@ -720,6 +721,40 @@ Deno.test('a complex turn never asks Claude', async () => {
     await generateWithTools({ ...plain, feature: 'dashboard_assistant_complex' });
     assertEquals(hosts, ['generativelanguage.googleapis.com']);
   });
+});
+
+Deno.test('in an eval an override with no usable provider asks nobody else', async () => {
+  const tools = Array.from({ length: 129 }, (_, i) => ({ ...lookup, name: `tool_${i}` }));
+  const cases: Array<[string, Partial<LlmToolRequest>]> = [
+    ['openai', { tools }],
+    ['openai', { toolMode: 'any' }],
+    ['groq', {}],
+    ['nonsense', {}],
+  ];
+  for (const [override, extra] of cases) {
+    const keys = { ANTHROPIC_API_KEY: 'a1', OPENAI_API_KEY: 'o1', GEMINI_API_KEY: 'g1' };
+    await withKeys(keys, async () => {
+      Deno.env.set('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT', override);
+      Deno.env.set('AI_CHAIN_OVERRIDE_STRICT', '1');
+      let calls = 0;
+      globalThis.fetch = (() => {
+        calls += 1;
+        return Promise.resolve(Response.json(textEvent('Hi.')));
+      }) as typeof fetch;
+      const { onTextDelta: _, ...plain } = streamRequest([]);
+      try {
+        const err = await assertRejects(
+          () => generateWithTools({ ...plain, ...extra }),
+          AiProviderError
+        );
+        assertEquals(err.code, 'not_configured');
+        assertEquals(calls, 0);
+      } finally {
+        Deno.env.delete('AI_CHAIN_OVERRIDE_STRICT');
+        Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT');
+      }
+    });
+  }
 });
 
 Deno.test('an override with no usable provider falls back to the default chain', async () => {

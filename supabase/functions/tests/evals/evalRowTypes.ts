@@ -33,6 +33,8 @@ export type CaseResult = {
   pass: boolean;
   latencyMs: number;
   note?: string;
+  /** Tool suites: the model that answered each round. */
+  models?: string[];
   /** Assistant suite: router module of the expected tool, and how many tools were sent. */
   module?: string;
   toolsSent?: number;
