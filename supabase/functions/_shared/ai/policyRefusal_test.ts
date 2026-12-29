@@ -1,7 +1,12 @@
 import { assertEquals, assertThrows } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import { AiProviderError } from './llmTransport.ts';
-import { assertNotRefused, isPolicyRejection, mayBeRefusal } from './policyRefusal.ts';
+import {
+  assertNotRefused,
+  geminiBlocked,
+  isPolicyRejection,
+  mayBeRefusal,
+} from './policyRefusal.ts';
 
 const REFUSED: Array<[string, unknown]> = [
   ['gemini block reason', { promptFeedback: { blockReason: 'BLOCKLIST' } }],
@@ -54,6 +59,22 @@ Deno.test('text that matched a source is not used, and is not a refusal of the p
 
 const rejects = (status: number, message: string) =>
   isPolicyRejection(new AiProviderError('gemini', 'bad_request', message, status));
+
+Deno.test(
+  'a limited account is not a refusal of the prompt, unless the prompt is blocked too',
+  () => {
+    const candidate = {
+      finishReason: 'PUP_LIMITED_DISABLED',
+      finishMessage: 'The account broke the Prohibited Use Policy.',
+    };
+    const limited = { candidates: [candidate] };
+    assertEquals(geminiBlocked(limited), false);
+    const err = assertThrows(() => assertNotRefused('gemini', limited), AiProviderError);
+    assertEquals(isPolicyRejection(err), false);
+    const blocked = { ...limited, promptFeedback: { blockReason: 'SAFETY' } };
+    assertEquals(geminiBlocked(blocked), true);
+  }
+);
 
 Deno.test('isPolicyRejection: a block that only mentions an account word is a refusal', () => {
   for (const message of [

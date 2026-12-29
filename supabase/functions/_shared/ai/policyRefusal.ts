@@ -74,7 +74,9 @@ const REFUSAL_STATUSES: ReadonlySet<number | null> = new Set([400, 401, 403]);
 /** A provider refused the prompt or a photo: in its answer, or with an HTTP error. An error or an
  * answer without text that does not say why counts as one, so the prompt goes nowhere else. */
 export function isPolicyRejection(err: AiProviderError): boolean {
-  if (err.code === 'empty_response') return err.vendorCode !== MATCHED_SOURCE;
+  if (err.code === 'empty_response') {
+    return err.vendorCode !== MATCHED_SOURCE && err.vendorCode !== GEMINI_ACCOUNT_LIMITED;
+  }
   if (err.vendorCode === UNREAD_BODY) return REFUSAL_STATUSES.has(err.status);
   if (err.vendorCode && POLICY_VENDOR_CODES.has(err.vendorCode)) return true;
   if (err.status === null) return false;
@@ -110,9 +112,11 @@ type GeminiAnswer = {
 function hasBlockSignal(json: unknown): boolean {
   const { promptFeedback, candidates } = (json as GeminiAnswer) ?? {};
   const ratings = [promptFeedback?.safetyRatings, candidates?.[0]?.safetyRatings];
+  // The message about a limited account names the use policy, but it is not about this prompt.
+  const aboutAccount = candidates?.[0]?.finishReason === GEMINI_ACCOUNT_LIMITED;
   return (
     Boolean(promptFeedback?.blockReason) ||
-    POLICY_WORDS.test(String(candidates?.[0]?.finishMessage ?? '')) ||
+    (!aboutAccount && POLICY_WORDS.test(String(candidates?.[0]?.finishMessage ?? ''))) ||
     ratings.some((list) => Array.isArray(list) && list.some((rating) => rating?.blocked))
   );
 }
@@ -138,14 +142,15 @@ export function assertNotRefused(provider: AiProvider, json: unknown): void {
   const answer = json as TextAnswer;
   const choice = answer?.choices?.[0];
   const finishReason = answer?.candidates?.[0]?.finishReason ?? '';
-  if (finishReason === OUTPUT_ONLY_STOP && !hasBlockSignal(json)) {
+  const matchedSource = finishReason === OUTPUT_ONLY_STOP;
+  if ((matchedSource || finishReason === GEMINI_ACCOUNT_LIMITED) && !hasBlockSignal(json)) {
     throw new AiProviderError(
       provider,
       'empty_response',
-      `${provider} matched a source`,
+      `${provider} stopped with ${finishReason}`,
       null,
       null,
-      MATCHED_SOURCE
+      matchedSource ? MATCHED_SOURCE : GEMINI_ACCOUNT_LIMITED
     );
   }
   const refused =

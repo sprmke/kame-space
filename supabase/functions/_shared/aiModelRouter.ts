@@ -527,9 +527,12 @@ export function getModelConfig(feature: AiFeature): AiModelConfig {
 
 /** True when a step of the `ai_integration_verify` chain has a key, i.e. the probe can run. */
 export function isAiVerifyChainConfigured(): boolean {
-  return getModelConfig('ai_integration_verify').chain.some((step) =>
-    isProviderConfigured(step.provider)
-  );
+  return isChainConfigured('ai_integration_verify');
+}
+
+/** True when a provider in this feature's chain, an override included, has a key. */
+export function isChainConfigured(feature: AiFeature): boolean {
+  return getModelConfig(feature).chain.some((step) => isProviderConfigured(step.provider));
 }
 
 function env(name: string): string | undefined {

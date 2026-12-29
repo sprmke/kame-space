@@ -23,6 +23,7 @@
  * unenhanced) prompt from `buildStructuredImagePrompt`.
  */
 
+import { isChainConfigured } from './aiModelRouter.ts';
 import { generateText } from './ai/llmClient.ts';
 import { AiProviderError, type AiProvider } from './ai/llmTransport.ts';
 import { mayBeRefusal } from './ai/policyRefusal.ts';
@@ -262,6 +263,7 @@ export async function enhanceMarketingImagePrompt(
     aspectRatio: input.aspectRatio,
     property: input.property,
   });
+  if (!isChainConfigured(FEATURE)) return { prompt: fallback, enhanced: false };
 
   const propertyLine = describeProperty(input.property ?? null);
   const platformLine = resolvePlatformIntent(input.aspectRatio).framing;

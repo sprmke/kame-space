@@ -161,8 +161,18 @@ Deno.test(
 
 Deno.test('enhanceMarketingImagePrompt: no configured keys falls back without throwing', () =>
   withEnv(
-    { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: undefined, AI_RESPONSE_CACHE_DISABLED: '1' },
+    {
+      GEMINI_API_KEY: undefined,
+      GEMINI_API_KEYS: undefined,
+      OPENAI_API_KEY: 'openai',
+      AI_RESPONSE_CACHE_DISABLED: '1',
+    },
     async () => {
+      let calls = 0;
+      globalThis.fetch = (() => {
+        calls += 1;
+        return Promise.resolve(jsonResponse([]));
+      }) as typeof fetch;
       const result = await enhanceMarketingImagePrompt({
         organizationId: 'org-1',
         propertyId: 'prop-1',
@@ -171,7 +181,8 @@ Deno.test('enhanceMarketingImagePrompt: no configured keys falls back without th
         property: PROPERTY,
         hasReferenceImages: false,
       });
-      assertEquals(result.enhanced, false);
+      restoreFetch();
+      assertEquals([result.enhanced, calls], [false, 0]);
       assertMatch(result.prompt, /bright living room/);
     }
   )
