@@ -8,6 +8,7 @@
 
 export const HOST_FACING_GENERIC = 'Something went wrong. Try again.';
 export const HOST_FACING_BUSY = 'This is busy right now. Try again in a moment.';
+export const HOST_FACING_UNAVAILABLE = 'This is temporarily unavailable.';
 export const HOST_FACING_GENERATION_FAILED = 'Could not generate that. Try again.';
 
 function messageFromUnknown(error: unknown): string {
@@ -95,7 +96,7 @@ export function toHostFacingError(error: unknown, fallback = HOST_FACING_GENERIC
       : 'This took too long. Try again.';
   }
   if (lower.includes('not configured')) {
-    return 'This is temporarily unavailable.';
+    return HOST_FACING_UNAVAILABLE;
   }
   if (isTechnicalHostMessage(text)) {
     return fallback;

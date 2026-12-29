@@ -53,6 +53,6 @@ export function extractGeminiText(json: unknown): string | null {
 }
 
 export function providerError(json: unknown, fallback: string): string {
-  const message = (json as { error?: { message?: unknown } } | null)?.error?.message;
+  const message = (json as { error?: { message?: unknown } }).error?.message;
   return (typeof message === 'string' && message.trim()) || fallback;
 }

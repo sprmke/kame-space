@@ -119,12 +119,16 @@ export function backoffDelayMs(attempt: number, retryAfterHeader: string | null)
 }
 
 /** Prepaid credits or plan quota used up: Anthropic `credit balance`, OpenAI `insufficient_quota`. */
-function isQuotaExhausted(json: unknown, message: string): boolean {
-  const code = (json as { error?: { code?: unknown } } | null)?.error?.code;
+function isQuotaExhausted(json: Record<string, unknown>, message: string): boolean {
+  const code = (json.error as { code?: unknown } | undefined)?.code;
   return code === 'insufficient_quota' || /credit balance is too low/i.test(message);
 }
 
-function classifyStatus(status: number, message: string, json: unknown): AiErrorCode {
+function classifyStatus(
+  status: number,
+  message: string,
+  json: Record<string, unknown>
+): AiErrorCode {
   if (isQuotaExhausted(json, message)) return 'quota_exhausted';
   if (status === 429) return 'rate_limited';
   if (status === 401 || status === 403) return 'auth';
@@ -177,7 +181,8 @@ async function attemptJson(
 
   let json: Record<string, unknown>;
   try {
-    json = (await res.json()) as Record<string, unknown>;
+    const parsed: unknown = await res.json();
+    json = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
   } catch {
     if (options.signal?.aborted) {
       throw new AiProviderError(provider, 'aborted', 'AI request cancelled');

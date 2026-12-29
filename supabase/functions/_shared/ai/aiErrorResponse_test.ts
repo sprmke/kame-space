@@ -1,6 +1,10 @@
 import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
-import { HOST_FACING_BUSY, HOST_FACING_GENERATION_FAILED } from '../hostFacingError.ts';
+import {
+  HOST_FACING_BUSY,
+  HOST_FACING_GENERATION_FAILED,
+  HOST_FACING_UNAVAILABLE,
+} from '../hostFacingError.ts';
 import { aiErrorResponse } from './aiErrorResponse.ts';
 import { AiProviderError } from './llmTransport.ts';
 
@@ -50,8 +54,10 @@ Deno.test("aiErrorResponse - a host never reads the provider's own words", async
     await read(new AiProviderError('gemini', 'provider_error', 'The model is overloaded', 503)),
     [503, HOST_FACING_BUSY]
   );
-  assertEquals(
-    await read(new AiProviderError('gemini', 'not_configured', 'gemini API key is not configured')),
-    [503, 'This is temporarily unavailable.']
-  );
+  for (const text of ['gemini API key is not configured', 'No AI provider is configured (KEY)']) {
+    assertEquals(await read(new AiProviderError('gemini', 'not_configured', text)), [
+      503,
+      HOST_FACING_UNAVAILABLE,
+    ]);
+  }
 });

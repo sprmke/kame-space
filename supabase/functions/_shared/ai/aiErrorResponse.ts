@@ -11,6 +11,7 @@ import {
 import {
   HOST_FACING_BUSY,
   HOST_FACING_GENERATION_FAILED,
+  HOST_FACING_UNAVAILABLE,
   toHostFacingError,
 } from '../hostFacingError.ts';
 import { handleEdgeError, jsonError, jsonResponse } from '../httpResponse.ts';
@@ -23,13 +24,9 @@ export function aiFailureMessage(
   fallback: string
 ): string {
   if (err instanceof AiOutputValidationError) return fallback;
-  if (err.code === 'not_configured') return toHostFacingError(err, fallback);
+  if (err.code === 'not_configured') return HOST_FACING_UNAVAILABLE;
   const busy =
-    err.code === 'rate_limited' ||
-    err.code === 'timeout' ||
-    err.code === 'quota_exhausted' ||
-    err.retryable ||
-    toHostFacingError(err) === HOST_FACING_BUSY;
+    err.code === 'quota_exhausted' || err.retryable || toHostFacingError(err) === HOST_FACING_BUSY;
   return busy ? HOST_FACING_BUSY : fallback;
 }
 
@@ -50,7 +47,7 @@ export function aiErrorResponse(
     return jsonError(req, aiFailureMessage(err, fallback), 503);
   }
   if (err instanceof AiOutputValidationError) {
-    return jsonError(req, aiFailureMessage(err, fallback), 502);
+    return jsonError(req, fallback, 502);
   }
   return handleEdgeError(req, err, logPrefix);
 }
