@@ -165,16 +165,33 @@ Deno.test('guard: a name that is only a number or a month is still checked', () 
   );
 });
 
-Deno.test('guard: a two-word name made of a month and a number is removed whole', () => {
+Deno.test('guard: a name that reads as a date or a night count is still checked', () => {
+  for (const [propertyName, copy] of [
+    ['May 15', 'Available May 15.'],
+    ['15th May', 'Open 15th May.'],
+    ['3 Nights', 'Only 3 nights open.'],
+  ]) {
+    assert(guardPlanCopy(copy, claims, { propertyName }).length > 0, copy);
+  }
+});
+
+Deno.test('guard: a name never swallows the end of a price or the start of a night count', () => {
+  for (const [propertyName, copy, value] of [
+    ['500 Staycation', 'A ₱1,500 staycation deal.', '1,500'],
+    ['500 Staycation', 'A ₱500 staycation deal.', '500'],
+    ['500 Staycation', 'A PHP 500 staycation deal.', '500'],
+    ['Casa 5', 'Casa 5 nights open.', '5'],
+  ]) {
+    assert(
+      guardPlanCopy(copy, claims, { propertyName }).some((v) => v.value === value),
+      copy
+    );
+  }
   assertEquals(
-    guardPlanCopy('May 1204 has two nights open.', claims, { propertyName: 'May 1204' }),
+    guardPlanCopy('500 Staycation is open in November.', claims, {
+      propertyName: '500 Staycation',
+    }),
     []
-  );
-  assertEquals(
-    guardPlanCopy('May 1204 is 2500 a night.', claims, { propertyName: 'May 1204' }).map(
-      (v) => v.value
-    ),
-    ['2500']
   );
 });
 
