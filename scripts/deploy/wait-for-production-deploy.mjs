@@ -8,12 +8,12 @@
 // `develop`, so the match is exact and case-sensitive. Until the deployment exists the
 // commit is still building, so "no deployment yet" means keep waiting. A deployment that a
 // newer release replaced keeps its `success` status, so "is it still the live one" is read
-// from the newest successful Production deployment instead.
+// from the newest successful Production deployment and from the commit the site itself serves.
 //
 // Usage (CI): GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/repo DEPLOY_SHA=<sha> \
 //   node scripts/deploy/wait-for-production-deploy.mjs
 // Optional: DEPLOY_ENVIRONMENT (default Production), WAIT_TIMEOUT_SECONDS (default 900),
-// WAIT_POLL_SECONDS (default 15). Writes `superseded=true|false` to GITHUB_OUTPUT.
+// WAIT_POLL_SECONDS (default 15), SITE_URL (default https://kamespace.com). Writes `superseded=true|false` to GITHUB_OUTPUT.
 
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -24,37 +24,38 @@ const DONE_BAD = new Set(['failure', 'error']);
 
 class ApiError extends Error {
   constructor(status, url) {
-    super(`GitHub API ${status} for ${url}`);
+    super(`HTTP ${status} for ${url}`);
     this.status = status;
   }
 }
 
 class RequestTimeout extends Error {}
 
-async function getJson(fetchImpl, token, url, timeoutMs) {
+async function getText(fetchImpl, url, headers, timeoutMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), Math.max(1, timeoutMs));
   try {
-    const res = await fetchImpl(url, {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${token}`,
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
-      signal: controller.signal,
-    });
+    const res = await fetchImpl(url, { headers, signal: controller.signal });
     if (!res.ok) throw new ApiError(res.status, url);
     // Reading the body is covered by the same abort signal, so a stalled body is cut off too.
-    const text = await res.text();
-    return JSON.parse(text);
+    return await res.text();
   } catch (err) {
     if (err && typeof err === 'object' && err.name === 'AbortError') {
-      throw new RequestTimeout(`GitHub API request timed out for ${url}`);
+      throw new RequestTimeout(`Request timed out for ${url}`);
     }
     throw err;
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function getJson(fetchImpl, token, url, timeoutMs) {
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    Authorization: `Bearer ${token}`,
+    'X-GitHub-Api-Version': '2022-11-28',
+  };
+  return JSON.parse(await getText(fetchImpl, url, headers, timeoutMs));
 }
 
 const transient = (err) =>
@@ -71,7 +72,7 @@ export function positiveSeconds(name, raw, fallback) {
 
 /**
  * Resolves with `{ state, superseded, deploymentId, url }` once the newest deployment of `sha`
- * in `environment` reports success. `superseded: true` means the live site is another, newer
+ * in `environment` reports success and `siteUrl` serves that commit. `superseded: true` means the live site is another, newer
  * release. Rejects when it reports failure or error, when the API refuses the token, or when
  * `timeoutMs` passes.
  */
@@ -80,6 +81,7 @@ export async function waitForProductionDeploy({
   sha,
   token,
   environment = 'Production',
+  siteUrl = 'https://kamespace.com',
   timeoutMs = 15 * 60_000,
   pollMs = 15_000,
   requestTimeoutMs = 30_000,
@@ -91,10 +93,14 @@ export async function waitForProductionDeploy({
   const deadline = now() + timeoutMs;
   const listUrl = `${API}/repos/${repo}/deployments?sha=${sha}&per_page=100`;
   const requestLimit = () => Math.min(requestTimeoutMs, deadline - now());
+  let deployed = false;
   const timeoutError = () =>
     new Error(
-      `No successful ${environment} deployment of ${sha} after ${Math.round(timeoutMs / 1000)}s. ` +
-        'Check the Vercel dashboard for a stuck or skipped build.'
+      deployed
+        ? `${siteUrl} does not serve ${sha}, although its ${environment} deployment succeeded. ` +
+            'Check the Vercel dashboard for a rollback or a stuck promotion.'
+        : `No successful ${environment} deployment of ${sha} after ${Math.round(timeoutMs / 1000)}s. ` +
+            'Check the Vercel dashboard for a stuck or skipped build.'
     );
 
   const latestStatus = async (id) => {
@@ -103,32 +109,42 @@ export async function waitForProductionDeploy({
     return status;
   };
 
-  const aheadOfSha = new Map();
   const isAhead = async (other) => {
-    if (!aheadOfSha.has(other)) {
-      const compareUrl = `${API}/repos/${repo}/compare/${sha}...${other}`;
-      const { status } = await getJson(fetchImpl, token, compareUrl, requestLimit());
-      aheadOfSha.set(other, status === 'ahead');
+    const compareUrl = `${API}/repos/${repo}/compare/${sha}...${other}`;
+    try {
+      return (await getJson(fetchImpl, token, compareUrl, requestLimit())).status === 'ahead';
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return false; // commit no longer exists
+      throw err;
     }
-    return aheadOfSha.get(other);
   };
 
   /**
-   * The successful deployment of another commit that replaced this one, if any. Without a
-   * deployment of its own (`ownId` undefined: still building, or skipped by Vercel because a
+   * The newest successful deployment, when it is another commit that replaced this one. Without
+   * a deployment of its own (`ownId` undefined: still building, or skipped by Vercel because a
    * later commit was queued), only a later commit counts.
    */
   const findReplacement = async (ownId) => {
     const url = `${API}/repos/${repo}/deployments?environment=${environment}&per_page=100`;
-    const others = (await getJson(fetchImpl, token, url, requestLimit()))
-      .filter((d) => d.environment === environment && d.sha !== sha)
+    const newestFirst = (await getJson(fetchImpl, token, url, requestLimit()))
+      .filter((d) => d.environment === environment)
       .sort((a, b) => b.id - a.id);
-    for (const other of others) {
-      const newer = ownId === undefined ? await isAhead(other.sha) : other.id > ownId;
-      if (!newer) return null;
-      if ((await latestStatus(other.id))?.state === 'success') return other;
+    for (const deployment of newestFirst) {
+      if (deployment.sha === sha) return null;
+      if (ownId !== undefined && deployment.id < ownId) return null;
+      if ((await latestStatus(deployment.id))?.state !== 'success') continue;
+      return ownId !== undefined || (await isAhead(deployment.sha)) ? deployment : null;
     }
     return null;
+  };
+
+  /** Every build carries its commit in the entry script (`VITE_APP_VERSION`). */
+  const siteServesRelease = async () => {
+    const html = await getText(fetchImpl, `${siteUrl}/`, {}, requestLimit());
+    const entry = html.match(/<script[^>]*type="module"[^>]*src="([^"]+)"/)?.[1];
+    if (!entry) return false;
+    const script = await getText(fetchImpl, new URL(entry, siteUrl).href, {}, requestLimit());
+    return script.includes(sha);
   };
 
   const supersededBy = (other) => {
@@ -154,20 +170,24 @@ export async function waitForProductionDeploy({
         if (DONE_OK.has(state)) {
           const replacement = await findReplacement(latest.id);
           if (replacement) return supersededBy(replacement);
-          log(`${environment} deployment ${latest.id} of ${sha} is ${state}. ${link}`.trim());
-          return {
-            state,
-            superseded: state === 'inactive',
-            deploymentId: latest.id,
-            url: status?.environment_url ?? null,
-          };
-        }
-        if (DONE_BAD.has(state)) {
+          deployed = true;
+          if (await siteServesRelease()) {
+            log(`${siteUrl} serves ${sha} (deployment ${latest.id}). ${link}`.trim());
+            return {
+              state,
+              superseded: false,
+              deploymentId: latest.id,
+              url: status?.environment_url ?? null,
+            };
+          }
+          log(`${siteUrl} does not serve ${sha} yet; waiting.`);
+        } else if (DONE_BAD.has(state)) {
           throw new Error(
             `${environment} deployment of ${sha} ended in "${state}"${link ? `: ${link}` : ''}`
           );
+        } else {
+          log(`${environment} deployment ${latest.id} of ${sha} is ${state}; waiting.`);
         }
-        log(`${environment} deployment ${latest.id} of ${sha} is ${state}; waiting.`);
       }
     } catch (err) {
       if (!transient(err)) throw err;
@@ -190,6 +210,7 @@ async function main() {
       sha: DEPLOY_SHA,
       token: GITHUB_TOKEN,
       environment: process.env.DEPLOY_ENVIRONMENT || 'Production',
+      siteUrl: process.env.SITE_URL || 'https://kamespace.com',
       timeoutMs:
         positiveSeconds('WAIT_TIMEOUT_SECONDS', process.env.WAIT_TIMEOUT_SECONDS, 900) * 1000,
       pollMs: positiveSeconds('WAIT_POLL_SECONDS', process.env.WAIT_POLL_SECONDS, 15) * 1000,

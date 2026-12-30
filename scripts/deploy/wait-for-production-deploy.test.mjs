@@ -14,14 +14,23 @@ const OLDER_SHA = '5d315623b000000000000000000000000000000b';
 /**
  * Fake GitHub API. `rounds` is one entry per poll: the deployments list and the
  * newest-first statuses per deployment id that the API returns on that poll. `others` holds
- * other commits' deployments, which only the list by environment returns.
+ * other commits' deployments, which only the list by environment returns. `live` is the commit
+ * whose build kamespace.com serves (default: the pushed one).
  */
 function fakeGitHub(rounds) {
   let poll = -1;
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url, init });
-    const path = new URL(url).pathname;
+    const { hostname, pathname: path } = new URL(url);
+    if (hostname === 'kamespace.com') {
+      if (init?.headers?.Authorization) throw new Error('the GitHub token went to the site');
+      return new Response(
+        path === '/'
+          ? '<link href="/assets/a.js"><script type="module" crossorigin src="/assets/index-1.js"></script>'
+          : `const release="${path === '/assets/index-1.js' ? (rounds[poll].live ?? SHA) : ''}"`
+      );
+    }
     if (path.includes('/compare/')) {
       return Response.json({ status: path.endsWith(NEWER_SHA) ? 'ahead' : 'behind' });
     }
@@ -149,9 +158,29 @@ describe('waitForProductionDeploy', () => {
     expect((await promise).deploymentId).toBe(2);
   });
 
-  test('a deployment already replaced by a newer one is reported as superseded', async () => {
+  test('inactive with no replacement is not a reason to skip the checks', async () => {
+    const statuses = { 1: [{ state: 'inactive' }] };
+    const { promise } = run([{ deployments: [production(1)], statuses }]);
+    expect((await promise).superseded).toBe(false);
+
+    const gone = run([{ deployments: [production(1)], statuses, live: OLDER_SHA }]);
+    await expect(gone.promise).rejects.toThrow(/kamespace.com does not serve/);
+  });
+
+  test('waits until the site itself serves the release', async () => {
+    const round = { deployments: [production(1)], statuses: { 1: [{ state: 'success' }] } };
+    const { promise, c } = run([{ ...round, live: OLDER_SHA }, round]);
+    expect((await promise).superseded).toBe(false);
+    expect(c.slept).toEqual([15_000]);
+  });
+
+  test('a failed redeploy of an older commit does not hide the live later release', async () => {
     const { promise } = run([
-      { deployments: [production(1)], statuses: { 1: [{ state: 'inactive' }] } },
+      {
+        deployments: [],
+        others: [production(3, 'Production', OLDER_SHA), production(2, 'Production', NEWER_SHA)],
+        statuses: { 3: [{ state: 'failure' }], 2: [{ state: 'success' }] },
+      },
     ]);
     expect((await promise).superseded).toBe(true);
   });
@@ -298,32 +327,38 @@ describe('web-probe.yml', () => {
   });
 
   /**
-   * Runs the real probe step in bash. The fake `node` logs each call and answers from `live`
-   * (one word per attempt: live, superseded or error) and `probe` (exit codes).
+   * Runs a step of the real workflow in bash. The fake `node` and `bun` log each call and
+   * answer from `live` (one word per confirmation: live, superseded or error) and `checks`
+   * (exit codes of the probe or crawl).
    */
-  async function runProbeStep({ live, probe, sha = SHA }) {
+  async function runStep(job, name, { live, checks, sha = SHA }) {
     const dir = mkdtempSync(join(tmpdir(), 'web-probe-'));
     writeFileSync(join(dir, 'live'), `${live.join('\n')}\n`);
-    writeFileSync(join(dir, 'probe'), `${probe.join('\n')}\n`);
-    const fakeNode = `#!/bin/bash
+    writeFileSync(join(dir, 'checks'), `${checks.join('\n')}\n`);
+    writeFileSync(join(dir, 'calls'), '');
+    const fake = `#!/bin/bash
 next() { head -n 1 "${dir}/$1"; sed 1d "${dir}/$1" > "${dir}/$1.rest"; mv "${dir}/$1.rest" "${dir}/$1"; }
 if [[ "$1" == *wait-for-production-deploy.mjs ]]; then
-  echo wait >> "${dir}/calls"
+  echo confirm >> "${dir}/calls"
   answer=$(next live)
   [ "$answer" = error ] && exit 1
   [ "$answer" = superseded ] && echo superseded=true >> "$GITHUB_OUTPUT" || echo superseded=false >> "$GITHUB_OUTPUT"
   exit 0
 fi
-echo probe >> "${dir}/calls"
-exit "$(next probe)"
+echo check >> "${dir}/calls"
+exit "$(next checks)"
 `;
-    writeFileSync(join(dir, 'node'), fakeNode);
-    writeFileSync(join(dir, 'sleep'), '#!/bin/bash\n');
-    writeFileSync(join(dir, 'calls'), '');
-    chmodSync(join(dir, 'node'), 0o755);
-    chmodSync(join(dir, 'sleep'), 0o755);
-    const step = workflow.jobs.probe.steps.find((s) => s.name === 'Probe kamespace.com');
+    for (const [file, body] of [
+      ['node', fake],
+      ['bun', fake],
+      ['sleep', '#!/bin/bash\n'],
+    ]) {
+      writeFileSync(join(dir, file), body);
+      chmodSync(join(dir, file), 0o755);
+    }
+    const step = workflow.jobs[job].steps.find((s) => s.name === name);
     const proc = Bun.spawn(['bash', '-e', '-c', step.run], {
+      cwd: new URL('../..', import.meta.url).pathname,
       env: { PATH: `${dir}:/usr/bin:/bin`, RUNNER_TEMP: dir, DEPLOY_SHA: sha },
       stdout: 'ignore',
       stderr: 'ignore',
@@ -331,31 +366,51 @@ exit "$(next probe)"
     const code = await proc.exited;
     return { code, calls: readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') };
   }
+  const probe = (answers) => runStep('probe', 'Probe kamespace.com', answers);
+  const crawl = (answers) => runStep('seo-audit', 'Crawl audit kamespace.com', answers);
 
-  test('each attempt confirms the release is still live before probing', async () => {
-    expect(await runProbeStep({ live: ['live', 'live'], probe: [1, 0] })).toEqual({
+  test('a probe passes only when the release was live before and after it', async () => {
+    expect(await probe({ live: ['live', 'live'], checks: [0] })).toEqual({
       code: 0,
-      calls: ['wait', 'probe', 'wait', 'probe'],
+      calls: ['confirm', 'check', 'confirm'],
+    });
+    expect(await probe({ live: ['live', 'error', 'live', 'live'], checks: [0, 0] })).toEqual({
+      code: 0,
+      calls: ['confirm', 'check', 'confirm', 'confirm', 'check', 'confirm'],
     });
   });
 
-  test('stops without a verdict when a newer release went live between attempts', async () => {
-    expect(await runProbeStep({ live: ['live', 'superseded'], probe: [1, 0] })).toEqual({
+  test('stops without a verdict when a newer release went live during an attempt', async () => {
+    expect(await probe({ live: ['live', 'superseded'], checks: [1] })).toEqual({
       code: 0,
-      calls: ['wait', 'probe', 'wait'],
+      calls: ['confirm', 'check', 'confirm'],
     });
   });
 
   test('never passes on a probe it could not tie to this release', async () => {
-    const { code, calls } = await runProbeStep({ live: Array(8).fill('error'), probe: [0] });
+    const { code, calls } = await probe({ live: Array(8).fill('error'), checks: [0] });
     expect(code).toBe(1);
-    expect(calls).toEqual(Array(8).fill('wait'));
+    expect(calls).toEqual(Array(8).fill('confirm'));
   });
 
-  test('manual and weekly runs probe whatever is live', async () => {
-    expect(await runProbeStep({ live: [], probe: [0], sha: '' })).toEqual({
-      code: 0,
-      calls: ['probe'],
-    });
+  test('the crawl result counts only when the release was live before and after it', async () => {
+    expect((await crawl({ live: ['live', 'live'], checks: [0] })).code).toBe(0);
+    expect((await crawl({ live: ['live', 'live'], checks: [3] })).code).toBe(3);
+    expect((await crawl({ live: ['live', 'error'], checks: [0] })).code).toBe(1);
+    expect((await crawl({ live: ['live', 'superseded'], checks: [3] })).code).toBe(0);
+  });
+
+  test('manual and weekly runs check whatever is live', async () => {
+    const run = { live: [], checks: [0], sha: '' };
+    expect(await probe(run)).toEqual({ code: 0, calls: ['check'] });
+    expect(await crawl(run)).toEqual({ code: 0, calls: ['check'] });
+  });
+
+  test('uploads only the report this run wrote', () => {
+    const steps = workflow.jobs['seo-audit'].steps;
+    const upload = steps.find((s) => s.name === 'Upload the report');
+    const crawlStep = steps.find((s) => s.name === 'Crawl audit kamespace.com');
+    expect(upload.with.path).not.toContain('docs/');
+    expect(crawlStep.run).toContain('--out');
   });
 });

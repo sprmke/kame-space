@@ -55,7 +55,7 @@ jobs:
       # new index.html is live while some of its chunks still 404 at the edge (observed
       # 2026-11-04: 129/529 for ~2 min), which is exactly the stale-chunk crash. Keep
       # retrying past that window instead of failing on it.
-      # Each attempt after a push first confirms this release is still the live one.
+      # After a push, an attempt counts only when this release is live before and after it.
       - name: Probe kamespace.com
         if: steps.wait.outputs.superseded != 'true'
         env:
@@ -66,18 +66,7 @@ jobs:
         run: |
           for attempt in $(seq 1 8); do
             echo "probe attempt $attempt"
-            if [ -n "$DEPLOY_SHA" ]; then
-              live="$RUNNER_TEMP/live-$attempt"
-              if ! GITHUB_OUTPUT="$live" node scripts/deploy/wait-for-production-deploy.mjs; then
-                echo "could not confirm which release is live"
-                sleep 60
-                continue
-              fi
-              if grep -q 'superseded=true' "$live"; then
-                exit 0
-              fi
-            fi
-            if node scripts/performance/verify-deployed-preview.mjs; then
+            if bash scripts/deploy/on-live-release.sh node scripts/performance/verify-deployed-preview.mjs; then
               exit 0
             fi
             sleep 60
@@ -113,13 +102,20 @@ jobs:
 
       - name: Crawl audit kamespace.com
         if: steps.wait.outputs.superseded != 'true'
-        run: bun scripts/seo/crawl-audit.ts --origin https://kamespace.com --limit 200
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ github.event_name == 'push' && github.sha || '' }}
+          WAIT_TIMEOUT_SECONDS: '60'
+        run: >-
+          bash scripts/deploy/on-live-release.sh
+          bun scripts/seo/crawl-audit.ts --origin https://kamespace.com --limit 200
+          --out "$RUNNER_TEMP/seo-audit"
 
       - name: Upload the report
         if: always()
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0
         with:
           name: seo-audit
-          path: docs/workflow/done/seo-evidence/seo-audit-*.md
+          path: ${{ runner.temp }}/seo-audit/*.md
           retention-days: 30
           if-no-files-found: warn

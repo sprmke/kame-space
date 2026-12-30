@@ -281,14 +281,16 @@ its chunks still 404 at the edge. Manual and weekly runs skip the wait and check
 live. The `seo-audit` job waits the same way before its crawl.
 Each release has its own run, and a later push does not cancel it. When a newer successful
 `Production` deployment has replaced the pushed commit, both jobs stop without checking and
-leave the live site to that release's own run. The probe confirms this again before every
-attempt.
+leave the live site to that release's own run. The probe and the crawl count only when
+kamespace.com served this release's commit before and after them
+(`scripts/deploy/on-live-release.sh`). After a rollback to an older build they fail.
 
 How the wait reads Vercel: the Git integration posts a GitHub deployment in the environment
 named exactly `Production` (capital P; the Supabase deploy job's `production` environment is a
 different one), and only once the build has finished, with a single `success` or `failure`
 status. Until then "no deployment yet" means it is still building. A replaced deployment keeps
-its `success` status, so the wait compares it with the newest successful one. The step needs only
+its `success` status, so the wait compares it with the newest successful one, and reads the
+commit from the entry script that kamespace.com serves. The step needs only
 `deployments: read` on the workflow token; no Vercel token.
 
 Checks added for these failures:
