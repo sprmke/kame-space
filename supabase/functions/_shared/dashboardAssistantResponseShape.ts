@@ -30,6 +30,24 @@ export const CONTINUE_REST_ACTION = {
   prompt: 'Continue with the rest of that answer.',
 } as const;
 
+export const CUT_OFF_NOTICE = 'My answer was cut off before the end.';
+
+/** For a reply Gemini did not finish: says so, and puts Continue before any other buttons. */
+export function withCutOffNotice(blocks: ChatBlock[]): ChatBlock[] {
+  const actions = blocks
+    .flatMap((block) => (block.type === 'quick_actions' ? block.actions : []))
+    .filter((action) => action.label !== CONTINUE_REST_ACTION.label);
+  return [
+    ...blocks.filter(
+      (block) =>
+        block.type !== 'quick_actions' &&
+        !(block.type === 'text' && block.text === UNFORMATTED_ANSWER_FALLBACK)
+    ),
+    { type: 'text', text: CUT_OFF_NOTICE },
+    { type: 'quick_actions', actions: [{ ...CONTINUE_REST_ACTION }, ...actions].slice(0, 4) },
+  ];
+}
+
 export type ShapeCandidateInput = {
   /** Raw model blocks (may be empty; a text fallback is synthesized then). */
   modelBlocks: unknown[];
@@ -99,9 +117,7 @@ export function shapeCandidateBlocks(input: ShapeCandidateInput): ShapeCandidate
           : block.type === 'quick_actions'
       );
     if (deadEndOnly && answer) {
-      const kept = safe.filter(
-        (block) => block.type !== 'text' && block.type !== 'quick_actions'
-      );
+      const kept = safe.filter((block) => block.type !== 'text' && block.type !== 'quick_actions');
       safe.length = 0;
       safe.push({ type: 'text', text: humanizeStatusCodesInText(answer) }, ...kept);
     }

@@ -1,5 +1,9 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
+import {
+  CONTINUE_REST_ACTION,
+  CUT_OFF_NOTICE,
+} from '../../_shared/dashboardAssistantResponseShape.ts';
 import { getMountedEdgeHandler } from '../../_shared/serveEdge.ts';
 import { authenticatedPostContract } from '../harness/authenticatedPostContract.ts';
 
@@ -76,17 +80,16 @@ Deno.test(`${FN} answers 499 when a JSON request is cancelled`, async () => {
   }
 });
 
-const CONTINUE = 'Continue with the rest';
-
 /**
- * One streamed turn: the first round calls `tool`, then the reply is cut off by the token cap.
- * `summary` is the model's answer when it is asked to sum up; null means that is cut off too.
+ * One streamed turn that the token cap cuts off: in the round after `tool`, or in the first round
+ * when there is no tool. Returns what the host gets and the model calls that were made.
  */
-async function cutOffTurn(tool: { name: string; args: unknown }, summary: string | null) {
+async function cutOffTurn(tool: { name: string; args: unknown } | null) {
   await import(`../../${FN}/index.ts`);
   const contractFetch = globalThis.fetch;
   const key = Deno.env.get('GEMINI_API_KEY');
   savedMessages.length = 0;
+  const modelCalls: string[] = [];
   const answer = (parts: unknown[], finishReason?: string) => ({
     candidates: [{ content: { parts }, finishReason }],
   });
@@ -98,18 +101,24 @@ async function cutOffTurn(tool: { name: string; args: unknown }, summary: string
     if (url.hostname === 'generativelanguage.googleapis.com') {
       const { toolConfig, tools } = await request.json();
       if (url.pathname.includes('streamGenerateContent')) {
+        modelCalls.push('streamed round');
         const events = [
           answer([{ text: 'Cut off after ' }]),
           answer([{ text: 'the' }], 'MAX_TOKENS'),
         ];
         return new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(''));
       }
-      if (!toolConfig) return call(tool.name, tool.args);
+      if (!toolConfig) {
+        modelCalls.push('round');
+        return tool
+          ? call(tool.name, tool.args)
+          : Response.json(answer([{ text: 'Cut off after ' }], 'MAX_TOKENS'));
+      }
       const [{ name, parameters }] = tools[0].functionDeclarations;
-      if (parameters.properties.ok) return call(name, { ok: true }); // the safety check
-      return summary
-        ? call(name, { blocks: [{ type: 'text', text: summary }] })
-        : Response.json(answer([], 'MAX_TOKENS'));
+      const isSafetyCheck = Boolean(parameters.properties.ok);
+      modelCalls.push(isSafetyCheck ? 'safety check' : 'summary');
+      // A summary would hold only a block the chat cannot show.
+      return call(name, isSafetyCheck ? { ok: true } : { blocks: [{ type: 'unknown' }] });
     }
     return supabaseAnswer(request);
   }) as typeof fetch;
@@ -130,14 +139,16 @@ async function cutOffTurn(tool: { name: string; args: unknown }, summary: string
       .split('\n\n')
       .filter((e) => e.startsWith('data:'))
       .map((e) => JSON.parse(e.slice(5)));
-    const cutAt = events.findIndex((e) => e.type === 'text_chunk' && e.delta === 'Cut off after ');
-    assertEquals(cutAt >= 0, true, events.map((e) => e.type).join(', '));
-    // An empty preview lets the chat show its progress steps again.
-    assertEquals(events[cutAt + 1], { type: 'retract', fallbackText: '' });
+    if (tool) {
+      const cutAt = events.findIndex((e) => e.delta === 'Cut off after ');
+      // An empty preview lets the chat show its progress steps again.
+      assertEquals(events[cutAt + 1], { type: 'retract', fallbackText: '' });
+    }
     assertEquals(savedMessages.length, 2, 'the host message and the reply are saved');
-    const final = JSON.stringify([events.find((e) => e.type === 'blocks'), savedMessages]);
-    assertEquals(final.includes('Cut off after'), false);
-    return final;
+    const { blocks } = events.find((e) => e.type === 'blocks');
+    assertEquals(JSON.stringify([blocks, savedMessages]).includes('Cut off after'), false);
+    assertEquals((savedMessages[1] as { blocks: unknown }).blocks, blocks);
+    return { blocks, modelCalls };
   } finally {
     globalThis.fetch = contractFetch;
     if (key) Deno.env.set('GEMINI_API_KEY', key);
@@ -145,17 +156,24 @@ async function cutOffTurn(tool: { name: string; args: unknown }, summary: string
   }
 }
 
-for (const tool of [
-  { name: 'plan_task', args: { goals: ['Check bookings'] } },
-  { name: 'list_bookings', args: {} },
-]) {
-  Deno.test(`${FN} sums up again when the reply after ${tool.name} is cut off`, async () => {
-    const final = await cutOffTurn(tool, 'Whole answer.');
-    assertEquals([final.includes('Whole answer.'), final.includes(CONTINUE)], [true, false], final);
+for (const [when, tool, expectedCalls] of [
+  ['in the first round', null, ['round']],
+  [
+    'after a plan',
+    { name: 'plan_task', args: { goals: ['Check bookings'] } },
+    ['round', 'streamed round'],
+  ],
+  [
+    'after a booking search',
+    { name: 'list_bookings', args: {} },
+    ['round', 'streamed round', 'safety check'],
+  ],
+] as const) {
+  Deno.test(`${FN} says a reply was cut off ${when}, with no extra model call`, async () => {
+    const { blocks, modelCalls } = await cutOffTurn(tool);
+    assertEquals(modelCalls, [...expectedCalls]);
+    const [notice, chips] = blocks.slice(-2);
+    assertEquals(notice, { type: 'text', text: CUT_OFF_NOTICE });
+    assertEquals([chips.type, chips.actions[0]], ['quick_actions', CONTINUE_REST_ACTION]);
   });
 }
-
-Deno.test(`${FN} says so when the summary is cut off as well`, async () => {
-  const final = await cutOffTurn({ name: 'list_bookings', args: {} }, null);
-  assertEquals([final.includes('was cut off'), final.includes(CONTINUE)], [true, true], final);
-});

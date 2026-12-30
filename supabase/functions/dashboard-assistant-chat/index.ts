@@ -107,6 +107,7 @@ import {
   CONTINUE_REST_ACTION,
   finalizeResponseBlocks,
   shapeCandidateBlocks,
+  withCutOffNotice,
 } from '../_shared/dashboardAssistantResponseShape.ts';
 import {
   guardDashboardAssistantResponse,
@@ -1399,17 +1400,18 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         let modelBlocks: unknown[] = inlineSynthBlocks ?? [];
         let draftText: string | null | undefined = finalText || skipBlockSynthWithText;
         if (
+          // A cut-off reply gets a notice (`withCutOffNotice`), not another paid call.
+          replyCutOff ||
           canSkipStructuredSynth({
             hasInlineBlocks: Boolean(inlineSynthBlocks),
-            // Tool data alone would pass for a whole answer after a reply that was cut off.
-            hasToolResults: toolResultsForGrounding.length > 0 && !replyCutOff,
+            hasToolResults: toolResultsForGrounding.length > 0,
             hasDraftText: Boolean((finalText || '').trim()),
           })
         ) {
           if (!inlineSynthBlocks) timer.markSynthInline();
         } else {
-          // No draft and no respond_with_blocks, and no tools or a cut-off reply. Last-resort synth.
-          const synthesize = () =>
+          // Empty turn: no tools, no draft, no respond_with_blocks. Last-resort structured synth.
+          const structured = await timer.measure('synth', () =>
             generateStructuredViaTool({
               feature: 'dashboard_assistant',
               prompt: DASHBOARD_ASSISTANT_BLOCKS_PROMPT,
@@ -1441,16 +1443,8 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
                 actorUserId: user.id,
                 actorType: 'staff',
               },
-            });
-          const unanswered = { data: null, text: null, creditsConsumed: 0 };
-          const structured =
-            replyCutOff && !turnDeadline.hasRoomForAnotherRound()
-              ? unanswered
-              : await timer.measure('synth', synthesize).catch((err) => {
-                  // After a cut-off reply the tool data is still worth showing without this call.
-                  if (replyCutOff) return unanswered;
-                  throw err;
-                });
+            })
+          );
           turnCreditsConsumed += structured.creditsConsumed;
           assertTurnActive();
           modelBlocks = structured.data?.blocks ?? [];
@@ -1467,13 +1461,6 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           attachedTemplateText: attachedTemplate.fallbackText,
         });
         const safeBlocks = shaped.blocks;
-        if (replyCutOff && modelBlocks.length === 0 && !draftText) {
-          if (!safeBlocks.some((b) => b.type === 'quick_actions')) {
-            safeBlocks.push({ type: 'quick_actions', actions: [{ ...CONTINUE_REST_ACTION }] });
-          }
-          const chips = safeBlocks.findIndex((b) => b.type === 'quick_actions');
-          safeBlocks.splice(chips, 0, { type: 'text', text: 'The rest of my answer was cut off.' });
-        }
 
         const combinedText = safeBlocks
           .map((b) => ('text' in b ? b.text : 'summary' in b ? b.summary : ''))
@@ -1610,7 +1597,9 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             ...handoffBlocks,
           ]
         : [...finalizedBlocks, ...handoffBlocks];
-      const responseBlocks: ChatBlock[] = appendLeadChips(merged, turnMessage);
+      const withChips = appendLeadChips(merged, turnMessage);
+      // Last, so no path (proposal, safety check, ...) can present the reply as finished.
+      const responseBlocks: ChatBlock[] = replyCutOff ? withCutOffNotice(withChips) : withChips;
 
       // Persisted breakdown excludes the commit itself (it cannot time its own insert); the
       // `turn_timing` SSE event / JSON `timing` field carry the complete figure.
