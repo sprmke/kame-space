@@ -152,7 +152,7 @@ export function ParkingBookingDetailPage() {
     ? null
     : booking?.primary_guest_name || booking?.guest_facebook_name;
   usePageTitle(
-    booking
+    booking && !error
       ? parkingDashboardPageTitle(
           org.name,
           parking.name,
@@ -169,6 +169,11 @@ export function ParkingBookingDetailPage() {
     }, OFFER_RECHECK_MS);
     return () => clearInterval(id);
   }, [isPendingAcceptance, offerClosed, refetchBooking]);
+
+  // A teammate may have claimed just before the deadline: ask the server once it passes.
+  useEffect(() => {
+    if (offerExpired) void refetchBooking();
+  }, [offerExpired, refetchBooking]);
 
   const next = booking?.status ? NEXT_STATUS[String(booking.status)] : undefined;
   const canCancel =
@@ -211,7 +216,7 @@ export function ParkingBookingDetailPage() {
   });
 
   const submitDecline = () => {
-    if (!booking || offerClosed) return;
+    if (!booking || offerClosed || !isPendingAcceptance) return;
     decline.mutate({ bookingId: booking.id }, { onSuccess: () => setDeclineOpen(false) });
   };
 
@@ -587,7 +592,7 @@ export function ParkingBookingDetailPage() {
         </FloatingPanel>
 
         <AdminDialogShell
-          open={declineOpen && !offerClosed}
+          open={declineOpen && isPendingAcceptance && !offerClosed}
           onOpenChange={setDeclineOpen}
           title="Decline this request?"
           description="The guest is told no host accepted. The request moves to the next batch or closes if no hosts remain."

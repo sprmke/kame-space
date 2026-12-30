@@ -70,7 +70,13 @@ export function useDeclineParkingBooking(parkingId: string | null) {
       });
       toast.success('Request declined');
     },
-    onError: (err: Error) => toast.error(err.message),
+    onError: (err: Error, variables) => {
+      toast.error(err.message);
+      queryClient.invalidateQueries({ queryKey: ['booking', variables.bookingId] });
+      queryClient.invalidateQueries({
+        queryKey: ['parking-broadcast-status', variables.bookingId],
+      });
+    },
   });
 }
 
