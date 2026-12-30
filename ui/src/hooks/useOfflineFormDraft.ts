@@ -48,16 +48,18 @@ type DraftStep = 'save' | 'restore' | 'clear';
 
 const stepsReportedThisPageLoad = new Set<DraftStep>();
 
-async function runDraftStepReportingOnce(
+async function runDraftStepReportingOnce<R>(
   step: DraftStep,
-  run: () => Promise<unknown>
-): Promise<void> {
+  run: () => Promise<R>
+): Promise<R | undefined> {
   try {
-    await run();
+    return await run();
   } catch (error) {
-    if (stepsReportedThisPageLoad.has(step)) return;
+    if (stepsReportedThisPageLoad.has(step)) return undefined;
     stepsReportedThisPageLoad.add(step);
-    captureError(error, {
+    // A new error per step: idb-keyval gives overlapping calls one error object, and
+    // Sentry sends any one object only once.
+    captureError(Object.assign(new Error(`Offline draft ${step} failed`), { cause: error }), {
       level: 'warning',
       tags: { feature: 'offline-form-draft', draft_step: step },
       fingerprint: ['offline-form-draft', step],
@@ -91,8 +93,10 @@ export function useOfflineFormDraft<T>({
   useEffect(() => {
     if (restoredRef.current) return;
     restoredRef.current = true;
-    void runDraftStepReportingOnce('restore', async () => {
-      const envelope = await get<DraftEnvelope<T>>(`${VALUES_PREFIX}${key}`, store);
+    void (async () => {
+      const envelope = await runDraftStepReportingOnce('restore', () =>
+        get<DraftEnvelope<T>>(`${VALUES_PREFIX}${key}`, store)
+      );
       if (envelope) {
         if (Date.now() - envelope.savedAt > maxAgeMs) {
           void runDraftStepReportingOnce('clear', () => del(`${VALUES_PREFIX}${key}`, store));
@@ -100,9 +104,8 @@ export function useOfflineFormDraft<T>({
           onRestoreRef.current(envelope.values, envelope.savedAt);
         }
       }
-      const fileEnvelope = await get<DraftEnvelope<Record<string, DraftFile | null>>>(
-        `${FILES_PREFIX}${key}`,
-        store
+      const fileEnvelope = await runDraftStepReportingOnce('restore', () =>
+        get<DraftEnvelope<Record<string, DraftFile | null>>>(`${FILES_PREFIX}${key}`, store)
       );
       if (fileEnvelope) {
         if (Date.now() - fileEnvelope.savedAt > maxAgeMs) {
@@ -111,7 +114,7 @@ export function useOfflineFormDraft<T>({
           onRestoreFilesRef.current?.(fileEnvelope.values, fileEnvelope.savedAt);
         }
       }
-    });
+    })();
   }, [key, maxAgeMs]);
 
   // Debounced save.
