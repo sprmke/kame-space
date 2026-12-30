@@ -90,41 +90,37 @@ export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
 }
 
 /**
- * Browser and extension rejections, dropped only when no app code is in the stack. Grow this
- * list from real Sentry data only.
+ * Rejections raised by the browser or by an extension, never by our code. Matched on the whole
+ * message. Grow this list from real Sentry data only.
  */
-const FRAMELESS_NOISE = [
-  /^(UnknownError: )?Database deleted by request of the user\.?$/i,
-  /^(Non-Error promise rejection captured with value: )?Object Not Found Matching Id:\d+, MethodName:update, ParamCount:4$/,
+const NOISE_REJECTIONS = [
+  /^Database deleted by request of the user\.?$/i,
+  /^Object Not Found Matching Id:\d+, MethodName:update, ParamCount:4$/,
 ];
-
-/** Only the browser's own unhandled rejections; errors the app captures itself are kept. */
-const UNHANDLED_REJECTION = 'auto.browser.global_handlers.onunhandledrejection';
 
 const NOT_APP_FILES = new Set(['', '<anonymous>', '[native code]']);
 
-export function filterNoiseEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent | null {
-  const values = event.exception?.values ?? [];
-  // Sentry lists causes first; the last value is the error that was actually thrown.
-  const thrown = values.at(-1);
-  if (
-    thrown?.mechanism?.type !== UNHANDLED_REJECTION ||
-    !FRAMELESS_NOISE.some((pattern) => pattern.test(thrown.value ?? ''))
-  ) {
-    return event;
-  }
-  const hasAppFrame = values.some((v) =>
-    v.stacktrace?.frames?.some((f) => f.in_app !== false && !NOT_APP_FILES.has(f.filename ?? ''))
+/** True only for a known browser or extension rejection with no file of ours in its stack. */
+export function isNoiseRejection(reason: unknown): boolean {
+  const { message, stack } =
+    typeof reason === 'string'
+      ? { message: reason, stack: '' }
+      : ((reason ?? {}) as { message?: unknown; stack?: unknown });
+  if (typeof message !== 'string' || !NOISE_REJECTIONS.some((p) => p.test(message))) return false;
+  return Sentry.defaultStackParser(typeof stack === 'string' ? stack : '').every((frame) =>
+    NOT_APP_FILES.has(frame.filename ?? '')
   );
-  return hasAppFrame ? event : null;
 }
 
 /**
- * Runs the filter before every other integration. Dedupe remembers each event it sees, so a
- * rejection dropped after it would still swallow a later report of the same error.
+ * Stops known noise before the SDK sees it, so this must run before `Sentry.init`. Dropping it
+ * later (`ignoreErrors`, `beforeSend`, an integration) is too late: the SDK has already marked
+ * the error object as captured, and a later report of it by the app would send nothing.
  */
-export function noiseFilterFirst<T extends { name: string }>(integrations: T[]) {
-  return [{ name: 'FramelessNoise', processEvent: filterNoiseEvent }, ...integrations];
+export function installNoiseRejectionFilter(): void {
+  window.addEventListener('unhandledrejection', (event) => {
+    if (isNoiseRejection(event.reason)) event.stopImmediatePropagation();
+  });
 }
 
 export function initSentry(): void {
@@ -136,6 +132,7 @@ export function initSentry(): void {
   if (typeof window !== 'undefined' && isLoopbackHost(window.location.hostname)) return;
 
   try {
+    installNoiseRejectionFilter();
     Sentry.init({
       dsn,
       release: (import.meta.env.VITE_APP_VERSION as string | undefined) ?? undefined,
@@ -147,24 +144,22 @@ export function initSentry(): void {
       initialScope: {
         tags: { app_track: detectAppTrack(), runtime: 'browser' },
       },
-      integrations: (defaults) =>
-        noiseFilterFirst([
-          ...defaults,
-          // Route-aware: transactions are named by route pattern
-          // (`/org/:orgSlug/property/:propertySlug/bookings`), never by slug. A raw pathname
-          // would create one transaction per tenant and make latency unreadable.
-          Sentry.reactRouterBrowserTracingIntegration({
-            useLocation,
-            useNavigationType,
-            createRoutesFromChildren,
-            matchRoutes,
-          }),
-          // Console breadcrumbs are not an option in SDK 11; DOM/fetch/history carry the
-          // useful trail without capturing arbitrary console output.
-          Sentry.breadcrumbsIntegration({ dom: true, fetch: true, history: true }),
-          Sentry.dedupeIntegration(),
-          Sentry.httpContextIntegration(),
-        ]),
+      integrations: [
+        // Route-aware: transactions are named by route pattern
+        // (`/org/:orgSlug/property/:propertySlug/bookings`), never by slug. A raw pathname
+        // would create one transaction per tenant and make latency unreadable.
+        Sentry.reactRouterBrowserTracingIntegration({
+          useLocation,
+          useNavigationType,
+          createRoutesFromChildren,
+          matchRoutes,
+        }),
+        // Console breadcrumbs are not an option in SDK 11; DOM/fetch/history carry the
+        // useful trail without capturing arbitrary console output.
+        Sentry.breadcrumbsIntegration({ dom: true, fetch: true, history: true }),
+        Sentry.dedupeIntegration(),
+        Sentry.httpContextIntegration(),
+      ],
       tracesSampleRate: resolveTracesSampleRate(),
       tracePropagationTargets: resolveTracePropagationTargets(),
       // Browser extensions throw constantly and nothing in them is ours to fix.
