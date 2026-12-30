@@ -24,6 +24,7 @@ import {
   planChargedPhp,
   planPreviewPayload,
 } from './orgPlanHarnessShared';
+import { MANUAL_PAYMENT_DETAILS, manualReceiptSummary } from '../../../shared/manualPaymentMocks';
 
 export {
   PLAN_FREE,
@@ -65,6 +66,15 @@ export type PlansCheckoutHarnessOptions = {
   /** Account credit covers every payment: the quote is "Paid with account credit". */
   coveredByCredit?: boolean;
   billingDetails?: BillingDetailsMock | null;
+  /** PayMongo is off: checkout returns bank transfer details instead of a link. */
+  manualPayments?: boolean;
+};
+
+type ManualPaymentMock = {
+  transactionId: string;
+  planId: string;
+  amountPhp: number;
+  receipt: ReturnType<typeof manualReceiptSummary> | null;
 };
 
 export type BillingDetailsMock = {
@@ -92,6 +102,8 @@ export type PlansCheckoutHarnessState = {
   coveredByCredit: boolean;
   billingDetails: BillingDetailsMock | null;
   billingDetailsSaves: Array<Record<string, unknown>>;
+  manualPayments: boolean;
+  manualPayment: ManualPaymentMock | null;
 };
 
 function planById(planId: string | null) {
@@ -141,6 +153,21 @@ function orgPlanPayload(state: PlansCheckoutHarnessState) {
     billingDetails: state.billingDetails,
     transactionsNextCursor: null,
     transactions: state.transactions,
+    paymentMode: state.manualPayments ? 'manual' : 'online',
+    manualPayment: state.manualPayment
+      ? { ...manualCheckoutPayload(state.manualPayment), purpose: 'change' }
+      : null,
+  };
+}
+
+function manualCheckoutPayload(manual: ManualPaymentMock) {
+  return {
+    transactionId: manual.transactionId,
+    planId: manual.planId,
+    amountPhp: manual.amountPhp,
+    expiresAt: null,
+    payment: MANUAL_PAYMENT_DETAILS,
+    receipt: manual.receipt,
   };
 }
 
@@ -325,6 +352,8 @@ export async function installPlansCheckoutMocks(
     coveredByCredit: options.coveredByCredit ?? false,
     billingDetails: options.billingDetails ?? null,
     billingDetailsSaves: [],
+    manualPayments: options.manualPayments ?? false,
+    manualPayment: null,
   };
 
   await installPlansE2eSession(page);
@@ -489,6 +518,29 @@ export async function installPlansCheckoutMocks(
           return;
         }
 
+        if (state.manualPayments) {
+          const plan = planById(planId);
+          state.manualPayment ??= {
+            transactionId: 'txn-manual-e2e',
+            planId,
+            amountPhp: plan ? planChargedPhp(plan) : 0,
+            receipt: null,
+          };
+          await fulfillJson(route, {
+            success: true,
+            data: {
+              checkoutUrl: null,
+              transactionId: state.manualPayment.transactionId,
+              reused: false,
+              paidWithCredit: false,
+              purpose: 'change',
+              chargePhp: state.manualPayment.amountPhp,
+              manual: manualCheckoutPayload(state.manualPayment),
+            },
+          });
+          return;
+        }
+
         if (
           state.pendingCheckout?.planId === planId &&
           state.transactions.some((txn) => txn.status === 'pending' && txn.planId === planId)
@@ -519,6 +571,17 @@ export async function installPlansCheckoutMocks(
             chargePhp: 0,
           },
         });
+        return;
+      }
+      case 'submit-manual-payment': {
+        if (!state.manualPayment) {
+          await fulfillJson(route, { success: false, error: 'Payment not found' }, 404);
+          return;
+        }
+        state.manualPayment.receipt = manualReceiptSummary('submitted', {
+          amountClaimed: state.manualPayment.amountPhp,
+        });
+        await fulfillJson(route, { success: true, data: { receipt: state.manualPayment.receipt } });
         return;
       }
       case 'property-entitlements':

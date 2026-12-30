@@ -33,7 +33,7 @@ maintenance_items INSERT (non-recurring)       ──trigger──┤ enqueue_ag
 
 | Piece                | Path                                                                                                                                              |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Schema               | `supabase/migrations/20261352000100_agent_platform.sql`, `20261352000200_agent_maintenance_signal.sql`                                            |
+| Schema               | `supabase/migrations/20261356000100_agent_platform.sql`, `20261356000200_agent_maintenance_signal.sql`                                            |
 | Policy (pure)        | `_shared/agents/agentPolicy.ts`: autonomy, certainty, priority to schedule, categories, dedupe keys, retry                                        |
 | Action registry      | `_shared/agents/agentActions.ts`: zod payload, permission leaves, plan feature, preconditions, execute, undo                                      |
 | Suggestions          | `_shared/agents/agentSuggestions.ts`: create (dedupe merges evidence), list, edit (version CAS), claim, undo                                      |
@@ -43,7 +43,7 @@ maintenance_items INSERT (non-recurring)       ──trigger──┤ enqueue_ag
 | Guest chat tool      | `_shared/agents/guestReportDecision.ts`, called by `report_maintenance_issue` in `guestReceptionistTools.ts`                                      |
 | Settings and numbers | `_shared/agents/agentSettings.ts`, `agentStats.ts`, `agent-settings/index.ts`                                                                     |
 | Host API             | `agent-suggestions/index.ts`, `agent-memories/index.ts`                                                                                           |
-| Memory               | `_shared/agents/agentMemory.ts`, `_shared/ai/embeddings.ts`, `20261352000400_agent_memories.sql`, `20261352000410_agent_memories_kind_filter.sql` |
+| Memory               | `_shared/agents/agentMemory.ts`, `_shared/ai/embeddings.ts`, `20261356000400_agent_memories.sql`, `20261356000410_agent_memories_kind_filter.sql` |
 
 ## 3. Data
 
@@ -188,7 +188,7 @@ message ("Someone already handled this." or "This decision changed. Refresh and 
   a Tell AI revision sets `note_suggested` when a note decision was actually filed).
 - Notifications: `agent_decision_needed`, `agent_action_done` (maintenance group, `maintenance:view`, deep link to Decisions).
 - Jobs registry: `agent-worker-cron`.
-- Super-admin **AI agent health** card on `/admin/ai?tab=usage`: runs and credits, triage failures (failed share of guest message triage runs, the runs that call the model; each retry is its own run; flagged above 5%), model time p50 and p95 (the `extract` step of triage runs, not the whole run), failed runs across all skills, skip reasons, failure codes, decisions prepared and waiting, host agreement (approved over approved, declined and undone, where undone includes AI-run actions a host reversed; flagged under 85%; promotion uses a stricter rate that excludes edited approvals), edit rate, done by AI, undone, expired, dead and queued events (shown even in a range with no runs). Flagged values carry a screen-reader "needs attention". One SQL rollup `super_admin_agent_health(p_since)` (migration `20261352000300`, service role only), shaped by `_shared/agents/agentHealthSummary.ts`, returned as `agentHealth` by `super-admin-ai-usage` (`null` when the rollup fails, with a `console.warn`, so the cost console still loads). Events stopped at a gate (agents off, plan, AI switches) write no `agent_runs` row, so they are not in the skip list; the list covers skips inside a skill run.
+- Super-admin **AI agent health** card on `/admin/ai?tab=usage`: runs and credits, triage failures (failed share of guest message triage runs, the runs that call the model; each retry is its own run; flagged above 5%), model time p50 and p95 (the `extract` step of triage runs, not the whole run), failed runs across all skills, skip reasons, failure codes, decisions prepared and waiting, host agreement (approved over approved, declined and undone, where undone includes AI-run actions a host reversed; flagged under 85%; promotion uses a stricter rate that excludes edited approvals), edit rate, done by AI, undone, expired, dead and queued events (shown even in a range with no runs). Flagged values carry a screen-reader "needs attention". One SQL rollup `super_admin_agent_health(p_since)` (migration `20261356000300`, service role only), shaped by `_shared/agents/agentHealthSummary.ts`, returned as `agentHealth` by `super-admin-ai-usage` (`null` when the rollup fails, with a `console.warn`, so the cost console still loads). Events stopped at a gate (agents off, plan, AI switches) write no `agent_runs` row, so they are not in the skip list; the list covers skips inside a skill run.
 
 ## 8. Tests
 

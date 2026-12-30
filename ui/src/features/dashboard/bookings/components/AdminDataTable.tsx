@@ -216,15 +216,17 @@ export function adminTableMoneyClass(colorClass?: string) {
 /** Status column — same wrapper as Bookings table. */
 export function AdminTableStatusBadge({
   status,
+  label,
   parkingBroadcastExpiresAt,
 }: {
   status: string;
+  label?: string;
   /** Renders a live countdown under the badge when status is PENDING_HOST_ACCEPTANCE. */
   parkingBroadcastExpiresAt?: string | null;
 }) {
   return (
     <div className="inline-flex flex-col gap-1">
-      <StatusBadge status={status} />
+      <StatusBadge status={status} label={label} />
       {status === 'PENDING_HOST_ACCEPTANCE' && parkingBroadcastExpiresAt && (
         <ParkingBroadcastCountdown expiresAt={parkingBroadcastExpiresAt} />
       )}

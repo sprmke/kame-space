@@ -1,13 +1,18 @@
 /**
  * Org/property/parking auth — owner, platform admin, and team RBAC.
  *
- * verifyAuthenticatedUser — any valid Supabase JWT
+ * verifyAuthenticatedUser — any valid Supabase JWT, or an agent token on a listed operation
  * verifyOrgOwner — JWT + organizations.owner_id match
  * verifyPropertyOwner — JWT + property belongs to an org the user owns
  * verifyPropertyAccess — owner | platform admin | active property_members + optional permission
  * isPlatformAdmin — ADMIN_ALLOWED_EMAILS superadmin escape hatch
  */
 
+import {
+  authorizeAgentRequest,
+  readAgentToken,
+  refuseAgentToken,
+} from './agentAccess/agentAuth.ts';
 import { createClient, type SupabaseClient } from './supabaseJs.ts';
 import { resolveSupabaseServiceRoleKey, resolveSupabaseUrl } from './supabaseRuntimeEnv.ts';
 
@@ -193,6 +198,8 @@ export function resetVerifiedUserCacheForTests(): void {
 }
 
 export async function verifyAuthenticatedUser(req: Request): Promise<AuthenticatedUser> {
+  if (readAgentToken(req) !== null) return (await authorizeAgentRequest(req)).user;
+
   const jwt = extractBearerJwt(req);
 
   const cached = verifiedUserCache.get(jwt);
@@ -221,6 +228,7 @@ export async function verifyAuthenticatedUser(req: Request): Promise<Authenticat
 
 /** Optional JWT — returns null when missing or invalid (public endpoints). */
 export async function tryGetAuthenticatedUser(req: Request): Promise<AuthenticatedUser | null> {
+  refuseAgentToken(req);
   const authHeader = req.headers.get('Authorization');
   if (!authHeader?.startsWith('Bearer ')) return null;
   const jwt = authHeader.slice('Bearer '.length).trim();

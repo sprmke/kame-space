@@ -26,6 +26,8 @@ const ENV_KEYS = [
   'ANTHROPIC_API_KEY',
   'OPENAI_API_KEY',
   'OPENCODE_GO_API_KEY',
+  'SUPABASE_URL',
+  'SUPABASE_SERVICE_ROLE_KEY',
   'AI_RESPONSE_CACHE_DISABLED',
   ...AI_FEATURES.map((feature) => `AI_CHAIN_OVERRIDE_${feature.toUpperCase()}`),
 ];
@@ -279,6 +281,189 @@ Deno.test(
   }
 );
 
+Deno.test(
+  'generateText - a pool with one project out of credits and one revoked key is quota_exhausted',
+  async () => {
+    await withEnv(
+      { OPENAI_API_KEY: 'out-of-credit,revoked', AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'openai' },
+      async () => {
+        stubFetch((call) =>
+          call.headers.Authorization === 'Bearer out-of-credit'
+            ? Response.json(
+                {
+                  error: { message: 'You exceeded your current quota', code: 'insufficient_quota' },
+                },
+                { status: 429 }
+              )
+            : Response.json({ error: { message: 'Incorrect API key' } }, { status: 401 })
+        );
+        const err = await assertRejects(() => generateText(baseRequest), AiProviderError);
+        assertEquals(err.code, 'quota_exhausted');
+        const step = getModelConfig('marketing_caption').chain[0];
+        assertEquals(isStepDown(step, Date.now() + 59 * 60_000), true);
+      }
+    );
+  }
+);
+
+Deno.test(
+  'generateText - an out-of-credit key stays the pool error behind a later rate limit and a revoked key',
+  async () => {
+    await withEnv(
+      {
+        OPENAI_API_KEY: 'out-of-credit,limited,revoked',
+        AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'openai',
+      },
+      async () => {
+        stubFetch((call) => {
+          if (call.headers.Authorization === 'Bearer out-of-credit') {
+            return Response.json(
+              { error: { message: 'You exceeded your current quota', code: 'insufficient_quota' } },
+              { status: 429 }
+            );
+          }
+          return call.headers.Authorization === 'Bearer limited'
+            ? Response.json(
+                { error: { message: 'Rate limit' } },
+                { status: 429, headers: { 'retry-after': '0' } }
+              )
+            : Response.json({ error: { message: 'Incorrect API key' } }, { status: 401 });
+        });
+        const err = await assertRejects(() => generateText(baseRequest), AiProviderError);
+        assertEquals(err.code, 'quota_exhausted');
+      }
+    );
+  }
+);
+
+Deno.test(
+  'generateText - a working key that failed transiently is not reported as out of credit',
+  async () => {
+    for (const keys of ['revoked,out-of-credit,broken', 'broken,out-of-credit,revoked']) {
+      await withEnv(
+        { OPENAI_API_KEY: keys, AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'openai' },
+        async () => {
+          stubFetch((call) => {
+            if (call.headers.Authorization === 'Bearer out-of-credit') {
+              return Response.json(
+                {
+                  error: { message: 'You exceeded your current quota', code: 'insufficient_quota' },
+                },
+                { status: 429 }
+              );
+            }
+            return call.headers.Authorization === 'Bearer broken'
+              ? Response.json(
+                  { error: { message: 'Upstream error' } },
+                  { status: 500, headers: { 'retry-after': '0' } }
+                )
+              : Response.json({ error: { message: 'Incorrect API key' } }, { status: 401 });
+          });
+          const err = await assertRejects(() => generateText(baseRequest), AiProviderError);
+          assertEquals(err.code, 'provider_error', keys);
+        }
+      );
+    }
+  }
+);
+
+Deno.test(
+  'generateText - a timeout outranks another transient failure in a pool with a revoked key',
+  async () => {
+    for (const keys of ['revoked,slow,broken', 'broken,slow,revoked']) {
+      await withEnv(
+        { OPENAI_API_KEY: keys, AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'openai' },
+        async () => {
+          globalThis.fetch = ((_input: unknown, init?: RequestInit) => {
+            const auth = (init?.headers as Record<string, string>).Authorization;
+            if (auth === 'Bearer slow') {
+              return new Promise((_resolve, reject) => {
+                init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+              });
+            }
+            return Promise.resolve(
+              auth === 'Bearer broken'
+                ? Response.json(
+                    { error: { message: 'Upstream error' } },
+                    { status: 500, headers: { 'retry-after': '0' } }
+                  )
+                : Response.json({ error: { message: 'Incorrect API key' } }, { status: 401 })
+            );
+          }) as typeof fetch;
+          const err = await assertRejects(
+            () => generateText({ ...baseRequest, timeoutMs: 20 }),
+            AiProviderError
+          );
+          assertEquals(err.code, 'timeout', keys);
+        }
+      );
+    }
+  }
+);
+
+Deno.test(
+  'generateText - a key that fails transiently and then runs out of credit counts as out of credit',
+  async () => {
+    await withEnv(
+      {
+        OPENAI_API_KEY: 'revoked,flaky',
+        AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'openai',
+      },
+      async () => {
+        let flakyCalls = 0;
+        stubFetch((call) => {
+          if (call.headers.Authorization === 'Bearer revoked') {
+            return Response.json({ error: { message: 'Incorrect API key' } }, { status: 401 });
+          }
+          return flakyCalls++ === 0
+            ? Response.json(
+                { error: { message: 'Upstream error' } },
+                { status: 500, headers: { 'retry-after': '0' } }
+              )
+            : Response.json(
+                {
+                  error: { message: 'You exceeded your current quota', code: 'insufficient_quota' },
+                },
+                { status: 429 }
+              );
+        });
+        const err = await assertRejects(() => generateText(baseRequest), AiProviderError);
+        assertEquals(err.code, 'quota_exhausted');
+      }
+    );
+  }
+);
+
+Deno.test(
+  'generateText - the pool error does not depend on which key the rotation tries last',
+  async () => {
+    await withEnv(
+      {
+        OPENAI_API_KEY: 'revoked,out-of-credit,limited',
+        AI_CHAIN_OVERRIDE_MARKETING_CAPTION: 'openai',
+      },
+      async () => {
+        stubFetch((call) => {
+          if (call.headers.Authorization === 'Bearer out-of-credit') {
+            return Response.json(
+              { error: { message: 'You exceeded your current quota', code: 'insufficient_quota' } },
+              { status: 429 }
+            );
+          }
+          return call.headers.Authorization === 'Bearer limited'
+            ? Response.json(
+                { error: { message: 'Rate limit' } },
+                { status: 429, headers: { 'retry-after': '0' } }
+              )
+            : Response.json({ error: { message: 'Incorrect API key' } }, { status: 401 });
+        });
+        const err = await assertRejects(() => generateText(baseRequest), AiProviderError);
+        assertEquals(err.code, 'quota_exhausted');
+      }
+    );
+  }
+);
+
 Deno.test('generateText - every key revoked trips the hour-long auth breaker', async () => {
   await withEnv({ GEMINI_API_KEYS: 'revoked1,revoked2' }, async () => {
     stubFetch(() => Response.json({ error: { message: 'API key revoked' } }, { status: 403 }));
@@ -287,4 +472,101 @@ Deno.test('generateText - every key revoked trips the hour-long auth breaker', a
     const step = getModelConfig('marketing_caption').chain[0];
     assertEquals(isStepDown(step, Date.now() + 59 * 60_000), true);
   });
+});
+
+Deno.test(
+  'generateText - only free Gemini keys: credits-first features answer as before',
+  async () => {
+    for (const feature of [
+      'import_column_map',
+      'receipt_validation',
+      'booking_ai_summary_guests',
+      'booking_ai_summary_pets',
+      'booking_ai_summary_pricing',
+      'smart_pricing',
+      'host_analytics',
+    ] as const) {
+      await withEnv({ GEMINI_API_KEYS: 'free1' }, async () => {
+        const calls = stubFetch(() => geminiOk('Hello'));
+        const result = await generateText({ ...baseRequest, feature });
+        assertEquals(
+          [result.provider, result.model, result.fallbackUsed],
+          ['gemini', getModelConfig(feature).model, false],
+          feature
+        );
+        assertEquals(
+          calls.map((c) => [new URL(c.url).hostname, c.headers['x-goog-api-key']]),
+          [['generativelanguage.googleapis.com', 'free1']],
+          feature
+        );
+      });
+    }
+  }
+);
+
+/** What is recorded for one org-billed receipt check answered by `answer`. */
+async function billedReceipt(keys: Record<string, string>, answer: () => Response) {
+  let daily: Record<string, unknown> = {};
+  let property: Record<string, unknown> = {};
+  let event: Record<string, unknown> = {};
+  await withEnv(
+    { SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'test', ...keys },
+    async () => {
+      stubFetch(({ url, body }) => {
+        if (!url.startsWith('https://db.test')) return answer();
+        if (url.includes('/rpc/increment_ai_platform_usage_daily')) daily = body;
+        if (url.includes('/rpc/increment_ai_platform_property_usage_daily')) property = body;
+        if (url.includes('/ai_platform_usage_events')) event = body;
+        // A small credit unit, so rounding up to whole credits hides no difference.
+        return Response.json(
+          url.includes('global_settings') ? [{ id: 1, credit_unit_usd: 0.000001 }] : []
+        );
+      });
+      await generateText({
+        ...baseRequest,
+        feature: 'receipt_validation',
+        system: 's'.repeat(1600),
+        user: [
+          { text: 't'.repeat(767) },
+          { inlineData: { mimeType: 'image/jpeg', data: 'aGk=' } },
+          { inlineData: { mimeType: 'image/jpeg', data: 'aGk=' } },
+        ],
+        billing: { organizationId: 'org-1', propertyId: 'property-1', quotaChecked: true },
+      });
+    }
+  );
+  return {
+    credits: Number(daily.p_credits_consumed),
+    costUsd: Number(daily.p_estimated_cost_usd),
+    chargedUsd: {
+      orgDay: daily.p_charged_cost_usd,
+      propertyDay: property.p_charged_cost_usd,
+      event: event.charged_cost_usd,
+    },
+    eventCostUsd: Number(event.estimated_cost_usd),
+  };
+}
+
+Deno.test('generateText - an image-heavy receipt on Claude never costs a host more', async () => {
+  const text = 'v'.repeat(260);
+  // What Gemini counts for this request when each image is at its lowest rate.
+  const gemini = await billedReceipt({ GEMINI_API_KEYS: 'free' }, () =>
+    Response.json({
+      candidates: [{ content: { parts: [{ text }] } }],
+      usageMetadata: { promptTokenCount: 576 + 2 * 256, candidatesTokenCount: 84 },
+    })
+  );
+  const claude = await billedReceipt({ ANTHROPIC_API_KEY: 'key' }, () =>
+    Response.json({
+      type: 'message',
+      content: [{ type: 'text', text }],
+      usage: { input_tokens: 4200, output_tokens: 125 },
+    })
+  );
+  assertEquals(gemini.credits, 536);
+  assertEquals([claude.costUsd, claude.eventCostUsd], [0.00965, 0.00965]);
+  const everywhere = (usd: number) => ({ orgDay: usd, propertyDay: usd, event: usd });
+  assertEquals(gemini.chargedUsd, everywhere(gemini.costUsd));
+  assertEquals(claude.chargedUsd, everywhere(claude.credits / 1_000_000));
+  assert(claude.credits > 0 && claude.credits <= gemini.credits, `${claude.credits} credits`);
 });

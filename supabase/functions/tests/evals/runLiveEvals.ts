@@ -7,6 +7,7 @@
  *   bun run eval:ai -- --suite inbox         # one suite: inbox | import | assistant | documents
  *                                            #            | blocks | quality | guest | trajectory
  *                                            #            | agent_triage
+ *                                            #            | any suite in featureSuites.ts
  *   bun run eval:ai -- --threshold 0.9       # override the default pass-rate gate
  *   bun run eval:ai -- --latency-budget 9000 # p95 model-call budget (ms) for assistant/blocks
  *   bun run eval:ai -- --suite assistant --routed          # send only the router's modules
@@ -62,7 +63,8 @@ import {
   resolveFixtures,
   scoreBlockShape,
 } from './assistantBlockShape.ts';
-import type { AnswerQualityRow, GuestToolRow } from './evalRowTypes.ts';
+import type { AnswerQualityRow, CaseResult, GuestToolRow } from './evalRowTypes.ts';
+import { FEATURE_SUITES } from './featureSuites.ts';
 import { buildInboxReplyPrompt, INBOX_REPLY_PROMPT } from '../../_shared/ai/prompts/inboxReply.ts';
 import {
   averageToolsSent,
@@ -93,17 +95,6 @@ import {
   scoreTrajectory,
 } from './trajectoryEval.ts';
 
-type CaseResult = {
-  id: string;
-  pass: boolean;
-  latencyMs: number;
-  note?: string;
-  /** Assistant suite: router module of the expected tool, and how many tools were sent. */
-  module?: string;
-  toolsSent?: number;
-  /** Blocks suite: target shape depends on a later plan phase; reported, never gated. */
-  pending?: string;
-};
 type SuiteResult = { suite: string; gate: number; cases: CaseResult[] };
 
 const DEFAULT_GATES: Record<string, number> = {
@@ -675,6 +666,7 @@ const SUITES: Record<string, () => Promise<CaseResult[]>> = {
   guest: guestSuite,
   trajectory: trajectorySuite,
   agent_triage: agentTriageSuite,
+  ...Object.fromEntries(Object.entries(FEATURE_SUITES).map(([name, s]) => [name, s.run])),
 };
 
 function percentile(values: number[], p: number): number {
@@ -710,7 +702,7 @@ for (const [suite, run] of Object.entries(SUITES)) {
   const cases = await run();
   results.push({
     suite,
-    gate: thresholdOverride ?? DEFAULT_GATES[suite],
+    gate: thresholdOverride ?? DEFAULT_GATES[suite] ?? FEATURE_SUITES[suite]?.gate ?? 0.8,
     cases,
   });
 }
@@ -732,7 +724,8 @@ for (const r of results) {
     `  ${ok ? 'PASS' : 'FAIL'}  ${r.suite.padEnd(10)} ${passed}/${gated.length} ` +
       `(${Math.round(rate * 100)}%, gate ${Math.round(r.gate * 100)}%)  ` +
       `p50 ${p50}ms  p95 ${p95}ms` +
-      (LATENCY_GATED_SUITES.has(r.suite) ? ` (budget ${latencyBudgetMs}ms)` : '')
+      (LATENCY_GATED_SUITES.has(r.suite) ? ` (budget ${latencyBudgetMs}ms)` : '') +
+      (FEATURE_SUITES[r.suite] ? ' (p95 not gated: compare with a run on the current chain)' : '')
   );
   if (!latencyOk) {
     console.log(`        ✗ p95 latency ${p95}ms exceeds ${latencyBudgetMs}ms`);

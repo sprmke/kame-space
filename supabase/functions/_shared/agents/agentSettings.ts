@@ -11,7 +11,8 @@ import {
   isAutonomyMode,
 } from './agentPolicy.ts';
 
-const SETTINGS_COLUMNS = 'organization_id, enabled, autonomy, notify_guest, disabled_property_ids, updated_at';
+const SETTINGS_COLUMNS =
+  'organization_id, enabled, autonomy, notify_guest, disabled_property_ids, updated_at';
 
 export type AgentOrgSettings = {
   organizationId: string;

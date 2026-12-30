@@ -307,6 +307,7 @@ Marketing edge functions and assistant tools use the same **`marketing.*`** leaf
 
 **Not built / explicitly excluded (Phase 5/6 — validators or blast radius)**:
 
+- **Agent access tokens** (`agent-tokens`): a personal credential, created and revoked only in Settings with a browser session. `agent-manifest` and `agent-summary` answer agent tokens, not hosts.
 - **Notification preference writes** — no `notification_preferences` table / fanout filter API; Web Push is per-device subscribe/unsubscribe only (`push-subscribe`). Telegram credential writes require the Notifications UI (same OTP parity as dashboard).
 - **Admin create booking via chat** — full guest form is a multi-step modal; `guide_create_booking` deep-links only.
 - **Admin booking field edits via chat** — `BookingEditForm` uses direct `guest_submissions` PATCH with workflow-sensitive revert rules; no shared safe assistant write path.

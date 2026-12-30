@@ -2,7 +2,7 @@
 title: 'Agentic operations: AI that watches, prepares and asks'
 status: in-progress
 tags: [workflow, in-progress, ai, agents, maintenance, inbox, safety, evals]
-updated: 2026-12-27
+updated: 2026-12-30
 stage: in-progress
 kind: plan
 readiness: wave-1-specified
@@ -96,7 +96,7 @@ agentic actions beyond chat, MCP server, Claude/OpenAI routing (#787 owns it), v
 
 | Component       | Path                                                                                                      |
 | --------------- | --------------------------------------------------------------------------------------------------------- |
-| Schema          | `supabase/migrations/20261352000100_agent_platform.sql` (+ `..._agent_memories.sql`)                      |
+| Schema          | `supabase/migrations/20261356000100_agent_platform.sql` (+ `..._agent_memories.sql`)                      |
 | Event + worker  | `_shared/agents/agentEvents.ts`, `_shared/agents/agentWorker.ts`, `agent-worker-cron/index.ts`            |
 | Skills          | `_shared/agents/skills/guestMessageTriage.ts`, `_shared/agents/skills/maintenanceRepeat.ts`               |
 | Extractor       | `_shared/ai/prompts/agentTriage.ts` (`definePrompt`), feature key `agent_triage` (flash-lite)             |
@@ -303,7 +303,7 @@ Filled in as phases land.
 | 1 + 2 | Built, one PR   | `bun run test:edge:agents` 23 pass (integration test against the local DB: message, worker, suggestion, approve, maintenance row, activity row, auto + undo, decline, dedupe merge, repeat skill); `test:edge` 2410 pass; `test:edge:handlers` pass        |
 | 4a    | Built (backend) | `bun run test:edge:agents` green, including `agentMemory.integration_test.ts` (cross-org, cross-property and cross-guest recall return nothing; seen failing with the guest filter removed); `agentMemoriesApiLocal.integration_test.ts` against `dev:api` |
 | 4c    | Built           | `bun run test:edge:agents` green, including `agentRemember.integration_test.ts` (propose, merge, approve, `memory_exists`, Off, undo); `agentCapabilities_test.ts` (org leaf); Playwright `decisions.spec.ts` (Tell AI to note, edit and save; read-only)  |
-| 5     | Built | `bun run eval:ai -- --suite agent_triage` 51/51 (gate 85%); `agentTriageOffline.test.ts` 64 pass; agent health card on `/admin/ai?tab=usage`                                                                                                        |
+| 5     | Built           | `bun run eval:ai -- --suite agent_triage` 51/51 (gate 85%); `agentTriageOffline.test.ts` 64 pass; agent health card on `/admin/ai?tab=usage`                                                                                                               |
 
 Changes from the plan while building:
 

@@ -106,7 +106,8 @@ Platform-level control panel, distinct from org/property admin and the legacy `A
 | `/admin/feature-availability`                    | [admin/feature-availability.md](./admin/feature-availability.md) | Documented — per-feature off switches for hosts (Meta inbox, channel sync, AI, Telegram)     |
 | `/admin/pricing/plans`                           | [admin/pricing-plans.md](./admin/pricing-plans.md)               | Documented — tier catalog CRUD                                                               |
 | `/admin/pricing/subscriptions`                   | [admin/org-subscriptions.md](./admin/org-subscriptions.md)       | Documented — org subscription assignments                                                    |
-| `/admin/pricing/payment-settings`                | [admin/payment-settings.md](./admin/payment-settings.md)         | Documented — PayMongo dunning config                                                         |
+| `/admin/pricing/payment-settings`                | [admin/payment-settings.md](./admin/payment-settings.md)         | Documented — PayMongo switch, payee accounts, dunning                                        |
+| `/admin/pricing/payment-reviews`                 | [admin/payment-reviews.md](./admin/payment-reviews.md)           | Documented — bank transfer receipt review queue                                              |
 | `/admin/parking/payouts`                         | [admin/parking-payouts.md](./admin/parking-payouts.md)           | Documented — commission/guest fee config + manual payout ledger                              |
 | `/admin/support`                                 | [admin/support.md](./admin/support.md)                           | Documented — ticket triage (table/card)                                                      |
 
@@ -248,6 +249,7 @@ docs/guides/
       feature-availability.md
       pricing-plans.md
       org-subscriptions.md
+      payment-reviews.md
       payment-settings.md
       parking-payouts.md
     bookings/

@@ -129,7 +129,9 @@ test.describe('@ci decisions', () => {
     await expect(page.getByText('Draft updated')).toBeVisible();
     await expect(page.getByText('The AI also suggested a note')).toBeVisible();
 
-    const note = page.getByRole('article', { name: /^Note( for [^:]+)?: Our plumber is Mang Jun\.$/ });
+    const note = page.getByRole('article', {
+      name: /^Note( for [^:]+)?: Our plumber is Mang Jun\.$/,
+    });
     await expect(note).toContainText('Our plumber is Mang Jun.');
     await expect(note.getByRole('button', { name: 'Tell AI' })).toHaveCount(0);
 

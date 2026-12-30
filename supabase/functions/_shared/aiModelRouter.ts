@@ -10,7 +10,8 @@
  * - live: native audio (voice receptionist).
  */
 
-import { allowsGuestData, isProviderId, type ProviderId } from './ai/providers.ts';
+import type { TokenCount } from './ai/geminiTokens.ts';
+import { allowsPii, isProviderConfigured, isProviderId, type ProviderId } from './ai/providers.ts';
 import { GEMINI_LIVE_MODEL } from './geminiLiveEphemeral.ts';
 
 export const AI_FEATURES = [
@@ -64,6 +65,11 @@ export type AiModelConfig = {
   chain: ChainStep[];
   /** Total time budget for one call across every step of the chain. */
   deadlineMs: number;
+  /**
+   * Prompts carry guest personal data (messages, reviews, IDs, receipts, imported rows). The
+   * chain drops every provider with `piiAllowed: false`, even under AI_CHAIN_OVERRIDE.
+   */
+  pii: boolean;
 };
 
 /** One provider + model a feature may call, priced at that provider's own rates. */
@@ -82,8 +88,8 @@ export type ChainStep = {
 };
 
 type ModelPrice = { model: string; inputUsdPer1M: number; outputUsdPer1M: number };
-type ChainRecipe = (primary: ModelPrice & { timeoutMs: number }) => ChainStep[];
 type FeatureSpec = Omit<AiModelConfig, 'chain' | 'deadlineMs'> & { chain: ChainRecipe };
+type ChainRecipe = (primary: Omit<FeatureSpec, 'chain'>) => ChainStep[];
 
 /**
  * Groq fallback model (OpenAI-compatible API; text + vision). Priced separately so fallback
@@ -103,7 +109,8 @@ const GEMINI_2_5_FLASH: ModelPrice = {
 
 /**
  * The Gemini step: the free key pool (GEMINI_API_KEYS) first, then the paid key (GEMINI_API_KEY).
- * Free first keeps today's key choice, where GEMINI_API_KEYS wins when both are set.
+ * Free first keeps today's key choice, where GEMINI_API_KEYS wins when both are set. Credits-first
+ * chains reverse it: the paid key, then the free pool as the last Gemini stop.
  */
 function geminiSteps(
   { model, inputUsdPer1M, outputUsdPer1M }: ModelPrice,
@@ -138,6 +145,27 @@ function withToolLoopRetry(retry: ModelPrice, recipe: ChainRecipe): ChainRecipe 
   };
 }
 
+/**
+ * Claude and OpenAI at the feature's tier, in the order its live evals chose, before Gemini: their
+ * monthly API credits expire unused. Then the paid Gemini key, the free pool and Groq. OpenCode Go
+ * joins only after its own eval. A provider without its key drops out at call time.
+ */
+function creditsFirst(credits: readonly ProviderId[], { groq = true } = {}): ChainRecipe {
+  return (primary) => {
+    const [free, paid] = geminiSteps(primary, primary.timeoutMs);
+    return [
+      ...credits.flatMap((id) => tierStep(id, primary)),
+      paid,
+      free,
+      ...(groq ? tierStep('groq', primary) : []),
+    ];
+  };
+}
+
+const CREDITS_FIRST = creditsFirst(['anthropic', 'openai']);
+const OPENAI_FIRST = creditsFirst(['openai', 'anthropic']);
+const OPENAI_FIRST_NO_GROQ = creditsFirst(['openai', 'anthropic'], { groq: false });
+
 /** Room for a retried primary attempt plus one fallback attempt. */
 const DEADLINE_ATTEMPTS = 3;
 
@@ -162,24 +190,6 @@ const PROVIDER_TIER_MODELS: Partial<
   groq: { flash_lite: GROQ_FALLBACK_MODEL, flash: GROQ_FALLBACK_MODEL },
 };
 
-/**
- * Features whose prompts carry no guest personal data (listing content, aggregates, the probe).
- * Every other feature, including new ones, counts as guest data and never reaches a provider
- * without `guestDataAllowed`.
- */
-const NO_GUEST_DATA_FEATURES: ReadonlySet<AiFeature> = new Set([
-  'ai_integration_verify',
-  'marketing_caption',
-  'marketing_template',
-  'marketing_image_prompt_enhance',
-  'marketing_video_prompt_enhance',
-  'marketing_image_generate',
-  'marketing_video_generate',
-  'marketing_plan_brief',
-  'marketing_trends_classify',
-  'smart_pricing',
-]);
-
 /** Voice-preview TTS models, tried in order (not host-billed; see geminiLiveVoicePreview.ts). */
 export const GEMINI_TTS_PREVIEW_MODELS = [
   'gemini-2.5-flash-preview-tts',
@@ -199,6 +209,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 768,
     thinkingBudget: 0,
     timeoutMs: 60000,
+    pii: true,
     chain: GEMINI_THEN_GROQ,
   },
   receipt_validation: {
@@ -209,7 +220,8 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    chain: GEMINI_THEN_GROQ,
+    pii: true,
+    chain: CREDITS_FIRST,
   },
   inbox_suggest: {
     model: 'gemini-3.1-flash-lite',
@@ -219,6 +231,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 25000,
+    pii: true,
     chain: withToolLoopRetry(GEMINI_2_5_FLASH, GEMINI_THEN_GROQ),
   },
   inbox_auto_reply: {
@@ -229,6 +242,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 25000,
+    pii: true,
     chain: withToolLoopRetry(GEMINI_2_5_FLASH, GEMINI_THEN_GROQ),
   },
   marketing_caption: {
@@ -239,6 +253,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 256,
     thinkingBudget: 0,
     timeoutMs: 20000,
+    pii: false,
     chain: GEMINI_THEN_GROQ,
   },
   marketing_template: {
@@ -249,6 +264,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 1024,
     thinkingBudget: 0,
     timeoutMs: 45000,
+    pii: false,
     chain: GEMINI_THEN_GROQ,
   },
   // Rewrites the host's short Generate-tab prompt into a full scene description
@@ -263,6 +279,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 8000,
+    pii: false,
     chain: GEMINI_ONLY,
   },
   // Writes the Veo shot description, looking at the start-frame photo when there is one —
@@ -275,6 +292,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 10000,
+    pii: false,
     chain: GEMINI_ONLY,
   },
   import_column_map: {
@@ -285,7 +303,8 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 1024,
     thinkingBudget: 0,
     timeoutMs: 18000,
-    chain: GEMINI_THEN_GROQ,
+    pii: true,
+    chain: CREDITS_FIRST,
   },
   voice_polish: {
     model: 'gemini-3.1-flash-lite',
@@ -295,6 +314,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 20000,
+    pii: true,
     chain: GEMINI_ONLY,
   },
   ai_integration_verify: {
@@ -305,6 +325,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 16,
     thinkingBudget: 0,
     timeoutMs: 10000,
+    pii: false,
     chain: GEMINI_ONLY,
   },
   booking_ai_summary_guests: {
@@ -315,7 +336,8 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    chain: GEMINI_THEN_GROQ,
+    pii: true,
+    chain: creditsFirst(['openai']),
   },
   booking_ai_summary_pets: {
     model: 'gemini-2.5-flash',
@@ -325,7 +347,8 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    chain: GEMINI_THEN_GROQ,
+    pii: true,
+    chain: OPENAI_FIRST,
   },
   booking_ai_summary_pricing: {
     model: 'gemini-2.5-flash',
@@ -335,7 +358,8 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 512,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    chain: GEMINI_THEN_GROQ,
+    pii: true,
+    chain: OPENAI_FIRST,
   },
   voice_receptionist: {
     model: GEMINI_LIVE_MODEL,
@@ -345,6 +369,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 1024,
     thinkingBudget: 0,
     timeoutMs: 15000,
+    pii: true,
     chain: GEMINI_ONLY,
   },
   dashboard_assistant: {
@@ -355,6 +380,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 2048,
     thinkingBudget: 0,
     timeoutMs: 45000,
+    pii: true,
     chain: GEMINI_ONLY,
   },
   // Picked once at turn start by modelPolicy.ts for a complex multi-intent / write turn — same
@@ -368,6 +394,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 4096,
     thinkingBudget: 2048,
     timeoutMs: 45000,
+    pii: true,
     chain: GEMINI_ONLY,
   },
   smart_pricing: {
@@ -378,7 +405,8 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 768,
     thinkingBudget: 0,
     timeoutMs: 30000,
-    chain: GEMINI_ONLY,
+    pii: false,
+    chain: OPENAI_FIRST_NO_GROQ,
   },
   host_analytics: {
     model: 'gemini-2.5-flash',
@@ -388,7 +416,8 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 1024,
     thinkingBudget: 0,
     timeoutMs: 45000,
-    chain: GEMINI_ONLY,
+    pii: true,
+    chain: creditsFirst(['openai'], { groq: false }),
   },
   agent_triage: {
     model: 'gemini-3.1-flash-lite',
@@ -398,6 +427,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 1024,
     thinkingBudget: 0,
     timeoutMs: 25000,
+    pii: true,
     chain: GEMINI_THEN_GROQ,
   },
   agent_revise: {
@@ -408,6 +438,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 768,
     thinkingBudget: 0,
     timeoutMs: 20000,
+    pii: true,
     chain: GEMINI_THEN_GROQ,
   },
   review_draft: {
@@ -418,6 +449,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 256,
     thinkingBudget: 0,
     timeoutMs: 20000,
+    pii: true,
     chain: GEMINI_THEN_GROQ,
   },
   // Media generation is priced from MARKETING_IMAGE_MODELS / MARKETING_VIDEO_MODELS
@@ -432,6 +464,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 8192,
     thinkingBudget: 0,
     timeoutMs: 45000,
+    pii: false,
     chain: GEMINI_ONLY,
   },
   marketing_plan_brief: {
@@ -445,6 +478,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 2048,
     thinkingBudget: 0,
     timeoutMs: 45000,
+    pii: false,
     chain: GEMINI_THEN_GROQ,
   },
   marketing_video_generate: {
@@ -455,6 +489,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 0,
     thinkingBudget: 0,
     timeoutMs: 30000,
+    pii: false,
     chain: GEMINI_ONLY,
   },
   // Daily Marketing Trends classify pass: one ungrounded call a day over the
@@ -468,6 +503,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 8192,
     thinkingBudget: 0,
     timeoutMs: 45000,
+    pii: false,
     chain: GEMINI_THEN_GROQ,
   },
   // Speech to text for Videos auto captions (Groq Whisper, word timestamps). Priced per hour of
@@ -481,6 +517,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     defaultMaxOutputTokens: 0,
     thinkingBudget: 0,
     timeoutMs: 60000,
+    pii: true,
     chain: GEMINI_ONLY,
   },
 };
@@ -501,7 +538,7 @@ export function getModelConfig(feature: AiFeature): AiModelConfig {
   const override = env(featureKey) || env('GEMINI_MODEL_OVERRIDE');
   const model = override ?? base.model;
   const allowed = (steps: ChainStep[]) =>
-    steps.filter((step) => NO_GUEST_DATA_FEATURES.has(feature) || allowsGuestData(step.provider));
+    steps.filter((step) => !base.pii || allowsPii(step.provider));
   const chain = allowed(recipe({ ...base, model }));
   const overridden = allowed(applyChainOverride(feature, { ...base, model }, chain));
   return {
@@ -510,6 +547,13 @@ export function getModelConfig(feature: AiFeature): AiModelConfig {
     chain: overridden.some((step) => !step.toolLoopOnly) ? overridden : chain,
     deadlineMs: base.timeoutMs * DEADLINE_ATTEMPTS,
   };
+}
+
+/** True when a step of the `ai_integration_verify` chain has a key, i.e. the probe can run. */
+export function isAiVerifyChainConfigured(): boolean {
+  return getModelConfig('ai_integration_verify').chain.some((step) =>
+    isProviderConfigured(step.provider)
+  );
 }
 
 function env(name: string): string | undefined {
@@ -555,6 +599,24 @@ export function estimateTokenCostUsd(
   return Math.round((input + output) * 1_000_000) / 1_000_000;
 }
 
+/**
+ * The cost a host's credits are charged for an answer from another provider: that step's cost,
+ * capped at what the feature's own Gemini model would have cost for the same call (`gemini` is
+ * `geminiTokenFloor`). Moving a feature to Claude or OpenAI first never raises what hosts pay;
+ * the platform absorbs the difference (#787, #935). The real cost is still recorded.
+ */
+export function hostCostUsd(
+  feature: AiFeature,
+  step: Pick<ChainStep, 'inputUsdPer1M' | 'outputUsdPer1M'>,
+  used: TokenCount,
+  gemini: TokenCount
+): number {
+  return Math.min(
+    estimateTokenCostUsd(step, used.inputTokens, used.outputTokens),
+    estimateTokenCostUsd(getModelConfig(feature), gemini.inputTokens, gemini.outputTokens)
+  );
+}
+
 export function isValidAiFeature(value: string): value is AiFeature {
   return (AI_FEATURES as readonly string[]).includes(value);
 }
@@ -572,7 +634,7 @@ export function isValidAiFeature(value: string): value is AiFeature {
 
 export type MarketingGenerationTier = 'draft' | 'standard' | 'premium';
 
-export type AiImageModelConfig = Omit<AiModelConfig, 'chain' | 'deadlineMs'> & {
+export type AiImageModelConfig = Omit<AiModelConfig, 'chain' | 'deadlineMs' | 'pii'> & {
   /** Total reference images the model accepts in one request. */
   maxReferenceImages: number;
   allowedSizes: readonly string[];

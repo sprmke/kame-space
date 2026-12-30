@@ -1,5 +1,5 @@
 /**
- * Shapes the `super_admin_agent_health` rollup (migration 20261352000300) for the agent health
+ * Shapes the `super_admin_agent_health` rollup (migration 20261356000300) for the agent health
  * card on the AI Usage tab. Mirror of the response type:
  * ui/.../super-admin/hooks/useSuperAdminAiUsage.ts#AgentHealth.
  */

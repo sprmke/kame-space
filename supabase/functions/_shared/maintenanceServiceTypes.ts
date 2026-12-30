@@ -6,9 +6,7 @@ export const MAINTENANCE_PRIORITIES = ['urgent', 'high', 'normal', 'low'] as con
 export type MaintenancePriority = (typeof MAINTENANCE_PRIORITIES)[number];
 
 export function isMaintenancePriority(value: unknown): value is MaintenancePriority {
-  return (
-    typeof value === 'string' && (MAINTENANCE_PRIORITIES as readonly string[]).includes(value)
-  );
+  return typeof value === 'string' && (MAINTENANCE_PRIORITIES as readonly string[]).includes(value);
 }
 
 export type MaintenanceItemRow = {

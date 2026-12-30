@@ -2,7 +2,7 @@
 title: 'Split code into chunks'
 status: active
 tags: [workflow, planned, production-readiness, performance, bundle]
-updated: 2026-11-06
+updated: 2026-12-30
 stage: in-progress
 kind: plan
 origin_stage: planned
@@ -26,7 +26,7 @@ The heavy lifting is **already shipped** by [`pre-production-launch-audit.md`](.
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | Route-level lazy loading     | 123 `React.lazy` / `= lazy(` sites across `ui/src`                                                         |
 | 12 vendor `manualChunks`     | `ui/vite.config.ts:265-305` — react, query, supabase, motion, icons, forms, date, observability, ui, radix |
-| Entry + initial budget in CI | `scripts/performance/check-initial-bundle-budget.mjs` (entry ≤ 500 KiB gzip, initial ≤ 1200 KiB gzip)      |
+| Entry + initial budget in CI | `scripts/performance/check-initial-bundle-budget.mjs` (entry ≤ 266 KiB gzip, initial ≤ 676 KiB gzip)       |
 | Component-level splits       | Polotno design studio, mediabunny encoders, html2canvas                                                    |
 
 **This doc is not "add code splitting."** It is: prove the split is correct per persona, close the chunks that are still mis-assigned, and stop the four remaining monolith risks.
