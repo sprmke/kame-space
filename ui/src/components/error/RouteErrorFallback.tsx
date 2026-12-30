@@ -31,13 +31,10 @@ export function RouteErrorFallback() {
   useEffect(() => {
     const error = toError(routeError);
     if (isChunkLoadError(error)) {
-      if (reloadForChunkError()) return;
-      const report = chunkFailureReport(error);
-      if (report) {
-        console.error('[RouteErrorFallback]', error);
-        setReference(report.reference);
-        return;
-      }
+      if (reloadForChunkError({ cause: error })) return;
+      console.error('[RouteErrorFallback]', error);
+      setReference(chunkFailureReport(error)?.reference);
+      return;
     }
     // A 404 is a user outcome, not a fault. The router already renders its own page for
     // it, and paging on every bad link trains people to ignore alerts.

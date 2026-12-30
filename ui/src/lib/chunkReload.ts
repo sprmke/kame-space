@@ -1,4 +1,6 @@
-import { captureError } from '@/lib/sentry/capture';
+import type { ErrorInfo } from 'react';
+
+import { captureError, type reactRootErrorHandlers } from '@/lib/sentry/capture';
 
 import { PWA_VERSION_URL } from '@/pwa/shared';
 
@@ -87,34 +89,62 @@ type ReloadDeps = {
   reload?: () => void;
   /** Injectable for tests; unregisters stale workers, then reloads. */
   reset?: (reload: () => void) => void;
-  /** The original browser error from Vite's preloadError event, kept as the report cause. */
+  /** The original browser error, from Vite's preloadError event or the error boundary. */
   cause?: unknown;
 };
 
 type ChunkFailureReport = {
   kind: 'offline' | 'give-up';
-  at: number;
+  cause: unknown;
   reference?: string;
-  cause?: unknown;
 };
 
-/** What this document already reported, so the preload listener and a boundary report once. */
-const failureReports = new Map<string, ChunkFailureReport>();
+/** Failures already reported, per document. This module is the only reporter for them. */
+const failureReports = new Map<string, ChunkFailureReport[]>();
+
+/** Errors recovery has taken over: it either reports them itself or is about to reload. */
+const managedErrors = new WeakSet<object>();
+
+/** The report filed for exactly this error; its ID goes on the crash screen. */
+export function chunkFailureReport(
+  error: unknown,
+  pageId: string = PAGE_ID
+): ChunkFailureReport | null {
+  return failureReports.get(pageId)?.find((report) => report.cause === error) ?? null;
+}
+
+function reportChunkFailure(
+  pageId: string,
+  kind: ChunkFailureReport['kind'],
+  cause: unknown,
+  capture: () => string | undefined
+): void {
+  const reports = failureReports.get(pageId) ?? [];
+  // Sentry's Dedupe drops a second event with the same message but still returns an ID for
+  // it, so failures with the same message share the reference that was really sent.
+  const filed =
+    reports.find((report) => report.cause === cause) ??
+    reports.find((report) => report.kind === kind && String(report.cause) === String(cause));
+  const reference = filed ? filed.reference : capture();
+  failureReports.set(pageId, [...reports, { kind, cause, reference }]);
+}
 
 /**
- * The report already filed for this document's chunk failure; its ID goes on the crash screen.
- * Pass the error on screen: a report about a different failure does not match it.
+ * Keeps React's root error handlers out of failures recovery owns, so each is reported once.
+ * Every other error still reaches the handler.
  */
-export function chunkFailureReport(
-  error?: unknown,
-  pageId: string = PAGE_ID,
-  now: number = Date.now()
-): ChunkFailureReport | null {
-  const report = failureReports.get(pageId);
-  if (!report) return null;
-  if (error !== undefined && report.cause !== undefined && report.cause !== error) return null;
-  // A give-up lasts as long as the document: retrying would not change the outcome.
-  return report.kind === 'give-up' || now - report.at < RELOAD_WINDOW_MS ? report : null;
+export function withChunkRecovery(
+  handlers: ReturnType<typeof reactRootErrorHandlers>
+): ReturnType<typeof reactRootErrorHandlers> {
+  return Object.fromEntries(
+    Object.entries(handlers).map(([name, handler]) => [
+      name,
+      (error: unknown, info: ErrorInfo) => {
+        if (typeof error === 'object' && error !== null && managedErrors.has(error)) return;
+        handler(error, info);
+      },
+    ])
+  );
 }
 
 function sessionStorageOrNull(): Pick<Storage, 'getItem' | 'setItem'> | null {
@@ -210,39 +240,42 @@ export function reloadForChunkError(deps: ReloadDeps = {}): boolean {
   const reload = deps.reload ?? (() => window.location.reload());
   const online = deps.online ?? (typeof navigator === 'undefined' || navigator.onLine !== false);
 
+  const { cause } = deps;
+  if (typeof cause === 'object' && cause !== null) managedErrors.add(cause);
+
   // Offline a reload cannot fetch the missing chunk, and the second stage would
   // unregister the worker that is serving the shell. Let the caller show its error UI.
-  const reported = chunkFailureReport(undefined, pageId, now);
   if (!online) {
-    if (!reported) {
-      const reference = captureError(new Error('Chunk load failed while offline'), {
+    reportChunkFailure(pageId, 'offline', cause, () =>
+      captureError(new Error('Chunk load failed while offline'), {
         level: 'warning',
         tags: { chunk_load: 'offline' },
         fingerprint: ['chunk_load', 'offline'],
-      });
-      failureReports.set(pageId, { kind: 'offline', at: now, reference, cause: deps.cause });
-    }
+      })
+    );
     return false;
   }
-  if (reported?.kind === 'give-up') return false;
 
+  // A give-up lasts as long as the document: retrying would not change the outcome.
+  const gaveUp = failureReports.get(pageId)?.some((report) => report.kind === 'give-up');
   const { action, state } = decideChunkRecovery(readState(storage), now, pageId);
-  if (action === 'handled') return true;
-  if (action === 'give-up') {
-    const giveUp = new Error(
-      'Chunk load still failing after a reload and a worker reset'
-    ) as Error & {
-      cause?: unknown;
-    };
-    if (deps.cause !== undefined) giveUp.cause = deps.cause;
-    const reference = captureError(giveUp, {
-      level: 'error',
-      tags: { chunk_load: 'repeat_failure' },
-      fingerprint: ['chunk_load', 'repeat_failure'],
+  if (gaveUp || action === 'give-up') {
+    reportChunkFailure(pageId, 'give-up', cause, () => {
+      const giveUp = new Error(
+        'Chunk load still failing after a reload and a worker reset'
+      ) as Error & {
+        cause?: unknown;
+      };
+      if (cause !== undefined) giveUp.cause = cause;
+      return captureError(giveUp, {
+        level: 'error',
+        tags: { chunk_load: 'repeat_failure' },
+        fingerprint: ['chunk_load', 'repeat_failure'],
+      });
     });
-    failureReports.set(pageId, { kind: 'give-up', at: now, reference, cause: deps.cause });
     return false;
   }
+  if (action === 'handled') return true;
 
   writeState(storage, state);
   if (action === 'reload') {

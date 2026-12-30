@@ -213,10 +213,10 @@ describe('installChunkErrorRecovery', () => {
   });
 
   it('reports a give-up once per document when the boundary calls recovery again', async () => {
-    const { capture, loadRoute } = await setUpGiveUp();
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
     await loadRoute().catch(() => undefined);
     const { reloadForChunkError } = await import('@/lib/chunkReload');
-    expect(reloadForChunkError()).toBe(false);
+    expect(reloadForChunkError({ cause: browserError })).toBe(false);
     expect(capture).toHaveBeenCalledTimes(1);
   });
 
@@ -235,20 +235,103 @@ describe('installChunkErrorRecovery', () => {
   });
 
   it('hands the give-up report ID to the crash screen', async () => {
-    const { capture, loadRoute } = await setUpGiveUp();
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
     capture.mockReturnValue('event-1');
     await loadRoute().catch(() => undefined);
     const { chunkFailureReport } = await import('@/lib/chunkReload');
-    expect(chunkFailureReport(undefined)).toMatchObject({ reference: 'event-1' });
+    expect(chunkFailureReport(browserError)).toMatchObject({ reference: 'event-1' });
   });
 
   it('warns once when the preload listener and the boundary both see an offline failure', async () => {
-    const { capture, loadRoute } = await setUpGiveUp();
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
     vi.stubGlobal('navigator', { onLine: false });
     await loadRoute().catch(() => undefined);
     const { reloadForChunkError } = await import('@/lib/chunkReload');
-    expect(reloadForChunkError()).toBe(false);
+    expect(reloadForChunkError({ cause: browserError })).toBe(false);
     expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the script failure its own report when its stylesheet failed first', async () => {
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
+    capture.mockReturnValueOnce('css-event').mockReturnValueOnce('script-event');
+    const cssError = new Error('Unable to preload CSS for /assets/page.css');
+    window.dispatchEvent(
+      Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload: cssError })
+    );
+    await loadRoute().catch(() => undefined);
+    const { chunkFailureReport } = await import('@/lib/chunkReload');
+    expect(chunkFailureReport(cssError)).toMatchObject({ reference: 'css-event' });
+    expect(chunkFailureReport(browserError)).toMatchObject({ reference: 'script-event' });
+    expect(capture).toHaveBeenCalledTimes(2);
+  });
+
+  it('never matches a report that has no cause to another error', async () => {
+    await setUpGiveUp();
+    const { chunkFailureReport, reloadForChunkError } = await import('@/lib/chunkReload');
+    expect(reloadForChunkError()).toBe(false);
+    expect(chunkFailureReport(new TypeError('Importing a module script failed.'))).toBeNull();
+  });
+
+  it('reports the same offline failure once, however long the page stays open', async () => {
+    const { capture, loadRoute } = await setUpGiveUp();
+    vi.stubGlobal('navigator', { onLine: false });
+    await loadRoute().catch(() => undefined);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    await loadRoute().catch(() => undefined);
+    vi.restoreAllMocks();
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares the first report between failures Sentry cannot tell apart', async () => {
+    const { capture, loadRoute } = await setUpGiveUp();
+    capture.mockReturnValueOnce('event-1').mockReturnValueOnce('dropped-by-dedupe');
+    await loadRoute().catch(() => undefined);
+    const { chunkFailureReport, reloadForChunkError } = await import('@/lib/chunkReload');
+    const sameMessage = new TypeError('Importing a module script failed.');
+    expect(reloadForChunkError({ cause: sameMessage })).toBe(false);
+    expect(chunkFailureReport(sameMessage)).toMatchObject({ reference: 'event-1' });
+  });
+
+  it.each([
+    ['given up', undefined],
+    ['reloading', 'null'],
+  ])('keeps the React root handler out while recovery has %s', async (_name, state) => {
+    const { browserError, loadRoute } = await setUpGiveUp();
+    if (state) window.sessionStorage.setItem('kh-chunk-reload-at', state);
+    const { withChunkRecovery } = await import('@/lib/chunkReload');
+    const capture = vi.fn();
+    const handlers = withChunkRecovery({ onCaughtError: capture, onUncaughtError: capture });
+    await loadRoute().catch(() => undefined);
+    handlers.onCaughtError?.(browserError, {});
+    handlers.onUncaughtError?.(browserError, {});
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it('leaves every error recovery has not seen to the React root handler', async () => {
+    await setUpGiveUp();
+    const { withChunkRecovery } = await import('@/lib/chunkReload');
+    const capture = vi.fn();
+    const looksLikeAChunk = new SyntaxError("Unexpected token '<'");
+    withChunkRecovery({ onCaughtError: capture }).onCaughtError?.(looksLikeAChunk, {});
+    expect(capture).toHaveBeenCalledWith(looksLikeAChunk, {});
+    expect(withChunkRecovery({})).toEqual({});
+  });
+
+  it('shows the boundary the reference of the error it caught', async () => {
+    const { capture } = await setUpGiveUp();
+    capture.mockReturnValue('event-1');
+    const captureRenderError = vi.fn();
+    vi.doMock('@/lib/sentry/capture', () => ({ captureError: capture, captureRenderError }));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { AppErrorBoundary } = await import('@/components/error/AppErrorBoundary');
+    const boundary = new AppErrorBoundary({ children: null });
+    const setState = vi.spyOn(boundary, 'setState').mockImplementation(() => undefined);
+    const error = new TypeError('Importing a module script failed.');
+    boundary.componentDidCatch(error, { componentStack: '' });
+    vi.restoreAllMocks();
+    expect(capture.mock.calls[0]?.[0]).toMatchObject({ cause: error });
+    expect(setState).toHaveBeenCalledWith({ reference: 'event-1' });
+    expect(captureRenderError).not.toHaveBeenCalled();
   });
 });
 

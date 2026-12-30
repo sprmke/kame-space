@@ -9,7 +9,7 @@ import { PostHogProvider } from '@posthog/react';
 import { AppErrorBoundary } from '@/components/error/AppErrorBoundary';
 import { RouteErrorFallback } from '@/components/error/RouteErrorFallback';
 import { AppShell } from '@/components/routing/AppShell';
-import { installChunkErrorRecovery } from '@/lib/chunkReload';
+import { installChunkErrorRecovery, withChunkRecovery } from '@/lib/chunkReload';
 import { markBoot } from '@/lib/perf/bootMarks';
 import { bootstrapPostHogTelemetry } from '@/lib/posthog/bootstrapTelemetry';
 import { posthog } from '@/lib/posthog/client';
@@ -47,7 +47,10 @@ const router = wrapRouterForSentry(createBrowserRouter)([
   { path: '*', element: <AppShell />, errorElement: <RouteErrorFallback /> },
 ]);
 
-ReactDOM.createRoot(document.getElementById('root')!, reactRootErrorHandlers()).render(
+ReactDOM.createRoot(
+  document.getElementById('root')!,
+  withChunkRecovery(reactRootErrorHandlers())
+).render(
   <React.StrictMode>
     <AppErrorBoundary>
       <PostHogProvider client={posthog}>
