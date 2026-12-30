@@ -98,6 +98,7 @@ type Scenario = {
   hasPropertyAccess: boolean;
   booking: BookingFixture | null;
   broadcasts: string[];
+  broadcastResponse: string;
   broadcastLookupFails: boolean;
   claimedByParkingADuringBroadcastLookup: boolean;
   orgMember: Record<string, unknown> | null;
@@ -109,6 +110,7 @@ const DEFAULT_SCENARIO: Scenario = {
   hasPropertyAccess: true,
   booking: BOOKING_ROW,
   broadcasts: [],
+  broadcastResponse: 'pending',
   broadcastLookupFails: false,
   claimedByParkingADuringBroadcastLookup: false,
   orgMember: null,
@@ -212,7 +214,11 @@ globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
       scenario.booking = { ...scenario.booking, parking_id: PARKING_A, status: 'PENDING_PAYMENT' };
     }
     const pair = `${eqParam(url, 'booking_id')}:${eqParam(url, 'parking_id')}`;
-    return json(scenario.broadcasts.includes(pair) ? { id: 'broadcast-1' } : null);
+    return json(
+      scenario.broadcasts.includes(pair)
+        ? { id: 'broadcast-1', response: scenario.broadcastResponse }
+        : null
+    );
   }
 
   return json({ message: `unexpected fetch ${url}` }, 599);
@@ -332,6 +338,46 @@ Deno.test('get-booking parking scope returns a broadcast request with role redac
   assertEquals(body.data.primary_guest_name, 'Test Parking Guest');
   assertEquals(body.data.guest_form_token, null);
 });
+
+for (const broadcastResponse of ['declined', 'expired', 'claimed']) {
+  Deno.test(
+    `get-booking parking scope gives a ${broadcastResponse} offer no guest details`,
+    async () => {
+      resetScenario({
+        ...ORG_B_OWNER,
+        booking: UNCLAIMED_PARKING_REQUEST,
+        broadcasts: [`${UNCLAIMED_PARKING_REQUEST.id}:${PARKING_B}`],
+        broadcastResponse,
+      });
+      for (const format of ['&format=row', '']) {
+        const response = await getBooking(
+          `booking_id=${UNCLAIMED_PARKING_REQUEST.id}&parking_id=${PARKING_B}${format}`
+        );
+        const text = await response.text();
+        assertEquals(response.status, 200);
+        assert(!text.includes('Test Parking Guest'));
+        assertEquals(Object.keys(JSON.parse(text).data).sort(), [
+          'check_in_date',
+          'check_out_date',
+          'id',
+          'status',
+        ]);
+      }
+    }
+  );
+}
+
+Deno.test(
+  'get-booking parking scope answers 404, not 500, for another org booking when the lookup fails',
+  async () => {
+    resetScenario({ ...ORG_B_OWNER, booking: ORG_A_PROPERTY_BOOKING, broadcastLookupFails: true });
+    const response = await getBooking(
+      `booking_id=${ORG_A_PROPERTY_BOOKING.id}&parking_id=${PARKING_B}&format=row`
+    );
+    assertEquals(response.status, 404);
+    await response.body?.cancel();
+  }
+);
 
 Deno.test('get-booking parking scope answers 500 when the broadcast lookup fails', async () => {
   resetScenario({

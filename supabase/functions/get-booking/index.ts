@@ -57,22 +57,28 @@ async function loadBookingById(bookingId: string): Promise<LoadedBooking | null>
   return data as LoadedBooking;
 }
 
-/** null when the lookup failed; a booking claimed by this parking does not need it. */
-async function wasBroadcastToParking(
+/** This parking's answer to the broadcast; null when it was never offered the booking. */
+async function broadcastOffer(
   bookingId: string,
   parkingId: string
-): Promise<boolean | null> {
+): Promise<{ response: string | null; failed: boolean }> {
   const { data, error } = await createServiceClient()
     .from('parking_booking_broadcasts')
-    .select('id')
+    .select('response')
     .eq('booking_id', bookingId)
     .eq('parking_id', parkingId)
     .maybeSingle();
   if (error) {
     console.error('[get-booking] parking broadcast lookup failed:', error.message);
-    return null;
+    return { response: null, failed: true };
   }
-  return data != null;
+  return { response: data?.response ?? null, failed: false };
+}
+
+/** What a parking that no longer has a live offer may see: enough to say so, no guest details. */
+function pastOfferSummary(booking: LoadedBooking) {
+  const { id, status, check_in_date, check_out_date } = booking;
+  return { id, status, check_in_date, check_out_date };
 }
 
 serveAuthenticated('get-booking', async (req) => {
@@ -112,20 +118,24 @@ serveAuthenticated('get-booking', async (req) => {
   } else if (explicitParkingId) {
     const access = await verifyParkingTeamAccess(req, explicitParkingId, 'bookings:view');
     callerPermissions = access.permissions;
-    const wasBroadcastHere = await wasBroadcastToParking(bookingId, explicitParkingId);
+    const offer = await broadcastOffer(bookingId, explicitParkingId);
     booking = await loadBookingById(bookingId);
     if (!booking) {
       return jsonError(req, 'Booking not found', 404);
     }
-    const isClaimedHere = booking.parking_id === explicitParkingId;
-    if (!isClaimedHere) {
-      if (wasBroadcastHere === null) {
+    if (booking.parking_id !== explicitParkingId) {
+      // A booking with a property or another parking is out of scope whatever the lookup said.
+      if (booking.parking_id != null || booking.property_id != null) {
+        return jsonError(req, 'Booking not found', 404);
+      }
+      if (offer.failed) {
         throw internalError('Could not verify parking access');
       }
-      const isUnclaimedBroadcastHere =
-        wasBroadcastHere && booking.parking_id == null && booking.property_id == null;
-      if (!isUnclaimedBroadcastHere) {
+      if (offer.response == null) {
         return jsonError(req, 'Booking not found', 404);
+      }
+      if (offer.response !== 'pending') {
+        return jsonSuccess(req, pastOfferSummary(booking));
       }
     }
   } else if (orgSlug || orgId) {
