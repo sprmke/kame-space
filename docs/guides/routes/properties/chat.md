@@ -149,7 +149,11 @@ end, so one-frame flips never show. The booth stays in place from the disclosure
 call; the panel fades in and out, and captions keep a stable id while they stream. **Avatar fallback
 (2026-11-23):** the 3D rig is wrapped in an error boundary because `three.js` can fail to obtain a GL
 context even when a plain probe succeeds. The booth and the lazy-load fallback both show the shipped
-turtle poster, so a blocked or software renderer never leaves a blank disc. **Screen readers
+turtle poster, so a blocked or software renderer never leaves a blank disc. **WebGL probe
+(2026-12-15, #709):** the probe runs once per booth mount and releases its context at once (a probe
+per render piled up contexts until Chromium dropped the rig's). A software renderer (SwiftShader,
+llvmpipe, Windows WARP, or a context with a major performance caveat) gets the poster instead of the
+3D rig, because building the rig on the CPU froze the page for seconds and stalled the call timers. **Screen readers
 (2026-11-23):** each completed receptionist caption is announced once through a visually hidden
 polite region; the pre-call close control is an X (panel close), not a hang-up icon.
 

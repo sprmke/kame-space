@@ -28,6 +28,12 @@ fi
     cat "$ROOT/supabase/.env.local"
     echo ""
   fi
+  # Stand-ins for the local stack only, so a fresh setup can submit the guest form and open trip
+  # links (#724). A value in supabase/.env.local wins; hosted projects set real secrets.
+  for key in IDENTITY_HASH_PEPPER GUEST_BOOKING_ACCESS_SECRET; do
+    grep -qE "^${key}=.+" "$ROOT/supabase/.env.local" 2>/dev/null ||
+      echo "${key}=local-dev-only-not-a-secret-${key}"
+  done
   echo "API_URL=${SUPABASE_URL}"
   echo "SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}"
   # CLI skips SUPABASE_* names in the edge container — duplicate public origin here.

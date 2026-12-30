@@ -6,10 +6,11 @@
 
 import { createClient } from './supabaseJs.ts';
 
+import type { AiProvider } from './ai/providers.ts';
 import type { AiFeature } from './aiModelRouter.ts';
 
 export type AiCacheEntry = {
-  provider: 'gemini' | 'groq';
+  provider: AiProvider;
   model: string;
   responseText: string;
   inputTokens: number;
@@ -65,7 +66,7 @@ export async function getCachedAiResponse(
   }
   if (!data) return null;
   return {
-    provider: data.provider as 'gemini' | 'groq',
+    provider: data.provider as AiProvider,
     model: data.model as string,
     responseText: data.response_text as string,
     inputTokens: Number(data.input_tokens ?? 0),

@@ -207,6 +207,8 @@ function e2eAppSettingsPayload() {
       secretsEncryptionKeyConfigured: false,
       geminiApiKeyConfigured: false,
       groqApiKeyConfigured: false,
+      aiProviders: [],
+      aiVerifyReady: false,
     },
     externalReviews: [],
     vouchersEnabled: true,

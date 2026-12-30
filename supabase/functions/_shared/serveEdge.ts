@@ -1,4 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+import { readAgentToken } from './agentAccess/agentAuth.ts';
+import { runAgentRequest } from './agentAccess/pipeline.ts';
 import { type AdminUser, verifyAdminJwt } from './auth.ts';
 import { type AuthenticatedUser, verifyAuthenticatedUser } from './orgAuth.ts';
 import { verifySuperAdminJwt } from './superAdminAuth.ts';
@@ -132,9 +134,15 @@ const EDGE_HANDLER_TEST_ENV = 'EDGE_HANDLER_TEST';
 const mountedEdgeHandlers = new Map<string, (req: Request) => Promise<Response>>();
 
 function mountEdgeHandler(logPrefix: string, handler: (req: Request) => Promise<Response>): void {
-  mountedEdgeHandlers.set(logPrefix, handler);
+  // Every wrapper mounts here, so no function can be reached with an agent token without
+  // passing the agent registry first.
+  const guarded = (req: Request) =>
+    req.method !== 'OPTIONS' && readAgentToken(req) !== null
+      ? runAgentRequest(req, logPrefix, handler)
+      : handler(req);
+  mountedEdgeHandlers.set(logPrefix, guarded);
   if (Deno.env.get(EDGE_HANDLER_TEST_ENV) === '1') return;
-  serve(handler);
+  serve(guarded);
 }
 
 /** Test-only accessor: the composed handler behind a mounted `serve*` wrapper. */
@@ -270,23 +278,14 @@ export function serveCronPost(
       const startedAt = Date.now();
       let result: Record<string, unknown>;
       try {
-        const raw = (await run()) as Record<string, unknown> & { __heartbeatError?: unknown };
-        const { __heartbeatError, ...publicResult } = raw;
-        result = publicResult;
-        // A run can report a degraded pass (e.g. a soft-skipped query): the HTTP response
-        // stays 200 without a Sentry issue, but the heartbeat still records a failure so
-        // repeated degraded runs reach the health threshold.
-        if (typeof __heartbeatError === 'string' && __heartbeatError) {
-          await recordJobHeartbeat(logPrefix, { ok: false, startedAt, error: __heartbeatError });
-        } else {
-          await recordJobHeartbeat(logPrefix, { ok: true, startedAt });
-        }
+        result = await run();
       } catch (error) {
         // Record the failed run before the outer handler logs it, so the health page sees
         // consecutive failures instead of a stalled "no runs yet" row.
         await recordJobHeartbeat(logPrefix, { ok: false, startedAt, error });
         throw error;
       }
+      await recordJobHeartbeat(logPrefix, { ok: true, startedAt });
       if (cron) await sendCronCheckIn(cron, 'ok', { durationMs: Date.now() - startedAt });
       console.log(`[${logPrefix}]`, JSON.stringify(result));
       return jsonResponse(req, { success: true, ...result });

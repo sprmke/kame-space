@@ -865,35 +865,28 @@ export async function reapStaleVoiceReceptionistSessions(): Promise<{
   reaped: number;
   transcriptsDeleted: number;
   propertyStats: Array<{ propertyId: string; reaped: number; transcriptsDeleted: number }>;
-  /** Set when connectivity forced a soft skip, so the cron heartbeat records a failure. */
-  skippedReason?: string;
 }> {
   const sb = db();
   const connectingBefore = new Date(Date.now() - 2 * 60_000).toISOString();
   const activeBefore = new Date(Date.now() - 90_000).toISOString();
-  const { data, error } = await sb
-    .from('voice_receptionist_sessions')
-    .select(
-      'id, property_id, guest_user_id, conversation_id, started_at, ended_at, status, usage_recorded_at'
-    )
-    .or(
-      `and(status.in.(reserved,connecting),last_activity_at.lt.${connectingBefore}),and(status.eq.active,last_activity_at.lt.${activeBefore})`
-    )
-    .order('last_activity_at', { ascending: true })
-    .limit(200);
+  const loadStaleSessions = () =>
+    sb
+      .from('voice_receptionist_sessions')
+      .select(
+        'id, property_id, guest_user_id, conversation_id, started_at, ended_at, status, usage_recorded_at'
+      )
+      .or(
+        `and(status.in.(reserved,connecting),last_activity_at.lt.${connectingBefore}),and(status.eq.active,last_activity_at.lt.${activeBefore})`
+      )
+      .order('last_activity_at', { ascending: true })
+      .limit(200);
+  let { data, error } = await loadStaleSessions();
+  if (error && /error sending request|connection reset/i.test(error.message)) {
+    ({ data, error } = await loadStaleSessions());
+  }
   if (error) {
-    // Transient PostgREST connectivity (Deno "error sending request" / connection reset)
-    // is a platform blip. Soft-skip so the cron returns 200 and does not open a Sentry
-    // issue; a missing column or query bug still throws so health sees consecutive fails.
-    if (/error sending request|connection (?:reset|error)|timed out|dns error/i.test(error.message)) {
-      console.warn('[voiceReceptionistService] stale-session load skipped:', error.message);
-      return {
-        reaped: 0,
-        transcriptsDeleted: 0,
-        propertyStats: [],
-        skippedReason: error.message,
-      };
-    }
+    // Keep the database message: a missing column (unapplied migration) and a transient
+    // connection failure need different responses, and a generic string hides both.
     throw new Error(`Failed to load stale voice sessions: ${error.message}`);
   }
 

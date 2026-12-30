@@ -14,7 +14,6 @@
 import { z } from 'zod';
 
 import { generateStructured } from '../ai/llmClient.ts';
-import { estimateTokenCostUsd, getModelConfig } from '../aiModelRouter.ts';
 import {
   buildMarketingTrendsClassifyPrompt,
   MARKETING_TRENDS_PROMPT,
@@ -346,18 +345,13 @@ export async function runTrendClassify(
   });
 
   const shaped = shapeTrendClassifyOutput(result.data, inputs.map((input) => input.key));
-  const cost = estimateTokenCostUsd(
-    getModelConfig(FEATURE),
-    result.inputTokens ?? 0,
-    result.outputTokens ?? 0
-  );
   return {
     ...shaped,
     provider: result.provider ?? null,
     model: result.model ?? null,
     inputTokens: result.inputTokens ?? null,
     outputTokens: result.outputTokens ?? null,
-    estimatedCostUsd: cost,
+    estimatedCostUsd: result.estimatedCostUsd,
     error: null,
   };
 }
