@@ -509,13 +509,16 @@ servePublic('approval-email-webhook', async (req) => {
     // Resend inbound carries guest ID and pet documents, so a rotated secret stops approvals
     // silently. Resend always sends all three headers; anything less is a probe and pages no one.
     if (svixId && svixTimestamp && svixSignature.startsWith('v1,')) {
+      console.warn(
+        '[approval-email-webhook] Rejected a complete delivery: signature or timestamp not valid'
+      );
       await raiseOpsAlertAfterResponse({
         key: 'webhook:resend_inbound_signature',
         tier: 'p1',
         source: 'edge',
         title: 'Resend inbound signature rejected',
         summary:
-          'Guest document approvals may have stopped. In Resend, look for 403 responses on the webhook. If there are some, compare RESEND_INBOUND_WEBHOOK_SECRET with its signing secret. If they match, it was an expired timestamp: send it again. If there are none, it is probing traffic.',
+          'Guest document approvals may have stopped. In Resend, look for 403 responses on the webhook. If there are none, it is probing traffic. If there are some, compare RESEND_INBOUND_WEBHOOK_SECRET with its signing secret. If they match, check for an expired timestamp before resending.',
         context: { provider: 'resend', webhook: 'signature' },
       });
     } else {
