@@ -100,7 +100,9 @@ ui_pr_extract_body() {
 # start of a body line; prose mentioning the marker does not exempt a PR.
 ui_pr_body_has_ui_evidence_exemption() {
   local body="$1"
-  grep -Eqi '^[[:space:]]*ui-evidence:[[:space:]]*n/a([[:space:]]*([-:.(]|–|—)[[:space:]]*|[[:space:]]+)[[:alnum:]]' <<<"$body"
+  # A fenced block is an example, not a declaration.
+  awk '/^[[:space:]]*(```|~~~)/ { fenced = !fenced; next } !fenced' <<<"$body" |
+    grep -Ei '^[[:space:]]*ui-evidence:[[:space:]]*n/a([[:space:]]*([-:.(]|–|—)[[:space:]]*|[[:space:]]+)[[:alnum:]]' >/dev/null
 }
 
 ui_pr_body_has_screenshot_evidence() {

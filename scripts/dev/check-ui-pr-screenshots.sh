@@ -71,6 +71,11 @@ self_test() {
     echo "FAIL: inline --body mentioning ui-evidence N/A in prose should fail"
     fail=1
   fi
+  if ui_pr_body_has_screenshot_evidence $'Example:\n```\nui-evidence: N/A: no screen changed.\n```'; then
+    echo "FAIL: ui-evidence N/A inside a fenced example should fail"
+    fail=1
+  fi
+
   self_test_event_cases || fail=1
   if [[ "$fail" -ne 0 ]]; then
     exit 1
