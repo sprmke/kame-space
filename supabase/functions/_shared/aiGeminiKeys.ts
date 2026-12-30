@@ -22,6 +22,11 @@ export function getGroqApiKey(): string | null {
   return Deno.env.get('GROQ_API_KEY')?.trim() || null;
 }
 
+/**
+ * Output tokens include thinking: Google bills it at the output price but reports it outside
+ * `candidatesTokenCount` (total = prompt + tool-use prompt + thoughts + candidates):
+ * https://aistudio.google.com/api-reference/generate-content
+ */
 export function extractGeminiUsage(json: unknown): {
   inputTokens: number;
   outputTokens: number;
@@ -29,7 +34,8 @@ export function extractGeminiUsage(json: unknown): {
   const meta = (json as { usageMetadata?: Record<string, number> }).usageMetadata ?? {};
   const inputTokens = Number(meta.promptTokenCount ?? meta.prompt_token_count ?? 0) || 0;
   const outputTokens =
-    Number(meta.candidatesTokenCount ?? meta.candidates_token_count ?? 0) ||
+    (Number(meta.candidatesTokenCount ?? meta.candidates_token_count ?? 0) || 0) +
+      (Number(meta.thoughtsTokenCount ?? meta.thoughts_token_count ?? 0) || 0) ||
     Number(meta.totalTokenCount ?? 0) - inputTokens ||
     0;
   return { inputTokens: Math.max(0, inputTokens), outputTokens: Math.max(0, outputTokens) };

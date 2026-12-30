@@ -788,7 +788,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
       for (let round = 0; round < effectiveMaxRounds; round++) {
         assertTurnActive();
         const streamLiveText = round > 0 && emit != null;
-        let streamedPreview = '';
+        let previewStarted = false;
         const modelReq = {
           feature: turnFeature,
           prompt: DASHBOARD_ASSISTANT_PROMPT,
@@ -811,10 +811,12 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             ? generateWithToolsStream({
                 ...modelReq,
                 onTextDelta: (delta) => {
-                  if (!streamedPreview) emit?.({ type: 'text_start' });
-                  streamedPreview += delta;
+                  if (!previewStarted) emit?.({ type: 'text_start' });
+                  previewStarted = true;
                   emit?.({ type: 'text_chunk', delta });
                 },
+                // Empty, so the chat goes back to its progress steps.
+                onTextRetract: () => emit?.({ type: 'retract', fallbackText: '' }),
               })
             : generateWithTools(modelReq)
         );
@@ -825,13 +827,6 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           finalText = roundResult.text ?? '';
           break;
         }
-        if (streamedPreview) {
-          emit?.({
-            type: 'retract',
-            fallbackText: 'Working on the next step.',
-          });
-        }
-
         // Turn-level, not per-round: a write is judged against every write and every
         // guest-text read this whole turn, so spreading writes across rounds cannot dodge
         // escalation (docs/workflow/in-progress/agentic-ai-assistants.md, Phase 0).

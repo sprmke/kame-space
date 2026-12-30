@@ -37,8 +37,8 @@ export type AssistantStreamEvent =
   | { type: 'text_start' }
   | { type: 'text_chunk'; delta: string }
   /**
-   * Live-streamed text failed the deterministic guard after the fact: the client must replace
-   * the preview it already painted with `fallbackText` (the terminal `blocks` event follows).
+   * Live-streamed text was not the answer: the client replaces the preview with `fallbackText`.
+   * Sent empty, which brings back the progress steps (the terminal `blocks` event follows).
    */
   | { type: 'retract'; fallbackText: string }
   /** Phase timings for this turn; emitted right before the terminal `blocks` event. */
