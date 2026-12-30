@@ -21,7 +21,7 @@ import {
   useParkingBookingPayment,
   useResendParkingEndorsement,
 } from '@/features/dashboard/parking/hooks/useParkingPayments';
-import { isMyOfferOpen } from '@/features/dashboard/parking/lib/parkingOffer';
+import { isOfferClosed } from '@/features/dashboard/parking/lib/parkingOffer';
 import { useParkingPermissions } from '@/features/dashboard/team/hooks/useParkingPermissions';
 import { hasParkingPermission } from '@/features/dashboard/team/lib/parkingPermissions';
 import { useIsBelowLg } from '@/hooks/useMediaQuery';
@@ -106,17 +106,12 @@ export function ParkingBookingDetailPage() {
   const isBelowLg = useIsBelowLg();
   const { bookingId } = useParams<{ bookingId: string }>();
   const { parking, org, orgSlug, parkingSlug } = useParkingContext();
-  const { data: booking, isLoading, error } = useBooking(bookingId, { parkingId: parking.id });
-  const guestName = booking?.primary_guest_name || booking?.guest_facebook_name;
-  usePageTitle(
-    booking
-      ? parkingDashboardPageTitle(
-          org.name,
-          parking.name,
-          guestName ? `Booking: ${guestName}` : `Booking ${booking.id.slice(0, 8)}`
-        )
-      : undefined
-  );
+  const {
+    data: booking,
+    isLoading,
+    error,
+    refetch: refetchBooking,
+  } = useBooking(bookingId, { parkingId: parking.id });
   const transition = useTransitionParkingBooking(parking.id);
   const claim = useClaimParkingBooking(parking.id);
   const decline = useDeclineParkingBooking(parking.id);
@@ -134,6 +129,9 @@ export function ParkingBookingDetailPage() {
     parking.id,
     isPendingAcceptance
   );
+  useEffect(() => {
+    if (isPendingAcceptance && broadcastStatus?.response === 'claimed') void refetchBooking();
+  }, [isPendingAcceptance, broadcastStatus?.response, refetchBooking]);
   const { data: parkingAccess } = useParkingPermissions();
   const canEdit = hasParkingPermission(parkingAccess?.permissions, 'bookings:edit');
   const canViewFinance = hasParkingPermission(parkingAccess?.permissions, 'finance:view');
@@ -143,6 +141,24 @@ export function ParkingBookingDetailPage() {
     booking?.status === 'PENDING_HOST_ACCEPTANCE' ? booking?.parking_broadcast_expires_at : null
   );
 
+  const offerClosed = isOfferClosed({
+    closedByBooking: Boolean(booking?.offer_closed),
+    isPendingAcceptance,
+    response: broadcastStatus?.response,
+    expired: offerExpired,
+  });
+  const guestName = offerClosed
+    ? null
+    : booking?.primary_guest_name || booking?.guest_facebook_name;
+  usePageTitle(
+    booking
+      ? parkingDashboardPageTitle(
+          org.name,
+          parking.name,
+          guestName ? `Booking: ${guestName}` : `Booking ${booking.id.slice(0, 8)}`
+        )
+      : undefined
+  );
   const next = booking?.status ? NEXT_STATUS[String(booking.status)] : undefined;
   const canCancel =
     booking?.status &&
@@ -184,11 +200,11 @@ export function ParkingBookingDetailPage() {
   });
 
   const submitDecline = () => {
-    if (!booking) return;
+    if (!booking || offerClosed) return;
     decline.mutate({ bookingId: booking.id }, { onSuccess: () => setDeclineOpen(false) });
   };
 
-  if (isLoading || (isPendingAcceptance && broadcastLoading)) {
+  if (isLoading || (isPendingAcceptance && !booking?.offer_closed && broadcastLoading)) {
     return (
       <AdminMobilePage title="Booking" subtitle={parking.name} titleId="parking-booking-heading">
         <ParkingBookingDetailPageSkeleton />
@@ -215,14 +231,8 @@ export function ParkingBookingDetailPage() {
     );
   }
 
-  // The deadline can pass while the page is open, before the booking refetches.
-  const offerClosed = Boolean(booking.offer_closed) || (isPendingAcceptance && offerExpired);
-  const myBroadcastPending = isMyOfferOpen({
-    isPendingAcceptance,
-    offerClosed,
-    response: broadcastStatus?.response,
-    expired: offerExpired,
-  });
+  const myBroadcastPending =
+    isPendingAcceptance && !offerClosed && broadcastStatus?.response === 'pending';
   const busy = claim.isPending || decline.isPending;
   const vehicleLabel =
     [booking.car_brand_model, booking.car_color].filter(Boolean).join(' · ') || '-';
@@ -292,15 +302,16 @@ export function ParkingBookingDetailPage() {
         desktopActions={desktopActions}
       >
         <FloatingPanel padding="lg" className="space-y-5">
-          {(isPendingAcceptance ||
+          {!offerClosed &&
+          (isPendingAcceptance ||
             isPendingPayment ||
             booking.status === 'PENDING_REVIEW' ||
-            booking.status === 'READY_FOR_CHECKIN') && (
+            booking.status === 'READY_FOR_CHECKIN') ? (
             <ParkingFlowStepper
               steps={PARKING_STATUS_FLOW_STEPS}
               activeIndex={parkingStatusFlowIndex(String(booking.status))}
             />
-          )}
+          ) : null}
 
           <AnimatePresence initial={false}>
             {myBroadcastPending && booking.parking_broadcast_expires_at ? (
@@ -378,16 +389,16 @@ export function ParkingBookingDetailPage() {
             ) : null}
           </AnimatePresence>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={booking.status} label={bookingRowStatusLabel(booking)} />
-            {isPendingAcceptance && offerExpired ? (
-              <span className="text-destructive text-xs font-medium">Offer expired</span>
-            ) : isPendingAcceptance &&
+          {offerClosed ? null : (
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={booking.status} label={bookingRowStatusLabel(booking)} />
+              {isPendingAcceptance &&
               booking.parking_broadcast_expires_at &&
               !myBroadcastPending ? (
-              <ParkingBroadcastCountdown expiresAt={booking.parking_broadcast_expires_at} />
-            ) : null}
-          </div>
+                <ParkingBroadcastCountdown expiresAt={booking.parking_broadcast_expires_at} />
+              ) : null}
+            </div>
+          )}
 
           <ParkingStaySummary
             checkIn={booking.check_in_date}
@@ -424,10 +435,10 @@ export function ParkingBookingDetailPage() {
 
           {(offerClosed || (isPendingAcceptance && !myBroadcastPending)) && (
             <p className="text-muted-foreground text-sm" aria-live="polite">
-              {broadcastStatus?.response === 'claimed'
-                ? 'Another host claimed this request.'
-                : broadcastStatus?.response === 'declined'
-                  ? 'You declined this request.'
+              {broadcastStatus?.response === 'declined'
+                ? 'You declined this request.'
+                : offerExpired
+                  ? 'Offer expired.'
                   : 'This request is no longer available.'}
             </p>
           )}
@@ -564,7 +575,7 @@ export function ParkingBookingDetailPage() {
         </FloatingPanel>
 
         <AdminDialogShell
-          open={declineOpen}
+          open={declineOpen && !offerClosed}
           onOpenChange={setDeclineOpen}
           title="Decline this request?"
           description="The guest is told no host accepted. The request moves to the next batch or closes if no hosts remain."

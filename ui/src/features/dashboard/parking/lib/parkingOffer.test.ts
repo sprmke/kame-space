@@ -1,24 +1,29 @@
 import { describe, expect, it } from 'vitest';
 
-import { isMyOfferOpen } from './parkingOffer';
+import { isOfferClosed } from './parkingOffer';
 
 const open = {
+  closedByBooking: false,
   isPendingAcceptance: true,
-  offerClosed: false,
   response: 'pending' as const,
   expired: false,
 };
 
-describe('isMyOfferOpen', () => {
-  it('is open while the offer is pending and in time', () => {
-    expect(isMyOfferOpen(open)).toBe(true);
+describe('isOfferClosed', () => {
+  it('stays open while the offer is pending and in time', () => {
+    expect(isOfferClosed(open)).toBe(false);
   });
 
-  it('is closed when the booking read says so, even if the status still reads pending', () => {
-    expect(isMyOfferOpen({ ...open, offerClosed: true })).toBe(false);
+  it.each([
+    ['the booking read says so', { closedByBooking: true }],
+    ['the deadline passes on an open page', { expired: true }],
+    ['the status refreshes to declined first', { response: 'declined' as const }],
+    ['the status refreshes to expired first', { response: 'expired' as const }],
+  ])('closes when %s', (_name, change) => {
+    expect(isOfferClosed({ ...open, ...change })).toBe(true);
   });
 
-  it('is closed past the deadline', () => {
-    expect(isMyOfferOpen({ ...open, expired: true })).toBe(false);
+  it('leaves a claimed offer open for the booking refetch', () => {
+    expect(isOfferClosed({ ...open, response: 'claimed' })).toBe(false);
   });
 });

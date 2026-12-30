@@ -1,17 +1,18 @@
 import type { ParkingBroadcastResponse } from '@/features/dashboard/parking/hooks/useParkingBroadcastStatus';
 
-/** Whether this parking can still accept or decline. */
-export function isMyOfferOpen(offer: {
+/**
+ * Whether this parking's offer is over, so its page shows no guest details and no actions.
+ * The booking read, the broadcast status and the deadline refresh at different times: any one closes it.
+ */
+export function isOfferClosed(offer: {
+  closedByBooking: boolean;
   isPendingAcceptance: boolean;
-  /** From the booking read; wins over a broadcast status fetched before the offer closed. */
-  offerClosed: boolean;
   response: ParkingBroadcastResponse | undefined;
   expired: boolean;
 }): boolean {
+  if (offer.closedByBooking) return true;
   return (
     offer.isPendingAcceptance &&
-    !offer.offerClosed &&
-    offer.response === 'pending' &&
-    !offer.expired
+    (offer.expired || offer.response === 'declined' || offer.response === 'expired')
   );
 }
