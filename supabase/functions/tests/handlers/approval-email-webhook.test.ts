@@ -1,4 +1,4 @@
-import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import { getMountedEdgeHandler } from '../../_shared/serveEdge.ts';
 import { webhookContract } from '../harness/webhookContract.ts';
@@ -7,50 +7,73 @@ webhookContract({
   name: 'approval-email-webhook',
   signatureHeader: 'svix-signature',
   secretEnvKey: 'RESEND_INBOUND_WEBHOOK_SECRET',
-  payload: JSON.stringify({ type: 'email.received', data: { email_id: 'test', to: ['docs@example.test'] } }),
+  payload: JSON.stringify({
+    type: 'email.received',
+    data: { email_id: 'test', to: ['docs@example.test'] },
+  }),
 });
 
-Deno.test('approval-email-webhook rejected signature raises no Sentry event', async () => {
-  const originalFetch = globalThis.fetch;
-  const calls: string[] = [];
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = input instanceof Request ? input.url : String(input);
-    const body = input instanceof Request ? await input.clone().text() : init?.body;
-    calls.push(`${url} ${typeof body === 'string' ? body : new TextDecoder().decode(body as Uint8Array)}`);
-    return new Response('{}', { status: 200 });
-  }) as typeof fetch;
-  const previousDsn = Deno.env.get('SENTRY_DSN');
-  const previousSecret = Deno.env.get('RESEND_INBOUND_WEBHOOK_SECRET');
-  const previousRate = Deno.env.get('SENTRY_SAMPLE_RATE_WARNING');
-  Deno.env.set('SENTRY_DSN', 'http://public@127.0.0.1:54321/1');
-  Deno.env.set('SENTRY_SAMPLE_RATE_WARNING', '1');
-  Deno.env.set('RESEND_INBOUND_WEBHOOK_SECRET', 'test-webhook-secret');
-  const { resetSentryDsnCacheForTests } = await import('../../_shared/sentry.ts');
-  resetSentryDsnCacheForTests();
-  try {
-    const handler = getMountedEdgeHandler('approval-email-webhook');
-    assertEquals(handler !== null, true);
-    const response = await handler!(
-      new Request('http://127.0.0.1:54321/approval-email-webhook', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'svix-signature': 'deadbeef' },
-        body: '{}',
-      })
-    );
-    assertEquals(response.status, 403);
-    assertEquals(
-      calls.some((call) => call.includes('resend inbound signature rejected')),
-      false,
-      'rejected signature must not post to Sentry'
-    );
-  } finally {
-    globalThis.fetch = originalFetch;
-    if (previousRate === undefined) Deno.env.delete('SENTRY_SAMPLE_RATE_WARNING');
-    else Deno.env.set('SENTRY_SAMPLE_RATE_WARNING', previousRate);
-    if (previousDsn === undefined) Deno.env.delete('SENTRY_DSN');
-    else Deno.env.set('SENTRY_DSN', previousDsn);
-    if (previousSecret === undefined) Deno.env.delete('RESEND_INBOUND_WEBHOOK_SECRET');
-    else Deno.env.set('RESEND_INBOUND_WEBHOOK_SECRET', previousSecret);
+// The shared service client keeps the first `fetch` it sees, so this stays in place for the whole
+// file and passes everything to the contract's own stub until a test sets `respond`.
+const contractFetch = globalThis.fetch;
+let respond: ((request: Request) => Promise<Response>) | null = null;
+globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+  respond ? respond(new Request(input, init)) : contractFetch(input, init)) as typeof fetch;
+
+const ALERT_ENV: Record<string, string> = {
+  SENTRY_DSN: 'https://public@sentry.test/1',
+  SENTRY_SAMPLE_RATE_WARNING: '1',
+  RESEND_INBOUND_WEBHOOK_SECRET: 'test-webhook-secret',
+  OPS_ALERTS_FORCE_SEND: 'true',
+  TELEGRAM_OPS_BOT_TOKEN: 'test-token',
+  TELEGRAM_OPS_CHAT_ID: 'test-chat',
+};
+
+Deno.test(
+  'approval-email-webhook rejected signature raises an ops alert and no Sentry event',
+  async () => {
+    await import('../../approval-email-webhook/index.ts');
+    const { resetSentryDsnCacheForTests } = await import('../../_shared/sentry.ts');
+    const saved = Object.keys(ALERT_ENV).map((key) => [key, Deno.env.get(key)] as const);
+    for (const [key, value] of Object.entries(ALERT_ENV)) Deno.env.set(key, value);
     resetSentryDsnCacheForTests();
+
+    const alertKeys: string[] = [];
+    const telegram: string[] = [];
+    const sentry: string[] = [];
+    respond = async (request) => {
+      const url = new URL(request.url);
+      const body = await request.text();
+      if (url.hostname === 'sentry.test') sentry.push(body);
+      if (url.hostname === 'api.telegram.org') telegram.push(body);
+      if (url.pathname.endsWith('/rpc/bump_rate_limit')) return Response.json(1);
+      if (url.pathname.endsWith('/ops_alerts') && request.method === 'POST') {
+        const row = JSON.parse(body);
+        alertKeys.push(row.alert_key);
+        return Response.json({ ...row, id: 'alert-1', occurrences: 1, notify_count: 0 });
+      }
+      return Response.json([]);
+    };
+    try {
+      const response = await getMountedEdgeHandler('approval-email-webhook')!(
+        new Request('http://127.0.0.1:54321/approval-email-webhook', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'svix-signature': 'deadbeef' },
+          body: '{}',
+        })
+      );
+      assertEquals(response.status, 403);
+      assertEquals(alertKeys, ['webhook:resend_inbound_signature']);
+      assertEquals(telegram.length, 1);
+      assertStringIncludes(telegram[0], 'Resend inbound signature rejected');
+      assertEquals(sentry, []);
+    } finally {
+      respond = null;
+      for (const [key, value] of saved) {
+        if (value === undefined) Deno.env.delete(key);
+        else Deno.env.set(key, value);
+      }
+      resetSentryDsnCacheForTests();
+    }
   }
-});
+);

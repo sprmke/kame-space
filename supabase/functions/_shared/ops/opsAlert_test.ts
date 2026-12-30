@@ -5,6 +5,7 @@ import {
   formatStormMessage,
   isStorm,
   opsAlertsEnabled,
+  raiseOpsAlert,
   reNotifyIntervalMs,
   scrubOpsAlertText,
   shouldNotify,
@@ -139,4 +140,100 @@ Deno.test('ops-alert ingest HMAC accepts the exact body and rejects tampering', 
   assertEquals(await verifyOpsAlertSignature(body, null, secret), false);
   assertEquals(await verifyOpsAlertSignature(body, 'sha256=zz', secret), false);
   assertEquals(await verifyOpsAlertSignature(body, signature, undefined), false);
+});
+
+type FakeChannels = { telegram: number; email?: number };
+
+const CHANNEL_ENV: Record<string, string> = {
+  SUPABASE_URL: 'https://db.test',
+  SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
+  OPS_ALERTS_FORCE_SEND: 'true',
+  TELEGRAM_OPS_BOT_TOKEN: 'test-token',
+  TELEGRAM_OPS_CHAT_ID: 'test-chat',
+  OPS_ALERT_EMAILS: 'ops@example.test',
+  RESEND_API_KEY: 'test-key',
+};
+
+let channels: FakeChannels = { telegram: 200 };
+let stored: OpsAlertRow | null = null;
+let telegramSends = 0;
+
+/** One function for the whole file: the shared service client keeps the first `fetch` it sees. */
+function fakeFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  const url = new URL(String(input));
+  if (url.hostname === 'api.telegram.org') {
+    telegramSends += 1;
+    return Promise.resolve(Response.json({}, { status: channels.telegram }));
+  }
+  if (url.hostname === 'api.resend.com') {
+    return Promise.resolve(Response.json({}, { status: channels.email ?? 500 }));
+  }
+  if (init?.method === 'POST' || init?.method === 'PATCH') {
+    stored = { ...(stored ?? row()), ...JSON.parse(String(init.body)) };
+    return Promise.resolve(Response.json(stored));
+  }
+  const isStormQuery = url.searchParams.has('last_notified_at');
+  return Promise.resolve(Response.json(stored && !isStormQuery ? [stored] : []));
+}
+
+async function withChannels(next: FakeChannels, run: () => Promise<void>) {
+  const realFetch = globalThis.fetch;
+  const saved = Object.keys(CHANNEL_ENV).map((key) => [key, Deno.env.get(key)] as const);
+  for (const [key, value] of Object.entries(CHANNEL_ENV)) Deno.env.set(key, value);
+  globalThis.fetch = fakeFetch as typeof fetch;
+  channels = next;
+  stored = null;
+  telegramSends = 0;
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const [key, value] of saved) {
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    }
+  }
+}
+
+function minutesPass(minutes: number) {
+  const last = Date.parse(stored!.last_notified_at!);
+  stored!.last_notified_at = new Date(last - minutes * 60 * 1000).toISOString();
+}
+
+Deno.test(
+  'raiseOpsAlert: a failed send is retried after 5 minutes, not after the cooldown',
+  async () => {
+    await withChannels({ telegram: 500 }, async () => {
+      const alert = { key: 'webhook:test', tier: 'p2', source: 'edge', title: 'Rejected' } as const;
+
+      assertEquals((await raiseOpsAlert(alert)).notified, false);
+      assertEquals([telegramSends, stored?.notify_count], [1, 0]);
+
+      // A burst during the outage does not hammer Telegram.
+      minutesPass(4);
+      assertEquals((await raiseOpsAlert(alert)).notified, false);
+      assertEquals(telegramSends, 1);
+
+      minutesPass(1);
+      channels = { telegram: 200 };
+      assertEquals((await raiseOpsAlert(alert)).notified, true);
+      assertEquals([telegramSends, stored?.notify_count], [2, 1]);
+
+      // Delivered, so the full P2 cooldown applies from here.
+      minutesPass(5 * 60);
+      assertEquals((await raiseOpsAlert(alert)).notified, false);
+      assertEquals(telegramSends, 2);
+    });
+  }
+);
+
+Deno.test('raiseOpsAlert: the email backup counts as delivered when Telegram is down', async () => {
+  await withChannels({ telegram: 500, email: 200 }, async () => {
+    const alert = { key: 'job:test', tier: 'p1', source: 'job', title: 'Cron stale' } as const;
+
+    assertEquals((await raiseOpsAlert(alert)).notified, true);
+    minutesPass(30);
+    assertEquals((await raiseOpsAlert(alert)).notified, false);
+    assertEquals([telegramSends, stored?.notify_count], [1, 1]);
+  });
 });
