@@ -232,7 +232,7 @@ export async function generatePlan(input: GeneratePlanInput): Promise<GeneratePl
         aiRejected: aiResult?.rejected ?? 0,
       },
       summary: aiResult?.summary || buildPlanSummary(opportunities, inputs.horizonEnd),
-      ai_model: aiResult ? 'gemini-2.5-flash' : null,
+      ai_model: aiResult?.model ?? null,
       prompt_id: aiResult ? MARKETING_PLAN_BRIEF_PROMPT.id : null,
       prompt_version: aiResult ? MARKETING_PLAN_BRIEF_PROMPT.version : null,
       credits_consumed: aiResult?.creditsConsumed ?? 0,

@@ -22,12 +22,7 @@ import {
   resolveOrgPropertiesAiLimits,
   type ResolvedAiLimits,
 } from './aiLimitResolver.ts';
-import {
-  getAiPlatformGlobalSettings,
-  limitCostUsd,
-  upsertAiPlatformOrgSettings,
-  upsertAiPlatformPropertySettings,
-} from './aiUsageService.ts';
+import { upsertAiPlatformOrgSettings, upsertAiPlatformPropertySettings } from './aiUsageService.ts';
 import {
   getDashboardAssistantGlobalSettings,
   getDashboardAssistantOrgSettings,
@@ -723,13 +718,14 @@ export async function loadMatrix(filters: MatrixFilters): Promise<{
   const orgRows = (orgs ?? []).slice(0, MATRIX_ORG_CAP);
   const ids = orgRows.map((o) => String(o.id));
 
-  const [resolved, { creditUnitUsd }, enabledRes, usageRes] = await Promise.all([
+  const [resolved, enabledRes, usageRes] = await Promise.all([
     resolveOrgAiLimitsBatch(ids),
-    getAiPlatformGlobalSettings(),
     sb.from('ai_platform_org_settings').select('organization_id, enabled').limit(50_000),
     sb
       .from('ai_platform_usage_daily')
-      .select('organization_id, usage_date, call_count, estimated_cost_usd, credits_consumed')
+      .select(
+        'organization_id, usage_date, call_count, estimated_cost_usd, charged_cost_usd, credits_consumed'
+      )
       .gte('usage_date', monthStartUtc())
       .limit(200_000),
   ]);
@@ -755,11 +751,7 @@ export async function loadMatrix(filters: MatrixFilters): Promise<{
     u.monthCredits += Number(r.credits_consumed ?? 0);
     if (r.usage_date === today) {
       u.todayCalls += Number(r.call_count ?? 0);
-      u.todayCostUsd += limitCostUsd(
-        Number(r.estimated_cost_usd ?? 0),
-        Number(r.credits_consumed ?? 0),
-        creditUnitUsd
-      );
+      u.todayCostUsd += Number(r.charged_cost_usd ?? 0);
     }
     usage.set(id, u);
   }
