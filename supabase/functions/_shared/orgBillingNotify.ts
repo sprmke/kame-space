@@ -23,6 +23,7 @@ const BODY_P = 'margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#333333;'
 
 /** Kinds that also appear in the in-app notification list (and push). */
 const IN_APP_KINDS = new Set<OrgBillingMessageKind>([
+  'manual_payment_rejected',
   'change_applied',
   'plan_ended',
   'renewal_link',

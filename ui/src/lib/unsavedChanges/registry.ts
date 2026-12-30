@@ -13,6 +13,9 @@ export type GuardNavigation = {
   nextSearch: string;
 };
 
+/** Replaces the "Discard your changes?" question for something that is not an edit and cannot be saved. */
+export type GuardQuestion = { title: string; description: string; stay: string; leave: string };
+
 export type UnsavedGuardEntry = {
   id: string;
   isDirty: () => boolean;
@@ -26,6 +29,7 @@ export type UnsavedGuardEntry = {
    * (use when a search param unmounts the form).
    */
   blocksOn?: 'pathname' | 'location';
+  question?: GuardQuestion;
 };
 
 function entryBlocks(entry: UnsavedGuardEntry, nav?: GuardNavigation): boolean {
@@ -53,6 +57,12 @@ export function createUnsavedGuardRegistry() {
 
     hasBlocking(nav?: GuardNavigation): boolean {
       return this.getBlocking(nav).length > 0;
+    },
+
+    /** The entry's own question, only when nothing else would be lost with it. */
+    getQuestion(nav?: GuardNavigation): GuardQuestion | undefined {
+      const blocking = this.getBlocking(nav);
+      return blocking.length === 1 && !blocking[0].save ? blocking[0].question : undefined;
     },
 
     /** True only when every blocking entry can persist itself, so "Save & leave" is safe to offer. */

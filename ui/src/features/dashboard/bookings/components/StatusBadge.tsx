@@ -11,11 +11,11 @@ export function statusToneStyle(status: string): StatusToneStyle {
 
 type Props = {
   status: string;
+  label?: string;
   className?: string;
 };
 
-export function StatusBadge({ status, className }: Props) {
-  const label = statusLabel(status);
+export function StatusBadge({ status, label = statusLabel(status), className }: Props) {
   const style = statusToneStyle(status);
 
   return (
