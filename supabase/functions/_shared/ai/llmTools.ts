@@ -23,6 +23,7 @@ import {
   geminiRequest,
 } from './llmTransport.ts';
 import type { PromptRef } from './prompt.ts';
+import { geminiThinkingConfig } from './providerAdapters.ts';
 import type { AiFeature } from '../aiModelRouter.ts';
 
 export type ToolDeclaration = {
@@ -78,6 +79,7 @@ export type LlmToolResult = {
 
 function buildToolRequestBody(
   req: LlmToolRequest,
+  model: string,
   thinkingBudget: number,
   maxOutputTokens: number
 ) {
@@ -85,8 +87,11 @@ function buildToolRequestBody(
     temperature: req.temperature ?? 0,
     maxOutputTokens: req.maxOutputTokens ?? maxOutputTokens,
   };
-  // Some Gemini models reject thinkingBudget: 0 in tool mode — only send a non-zero budget.
-  if (thinkingBudget !== 0) generationConfig.thinkingConfig = { thinkingBudget };
+  const thinkingConfig = geminiThinkingConfig(model, thinkingBudget);
+  // Some Gemini models reject thinkingBudget: 0 in tool mode, so a zero budget is left out.
+  if ('thinkingLevel' in thinkingConfig || thinkingBudget !== 0) {
+    generationConfig.thinkingConfig = thinkingConfig;
+  }
 
   const contents =
     req.history && req.history.length > 0
@@ -252,7 +257,7 @@ export async function generateWithTools(req: LlmToolRequest): Promise<LlmToolRes
   try {
     json = await geminiRequest(
       geminiModelPath(config.model, 'generateContent'),
-      buildToolRequestBody(req, config.thinkingBudget, config.defaultMaxOutputTokens),
+      buildToolRequestBody(req, config.model, config.thinkingBudget, config.defaultMaxOutputTokens),
       { timeoutMs: req.timeoutMs ?? config.timeoutMs, signal: req.signal }
     );
   } catch (err) {
@@ -260,7 +265,12 @@ export async function generateWithTools(req: LlmToolRequest): Promise<LlmToolRes
       try {
         json = await geminiRequest(
           geminiModelPath(fallbackModel, 'generateContent'),
-          buildToolRequestBody(req, config.thinkingBudget, config.defaultMaxOutputTokens),
+          buildToolRequestBody(
+            req,
+            fallbackModel,
+            config.thinkingBudget,
+            config.defaultMaxOutputTokens
+          ),
           { timeoutMs: req.timeoutMs ?? config.timeoutMs, signal: req.signal }
         );
         answeredByModel = fallbackModel;
@@ -342,7 +352,12 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify(
-        buildToolRequestBody(req, config.thinkingBudget, config.defaultMaxOutputTokens)
+        buildToolRequestBody(
+          req,
+          config.model,
+          config.thinkingBudget,
+          config.defaultMaxOutputTokens
+        )
       ),
       signal,
     });

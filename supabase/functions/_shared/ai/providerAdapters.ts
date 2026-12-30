@@ -32,15 +32,24 @@ function emptyResponse(
   return err;
 }
 
+/**
+ * gemini-3.5-flash-lite takes `thinkingLevel`; `thinkingBudget` is deprecated there and 0 is a 400.
+ * Google advises medium or high for multi-step tool work:
+ * https://aistudio.google.com/docs/whats-new-gemini-3.6
+ */
+export function geminiThinkingConfig(
+  model: string,
+  thinkingBudget: number
+): { thinkingLevel: 'minimal' | 'medium' } | { thinkingBudget: number } {
+  if (!model.startsWith('gemini-3.5-flash-lite')) return { thinkingBudget };
+  return { thinkingLevel: thinkingBudget === 0 ? 'minimal' : 'medium' };
+}
+
 export function buildGeminiBody(req: NeutralRequest, model: string) {
   const generationConfig: Record<string, unknown> = {
     temperature: req.temperature,
     maxOutputTokens: req.maxOutputTokens,
-    // gemini-3.5-flash-lite answers 400 to thinkingBudget: 0; "minimal" is its off.
-    thinkingConfig:
-      req.thinkingBudget === 0 && model.startsWith('gemini-3.5-flash-lite')
-        ? { thinkingLevel: 'minimal' }
-        : { thinkingBudget: req.thinkingBudget },
+    thinkingConfig: geminiThinkingConfig(model, req.thinkingBudget),
   };
   if (req.jsonSchema) {
     generationConfig.responseMimeType = 'application/json';

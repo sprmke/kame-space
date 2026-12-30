@@ -380,7 +380,7 @@ export async function waitForAssistantLiveReply(page: Page) {
   if (outcome === 'quota') {
     throw new Error(
       'Gemini API quota exceeded. Wait and re-run, set GEMINI_MODEL_OVERRIDE_DASHBOARD_ASSISTANT ' +
-        'to a model with headroom (e.g. gemini-3.5-flash-lite), or use a paid GEMINI_API_KEY.'
+        'to a model with headroom (e.g. gemini-3.1-flash-lite), or use a paid GEMINI_API_KEY.'
     );
   }
   if (outcome === 'error') {

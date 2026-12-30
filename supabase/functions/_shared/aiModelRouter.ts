@@ -382,7 +382,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     chain: GEMINI_ONLY,
   },
   // Picked once at turn start by modelPolicy.ts for a complex multi-intent / write turn — same
-  // Flash model, with real reasoning headroom (thinking budget + higher output cap) instead of an
+  // model, with real reasoning headroom (thinking on + higher output cap) instead of an
   // unproven new model tier. See docs/workflow/in-progress/agentic-ai-assistants.md Phase 2.
   dashboard_assistant_complex: {
     model: 'gemini-3.5-flash-lite',
@@ -500,7 +500,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
 
 /**
  * Optional local/dev override: `GEMINI_MODEL_OVERRIDE_<FEATURE>` (e.g.
- * `GEMINI_MODEL_OVERRIDE_DASHBOARD_ASSISTANT=gemini-3.5-flash-lite`) or a global
+ * `GEMINI_MODEL_OVERRIDE_DASHBOARD_ASSISTANT=gemini-3.1-flash-lite`) or a global
  * `GEMINI_MODEL_OVERRIDE`. Used when free-tier quota is exhausted on the default model.
  * Does not change pricing metadata — only the model id sent to Gemini.
  *
