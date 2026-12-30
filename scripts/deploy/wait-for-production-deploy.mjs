@@ -11,8 +11,9 @@
 // Usage (CI): GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/repo DEPLOY_SHA=<sha> \
 //   node scripts/deploy/wait-for-production-deploy.mjs
 // Optional: DEPLOY_ENVIRONMENT (default Production), WAIT_TIMEOUT_SECONDS (default 900),
-// WAIT_POLL_SECONDS (default 15).
+// WAIT_POLL_SECONDS (default 15). Writes `superseded=true|false` to GITHUB_OUTPUT.
 
+import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const API = 'https://api.github.com';
@@ -26,15 +27,11 @@ class ApiError extends Error {
   }
 }
 
-async function getJson(fetchImpl, token, url, { deadline, now } = {}) {
-  const remaining = deadline === undefined ? undefined : deadline - now();
-  if (remaining !== undefined && remaining <= 0) {
-    throw new Error(`Deadline passed before requesting ${url}`);
-  }
+class RequestTimeout extends Error {}
 
+async function getJson(fetchImpl, token, url, timeoutMs) {
   const controller = new AbortController();
-  const timer =
-    remaining === undefined ? null : setTimeout(() => controller.abort(), Math.max(1, remaining));
+  const timer = setTimeout(() => controller.abort(), Math.max(1, timeoutMs));
   try {
     const res = await fetchImpl(url, {
       headers: {
@@ -50,19 +47,22 @@ async function getJson(fetchImpl, token, url, { deadline, now } = {}) {
     return JSON.parse(text);
   } catch (err) {
     if (err && typeof err === 'object' && err.name === 'AbortError') {
-      throw new Error(`GitHub API request timed out for ${url}`);
+      throw new RequestTimeout(`GitHub API request timed out for ${url}`);
     }
     throw err;
   } finally {
-    if (timer) clearTimeout(timer);
+    clearTimeout(timer);
   }
 }
 
-const transient = (err) => err instanceof ApiError && (err.status >= 500 || err.status === 429);
+const transient = (err) =>
+  err instanceof RequestTimeout ||
+  (err instanceof ApiError && (err.status >= 500 || err.status === 429));
 
 /**
- * Resolves with `{ state, deploymentId, url }` once the newest deployment of `sha` in
- * `environment` reports success. Rejects when it reports failure or error, when the API
+ * Resolves with `{ state, superseded, deploymentId, url }` once the newest deployment of `sha`
+ * in `environment` reports success, or `inactive` (`superseded: true`: a newer deployment took
+ * its place, so the live site is another build). Rejects when it reports failure or error, when the API
  * refuses the token, or when `timeoutMs` passes.
  */
 export async function waitForProductionDeploy({
@@ -72,6 +72,7 @@ export async function waitForProductionDeploy({
   environment = 'Production',
   timeoutMs = 15 * 60_000,
   pollMs = 15_000,
+  requestTimeoutMs = 30_000,
   fetchImpl = fetch,
   sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
   now = Date.now,
@@ -79,6 +80,7 @@ export async function waitForProductionDeploy({
 }) {
   const deadline = now() + timeoutMs;
   const listUrl = `${API}/repos/${repo}/deployments?sha=${sha}&per_page=100`;
+  const requestLimit = () => Math.min(requestTimeoutMs, deadline - now());
   const timeoutError = () =>
     new Error(
       `No successful ${environment} deployment of ${sha} after ${Math.round(timeoutMs / 1000)}s. ` +
@@ -88,7 +90,7 @@ export async function waitForProductionDeploy({
   for (;;) {
     if (now() >= deadline) throw timeoutError();
     try {
-      const deployments = (await getJson(fetchImpl, token, listUrl, { deadline, now }))
+      const deployments = (await getJson(fetchImpl, token, listUrl, requestLimit()))
         .filter((d) => d.environment === environment)
         .sort((a, b) => b.id - a.id);
       const latest = deployments[0];
@@ -96,13 +98,17 @@ export async function waitForProductionDeploy({
         log(`No ${environment} deployment of ${sha} yet; Vercel is still building.`);
       } else {
         const statusesUrl = `${API}/repos/${repo}/deployments/${latest.id}/statuses?per_page=1`;
-        const [status] = await getJson(fetchImpl, token, statusesUrl, { deadline, now });
+        const [status] = await getJson(fetchImpl, token, statusesUrl, requestLimit());
         const state = status?.state ?? 'pending';
         const link = status?.log_url || status?.target_url || status?.environment_url || '';
         if (DONE_OK.has(state)) {
-          // `inactive` means a newer Production deployment already replaced this one.
           log(`${environment} deployment ${latest.id} of ${sha} is ${state}. ${link}`.trim());
-          return { state, deploymentId: latest.id, url: status?.environment_url ?? null };
+          return {
+            state,
+            superseded: state === 'inactive',
+            deploymentId: latest.id,
+            url: status?.environment_url ?? null,
+          };
         }
         if (DONE_BAD.has(state)) {
           throw new Error(
@@ -116,7 +122,7 @@ export async function waitForProductionDeploy({
       log(`${err.message}; retrying.`);
     }
 
-    await sleep(pollMs);
+    await sleep(Math.max(0, Math.min(pollMs, deadline - now())));
   }
 }
 
@@ -127,7 +133,7 @@ async function main() {
     process.exit(2);
   }
   try {
-    await waitForProductionDeploy({
+    const { superseded } = await waitForProductionDeploy({
       repo: GITHUB_REPOSITORY,
       sha: DEPLOY_SHA,
       token: GITHUB_TOKEN,
@@ -135,6 +141,12 @@ async function main() {
       timeoutMs: Number(process.env.WAIT_TIMEOUT_SECONDS || 900) * 1000,
       pollMs: Number(process.env.WAIT_POLL_SECONDS || 15) * 1000,
     });
+    if (superseded) {
+      console.log('::notice::A newer release replaced this one; its own run checks the live site.');
+    }
+    if (process.env.GITHUB_OUTPUT) {
+      appendFileSync(process.env.GITHUB_OUTPUT, `superseded=${superseded}\n`);
+    }
   } catch (err) {
     console.error(`::error::${err.message}`);
     process.exit(1);

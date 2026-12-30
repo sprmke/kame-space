@@ -135,11 +135,24 @@ describe('waitForProductionDeploy', () => {
     expect((await promise).deploymentId).toBe(2);
   });
 
-  test('a deployment already replaced by a newer one (inactive) does not block the probe', async () => {
+  test('a deployment already replaced by a newer one is reported as superseded', async () => {
     const { promise } = run([
       { deployments: [production(1)], statuses: { 1: [{ state: 'inactive' }] } },
     ]);
-    expect((await promise).state).toBe('inactive');
+    expect((await promise).superseded).toBe(true);
+  });
+
+  test('a live deployment is not superseded', async () => {
+    const { promise } = run([
+      { deployments: [production(1)], statuses: { 1: [{ state: 'success' }] } },
+    ]);
+    expect((await promise).superseded).toBe(false);
+  });
+
+  test('the last sleep stops at the time limit', async () => {
+    const { promise, c } = run([{ deployments: [] }], { timeoutMs: 40_000 });
+    await expect(promise).rejects.toThrow(/after 40s/);
+    expect(c.slept).toEqual([15_000, 15_000, 10_000]);
   });
 
   test('no deployment within the time limit exits non-zero', async () => {
@@ -164,30 +177,41 @@ describe('waitForProductionDeploy', () => {
     expect(c.slept).toEqual([]);
   });
 
-  test('a stalled request is aborted at the deadline', async () => {
-    let seenSignal = null;
-    const fetchImpl = (_url, init) => {
-      seenSignal = init?.signal ?? null;
-      return new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => {
-          const error = new Error('aborted');
-          error.name = 'AbortError';
-          reject(error);
-        });
+  const stalled = (init) =>
+    new Promise((_resolve, reject) => {
+      init.signal.addEventListener('abort', () => {
+        const error = new Error('aborted');
+        error.name = 'AbortError';
+        reject(error);
       });
-    };
-    const promise = waitForProductionDeploy({
-      repo: REPO,
-      sha: SHA,
-      token: 'test-token',
+    });
+
+  test('one stalled request is cut off and retried', async () => {
+    const gh = fakeGitHub([
+      { deployments: [production(1)], statuses: { 1: [{ state: 'success' }] } },
+    ]);
+    let calls = 0;
+    const { promise, c } = run([], {
+      requestTimeoutMs: 5,
+      fetchImpl: (url, init) => (++calls === 1 ? stalled(init) : gh.fetchImpl(url, init)),
+    });
+    expect((await promise).state).toBe('success');
+    expect(c.slept).toEqual([15_000]);
+  });
+
+  test('requests that keep stalling end at the time limit', async () => {
+    let seenSignal = null;
+    const { promise } = run([], {
       timeoutMs: 30,
       pollMs: 1,
-      fetchImpl,
-      sleep: async () => {},
-      now: () => 0,
-      log: () => {},
+      now: Date.now,
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      fetchImpl: (_url, init) => {
+        seenSignal = init.signal;
+        return stalled(init);
+      },
     });
-    await expect(promise).rejects.toThrow(/timed out/);
-    expect(seenSignal?.aborted).toBe(true);
+    await expect(promise).rejects.toThrow(/No successful Production deployment/);
+    expect(seenSignal.aborted).toBe(true);
   });
 });
