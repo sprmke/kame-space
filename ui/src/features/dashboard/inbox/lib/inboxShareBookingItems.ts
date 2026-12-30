@@ -1,4 +1,4 @@
-import { statusLabel } from '@/features/dashboard/bookings/lib/bookingStatus';
+import { bookingRowStatusLabel } from '@/features/dashboard/bookings/lib/bookingStatus';
 import type { BookingRow } from '@/features/dashboard/bookings/lib/types';
 
 import { formatBookingDateShort } from '@/utils/format/bookingDisplay';
@@ -12,7 +12,7 @@ export function bookingStayRange(row: BookingRow): string {
 }
 
 export function bookingSearchHaystack(row: BookingRow): string {
-  return [bookingGuestName(row), bookingStayRange(row), statusLabel(row.status), row.status]
+  return [bookingGuestName(row), bookingStayRange(row), bookingRowStatusLabel(row), row.status]
     .filter(Boolean)
     .join(' ');
 }

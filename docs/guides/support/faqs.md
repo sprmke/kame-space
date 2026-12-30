@@ -2,7 +2,7 @@
 title: 'Curated support FAQs'
 status: active
 tags: [guides, support, faqs, help-center]
-updated: 2026-11-24
+updated: 2026-12-27
 ---
 
 # Curated support FAQs
@@ -290,7 +290,16 @@ Up to 3. The starred photo is the cover and shows first on your public parking p
 - source: docs/guides/routes/org/parking/settings.md
 - order: 55
 
-Guests pay for parking through PayMongo when they book, so you do not enter payment methods for a slot. Anything saved there before is kept for history but is no longer used or shown.
+Guests pay Kame Space for parking when they book, so you do not enter payment methods for a slot. Anything saved there before is kept for history but is no longer used or shown.
+
+### How do guests pay for parking while online payment is off?
+
+- category: Parking
+- audience: host
+- source: docs/guides/routes/parkings.md
+- order: 56
+
+They pay by bank transfer or e-wallet to a Kame Space account and upload the receipt on their request page. Pay online shows as Coming soon. While we check the receipt the booking shows **Checking payment** on your Bookings page, the slot stays held, and the guest cannot cancel. Once it is confirmed the booking is paid and you are notified as usual.
 
 ### How do weekend parking rates work?
 
@@ -776,6 +785,23 @@ Yes. Use the paperclip next to the message box for a photo or PDF, up to three f
 
 It reads your live dashboard data and the help guides for the page you are on. It should say when it cannot find an answer instead of guessing. If it is unsure, open the relevant page or file a ticket.
 
+### What if the AI assistant says it is busy?
+
+- category: AI Assistant
+- audience: host
+- source: docs/guides/routes/org/assistant.md
+- order: 40
+
+Wait a minute, then tap Retry, or send your message again if you do not see it or you attached a file. If you asked for a change, check the page first so you do not ask for it twice.
+
+### Can I connect my own AI agent to Kame Space?
+
+- category: AI Assistant
+- audience: host
+- source: docs/guides/routes/org/settings.md
+
+Yes. Go to **Settings → Agent access**, choose **Manage**, then **New token**. Pick **Read only** or **Read and write** and paste the token into your agent. Read and write can also change, move and cancel bookings, change prices, block and open dates, add and edit finance and maintenance entries, and reply to guests. The token is shown once, and you can revoke it at any time.
+
 ### Is billing per property or per organization?
 
 - category: Plans & Billing
@@ -829,6 +855,15 @@ The organization becomes past due and keeps every paid feature during the grace 
 - order: 52
 
 Nothing changes until the period you paid for ends. You keep every feature until then, and you can keep your plan from the Billing tab before that date. After the date, features that are not in the new plan turn off. Your data and past results are kept. Unused time is not paid back in cash.
+
+### How do I pay for my plan while online payment is off?
+
+- category: Plans & Billing
+- audience: host
+- source: docs/guides/routes/org/plans.md
+- order: 53
+
+Choose your plan and tap Continue to payment. Send the exact amount shown to one of the GCash, Maya or bank accounts listed, then add the reference number and a photo or PDF of your receipt. We check it by hand and email you once it is confirmed. Your plan does not lapse while the receipt is being checked. If it is not accepted, you see the reason on the Billing tab and can upload a new one.
 
 ### Can I get a receipt for my payments?
 

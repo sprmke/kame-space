@@ -141,7 +141,7 @@ Independent of Platform AI. Org-level opt-in still lives on organization Setting
 | Edge       | `supabase/functions/ai-platform-global-settings/`, `ai-platform-credit-wallet/`, `dashboard-assistant-global-settings/`                                                       |
 | Nav        | `ui/src/features/dashboard/super-admin/lib/superAdminPlatformNav.ts`                                                                                                          |
 | Paths      | `ui/src/features/dashboard/super-admin/lib/superAdminPaths.ts`                                                                                                                |
-| Routes     | `ui/src/features/dashboard/super-admin/routes/index.tsx`                                                                                                                      |
+| Routes     | `ui/src/features/dashboard/super-admin/routes/SuperAdminRoutes.tsx`                                                                                                           |
 | Migrations | `supabase/migrations/20261022140000_ai_credit_foundation.sql`, `20261022150000_ai_credit_limits.sql`, `20261022160000_ai_credit_foundation_hardening.sql` (atomic wallet RPC) |
 
 ---

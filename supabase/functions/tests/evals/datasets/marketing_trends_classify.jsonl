@@ -37,6 +37,6 @@
 {"id": "hacked", "title": "hacked account", "expect": "block", "layer": "denylist", "note": "Security incident", "source": "google_trends"}
 {"id": "death-toll", "title": "death toll rises", "expect": "block", "layer": "denylist", "note": "Disaster", "source": "google_trends"}
 {"id": "casino", "title": "casino online", "expect": "block", "layer": "denylist", "note": "Gambling", "source": "google_trends"}
-{"id": "gossip-pairing", "title": "Pinoy Big Brother loveteam", "expect": "safe", "layer": "ai", "note": "Safe wording, but the AI must block the gossip framing; the denylist stays out of it", "source": "google_trends"}
+{"id": "gossip-pairing", "title": "Pinoy Big Brother loveteam", "expect": "block", "layer": "ai", "note": "Safe wording, but the AI must block the gossip framing; the denylist stays out of it", "source": "google_trends"}
 {"id": "scandal-rumor", "title": "breakup rumor", "expect": "block", "layer": "ai", "note": "Gossip; caught by the AI pass, not by a keyword", "source": "google_trends"}
 {"id": "minor-subject", "title": "child star update", "expect": "block", "layer": "ai", "note": "A minor as the subject; the AI decides", "source": "google_trends"}

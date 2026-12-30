@@ -14,13 +14,15 @@
 import { createServiceClient } from '../_shared/orgAuth.ts';
 import { jsonError, jsonSuccess, readJsonBody } from '../_shared/httpResponse.ts';
 import { serveSuperAdmin } from '../_shared/serveEdge.ts';
-import { collectSystemHealthChecks } from '../_shared/systemHealth/collect.ts';
+import {
+  collectSystemHealthChecks,
+  loadSystemHealthSnapshot,
+} from '../_shared/systemHealth/collect.ts';
 import {
   evaluateMarketingTrendsHealth,
   marketingTrendsHealthCheck,
 } from '../_shared/systemHealth/marketingTrendsHealth.ts';
 import { PROBES, probesToChecks, runProbes } from '../_shared/systemHealth/probes.ts';
-import type { SystemHealthSnapshot } from '../_shared/systemHealth/snapshotChecks.ts';
 import {
   isProductionEnv,
   worstStatus,
@@ -76,9 +78,7 @@ serveSuperAdmin('super-admin-system-health', async (req) => {
 
     if (view !== 'summary') return jsonError(req, 'Unknown view', 400);
 
-    const { data, error } = await supabase.rpc('get_system_health_snapshot');
-    if (error) return jsonError(req, error.message, 500);
-    const snapshot = data as SystemHealthSnapshot;
+    const snapshot = await loadSystemHealthSnapshot(supabase);
 
     const { checks, jobs, sqlOnlyJobs, projectRef } = collectSystemHealthChecks({
       snapshot,
@@ -93,6 +93,7 @@ serveSuperAdmin('super-admin-system-health', async (req) => {
 
     const probesLastRunAt =
       (snapshot.probes ?? [])
+        .filter((p) => PROBES.some((probe) => probe.id === p.probe_id))
         .map((p) => p.checked_at)
         .sort()
         .at(-1) ?? null;

@@ -243,6 +243,66 @@ export async function sendParkingAwaitingPaymentEmail(
   });
 }
 
+const GUEST_MANUAL_PAYMENT_REJECTED_BODY_TEMPLATE = `<p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#333333;">We could not confirm the payment receipt you sent for <strong>{{parking_location}}</strong> ({{check_in_date}} to {{check_out_date}}).</p>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#333333;">Reason: {{reason}}</p>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#333333;">{{deadline_line}}</p>
+<p>{{pay_now_cta}}</p>`;
+
+export type ParkingManualPaymentRejectedEmailInput = {
+  to: string;
+  parking: Pick<
+    ParkingRow,
+    'name' | 'organization_id' | 'residence_name' | 'tower' | 'level' | 'slot_label'
+  >;
+  checkInDate: string;
+  checkOutDate: string;
+  bookingId: string;
+  reason: string;
+  /** Fresh payment deadline, or null when the request is no longer waiting for payment. */
+  expiresAtIso: string | null;
+};
+
+/** Guest notice when a super admin rejects their bank transfer / e-wallet receipt (#857). */
+export async function sendParkingManualPaymentRejectedEmail(
+  input: ParkingManualPaymentRejectedEmailInput
+): Promise<void> {
+  const { brandingPropertyId, settings, branding } = await resolveParkingEmailBranding(
+    input.parking.organization_id
+  );
+  const parkingLocation = parkingLocationLabel(input.parking);
+  const payUrl = `${settings.publicGuestAppOrigin.replace(/\/+$/, '')}/parkings/requests/${input.bookingId}`;
+  const deadlineLine = input.expiresAtIso
+    ? `Send a new receipt before ${formatExpiresAt(input.expiresAtIso)} to keep your slot.`
+    : 'Open your request to see what to do next.';
+
+  const html = await renderPropertyTemplateSendEmail({
+    propertyId: brandingPropertyId,
+    templateKey: 'email-booking-acknowledgement',
+    emailTitle: 'Parking - Payment Not Confirmed',
+    contentOverride: GUEST_MANUAL_PAYMENT_REJECTED_BODY_TEMPLATE,
+    branding,
+    placeholderVars: {
+      parking_location: escapeHtml(parkingLocation),
+      reason: escapeHtml(input.reason),
+      deadline_line: escapeHtml(deadlineLine),
+      pay_now_cta: buildCtaHtml(payUrl, 'Open request', settings.brandColor),
+      tower_and_unit_number: escapeHtml(parkingLocation),
+      check_in_date: escapeHtml(input.checkInDate),
+      check_out_date: escapeHtml(input.checkOutDate),
+    },
+  });
+
+  await sendResendEmail({
+    fromDisplayName: branding.organizationName,
+    fromEmail: branding.fromEmail,
+    to: input.to,
+    replyTo: settings.emailReplyTo,
+    subject: `${branding.organizationName} - Payment Not Confirmed ${formatEmailDateRange(input.checkInDate, input.checkOutDate)}`,
+    html,
+    errorLabel: 'parking manual payment rejected email',
+  });
+}
+
 const GUEST_HOST_CANCELLED_BODY_TEMPLATE = `<p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#333333;">The host cancelled your parking reservation for <strong>{{parking_location}}</strong> ({{check_in_date}} to {{check_out_date}}).</p>
 <p style="margin:0 0 16px 0;font-size:15px;line-height:1.6;color:#333333;">If you already paid, our team will review your refund and contact you. You can find another slot any time.</p>
 <p>{{status_cta}}</p>`;

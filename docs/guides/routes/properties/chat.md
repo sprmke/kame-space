@@ -55,7 +55,7 @@ Guests message you from a property listing before they book. They start in a cha
 2. **First inquiry:** if no prior messages with this host on this property, **`BookingCalendarModal`** is required before the first send.
 3. **Return visit:** existing thread loads via **`guest-web-chat-resume`** — dates optional; chat history shows immediately.
 4. Guest composes message → **Send** → thread stays in modal. If the thread is empty, five phase-aware FAQ starter cards appear above the composer (same card UI as the host AI assistant, questions only — no Actions switcher). Phase is **pre_booking** before dates, **inquiry** after dates are set, **ongoing** once any message exists. Tapping a card sends that question. On a first inquiry without dates, tapping a starter fills the message and opens the date picker; after dates are saved the question sends automatically.
-5. **Voice receptionist** (when enabled): the chat header **Talk to Kame** mic button, or the **Talk to Kame** card in an empty thread. Same in-modal **`VoiceSessionPanel`** as the full messages page. Available on first inquiry (dates not required) and return visits. Escape / overlay do not close the chat modal mid-call; hang-up returns to the text thread.
+5. **Voice receptionist** (when enabled): the chat header **Talk to Kame** mic button, or the **Talk to Kame** card in an empty thread. Same in-modal **`VoiceSessionPanel`** as the full messages page. Available on first inquiry (dates not required) and return visits. Escape / overlay do not close the chat modal mid-call; hang-up returns to the text thread. Closing the panel (Not now, Close, Escape or after a call) puts keyboard focus back on the header **Talk to Kame** button, here and on the full messages page.
 
 **Reserve** remains separate: dates → **`requireGuestAuth`** when anonymous → **`GuestBookingFormModal`** (`GuestForm` embed) — never chat.
 
@@ -149,7 +149,11 @@ end, so one-frame flips never show. The booth stays in place from the disclosure
 call; the panel fades in and out, and captions keep a stable id while they stream. **Avatar fallback
 (2026-11-23):** the 3D rig is wrapped in an error boundary because `three.js` can fail to obtain a GL
 context even when a plain probe succeeds. The booth and the lazy-load fallback both show the shipped
-turtle poster, so a blocked or software renderer never leaves a blank disc. **Screen readers
+turtle poster, so a blocked or software renderer never leaves a blank disc. **WebGL probe
+(2026-12-15, #709):** the probe runs once per booth mount and releases its context at once (a probe
+per render piled up contexts until Chromium dropped the rig's). A software renderer (SwiftShader,
+llvmpipe, Windows WARP, or a context with a major performance caveat) gets the poster instead of the
+3D rig, because building the rig on the CPU froze the page for seconds and stalled the call timers. **Screen readers
 (2026-11-23):** each completed receptionist caption is announced once through a visually hidden
 polite region; the pre-call close control is an X (panel close), not a hang-up icon.
 
