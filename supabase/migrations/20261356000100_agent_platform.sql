@@ -77,7 +77,8 @@ COMMENT ON TABLE public.agent_events IS
 ALTER TABLE public.agent_events ENABLE ROW LEVEL SECURITY;
 
 -- Enqueue (or coalesce into) the pending event for a dedupe key. A repeat pushes the run time
--- forward (debounce) and keeps the newest payload.
+-- forward (debounce) and keeps the newest payload, but never past two minutes after the first one:
+-- a guest who keeps writing about a flood must not hold back their own report.
 CREATE OR REPLACE FUNCTION public.enqueue_agent_event(
   p_organization_id UUID,
   p_property_id UUID,
@@ -109,7 +110,10 @@ BEGIN
   ON CONFLICT (dedupe_key) WHERE status = 'pending'
   DO UPDATE SET
     payload = EXCLUDED.payload,
-    available_at = GREATEST(public.agent_events.available_at, EXCLUDED.available_at),
+    available_at = GREATEST(
+      public.agent_events.available_at,
+      LEAST(EXCLUDED.available_at, public.agent_events.created_at + INTERVAL '2 minutes')
+    ),
     coalesced_count = public.agent_events.coalesced_count + 1,
     updated_at = NOW()
   RETURNING id INTO v_id;
@@ -319,7 +323,8 @@ COMMENT ON COLUMN public.maintenance_items.source_suggestion_id IS
 -- ---------------------------------------------------------------------------
 --
 -- Enqueues one debounced event per conversation, only for orgs that turned agents on. History
--- imports never fire (they are old messages).
+-- (Meta import and reconcile) never fires; keep the list equal to HISTORY_SOURCES in
+-- _shared/agents/skills/guestMessageTriage.ts.
 
 CREATE OR REPLACE FUNCTION public.agent_enqueue_inbound_message()
 RETURNS trigger
@@ -331,7 +336,8 @@ DECLARE
   v_property UUID;
   v_parking UUID;
 BEGIN
-  IF NEW.direction IS DISTINCT FROM 'inbound' OR COALESCE(NEW.source, '') = 'import' THEN
+  IF NEW.direction IS DISTINCT FROM 'inbound'
+     OR COALESCE(NEW.source, '') IN ('import', 'reconcile') THEN
     RETURN NEW;
   END IF;
   IF NOT EXISTS (

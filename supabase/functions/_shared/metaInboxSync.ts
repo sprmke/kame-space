@@ -273,10 +273,10 @@ async function runImportPage(
   platform: 'messenger' | 'instagram',
   token: string
 ): Promise<
-    Omit<MetaSyncJobResult, 'connectionId' | 'changed' | 'errorCode'> & {
-      completedImport?: boolean;
-    }
-  > {
+  Omit<MetaSyncJobResult, 'connectionId' | 'changed' | 'errorCode'> & {
+    completedImport?: boolean;
+  }
+> {
   const sb = socialInboxDb();
   const url = buildMetaConversationsUrl(pageId, token, platform, {
     after: state.import_cursor,
@@ -300,6 +300,7 @@ async function runImportPage(
         platform: state.platform,
         conv,
         pageId,
+        source: 'import',
       });
       conversationsImported += 1;
       messagesImported += conv.messages?.data?.length ?? 0;
@@ -317,14 +318,13 @@ async function runImportPage(
 
   await sb.rpc('meta_sync_finish', {
     p_connection_id: state.connection_id,
-    p_next_run_at: (
-      completed
-        ? computeMetaNextRunAt({
-            lastChangeAt: newestChange ?? null,
-            inboxOpen: false,
-            rateLimitPct,
-          })
-        : new Date(Date.now() + 5_000)
+    p_next_run_at: (completed
+      ? computeMetaNextRunAt({
+          lastChangeAt: newestChange ?? null,
+          inboxOpen: false,
+          rateLimitPct,
+        })
+      : new Date(Date.now() + 5_000)
     ).toISOString(),
     p_watermark: newestChange ?? null,
     p_conversations_imported: conversationsImported,
@@ -377,9 +377,7 @@ async function runReconcile(
   let headCursor: string | null = null;
   let rateLimitPct: number | null = null;
   for (let page = 0; page < HEAD_SCAN_MAX_PAGES; page++) {
-    const headRes = await fetch(
-      buildMetaConversationHeadUrl(pageId, token, platform, headCursor)
-    );
+    const headRes = await fetch(buildMetaConversationHeadUrl(pageId, token, platform, headCursor));
     const headJson = await parseMetaGraphJson(headRes);
     if (!headRes.ok) {
       throw metaGraphErrorFromResponse(headJson, headRes.status, 'Meta conversation head failed');
@@ -436,6 +434,7 @@ async function runReconcile(
           platform: state.platform,
           conv,
           pageId,
+          source: 'reconcile',
         });
         if (stored) conversations += 1;
         messages += conv.messages?.data?.length ?? 0;
@@ -449,7 +448,9 @@ async function runReconcile(
     p_connection_id: state.connection_id,
     p_next_run_at: computeMetaNextRunAt({
       lastChangeAt: newestHead ?? state.last_change_at,
-      inboxOpen: Boolean(state.last_viewed_at && Date.now() - new Date(state.last_viewed_at).getTime() < 120_000),
+      inboxOpen: Boolean(
+        state.last_viewed_at && Date.now() - new Date(state.last_viewed_at).getTime() < 120_000
+      ),
       rateLimitPct,
     }).toISOString(),
     p_watermark: newestHead ?? null,

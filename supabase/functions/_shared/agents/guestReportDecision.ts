@@ -20,7 +20,12 @@ import {
 import { agentsActiveForProperty, getAgentOrgSettings } from './agentSettings.ts';
 import type { CreateSuggestionInput } from './agentSuggestions.ts';
 import { fileProposals, type Step } from './agentWorker.ts';
-import { guestReportFacts, guestReportNotes, guestReportTitle } from './guestFacts.ts';
+import {
+  guestReportFacts,
+  guestReportNotes,
+  guestReportTitle,
+  reportSubject,
+} from './guestFacts.ts';
 import { maintenanceGuestNote } from './guestNote.ts';
 
 export type GuestReportOutcome =
@@ -71,6 +76,7 @@ export function buildGuestReportProposal(input: {
         kind: 'guest_report',
         conversationId: input.conversationId,
         excerpt: input.description,
+        subject: reportSubject(facts),
         at: new Date().toISOString(),
       },
     ],

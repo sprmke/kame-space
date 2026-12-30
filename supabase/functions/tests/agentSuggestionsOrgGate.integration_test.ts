@@ -383,3 +383,51 @@ Deno.test({
     }
   },
 });
+
+Deno.test({
+  name: 'agent-settings: a save needs the version it was opened on, and an old one gets 409',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    await import('../agent-settings/index.ts');
+    const settingsHandler = getMountedEdgeHandler('agent-settings')!;
+    const { getAgentOrgSettings } = await import('../_shared/agents/agentSettings.ts');
+    const [property] = await rest(
+      'properties?select=id,organization_id&archived_at=is.null&limit=1'
+    );
+    const [org] = await rest(`organizations?select=slug&id=eq.${property.organization_id}`);
+    const before = await getAgentOrgSettings(property.organization_id);
+    const member = await createMember('e', property.organization_id, property.id, [
+      'org.settings:view',
+      'org.settings.aiAssistant:edit',
+    ]);
+    const patch = async (body: Record<string, unknown>) => {
+      const res = await settingsHandler(
+        new Request(`http://localhost/functions/v1/agent-settings?org_slug=${org.slug}`, {
+          method: 'PATCH',
+          headers: {
+            apikey: ANON_KEY,
+            Authorization: `Bearer ${member.token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        })
+      );
+      return { status: res.status, json: await res.json() };
+    };
+    try {
+      assertEquals((await patch({ notifyGuest: true })).status, 400);
+      const saved = await patch({ notifyGuest: false, expectedUpdatedAt: before.updatedAt });
+      assertEquals(saved.status, 200, JSON.stringify(saved.json));
+      const old = await patch({ notifyGuest: true, expectedUpdatedAt: before.updatedAt });
+      assertEquals([old.status, old.json.code], [409, 'stale']);
+      assertEquals((await getAgentOrgSettings(property.organization_id)).notifyGuest, false);
+    } finally {
+      await rest(`agent_org_settings?organization_id=eq.${property.organization_id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ notify_guest: before.notifyGuest }),
+      });
+      await removeMemberships(member.userId);
+    }
+  },
+});

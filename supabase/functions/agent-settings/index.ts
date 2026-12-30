@@ -1,9 +1,10 @@
 /**
  * agent-settings — org-level switch and autonomy for AI agents (#846).
  *
- * GET   ?org_slug=<slug>   any org member: settings, plan eligibility, 30-day numbers per action
+ * GET   ?org_slug=<slug>   org.settings:view: settings, plan eligibility, 30-day numbers per action
  * PATCH ?org_slug=<slug>   org.settings.aiAssistant:edit: enabled, autonomy, notifyGuest,
- *                           disabledPropertyIds
+ *                           disabledPropertyIds. Send only what changed, plus `expectedUpdatedAt`
+ *                           (the `updatedAt` on screen); 409 `stale` when it is not the latest.
  */
 
 import { buildActorContext, logActivity } from '../_shared/activityLog.ts';
@@ -14,10 +15,20 @@ import {
   type AutonomyMode,
   isAutonomyMode,
 } from '../_shared/agents/agentPolicy.ts';
-import { getAgentOrgSettings, upsertAgentOrgSettings } from '../_shared/agents/agentSettings.ts';
+import {
+  AgentSettingsConflictError,
+  getAgentOrgSettings,
+  upsertAgentOrgSettings,
+} from '../_shared/agents/agentSettings.ts';
 import { loadActionStats } from '../_shared/agents/agentStats.ts';
 import { resolveAiFeatureBlocker } from '../_shared/aiUsageService.ts';
-import { jsonError, jsonSuccess, jsonUpgradeHook, readJsonBody } from '../_shared/httpResponse.ts';
+import {
+  jsonError,
+  jsonResponse,
+  jsonSuccess,
+  jsonUpgradeHook,
+  readJsonBody,
+} from '../_shared/httpResponse.ts';
 import { orgHasPropertyWithFeature } from '../_shared/planEntitlements.ts';
 import {
   listPropertyIdsForOrganization,
@@ -55,6 +66,9 @@ serveAuthenticated('agent-settings', async (req, user) => {
   const ctx = await resolveOrgAccessContext(req, 'org.settings.aiAssistant:edit');
   const body = await readJsonBody(req);
 
+  if (typeof body.expectedUpdatedAt !== 'string' && body.expectedUpdatedAt !== null) {
+    return jsonError(req, 'expectedUpdatedAt is required', 400);
+  }
   if (body.enabled !== undefined && typeof body.enabled !== 'boolean') {
     return jsonError(req, 'enabled must be a boolean', 400);
   }
@@ -101,13 +115,19 @@ serveAuthenticated('agent-settings', async (req, user) => {
   }
 
   const settings = await upsertAgentOrgSettings({
+    expectedUpdatedAt: body.expectedUpdatedAt,
     organizationId: ctx.org.id,
     enabled: typeof body.enabled === 'boolean' ? body.enabled : undefined,
     autonomy,
     notifyGuest: typeof body.notifyGuest === 'boolean' ? body.notifyGuest : undefined,
     disabledPropertyIds,
     updatedBy: user.id,
+  }).catch((err: unknown) => {
+    if (err instanceof AgentSettingsConflictError) return err;
+    throw err;
   });
+  if (settings instanceof Error)
+    return jsonResponse(req, { success: false, error: settings.message, code: 'stale' }, 409);
 
   await logActivity({
     action: 'agent.settings_changed',
@@ -120,7 +140,7 @@ serveAuthenticated('agent-settings', async (req, user) => {
     metadata: {
       state:
         typeof body.enabled === 'boolean' ? (body.enabled ? 'turned on' : 'turned off') : undefined,
-      fields: Object.keys(body),
+      fields: Object.keys(body).filter((field) => field !== 'expectedUpdatedAt'),
       autonomy: autonomy ?? undefined,
     },
   });

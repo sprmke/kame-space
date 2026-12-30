@@ -27,6 +27,7 @@ import {
   createSuggestion,
   executeSuggestion,
   expireStaleSuggestions,
+  notifyRaised,
   notifySuggestion,
   reopenFailedSuggestion,
   settleStuckExecutions,
@@ -121,8 +122,11 @@ export async function fileProposals(
       steps.push({ name: 'file', ms: 0, outcome: 'autonomy_off' });
       continue;
     }
-    const { row, created } = await timed(steps, 'file', () => createSuggestion(proposal));
+    const { row, created, raised } = await timed(steps, 'file', () =>
+      createSuggestion(proposal, { count: proposals.length, ids })
+    );
     ids.push(row.id);
+    if (raised) await notifyRaised(row);
     if (!created) continue;
     if (shouldAutoExecute(mode, row.certainty)) {
       try {

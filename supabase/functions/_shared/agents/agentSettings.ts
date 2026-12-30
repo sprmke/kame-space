@@ -68,6 +68,17 @@ export async function getAgentOrgSettings(organizationId: string): Promise<Agent
   return data ? mapRow(data as Record<string, unknown>) : defaultAgentOrgSettings(organizationId);
 }
 
+/** The settings moved on since this save was prepared. */
+export class AgentSettingsConflictError extends Error {
+  constructor() {
+    super('Someone changed these settings. Check them and save again.');
+  }
+}
+
+/**
+ * Writes only the given fields. With `expectedUpdatedAt` (null: never saved before) the write
+ * happens only on that version, so an old screen cannot turn agents back on.
+ */
 export async function upsertAgentOrgSettings(input: {
   organizationId: string;
   enabled?: boolean;
@@ -75,8 +86,13 @@ export async function upsertAgentOrgSettings(input: {
   notifyGuest?: boolean;
   disabledPropertyIds?: string[];
   updatedBy: string;
+  expectedUpdatedAt?: string | null;
 }): Promise<AgentOrgSettings> {
   const current = await getAgentOrgSettings(input.organizationId);
+  const expected = input.expectedUpdatedAt;
+  if (expected !== undefined && expected !== current.updatedAt) {
+    throw new AgentSettingsConflictError();
+  }
   const row = {
     organization_id: input.organizationId,
     enabled: input.enabled ?? current.enabled,
@@ -88,11 +104,17 @@ export async function upsertAgentOrgSettings(input: {
     updated_by: input.updatedBy,
     updated_at: new Date().toISOString(),
   };
-  const { data, error } = await createServiceClient()
-    .from('agent_org_settings')
-    .upsert(row, { onConflict: 'organization_id' })
-    .select(SETTINGS_COLUMNS)
-    .single();
+  const table = createServiceClient().from('agent_org_settings');
+  const write =
+    expected === undefined
+      ? table.upsert(row, { onConflict: 'organization_id' })
+      : expected === null
+        ? table.insert(row)
+        : table.update(row).eq('organization_id', input.organizationId).eq('updated_at', expected);
+  const { data, error } = await write.select(SETTINGS_COLUMNS).maybeSingle();
+  if (expected !== undefined && (error?.code === '23505' || (!error && !data))) {
+    throw new AgentSettingsConflictError();
+  }
   if (error) throw new Error(`agent settings write failed: ${error.message}`);
   return mapRow(data as Record<string, unknown>);
 }

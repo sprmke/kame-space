@@ -33,7 +33,12 @@ import {
   scheduledOnForPriority,
 } from '../agentPolicy.ts';
 import type { CreateSuggestionInput, SuggestionEvidence } from '../agentSuggestions.ts';
-import { guestReportFacts, guestReportNotes, guestReportTitle } from '../guestFacts.ts';
+import {
+  guestReportFacts,
+  guestReportNotes,
+  guestReportTitle,
+  reportSubject,
+} from '../guestFacts.ts';
 import { maintenanceGuestNote } from '../guestNote.ts';
 
 export type TriageMessage = { id: string; body: string; sentAt: string; createdAt: string };
@@ -46,9 +51,13 @@ export type OpenMaintenanceItem = {
   label: string;
   category: string | null;
   scheduledOn: string;
-  /** The chat it came from, when an agent made it. */
-  conversationId?: string | null;
 };
+
+/** What the chat tool writes when it cannot file a decision; it says nothing about the kind. */
+const DIRECT_REPORT_CATEGORY = 'guest reported';
+
+/** History, not news. Keep equal to the list in `agent_enqueue_inbound_message()`. */
+const HISTORY_SOURCES = ['import', 'reconcile'];
 
 export type ProposalContext = {
   organizationId: string;
@@ -74,12 +83,11 @@ export function buildMaintenanceProposal(
   const source = messages[issue.message_index - 1] ?? messages[messages.length - 1];
   const priority = priorityForIssue(issue.severity, issue.impact, ctx.stayStatus === 'in_stay');
   const scheduledOn = scheduledOnForPriority(priority, ctx.todayYmd);
-  // The chat tool and this model can file one report under two categories, so an open item from
-  // the same chat counts too.
-  const duplicate =
-    ctx.openItems.find(
-      (item) => (item.category ?? '').toLowerCase() === issue.category.toLowerCase()
-    ) ?? ctx.openItems.find((item) => item.conversationId === ctx.conversationId);
+  const duplicate = ctx.openItems.find((item) =>
+    [issue.category.toLowerCase(), DIRECT_REPORT_CATEGORY].includes(
+      (item.category ?? '').toLowerCase()
+    )
+  );
   const certainty: AgentCertainty = duplicate ? 'unsure' : issue.explicit ? 'clear' : 'likely';
   const notesFromHost = ctx.memories.filter((m) => m.kind === 'procedure' || m.kind === 'fact');
 
@@ -126,6 +134,7 @@ export function buildMaintenanceProposal(
       conversationId: ctx.conversationId,
       messageId: source?.id ?? null,
       excerpt: source?.body ?? null,
+      subject: reportSubject(facts),
       at: source?.sentAt ?? null,
     },
   ];
@@ -247,6 +256,7 @@ export async function loadTriageInput(input: {
     .eq('conversation_id', input.conversationId)
     .eq('direction', 'inbound')
     .is('deleted_at', null)
+    .or(`source.is.null,source.not.in.(${HISTORY_SOURCES.join(',')})`)
     .gt('created_at', since)
     .order('created_at', { ascending: false })
     .limit(TRIAGE_MAX_MESSAGES * 2);
@@ -294,7 +304,7 @@ export async function loadTriageInput(input: {
       : Promise.resolve(null),
     sb
       .from('maintenance_items')
-      .select('id, label, category, scheduled_on, source:agent_suggestions(payload)')
+      .select('id, label, category, scheduled_on')
       .eq('property_id', propertyId)
       .is('completed_at', null)
       .gte('created_at', new Date(Date.now() - 72 * 3600_000).toISOString())
@@ -318,19 +328,17 @@ export async function loadTriageInput(input: {
     messages,
     cursor,
     openItems: (
-      (open ?? []) as unknown as Array<{
+      (open ?? []) as Array<{
         id: string;
         label: string;
         category: string | null;
         scheduled_on: string;
-        source: { payload: { conversation_id?: string | null } } | null;
       }>
     ).map((r) => ({
       id: r.id,
       label: r.label,
       category: r.category,
       scheduledOn: String(r.scheduled_on).slice(0, 10),
-      conversationId: r.source?.payload.conversation_id ?? null,
     })),
   };
 }

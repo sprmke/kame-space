@@ -81,21 +81,18 @@ Deno.test('triage proposal: open item in same category makes it unsure and says 
   assertStringIncludes(String(p.rationale), 'Sink drip');
 });
 
-Deno.test('triage proposal: an open item from the same chat is never doubled on its own', () => {
-  const p = buildMaintenanceProposal(leak, messages, {
-    ...ctx,
-    openItems: [
-      {
-        id: 'i1',
-        label: 'Aircon issue reported by a guest',
-        category: 'Aircon',
-        scheduledOn: '2026-12-22',
-        conversationId: ctx.conversationId,
-      },
-    ],
-  });
-  assertEquals(p.certainty, 'unsure');
-});
+Deno.test(
+  'triage proposal: a report the chat tool wrote straight to maintenance makes it unsure',
+  () => {
+    const p = buildMaintenanceProposal(leak, messages, {
+      ...ctx,
+      openItems: [
+        { id: 'i1', label: 'Tap', category: 'Guest reported', scheduledOn: '2026-12-22' },
+      ],
+    });
+    assertEquals(p.certainty, 'unsure');
+  }
+);
 
 Deno.test('triage proposal: host notes are cited, guest note off when the host disabled it', () => {
   const p = buildMaintenanceProposal(leak, messages, {

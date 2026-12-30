@@ -21,6 +21,7 @@ import {
   SUGGESTION_TTL_DAYS,
   UNDO_WINDOW_HOURS,
 } from './agentPolicy.ts';
+import { compareReports, type ReportSubject, urgencyLine } from './guestFacts.ts';
 import {
   type AgentExecutionContext,
   getAgentAction,
@@ -48,6 +49,8 @@ export type SuggestionEvidence = {
   messageId?: string | null;
   maintenanceItemId?: string | null;
   at?: string | null;
+  /** Closed-list facts of this report, to recognise the next one about the same thing. */
+  subject?: ReportSubject;
 };
 
 export type AgentSuggestionRow = {
@@ -106,6 +109,13 @@ export type CreateSuggestionInput = {
   runId?: string | null;
 };
 
+export type CreateSuggestionOutcome = {
+  row: AgentSuggestionRow;
+  created: boolean;
+  /** An existing decision got a report more urgent than any before it. */
+  raised: boolean;
+};
+
 /** High enough that a host never loses a report; it only bounds the row's size. */
 const MAX_EVIDENCE = 100;
 
@@ -128,11 +138,18 @@ export function cleanEvidence(items: SuggestionEvidence[]): SuggestionEvidence[]
  * Inserts a pending suggestion, or merges evidence into the pending one with the same dedupe
  * key (a second sighting of the same issue never creates a second decision). New evidence moves
  * the version, so an approval of the card as it looked before does not go through.
+ *
+ * A guest's report also joins the decision its chat already has about the same problem, waiting
+ * or done, so the chat tool and triage never make two tasks of one report. `siblings` are the
+ * decisions of the same run: a run that names two problems means two.
  */
 export async function createSuggestion(
-  input: CreateSuggestionInput
-): Promise<{ row: AgentSuggestionRow; created: boolean }> {
+  proposal: CreateSuggestionInput,
+  siblings: { count: number; ids: string[] } = { count: 1, ids: [] }
+): Promise<CreateSuggestionOutcome> {
   const sb = createServiceClient();
+  const known = await findSameReport(proposal, siblings);
+  const input = known?.match === 'maybe' ? askFirst(proposal, known.row) : proposal;
   const validated = validateAgentPayload(input.actionType, input.payload);
   if (!validated.ok) throw new Error(`invalid agent payload: ${validated.issues.join('; ')}`);
   const evidence = cleanEvidence(input.evidence);
@@ -157,13 +174,34 @@ export async function createSuggestion(
     expires_at: new Date(Date.now() + SUGGESTION_TTL_DAYS * 86400_000).toISOString(),
   };
   // Another report can merge, or a host can decide, between the read and the write: try again.
+  let joins = known?.match === 'same' ? known.row : null;
   for (let attempt = 0; attempt < 5; attempt++) {
+    if (joins) {
+      const joined = await joinDecision(joins, input, evidence);
+      if (joined) return { ...joined, created: false };
+      joins = await getSuggestion(joins.id);
+      if (joins && JOINABLE.includes(joins.status)) continue;
+      joins = null;
+    }
     const { data, error } = await sb
       .from('agent_suggestions')
       .insert(insert)
       .select(SUGGESTION_COLUMNS)
       .single();
-    if (!error) return { row: data as AgentSuggestionRow, created: true };
+    if (!error) {
+      const row = data as AgentSuggestionRow;
+      // The chat tool and triage can file at the same moment: the later row gives way.
+      const twin = await findSameReport(proposal, {
+        ...siblings,
+        ids: [...siblings.ids, row.id],
+      });
+      if (twin?.match !== 'same' || twin.row.created_at > row.created_at) {
+        return { row, created: true, raised: false };
+      }
+      await sb.from('agent_suggestions').delete().eq('id', row.id).eq('status', 'pending');
+      joins = twin.row;
+      continue;
+    }
     if (error.code !== '23505') throw new Error(`create suggestion failed: ${error.message}`);
 
     const { data: existing } = await sb
@@ -173,26 +211,132 @@ export async function createSuggestion(
       .eq('dedupe_key', input.dedupeKey)
       .eq('status', 'pending')
       .maybeSingle();
-    if (!existing) continue;
-    const current = existing as AgentSuggestionRow;
-    const all = mergeEvidence(current.evidence ?? [], evidence);
-    if (all === current.evidence) return { row: current, created: false };
-    const { data: merged, error: mergeErr } = await sb
-      .from('agent_suggestions')
-      .update({
-        evidence: all,
-        payload_version: current.payload_version + 1,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', current.id)
-      .eq('status', 'pending')
-      .eq('payload_version', current.payload_version)
-      .select(SUGGESTION_COLUMNS)
-      .maybeSingle();
-    if (mergeErr) throw new Error(`merge suggestion failed: ${mergeErr.message}`);
-    if (merged) return { row: merged as AgentSuggestionRow, created: false };
+    joins = (existing as AgentSuggestionRow | null) ?? null;
   }
   throw new Error('create suggestion failed: dedupe race');
+}
+
+const JOINABLE: SuggestionStatus[] = ['pending', 'executing', 'executed', 'auto_executed'];
+/** How long an unclear second report is still taken for the first one. */
+const SAME_REPORT_HOURS = 72;
+
+/** The chat's decision this report belongs to (`same`), or a finished one it may repeat (`maybe`). */
+async function findSameReport(
+  input: CreateSuggestionInput,
+  siblings: { count: number; ids: string[] }
+): Promise<{ row: AgentSuggestionRow; match: 'same' | 'maybe' } | null> {
+  const subject = input.evidence[0]?.subject;
+  if (!subject) return null;
+  const sb = createServiceClient();
+  const chat = input.payload.conversation_id;
+  const { data, error } = await sb
+    .from('agent_suggestions')
+    .select(SUGGESTION_COLUMNS)
+    .eq('organization_id', input.organizationId)
+    .eq('property_id', input.propertyId)
+    .eq('action_type', input.actionType)
+    .in('status', JOINABLE)
+    .eq(
+      typeof chat === 'string' ? 'payload->>conversation_id' : 'dedupe_key',
+      typeof chat === 'string' ? chat : input.dedupeKey
+    )
+    .order('created_at', { ascending: false })
+    .limit(20);
+  if (error) throw new Error(`same report lookup failed: ${error.message}`);
+  const rows = ((data ?? []) as AgentSuggestionRow[]).filter((r) => !siblings.ids.includes(r.id));
+  const doneIds = rows.filter((r) => r.status.endsWith('executed')).map((r) => r.id);
+  const { data: open, error: openError } = doneIds.length
+    ? await sb
+        .from('maintenance_items')
+        .select('source_suggestion_id')
+        .in('source_suggestion_id', doneIds)
+        .is('completed_at', null)
+        .limit(1000)
+    : { data: [], error: null };
+  if (openError) throw new Error(`open task lookup failed: ${openError.message}`);
+  const openIds = new Set((open ?? []).map((item) => item.source_suggestion_id));
+  const recent = Date.now() - SAME_REPORT_HOURS * 3600_000;
+
+  let maybe: AgentSuggestionRow | null = null;
+  for (const row of rows) {
+    if (doneIds.includes(row.id) && !openIds.has(row.id)) continue;
+    const matches = row.evidence.flatMap((e) =>
+      e.subject ? compareReports(e.subject, subject) : []
+    );
+    if (matches.includes('same')) return { row, match: 'same' };
+    if (matches.includes('maybe') && siblings.count === 1 && Date.parse(row.created_at) > recent) {
+      maybe ??= row;
+    }
+  }
+  if (!maybe) return null;
+  // A waiting card shows every message, so an unclear one can join it. A finished one cannot.
+  return { row: maybe, match: maybe.status === 'pending' ? 'same' : 'maybe' };
+}
+
+/** It may repeat a finished decision, so a host looks before a second task is made. */
+function askFirst(input: CreateSuggestionInput, done: AgentSuggestionRow): CreateSuggestionInput {
+  return {
+    ...input,
+    certainty: 'unsure',
+    rationale:
+      `${input.rationale ?? ''} This chat already has an open task: "${clipText(done.title, 80)}". It may be the same problem.`.trim(),
+  };
+}
+
+const URGENCY: AgentPriority[] = ['urgent', 'high', 'normal', 'low'];
+const moreUrgent = (a: AgentPriority, than: AgentPriority) =>
+  URGENCY.indexOf(a) < URGENCY.indexOf(than);
+
+/**
+ * Adds a report to a decision that exists. A waiting one takes the more urgent priority and the
+ * earlier date. A finished one keeps what the host approved; `raised` tells them instead.
+ * Null when the row changed in between.
+ */
+async function joinDecision(
+  row: AgentSuggestionRow,
+  input: CreateSuggestionInput,
+  evidence: SuggestionEvidence[]
+): Promise<{ row: AgentSuggestionRow; raised: boolean } | null> {
+  const all = mergeEvidence(row.evidence ?? [], evidence);
+  if (all === row.evidence) return { row, raised: false };
+  const raised = moreUrgent(input.priority, row.priority);
+  const payload = raised && row.status === 'pending' ? raisedPayload(row, input) : row.payload;
+  const { data, error } = await createServiceClient()
+    .from('agent_suggestions')
+    .update({
+      evidence: all,
+      priority: raised ? input.priority : row.priority,
+      payload,
+      payload_hash: await payloadHash(payload),
+      payload_version: row.payload_version + 1,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', row.id)
+    .eq('status', row.status)
+    .eq('payload_version', row.payload_version)
+    .select(SUGGESTION_COLUMNS)
+    .maybeSingle();
+  if (error) throw new Error(`merge suggestion failed: ${error.message}`);
+  return data ? { row: data as AgentSuggestionRow, raised } : null;
+}
+
+function raisedPayload(
+  row: AgentSuggestionRow,
+  input: CreateSuggestionInput
+): Record<string, unknown> {
+  const dates = [row.payload.scheduled_on, input.payload.scheduled_on].map(String).sort();
+  const next = {
+    ...row.payload,
+    priority: input.priority,
+    scheduled_on: dates[0],
+    notes:
+      typeof row.payload.notes === 'string'
+        ? row.payload.notes.replace(/^Urgency: .*$/m, urgencyLine(input.priority))
+        : row.payload.notes,
+  };
+  const validated = validateAgentEdit(input.actionType, row.payload, next);
+  if (!validated.ok) throw new Error(`invalid raised payload: ${validated.issues.join('; ')}`);
+  return validated.payload;
 }
 
 export async function getSuggestion(id: string): Promise<AgentSuggestionRow | null> {
@@ -664,6 +808,18 @@ export async function settleStuckExecutions(): Promise<number> {
 /** The triage summary retells a guest's chat, so it follows the same rule as the words. */
 const hasGuestSummary = (row: AgentSuggestionRow) => row.skill_id === GUEST_MESSAGE_TRIAGE_SKILL;
 
+/** A known problem got worse: alert again, once per priority. Opens the tab the decision is on. */
+export async function notifyRaised(row: AgentSuggestionRow) {
+  await createNotification({
+    organizationId: row.organization_id,
+    propertyId: row.property_id,
+    type: row.status === 'pending' ? 'agent_decision_needed' : 'agent_action_done',
+    title: `More urgent: ${row.title}`,
+    metadata: { suggestion_id: row.id, action_type: row.action_type, priority: row.priority },
+    dedupeKey: `${row.id}:raised:${row.priority}`,
+  });
+}
+
 /** Bell + push for a new decision, or a "done by AI" note for an auto-executed one. */
 export async function notifySuggestion(row: AgentSuggestionRow, kind: 'created' | 'auto_done') {
   await createNotification({
@@ -715,7 +871,9 @@ export function serializeSuggestion(
         ? refreshAgentPayloadForToday(row.action_type, row.payload, todayYmd)
         : row.payload,
     payloadVersion: row.payload_version,
-    evidence: (row.evidence ?? []).map((e) => (showGuestText ? e : { ...e, excerpt: null })),
+    evidence: (row.evidence ?? []).map(({ subject: _subject, ...e }) =>
+      showGuestText ? e : { ...e, excerpt: null }
+    ),
     edited: row.edited,
     revisionCount: row.revision_count,
     decidedBy: row.decided_by,

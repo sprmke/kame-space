@@ -125,7 +125,12 @@ async function setup() {
   };
 }
 
-async function sendGuestMessage(orgId: string, conversationId: string, body: string) {
+async function sendGuestMessage(
+  orgId: string,
+  conversationId: string,
+  body: string,
+  source: string | null = null
+) {
   const { error } = await sb.from('social_messages').insert({
     organization_id: orgId,
     conversation_id: conversationId,
@@ -133,6 +138,7 @@ async function sendGuestMessage(orgId: string, conversationId: string, body: str
     body_text: body,
     sent_at: new Date().toISOString(),
     external_message_id: `${TAG}-${crypto.randomUUID()}`,
+    source,
   });
   if (error) throw new Error(`insert message: ${error.message}`);
 }
@@ -153,6 +159,9 @@ async function takeDueEvent(dedupeKey: string) {
   return data;
 }
 
+/** A little early: the database container's clock can lag this machine's, and cleanup uses this. */
+const startOfRun = () => new Date(Date.now() - 5_000).toISOString();
+
 Deno.test({
   name: 'agent platform: message to decision to maintenance item, end to end',
   sanitizeOps: false,
@@ -160,7 +169,7 @@ Deno.test({
   fn: async () => {
     const { orgId, propertyId, conversationId, ownerId } = await setup();
     const before = await getAgentOrgSettings(orgId);
-    const startedAt = new Date().toISOString();
+    const startedAt = startOfRun();
     const dedupeKey = `inbox.guest_message:${conversationId}`;
     const approver = {
       userId: ownerId,
@@ -298,8 +307,6 @@ Deno.test({
       assertEquals(auto.status, 'auto_executed', JSON.stringify(auto));
 
       // A failed automatic run must not tell the host a decision is waiting.
-      // An open item from the same chat would make the next one ask first instead of running.
-      await sb.from('maintenance_items').delete().eq('property_id', propertyId);
       const failedAt = new Date().toISOString();
       await sb.from('properties').update({ archived_at: failedAt }).eq('id', propertyId);
       try {
@@ -730,7 +737,7 @@ Deno.test({
   fn: async () => {
     const { orgId, conversationId, ownerId } = await setup();
     const before = await getAgentOrgSettings(orgId);
-    const startedAt = new Date().toISOString();
+    const startedAt = startOfRun();
     const dedupeKey = `inbox.guest_message:${conversationId}`;
     try {
       await upsertAgentOrgSettings({
@@ -816,4 +823,409 @@ Deno.test({
       await sb.from('agent_suggestions').delete().eq('dedupe_key', key);
     }
   },
+});
+
+/** Agents on for the seeded chat, with everything the test made removed after. */
+async function withAgents(
+  mode: 'suggest' | 'auto',
+  run: (ctx: Awaited<ReturnType<typeof setup>> & { startedAt: string }) => Promise<void>
+) {
+  const ctx = await setup();
+  const before = await getAgentOrgSettings(ctx.orgId);
+  const startedAt = startOfRun();
+  await upsertAgentOrgSettings({
+    organizationId: ctx.orgId,
+    enabled: true,
+    notifyGuest: true,
+    disabledPropertyIds: [],
+    autonomy: { 'maintenance.create_item': mode },
+    updatedBy: ctx.ownerId,
+  });
+  try {
+    await run({ ...ctx, startedAt });
+  } finally {
+    await upsertAgentOrgSettings({
+      organizationId: ctx.orgId,
+      enabled: before.enabled,
+      autonomy: before.autonomy,
+      notifyGuest: before.notifyGuest,
+      disabledPropertyIds: before.disabledPropertyIds,
+      updatedBy: ctx.ownerId,
+    });
+    const { data: made } = await sb
+      .from('agent_suggestions')
+      .select('id')
+      .eq('organization_id', ctx.orgId)
+      .gte('created_at', startedAt);
+    const ids = (made ?? []).map((row) => row.id);
+    if (ids.length) await sb.from('maintenance_items').delete().in('source_suggestion_id', ids);
+    for (const table of ['agent_suggestions', 'agent_runs', 'agent_events']) {
+      await sb.from(table).delete().eq('organization_id', ctx.orgId).gte('created_at', startedAt);
+    }
+    await sb.from('social_messages').delete().like('external_message_id', `${TAG}-%`);
+    await sb
+      .from('notifications')
+      .delete()
+      .eq('organization_id', ctx.orgId)
+      .like('type', 'agent_%')
+      .gte('created_at', startedAt);
+  }
+}
+
+const decisionsSince = async (orgId: string, startedAt: string) =>
+  (
+    await sb
+      .from('agent_suggestions')
+      .select('*')
+      .eq('organization_id', orgId)
+      .eq('action_type', 'maintenance.create_item')
+      .gte('created_at', startedAt)
+      .order('created_at')
+  ).data ?? [];
+
+const heater = (category: 'Plumbing' | 'Appliance', severity: 'high' | 'urgent' = 'high') => ({
+  category,
+  severity,
+  impact: 'degrades_stay' as const,
+  title: 'Fix water heater',
+  summary: 'The water heater does not work.',
+  location: null,
+  explicit: true,
+  message_index: 1,
+});
+
+Deno.test({
+  name: 'imported and backfilled messages never start triage and are never read by it',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: () =>
+    withAgents('suggest', async ({ orgId, conversationId }) => {
+      const dedupeKey = `inbox.guest_message:${conversationId}`;
+      for (const source of ['import', 'reconcile']) {
+        await sendGuestMessage(orgId, conversationId, `OLD ${source}: the sink is broken`, source);
+      }
+      const { count } = await sb
+        .from('agent_events')
+        .select('id', { count: 'exact', head: true })
+        .eq('dedupe_key', dedupeKey)
+        .eq('status', 'pending');
+      assertEquals(count, 0);
+
+      await sendGuestMessage(orgId, conversationId, 'NEW: the faucet leaks', 'webhook');
+      const fake = fakeExtractor(leak);
+      await processAgentEvent(await takeDueEvent(dedupeKey), deps(fake));
+      assertEquals(
+        fake.calls[0].filter((m) => /OLD|NEW/.test(m)),
+        ['NEW: the faucet leaks']
+      );
+    }),
+});
+
+Deno.test({
+  name: 'Meta import and reconcile mark what they store, so history cannot start triage',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: () =>
+    withAgents('auto', async ({ orgId }) => {
+      const { syncMetaConversationToDb } = await import('../_shared/metaInboxBackfill.ts');
+      const pageId = `${TAG}-page`;
+      const { data: connection, error } = await sb
+        .from('social_channel_connections')
+        .select('*')
+        .eq('organization_id', orgId)
+        .limit(1)
+        .single();
+      if (error) throw new Error(error.message);
+      const made: string[] = [];
+      try {
+        for (const source of ['import', 'reconcile'] as const) {
+          const id = await syncMetaConversationToDb({
+            orgId,
+            connection,
+            platform: 'facebook',
+            pageId,
+            source,
+            conv: {
+              id: `${TAG}-${source}`,
+              participants: { data: [{ id: `${TAG}-guest-${source}`, name: 'Seed Guest' }] },
+              messages: {
+                data: [
+                  {
+                    id: `${TAG}-meta-${source}`,
+                    message: 'The sink is broken',
+                    created_time: '2026-01-01T00:00:00.000Z',
+                    from: { id: `${TAG}-guest-${source}` },
+                  },
+                ],
+              },
+            } as unknown as Parameters<typeof syncMetaConversationToDb>[0]['conv'],
+          });
+          made.push(id!);
+          const { data: stored } = await sb
+            .from('social_messages')
+            .select('source')
+            .eq('external_message_id', `${TAG}-meta-${source}`)
+            .single();
+          assertEquals(stored?.source, source);
+        }
+        const { count } = await sb
+          .from('agent_events')
+          .select('id', { count: 'exact', head: true })
+          .in('subject_id', made);
+        assertEquals(count, 0);
+      } finally {
+        await sb.from('social_conversations').delete().in('id', made);
+      }
+    }),
+});
+
+Deno.test({
+  name: 'a chat that never pauses is still triaged two minutes after its first message',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: () =>
+    withAgents('suggest', async ({ orgId, conversationId }) => {
+      const dedupeKey = `inbox.guest_message:${conversationId}`;
+      const pending = () =>
+        sb
+          .from('agent_events')
+          .select('id, created_at, available_at')
+          .eq('dedupe_key', dedupeKey)
+          .eq('status', 'pending')
+          .single();
+      await sendGuestMessage(orgId, conversationId, 'The aircon is dead');
+      const { data: first } = await pending();
+      // As if that message came 100 s ago: 45 more seconds would be past the two minutes.
+      const started = Date.now() - 100_000;
+      await sb
+        .from('agent_events')
+        .update({
+          created_at: new Date(started).toISOString(),
+          available_at: new Date(started + 45_000).toISOString(),
+        })
+        .eq('id', first!.id);
+      await sendGuestMessage(orgId, conversationId, 'and it is so hot');
+      const { data: later } = await pending();
+      assertEquals(Date.parse(later!.available_at) - started, 120_000);
+    }),
+});
+
+for (const first of ['chat tool', 'triage'] as const) {
+  Deno.test({
+    name: `one report makes one task when the ${first} sees it first`,
+    sanitizeOps: false,
+    sanitizeResources: false,
+    fn: () =>
+      withAgents('auto', async ({ orgId, propertyId, conversationId, ownerId, startedAt }) => {
+        const dedupeKey = `inbox.guest_message:${conversationId}`;
+        const tool = (description = 'The water heater does not work') =>
+          fileGuestMaintenanceReport({
+            organizationId: orgId,
+            propertyId,
+            conversationId,
+            guestUserId: ownerId,
+            description,
+          });
+        // The keyword match says Appliance; the model may say Plumbing.
+        const triage = async () => {
+          await sendGuestMessage(orgId, conversationId, 'The water heater does not work');
+          await processAgentEvent(
+            await takeDueEvent(dedupeKey),
+            deps(fakeExtractor((() => [heater('Plumbing')]) as never))
+          );
+        };
+        const items = async () =>
+          (
+            await sb
+              .from('maintenance_items')
+              .select('id')
+              .in(
+                'source_suggestion_id',
+                (await decisionsSince(orgId, startedAt)).map((row) => row.id)
+              )
+          ).data ?? [];
+        if (first === 'chat tool') {
+          assertEquals(await tool(), 'auto_done');
+          await triage();
+        } else {
+          await triage();
+          await tool();
+        }
+        const [decision, ...others] = await decisionsSince(orgId, startedAt);
+        assertEquals([decision.status, others.length], ['auto_executed', 0]);
+        assertEquals((await items()).length, 1);
+        // The second sighting is kept on the decision it belongs to.
+        assertEquals(decision.evidence.length, 2);
+
+        // Something else in the same chat is its own task.
+        await tool('The wifi is down');
+        assertEquals((await items()).length, 2);
+
+        // Once the task is done, the same thing breaking again is a new report.
+        await sb
+          .from('maintenance_items')
+          .update({ completed_at: new Date().toISOString() })
+          .eq('source_suggestion_id', decision.id);
+        await tool();
+        assertEquals((await items()).length, 3);
+      }),
+  });
+}
+
+Deno.test({
+  name: 'the chat tool and triage filing one report at the same moment make one task',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: () =>
+    withAgents('suggest', async ({ orgId, propertyId, conversationId, startedAt }) => {
+      const report = (category: string, excerpt: string) =>
+        createSuggestion({
+          organizationId: orgId,
+          propertyId,
+          skillId: 'guest_chat_report',
+          actionType: 'maintenance.create_item',
+          title: 'Water heater issue reported by a guest',
+          priority: 'high',
+          certainty: 'clear',
+          payload: {
+            label: 'Water heater issue reported by a guest',
+            category,
+            priority: 'high',
+            scheduled_on: '2999-01-01',
+            conversation_id: conversationId,
+          },
+          evidence: [
+            {
+              kind: 'guest_report',
+              excerpt,
+              subject: { category: category as never, thing: 'Water heater', area: null },
+            },
+          ],
+          dedupeKey: `maintenance:${propertyId}:${conversationId}:${category.toLowerCase()}`,
+        });
+      const filed = await Promise.all([
+        report('Appliance', 'from the chat tool'),
+        report('Plumbing', 'from triage'),
+      ]);
+      const rows = await decisionsSince(orgId, startedAt);
+      assertEquals([rows.length, rows[0].evidence.length], [1, 2]);
+      assertEquals(filed.filter((outcome) => outcome.created).length, 1);
+    }),
+});
+
+Deno.test({
+  name: 'an open task whose report turns urgent alerts the host and makes no second task',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: () =>
+    withAgents('auto', async ({ orgId, propertyId, conversationId, ownerId, startedAt }) => {
+      const tool = (description: string) =>
+        fileGuestMaintenanceReport({
+          organizationId: orgId,
+          propertyId,
+          conversationId,
+          guestUserId: ownerId,
+          description,
+        });
+      await tool('The faucet drips');
+      await tool('The faucet broke and the floor is flooding');
+      await tool('The faucet is still flooding the floor');
+      const rows = await decisionsSince(orgId, startedAt);
+      assertEquals(rows.length, 1);
+      const { data: alerts } = await sb
+        .from('notifications')
+        .select('type, title')
+        .eq('organization_id', orgId)
+        .like('title', 'More urgent%')
+        .gte('created_at', startedAt);
+      assertEquals(alerts, [
+        { type: 'agent_action_done', title: 'More urgent: Faucet issue reported by a guest' },
+      ]);
+    }),
+});
+
+Deno.test({
+  name: 'one chat keeps one card per problem, and a more urgent report raises it',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: () =>
+    withAgents('suggest', async ({ orgId, propertyId, conversationId, ownerId, startedAt }) => {
+      const dedupeKey = `inbox.guest_message:${conversationId}`;
+      await fileGuestMaintenanceReport({
+        organizationId: orgId,
+        propertyId,
+        conversationId,
+        guestUserId: ownerId,
+        description: 'The water heater does not work',
+      });
+      const [card] = await decisionsSince(orgId, startedAt);
+      assertEquals([card.priority, card.payload.category], ['high', 'Appliance']);
+
+      const triage = async (issues: ReturnType<typeof heater>[]) => {
+        await sendGuestMessage(orgId, conversationId, 'More about the problems here');
+        await processAgentEvent(
+          await takeDueEvent(dedupeKey),
+          deps(fakeExtractor((() => issues) as never))
+        );
+      };
+      await triage([heater('Plumbing', 'urgent')]);
+      const [raised, ...others] = await decisionsSince(orgId, startedAt);
+      assertEquals(others.length, 0);
+      const today = manilaTodayYmd();
+      assertEquals(
+        [raised.priority, raised.payload.priority, raised.payload.scheduled_on],
+        ['urgent', 'urgent', today]
+      );
+      assertEquals(raised.payload.guest_note, maintenanceGuestNote(today, today));
+      assert(String(raised.payload.notes).includes('Urgency: Urgent'));
+      const { count: alerts } = await sb
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .eq('organization_id', orgId)
+        .eq('type', 'agent_decision_needed')
+        .gte('created_at', startedAt);
+      assertEquals(alerts, 2);
+
+      // A calmer report never lowers it, and two problems in one run stay two cards.
+      await triage([
+        heater('Plumbing'),
+        {
+          ...heater('Plumbing'),
+          category: 'Utilities' as never,
+          title: 'Wifi down',
+          summary: 'No wifi.',
+        },
+      ]);
+      const cards = await decisionsSince(orgId, startedAt);
+      assertEquals(
+        cards.map((row) => [row.payload.category, row.priority]),
+        [
+          ['Appliance', 'urgent'],
+          ['Utilities', 'high'],
+        ]
+      );
+    }),
+});
+
+Deno.test({
+  name: 'agent settings: a save based on an older version is refused and changes nothing',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: () =>
+    withAgents('auto', async ({ orgId, ownerId }) => {
+      const opened = await getAgentOrgSettings(orgId);
+      const save = (patch: object, expectedUpdatedAt: string | null) =>
+        upsertAgentOrgSettings({
+          organizationId: orgId,
+          updatedBy: ownerId,
+          expectedUpdatedAt,
+          ...patch,
+        });
+      await save({ enabled: false }, opened.updatedAt);
+      for (const old of [opened.updatedAt, null]) {
+        await assertRejects(() => save({ notifyGuest: false }, old), Error, 'Someone changed');
+      }
+      const now = await getAgentOrgSettings(orgId);
+      assertEquals([now.enabled, now.notifyGuest], [false, opened.notifyGuest]);
+    }),
 });

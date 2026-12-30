@@ -61,6 +61,29 @@ export function guestReportFacts(text: string, category?: MaintenanceCategory): 
   };
 }
 
+/** The facts kept on each piece of evidence, so a later report can be compared with it. */
+export type ReportSubject = {
+  category: MaintenanceCategory;
+  thing: string | null;
+  area: string | null;
+};
+
+export function reportSubject(facts: GuestReportFacts): ReportSubject {
+  return { category: facts.category, thing: facts.thing, area: facts.area?.name ?? null };
+}
+
+const differ = (a: string | null, b: string | null) => a !== null && b !== null && a !== b;
+
+/**
+ * Two reports from one chat: the `same` problem, a `different` one, or `maybe` when the words do
+ * not say. The category alone cannot tell them apart, because the chat tool matches keywords and
+ * triage asks a model, so a water heater can be an appliance to one and plumbing to the other.
+ */
+export function compareReports(a: ReportSubject, b: ReportSubject): 'same' | 'maybe' | 'different' {
+  if (differ(a.thing, b.thing) || differ(a.area, b.area)) return 'different';
+  return a.category === b.category || (a.thing !== null && a.thing === b.thing) ? 'same' : 'maybe';
+}
+
 /** "Faucet issue in the bathroom reported by a guest". */
 export function guestReportTitle(facts: GuestReportFacts): string {
   const what = facts.thing ?? (facts.category === 'Other' ? null : facts.category);
@@ -69,11 +92,14 @@ export function guestReportTitle(facts: GuestReportFacts): string {
     .join(' ');
 }
 
+export const urgencyLine = (priority: AgentPriority) =>
+  `Urgency: ${priority[0].toUpperCase()}${priority.slice(1)}`;
+
 export function guestReportNotes(facts: GuestReportFacts, priority: AgentPriority): string {
   return [
     facts.thing ? `Thing: ${facts.thing}` : null,
     facts.area ? `Area: ${facts.area.name}` : null,
-    `Urgency: ${priority[0].toUpperCase()}${priority.slice(1)}`,
+    urgencyLine(priority),
     "The guest's words are in Decisions, for people with Messages access.",
   ]
     .filter(Boolean)
