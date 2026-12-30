@@ -158,7 +158,8 @@ export function ParkingBookingDetailPage() {
           parking.name,
           guestName ? `Booking: ${guestName}` : `Booking ${booking.id.slice(0, 8)}`
         )
-      : undefined
+      : // Replaces a guest's name left in the tab when access to the booking ends.
+        parkingDashboardPageTitle(org.name, parking.name, 'Booking')
   );
   // Another host can claim while this page is open. The reread then finds the offer gone.
   useEffect(() => {
