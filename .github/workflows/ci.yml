@@ -345,6 +345,9 @@ jobs:
       - name: No render-blocking scripts in index.html (production-readiness doc 04)
         run: node scripts/performance/assert-no-blocking-scripts.mjs
 
+      - name: Entry script carries the commit ID (web-probe.yml reads it from the live site)
+        run: node scripts/deploy/assert-release-in-entry.mjs
+
   # Single required status check that branch protection gates on — fans in the
   # parallel jobs above so protection rules don't need updating every time a
   # job is added/renamed/split further.

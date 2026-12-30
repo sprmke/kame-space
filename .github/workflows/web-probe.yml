@@ -25,10 +25,8 @@ concurrency:
   group: web-probe-${{ github.event_name == 'push' && github.sha || 'live' }}
   cancel-in-progress: true
 
-# deployments: read lets the wait step read the GitHub deployments Vercel posts.
 permissions:
   contents: read
-  deployments: read
 
 jobs:
   probe:
@@ -36,31 +34,28 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Vercel builds and promotes asynchronously (5 to 7 minutes per release), so wait for
-      # its Production deployment of this exact commit before probing; a fixed sleep probed
-      # the previous build. Fails when that deployment fails or is not live in 15 minutes.
+      # Vercel builds and promotes asynchronously (5 to 7 minutes per release), so wait until
+      # kamespace.com serves this exact commit before probing; a fixed sleep probed the
+      # previous build. A failed Vercel build shows up here as a timeout.
       # Manual and scheduled runs check whatever is live, so they skip the wait.
-      # When a newer release already replaced this one, the checks below are skipped: that
-      # release's own run covers the live site.
       - name: Wait for the production deploy
-        id: wait
         if: github.event_name == 'push'
         env:
-          GITHUB_TOKEN: ${{ github.token }}
           DEPLOY_SHA: ${{ github.sha }}
           WAIT_TIMEOUT_SECONDS: '900'
-        run: node scripts/deploy/wait-for-production-deploy.mjs
+        run: |
+          node scripts/deploy/wait-for-production-deploy.mjs || {
+            echo "::error::kamespace.com did not serve $DEPLOY_SHA in time. Check Vercel: the build may have failed, be stuck, or have been skipped for a newer push."
+            exit 1
+          }
 
-      # Even after Vercel reports success there is a short window right at promote where the
-      # new index.html is live while some of its chunks still 404 at the edge (observed
-      # 2026-11-04: 129/529 for ~2 min), which is exactly the stale-chunk crash. Keep
-      # retrying past that window instead of failing on it.
+      # Right at promote there is a short window where the new index.html is live while some of
+      # its chunks still 404 at the edge (observed 2026-11-04: 129/529 for ~2 min), which is
+      # exactly the stale-chunk crash. Keep retrying past that window instead of failing on it.
       # After a push, an attempt counts only when this release is live before and after it.
       - name: Probe kamespace.com
-        if: steps.wait.outputs.superseded != 'true'
         env:
           PREVIEW_URL: https://kamespace.com
-          GITHUB_TOKEN: ${{ github.token }}
           DEPLOY_SHA: ${{ github.event_name == 'push' && github.sha || '' }}
           WAIT_TIMEOUT_SECONDS: '60'
         run: |
@@ -92,18 +87,18 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Wait for the production deploy
-        id: wait
         if: github.event_name == 'push'
         env:
-          GITHUB_TOKEN: ${{ github.token }}
           DEPLOY_SHA: ${{ github.sha }}
           WAIT_TIMEOUT_SECONDS: '900'
-        run: node scripts/deploy/wait-for-production-deploy.mjs
+        run: |
+          node scripts/deploy/wait-for-production-deploy.mjs || {
+            echo "::error::kamespace.com did not serve $DEPLOY_SHA in time. Check Vercel: the build may have failed, be stuck, or have been skipped for a newer push."
+            exit 1
+          }
 
       - name: Crawl audit kamespace.com
-        if: steps.wait.outputs.superseded != 'true'
         env:
-          GITHUB_TOKEN: ${{ github.token }}
           DEPLOY_SHA: ${{ github.event_name == 'push' && github.sha || '' }}
           WAIT_TIMEOUT_SECONDS: '60'
         run: >-

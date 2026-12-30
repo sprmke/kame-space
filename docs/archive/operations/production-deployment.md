@@ -271,27 +271,26 @@ covers both:
 PREVIEW_URL=https://kamespace.com bun run verify:deployed-preview
 ```
 
-`.github/workflows/web-probe.yml` runs it after every push to `main`. It first waits for the
-Production deployment of that exact commit (`scripts/deploy/wait-for-production-deploy.mjs`),
-so the probe never checks the previous build. Releases take 5 to 7 minutes to go live; the
-wait fails the job when Vercel reports `failure` or `error`, or when the deployment is not
-live within 15 minutes. Then it probes up to eight times, one minute apart, so a probe never
-fails on the ~2 minute window right at promote where the new `index.html` is live but some of
-its chunks still 404 at the edge. Manual and weekly runs skip the wait and check whatever is
-live. The `seo-audit` job waits the same way before its crawl.
-Each release has its own run, and a later push does not cancel it. When a newer successful
-`Production` deployment has replaced the pushed commit, both jobs stop without checking and
-leave the live site to that release's own run. The probe and the crawl count only when
-kamespace.com served this release's commit before and after them
-(`scripts/deploy/on-live-release.sh`). After a rollback to an older build they fail.
+`.github/workflows/web-probe.yml` runs it after every push to `main`. It first waits until
+kamespace.com serves that exact commit (`scripts/deploy/wait-for-production-deploy.mjs`), so the
+probe never checks the previous build. Releases take 5 to 7 minutes to go live. While it waits,
+an older build, a 404 or a network error all mean "not yet". After 15 minutes the job fails.
+That timeout is also how a failed Vercel build shows up, and a build Vercel skipped because a
+newer push was queued; the Vercel dashboard says which one it was.
 
-How the wait reads Vercel: the Git integration posts a GitHub deployment in the environment
-named exactly `Production` (capital P; the Supabase deploy job's `production` environment is a
-different one), and only once the build has finished, with a single `success` or `failure`
-status. Until then "no deployment yet" means it is still building. A replaced deployment keeps
-its `success` status, so the wait compares it with the newest successful one, and reads the
-commit from the entry script that kamespace.com serves. The step needs only
-`deployments: read` on the workflow token; no Vercel token.
+Then it probes up to eight times, one minute apart, so a probe never fails on the ~2 minute
+window right at promote where the new `index.html` is live but some of its chunks still 404 at
+the edge. The `seo-audit` job waits the same way before its crawl. Manual and weekly runs skip
+the wait and check whatever is live.
+
+Each release has its own run, and a later push does not cancel it. The probe and the crawl count
+only when kamespace.com served this release's commit before and after them
+(`scripts/deploy/on-live-release.sh`). When the site moved to another commit during the checks,
+by a newer release or a rollback, the run ends as superseded with a notice and does not fail.
+
+The site is the only signal: every build carries its commit ID in the entry script, and
+`scripts/deploy/assert-release-in-entry.mjs` fails CI when it is no longer there. No GitHub
+deployment or Vercel token is read.
 
 Checks added for these failures:
 
