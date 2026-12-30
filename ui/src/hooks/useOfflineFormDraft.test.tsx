@@ -98,6 +98,21 @@ describe('useOfflineFormDraft when the browser refuses storage', () => {
     expect(reportedSteps()).toEqual(['clear']);
   });
 
+  it('still restores files when reading the text values fails', async () => {
+    const files = { orcr: null };
+    idb.get
+      .mockRejectedValueOnce(refusal)
+      .mockResolvedValueOnce({ savedAt: Date.now(), values: files });
+    const onRestore = vi.fn();
+    const onRestoreFiles = vi.fn();
+    await renderDraftFromFreshModule(onRestore, onRestoreFiles);
+    await settle();
+
+    expect(onRestore).not.toHaveBeenCalled();
+    expect(onRestoreFiles).toHaveBeenCalledWith(files, expect.any(Number));
+    expect(reportedSteps()).toEqual(['restore']);
+  });
+
   it('still restores files when dropping an expired draft fails', async () => {
     const files = { orcr: null };
     idb.get
