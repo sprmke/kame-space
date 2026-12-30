@@ -21,6 +21,7 @@ export const superAdminPaths = {
     `/admin/orgs/${orgSlug}#section-${section}`,
   pricingPlans: '/admin/pricing/plans',
   pricingPaymentSettings: '/admin/pricing/payment-settings',
+  paymentReviews: '/admin/pricing/payment-reviews',
   propertySubscriptions: '/admin/pricing/subscriptions',
   parkingPayouts: '/admin/parking/payouts',
   developments: '/admin/developments',

@@ -76,6 +76,8 @@ export type VoucherHostState = {
   vouchersEnabled: boolean;
   voucherRevealStyle: VoucherRevealStyle;
   voucherPrizes: Array<{ code: string; percentOff: number; chancePercent: number }>;
+  aiProviders: string[];
+  aiVerifyReady: boolean;
   patchBodies: Array<Record<string, unknown>>;
 };
 
@@ -99,6 +101,8 @@ export function createVoucherHostState(
     vouchersEnabled: true,
     voucherRevealStyle: 'reel',
     voucherPrizes: [...DEFAULT_VOUCHER_PRIZES],
+    aiProviders: [],
+    aiVerifyReady: false,
     patchBodies: [],
     ...overrides,
   };
@@ -215,6 +219,8 @@ function buildAppSettingsPayload(host: VoucherHostState) {
       secretsEncryptionKeyConfigured: false,
       geminiApiKeyConfigured: false,
       groqApiKeyConfigured: false,
+      aiProviders: host.aiProviders,
+      aiVerifyReady: host.aiVerifyReady,
     },
     externalReviews: [],
     vouchersEnabled: host.vouchersEnabled,

@@ -12,8 +12,8 @@
  * Exemption: geminiLiveEphemeral.ts mints a server-side ephemeral token only — the browser
  * then connects directly to Gemini Live over WebSocket (the API key never leaves the server,
  * but the Live traffic itself is not proxied through the gateway by design).
- * systemHealth/probes.ts calls the provider `models` list endpoints only, to check that a key is
- * valid for /admin/health: no generation, no tokens, no metering.
+ * systemHealth/probes.ts calls the provider `models` list endpoints (OpenCode Go: `usage`, its
+ * list needs no key) only, to check that a key is valid for /admin/health: no generation, no tokens, no metering.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -33,6 +33,7 @@ const PROVIDER_HOSTS = [
   'api.openai.com',
   'api.anthropic.com',
   'openrouter.ai',
+  'opencode.ai',
 ];
 
 function walk(dir, out = []) {

@@ -8,6 +8,7 @@
  * 4. Deterministic responses can be cached and reused.
  */
 
+import type { AiProvider } from './ai/providers.ts';
 import { createClient } from './supabaseJs.ts';
 import { capturePostHogEvent } from './posthog.ts';
 
@@ -198,11 +199,13 @@ export type RecordAiUsageInput = {
   organizationId: string;
   propertyId?: string | null;
   feature: AiFeature;
-  provider: 'gemini' | 'groq';
+  provider: AiProvider;
   model: string;
   inputTokens?: number;
   outputTokens?: number;
   estimatedCostUsd?: number;
+  /** Cost the host's credits are charged for, when lower than the real cost (see hostCostUsd). */
+  creditCostUsd?: number;
   /** Set when this usage is a cache hit; still counted as 1 call but at zero cost. */
   cacheHit?: boolean;
   /** Who triggered this call, when known — attribution only, not an enforcement axis. */
@@ -661,11 +664,11 @@ async function sumMonthCostUsd(organizationId: string): Promise<number> {
   const sb = db();
   const { data, error } = await sb
     .from('ai_platform_usage_daily')
-    .select('estimated_cost_usd')
+    .select('charged_cost_usd')
     .eq('organization_id', organizationId)
     .gte('usage_date', monthStartUtcDate());
   if (error) throw new Error(error.message);
-  const total = (data ?? []).reduce((sum, row) => sum + Number(row.estimated_cost_usd ?? 0), 0);
+  const total = (data ?? []).reduce((sum, row) => sum + Number(row.charged_cost_usd ?? 0), 0);
   return Math.round(total * 1_000_000) / 1_000_000;
 }
 
@@ -709,11 +712,11 @@ async function sumPropertyMonthCostUsd(propertyId: string): Promise<number> {
   const sb = db();
   const { data, error } = await sb
     .from('ai_platform_property_usage_daily')
-    .select('estimated_cost_usd')
+    .select('charged_cost_usd')
     .eq('property_id', propertyId)
     .gte('usage_date', monthStartUtcDate());
   if (error) throw new Error(error.message);
-  const total = (data ?? []).reduce((sum, row) => sum + Number(row.estimated_cost_usd ?? 0), 0);
+  const total = (data ?? []).reduce((sum, row) => sum + Number(row.charged_cost_usd ?? 0), 0);
   return Math.round(total * 1_000_000) / 1_000_000;
 }
 
@@ -724,15 +727,15 @@ export async function getOrgAiUsageSummary(organizationId: string): Promise<AiUs
 
   const { data: todayRow, error: todayError } = await sb
     .from('ai_platform_usage_daily')
-    .select('call_count, estimated_cost_usd, credits_consumed')
+    .select('call_count, charged_cost_usd, credits_consumed')
     .eq('organization_id', organizationId)
     .eq('usage_date', today)
     .maybeSingle();
   if (todayError) throw new Error(todayError.message);
 
   const todayCallCount = Number(todayRow?.call_count ?? 0);
-  const todayCostUsd = Number(todayRow?.estimated_cost_usd ?? 0);
   const todayCreditsConsumed = Number(todayRow?.credits_consumed ?? 0);
+  const todayCostUsd = Number(todayRow?.charged_cost_usd ?? 0);
   const monthCallCount = await sumMonthCallCount(organizationId);
   const monthCostUsd = await sumMonthCostUsd(organizationId);
   const monthCreditsConsumed = await sumMonthCreditsConsumed(organizationId);
@@ -769,7 +772,7 @@ export async function getOrgAiUsageBreakdown(organizationId: string): Promise<{
   const today = todayUtcDate();
   const monthStart = monthStartUtcDate();
 
-  type UsageRow = { feature: string | null; estimated_cost_usd: number | null };
+  type UsageRow = { feature: string | null; charged_cost_usd: number };
 
   const aggregateUsageByFeature = (rows: UsageRow[]) => {
     const byFeature = new Map<string, { calls: number; estimatedCostUsd: number }>();
@@ -777,7 +780,7 @@ export async function getOrgAiUsageBreakdown(organizationId: string): Promise<{
       const feature = String(row.feature ?? 'unknown');
       const current = byFeature.get(feature) ?? { calls: 0, estimatedCostUsd: 0 };
       current.calls += 1;
-      current.estimatedCostUsd += Number(row.estimated_cost_usd ?? 0);
+      current.estimatedCostUsd += Number(row.charged_cost_usd);
       byFeature.set(feature, current);
     }
     return [...byFeature.entries()].map(([feature, totals]) => ({
@@ -789,7 +792,7 @@ export async function getOrgAiUsageBreakdown(organizationId: string): Promise<{
 
   const { data: todayRows, error: todayError } = await sb
     .from('ai_platform_usage_events')
-    .select('feature, estimated_cost_usd')
+    .select('feature, charged_cost_usd')
     .eq('organization_id', organizationId)
     .eq('status', 'success')
     .gte('created_at', today + 'T00:00:00Z');
@@ -797,7 +800,7 @@ export async function getOrgAiUsageBreakdown(organizationId: string): Promise<{
 
   const { data: monthRows, error: monthError } = await sb
     .from('ai_platform_usage_events')
-    .select('feature, estimated_cost_usd')
+    .select('feature, charged_cost_usd')
     .eq('organization_id', organizationId)
     .eq('status', 'success')
     .gte('created_at', monthStart + 'T00:00:00Z');
@@ -824,14 +827,14 @@ export async function getOrgAiPropertyUsageBreakdown(organizationId: string): Pr
 
   const { data: todayRows, error: todayError } = await sb
     .from('ai_platform_property_usage_daily')
-    .select('property_id, call_count, estimated_cost_usd')
+    .select('property_id, call_count, charged_cost_usd')
     .eq('organization_id', organizationId)
     .eq('usage_date', today);
   if (todayError) throw new Error(todayError.message);
 
   const { data: monthRows, error: monthError } = await sb
     .from('ai_platform_property_usage_daily')
-    .select('property_id, call_count, estimated_cost_usd')
+    .select('property_id, call_count, charged_cost_usd')
     .eq('organization_id', organizationId)
     .gte('usage_date', monthStart);
   if (monthError) throw new Error(monthError.message);
@@ -844,7 +847,7 @@ export async function getOrgAiPropertyUsageBreakdown(organizationId: string): Pr
     const id = row.property_id as string;
     const entry = monthByProperty.get(id) ?? { propertyId: id, callCount: 0, costUsd: 0 };
     entry.callCount += Number(row.call_count ?? 0);
-    entry.costUsd += Number(row.estimated_cost_usd ?? 0);
+    entry.costUsd += Number(row.charged_cost_usd ?? 0);
     monthByProperty.set(id, entry);
   }
 
@@ -853,7 +856,7 @@ export async function getOrgAiPropertyUsageBreakdown(organizationId: string): Pr
     const id = row.property_id as string;
     const entry = todayByProperty.get(id) ?? { callCount: 0, costUsd: 0 };
     entry.callCount += Number(row.call_count ?? 0);
-    entry.costUsd += Number(row.estimated_cost_usd ?? 0);
+    entry.costUsd += Number(row.charged_cost_usd ?? 0);
     todayByProperty.set(id, entry);
   }
 
@@ -884,15 +887,15 @@ export async function getPropertyAiUsageSummary(
 
   const { data: todayRow, error: todayError } = await sb
     .from('ai_platform_property_usage_daily')
-    .select('call_count, estimated_cost_usd, credits_consumed')
+    .select('call_count, charged_cost_usd, credits_consumed')
     .eq('property_id', propertyId)
     .eq('usage_date', today)
     .maybeSingle();
   if (todayError) throw new Error(todayError.message);
 
   const todayCallCount = Number(todayRow?.call_count ?? 0);
-  const todayCostUsd = Number(todayRow?.estimated_cost_usd ?? 0);
   const todayCreditsConsumed = Number(todayRow?.credits_consumed ?? 0);
+  const todayCostUsd = Number(todayRow?.charged_cost_usd ?? 0);
   const monthCallCount = await sumPropertyMonthCallCount(propertyId);
   const monthCostUsd = await sumPropertyMonthCostUsd(propertyId);
   const monthCreditsConsumed = await sumPropertyMonthCreditsConsumed(propertyId);
@@ -1133,6 +1136,7 @@ export async function recordAiUsagePlatformOnly(input: RecordAiUsageInput): Prom
       actor_type: input.actorType ?? null,
       cost_basis: 'tokens',
       credits_consumed: 0,
+      charged_cost_usd: 0,
       ...traceColumns(input.trace, Boolean(input.cacheHit)),
     });
     if (error) {
@@ -1169,8 +1173,9 @@ export async function recordAiUsage(
       (err as Error).message
     );
   }
+  const chargedCostUsd = Math.min(input.creditCostUsd ?? estimatedCostUsd, estimatedCostUsd);
   const creditsConsumed = estimateCreditsFromCostUsd(
-    estimatedCostUsd,
+    chargedCostUsd,
     creditUnitUsd,
     Boolean(input.cacheHit)
   );
@@ -1187,13 +1192,16 @@ export async function recordAiUsage(
     p_output_tokens: outputTokens,
     p_estimated_cost_usd: estimatedCostUsd,
     p_credits_consumed: creditsConsumed,
+    p_charged_cost_usd: chargedCostUsd,
   });
 
   if (dailyError) {
-    // Fallback when RPC not yet applied (local dev before migrate)
+    // Fallback when the RPC fails
     const { data: existing } = await sb
       .from('ai_platform_usage_daily')
-      .select('id, call_count, input_tokens, output_tokens, estimated_cost_usd, credits_consumed')
+      .select(
+        'id, call_count, input_tokens, output_tokens, estimated_cost_usd, charged_cost_usd, credits_consumed'
+      )
       .eq('organization_id', input.organizationId)
       .eq('usage_date', today)
       .maybeSingle();
@@ -1207,6 +1215,7 @@ export async function recordAiUsage(
           output_tokens: Number(existing.output_tokens ?? 0) + outputTokens,
           estimated_cost_usd: Number(existing.estimated_cost_usd ?? 0) + estimatedCostUsd,
           credits_consumed: Number(existing.credits_consumed ?? 0) + creditsConsumed,
+          charged_cost_usd: Number(existing.charged_cost_usd ?? 0) + chargedCostUsd,
         })
         .eq('id', existing.id);
     } else {
@@ -1218,6 +1227,7 @@ export async function recordAiUsage(
         output_tokens: outputTokens,
         estimated_cost_usd: estimatedCostUsd,
         credits_consumed: creditsConsumed,
+        charged_cost_usd: chargedCostUsd,
       });
     }
   }
@@ -1234,6 +1244,7 @@ export async function recordAiUsage(
         p_output_tokens: outputTokens,
         p_estimated_cost_usd: estimatedCostUsd,
         p_credits_consumed: creditsConsumed,
+        p_charged_cost_usd: chargedCostUsd,
       }
     );
 
@@ -1261,6 +1272,7 @@ export async function recordAiUsage(
       duration_seconds: input.durationSeconds ?? null,
       cost_basis: costBasis,
       credits_consumed: creditsConsumed,
+      charged_cost_usd: chargedCostUsd,
       ...traceColumns(input.trace, Boolean(input.cacheHit)),
     })
     .select('id')
@@ -1326,7 +1338,7 @@ export async function recordAiFailure(input: {
   organizationId: string;
   propertyId?: string | null;
   feature: AiFeature;
-  provider: 'gemini' | 'groq';
+  provider: AiProvider;
   model: string;
   errorCode: string;
   actorUserId?: string | null;
@@ -1344,6 +1356,7 @@ export async function recordAiFailure(input: {
         model: input.model,
         estimated_cost_usd: 0,
         credits_consumed: 0,
+        charged_cost_usd: 0,
         cost_basis: 'tokens',
         actor_user_id: input.actorUserId ?? null,
         actor_type: input.actorType ?? null,

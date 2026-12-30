@@ -35,7 +35,7 @@ async function auditAppSubscription(): Promise<{
     const subscriptions = await fetchMetaAppSubscriptions();
     const problems = auditMetaAppSubscriptions(subscriptions, {
       expectedCallbackUrl: expectedMetaWebhookCallbackUrl(),
-      requiredFields: requiredMetaAppFields(),
+      requiredFields: requiredMetaAppFields,
     });
     if (problems.length > 0) {
       console.error('[meta-inbox-webhook-healthcheck] app subscription:', problems);

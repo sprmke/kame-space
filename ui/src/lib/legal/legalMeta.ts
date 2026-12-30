@@ -22,7 +22,7 @@ export type LegalDocument = {
 };
 
 /** One date for all three policies. Bump it whenever any policy text changes. */
-export const LEGAL_LAST_UPDATED = '9 November 2026';
+export const LEGAL_LAST_UPDATED = '27 December 2026';
 
 export const LEGAL_PATHS: Readonly<Record<LegalDocId, string>> = {
   terms: '/terms',
