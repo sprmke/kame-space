@@ -37,7 +37,9 @@ test.describe('@ci property booking parking panel', () => {
     // The panel mounts before the parking match row arrives, so give the
     // fetched values more than the 5s default under CI shard load.
     await expect(parkingPanel.getByText('Status')).toBeVisible({ timeout: 15_000 });
-    await expect(parkingPanel.getByText('Confirmed', { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(parkingPanel.getByText('Confirmed', { exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(parkingPanel.getByText('Host', { exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(parkingPanel.getByText('Parking Host')).toBeVisible({ timeout: 15_000 });
     await expect(parkingPanel.getByText('host@example.com')).toBeVisible({ timeout: 15_000 });
