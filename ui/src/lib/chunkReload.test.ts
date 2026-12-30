@@ -230,6 +230,7 @@ describe('installChunkErrorRecovery', () => {
     await loadRoute().catch(() => undefined);
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
     await expect(loadRoute()).rejects.toBe(browserError);
+    expect(window.location.reload).not.toHaveBeenCalled();
     vi.restoreAllMocks();
   });
 
