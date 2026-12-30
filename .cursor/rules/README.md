@@ -26,7 +26,7 @@ Keep this list **small**. Heavy domain specs use globs.
 | `unsaved-changes.mdc`           | Editable surfaces with a manual Save must warn before edits are lost (shared guard) |
 | `mobile-native-ui.mdc`          | Always-on gate: native mobile look/feel for any UI change in `ui/src/**`            |
 | `skeleton-loaders.mdc`          | Loading states: real static text/icons; skeleton only async values, rows, media     |
-| `branch-lifecycle.mdc`          | Finished work lands on `develop`: PR, report, merge when green, delete the branch   |
+| `branch-lifecycle.mdc`          | Finished work lands on `develop`: PR, report, the merge steward merges, delete the branch   |
 | `wip-preservation.mdc`          | Never stash/reset/delete dirty work: preserve on a `wip/` branch first              |
 | `local-evidence.mdc`            | Screenshots/videos stay off git; durable store outside worktrees (`evidence:*`)     |
 | `ui-pr-screenshots.mdc`         | UI/UX PRs must include before/after screenshots of every changed surface            |

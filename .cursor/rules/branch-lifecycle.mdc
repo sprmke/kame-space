@@ -1,7 +1,7 @@
 ---
 description: >-
-  Finished work must land on develop in the same session: open a PR, report it, merge when
-  green, delete the branch. No finished feature left on an unmerged branch.
+  Finished work must land on develop in the same session: open a PR, take it through
+  every gate, let the merge steward merge it, delete the branch. No finished feature left on an unmerged branch.
 alwaysApply: true
 ---
 
