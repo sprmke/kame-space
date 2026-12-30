@@ -334,3 +334,55 @@ Deno.test('hydrateAssistantBlocksFromTools - enough=false injects the tool note'
     true
   );
 });
+
+function sanitizedText(text: string): string {
+  const [block] = sanitizeAssistantChatBlocks([{ type: 'text', text }]);
+  if (block?.type !== 'text') throw new Error('expected a text block');
+  return block.text;
+}
+
+Deno.test('sanitizeAssistantChatBlocks - keeps date and number ranges whole', () => {
+  const cases: [string, string][] = [
+    ['Income this month (Dec 1–29) is up.', 'Income this month (Dec 1 to 29) is up.'],
+    ['Most stays run 2–3 nights.', 'Most stays run 2 to 3 nights.'],
+    ['Booked Dec 30 – Jan 2.', 'Booked Dec 30 to Jan 2.'],
+    ['Booked Dec 30—Jan 2.', 'Booked Dec 30 to Jan 2.'],
+    ['Booked Dec 30, 2026 — Jan 2, 2027.', 'Booked Dec 30, 2026 to Jan 2, 2027.'],
+    ['Open Fri, Dec 4 – Sun, Dec 6.', 'Open Fri, Dec 4 to Sun, Dec 6.'],
+    [
+      'Weekends (Fri–Sun) sell first in Jan–Mar.',
+      'Weekends (Fri to Sun) sell first in Jan to Mar.',
+    ],
+    ['Rates are ₱1,500–₱2,000 a night.', 'Rates are ₱1,500 to ₱2,000 a night.'],
+    ['Occupancy sits at 40%–55%.', 'Occupancy sits at 40% to 55%.'],
+    ['Check-in is 2 PM – 4 PM.', 'Check-in is 2 PM to 4 PM.'],
+  ];
+  for (const [input, expected] of cases) {
+    assertEquals(sanitizedText(input), expected, input);
+  }
+});
+
+Deno.test('sanitizeAssistantChatBlocks - still splits a dash used as a sentence break', () => {
+  const cases: [string, string][] = [
+    ['Income is up—great month', 'Income is up. great month'],
+    ['You have 3 – both are pending', 'You have 3 . both are pending'],
+    ['You earned ₱12,000 — 3 stays are left', 'You earned ₱12,000 . 3 stays are left'],
+    ['Quiet in December — 3 bookings', 'Quiet in December . 3 bookings'],
+    ['Next guest—Dec 3', 'Next guest. Dec 3'],
+  ];
+  for (const [input, expected] of cases) {
+    assertEquals(sanitizedText(input), expected, input);
+  }
+});
+
+Deno.test('hydrateAssistantBlocksFromTools - a range in the tool note stays whole', () => {
+  const blocks = hydrateAssistantBlocksFromTools(
+    [],
+    [{ enough: false, note: 'Not enough history for Dec 1–29.' }],
+    'How is Shore Residences 2B performing?'
+  );
+  assertEquals(
+    blocks.some((block) => block.type === 'text' && block.text.includes('Dec 1 to 29.')),
+    true
+  );
+});

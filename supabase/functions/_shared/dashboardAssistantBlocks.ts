@@ -145,6 +145,24 @@ export function humanizeStatusCodesInText(text: string): string {
   });
 }
 
+const MONTH =
+  '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
+const WEEKDAY = '(?:Mon|Tue(?:s)?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)?';
+const DATE_START = `(?:${WEEKDAY},?\\s+)?${MONTH}\\.?\\s+\\d`;
+const EN_OR_TIGHT_EM_DASH = '(?:\\s*\\u2013\\s*|\\u2014)';
+const RANGE_PATTERNS = [
+  `(?<=\\d(?:%|st|nd|rd|th|k|M|\\s?[AaPp][Mm])?)${EN_OR_TIGHT_EM_DASH}(?=(?:[₱$]|PHP\\s?)?\\d|${DATE_START})`,
+  `(?<=\\b(?:${MONTH}|${WEEKDAY}))${EN_OR_TIGHT_EM_DASH}(?=(?:${MONTH}|${WEEKDAY})\\b)`,
+  `(?<=\\b${MONTH}\\.?\\s+\\d{1,2}(?:,\\s*\\d{4})?)\\s+\\u2014\\s+(?=${DATE_START})`,
+].map((source) => new RegExp(source, 'g'));
+
+function rewriteRangesAndDashes(text: string): string {
+  return RANGE_PATTERNS.reduce((out, range) => out.replace(range, ' to '), text).replace(
+    /[\u2014\u2013]/g,
+    '. '
+  );
+}
+
 const SUB_FORM_HINT: Record<Exclude<ReturnType<typeof requiredSubForm>, null>, string> = {
   pricing: 'Confirm pricing before proceeding',
   parking: 'Complete parking endorsement',
@@ -676,8 +694,7 @@ export function sanitizeAssistantChatBlocks(
   const out: ChatBlock[] = [];
   for (const block of blocks) {
     if (block.type === 'text') {
-      const text = humanizeStatusCodesInText(asDisplay(block.text))
-        .replace(/[\u2014\u2013]/g, '. ')
+      const text = rewriteRangesAndDashes(humanizeStatusCodesInText(asDisplay(block.text)))
         .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '')
         .replace(/\s{2,}/g, ' ')
         .trim();
@@ -1040,8 +1057,7 @@ export function hydrateAssistantBlocksFromTools(
     if (!blocksMention(next, 'not enough') && !blocksMention(next, 'Not enough')) {
       next.unshift({
         type: 'text',
-        text:
-          (note ?? '').replace(/[\u2014\u2013]/g, '. ') || 'Not enough history for a full review.',
+        text: rewriteRangesAndDashes(note ?? '') || 'Not enough history for a full review.',
       });
     }
     const thin = records.find((record) => record.enough === false);
