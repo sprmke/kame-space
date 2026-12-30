@@ -98,7 +98,8 @@ const NOISE_REJECTIONS = [
   /^Object Not Found Matching Id:\d+, MethodName:update, ParamCount:4$/,
 ];
 
-const NOT_APP_FILES = new Set(['', '<anonymous>', '[native code]']);
+/** `webkit-masked-url` is how Safari hides an extension's own URL. */
+const EXTENSION_URL = /^((chrome|moz|safari|safari-web)-extension|webkit-masked-url):/i;
 
 /** True only for a known browser or extension rejection with no file of ours in its stack. */
 export function isNoiseRejection(reason: unknown): boolean {
@@ -107,9 +108,10 @@ export function isNoiseRejection(reason: unknown): boolean {
       ? { message: reason, stack: '' }
       : ((reason ?? {}) as { message?: unknown; stack?: unknown });
   if (typeof message !== 'string' || !NOISE_REJECTIONS.some((p) => p.test(message))) return false;
-  return Sentry.defaultStackParser(typeof stack === 'string' ? stack : '').every((frame) =>
-    NOT_APP_FILES.has(frame.filename ?? '')
-  );
+  // Read from the raw stack: Sentry's parser strips frames named like its own functions.
+  // Native and anonymous frames have no URL.
+  const files = typeof stack === 'string' ? (stack.match(/[a-z-]+:\/\/\S+/gi) ?? []) : [];
+  return files.every((file) => EXTENSION_URL.test(file));
 }
 
 /**

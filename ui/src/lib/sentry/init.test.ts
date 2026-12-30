@@ -121,6 +121,26 @@ describe('isNoiseRejection', () => {
     expect(isNoiseRejection(browserError(DELETED, safari))).toBe(false);
   });
 
+  it('does not count extension files as app code', () => {
+    const chromium = `UnknownError: ${DELETED}\n    at wipe (chrome-extension://abcdef/content.js:1:2)`;
+    for (const stack of [
+      chromium,
+      'wipe@moz-extension://abcdef/content.js:1:2',
+      'wipe@safari-web-extension://ABC-DEF/content.js:1:2',
+      'wipe@webkit-masked-url://hidden/:1:2',
+    ]) {
+      expect(isNoiseRejection(browserError(DELETED, stack))).toBe(true);
+    }
+    const mixed = `${chromium}\n    at saveDraft (https://app.test/assets/draft.js:1:2)`;
+    expect(isNoiseRejection(browserError(DELETED, mixed))).toBe(false);
+  });
+
+  it('keeps an app frame that the Sentry stack parser would strip', () => {
+    const stack = `UnknownError: ${DELETED}\n    at captureException (https://app.test/assets/draft.js:1:2)`;
+
+    expect(isNoiseRejection(browserError(DELETED, stack))).toBe(false);
+  });
+
   it('keeps an app error that only mentions the noise in its cause', () => {
     const wrapped = Object.assign(new Error('Could not restore the draft'), {
       cause: browserError(DELETED),
