@@ -119,6 +119,8 @@ Deno.test(
       assertStringIncludes(telegram[0], 'Resend inbound signature rejected');
       assertStringIncludes(telegram[0], 'look for 403 responses');
       assertStringIncludes(telegram[0], 'expired timestamp');
+      // The alert sender cuts long text, so the last words prove the whole message arrives.
+      assertStringIncludes(telegram[0], 'it is probing traffic.');
       // The email backup is what still arrives when Telegram is down or not set up.
       assertEquals(email.length, 1);
       assertStringIncludes(email[0], 'ops@example.test');
