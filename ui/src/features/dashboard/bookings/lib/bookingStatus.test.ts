@@ -8,6 +8,8 @@ import {
   isStayGuideEligibleStatus,
   STATUS_LABELS,
   STATUS_TONE,
+  statusLabel,
+  statusTone,
   TERMINAL_STATUSES,
 } from '@/features/dashboard/bookings/lib/bookingStatus';
 
@@ -17,6 +19,21 @@ describe('bookingStatus', () => {
       expect(STATUS_LABELS[status].length).toBeGreaterThan(0);
       expect(STATUS_TONE[status]).toBeTruthy();
     }
+  });
+
+  it.each(['constructor', 'toString', '__proto__', 'SOMETHING_NEW'])(
+    'shows unknown status %s as neutral with its own text',
+    (status) => {
+      expect(statusTone(status)).toBe('neutral');
+      expect(statusLabel(status)).toBe(status);
+    }
+  );
+
+  it('keeps parking-only status tones and labels', () => {
+    expect(statusTone('PENDING_HOST_ACCEPTANCE')).toBe('amber');
+    expect(statusTone('PENDING_PAYMENT')).toBe('amber');
+    expect(statusTone('NO_HOST_AVAILABLE')).toBe('neutral');
+    expect(statusLabel('NO_HOST_AVAILABLE')).toBe('No host');
   });
 
   it('guest form updates only in pending review', () => {
