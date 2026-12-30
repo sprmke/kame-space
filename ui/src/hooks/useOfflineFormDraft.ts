@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef } from 'react';
 
 import { clear, createStore, del, get, set } from 'idb-keyval';
 
+import { captureError } from '@/lib/sentry/capture';
+
 import { DRAFTS_DB_NAME } from '@/pwa/shared';
 
 /**
@@ -42,6 +44,28 @@ export type UseOfflineFormDraftOptions<T> = {
   debounceMs?: number;
 };
 
+type DraftStep = 'save' | 'restore' | 'clear';
+
+const reportedSteps = new Set<DraftStep>();
+
+/**
+ * Runs one storage step so a refusal never reaches the form. Each step is reported once
+ * per page load, because saves repeat on every pause in typing.
+ */
+async function attemptDraftStep(step: DraftStep, run: () => Promise<unknown>): Promise<void> {
+  try {
+    await run();
+  } catch (error) {
+    if (reportedSteps.has(step)) return;
+    reportedSteps.add(step);
+    captureError(error, {
+      level: 'warning',
+      tags: { feature: 'offline-form-draft', draft_step: step },
+      fingerprint: ['offline-form-draft', step],
+    });
+  }
+}
+
 export function useOfflineFormDraft<T>({
   key,
   values,
@@ -60,19 +84,19 @@ export function useOfflineFormDraft<T>({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearDraft = useCallback(() => {
-    void del(`${VALUES_PREFIX}${key}`, store);
-    void del(`${FILES_PREFIX}${key}`, store);
+    void attemptDraftStep('clear', () => del(`${VALUES_PREFIX}${key}`, store));
+    void attemptDraftStep('clear', () => del(`${FILES_PREFIX}${key}`, store));
   }, [key]);
 
   // Restore once, before the first save.
   useEffect(() => {
     if (restoredRef.current) return;
     restoredRef.current = true;
-    void (async () => {
+    void attemptDraftStep('restore', async () => {
       const envelope = await get<DraftEnvelope<T>>(`${VALUES_PREFIX}${key}`, store);
       if (envelope) {
         if (Date.now() - envelope.savedAt > maxAgeMs) {
-          void del(`${VALUES_PREFIX}${key}`, store);
+          void attemptDraftStep('clear', () => del(`${VALUES_PREFIX}${key}`, store));
         } else {
           onRestoreRef.current(envelope.values, envelope.savedAt);
         }
@@ -83,12 +107,12 @@ export function useOfflineFormDraft<T>({
       );
       if (fileEnvelope) {
         if (Date.now() - fileEnvelope.savedAt > maxAgeMs) {
-          void del(`${FILES_PREFIX}${key}`, store);
+          void attemptDraftStep('clear', () => del(`${FILES_PREFIX}${key}`, store));
         } else {
           onRestoreFilesRef.current?.(fileEnvelope.values, fileEnvelope.savedAt);
         }
       }
-    })();
+    });
   }, [key, maxAgeMs]);
 
   // Debounced save.
@@ -97,11 +121,17 @@ export function useOfflineFormDraft<T>({
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       const savedAt = Date.now();
-      void set(`${VALUES_PREFIX}${key}`, { savedAt, values } satisfies DraftEnvelope<T>, store);
+      void attemptDraftStep('save', () =>
+        set(`${VALUES_PREFIX}${key}`, { savedAt, values } satisfies DraftEnvelope<T>, store)
+      );
       if (files) {
-        void set(`${FILES_PREFIX}${key}`, { savedAt, values: files } satisfies DraftEnvelope<
-          Record<string, DraftFile | null>
-        >, store);
+        void attemptDraftStep('save', () =>
+          set(
+            `${FILES_PREFIX}${key}`,
+            { savedAt, values: files } satisfies DraftEnvelope<Record<string, DraftFile | null>>,
+            store
+          )
+        );
       }
     }, debounceMs);
     return () => {
@@ -144,7 +174,11 @@ export function toDraftValues<T extends Record<string, unknown>>(values: T): Par
 /** Imperative API for forms that already own their own change subscription. */
 export async function saveFormDraft<T>(key: string, values: T): Promise<void> {
   try {
-    await set(`${VALUES_PREFIX}${key}`, { savedAt: Date.now(), values } satisfies DraftEnvelope<T>, store);
+    await set(
+      `${VALUES_PREFIX}${key}`,
+      { savedAt: Date.now(), values } satisfies DraftEnvelope<T>,
+      store
+    );
   } catch {
     // quota / private mode — a draft is an optimisation, never a requirement
   }
