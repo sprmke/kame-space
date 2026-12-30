@@ -71,23 +71,56 @@ ui_pr_extract_body() {
     fi
   fi
 
-  local inline_body_open='--body([[:space:]]+|=)\$?["'\'']'
+  cmd="${cmd#*gh pr create}"
+  local inline_body_open='[[:space:]](--body|-b)([[:space:]]+|=)\$?["'\'']'
   if [[ "$cmd" =~ $inline_body_open ]]; then
-    cmd="${cmd#*"${BASH_REMATCH[0]}"}"
+    local opening="${BASH_REMATCH[0]}" newline=$'\n'
+    cmd="${cmd#*"$opening"}"
+    if [[ "$opening" == *\$\' ]]; then
+      cmd="${cmd//\\n/$newline}"
+    fi
   fi
 
   printf '%s' "$cmd"
 }
 
-# Passes when an image link sits under a Before label and another under an After label (a heading,
-# a "Before:" line, or a table row or column), or a "ui-evidence: N/A" line gives a reason.
-# HTML comments and code blocks do not render, so nothing inside them counts. POSIX awk only.
+# Passes when an image link sits under a Before label and a different one under an After label (a
+# heading, a "Before:" line, or a table row or column), or a "ui-evidence: N/A" line gives a reason.
+# HTML comments and code do not render, so nothing inside them counts. POSIX awk only.
 ui_pr_body_has_screenshot_evidence() {
   printf '%s\n' "$1" | awk '
-    function has_image(s) {
-      return s ~ /!\[[^]]*\]\(<?https?:\/\// ||
-        s ~ /<img[^>]*[[:space:]]src=["\047]?https?:\/\// ||
-        s ~ /https?:\/\/[^][:space:])<>"\047|]+\.(png|jpg|jpeg|webp|gif)([^a-z0-9_\/-]|$)/
+    # Records every complete image link in s under side and returns how many it saw.
+    function images(s, side,    rest, url, count) {
+      rest = s
+      while (match(rest, /!\[[^]]*\]\(<?https?:\/\/[^()<>[:space:]]+>?([[:space:]]+"[^"]*")?\)/)) {
+        url = substr(rest, RSTART, RLENGTH)
+        rest = substr(rest, RSTART + RLENGTH)
+        sub(/^!\[[^]]*\]\(<?/, "", url)
+        sub(/[>)[:space:]].*$/, "", url)
+        count += record(side, url)
+      }
+      rest = s
+      while (match(rest, /<img[^<>]*[[:space:]]src=["\047]?https?:\/\/[^"\047<>[:space:]]+[^<>]*>/)) {
+        url = substr(rest, RSTART, RLENGTH)
+        rest = substr(rest, RSTART + RLENGTH)
+        sub(/^.*[[:space:]]src=["\047]?/, "", url)
+        sub(/["\047>[:space:]].*$/, "", url)
+        count += record(side, url)
+      }
+      rest = s
+      while (match(rest, /https?:\/\/[^][:space:]()<>"\047|]+/)) {
+        url = substr(rest, RSTART, RLENGTH)
+        rest = substr(rest, RSTART + RLENGTH)
+        sub(/[.,;:!*_~]+$/, "", url)
+        if (url ~ /\.(png|jpg|jpeg|webp|gif)([?#].*)?$/) count += record(side, url)
+      }
+      return count
+    }
+
+    function record(side, url) {
+      if (side == "before") before[url] = 1
+      if (side == "after") after[url] = 1
+      return 1
     }
 
     function label_of(s, strong,    word, rest) {
@@ -99,58 +132,76 @@ ui_pr_body_has_screenshot_evidence() {
       rest = substr(s, length(word) + 1)
       if (rest ~ /^[a-z0-9_]/) return ""
       if (rest ~ /^[*_:[:space:]]*(\/|&|\+|and |→|->)[*_[:space:]]*(before|after)/) return "both"
-      if (!strong && rest ~ /^[[:space:]]*[a-z]/) return ""
+      if (!strong && rest ~ /^[,;]?[[:space:]]*[a-z]/) return ""
       return word
     }
 
-    function note(side) {
-      if (side == "before") before = 1
-      if (side == "after") after = 1
+    function without_comments(s,    shown, i) {
+      while (s != "") {
+        if (comment) {
+          i = index(s, "-->")
+          if (!i) break
+          s = substr(s, i + 3)
+          comment = 0
+        } else {
+          i = index(s, "<!--")
+          if (!i) { shown = shown s; break }
+          shown = shown substr(s, 1, i - 1)
+          s = substr(s, i + 4)
+          comment = 1
+        }
+      }
+      return shown
     }
 
     {
       sub(/\r$/, "")
       line = tolower($0)
-      if (line ~ /^[[:space:]]*(```|~~~)/) { code = !code; next }
-      if (code) next
-      gsub(/`[^`]*`/, "`code`", line)
 
-      shown = ""
-      while (line != "") {
-        if (comment) {
-          i = index(line, "-->")
-          if (!i) break
-          line = substr(line, i + 3)
-          comment = 0
-        } else {
-          i = index(line, "<!--")
-          if (!i) { shown = shown line; break }
-          shown = shown substr(line, 1, i - 1)
-          line = substr(line, i + 4)
-          comment = 1
+      if (fence != "") {
+        if (match(line, /^[[:space:]]*(```+|~~~+)[[:space:]]*$/)) {
+          gsub(/[[:space:]]/, "", line)
+          if (index(line, fence) == 1) fence = ""
         }
+        next
       }
-      line = shown
+      if (!comment && line !~ /^[[:space:]]*```+[^`]*`/ && match(line, /^[[:space:]]*(```+|~~~+)/)) {
+        fence = substr(line, RSTART, RLENGTH)
+        sub(/^[[:space:]]+/, "", fence)
+        next
+      }
 
-      plain = tolower($0)
-      sub(/^([[:space:]>*_`#+-]|\[[ x]?\])+/, "", plain)
-      if (line != "" && plain ~ /^ui-evidence:[*_[:space:]]*n\/a[*_]*([[:space:]]*([:.,;(-]|–|—)|[[:space:]])[[:space:]]*[a-z0-9]/) exempt = 1
+      indented = line ~ /^(    |\t)/
+      if (line ~ /^[[:space:]]*$/) { blank = 1; next }
+      if (indented && !comment && !list && (blank || indented_code)) { indented_code = 1; next }
+      indented_code = 0
+      blank = 0
+      if (line ~ /^[[:space:]]*([-*+]|[0-9]+\.)[[:space:]]/) list = 1
+      else if (!indented) list = 0
+
+      if (line ~ /^[[:space:]>*_#+-]*`ui-evidence:[^`]*`[[:space:]]*$/) gsub(/`/, "", line)
+      gsub(/`[^`]*`/, "code", line)
+      line = without_comments(line)
+      if (line == "") next
+
+      plain = line
+      sub(/^([[:space:]>*_#+-]|\[[ x]?\])+/, "", plain)
+      if (plain ~ /^ui-evidence:[*_[:space:]]*n\/a[*_]*([[:space:]]*([:.,;(-]|–|—)|[[:space:]])[[:space:]]*[a-z0-9]/) exempt = 1
 
       if (line ~ /^[[:space:]]*\|/) {
         n = split(line, cell, "|")
-        images = 0
-        for (i = 1; i <= n; i++) if (has_image(cell[i])) images = 1
+        pictures = 0
+        for (i = 1; i <= n; i++) pictures += images(cell[i], "")
         row = ""
         for (i = 1; i <= n; i++) {
           side = label_of(cell[i], 1)
-          if (has_image(cell[i])) {
-            if (side == "") side = row
-            if (side == "") side = column[i]
-            if (side == "") side = section
-            note(side)
-          } else if (side != "") {
+          under = side
+          if (under == "") under = row
+          if (under == "") under = column[i]
+          if (under == "") under = section
+          if (!images(cell[i], under) && side != "") {
             row = side
-            if (!images) column[i] = side
+            if (!pictures) column[i] = side
           }
         }
         next
@@ -168,10 +219,13 @@ ui_pr_body_has_screenshot_evidence() {
       } else if (level && level <= depth) {
         section = ""
       }
-      if (has_image(line)) note(section)
+      images(line, section)
     }
 
-    END { exit (exempt || (before && after)) ? 0 : 1 }
+    END {
+      for (b in before) for (a in after) if (a != b) paired = 1
+      exit (exempt || paired) ? 0 : 1
+    }
   '
 }
 
@@ -179,9 +233,10 @@ ui_pr_evidence_block_reason() {
   cat <<'EOF'
 Blocked: this branch changes UI/UX, so the PR body needs before and after screenshots.
 
-Needed: at least one image link (a web address) under a "Before" heading, label or table column, and one
-under "After". The words or file names alone do not count.
-If nothing renders differently, write this line with a reason instead: ui-evidence: N/A, <why>
+Needed: at least one image link (a web address) under a "Before" heading, label or table column, and a
+different one under "After". The words or file names alone do not count.
+If nothing renders differently, or a new page has no before screen, add this line with a reason:
+ui-evidence: N/A, <why>
 
 Capture every changed surface at 375 and 1440 (plus 768 if tablet layout changed).
 Store files with bun run evidence:path, upload the review set to the agent-evidence release,

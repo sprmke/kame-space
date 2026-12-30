@@ -17,8 +17,9 @@ Required when this PR changes UI/UX. Pair Before and After for every changed sur
 at 375 and 1440 (plus 768 if tablet layout changed). Upload review images to the
 `agent-evidence` release. Do not commit the binaries.
 
-CI needs an image link under Before and one under After. If nothing renders differently,
-replace the blocks below with one line: `ui-evidence: N/A, <why>`.
+CI needs an image link under Before and a different one under After. If nothing renders
+differently, replace the blocks below with one line: `ui-evidence: N/A, <why>`. For a new
+page with no before screen, add that line and keep the After shots.
 
 ### <Surface> · 375
 

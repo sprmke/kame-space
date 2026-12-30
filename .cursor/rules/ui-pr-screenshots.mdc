@@ -72,9 +72,10 @@ What the check accepts:
 
 - at least one image link (a web address) under a **Before** label and one under an **After**
   label. A label is a heading, a `**Before:**` line, or a table column or row. The words,
-  file names or local paths alone do not count, and neither does one combined image.
-- or, when a changed file under `ui/` renders nothing different, this line with a reason:
-  `ui-evidence: N/A, <why>`
+  file names or local paths alone do not count, and neither does one image used for both.
+- or this line with a reason: `ui-evidence: N/A, <why>`. Use it when a changed file under
+  `ui/` renders nothing different, or for a new page with no before screen (still attach
+  the After shots).
 
 If capture is blocked (no browser, no working UI, API down), **do not open the PR**.
 Say what blocked capture.

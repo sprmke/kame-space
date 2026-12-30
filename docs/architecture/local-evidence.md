@@ -44,11 +44,12 @@ every changed page, modal, sheet, or state. Capture 375 and 1440, plus 768 when 
 layout changed. Put the pairs in the PR body. `gh pr create` is blocked for UI branches
 whose body has no before/after screenshot evidence.
 
-The check needs at least one image link (a web address) under a Before label and one under an After label
-(a heading, a `Before:` line, or a table column or row). The words, file names, local paths or one
-combined image do not count, and text inside HTML comments or code blocks is ignored. A PR whose
-`ui/` change renders nothing different writes `ui-evidence: N/A, <why>` instead. The check's own
-cases run in CI: `bash scripts/dev/check-ui-pr-screenshots.sh --self-test`.
+The check needs at least one image link (a web address) under a Before label and a different one under
+an After label (a heading, a `Before:` line, or a table column or row). The words, file names, local
+paths or one image used for both do not count, and text inside HTML comments or code is ignored. A PR
+whose `ui/` change renders nothing different, or that adds a new page with no before screen, writes
+`ui-evidence: N/A, <why>` (a new page still attaches its After shots). The check's own cases run in CI:
+`bash scripts/dev/check-ui-pr-screenshots.sh --self-test`.
 
 Rule: `.cursor/rules/ui-pr-screenshots.mdc`. Skill: `ui-pr-screenshots`.
 Shell hooks deny `gh pr create` on a UI branch without that evidence. CI job
