@@ -67,6 +67,8 @@ export type LlmToolResult = {
   toolCalls: Array<{ name: string; arguments: Record<string, unknown> }>;
   /** Null when there is no text, or Gemini stopped before the end of it. */
   text: string | null;
+  /** Why Gemini stopped (token cap, safety filter, ...) when it did not finish its answer. */
+  stopReason?: string;
   /** Credits this call consumed — 0 on a cache hit. Loops should sum this per turn. */
   creditsConsumed: number;
   /**
@@ -136,17 +138,18 @@ type GeminiAnswer = {
   usageMetadata?: unknown;
 };
 
+const isCutOff = (reason?: string) => Boolean(reason) && reason !== 'STOP';
+
 /**
  * What a round may use. When Gemini stopped early (token cap, safety filter, ...) the text is
  * partial and a tool call may miss the rest of the plan, so nothing is kept.
  */
 function readRound(answer: GeminiAnswer) {
   const reason = answer.candidates?.[0]?.finishReason;
-  if (reason && reason !== 'STOP') {
-    return { stopped: true, toolCalls: [], text: null, modelParts: [] };
+  if (isCutOff(reason)) {
+    return { stopReason: reason, toolCalls: [], text: null, modelParts: [] };
   }
   return {
-    stopped: false,
     toolCalls: parseToolCalls(answer),
     text: extractGeminiText(answer),
     modelParts: parseModelParts(answer),
@@ -306,11 +309,11 @@ export async function generateWithTools(req: LlmToolRequest): Promise<LlmToolRes
 
   trace.latencyMs = Date.now() - started;
   const usage = extractGeminiUsage(json);
-  const { stopped, toolCalls, text, modelParts } = readRound(json);
+  const { stopReason, toolCalls, text, modelParts } = readRound(json);
   const raw = { provider: 'gemini' as const, model: answeredByModel, ...usage };
   const creditsConsumed = await meter(req, raw, trace, false);
 
-  if (cacheKey && !stopped) {
+  if (cacheKey && !stopReason) {
     await setCachedAiResponse(req.feature, cacheKey, {
       ...raw,
       responseText: JSON.stringify({ toolCalls, text }),
@@ -318,10 +321,16 @@ export async function generateWithTools(req: LlmToolRequest): Promise<LlmToolRes
     }).catch(() => undefined);
   }
 
-  logCall(req, trace, { status: 'success', provider: 'gemini', model: answeredByModel });
+  logCall(req, trace, {
+    status: 'success',
+    provider: 'gemini',
+    model: answeredByModel,
+    stopReason,
+  });
   return {
     toolCalls,
     text,
+    stopReason,
     creditsConsumed,
     modelParts,
     latencyMs: trace.latencyMs,
@@ -409,7 +418,7 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
     const eventParts = candidate?.content?.parts ?? [];
     parts.push(...eventParts);
     if (parseToolCalls(event).length > 0) seenToolCall = true;
-    if (seenToolCall) return;
+    if (seenToolCall || isCutOff(finishReason)) return;
     const delta = eventParts.map((part) => (part.thought ? '' : (part.text ?? ''))).join('');
     if (!delta) return;
     emitted = true;
@@ -429,22 +438,36 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
   } catch {
     finishReason = undefined;
   }
+  trace.latencyMs = Date.now() - started;
   if (!finishReason) {
     retract();
-    return generateWithTools(req);
+    const outcome = { provider: 'gemini' as const, model: config.model };
+    logCall(req, trace, { status: 'error', errorCode: 'stream_incomplete', ...outcome });
+    // Google bills what the broken stream used. A cancelled turn is not billed, as before.
+    const spent =
+      usageMetadata && !req.signal?.aborted
+        ? await meter(req, { ...outcome, ...extractGeminiUsage({ usageMetadata }) }, trace, false)
+        : 0;
+    const retry = await generateWithTools(req);
+    return { ...retry, creditsConsumed: retry.creditsConsumed + spent };
   }
 
-  trace.latencyMs = Date.now() - started;
   const answer = { candidates: [{ content: { parts }, finishReason }], usageMetadata };
   const usage = extractGeminiUsage(answer);
-  const { toolCalls, text, modelParts } = readRound(answer);
+  const { stopReason, toolCalls, text, modelParts } = readRound(answer);
   if (toolCalls.length > 0 || !text) retract();
   const raw = { provider: 'gemini' as const, model: config.model, ...usage };
   const creditsConsumed = await meter(req, raw, trace, false);
-  logCall(req, trace, { status: 'success', provider: 'gemini', model: config.model });
+  logCall(req, trace, {
+    status: 'success',
+    provider: 'gemini',
+    model: config.model,
+    stopReason,
+  });
   return {
     toolCalls,
     text,
+    stopReason,
     creditsConsumed,
     modelParts,
     latencyMs: trace.latencyMs,

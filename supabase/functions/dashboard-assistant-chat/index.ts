@@ -765,6 +765,8 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
       let executedActions: Array<{ toolName: string; result: ToolResult }> = [];
       let journeyGuidanceIntro: string | null = null;
       let finalText = '';
+      /** Gemini stopped before the end of its last reply, so there is no draft to use. */
+      let replyCutOff = false;
       /** Tool already produced host-facing copy (e.g. Meta attachment refuse) — skip block synth. */
       let skipBlockSynthWithText: string | null = null;
       let inlineSynthBlocks: unknown[] | null = null;
@@ -825,6 +827,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
 
         if (roundResult.toolCalls.length === 0) {
           finalText = roundResult.text ?? '';
+          replyCutOff = Boolean(roundResult.stopReason);
           break;
         }
         // Turn-level, not per-round: a write is judged against every write and every
@@ -1398,14 +1401,15 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         if (
           canSkipStructuredSynth({
             hasInlineBlocks: Boolean(inlineSynthBlocks),
-            hasToolResults: toolResultsForGrounding.length > 0,
+            // Tool data alone would pass for a whole answer after a reply that was cut off.
+            hasToolResults: toolResultsForGrounding.length > 0 && !replyCutOff,
             hasDraftText: Boolean((finalText || '').trim()),
           })
         ) {
           if (!inlineSynthBlocks) timer.markSynthInline();
         } else {
-          // Empty turn: no tools, no draft, no respond_with_blocks. Last-resort structured synth.
-          const structured = await timer.measure('synth', () =>
+          // No draft and no respond_with_blocks, and no tools or a cut-off reply. Last-resort synth.
+          const synthesize = () =>
             generateStructuredViaTool({
               feature: 'dashboard_assistant',
               prompt: DASHBOARD_ASSISTANT_BLOCKS_PROMPT,
@@ -1437,8 +1441,16 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
                 actorUserId: user.id,
                 actorType: 'staff',
               },
-            })
-          );
+            });
+          const unanswered = { data: null, text: null, creditsConsumed: 0 };
+          const structured =
+            replyCutOff && !turnDeadline.hasRoomForAnotherRound()
+              ? unanswered
+              : await timer.measure('synth', synthesize).catch((err) => {
+                  // After a cut-off reply the tool data is still worth showing without this call.
+                  if (replyCutOff) return unanswered;
+                  throw err;
+                });
           turnCreditsConsumed += structured.creditsConsumed;
           assertTurnActive();
           modelBlocks = structured.data?.blocks ?? [];
@@ -1455,6 +1467,13 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           attachedTemplateText: attachedTemplate.fallbackText,
         });
         const safeBlocks = shaped.blocks;
+        if (replyCutOff && modelBlocks.length === 0 && !draftText) {
+          if (!safeBlocks.some((b) => b.type === 'quick_actions')) {
+            safeBlocks.push({ type: 'quick_actions', actions: [{ ...CONTINUE_REST_ACTION }] });
+          }
+          const chips = safeBlocks.findIndex((b) => b.type === 'quick_actions');
+          safeBlocks.splice(chips, 0, { type: 'text', text: 'The rest of my answer was cut off.' });
+        }
 
         const combinedText = safeBlocks
           .map((b) => ('text' in b ? b.text : 'summary' in b ? b.summary : ''))

@@ -21,6 +21,26 @@ const ROWS: Record<string, unknown> = {
   ai_dashboard_assistant_messages: { id: 'message-1' },
 };
 
+/**
+ * Chat messages written to the database. Shared, because the Supabase client keeps the `fetch` it
+ * was created with, so later tests still reach the first test's stub.
+ */
+const savedMessages: unknown[] = [];
+
+/** Sign-in and database answers. */
+async function supabaseAnswer(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (pathname === '/auth/v1/user') {
+    return Response.json({ id: USER, email: 'owner@example.test' });
+  }
+  if (request.method === 'POST' && pathname === '/rest/v1/ai_dashboard_assistant_messages') {
+    savedMessages.push(await request.json());
+  }
+  const row = ROWS[pathname.replace('/rest/v1/', '')];
+  const single = request.headers.get('accept')?.includes('vnd.pgrst.object');
+  return Response.json(single ? (row ?? null) : row ? [row] : []);
+}
+
 Deno.test(`${FN} answers 499 when a JSON request is cancelled`, async () => {
   await import(`../../${FN}/index.ts`);
   const cancel = new AbortController();
@@ -35,12 +55,7 @@ Deno.test(`${FN} answers 499 when a JSON request is cancelled`, async () => {
       cancel.abort();
       return Promise.reject(new DOMException('cancelled', 'AbortError'));
     }
-    if (url.pathname === '/auth/v1/user') {
-      return Promise.resolve(Response.json({ id: USER, email: 'owner@example.test' }));
-    }
-    const row = ROWS[url.pathname.replace('/rest/v1/', '')];
-    const single = request.headers.get('accept')?.includes('vnd.pgrst.object');
-    return Promise.resolve(Response.json(single ? (row ?? null) : row ? [row] : []));
+    return supabaseAnswer(request);
   }) as typeof fetch;
   Deno.env.set('GEMINI_API_KEY', 'test-key');
   try {
@@ -61,43 +76,42 @@ Deno.test(`${FN} answers 499 when a JSON request is cancelled`, async () => {
   }
 });
 
-Deno.test(`${FN} takes back a streamed reply that was cut off`, async () => {
+const CONTINUE = 'Continue with the rest';
+
+/**
+ * One streamed turn: the first round calls `tool`, then the reply is cut off by the token cap.
+ * `summary` is the model's answer when it is asked to sum up; null means that is cut off too.
+ */
+async function cutOffTurn(tool: { name: string; args: unknown }, summary: string | null) {
   await import(`../../${FN}/index.ts`);
   const contractFetch = globalThis.fetch;
   const key = Deno.env.get('GEMINI_API_KEY');
-  const saved: unknown[] = [];
+  savedMessages.length = 0;
+  const answer = (parts: unknown[], finishReason?: string) => ({
+    candidates: [{ content: { parts }, finishReason }],
+  });
   const call = (name: string, args: unknown) =>
-    Response.json({
-      candidates: [
-        { content: { parts: [{ functionCall: { name, args } }] }, finishReason: 'STOP' },
-      ],
-    });
+    Response.json(answer([{ functionCall: { name, args } }], 'STOP'));
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     if (url.hostname === 'generativelanguage.googleapis.com') {
-      const { toolConfig } = await request.json();
+      const { toolConfig, tools } = await request.json();
       if (url.pathname.includes('streamGenerateContent')) {
-        const event = {
-          candidates: [
-            { content: { parts: [{ text: 'Cut off after ' }] }, finishReason: 'MAX_TOKENS' },
-          ],
-        };
-        return new Response(`data: ${JSON.stringify(event)}\n\n`);
+        const events = [
+          answer([{ text: 'Cut off after ' }]),
+          answer([{ text: 'the' }], 'MAX_TOKENS'),
+        ];
+        return new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(''));
       }
-      return toolConfig
-        ? call('extract_structured_data', { blocks: [{ type: 'text', text: 'Whole answer.' }] })
-        : call('plan_task', { goals: ['Check bookings'] });
+      if (!toolConfig) return call(tool.name, tool.args);
+      const [{ name, parameters }] = tools[0].functionDeclarations;
+      if (parameters.properties.ok) return call(name, { ok: true }); // the safety check
+      return summary
+        ? call(name, { blocks: [{ type: 'text', text: summary }] })
+        : Response.json(answer([], 'MAX_TOKENS'));
     }
-    if (url.pathname === '/auth/v1/user') {
-      return Response.json({ id: USER, email: 'owner@example.test' });
-    }
-    if (request.method === 'POST' && url.pathname.endsWith('/ai_dashboard_assistant_messages')) {
-      saved.push(await request.json());
-    }
-    const row = ROWS[url.pathname.replace('/rest/v1/', '')];
-    const single = request.headers.get('accept')?.includes('vnd.pgrst.object');
-    return Response.json(single ? (row ?? null) : row ? [row] : []);
+    return supabaseAnswer(request);
   }) as typeof fetch;
   Deno.env.set('GEMINI_API_KEY', 'test-key');
   try {
@@ -116,16 +130,32 @@ Deno.test(`${FN} takes back a streamed reply that was cut off`, async () => {
       .split('\n\n')
       .filter((e) => e.startsWith('data:'))
       .map((e) => JSON.parse(e.slice(5)));
-    const types = events.map((e) => e.type);
     const cutAt = events.findIndex((e) => e.type === 'text_chunk' && e.delta === 'Cut off after ');
-    assertEquals(cutAt >= 0, true, types.join(', '));
+    assertEquals(cutAt >= 0, true, events.map((e) => e.type).join(', '));
     // An empty preview lets the chat show its progress steps again.
     assertEquals(events[cutAt + 1], { type: 'retract', fallbackText: '' });
-    const final = JSON.stringify([events.find((e) => e.type === 'blocks'), saved]);
+    assertEquals(savedMessages.length, 2, 'the host message and the reply are saved');
+    const final = JSON.stringify([events.find((e) => e.type === 'blocks'), savedMessages]);
     assertEquals(final.includes('Cut off after'), false);
+    return final;
   } finally {
     globalThis.fetch = contractFetch;
     if (key) Deno.env.set('GEMINI_API_KEY', key);
     else Deno.env.delete('GEMINI_API_KEY');
   }
+}
+
+for (const tool of [
+  { name: 'plan_task', args: { goals: ['Check bookings'] } },
+  { name: 'list_bookings', args: {} },
+]) {
+  Deno.test(`${FN} sums up again when the reply after ${tool.name} is cut off`, async () => {
+    const final = await cutOffTurn(tool, 'Whole answer.');
+    assertEquals([final.includes('Whole answer.'), final.includes(CONTINUE)], [true, false], final);
+  });
+}
+
+Deno.test(`${FN} says so when the summary is cut off as well`, async () => {
+  const final = await cutOffTurn({ name: 'list_bookings', args: {} }, null);
+  assertEquals([final.includes('was cut off'), final.includes(CONTINUE)], [true, true], final);
 });
