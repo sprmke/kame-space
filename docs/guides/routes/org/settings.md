@@ -243,17 +243,17 @@ The dashboard assistant can read and change this config (`get_voice_receptionist
 
 Opt-in switch for event-driven agents that prepare work for the host in **Decisions** ([property](property/decisions.md), [org](decisions.md)). Off by default. Turning it on needs at least one property on a plan with `aiDashboardAssistant` (Pro, Business); otherwise the group shows "Not included in your plan. Upgrade".
 
-| Field                  | Storage                                    | Notes                                                                                  |
-| ---------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------- |
-| Enabled                | `agent_org_settings.enabled`               | Turns the agents on for the whole org                                                  |
-| Per action             | `agent_org_settings.autonomy`              | Off / Ask me (default) / Do it automatically; automatic only for actions that allow it |
-| Notes from Tell AI     | `autonomy["memory.remember"]`              | Off / Ask me (default): **Notes from what you tell the AI**; never automatic           |
-| Let guests know        | `agent_org_settings.notify_guest`          | Approving a guest-reported fix sends a fixed update with the date                      |
-| Turn off on properties | `agent_org_settings.disabled_property_ids` | Per-property opt-out; ids must belong to the org                                       |
+| Field                                  | Storage                                    | Notes                                                                                  |
+| -------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------- |
+| Enabled                                | `agent_org_settings.enabled`               | Turns the agents on for the whole org                                                  |
+| Per action                             | `agent_org_settings.autonomy`              | Off / Ask me (default) / Do it automatically; automatic only for actions that allow it |
+| Notes from Tell AI                     | `autonomy["memory.remember"]`              | Off / Ask me (default): **Notes from what you tell the AI**; never automatic           |
+| Let guests know when you approve a fix | `agent_org_settings.notify_guest`          | Approving a guest-reported fix sends a fixed update with the date                      |
+| Turn off on properties                 | `agent_org_settings.disabled_property_ids` | Per-property opt-out; ids must belong to the org                                       |
 
 Each action shows last-30-day numbers (prepared, approved as is, edited, declined). After 10+ decisions with 85% or more approved as is and no undo, a note suggests switching to **Do it automatically**.
 
-Save path: **Save AI agent settings** → `PATCH agent-settings?org_slug=` (`org.settings.aiAssistant:edit`). Activity: `agent.settings_changed`. Unsaved edits are guarded (`useUnsavedChangesGuard`). UI: `ui/src/features/dashboard/agents/components/OrgAgentSettingsGroup.tsx`. Architecture: [`agents.md`](../../../architecture/agents.md).
+Save path: **Save AI agent settings** → `PATCH agent-settings?org_slug=` (`org.settings.aiAssistant:edit`). It sends only what changed. If someone else saved in between, nothing is saved: the page shows their settings with your edits on top and asks you to check and save again. Saving is off while offline. Activity: `agent.settings_changed`. Unsaved edits are guarded (`useUnsavedChangesGuard`). UI: `ui/src/features/dashboard/agents/components/OrgAgentSettingsGroup.tsx`. Architecture: [`agents.md`](../../../architecture/agents.md).
 
 **What the AI knows (nested)**
 

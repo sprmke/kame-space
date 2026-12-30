@@ -75,6 +75,13 @@ button you pressed shows a spinner while it runs. If the
 date, the message to the guest or the guest messages changed since the card was opened (for example
 past midnight), nothing runs: the card reloads and says **This changed. Look again.**
 
+**More about the same problem:** another message about it joins the same card, whether the chat
+assistant or the AI noticed it. If it is more urgent, the card moves up, takes the earlier date and
+alerts you again ("More urgent"). If the task already exists, no second one is made; you only get the
+alert.
+
+**Offline:** you can read the cards; the buttons are off until you are back online.
+
 **States:** loading keeps the tabs and shows skeleton cards; an empty tab says so in one line; when
 agents are off the page says **AI agents are off** with a settings link for members who can change
 AI settings; a failed load shows **Could not load decisions** with Try again.
