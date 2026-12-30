@@ -21,9 +21,9 @@ Deno.test('other models keep thinkingBudget 0, including a 2.5 override', () => 
   }
 });
 
-Deno.test('gemini-3.5-flash-lite gets thinkingLevel medium for a non-zero budget (#744)', () => {
+Deno.test('gemini-3.5-flash-lite gets thinkingLevel low for a non-zero budget (#744)', () => {
   const body = buildGeminiBody({ ...request, thinkingBudget: 2048 }, 'gemini-3.5-flash-lite');
-  assertEquals(body.generationConfig.thinkingConfig, { thinkingLevel: 'medium' });
+  assertEquals(body.generationConfig.thinkingConfig, { thinkingLevel: 'low' });
 });
 
 Deno.test('other models keep a non-zero thinking budget', () => {

@@ -303,7 +303,7 @@ const toolRequest = {
 
 for (const [feature, thinkingLevel] of [
   ['dashboard_assistant', 'minimal'],
-  ['dashboard_assistant_complex', 'medium'],
+  ['dashboard_assistant_complex', 'low'],
 ] as const) {
   Deno.test(
     `${feature} sends thinkingLevel ${thinkingLevel}, not thinkingBudget (#744)`,

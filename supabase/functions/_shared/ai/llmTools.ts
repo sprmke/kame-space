@@ -88,7 +88,7 @@ function buildToolRequestBody(
     maxOutputTokens: req.maxOutputTokens ?? maxOutputTokens,
   };
   const thinkingConfig = geminiThinkingConfig(model, thinkingBudget);
-  // Some Gemini models reject thinkingBudget: 0 in tool mode, so a zero budget is left out.
+  // Some models that take thinkingBudget reject 0 in tool mode, so it is left out for them.
   if ('thinkingLevel' in thinkingConfig || thinkingBudget !== 0) {
     generationConfig.thinkingConfig = thinkingConfig;
   }

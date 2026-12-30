@@ -34,15 +34,15 @@ function emptyResponse(
 
 /**
  * gemini-3.5-flash-lite takes `thinkingLevel`; `thinkingBudget` is deprecated there and 0 is a 400.
- * Google advises medium or high for multi-step tool work:
- * https://aistudio.google.com/docs/whats-new-gemini-3.6
+ * `low` is the lowest level Google calls capable of agentic tasks. Thinking counts toward the
+ * output cap, so a higher level can cut a reply off: https://aistudio.google.com/docs/thinking
  */
 export function geminiThinkingConfig(
   model: string,
   thinkingBudget: number
-): { thinkingLevel: 'minimal' | 'medium' } | { thinkingBudget: number } {
+): { thinkingLevel: 'minimal' | 'low' } | { thinkingBudget: number } {
   if (!model.startsWith('gemini-3.5-flash-lite')) return { thinkingBudget };
-  return { thinkingLevel: thinkingBudget === 0 ? 'minimal' : 'medium' };
+  return { thinkingLevel: thinkingBudget === 0 ? 'minimal' : 'low' };
 }
 
 export function buildGeminiBody(req: NeutralRequest, model: string) {
