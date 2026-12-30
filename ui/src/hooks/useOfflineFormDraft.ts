@@ -46,18 +46,17 @@ export type UseOfflineFormDraftOptions<T> = {
 
 type DraftStep = 'save' | 'restore' | 'clear';
 
-const reportedSteps = new Set<DraftStep>();
+const stepsReportedThisPageLoad = new Set<DraftStep>();
 
-/**
- * Runs one storage step so a refusal never reaches the form. Each step is reported once
- * per page load, because saves repeat on every pause in typing.
- */
-async function attemptDraftStep(step: DraftStep, run: () => Promise<unknown>): Promise<void> {
+async function runDraftStepReportingOnce(
+  step: DraftStep,
+  run: () => Promise<unknown>
+): Promise<void> {
   try {
     await run();
   } catch (error) {
-    if (reportedSteps.has(step)) return;
-    reportedSteps.add(step);
+    if (stepsReportedThisPageLoad.has(step)) return;
+    stepsReportedThisPageLoad.add(step);
     captureError(error, {
       level: 'warning',
       tags: { feature: 'offline-form-draft', draft_step: step },
@@ -84,19 +83,19 @@ export function useOfflineFormDraft<T>({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearDraft = useCallback(() => {
-    void attemptDraftStep('clear', () => del(`${VALUES_PREFIX}${key}`, store));
-    void attemptDraftStep('clear', () => del(`${FILES_PREFIX}${key}`, store));
+    void runDraftStepReportingOnce('clear', () => del(`${VALUES_PREFIX}${key}`, store));
+    void runDraftStepReportingOnce('clear', () => del(`${FILES_PREFIX}${key}`, store));
   }, [key]);
 
   // Restore once, before the first save.
   useEffect(() => {
     if (restoredRef.current) return;
     restoredRef.current = true;
-    void attemptDraftStep('restore', async () => {
+    void runDraftStepReportingOnce('restore', async () => {
       const envelope = await get<DraftEnvelope<T>>(`${VALUES_PREFIX}${key}`, store);
       if (envelope) {
         if (Date.now() - envelope.savedAt > maxAgeMs) {
-          void attemptDraftStep('clear', () => del(`${VALUES_PREFIX}${key}`, store));
+          void runDraftStepReportingOnce('clear', () => del(`${VALUES_PREFIX}${key}`, store));
         } else {
           onRestoreRef.current(envelope.values, envelope.savedAt);
         }
@@ -107,7 +106,7 @@ export function useOfflineFormDraft<T>({
       );
       if (fileEnvelope) {
         if (Date.now() - fileEnvelope.savedAt > maxAgeMs) {
-          void attemptDraftStep('clear', () => del(`${FILES_PREFIX}${key}`, store));
+          void runDraftStepReportingOnce('clear', () => del(`${FILES_PREFIX}${key}`, store));
         } else {
           onRestoreFilesRef.current?.(fileEnvelope.values, fileEnvelope.savedAt);
         }
@@ -121,11 +120,11 @@ export function useOfflineFormDraft<T>({
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       const savedAt = Date.now();
-      void attemptDraftStep('save', () =>
+      void runDraftStepReportingOnce('save', () =>
         set(`${VALUES_PREFIX}${key}`, { savedAt, values } satisfies DraftEnvelope<T>, store)
       );
       if (files) {
-        void attemptDraftStep('save', () =>
+        void runDraftStepReportingOnce('save', () =>
           set(
             `${FILES_PREFIX}${key}`,
             { savedAt, values: files } satisfies DraftEnvelope<Record<string, DraftFile | null>>,

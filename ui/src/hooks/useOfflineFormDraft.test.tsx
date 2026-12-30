@@ -17,8 +17,7 @@ const refusal = Object.assign(new Error('Database deleted by request of the user
   name: 'UnknownError',
 });
 
-/** A fresh module per test: each step is reported once per page load. */
-async function renderDraft(onRestore = vi.fn()) {
+async function renderDraftFromFreshModule(onRestore = vi.fn()) {
   const { useOfflineFormDraft } = await import('@/hooks/useOfflineFormDraft');
   return renderHook(
     ({ guestName }) =>
@@ -47,7 +46,7 @@ afterEach(() => {
 describe('useOfflineFormDraft when the browser refuses storage', () => {
   it('reports a failed save once, without form values', async () => {
     idb.set.mockRejectedValue(refusal);
-    const { rerender } = await renderDraft();
+    const { rerender } = await renderDraftFromFreshModule();
     await settle();
     rerender({ guestName: 'Seed Guest' });
     await settle();
@@ -63,7 +62,7 @@ describe('useOfflineFormDraft when the browser refuses storage', () => {
   it('reports a failed restore', async () => {
     idb.get.mockRejectedValue(refusal);
     const onRestore = vi.fn();
-    await renderDraft(onRestore);
+    await renderDraftFromFreshModule(onRestore);
     await settle();
 
     expect(onRestore).not.toHaveBeenCalled();
@@ -72,7 +71,7 @@ describe('useOfflineFormDraft when the browser refuses storage', () => {
 
   it('reports a failed clear', async () => {
     idb.del.mockRejectedValue(refusal);
-    const { result } = await renderDraft();
+    const { result } = await renderDraftFromFreshModule();
     act(() => result.current.clear());
     await settle();
 
@@ -82,7 +81,7 @@ describe('useOfflineFormDraft when the browser refuses storage', () => {
   it('still restores files when dropping an expired draft fails', async () => {
     idb.get.mockResolvedValue({ savedAt: 0, values: {} });
     idb.del.mockRejectedValue(refusal);
-    await renderDraft();
+    await renderDraftFromFreshModule();
     await settle();
 
     expect(idb.get).toHaveBeenCalledTimes(2);
@@ -98,7 +97,7 @@ describe('useOfflineFormDraft when the browser refuses storage', () => {
     idb.get.mockImplementation(missing);
     idb.set.mockImplementation(missing);
     idb.del.mockImplementation(missing);
-    const { result } = await renderDraft();
+    const { result } = await renderDraftFromFreshModule();
     await settle();
 
     expect(() => act(() => result.current.clear())).not.toThrow();
