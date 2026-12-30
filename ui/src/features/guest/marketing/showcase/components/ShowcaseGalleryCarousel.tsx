@@ -195,7 +195,7 @@ export function ShowcaseGalleryCarousel({
                 tokens.testimonialControl
               )}
             />
-            <div className="absolute bottom-3 left-1/2 z-10 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap justify-center gap-1.5">
+            <div className="absolute inset-x-3 bottom-3 z-10 mx-auto flex w-fit flex-wrap justify-center gap-1.5">
               {images.map((_, i) => (
                 <button
                   key={i}
