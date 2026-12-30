@@ -28,7 +28,7 @@ export function useClaimParkingBooking(parkingId: string | null) {
       queryClient.invalidateQueries({ queryKey: ['booking', variables.bookingId] });
       toast.success('Booking accepted');
     },
-    onError: (err: Error) => {
+    onError: (err: Error, variables) => {
       const message =
         err.message === 'already_claimed'
           ? 'Already claimed'
@@ -39,6 +39,11 @@ export function useClaimParkingBooking(parkingId: string | null) {
               : err.message;
       toast.error(message);
       queryClient.invalidateQueries({ queryKey: BOOKINGS_QUERY_KEY });
+      // A lost or late claim means the open page is stale: reread the offer and the booking.
+      queryClient.invalidateQueries({ queryKey: ['booking', variables.bookingId] });
+      queryClient.invalidateQueries({
+        queryKey: ['parking-broadcast-status', variables.bookingId],
+      });
     },
   });
 }
