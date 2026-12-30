@@ -1,10 +1,9 @@
 import * as Sentry from '@sentry/react';
 import type { Breadcrumb, ErrorEvent } from '@sentry/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
-  installNoiseRejectionFilter,
-  isNoiseRejection,
+  IGNORED_ERRORS,
   isSentryInitialised,
   isSentrySdkEnabled,
   resolveTracePropagationTargets,
@@ -97,143 +96,58 @@ describe('scrubEvent', () => {
   });
 });
 
-const DELETED = 'Database deleted by request of the user';
-const EXTENSION = 'Object Not Found Matching Id:3, MethodName:update, ParamCount:4';
+describe('IGNORED_ERRORS', () => {
+  const EXTENSION = 'Object Not Found Matching Id:3, MethodName:update, ParamCount:4';
 
-/** Shaped like the browser's own rejection: a named error with no stack unless one is given. */
-function browserError(message: string, stack = '') {
-  return Object.assign(new Error(message), { name: 'UnknownError', stack });
-}
-
-describe('isNoiseRejection', () => {
-  it('matches browser storage deletion and extension rejections with no app frames', () => {
-    expect(isNoiseRejection(browserError(DELETED))).toBe(true);
-    expect(isNoiseRejection(browserError(`${DELETED}.`))).toBe(true);
-    expect(isNoiseRejection(browserError(DELETED, 'transaction@[native code]'))).toBe(true);
-    expect(isNoiseRejection(EXTENSION)).toBe(true);
-  });
-
-  it('keeps the same message when app code is in the stack', () => {
-    const chromium = `UnknownError: ${DELETED}\n    at saveDraft (https://app.test/assets/draft.js:1:2)`;
-    const safari = 'saveDraft@https://app.test/assets/draft.js:1:2';
-
-    expect(isNoiseRejection(browserError(DELETED, chromium))).toBe(false);
-    expect(isNoiseRejection(browserError(DELETED, safari))).toBe(false);
-  });
-
-  it('does not count extension files as app code', () => {
-    const chromium = `UnknownError: ${DELETED}\n    at wipe (chrome-extension://abcdef/content.js:1:2)`;
-    for (const stack of [
-      chromium,
-      'wipe@moz-extension://abcdef/content.js:1:2',
-      'wipe@safari-web-extension://ABC-DEF/content.js:1:2',
-      'wipe@webkit-masked-url://hidden/:1:2',
-    ]) {
-      expect(isNoiseRejection(browserError(DELETED, stack))).toBe(true);
-    }
-    const mixed = `${chromium}\n    at saveDraft (https://app.test/assets/draft.js:1:2)`;
-    expect(isNoiseRejection(browserError(DELETED, mixed))).toBe(false);
-  });
-
-  it('keeps an app frame that the Sentry stack parser would strip', () => {
-    const stack = `UnknownError: ${DELETED}\n    at captureException (https://app.test/assets/draft.js:1:2)`;
-
-    expect(isNoiseRejection(browserError(DELETED, stack))).toBe(false);
-  });
-
-  it('keeps an app error that only mentions the noise in its cause', () => {
-    const wrapped = Object.assign(new Error('Could not restore the draft'), {
-      cause: browserError(DELETED),
-    });
-
-    expect(isNoiseRejection(wrapped)).toBe(false);
-  });
-
-  it('keeps longer messages, another parameter count and every other fault', () => {
-    for (const reason of [
-      `Saving the draft failed: ${EXTENSION}`,
-      `${EXTENSION}0`,
-      browserError(`${DELETED} while saving`),
-      new TypeError('Cannot read properties of undefined'),
-      undefined,
-      null,
-    ]) {
-      expect(isNoiseRejection(reason)).toBe(false);
-    }
-  });
-});
-
-describe('noise rejections and the Sentry SDK', () => {
-  it('never reach the SDK, so the app can still report the same error object', async () => {
-    const sent: string[] = [];
-    // The browser calls listeners in the order they were added; Sentry's `onunhandledrejection`
-    // property is set during init, after ours.
-    const page = new EventTarget();
-    vi.stubGlobal('window', page);
-    vi.stubGlobal('onunhandledrejection', null);
-    installNoiseRejectionFilter();
-
+  /** Runs the real SDK with its global handler and returns what it would send. */
+  async function sentFor(run: (reject: (reason: unknown) => void) => void) {
+    const sent: Array<string | undefined> = [];
     const client = new Sentry.BrowserClient({
       dsn: 'https://key@o0.ingest.sentry.io/1',
       stackParser: Sentry.defaultStackParser,
-      transport: () => ({
-        send: async (envelope) => {
-          sent.push(JSON.stringify(envelope));
-          return {};
-        },
-        flush: async () => true,
-      }),
-      integrations: [Sentry.globalHandlersIntegration(), Sentry.dedupeIntegration()],
+      transport: () => ({ send: async () => ({}), flush: async () => true }),
+      integrations: [
+        Sentry.eventFiltersIntegration(),
+        Sentry.globalHandlersIntegration(),
+        Sentry.dedupeIntegration(),
+      ],
+      ignoreErrors: IGNORED_ERRORS,
+      beforeSend: (event) => {
+        sent.push(event.exception?.values?.[0]?.value ?? event.message);
+        return event;
+      },
     });
     Sentry.setCurrentClient(client);
     client.init();
-    page.addEventListener('unhandledrejection', (event) =>
-      (globalThis as unknown as { onunhandledrejection: (e: Event) => void }).onunhandledrejection(
-        event
-      )
+    run((reason) =>
+      (
+        globalThis as unknown as { onunhandledrejection: (event: unknown) => void }
+      ).onunhandledrejection({ reason })
     );
-    const reject = (reason: unknown) =>
-      page.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }));
-
-    const noise = browserError(DELETED);
-    reject(noise);
-    reject(EXTENSION);
     await client.flush(1000);
-    expect(sent).toHaveLength(0);
+    return sent;
+  }
 
-    Sentry.captureException(noise);
-    reject(new TypeError('A real fault'));
-    await client.flush(1000);
-    vi.unstubAllGlobals();
-
-    expect(sent).toHaveLength(2);
-    expect(sent[0]).toContain(DELETED);
-    expect(sent[1]).toContain('A real fault');
+  it('drops the unhandled rejection a browser extension raises', async () => {
+    expect(await sentFor((reject) => reject(EXTENSION))).toEqual([]);
   });
 
-  it('are filtered from before the SDK starts', async () => {
-    const page = Object.assign(new EventTarget(), { location: new URL('https://app.test/') });
-    const listen = vi.spyOn(page, 'addEventListener');
-    const init = vi.fn();
-    vi.resetModules();
-    vi.stubEnv('VITE_SENTRY_DSN', 'https://key@o0.ingest.sentry.io/1');
-    vi.stubGlobal('window', page);
-    vi.doMock('@sentry/react', async (original) => ({
-      ...(await original<typeof Sentry>()),
-      init,
-    }));
-    const { initSentry } = await import('./init');
-    initSentry();
-    vi.doUnmock('@sentry/react');
-    vi.unstubAllEnvs();
-    vi.unstubAllGlobals();
+  it('keeps everything that only looks like it', async () => {
+    const sent = await sentFor((reject) => {
+      reject(`${EXTENSION}0`);
+      reject(`Saving the draft failed: ${EXTENSION}`);
+      reject(new Error(EXTENSION));
+      Sentry.captureException(EXTENSION);
+    });
+    expect(sent).toHaveLength(4);
+  });
 
-    expect(init).toHaveBeenCalledTimes(1);
-    const filter = listen.mock.calls.findIndex(([type]) => type === 'unhandledrejection');
-    expect(filter).toBeGreaterThanOrEqual(0);
-    expect(listen.mock.invocationCallOrder[filter]).toBeLessThan(
-      init.mock.invocationCallOrder[0] ?? 0
-    );
+  it('keeps deleted storage, which can be a guest draft that was not saved', async () => {
+    const deleted = Object.assign(new Error('Database deleted by request of the user'), {
+      name: 'UnknownError',
+      stack: '',
+    });
+    expect(await sentFor((reject) => reject(deleted))).toHaveLength(1);
   });
 });
 

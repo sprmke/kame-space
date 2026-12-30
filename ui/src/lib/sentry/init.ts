@@ -89,41 +89,14 @@ export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   return event;
 }
 
-/**
- * Rejections raised by the browser or by an extension, never by our code. Matched on the whole
- * message. Grow this list from real Sentry data only.
- */
-const NOISE_REJECTIONS = [
-  /^Database deleted by request of the user\.?$/i,
-  /^Object Not Found Matching Id:\d+, MethodName:update, ParamCount:4$/,
+/** Deliberately small. Grow it from real data, not from guesses. */
+export const IGNORED_ERRORS: Array<string | RegExp> = [
+  'ResizeObserver loop limit exceeded',
+  'ResizeObserver loop completed with undelivered notifications',
+  'Non-Error promise rejection captured with value: undefined',
+  // A browser extension's own rejection (KAME-SPACE-WEB-3S). The app never throws this text.
+  /^Non-Error promise rejection captured with value: Object Not Found Matching Id:\d+, MethodName:update, ParamCount:4$/,
 ];
-
-/** `webkit-masked-url` is how Safari hides an extension's own URL. */
-const EXTENSION_URL = /^((chrome|moz|safari|safari-web)-extension|webkit-masked-url):/i;
-
-/** True only for a known browser or extension rejection with no file of ours in its stack. */
-export function isNoiseRejection(reason: unknown): boolean {
-  const { message, stack } =
-    typeof reason === 'string'
-      ? { message: reason, stack: '' }
-      : ((reason ?? {}) as { message?: unknown; stack?: unknown });
-  if (typeof message !== 'string' || !NOISE_REJECTIONS.some((p) => p.test(message))) return false;
-  // Read from the raw stack: Sentry's parser strips frames named like its own functions.
-  // Native and anonymous frames have no URL.
-  const files = typeof stack === 'string' ? (stack.match(/[a-z-]+:\/\/\S+/gi) ?? []) : [];
-  return files.every((file) => EXTENSION_URL.test(file));
-}
-
-/**
- * Stops known noise before the SDK sees it, so this must run before `Sentry.init`. Dropping it
- * later (`ignoreErrors`, `beforeSend`, an integration) is too late: the SDK has already marked
- * the error object as captured, and a later report of it by the app would send nothing.
- */
-export function installNoiseRejectionFilter(): void {
-  window.addEventListener('unhandledrejection', (event) => {
-    if (isNoiseRejection(event.reason)) event.stopImmediatePropagation();
-  });
-}
 
 export function initSentry(): void {
   if (!dsn || initialised) return;
@@ -134,7 +107,6 @@ export function initSentry(): void {
   if (typeof window !== 'undefined' && isLoopbackHost(window.location.hostname)) return;
 
   try {
-    installNoiseRejectionFilter();
     Sentry.init({
       dsn,
       release: (import.meta.env.VITE_APP_VERSION as string | undefined) ?? undefined,
@@ -171,12 +143,7 @@ export function initSentry(): void {
         /^safari-extension:/,
         /^safari-web-extension:/,
       ],
-      // Deliberately small. Grow it from real data, not from guesses.
-      ignoreErrors: [
-        'ResizeObserver loop limit exceeded',
-        'ResizeObserver loop completed with undelivered notifications',
-        'Non-Error promise rejection captured with value: undefined',
-      ],
+      ignoreErrors: IGNORED_ERRORS,
       beforeSend: scrubEvent,
       beforeBreadcrumb: scrubBreadcrumb,
     });
