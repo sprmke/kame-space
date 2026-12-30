@@ -94,7 +94,7 @@ Manage guests who booked **this parking slot only**. If a guest's parking is bun
 
 `GET list-bookings?parking_id=…` — parking team `bookings:view`
 
-`GET get-booking?booking_id=&parking_id=…&format=row` — parking team `bookings:view` — booking detail. Returns a booking claimed by this parking, or an unclaimed request with a pending offer to this parking. A parking whose offer was declined or expired gets only the booking id, status and stay dates, with no guest details. Anything else is 404. Property-only fields (security deposit refund details, stay guide and form tokens, guest essentials override) come back null.
+`GET get-booking?booking_id=&parking_id=…&format=row` — parking team `bookings:view` — booking detail. Returns a booking claimed by this parking, or an unclaimed request with a pending offer to this parking. A parking whose offer was declined, expired or is past its response deadline gets only the booking id, status, stay dates and `offer_closed`; the page then shows no guest details and no Accept or Decline. Anything else is 404. Property-only fields (security deposit refund details, stay guide and form tokens, guest essentials override) come back null.
 
 Chat icon: `GET social-inbox-booking-chats?booking_id=&parking_id=` — parking `inbox:view`; Chat threads only (no Facebook or Instagram). When none match and the host has `inbox:reply`, `POST social-inbox-ensure-booking-chat` opens or creates the web thread.
 

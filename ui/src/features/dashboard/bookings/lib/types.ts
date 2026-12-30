@@ -76,6 +76,8 @@ export type BookingRow = {
   // ── Parking broadcast (Phase 1: PENDING_HOST_ACCEPTANCE race-to-claim) ─────
   /** TTL deadline while status is PENDING_HOST_ACCEPTANCE — null once claimed/terminal. */
   parking_broadcast_expires_at?: string | null;
+  /** Set by get-booking when this parking's offer is over; guest details are withheld. */
+  offer_closed?: boolean;
   parking_claimed_at?: string | null;
   parking_endorsement_note?: string | null;
   tower_and_unit_number?: string | null;

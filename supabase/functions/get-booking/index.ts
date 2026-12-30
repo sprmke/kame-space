@@ -41,6 +41,7 @@ type LoadedBooking = Record<string, unknown> & {
   parking_request_organization_id?: string | null;
   primary_guest_name?: string | null;
   status?: string | null;
+  parking_broadcast_expires_at?: string | null;
   check_in_date?: string | null;
   check_out_date?: string | null;
   guest_balance_paid_amount?: unknown;
@@ -78,7 +79,14 @@ async function broadcastOffer(
 /** What a parking that no longer has a live offer may see: enough to say so, no guest details. */
 function pastOfferSummary(booking: LoadedBooking) {
   const { id, status, check_in_date, check_out_date } = booking;
-  return { id, status, check_in_date, check_out_date };
+  return { id, status, check_in_date, check_out_date, offer_closed: true };
+}
+
+/** Same deadline rule as the claim RPC: the row can still say pending until the expiry cron runs. */
+function isOfferOpen(booking: LoadedBooking, response: string): boolean {
+  if (response !== 'pending' || booking.status !== 'PENDING_HOST_ACCEPTANCE') return false;
+  const expiresAt = booking.parking_broadcast_expires_at;
+  return !expiresAt || Date.parse(expiresAt) > Date.now();
 }
 
 serveAuthenticated('get-booking', async (req) => {
@@ -134,7 +142,7 @@ serveAuthenticated('get-booking', async (req) => {
       if (offer.response == null) {
         return jsonError(req, 'Booking not found', 404);
       }
-      if (offer.response !== 'pending') {
+      if (!isOfferOpen(booking, offer.response)) {
         return jsonSuccess(req, pastOfferSummary(booking));
       }
     }

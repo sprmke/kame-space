@@ -21,6 +21,7 @@ import {
   useParkingBookingPayment,
   useResendParkingEndorsement,
 } from '@/features/dashboard/parking/hooks/useParkingPayments';
+import { isMyOfferOpen } from '@/features/dashboard/parking/lib/parkingOffer';
 import { useParkingPermissions } from '@/features/dashboard/team/hooks/useParkingPermissions';
 import { hasParkingPermission } from '@/features/dashboard/team/lib/parkingPermissions';
 import { useIsBelowLg } from '@/hooks/useMediaQuery';
@@ -213,8 +214,13 @@ export function ParkingBookingDetailPage() {
     );
   }
 
-  const myBroadcastPending =
-    isPendingAcceptance && broadcastStatus?.response === 'pending' && !offerExpired;
+  const offerClosed = Boolean(booking.offer_closed);
+  const myBroadcastPending = isMyOfferOpen({
+    isPendingAcceptance,
+    offerClosed,
+    response: broadcastStatus?.response,
+    expired: offerExpired,
+  });
   const busy = claim.isPending || decline.isPending;
   const vehicleLabel =
     [booking.car_brand_model, booking.car_color].filter(Boolean).join(' · ') || '-';
@@ -412,7 +418,7 @@ export function ParkingBookingDetailPage() {
             </div>
           )}
 
-          {isPendingAcceptance && !myBroadcastPending && (
+          {(offerClosed || (isPendingAcceptance && !myBroadcastPending)) && (
             <p className="text-muted-foreground text-sm" aria-live="polite">
               {broadcastStatus?.response === 'claimed'
                 ? 'Another host claimed this request.'
@@ -422,15 +428,21 @@ export function ParkingBookingDetailPage() {
             </p>
           )}
 
-          <dl className="border-border/60 grid gap-4 border-t pt-4 sm:grid-cols-2">
-            <DetailField label="Email" value={booking.guest_email ?? '-'} icon={Mail} />
-            <DetailField label="Phone" value={booking.guest_phone_number ?? '-'} icon={Phone} />
-            <DetailField label="Plate" value={booking.car_plate_number ?? '-'} icon={Car} />
-            <DetailField label="Vehicle" value={vehicleLabel} icon={Car} />
-            {booking.tower_and_unit_number ? (
-              <DetailField label="Unit / tower" value={booking.tower_and_unit_number} icon={Car} />
-            ) : null}
-          </dl>
+          {offerClosed ? null : (
+            <dl className="border-border/60 grid gap-4 border-t pt-4 sm:grid-cols-2">
+              <DetailField label="Email" value={booking.guest_email ?? '-'} icon={Mail} />
+              <DetailField label="Phone" value={booking.guest_phone_number ?? '-'} icon={Phone} />
+              <DetailField label="Plate" value={booking.car_plate_number ?? '-'} icon={Car} />
+              <DetailField label="Vehicle" value={vehicleLabel} icon={Car} />
+              {booking.tower_and_unit_number ? (
+                <DetailField
+                  label="Unit / tower"
+                  value={booking.tower_and_unit_number}
+                  icon={Car}
+                />
+              ) : null}
+            </dl>
+          )}
 
           {booking.guest_special_requests ? (
             <div className="border-border/60 border-t pt-4">

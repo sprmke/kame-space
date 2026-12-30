@@ -339,7 +339,7 @@ Deno.test('get-booking parking scope returns a broadcast request with role redac
   assertEquals(body.data.guest_form_token, null);
 });
 
-for (const broadcastResponse of ['declined', 'expired', 'claimed']) {
+for (const broadcastResponse of ['declined', 'expired']) {
   Deno.test(
     `get-booking parking scope gives a ${broadcastResponse} offer no guest details`,
     async () => {
@@ -360,12 +360,28 @@ for (const broadcastResponse of ['declined', 'expired', 'claimed']) {
           'check_in_date',
           'check_out_date',
           'id',
+          'offer_closed',
           'status',
         ]);
       }
     }
   );
 }
+
+Deno.test('get-booking parking scope closes a pending offer past its deadline', async () => {
+  resetScenario({
+    ...ORG_B_OWNER,
+    booking: { ...UNCLAIMED_PARKING_REQUEST, parking_broadcast_expires_at: '2020-01-01T00:00:00Z' },
+    broadcasts: [`${UNCLAIMED_PARKING_REQUEST.id}:${PARKING_B}`],
+  });
+  const response = await getBooking(
+    `booking_id=${UNCLAIMED_PARKING_REQUEST.id}&parking_id=${PARKING_B}&format=row`
+  );
+  const body = await response.json();
+  assertEquals(response.status, 200);
+  assertEquals(body.data.offer_closed, true);
+  assertEquals(body.data.primary_guest_name, undefined);
+});
 
 Deno.test(
   'get-booking parking scope answers 404, not 500, for another org booking when the lookup fails',

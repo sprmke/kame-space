@@ -60,6 +60,9 @@ export function useDeclineParkingBooking(parkingId: string | null) {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: BOOKINGS_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['booking', variables.bookingId] });
+      queryClient.invalidateQueries({
+        queryKey: ['parking-broadcast-status', variables.bookingId],
+      });
       toast.success('Request declined');
     },
     onError: (err: Error) => toast.error(err.message),
