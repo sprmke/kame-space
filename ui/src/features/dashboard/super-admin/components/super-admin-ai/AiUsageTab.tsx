@@ -15,6 +15,10 @@ import {
   YAxis,
 } from 'recharts';
 
+import {
+  AgentHealthCard,
+  AgentHealthCardSkeleton,
+} from '@/features/dashboard/super-admin/components/super-admin-ai/AgentHealthCard';
 import { AiGenerationOutcomesCard } from '@/features/dashboard/super-admin/components/super-admin-ai/AiGenerationOutcomesCard';
 import { AiPlanUsageCard } from '@/features/dashboard/super-admin/components/super-admin-ai/AiPlanUsageCard';
 import { AssistantEvalRunsCard } from '@/features/dashboard/super-admin/components/super-admin-ai/AssistantEvalRunsCard';
@@ -76,7 +80,10 @@ export function AiUsageTab() {
         />
       </div>
       {isLoading && !data ? (
-        <SuperAdminOverviewBodySkeleton metricCount={4} />
+        <>
+          <SuperAdminOverviewBodySkeleton metricCount={4} />
+          <AgentHealthCardSkeleton />
+        </>
       ) : error ? (
         <p className="text-destructive-strong text-sm">Could not load AI usage.</p>
       ) : null}
@@ -418,6 +425,8 @@ export function AiUsageTab() {
           ) : null}
 
           {data.assistantEvalRuns ? <AssistantEvalRunsCard runs={data.assistantEvalRuns} /> : null}
+
+          {data.agentHealth !== undefined ? <AgentHealthCard health={data.agentHealth} /> : null}
         </>
       ) : null}
     </div>

@@ -21,6 +21,7 @@ import {
 import { useOptionalParkingContext } from '@/features/dashboard/org/components/RequireParkingContext';
 import { useOrgListingSkeletonView } from '@/features/dashboard/org/hooks/useOrgListingSkeletonView';
 import { PLANS_PAGE_SUBTITLE } from '@/features/dashboard/plans/lib/plansPageCopy';
+import { AgentHealthCardSkeleton } from '@/features/dashboard/super-admin/components/super-admin-ai/AgentHealthCard';
 
 import { FloatingPanel, FloatingToolbar } from '@/components/mobile/FloatingPanel';
 import { AdminMobilePage, MobileBrandHero } from '@/components/mobile/MobileBrandHero';
@@ -1182,6 +1183,7 @@ export function SuperAdminAiRouteSkeleton() {
             ))}
           </div>
           <SuperAdminOverviewBodySkeleton metricCount={4} />
+          <AgentHealthCardSkeleton />
         </div>
       }
     />

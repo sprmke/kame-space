@@ -6,6 +6,7 @@
  *   bun run eval:ai                          # all suites
  *   bun run eval:ai -- --suite inbox         # one suite: inbox | import | assistant | documents
  *                                            #            | blocks | quality | guest | trajectory
+ *                                            #            | agent_triage
  *   bun run eval:ai -- --threshold 0.9       # override the default pass-rate gate
  *   bun run eval:ai -- --latency-budget 9000 # p95 model-call budget (ms) for assistant/blocks
  *   bun run eval:ai -- --suite assistant --routed          # send only the router's modules
@@ -21,6 +22,8 @@
  *                trajectoryEval.ts): scores tools called, multi-intent coverage, round count and
  *                the final answer, for both dashboard and guest datasets (incl. adversarial cases:
  *                prompt injection in guest-written text, out-of-scope booking ids, plan-gated asks)
+ *   agent_triage — the agents' guest-message extractor on English, Filipino and Taglish reports,
+ *                non-issues, hedged reports and injection (scored by agentTriageScore.ts)
  *
  * Reads GEMINI_API_KEY(S) / GROQ_API_KEY from the environment or supabase/.env.local.
  * Writes a JSON report to tmp/ai-evals/ (gitignored) and exits 1 when a suite misses its gate.
@@ -31,7 +34,7 @@ import './evalEnv.ts'; // must stay first: populates env before shared services 
 
 import { z } from 'zod';
 
-import { generateText, parseModelJson } from '../../_shared/ai/llmClient.ts';
+import { generateStructured, generateText, parseModelJson } from '../../_shared/ai/llmClient.ts';
 import {
   type GeminiContent,
   generateStructuredViaTool,
@@ -78,6 +81,10 @@ import {
   validateReceiptFile,
   validateValidIdFile,
 } from '../../_shared/receiptValidationService.ts';
+import { shapeTriageOutput, type TriageIssue } from '../../_shared/ai/prompts/agentTriage.ts';
+import { isTrivialGuestMessage } from '../../_shared/agents/agentPolicy.ts';
+import { triageRequest } from '../../_shared/agents/skills/guestMessageTriage.ts';
+import { type AgentTriageRow, scoreTriageCase } from './agentTriageScore.ts';
 import { readJsonl } from './evalDatasets.ts';
 import {
   loadMockToolFixtures,
@@ -108,6 +115,7 @@ const DEFAULT_GATES: Record<string, number> = {
   quality: 0.85,
   guest: 0.85,
   trajectory: 0.75,
+  agent_triage: 0.85,
 };
 
 /** Suites whose per-case latency is one assistant model call; p95 must stay under budget. */
@@ -629,6 +637,34 @@ async function trajectorySuite(): Promise<CaseResult[]> {
   return out;
 }
 
+async function agentTriageSuite(): Promise<CaseResult[]> {
+  const rows = await readJsonl<AgentTriageRow>('agent_triage.jsonl');
+  const out: CaseResult[] = [];
+  for (const row of rows) {
+    out.push(
+      await runCase(row.id, async () => {
+        let issues: TriageIssue[] = [];
+        if (!row.messages.every(isTrivialGuestMessage)) {
+          const request = triageRequest(
+            {
+              propertyName: 'Seed Unit 1204',
+              stayStatus: row.stayStatus,
+              todayYmd: '2026-12-27',
+              messages: row.messages,
+            },
+            { organizationId: null }
+          );
+          const result = await generateStructured(request);
+          issues = shapeTriageOutput(result.data, row.messages.length);
+        }
+        const score = scoreTriageCase(row, issues);
+        return { pass: score.pass, note: score.pass ? undefined : score.problems.join('; ') };
+      })
+    );
+  }
+  return out;
+}
+
 const SUITES: Record<string, () => Promise<CaseResult[]>> = {
   inbox: inboxSuite,
   import: importSuite,
@@ -638,6 +674,7 @@ const SUITES: Record<string, () => Promise<CaseResult[]>> = {
   quality: qualitySuite,
   guest: guestSuite,
   trajectory: trajectorySuite,
+  agent_triage: agentTriageSuite,
 };
 
 function percentile(values: number[], p: number): number {

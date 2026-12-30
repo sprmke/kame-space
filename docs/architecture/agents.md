@@ -188,6 +188,7 @@ message ("Someone already handled this." or "This decision changed. Refresh and 
   a Tell AI revision sets `note_suggested` when a note decision was actually filed).
 - Notifications: `agent_decision_needed`, `agent_action_done` (maintenance group, `maintenance:view`, deep link to Decisions).
 - Jobs registry: `agent-worker-cron`.
+- Super-admin **AI agent health** card on `/admin/ai?tab=usage`: runs and credits, triage failures (failed share of guest message triage runs, the runs that call the model; each retry is its own run; flagged above 5%), model time p50 and p95 (the `extract` step of triage runs, not the whole run), failed runs across all skills, skip reasons, failure codes, decisions prepared and waiting, host agreement (approved over approved, declined and undone, where undone includes AI-run actions a host reversed; flagged under 85%; promotion uses a stricter rate that excludes edited approvals), edit rate, done by AI, undone, expired, dead and queued events (shown even in a range with no runs). Flagged values carry a screen-reader "needs attention". One SQL rollup `super_admin_agent_health(p_since)` (migration `20261352000300`, service role only), shaped by `_shared/agents/agentHealthSummary.ts`, returned as `agentHealth` by `super-admin-ai-usage` (`null` when the rollup fails, with a `console.warn`, so the cost console still loads). Events stopped at a gate (agents off, plan, AI switches) write no `agent_runs` row, so they are not in the skip list; the list covers skips inside a skill run.
 
 ## 8. Tests
 
@@ -196,6 +197,9 @@ message ("Someone already handled this." or "This decision changed. Refresh and 
 - `tests/agentRemember.integration_test.ts` (also in `test:edge:agents`): a stated fact becomes one pending note decision, approving saves an active property note with an activity row, a second decision for the same text closes as `memory_exists`, Off stops new proposals, and undo archives the note. `_shared/agents/agentCapabilities_test.ts`: note decisions need the org leaf and the property leaf.
 - `tests/agentMemoriesApiLocal.integration_test.ts` (needs `bun run dev:api`, `LOCAL_GATES_LIVE=1`): view and edit leaves, the guest note inbox gate, another org's property id, edit, archive and the activity rows.
 - Handler contract tests: `tests/handlers/agent-*.test.ts` (in `test:edge:handlers`).
+- Golden set: `tests/evals/datasets/agent_triage.jsonl`, 51 rows: English, Filipino and Taglish reports, multi-issue bursts, hedged second-hand reports, non-issues (questions, requests, price complaints, thanks), trivial messages the prefilter skips, and injection (task floods, refunds, fence breaks, a real leak with injected orders, contact details the task must not repeat). Scorer: `tests/evals/agentTriageScore.ts` (each expected issue needs its own output issue with an allowed category, severity and `explicit` flag; extra issues fail).
+- Offline (CI, `test:edge:handlers`): `tests/evals/agentTriageOffline.test.ts` checks the set's mix, real categories, that the prefilter skips exactly the trivial rows, that injection text stays inside the fence, the 3-issue cap, schema rejection of invented values, and the scorer itself.
+- Live: `bun run eval:ai -- --suite agent_triage` runs the production prompt and schema against the model, gate 85%. Baseline 2026-12-27 (prompt `2026-12-21.1`, `gemini-3.1-flash-lite`): 51/51, p50 700 ms. Bump `AGENT_TRIAGE_PROMPT.version` and rerun on any prompt change.
 
 ## 9. Turning it off
 

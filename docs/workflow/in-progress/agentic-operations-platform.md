@@ -303,11 +303,13 @@ Filled in as phases land.
 | 1 + 2 | Built, one PR   | `bun run test:edge:agents` 23 pass (integration test against the local DB: message, worker, suggestion, approve, maintenance row, activity row, auto + undo, decline, dedupe merge, repeat skill); `test:edge` 2410 pass; `test:edge:handlers` pass        |
 | 4a    | Built (backend) | `bun run test:edge:agents` green, including `agentMemory.integration_test.ts` (cross-org, cross-property and cross-guest recall return nothing; seen failing with the guest filter removed); `agentMemoriesApiLocal.integration_test.ts` against `dev:api` |
 | 4c    | Built           | `bun run test:edge:agents` green, including `agentRemember.integration_test.ts` (propose, merge, approve, `memory_exists`, Off, undo); `agentCapabilities_test.ts` (org leaf); Playwright `decisions.spec.ts` (Tell AI to note, edit and save; read-only)  |
+| 5     | Built | `bun run eval:ai -- --suite agent_triage` 51/51 (gate 85%); `agentTriageOffline.test.ts` 64 pass; agent health card on `/admin/ai?tab=usage`                                                                                                        |
 
 Changes from the plan while building:
 
 - `memory.remember` moves to Phase 4 with the memory table; the wave 1 registry ships `maintenance.create_item` only.
 - Phases 1 and 2 ship as one PR: the endpoints are thin over the decision core and are needed to test it end to end.
+- Phase 5 ships before Phase 4: evals first, so the memory recall change to the triage prompt is measured against a baseline.
 - Agent features use the provider chain recipe (`GEMINI_THEN_GROQ`) from #742 instead of the old `groqFallback` flag.
 - Phase 4 splits into 4a (table, RPC, embeddings, recall in triage, host API) and 4b (the "What the AI knows" UI), then 4c (`memory.remember`: Tell AI proposes a note as a Decision). Each stays a small PR.
 - Memory search is an exact scan inside one organization (200 active notes cap), not HNSW: a filtered ANN scan loses recall on sets this small.
