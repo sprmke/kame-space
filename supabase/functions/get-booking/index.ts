@@ -126,7 +126,6 @@ serveAuthenticated('get-booking', async (req) => {
   } else if (explicitParkingId) {
     const access = await verifyParkingTeamAccess(req, explicitParkingId, 'bookings:view');
     callerPermissions = access.permissions;
-    const offer = await broadcastOffer(bookingId, explicitParkingId);
     booking = await loadBookingById(bookingId);
     if (!booking) {
       return jsonError(req, 'Booking not found', 404);
@@ -136,6 +135,8 @@ serveAuthenticated('get-booking', async (req) => {
       if (booking.parking_id != null || booking.property_id != null) {
         return jsonError(req, 'Booking not found', 404);
       }
+      // Read after the booking: a claim or decline that lands in between then shows as closed.
+      const offer = await broadcastOffer(bookingId, explicitParkingId);
       if (offer.failed) {
         throw internalError('Could not verify parking access');
       }

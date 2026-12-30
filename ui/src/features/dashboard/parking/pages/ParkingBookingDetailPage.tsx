@@ -196,7 +196,8 @@ export function ParkingBookingDetailPage() {
     );
   }
 
-  const notFound = error || !booking || (isPendingAcceptance && !broadcastStatus?.exists);
+  const notFound =
+    error || !booking || (isPendingAcceptance && !booking.offer_closed && !broadcastStatus?.exists);
 
   if (notFound) {
     return (
@@ -214,7 +215,8 @@ export function ParkingBookingDetailPage() {
     );
   }
 
-  const offerClosed = Boolean(booking.offer_closed);
+  // The deadline can pass while the page is open, before the booking refetches.
+  const offerClosed = Boolean(booking.offer_closed) || (isPendingAcceptance && offerExpired);
   const myBroadcastPending = isMyOfferOpen({
     isPendingAcceptance,
     offerClosed,
@@ -228,61 +230,63 @@ export function ParkingBookingDetailPage() {
     ? null
     : PARKING_HOST_STATUS_NOTE[booking.status as keyof typeof PARKING_HOST_STATUS_NOTE];
 
-  const desktopActions = !canEdit ? null : (
-    <div className="flex flex-wrap gap-2">
-      {myBroadcastPending ? (
-        <>
+  const hasActions = !offerClosed && (myBroadcastPending || Boolean(next) || Boolean(canCancel));
+  const desktopActions =
+    !canEdit || !hasActions ? null : (
+      <div className="flex flex-wrap gap-2">
+        {myBroadcastPending ? (
+          <>
+            <Button
+              type="button"
+              disabled={busy}
+              loading={claim.isPending}
+              className="min-h-[44px]"
+              onClick={() =>
+                claim.mutate({ bookingId: booking.id, endorsementNote: endorsementNote.trim() })
+              }
+            >
+              Accept
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              loading={decline.isPending}
+              className="min-h-[44px]"
+              onClick={() => setDeclineOpen(true)}
+            >
+              Decline
+            </Button>
+          </>
+        ) : null}
+        {next ? (
           <Button
             type="button"
-            disabled={busy}
-            loading={claim.isPending}
+            disabled={transition.isPending}
             className="min-h-[44px]"
-            onClick={() =>
-              claim.mutate({ bookingId: booking.id, endorsementNote: endorsementNote.trim() })
-            }
+            onClick={() => transition.mutate({ bookingId: booking.id, toStatus: next.to })}
           >
-            Accept
+            {next.label}
           </Button>
+        ) : null}
+        {canCancel ? (
           <Button
             type="button"
             variant="outline"
-            disabled={busy}
-            loading={decline.isPending}
+            disabled={transition.isPending}
             className="min-h-[44px]"
-            onClick={() => setDeclineOpen(true)}
+            onClick={() => setCancelOpen(true)}
           >
-            Decline
+            Cancel
           </Button>
-        </>
-      ) : null}
-      {next ? (
-        <Button
-          type="button"
-          disabled={transition.isPending}
-          className="min-h-[44px]"
-          onClick={() => transition.mutate({ bookingId: booking.id, toStatus: next.to })}
-        >
-          {next.label}
-        </Button>
-      ) : null}
-      {canCancel ? (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={transition.isPending}
-          className="min-h-[44px]"
-          onClick={() => setCancelOpen(true)}
-        >
-          Cancel
-        </Button>
-      ) : null}
-    </div>
-  );
+        ) : null}
+      </div>
+    );
 
   return (
     <>
       <AdminMobilePage
-        title={booking.primary_guest_name || 'Parking booking'}
+        title={(!offerClosed && booking.primary_guest_name) || 'Parking booking'}
         subtitle={parking.name}
         titleId="parking-booking-heading"
         desktopActions={desktopActions}
@@ -444,7 +448,7 @@ export function ParkingBookingDetailPage() {
             </dl>
           )}
 
-          {booking.guest_special_requests ? (
+          {!offerClosed && booking.guest_special_requests ? (
             <div className="border-border/60 border-t pt-4">
               <p className="text-muted-foreground text-xs">Guest notes</p>
               <p className="text-foreground mt-1 text-sm leading-relaxed">

@@ -211,7 +211,9 @@ globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
       return json({ message: 'synthetic database failure' }, 500);
     }
     if (scenario.claimedByParkingADuringBroadcastLookup && scenario.booking) {
+      // Like the claim RPC: the booking moves and every other offer expires in one change.
       scenario.booking = { ...scenario.booking, parking_id: PARKING_A, status: 'PENDING_PAYMENT' };
+      scenario.broadcastResponse = 'expired';
     }
     const pair = `${eqParam(url, 'booking_id')}:${eqParam(url, 'parking_id')}`;
     return json(
@@ -411,7 +413,7 @@ Deno.test('get-booking parking scope answers 500 when the broadcast lookup fails
 });
 
 Deno.test(
-  'get-booking parking scope hides a request claimed by another parking mid-read',
+  'get-booking parking scope gives no guest details when another parking claims mid-read',
   async () => {
     resetScenario({
       ...ORG_B_OWNER,
@@ -423,7 +425,8 @@ Deno.test(
       `booking_id=${UNCLAIMED_PARKING_REQUEST.id}&parking_id=${PARKING_B}&format=row`
     );
     const text = await response.text();
-    assertEquals(response.status, 404);
+    assertEquals(response.status, 200);
+    assertEquals(JSON.parse(text).data.offer_closed, true);
     assert(!text.includes('Test Parking Guest'));
   }
 );
