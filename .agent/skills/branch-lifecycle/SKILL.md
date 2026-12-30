@@ -101,7 +101,7 @@ Report first, delete second. The user decides about:
 | "The work is done, I'll leave the branch for the user" | An unmerged branch is unfinished work. Open the PR.          |
 | "The PR is up, so the branch is harmless"              | Harmless until it rots. Delete after merge.                  |
 | "It is only docs, no need for a PR"                    | Docs-only branches rot the same way. Same flow.              |
-| "I'll merge it since CI is green"                      | Merging is the user's call. Ask.                             |
+| "I'll merge it since CI is green"                      | The merge steward merges. Never by hand, never ask.          |
 | "This branch is old, it must be merged"                | Age proves nothing. Run the four checks.                     |
 | "`git cherry` says merged, so the files are fine"      | Check added files too. A squash merge can drop a new file.   |
 | "The worktree is clean, so the branch is safe"         | Check `git status` in the worktree, not just the main tree.  |
