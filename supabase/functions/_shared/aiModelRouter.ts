@@ -619,6 +619,8 @@ export type AiImageModelConfig = Omit<AiModelConfig, 'chain' | 'deadlineMs' | 'p
   /** `quality` when OPENAI_IMAGE_MODEL answers for this tier. */
   openAiQuality: 'low' | 'medium' | 'high';
   allowedSizes: readonly string[];
+  /** Google's name for our Small (512px), on the one model that draws it. The others draw 1K. */
+  geminiSmallSize?: '512';
   allowedAspectRatios: readonly string[];
 };
 
@@ -670,6 +672,7 @@ export const MARKETING_IMAGE_MODELS: Record<MarketingGenerationTier, AiImageMode
     openAiQuality: 'medium',
     maxReferenceImages: 10,
     allowedSizes: ['512px', '1K', '2K', '4K'],
+    geminiSmallSize: '512',
     allowedAspectRatios: IMAGE_ASPECT_RATIOS,
   },
   premium: {

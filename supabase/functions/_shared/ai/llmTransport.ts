@@ -163,13 +163,12 @@ const CLEAR_CODES: ReadonlySet<string | null> = new Set([
 ]);
 
 /** Error types about the key, the account or its region: Claude's `error.type` and Google's
- * `error.status`. */
+ * `error.status`. Google's `PERMISSION_DENIED` is not one: it can refuse a prompt too. */
 export const ACCOUNT_ERROR_TYPES: ReadonlySet<unknown> = new Set([
   'authentication_error',
   'billing_error',
   'permission_error',
   'FAILED_PRECONDITION',
-  'PERMISSION_DENIED',
   'UNAUTHENTICATED',
 ]);
 

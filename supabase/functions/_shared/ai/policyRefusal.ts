@@ -55,6 +55,7 @@ const ACCOUNT_ERROR = new RegExp(
     'Request (had invalid|is missing required) authentication credential',
     'The caller does not have permission\\.?$',
     'Permission denied: Consumer',
+    'Permission denied on the service\\.?$',
     'You have insufficient permissions for this operation',
     'Your project has been denied access',
     '(The )?Gemini API free tier is not available',
@@ -72,7 +73,7 @@ const ACCOUNT_ERROR = new RegExp(
 
 /** The same problems, as the reason Google gives apart from its message. */
 const ACCOUNT_REASON =
-  /^(API_KEY_|ACCESS_TOKEN_|CONSUMER_|CREDENTIALS_MISSING$|SERVICE_DISABLED$|BILLING_DISABLED$|GCP_SUSPENDED$|IAM_PERMISSION_DENIED$|USER_PROJECT_DENIED$|FREE_TIER_VERIFICATION_REQUIRED$)/;
+  /^(ACCESS_DENIED$|API_KEY_|ACCESS_TOKEN_|CONSUMER_|CREDENTIALS_MISSING$|SERVICE_DISABLED$|BILLING_DISABLED$|GCP_SUSPENDED$|IAM_PERMISSION_DENIED$|USER_PROJECT_DENIED$|FREE_TIER_VERIFICATION_REQUIRED$)/;
 
 /** A policy refusal comes with one of these, and so do key and request problems. */
 const REFUSAL_STATUSES: ReadonlySet<number | null> = new Set([400, 401, 403]);

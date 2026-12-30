@@ -377,7 +377,8 @@ async function generateWithGemini(
       responseModalities: ['IMAGE'],
       imageConfig: {
         aspectRatio: input.aspectRatio,
-        imageSize: input.imageSize,
+        imageSize:
+          input.imageSize === '512px' ? (input.config.geminiSmallSize ?? '1K') : input.imageSize,
       },
     },
   };

@@ -280,11 +280,11 @@ Deno.test("generateText - a provider's own account error type is not a refusal",
     ['anthropic', 401, { type: 'authentication_error', message: 'The credential is malformed.' }],
     ['anthropic', 403, { type: 'permission_error', message: 'This resource is not enabled.' }],
     ['gemini', 400, { status: 'FAILED_PRECONDITION', message: 'Not available in your country.' }],
-    ['gemini', 403, { status: 'PERMISSION_DENIED', message: 'Your project is restricted.' }],
   ];
   const refusals: typeof errors = [
     ['anthropic', 400, { type: 'invalid_request_error', message: 'This is not allowed.' }],
     ['gemini', 400, { status: 'INVALID_ARGUMENT', message: 'This is not allowed.' }],
+    ['gemini', 403, { status: 'PERMISSION_DENIED', message: 'This is not allowed.' }],
     ['gemini', 403, { status: 'PERMISSION_DENIED', message: 'Blocked by the content policy.' }],
   ];
   for (const [expected, cases] of [

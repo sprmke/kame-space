@@ -7,7 +7,7 @@
 
 import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import type { AiImageModelConfig } from './aiModelRouter.ts';
+import { getMarketingImageModel, type AiImageModelConfig } from './aiModelRouter.ts';
 import {
   GenerationOutputError,
   GenerationProviderError,
@@ -755,6 +755,27 @@ const FREE_AND_OPENAI = {
   OPENAI_API_KEY: 'oa',
 };
 
+Deno.test("generateMarketingImage: Small goes to Gemini under Google's name for it", () =>
+  withEnv({ GEMINI_API_KEY: 'k', GEMINI_API_KEYS: undefined }, async () => {
+    const sizes: string[] = [];
+    globalThis.fetch = ((_url: string, init: RequestInit) => {
+      sizes.push(JSON.parse(String(init.body)).generationConfig.imageConfig.imageSize);
+      return Promise.resolve(jsonResponse(imageResponseBody()));
+    }) as typeof fetch;
+    try {
+      for (const tier of ['standard', 'premium'] as const) {
+        for (const imageSize of ['512px', '2K']) {
+          const config = getMarketingImageModel(tier);
+          await generateMarketingImage({ ...IMAGE_INPUT, config, imageSize });
+        }
+      }
+      assertEquals(sizes, ['512', '2K', '1K', '2K']);
+    } finally {
+      restoreFetch();
+    }
+  })
+);
+
 Deno.test('generateMarketingImage: OpenAI at its budget cap is skipped', () =>
   withEnv({ ...FREE_AND_OPENAI, AI_BUDGET_USD_OPENAI: '10' }, async () => {
     const urls: string[] = [];
@@ -1025,6 +1046,12 @@ for (const [name, text, status, next] of [
     true,
   ],
   ['a 503 that is null', 'null', 503, true],
+  [
+    'a 403 that only says permission denied',
+    '{"error":{"status":"PERMISSION_DENIED","message":"This request is not allowed."}}',
+    403,
+    false,
+  ],
 ] as const) {
   Deno.test(`generateMarketingImage: ${name} ${next ? 'goes on' : 'never goes'} to OpenAI`, () =>
     withEnv(BOTH_KEYS, async () => {
