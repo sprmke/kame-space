@@ -71,6 +71,10 @@ Local: `<evidence-root>/pr/<branch>/`
 
 `gh pr create --fill` is not allowed for a UI PR. Use an explicit `--body`.
 
+The check needs an image link under Before and one under After; words, file names, local
+paths or one combined image do not pass. When nothing renders differently, write
+`ui-evidence: N/A, <why>` instead.
+
 ## Done only when
 
 - Every changed surface has Before and After at the required widths

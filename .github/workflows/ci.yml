@@ -30,6 +30,9 @@ jobs:
       - name: Filename conventions
         run: bash scripts/dev/check-ui-filename-conventions.sh
 
+      - name: UI PR screenshot check self-test
+        run: bash scripts/dev/check-ui-pr-screenshots.sh --self-test
+
       - name: UI PR before/after screenshots
         if: github.event_name == 'pull_request'
         env:
