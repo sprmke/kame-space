@@ -303,8 +303,9 @@ test.describe('@ci help & support module', () => {
     await expect(attached).toBeVisible();
 
     down = false;
-    await retry.click();
+    await retry.press('Enter');
     await expect(page.getByRole('status', { name: 'Loading tickets' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Tickets' })).toBeFocused();
     await expect(reply).toHaveValue('Still broken after the update');
     await expect(page.getByText('Two invoices for the same month')).toBeVisible();
     await expect(reply).toHaveValue('Still broken after the update');

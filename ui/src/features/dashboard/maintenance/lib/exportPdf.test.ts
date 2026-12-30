@@ -15,10 +15,13 @@ vi.mock('@/lib/pdf/pdfReportLayout', async (importActual) => ({
   },
 }));
 
-async function reportText(type: MaintenanceExportType): Promise<string> {
+async function reportText(
+  type: MaintenanceExportType,
+  period: { from: string; to: string } | null = null
+): Promise<string> {
   await downloadMaintenanceReportPdf(
     {
-      query: { ...parseMaintenanceQueryFromParams(new URLSearchParams()), q: 'aircon' },
+      query: { ...parseMaintenanceQueryFromParams(new URLSearchParams()), q: 'aircon', ...period },
       summary: {
         period: { from: null, to: null },
         total: 3,
@@ -34,6 +37,19 @@ async function reportText(type: MaintenanceExportType): Promise<string> {
   );
   return JSON.stringify(report.doc!.internal.pages);
 }
+
+describe('maintenance PDF totals label', () => {
+  it('names every source of the period totals', async () => {
+    const text = await reportText('overview', { from: '2026-12-01', to: '2026-12-31' });
+    expect(text).toContain('due in it on Telegram');
+    expect(text).toContain('older overdue');
+  });
+
+  it('does not mention a period for All dates', async () => {
+    expect(await reportText('overview')).toContain('Totals for all reminders');
+    expect(await reportText('overview')).not.toContain('selected period');
+  });
+});
 
 describe('maintenance PDF search label', () => {
   it('is not on the overview, whose totals ignore the search', async () => {

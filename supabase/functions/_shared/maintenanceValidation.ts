@@ -52,7 +52,9 @@ export function hasWrongMaintenancePatchType(body: Record<string, unknown>): boo
     wrong('category', 'string') ||
     wrong('scheduled_on', 'string') ||
     wrong('marked_complete', 'boolean') ||
-    (body.notes !== null && wrong('notes', 'string'))
+    (body.notes !== null && wrong('notes', 'string')) ||
+    (body.recurrence_until !== null && wrong('recurrence_until', 'string')) ||
+    body.recurrence_until === ''
   );
 }
 

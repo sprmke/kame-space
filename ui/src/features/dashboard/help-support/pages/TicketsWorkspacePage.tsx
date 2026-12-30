@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -97,6 +97,8 @@ export function TicketsWorkspacePage({ basePathOverride }: TicketsWorkspacePageP
     [scope.channel, scope.orgSlug, scope.orgId, scope.propertyId, scope.parkingId]
   );
 
+  /** Outlives every loading and error state, so Try again can hand it keyboard focus. */
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const { data, isPending, isError, errorUpdateCount, refetch } = useSupportTickets();
   const tickets = data?.tickets ?? [];
   const firstTicketId = tickets[0]?.id;
@@ -248,15 +250,21 @@ export function TicketsWorkspacePage({ basePathOverride }: TicketsWorkspacePageP
     />
   );
 
-  const workspaceShellClass = cn(
-    'flex min-h-0 flex-1 flex-col overflow-hidden',
-    !isGuestAccount && 'lg:min-h-[480px]',
-    bottomTabBarOffsetClassName()
-  );
+  const workspaceProps = {
+    ref: workspaceRef,
+    role: 'group',
+    'aria-label': 'Tickets',
+    tabIndex: -1,
+    className: cn(
+      'flex min-h-0 flex-1 flex-col overflow-hidden outline-none',
+      !isGuestAccount && 'lg:min-h-[480px]',
+      bottomTabBarOffsetClassName()
+    ),
+  };
 
   if (loadState !== 'ready' && !retryingBesideThread) {
     return (
-      <div className={workspaceShellClass}>
+      <div {...workspaceProps}>
         <TicketsWorkspaceSkeleton layout={skeletonLayout} className="min-h-0 flex-1" />
         {composeModal}
       </div>
@@ -264,7 +272,7 @@ export function TicketsWorkspacePage({ basePathOverride }: TicketsWorkspacePageP
   }
 
   return (
-    <div className={workspaceShellClass}>
+    <div {...workspaceProps}>
       <div
         className={cn(
           'flex min-h-0 flex-1 overflow-hidden',
@@ -323,7 +331,10 @@ export function TicketsWorkspacePage({ basePathOverride }: TicketsWorkspacePageP
                       'min-h-11 gap-2 px-5',
                       isGuestAccount ? 'w-full max-w-xs rounded-full sm:w-auto' : undefined
                     )}
-                    onClick={() => void refetch()}
+                    onClick={() => {
+                      workspaceRef.current?.focus();
+                      void refetch();
+                    }}
                   >
                     <RefreshCw className="size-4 shrink-0" aria-hidden />
                     Try again

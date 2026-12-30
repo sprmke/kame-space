@@ -584,10 +584,14 @@ export function HeroSearch({
     let stopped = false;
     let retryFrame = 0;
     let attempts = 0;
+    let focusAtStart: Element | null = null;
 
     /* The calendar is lazy, so its day buttons may mount after this effect runs. */
     const focusFirstDay = () => {
       if (stopped) return;
+      /* The guest moved on while the calendar was loading: leave focus with them. */
+      const active = document.activeElement;
+      if (active !== focusAtStart && active !== document.body) return;
       const target = contentRef.current?.querySelector<HTMLElement>(
         '[data-day] button:not([disabled])'
       );
@@ -607,6 +611,7 @@ export function HeroSearch({
       if (!liftSearch) return;
       /* When/Who controls move into the portal; focus their replacement control. */
       if (activeField === 'when') {
+        focusAtStart = document.activeElement;
         focusFirstDay();
         return;
       }

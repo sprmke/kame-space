@@ -217,7 +217,9 @@ serveAuthenticated('maintenance-items', async (req, user) => {
     /* The completion check covers one row, so it cannot guard a write to a series. */
     if (
       expected !== undefined &&
-      (scope !== 'this' || patch.recurrence_interval || patch.recurrence_until)
+      (scope !== 'this' ||
+        body.recurrence_interval !== undefined ||
+        body.recurrence_until !== undefined)
     ) {
       return jsonError(req, 'expected_completed_at only works for a single reminder');
     }

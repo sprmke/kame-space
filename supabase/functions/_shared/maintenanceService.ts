@@ -518,7 +518,13 @@ export async function updateMaintenanceItem(
     const { data, error } = await updateQuery.select('*').maybeSingle();
     if (error) throw new Error(`update maintenance_item failed: ${error.message}`);
     if (!data) {
-      if (patch.expected_completed_at !== undefined) throw new Error('maintenance_item_changed');
+      const { data: still, error: stillError } = await supabase
+        .from('maintenance_items')
+        .select('id')
+        .eq('id', id)
+        .maybeSingle();
+      if (stillError) throw new Error(`fetch maintenance_item failed: ${stillError.message}`);
+      if (still) throw new Error('maintenance_item_changed');
       throw new EdgeError(404, 'Entry not found', 'asset_row_not_found');
     }
     return {

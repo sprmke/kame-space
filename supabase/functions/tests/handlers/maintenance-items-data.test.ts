@@ -158,6 +158,14 @@ Deno.test('editing a reminder deleted in that moment does not claim it changed',
   assertEquals(response.status, 404);
 });
 
+Deno.test('Mark done on a reminder deleted in that moment answers 404, not 409', async () => {
+  table = [item({})];
+  beforeWrite = () => (table = []);
+  const response = await patchItem({ marked_complete: true, expected_completed_at: null });
+  beforeWrite = null;
+  assertEquals(response.status, 404);
+});
+
 Deno.test('a reminder deleted before the service reads it answers 404', async () => {
   table = [item({})];
   let reads = 0;
@@ -182,6 +190,13 @@ const REJECTED: Record<string, Row> = {
     marked_complete: true,
     expected_completed_at: null,
     scope: 'all',
+  },
+  'an empty repeat end date': { notes: 'New note', recurrence_until: '' },
+  'a repeat end date that is not text': { notes: 'New note', recurrence_until: 7 },
+  'an expected completion with an empty repeat field': {
+    marked_complete: true,
+    expected_completed_at: null,
+    recurrence_interval: null,
   },
   'an expected completion with a new schedule': {
     marked_complete: true,

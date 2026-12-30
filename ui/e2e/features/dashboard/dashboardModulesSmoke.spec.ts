@@ -93,6 +93,27 @@ test.describe('@ci dashboard module shells', () => {
     });
   });
 
+  test('a failed maintenance load is not shown as zero reminders', async ({ page }) => {
+    await installPropertyTeamRbacMocks(page, 'full_access');
+    let down = true;
+    await page.route(/\/functions\/v1\/maintenance-(summary|items)/, (route) =>
+      down
+        ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"success":false}' })
+        : route.fallback()
+    );
+    await page.goto(teamRbacPaths.dashboard);
+    const card = page.getByRole('region', { name: 'Maintenance reminders' });
+    await expect(card.getByRole('alert')).toHaveText('Could not load maintenance', {
+      timeout: 30_000,
+    });
+    await expect(card.getByText(/\d+ (pending|done)/)).toHaveCount(0);
+    await expect(card.getByText('No pending reminders')).toHaveCount(0);
+    down = false;
+    await card.getByRole('button', { name: 'Try again' }).press('Enter');
+    await expect(card.getByText(/\d+ pending/)).toBeVisible();
+    await expect(card).toBeFocused();
+  });
+
   test('property maintenance page loads', async ({ page }) => {
     await installPropertyTeamRbacMocks(page, 'full_access');
     await page.goto('/org/sample-stays-ph/property/solea-mactan/maintenance');

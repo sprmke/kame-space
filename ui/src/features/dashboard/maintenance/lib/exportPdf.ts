@@ -99,17 +99,19 @@ function appendOverviewSection(
   doc: jsPDF,
   y: number,
   summary: MaintenanceSummary,
-  hasRowFilters: boolean
+  hasRowFilters: boolean,
+  hasPeriod: boolean
 ): number {
+  const totalsScope = hasPeriod
+    ? 'Totals for the selected period, reminders due in it on Telegram, and older overdue reminders'
+    : 'Totals for all reminders';
   y = drawHeroMetric(doc, y, 'Total reminders', String(summary.total), PDF_COLORS.foreground);
 
   y = drawSectionEyebrow(
     doc,
     y,
     'Summary',
-    hasRowFilters
-      ? 'Totals for the selected period and older overdue reminders; filters below apply to the reminder list only'
-      : 'Totals for the selected period and older overdue reminders'
+    hasRowFilters ? `${totalsScope}; filters below apply to the reminder list only` : totalsScope
   );
   y += 2;
   const kpis: PdfKpiItem[] = [
@@ -230,7 +232,13 @@ async function buildMaintenanceReportPdf(
   const overviewHasFilteredList = hasRowFilters && type === 'combined';
 
   if (type === 'overview' || type === 'combined') {
-    y = appendOverviewSection(doc, y, payload.summary, overviewHasFilteredList);
+    y = appendOverviewSection(
+      doc,
+      y,
+      payload.summary,
+      overviewHasFilteredList,
+      Boolean(payload.query.from || payload.query.to)
+    );
   }
 
   if (type === 'reminders' || type === 'combined') {
