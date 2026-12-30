@@ -285,7 +285,8 @@ EOF
 )"
 ```
 
-Report the PR URL. **Do not merge.** Merging is the user's decision; ask, then act on the answer.
+Take the PR through every gate and report its URL. **Do not merge by hand and do not stop to ask:** the merge
+steward merges it once its proof holds, and asks the owner itself when it is critical.
 After a merge, delete the branch and the worktree.
 
 Unless `--no-pr`: stop after Phase 5 and report the branch and worktree path.
@@ -328,7 +329,7 @@ still required. Do not sit idle waiting for an answer.
 - Do not touch other worktrees, branches, or another session's uncommitted files.
 - Do not run `git add -A` on a large dirty tree.
 - Do not edit a shipped migration; add a new one.
-- Do not merge, do not deploy to production, do not add AI or co-author attribution.
+- Do not merge by hand, do not deploy to production, do not add AI or co-author attribution.
 - Do not claim a phase complete when its gate did not run or did not pass.
 
 ## Report at the end

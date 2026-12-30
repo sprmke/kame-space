@@ -158,7 +158,7 @@ Whenever you implement or materially change behavior (features, routes, validati
 4. If the change mutates org / property / parking state (edge write, workflow transition, cron, webhook, direct-write surface, or a guest/public action worth recording) → invoke **`audit-logging`**: emit an `activity_log` event or write `activity-log: N/A — <why>`.
 5. If the change alters what a host or guest sees or can do → invoke **`support-content`**: update Host-facing knowledge Q&A and `docs/guides/support/faqs.md`, then run `check:support-content` + `check:ai-knowledge-coverage`.
 6. Confirm the matching files below were updated, or explicitly note why the change is docs-exempt (typo / rename-only).
-7. Invoke **`branch-lifecycle`**: the work must be committed, pushed, and on a PR into `develop` before you call it done. Report the PR URL, ask before merging, delete the branch after the merge.
+7. Invoke **`branch-lifecycle`**: the work must be committed, pushed, and on a PR into `develop` before you call it done. Report the PR URL, take it through every gate without asking, and leave the merge to the merge steward.
 
 SessionStart and PostToolUse hooks also inject this reminder — do not ignore them.
 

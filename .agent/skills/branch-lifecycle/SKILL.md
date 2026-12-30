@@ -26,11 +26,11 @@ Run this before you tell the user the work is complete.
 | 3. Push                | `git push -u origin HEAD`              | Branch is on `origin`                                                                                                        |
 | 4. Open the PR         | `gh pr create --base develop --body …` | URL returned. UI/UX PRs need before/after screenshots in the body (`ui-pr-screenshots`). `--fill` is not enough for a UI PR. |
 | 5. Report              | —                                      | The PR URL is in your reply                                                                                                  |
-| 6. Merge               | after the user approves                | `gh pr merge <n> --squash --delete-branch`                                                                                   |
+| 6. Merge               | the merge steward, not you             | Merged, or it says the PR waits for the owner's yes                                                                          |
 | 7. Delete local branch | `git branch -d <name>`                 | Only after the merge                                                                                                         |
 
-**Never merge on your own initiative.** Opening the PR is the agent's job. Merging is the
-user's decision: ask, then act on the answer.
+**Never merge by hand, and do not stop to ask.** Taking the PR through every gate is the agent's job.
+The merge steward merges it once its proof holds, and asks the owner itself when it is critical.
 
 If the change is docs-only or a one-liner, the same flow applies. It is cheaper than a branch
 that rots for a month.
