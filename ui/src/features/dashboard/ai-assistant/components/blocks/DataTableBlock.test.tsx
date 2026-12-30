@@ -12,6 +12,7 @@ describe('DataTableBlock', () => {
         <MemoryRouter>
           <DataTableBlock
             type="data_table"
+            title="Bookings"
             columns={['Status']}
             rows={[{ Status: 'constructor' }, { Status: 'toString' }]}
           />
