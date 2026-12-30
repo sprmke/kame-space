@@ -204,15 +204,6 @@ describe('installChunkErrorRecovery', () => {
     expect(event.defaultPrevented).toBe(true);
   });
 
-  it('does not hand one failure the report ID of another', async () => {
-    const { capture, browserError, loadRoute } = await setUpGiveUp();
-    capture.mockReturnValue('event-1');
-    await loadRoute().catch(() => undefined);
-    const { chunkFailureReport } = await import('@/lib/chunkReload');
-    expect(chunkFailureReport(browserError)).toMatchObject({ reference: 'event-1' });
-    expect(chunkFailureReport(new TypeError('Importing a module script failed.'))).toBeNull();
-  });
-
   it('reports the browser error as the cause of the give-up event', async () => {
     const { capture, browserError, loadRoute } = await setUpGiveUp();
     await loadRoute().catch(() => undefined);
@@ -242,14 +233,6 @@ describe('installChunkErrorRecovery', () => {
     vi.restoreAllMocks();
   });
 
-  it('hands the give-up report ID to the crash screen', async () => {
-    const { capture, browserError, loadRoute } = await setUpGiveUp();
-    capture.mockReturnValue('event-1');
-    await loadRoute().catch(() => undefined);
-    const { chunkFailureReport } = await import('@/lib/chunkReload');
-    expect(chunkFailureReport(browserError)).toMatchObject({ reference: 'event-1' });
-  });
-
   it('warns once when the preload listener and the boundary both see an offline failure', async () => {
     const { capture, browserError, loadRoute } = await setUpGiveUp();
     vi.stubGlobal('navigator', { onLine: false });
@@ -261,53 +244,12 @@ describe('installChunkErrorRecovery', () => {
 
   it('gives the script failure its own report when its stylesheet failed first', async () => {
     const { capture, browserError, loadRoute } = await setUpGiveUp();
-    capture.mockReturnValueOnce('css-event').mockReturnValueOnce('script-event');
     const cssError = new Error('Unable to preload CSS for /assets/page.css');
     window.dispatchEvent(
       Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload: cssError })
     );
     await loadRoute().catch(() => undefined);
-    const { chunkFailureReport } = await import('@/lib/chunkReload');
-    expect(chunkFailureReport(cssError)).toMatchObject({ reference: 'css-event' });
-    expect(chunkFailureReport(browserError)).toMatchObject({ reference: 'script-event' });
-    expect(capture).toHaveBeenCalledTimes(2);
-  });
-
-  it('shows only references Sentry kept when CSS and script both fail offline', async () => {
-    const { browserError } = await setUpGiveUp();
-    vi.doUnmock('@/lib/sentry/capture');
-    vi.stubEnv('VITE_SENTRY_DSN', 'https://key@o0.ingest.sentry.io/1');
-    vi.resetModules();
-    const Sentry = await import('@sentry/react');
-    const kept: Array<string | undefined> = [];
-    const client = new Sentry.BrowserClient({
-      dsn: 'https://key@o0.ingest.sentry.io/1',
-      stackParser: Sentry.defaultStackParser,
-      transport: () => ({ send: async () => ({}), flush: async () => true }),
-      integrations: [Sentry.linkedErrorsIntegration(), Sentry.dedupeIntegration()],
-      beforeSend: (event) => {
-        kept.push(event.event_id);
-        return event;
-      },
-    });
-    Sentry.setCurrentClient(client);
-    client.init();
-    vi.stubGlobal('window', Object.assign(new EventTarget(), { sessionStorage: memoryStorage() }));
-    vi.stubGlobal('navigator', { onLine: false });
-    const { chunkFailureReport, installChunkErrorRecovery } = await import('@/lib/chunkReload');
-    installChunkErrorRecovery();
-    const cssError = new Error('Unable to preload CSS for /assets/page.css');
-    for (const error of [cssError, browserError]) {
-      await vitePreload(() => Promise.reject(error)).catch(() => undefined);
-    }
-    await client.flush(1000);
-    vi.unstubAllEnvs();
-
-    expect(kept).toHaveLength(2);
-    expect(kept).toEqual([
-      chunkFailureReport(cssError)?.reference,
-      chunkFailureReport(browserError)?.reference,
-    ]);
+    expect(capture.mock.calls.map(([error]) => error.cause)).toEqual([cssError, browserError]);
   });
 
   it('leaves an error thrown while a module starts to the normal reporting', async () => {
@@ -324,13 +266,6 @@ describe('installChunkErrorRecovery', () => {
     expect(rootCapture).toHaveBeenCalledWith(bug, {});
   });
 
-  it('never matches a report that has no cause to another error', async () => {
-    await setUpGiveUp();
-    const { chunkFailureReport, reloadForChunkError } = await import('@/lib/chunkReload');
-    expect(reloadForChunkError()).toBe(false);
-    expect(chunkFailureReport(new TypeError('Importing a module script failed.'))).toBeNull();
-  });
-
   it('reports the same offline failure once, however long the page stays open', async () => {
     const { capture, loadRoute } = await setUpGiveUp();
     vi.stubGlobal('navigator', { onLine: false });
@@ -341,26 +276,13 @@ describe('installChunkErrorRecovery', () => {
     expect(capture).toHaveBeenCalledTimes(1);
   });
 
-  it('shares the first report between failures Sentry cannot tell apart', async () => {
+  it('files a report for each error object and leaves duplicates to Sentry', async () => {
     const { capture, browserError, loadRoute } = await setUpGiveUp();
-    capture.mockReturnValueOnce('event-1').mockReturnValueOnce('dropped-by-dedupe');
     await loadRoute().catch(() => undefined);
-    const { chunkFailureReport, reloadForChunkError } = await import('@/lib/chunkReload');
+    const { reloadForChunkError } = await import('@/lib/chunkReload');
     const twin = Object.assign(new TypeError(browserError.message), { stack: browserError.stack });
     expect(reloadForChunkError({ cause: twin })).toBe(false);
-    expect(chunkFailureReport(twin)).toMatchObject({ reference: 'event-1' });
-  });
-
-  it('files a separate report for the same message from another chunk', async () => {
-    const { capture, browserError, loadRoute } = await setUpGiveUp();
-    capture.mockReturnValueOnce('event-1').mockReturnValueOnce('event-2');
-    await loadRoute().catch(() => undefined);
-    const { chunkFailureReport, reloadForChunkError } = await import('@/lib/chunkReload');
-    const otherChunk = Object.assign(new TypeError(browserError.message), {
-      stack: 'openInbox@https://app.test/assets/inbox.js:1:2',
-    });
-    expect(reloadForChunkError({ cause: otherChunk })).toBe(false);
-    expect(chunkFailureReport(otherChunk)).toMatchObject({ reference: 'event-2' });
+    expect(capture.mock.calls.map(([error]) => error.cause)).toEqual([browserError, twin]);
   });
 
   it.each([
@@ -380,9 +302,7 @@ describe('installChunkErrorRecovery', () => {
 
   it('owns a chunk error that reaches the React root handler with no Vite event', async () => {
     const { capture } = await setUpGiveUp();
-    capture.mockReturnValue('event-1');
-    const { chunkFailureReport, reloadForChunkError, withChunkRecovery } =
-      await import('@/lib/chunkReload');
+    const { reloadForChunkError, withChunkRecovery } = await import('@/lib/chunkReload');
     const rootCapture = vi.fn();
     const error = new SyntaxError("Unexpected token '<'");
     // React calls the root handler first, then the boundary.
@@ -390,7 +310,6 @@ describe('installChunkErrorRecovery', () => {
     expect(reloadForChunkError({ cause: error })).toBe(false);
     expect(rootCapture).not.toHaveBeenCalled();
     expect(capture).toHaveBeenCalledTimes(1);
-    expect(chunkFailureReport(error)).toMatchObject({ reference: 'event-1' });
   });
 
   it('leaves every other error to the React root handler', async () => {
@@ -419,23 +338,6 @@ describe('installChunkErrorRecovery', () => {
     expect(sentry.mock.calls).toEqual([[other]]);
     expect(capture).toHaveBeenCalledTimes(1);
     expect(capture.mock.calls[0]?.[0]).toMatchObject({ cause: browserError });
-  });
-
-  it('shows the boundary the reference of the error it caught', async () => {
-    const { capture } = await setUpGiveUp();
-    capture.mockReturnValue('event-1');
-    const captureRenderError = vi.fn();
-    vi.doMock('@/lib/sentry/capture', () => ({ captureError: capture, captureRenderError }));
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { AppErrorBoundary } = await import('@/components/error/AppErrorBoundary');
-    const boundary = new AppErrorBoundary({ children: null });
-    const setState = vi.spyOn(boundary, 'setState').mockImplementation(() => undefined);
-    const error = new TypeError('Importing a module script failed.');
-    boundary.componentDidCatch(error, { componentStack: '' });
-    vi.restoreAllMocks();
-    expect(capture.mock.calls[0]?.[0]).toMatchObject({ cause: error });
-    expect(setState).toHaveBeenCalledWith({ reference: 'event-1' });
-    expect(captureRenderError).not.toHaveBeenCalled();
   });
 });
 

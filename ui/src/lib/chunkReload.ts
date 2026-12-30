@@ -1,6 +1,10 @@
 import type { ErrorInfo } from 'react';
 
-import { captureError, type reactRootErrorHandlers } from '@/lib/sentry/capture';
+import {
+  captureError,
+  type CaptureOptions,
+  type reactRootErrorHandlers,
+} from '@/lib/sentry/capture';
 
 import { PWA_VERSION_URL } from '@/pwa/shared';
 
@@ -93,48 +97,21 @@ type ReloadDeps = {
   cause?: unknown;
 };
 
-type ChunkFailureReport = {
-  kind: 'offline' | 'give-up';
-  cause: unknown;
-  reference?: string;
-};
-
-/** Failures already reported, per document. This module is the only reporter for them. */
-const failureReports = new Map<string, ChunkFailureReport[]>();
-
-/** The report filed for exactly this error; its ID goes on the crash screen. */
-export function chunkFailureReport(
-  error: unknown,
-  pageId: string = PAGE_ID
-): ChunkFailureReport | null {
-  return failureReports.get(pageId)?.find((report) => report.cause === error) ?? null;
-}
+/** Errors already reported. This module is the only reporter for chunk failures. */
+const reported = new Set<unknown>();
+/** Documents where recovery gave up. Retrying there would not change the outcome. */
+const gaveUp = new Set<string>();
 
 /** The browser error goes along as the cause, which is also what Sentry's Dedupe compares. */
 function withCause(message: string, cause: unknown): Error {
   return cause === undefined ? new Error(message) : Object.assign(new Error(message), { cause });
 }
 
-function failureText(cause: unknown): string {
-  return `${String(cause)}\n${cause instanceof Error ? cause.stack : ''}`;
-}
-
-function reportChunkFailure(
-  pageId: string,
-  kind: ChunkFailureReport['kind'],
-  cause: unknown,
-  capture: () => string | undefined
-): void {
-  const reports = failureReports.get(pageId) ?? [];
-  // Sentry's Dedupe drops a second event with the same message and stack but still returns an
-  // ID for it, so such failures share the reference that was really sent.
-  const filed =
-    reports.find((report) => report.cause === cause) ??
-    reports.find(
-      (report) => report.kind === kind && failureText(report.cause) === failureText(cause)
-    );
-  const reference = filed ? filed.reference : capture();
-  failureReports.set(pageId, [...reports, { kind, cause, reference }]);
+/** Several paths hand over the same error; it is one report. */
+function reportOnce(message: string, cause: unknown, options: CaptureOptions): void {
+  if (reported.has(cause)) return;
+  reported.add(cause);
+  captureError(withCause(message, cause), options);
 }
 
 /**
@@ -261,27 +238,22 @@ export function reloadForChunkError(deps: ReloadDeps = {}): boolean {
   // Offline a reload cannot fetch the missing chunk, and the second stage would
   // unregister the worker that is serving the shell. Let the caller show its error UI.
   if (!online) {
-    reportChunkFailure(pageId, 'offline', cause, () =>
-      captureError(withCause('Chunk load failed while offline', cause), {
-        level: 'warning',
-        tags: { chunk_load: 'offline' },
-        fingerprint: ['chunk_load', 'offline'],
-      })
-    );
+    reportOnce('Chunk load failed while offline', cause, {
+      level: 'warning',
+      tags: { chunk_load: 'offline' },
+      fingerprint: ['chunk_load', 'offline'],
+    });
     return false;
   }
 
-  // A give-up lasts as long as the document: retrying would not change the outcome.
-  const gaveUp = failureReports.get(pageId)?.some((report) => report.kind === 'give-up');
   const { action, state } = decideChunkRecovery(readState(storage), now, pageId);
-  if (gaveUp || action === 'give-up') {
-    reportChunkFailure(pageId, 'give-up', cause, () =>
-      captureError(withCause('Chunk load still failing after a reload and a worker reset', cause), {
-        level: 'error',
-        tags: { chunk_load: 'repeat_failure' },
-        fingerprint: ['chunk_load', 'repeat_failure'],
-      })
-    );
+  if (gaveUp.has(pageId) || action === 'give-up') {
+    gaveUp.add(pageId);
+    reportOnce('Chunk load still failing after a reload and a worker reset', cause, {
+      level: 'error',
+      tags: { chunk_load: 'repeat_failure' },
+      fingerprint: ['chunk_load', 'repeat_failure'],
+    });
     return false;
   }
   if (action === 'handled') return true;
