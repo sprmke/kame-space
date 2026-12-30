@@ -123,66 +123,68 @@ export function PropertyDetailPageSkeleton({
             bookingColumn !== 'hide' && '@5xl:grid-cols-3 @5xl:gap-12'
           )}
         >
-          <div className={cn('min-w-0', bookingColumn !== 'hide' && '@5xl:col-span-2')}>
+          <div
+            className={cn('min-w-0', bookingColumn !== 'hide' && '@5xl:col-span-2')}
+          >
             <Skeleton className="mb-2 h-3 w-56 max-w-full rounded-full" />
             <div className="@xl:space-y-10 min-w-0 space-y-7">
-              <div className="@xl:space-y-6 space-y-4">
-                <div className="min-w-0">
-                  <div className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                    <Skeleton className="h-7 w-48 max-w-[70%] rounded-md sm:h-8 sm:w-72" />
-                    <Skeleton className="@xl:h-7 @xl:w-[4.5rem] h-5 w-16 shrink-0 rounded-full" />
-                  </div>
-                  <Skeleton className="h-5 w-full max-w-md rounded-full" />
+            <div className="@xl:space-y-6 space-y-4">
+              <div className="min-w-0">
+                <div className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                  <Skeleton className="h-7 w-48 max-w-[70%] rounded-md sm:h-8 sm:w-72" />
+                  <Skeleton className="@xl:h-7 @xl:w-[4.5rem] h-5 w-16 shrink-0 rounded-full" />
                 </div>
-
-                <FactPanelSkeleton rows={7} />
-
-                <div className="border-border bg-card @md:gap-4 @md:p-4 flex min-w-0 items-center gap-3 rounded-2xl border p-3">
-                  <Skeleton className="size-11 shrink-0 rounded-full sm:size-12" />
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <Skeleton className="h-4 w-40 max-w-[70%] rounded-full" />
-                    <Skeleton className="h-3.5 w-28 max-w-[50%] rounded-full" />
-                  </div>
-                  <Skeleton className="h-9 w-[6.5rem] shrink-0 rounded-lg md:h-10" />
-                </div>
-
-                <div className="space-y-4">
-                  <h2 className="text-foreground @xl:text-xl text-lg font-semibold">
-                    About this place
-                  </h2>
-                  <div className="space-y-2">
-                    <Skeleton className="h-4 w-full rounded-full" />
-                    <Skeleton className="h-4 w-full rounded-full" />
-                    <Skeleton className="h-4 w-4/5 rounded-full" />
-                    <Skeleton className="h-4 w-2/3 rounded-full" />
-                  </div>
-                </div>
+                <Skeleton className="h-5 w-full max-w-md rounded-full" />
               </div>
 
-              <div>
-                <hr className="border-border @xl:mb-10 mb-7" />
-                <div className="space-y-6">
-                  <h2 className="text-foreground @xl:text-xl text-lg font-semibold">
-                    What this place offers
-                  </h2>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    {Array.from({ length: 6 }).map((_, index) => (
-                      <AmenityRowSkeleton key={index} />
-                    ))}
-                  </div>
-                  <Skeleton className="h-10 w-full rounded-xl sm:w-44" />
+              <FactPanelSkeleton rows={7} />
+
+              <div className="border-border bg-card @md:gap-4 @md:p-4 flex min-w-0 items-center gap-3 rounded-2xl border p-3">
+                <Skeleton className="size-11 shrink-0 rounded-full sm:size-12" />
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <Skeleton className="h-4 w-40 max-w-[70%] rounded-full" />
+                  <Skeleton className="h-3.5 w-28 max-w-[50%] rounded-full" />
                 </div>
+                <Skeleton className="h-9 w-[6.5rem] shrink-0 rounded-lg md:h-10" />
               </div>
 
-              <div>
-                <hr className="border-border @xl:mb-10 mb-7" />
-                <div className="space-y-4">
-                  <h2 className="text-foreground @xl:text-xl text-lg font-semibold">
-                    Where you&apos;ll be
-                  </h2>
-                  <Skeleton className="h-[300px] w-full rounded-2xl sm:h-[400px]" />
+              <div className="space-y-4">
+                <h2 className="text-foreground @xl:text-xl text-lg font-semibold">
+                  About this place
+                </h2>
+                <div className="space-y-2">
+                  <Skeleton className="h-4 w-full rounded-full" />
+                  <Skeleton className="h-4 w-full rounded-full" />
+                  <Skeleton className="h-4 w-4/5 rounded-full" />
+                  <Skeleton className="h-4 w-2/3 rounded-full" />
                 </div>
               </div>
+            </div>
+
+            <div>
+              <hr className="border-border @xl:mb-10 mb-7" />
+              <div className="space-y-6">
+                <h2 className="text-foreground @xl:text-xl text-lg font-semibold">
+                  What this place offers
+                </h2>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {Array.from({ length: 6 }).map((_, index) => (
+                    <AmenityRowSkeleton key={index} />
+                  ))}
+                </div>
+                <Skeleton className="h-10 w-full rounded-xl sm:w-44" />
+              </div>
+            </div>
+
+            <div>
+              <hr className="border-border @xl:mb-10 mb-7" />
+              <div className="space-y-4">
+                <h2 className="text-foreground @xl:text-xl text-lg font-semibold">
+                  Where you&apos;ll be
+                </h2>
+                <Skeleton className="h-[300px] w-full rounded-2xl sm:h-[400px]" />
+              </div>
+            </div>
             </div>
           </div>
 
