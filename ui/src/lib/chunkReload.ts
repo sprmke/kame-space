@@ -40,7 +40,7 @@ const CHUNK_ERROR_PATTERNS = [
   /Unable to preload CSS/i, // Vite CSS preload
   /does not provide an export named/i, // old + new chunks mixed after a deploy
   /Importing binding name/i, // same, Safari wording
-  /Unexpected token ['"]?</, // HTML parsed as a module (never a real syntax error)
+  /Unexpected token ['"]?<['"]?$/, // HTML parsed as a module; JSON.parse adds more text
   /ChunkLoadError/i,
 ];
 
@@ -113,6 +113,10 @@ export function chunkFailureReport(
   return failureReports.get(pageId)?.find((report) => report.cause === error) ?? null;
 }
 
+function failureText(cause: unknown): string {
+  return `${String(cause)}\n${cause instanceof Error ? cause.stack : ''}`;
+}
+
 function reportChunkFailure(
   pageId: string,
   kind: ChunkFailureReport['kind'],
@@ -120,19 +124,31 @@ function reportChunkFailure(
   capture: () => string | undefined
 ): void {
   const reports = failureReports.get(pageId) ?? [];
-  // Sentry's Dedupe drops a second event with the same message but still returns an ID for
-  // it, so failures with the same message share the reference that was really sent.
+  // Sentry's Dedupe drops a second event with the same message and stack but still returns an
+  // ID for it, so such failures share the reference that was really sent.
   const filed =
     reports.find((report) => report.cause === cause) ??
-    reports.find((report) => report.kind === kind && String(report.cause) === String(cause));
+    reports.find(
+      (report) => report.kind === kind && failureText(report.cause) === failureText(cause)
+    );
   const reference = filed ? filed.reference : capture();
   failureReports.set(pageId, [...reports, { kind, cause, reference }]);
 }
 
 /**
- * Keeps React's root error handlers out of failures recovery owns, so each is reported once.
- * Every other error still reaches the handler.
+ * The one ownership check, made before anything captures an error: the error boundaries,
+ * React's root handlers and the global rejection listener all ask it. True means recovery has
+ * the error, so it is reloading or has filed the report, and the caller must not capture it.
+ * Safe to call again for the same error.
  */
+export function claimChunkError(error: unknown): boolean {
+  const taken = typeof error === 'object' && error !== null && managedErrors.has(error);
+  if (!taken && !isChunkLoadError(error)) return false;
+  reloadForChunkError({ cause: error });
+  return true;
+}
+
+/** React's root error handlers, minus the errors recovery owns. */
 export function withChunkRecovery(
   handlers: ReturnType<typeof reactRootErrorHandlers>
 ): ReturnType<typeof reactRootErrorHandlers> {
@@ -140,8 +156,7 @@ export function withChunkRecovery(
     Object.entries(handlers).map(([name, handler]) => [
       name,
       (error: unknown, info: ErrorInfo) => {
-        if (typeof error === 'object' && error !== null && managedErrors.has(error)) return;
-        handler(error, info);
+        if (!claimChunkError(error)) handler(error, info);
       },
     ])
   );
@@ -311,5 +326,9 @@ export function installChunkErrorRecovery(): void {
     // to load the JavaScript.
     const message = payload instanceof Error ? payload.message : String(payload ?? '');
     if (/Unable to preload CSS/i.test(message)) event.preventDefault();
+  });
+  // A background import nobody awaits (`void import(...)`) rejects globally.
+  window.addEventListener('unhandledrejection', (event) => {
+    if (claimChunkError(event.reason)) event.stopImmediatePropagation();
   });
 }

@@ -46,6 +46,14 @@ describe('isChunkLoadError', () => {
     expect(isChunkLoadError(new SyntaxError('Unexpected token } in JSON at position 3'))).toBe(
       false
     );
+    // JSON.parse on an HTML response, in Chromium, older Chromium and Safari wording.
+    for (const message of [
+      `Unexpected token '<', "<!DOCTYPE "... is not valid JSON`,
+      'Unexpected token < in JSON at position 0',
+      "JSON Parse error: Unrecognized token '<'",
+    ]) {
+      expect(isChunkLoadError(new SyntaxError(message))).toBe(false);
+    }
     expect(isChunkLoadError(null)).toBe(false);
   });
 });
@@ -283,13 +291,25 @@ describe('installChunkErrorRecovery', () => {
   });
 
   it('shares the first report between failures Sentry cannot tell apart', async () => {
-    const { capture, loadRoute } = await setUpGiveUp();
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
     capture.mockReturnValueOnce('event-1').mockReturnValueOnce('dropped-by-dedupe');
     await loadRoute().catch(() => undefined);
     const { chunkFailureReport, reloadForChunkError } = await import('@/lib/chunkReload');
-    const sameMessage = new TypeError('Importing a module script failed.');
-    expect(reloadForChunkError({ cause: sameMessage })).toBe(false);
-    expect(chunkFailureReport(sameMessage)).toMatchObject({ reference: 'event-1' });
+    const twin = Object.assign(new TypeError(browserError.message), { stack: browserError.stack });
+    expect(reloadForChunkError({ cause: twin })).toBe(false);
+    expect(chunkFailureReport(twin)).toMatchObject({ reference: 'event-1' });
+  });
+
+  it('files a separate report for the same message from another chunk', async () => {
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
+    capture.mockReturnValueOnce('event-1').mockReturnValueOnce('event-2');
+    await loadRoute().catch(() => undefined);
+    const { chunkFailureReport, reloadForChunkError } = await import('@/lib/chunkReload');
+    const otherChunk = Object.assign(new TypeError(browserError.message), {
+      stack: 'openInbox@https://app.test/assets/inbox.js:1:2',
+    });
+    expect(reloadForChunkError({ cause: otherChunk })).toBe(false);
+    expect(chunkFailureReport(otherChunk)).toMatchObject({ reference: 'event-2' });
   });
 
   it.each([
@@ -307,14 +327,47 @@ describe('installChunkErrorRecovery', () => {
     expect(capture).not.toHaveBeenCalled();
   });
 
-  it('leaves every error recovery has not seen to the React root handler', async () => {
-    await setUpGiveUp();
+  it('owns a chunk error that reaches the React root handler with no Vite event', async () => {
+    const { capture } = await setUpGiveUp();
+    capture.mockReturnValue('event-1');
+    const { chunkFailureReport, reloadForChunkError, withChunkRecovery } =
+      await import('@/lib/chunkReload');
+    const rootCapture = vi.fn();
+    const error = new SyntaxError("Unexpected token '<'");
+    // React calls the root handler first, then the boundary.
+    withChunkRecovery({ onCaughtError: rootCapture }).onCaughtError?.(error, {});
+    expect(reloadForChunkError({ cause: error })).toBe(false);
+    expect(rootCapture).not.toHaveBeenCalled();
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(chunkFailureReport(error)).toMatchObject({ reference: 'event-1' });
+  });
+
+  it('leaves every other error to the React root handler', async () => {
+    const { capture } = await setUpGiveUp();
     const { withChunkRecovery } = await import('@/lib/chunkReload');
-    const capture = vi.fn();
-    const looksLikeAChunk = new SyntaxError("Unexpected token '<'");
-    withChunkRecovery({ onCaughtError: capture }).onCaughtError?.(looksLikeAChunk, {});
-    expect(capture).toHaveBeenCalledWith(looksLikeAChunk, {});
+    const rootCapture = vi.fn();
+    const badJson = new SyntaxError(`Unexpected token '<', "<!DOCTYPE "... is not valid JSON`);
+    withChunkRecovery({ onCaughtError: rootCapture }).onCaughtError?.(badJson, {});
+    expect(rootCapture).toHaveBeenCalledWith(badJson, {});
+    expect(capture).not.toHaveBeenCalled();
     expect(withChunkRecovery({})).toEqual({});
+  });
+
+  it('keeps a failed background import from the global rejection handler', async () => {
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
+    // Stands in for Sentry's `onunhandledrejection`, which is set after ours.
+    const sentry = vi.fn();
+    window.addEventListener('unhandledrejection', (event) => sentry(event.reason));
+    const reject = (reason: unknown) =>
+      window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }));
+
+    // `void import('...').then(...)`: nothing catches the rejection.
+    await loadRoute().catch(reject);
+    const other = new Error('A real fault');
+    reject(other);
+    expect(sentry.mock.calls).toEqual([[other]]);
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(capture.mock.calls[0]?.[0]).toMatchObject({ cause: browserError });
   });
 
   it('shows the boundary the reference of the error it caught', async () => {

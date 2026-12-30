@@ -3,12 +3,7 @@ import { useEffect, useState } from 'react';
 import { isRouteErrorResponse, useRouteError } from 'react-router-dom';
 
 import { RuntimeErrorFallback } from '@/components/error/RuntimeErrorFallback';
-import {
-  chunkFailureReport,
-  isChunkLoadError,
-  reloadForChunkError,
-  resetAppShellAndReload,
-} from '@/lib/chunkReload';
+import { chunkFailureReport, claimChunkError, resetAppShellAndReload } from '@/lib/chunkReload';
 import { captureRenderError } from '@/lib/sentry/capture';
 
 function toError(error: unknown): Error {
@@ -30,10 +25,11 @@ export function RouteErrorFallback() {
 
   useEffect(() => {
     const error = toError(routeError);
-    if (isChunkLoadError(error)) {
-      if (reloadForChunkError({ cause: error })) return;
+    if (claimChunkError(error)) {
+      const report = chunkFailureReport(error);
+      if (!report) return;
       console.error('[RouteErrorFallback]', error);
-      setReference(chunkFailureReport(error)?.reference);
+      setReference(report.reference);
       return;
     }
     // A 404 is a user outcome, not a fault. The router already renders its own page for

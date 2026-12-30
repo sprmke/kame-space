@@ -1,12 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 import { RuntimeErrorFallback } from '@/components/error/RuntimeErrorFallback';
-import {
-  chunkFailureReport,
-  isChunkLoadError,
-  reloadForChunkError,
-  resetAppShellAndReload,
-} from '@/lib/chunkReload';
+import { chunkFailureReport, claimChunkError, resetAppShellAndReload } from '@/lib/chunkReload';
 import { captureRenderError } from '@/lib/sentry/capture';
 
 type Props = { children: ReactNode };
@@ -24,10 +19,11 @@ export class AppErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    if (isChunkLoadError(error)) {
-      if (reloadForChunkError({ cause: error })) return;
+    if (claimChunkError(error)) {
+      const report = chunkFailureReport(error);
+      if (!report) return;
       console.error('[AppErrorBoundary]', error, info.componentStack);
-      this.setState({ reference: chunkFailureReport(error)?.reference });
+      this.setState({ reference: report.reference });
       return;
     }
     console.error('[AppErrorBoundary]', error, info.componentStack);

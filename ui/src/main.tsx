@@ -27,10 +27,11 @@ import './index.css';
 // First, so the mark is the earliest possible measurement of the session, and so
 // an error thrown while the rest of the app boots is still reported.
 markBoot('app:script-start');
+// Before Sentry: its rejection handler must not see errors chunk recovery owns.
+installChunkErrorRecovery();
 initSentry();
 
 bootstrapPostHogTelemetry();
-installChunkErrorRecovery();
 installCspViolationReporter();
 installServiceWorkerErrorBridge();
 // Structured data is not needed for first paint, and importing it eagerly would pull the
