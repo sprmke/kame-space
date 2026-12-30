@@ -583,3 +583,17 @@ Deno.test('transport - a 2xx body cut off by the caller is aborted', async () =>
     assertEquals(err.code, 'aborted');
   });
 });
+
+Deno.test('transport - an odd error body is a failure of the provider, not a crash', async () => {
+  for (const body of [null, { error: { message: { text: 'busy' } } }, { error: 'busy' }]) {
+    await withEnv({}, async () => {
+      globalThis.fetch = (() =>
+        Promise.resolve(Response.json(body, { status: 500 }))) as typeof fetch;
+      const err = await assertRejects(
+        () => chatCompletion('groq', ['gq'], {}, { timeoutMs: 1_000, attemptsPerKey: 1 }),
+        AiProviderError
+      );
+      assertEquals([err.code, err.message], ['provider_error', 'groq API returned 500']);
+    });
+  }
+});

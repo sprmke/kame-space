@@ -73,6 +73,8 @@ AI mode turns the dashboard into a chat workspace. Ask questions or ask for chan
   A: The assistant highlights key words, like a status or a count. Copy gives you plain text without the formatting.
 - Q: Why does a step say it failed?
   A: Some checks only work in certain places, like a finance check that needs one listing. Hover or tap the ? next to the step to see why. The answer still uses what the other checks found.
+- Q: The assistant says it is busy. What do I do?
+  A: Wait a minute, then tap **Retry**, or send your message again if you do not see it or you attached a file. If you asked for a change, check the page first so you do not ask for it twice.
 - Q: What does Continue with the rest do?
   A: The assistant already answered with what it found. Tap the chip to have it keep going from there.
 - Q: Why do extra chips appear after a change?

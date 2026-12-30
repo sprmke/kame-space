@@ -29,8 +29,16 @@ const ITEMS: PlanBriefItemInput[] = [
 ];
 
 /** A stub model that answers each item with `answerKey(key it was given)`. */
-function stubModel(answerKey: (key: string) => string, extraIds: string[]): void {
-  globalThis.fetch = ((_input: string | URL | Request, init?: RequestInit) => {
+function stubModel(
+  answerKey: (key: string) => string,
+  extraIds: string[],
+  geminiDown: boolean
+): void {
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (geminiDown && new URL(url).hostname === 'generativelanguage.googleapis.com') {
+      return Promise.resolve(new Response('down', { status: 503 }));
+    }
     const keys = [...String(init?.body ?? '').matchAll(/itemKey=([^\s|\\]+)/g)].map((m) => m[1]);
     const items = [...keys.map(answerKey), ...extraIds].map((itemKey) => ({
       itemKey,
@@ -44,6 +52,9 @@ function stubModel(answerKey: (key: string) => string, extraIds: string[]): void
       Response.json({
         candidates: [{ content: { parts: [{ text }] } }],
         usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+        // The same answer in OpenAI's shape.
+        choices: [{ message: { content: text }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 10, completion_tokens: 5 },
       })
     );
   }) as typeof fetch;
@@ -51,6 +62,9 @@ function stubModel(answerKey: (key: string) => string, extraIds: string[]): void
 
 const ENV_KEYS = [
   'GEMINI_API_KEYS',
+  'OPENAI_API_KEY',
+  'GEMINI_MODEL_OVERRIDE',
+  'GEMINI_MODEL_OVERRIDE_MARKETING_PLAN_BRIEF',
   'AI_RESPONSE_CACHE_DISABLED',
   'AI_CHAIN_OVERRIDE_MARKETING_PLAN_BRIEF',
 ] as const;
@@ -58,16 +72,20 @@ const ENV_KEYS = [
 async function draftWith(
   answerKey: (key: string) => string,
   items: PlanBriefItemInput[] = ITEMS,
-  extraIds: string[] = []
+  extraIds: string[] = [],
+  geminiDown = false
 ) {
   const realFetch = globalThis.fetch;
   const saved = ENV_KEYS.map((k) => [k, Deno.env.get(k)] as const);
   Deno.env.set('GEMINI_API_KEYS', 'free1');
+  Deno.env.set('OPENAI_API_KEY', 'test');
   Deno.env.set('AI_RESPONSE_CACHE_DISABLED', '1');
-  Deno.env.delete('AI_CHAIN_OVERRIDE_MARKETING_PLAN_BRIEF');
+  Deno.env.delete('GEMINI_MODEL_OVERRIDE');
+  Deno.env.delete('GEMINI_MODEL_OVERRIDE_MARKETING_PLAN_BRIEF');
+  Deno.env.set('AI_CHAIN_OVERRIDE_MARKETING_PLAN_BRIEF', 'gemini_free,openai');
   resetKeyRotationForTests();
   resetBreakersForTests();
-  stubModel(answerKey, extraIds);
+  stubModel(answerKey, extraIds, geminiDown);
   try {
     return await draftPlanBriefs(
       {
@@ -123,4 +141,9 @@ Deno.test('draftPlanBriefs - an item left out of a long prompt gets no AI copy',
   assertEquals(result.copies.has('weekend_open:0'), true);
   assertEquals(result.copies.has('weekend_open:39'), false);
   assertEquals(result.rejected, 1);
+});
+
+Deno.test('draftPlanBriefs - reports the model that answered', async () => {
+  assertEquals((await draftWith((key) => key)).model, 'gemini-3.5-flash-lite');
+  assertEquals((await draftWith((key) => key, ITEMS, [], true)).model, 'gpt-5.4-mini');
 });
