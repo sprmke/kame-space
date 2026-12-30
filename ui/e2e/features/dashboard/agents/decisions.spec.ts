@@ -262,6 +262,71 @@ test.describe('@ci decisions', () => {
     expect(overflow).toBe(false);
   });
 
+  test('Quick Access never covers a decision button on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript(() => window.localStorage.setItem('kh-cookie-consent', 'declined'));
+    const rows = Array.from({ length: 51 }, (_, i) => decisionFixture({ id: `decision-${i}` }));
+    await openDecisions(page, { rows });
+    const middleCard = card(page).nth(25);
+    for (const button of [
+      middleCard.getByRole('button', { name: 'Approve', exact: true }),
+      middleCard.getByRole('button', { name: 'Decline' }),
+      page.getByRole('button', { name: 'Show more' }),
+    ]) {
+      // Heights beside and around the floating button, corner to corner.
+      for (const y of [640, 680, 700, 720]) {
+        const result = await button.evaluate((el, targetY) => {
+          let scroller = el.parentElement;
+          while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) {
+            scroller = scroller.parentElement;
+          }
+          const at = el.getBoundingClientRect();
+          (scroller ?? document.documentElement).scrollBy({
+            top: at.top + at.height / 2 - targetY,
+            behavior: 'instant',
+          });
+          const box = el.getBoundingClientRect();
+          const missed = [0.02, 0.5, 0.98].flatMap((fx) =>
+            [0.2, 0.5, 0.8].flatMap((fy) => {
+              const hit = document.elementFromPoint(
+                box.left + box.width * fx,
+                box.top + box.height * fy
+              );
+              return hit && el.contains(hit)
+                ? []
+                : [hit?.closest('[aria-label]')?.getAttribute('aria-label') ?? 'nothing'];
+            })
+          );
+          const end = scroller ?? document.documentElement;
+          const atEnd = end.scrollTop + end.clientHeight >= end.scrollHeight - 1;
+          return { middle: box.top + box.height / 2, missed, atEnd };
+        }, y);
+        // The last button cannot go higher than the end of the page lets it.
+        if (!result.atEnd) expect(Math.abs(result.middle - y)).toBeLessThan(2);
+        expect(result.middle).toBeGreaterThan(600);
+        expect(result.middle).toBeLessThan(740);
+        expect(result.missed).toEqual([]);
+      }
+    }
+  });
+
+  test('a card that changed is not approved and says so in view', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript(() => window.localStorage.setItem('kh-cookie-consent', 'declined'));
+    const conversationId = '00000000-0000-4000-8000-000000000001';
+    const message = (excerpt: string) => ({ kind: 'message' as const, excerpt, conversationId });
+    // Long enough that Approve and the top of the card are never on screen together.
+    const evidence = Array.from({ length: 20 }, (_, n) => message(`Message ${n + 1}`));
+    const state = await openDecisions(page, { rows: [decisionFixture({ evidence })] });
+    await expect(card(page)).toContainText('20 guest messages');
+    state.rows[0].payloadVersion += 1;
+    state.rows[0].evidence.push(message('Now the lights flicker too'));
+    await card(page).getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(page.getByText('This changed. Look again.')).toBeInViewport();
+    await expect(card(page)).toContainText('21 guest messages');
+    await expect(card(page)).toContainText('Now the lights flicker too');
+  });
+
   test('shows a view-only member the card without actions', async ({ page }) => {
     await openDecisions(page, {
       rows: [

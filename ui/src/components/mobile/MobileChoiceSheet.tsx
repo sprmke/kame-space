@@ -69,6 +69,8 @@ type MobileChoiceItemProps = {
   disabled?: boolean;
   /** Destructive rows read in the danger colour, e.g. delete / unsend. */
   destructive?: boolean;
+  /** Set by a listbox that moves focus with the arrow keys. */
+  tabIndex?: number;
   className?: string;
 };
 
@@ -82,6 +84,7 @@ export function MobileChoiceItem({
   trailing,
   disabled = false,
   destructive = false,
+  tabIndex,
   className,
 }: MobileChoiceItemProps) {
   return (
@@ -90,6 +93,7 @@ export function MobileChoiceItem({
       role="option"
       aria-selected={selected}
       disabled={disabled}
+      tabIndex={tabIndex}
       onClick={onSelect}
       className={cn(
         'flex min-h-[52px] w-full items-center gap-3 px-4 py-3 text-left transition-colors',

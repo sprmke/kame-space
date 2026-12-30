@@ -126,11 +126,15 @@ export function fetchDecisionCounts(scope: DecisionScope): Promise<DecisionCount
   return callEdgeFunction<DecisionCounts>(`agent-suggestions?${params}`);
 }
 
+export type ShownApproval = { scheduled_on: string; guest_note: string | null };
+
 export type DecideInput =
   | {
       action: 'approve';
       suggestionId: string;
       expectedVersion: number;
+      /** The date and guest message on screen; the server refuses to run anything else. */
+      shown?: ShownApproval;
       payload?: MaintenanceDecisionPayload | MemoryDecisionPayload;
     }
   | { action: 'decline'; suggestionId: string; reason: DeclineReason; note?: string }
@@ -153,6 +157,12 @@ export function decide(input: DecideInput): Promise<DecidedRow> {
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+/** The decision is not what the host was looking at any more; it is still waiting. */
+export function isChangedDecision(error: unknown): boolean {
+  const code = (error as EdgeCallError | null)?.code;
+  return code === 'changed' || code === 'stale';
 }
 
 /** Version a failed approve left behind after saving this host's own edit, else null. */

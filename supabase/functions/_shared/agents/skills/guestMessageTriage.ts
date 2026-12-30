@@ -33,6 +33,7 @@ import {
   scheduledOnForPriority,
 } from '../agentPolicy.ts';
 import type { CreateSuggestionInput, SuggestionEvidence } from '../agentSuggestions.ts';
+import { guestReportFacts, guestReportNotes, guestReportTitle } from '../guestFacts.ts';
 import { maintenanceGuestNote } from '../guestNote.ts';
 
 export type TriageMessage = { id: string; body: string; sentAt: string; createdAt: string };
@@ -45,6 +46,8 @@ export type OpenMaintenanceItem = {
   label: string;
   category: string | null;
   scheduledOn: string;
+  /** The chat it came from, when an agent made it. */
+  conversationId?: string | null;
 };
 
 export type ProposalContext = {
@@ -59,7 +62,10 @@ export type ProposalContext = {
   sourceEventId?: string | null;
 };
 
-/** Pure: one extracted issue -> one suggestion input. Unit-tested without a model or a DB. */
+/**
+ * Pure: one extracted issue -> one suggestion input. Unit-tested without a model or a DB. The
+ * model's own words go only into `summary`, which needs `inbox:view` like the evidence does.
+ */
 export function buildMaintenanceProposal(
   issue: TriageIssue,
   messages: TriageMessage[],
@@ -68,15 +74,21 @@ export function buildMaintenanceProposal(
   const source = messages[issue.message_index - 1] ?? messages[messages.length - 1];
   const priority = priorityForIssue(issue.severity, issue.impact, ctx.stayStatus === 'in_stay');
   const scheduledOn = scheduledOnForPriority(priority, ctx.todayYmd);
-  const duplicate = ctx.openItems.find(
-    (item) => (item.category ?? '').toLowerCase() === issue.category.toLowerCase()
-  );
+  // The chat tool and this model can file one report under two categories, so an open item from
+  // the same chat counts too.
+  const duplicate =
+    ctx.openItems.find(
+      (item) => (item.category ?? '').toLowerCase() === issue.category.toLowerCase()
+    ) ?? ctx.openItems.find((item) => item.conversationId === ctx.conversationId);
   const certainty: AgentCertainty = duplicate ? 'unsure' : issue.explicit ? 'clear' : 'likely';
   const notesFromHost = ctx.memories.filter((m) => m.kind === 'procedure' || m.kind === 'fact');
 
+  const facts = guestReportFacts(
+    `${issue.title} ${issue.summary} ${issue.location ?? ''}`,
+    issue.category
+  );
   const notes = [
-    `Guest reported in chat: ${clipText(issue.summary || issue.title, 400)}`,
-    issue.location ? `Location: ${clipText(issue.location, 80)}` : null,
+    guestReportNotes(facts, priority),
     notesFromHost.length > 0
       ? `From your notes: ${notesFromHost.map((m) => clipText(m.content, 160)).join(' · ')}`
       : null,
@@ -85,7 +97,7 @@ export function buildMaintenanceProposal(
     .join('\n');
 
   const payload: MaintenanceCreateItemPayload = {
-    label: clipText(issue.title, 120),
+    label: guestReportTitle(facts),
     category: issue.category,
     priority,
     scheduled_on: scheduledOn,
@@ -124,7 +136,7 @@ export function buildMaintenanceProposal(
     skillId: GUEST_MESSAGE_TRIAGE_SKILL,
     actionType: 'maintenance.create_item',
     title: payload.label,
-    summary: clipText(issue.summary, 600) || null,
+    summary: clipText(issue.summary || issue.title, 600) || null,
     rationale: why,
     priority,
     certainty,
@@ -282,7 +294,7 @@ export async function loadTriageInput(input: {
       : Promise.resolve(null),
     sb
       .from('maintenance_items')
-      .select('id, label, category, scheduled_on')
+      .select('id, label, category, scheduled_on, source:agent_suggestions(payload)')
       .eq('property_id', propertyId)
       .is('completed_at', null)
       .gte('created_at', new Date(Date.now() - 72 * 3600_000).toISOString())
@@ -306,17 +318,19 @@ export async function loadTriageInput(input: {
     messages,
     cursor,
     openItems: (
-      (open ?? []) as Array<{
+      (open ?? []) as unknown as Array<{
         id: string;
         label: string;
         category: string | null;
         scheduled_on: string;
+        source: { payload: { conversation_id?: string | null } } | null;
       }>
     ).map((r) => ({
       id: r.id,
       label: r.label,
       category: r.category,
       scheduledOn: String(r.scheduled_on).slice(0, 10),
+      conversationId: r.source?.payload.conversation_id ?? null,
     })),
   };
 }

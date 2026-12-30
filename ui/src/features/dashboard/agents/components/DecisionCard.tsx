@@ -13,6 +13,7 @@ import {
   guestNoteOutcomeLabel,
   priorityBadgeClass,
 } from '@/features/dashboard/agents/lib/decisionLabels';
+import { guestMessageToSend } from '@/features/dashboard/agents/lib/guestNote';
 import { recurrenceIntervalLabel } from '@/features/dashboard/finance/lib/recurrence';
 
 import { Button } from '@/components/ui/button';
@@ -37,6 +38,9 @@ type Props = DecisionCardActions & {
   canUndoAction: boolean;
   busyAction: DecideInput['action'] | null;
 };
+
+/** Its summary retells the chat; the server leaves it out without Messages access. */
+const TRIAGE_SKILL = 'guest_message_triage';
 
 function formatYmd(ymd: string): string {
   const date = new Date(`${ymd}T12:00:00`);
@@ -64,9 +68,11 @@ export function DecisionCard(props: Props) {
   const pending = decision.status === 'pending';
   const statusLabel = decisionStatusLabel(decision.status);
   const repeats = recurrenceIntervalLabel(payload.recurrence_interval);
-  const quote = decision.evidence.find((e) => e.excerpt);
+  const quotes = decision.evidence.filter((e) => e.excerpt);
+  const guestMessages = decision.evidence.filter((e) => e.kind !== 'maintenance_item').length;
   const guestOutcome = guestNoteOutcomeLabel(decision);
-  const guestUpdate = pending && payload.notify_guest ? payload.guest_note : null;
+  const guestUpdate = pending ? guestMessageToSend(payload, decision.can) : null;
+  const cannotSend = pending && canDecide && payload.notify_guest && !decision.can.messageGuest;
   const undoable = canUndoAction && canUndo(decision);
   const busy = busyAction !== null;
 
@@ -115,17 +121,29 @@ export function DecisionCard(props: Props) {
         </div>
       </div>
 
+      {decision.skillId === TRIAGE_SKILL && decision.summary ? (
+        <p className="text-foreground text-sm leading-relaxed">{decision.summary}</p>
+      ) : null}
+
       {decision.rationale ? (
         <p className="text-muted-foreground text-sm leading-relaxed">{decision.rationale}</p>
       ) : null}
 
-      {quote ? (
+      {guestMessages > 1 ? (
+        <p className="text-foreground text-sm font-semibold">{guestMessages} guest messages</p>
+      ) : null}
+      {quotes.length > 0 ? (
         <blockquote className="border-border bg-muted/30 text-foreground rounded-lg border-l-2 px-3 py-2 text-sm">
-          <span
-            className={cn('block break-words', quote.kind !== 'guest_report' && 'line-clamp-3')}
-          >
-            {quote.excerpt}
-          </span>
+          <ul className="divide-border divide-y">
+            {quotes.map((quote, index) => (
+              <li
+                key={quote.messageId ?? `${quote.kind}-${index}`}
+                className="whitespace-pre-line break-words py-1.5 first:pt-0 last:pb-0"
+              >
+                {quote.excerpt}
+              </li>
+            ))}
+          </ul>
           {threadHref ? (
             <Link
               to={threadHref}
@@ -162,12 +180,10 @@ export function DecisionCard(props: Props) {
             <dd className="whitespace-pre-line break-words">{payload.notes}</dd>
           </div>
         ) : null}
-        {guestUpdate && (decision.can.messageGuest || canDecide) ? (
+        {guestUpdate || cannotSend ? (
           <div className="min-w-0 sm:col-span-2">
             <dt className="text-muted-foreground text-xs font-medium">Message to the guest</dt>
-            <dd className="break-words">
-              {decision.can.messageGuest ? guestUpdate : 'Not sent. You cannot message guests.'}
-            </dd>
+            <dd className="break-words">{guestUpdate ?? 'Not sent. You cannot message guests.'}</dd>
           </div>
         ) : null}
       </dl>

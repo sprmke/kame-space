@@ -166,6 +166,29 @@ describe('DecisionCard for a maintenance item', () => {
     expect(screen.getByText(GUEST_NOTE)).toBeTruthy();
   });
 
+  it('shows every guest message merged into the card, with a count', () => {
+    const evidence = ['The sink drips.', 'Now the toilet leaks too.'].map((excerpt, i) => ({
+      kind: 'message' as const,
+      messageId: `m${i}`,
+      excerpt,
+    }));
+    renderCard(maintenanceDecision(true, { evidence }));
+    expect(screen.getByText('2 guest messages')).toBeTruthy();
+    expect(screen.getByText('The sink drips.')).toBeTruthy();
+    expect(screen.getByText('Now the toilet leaks too.')).toBeTruthy();
+  });
+
+  it('tells members without Messages access how many there are, not the words', () => {
+    const evidence = [0, 1].map((i) => ({
+      kind: 'message' as const,
+      messageId: `m${i}`,
+      excerpt: null,
+    }));
+    renderCard(maintenanceDecision(false, { evidence }));
+    expect(screen.getByText('2 guest messages')).toBeTruthy();
+    expect(screen.queryByRole('blockquote')).toBeNull();
+  });
+
   it('does not promise a guest message to someone who cannot send it', () => {
     renderCard(maintenanceDecision(false));
     expect(screen.queryByText(GUEST_NOTE)).toBeNull();

@@ -14,6 +14,7 @@ import {
   canonicalJson,
   clipText,
   type DeclineReason,
+  GUEST_MESSAGE_TRIAGE_SKILL,
   GUEST_REPORTED_SKILLS,
   isAgentActionType,
   payloadHash,
@@ -105,18 +106,15 @@ export type CreateSuggestionInput = {
   runId?: string | null;
 };
 
-const MAX_EVIDENCE = 8;
+/** High enough that a host never loses a report; it only bounds the row's size. */
+const MAX_EVIDENCE = 100;
 
 function mergeEvidence(a: SuggestionEvidence[], b: SuggestionEvidence[]): SuggestionEvidence[] {
-  const seen = new Set<string>();
-  const out: SuggestionEvidence[] = [];
-  for (const item of [...a, ...b]) {
-    const key = `${item.kind}:${item.messageId ?? item.maintenanceItemId ?? item.excerpt ?? ''}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(item);
-  }
-  return out.slice(-MAX_EVIDENCE);
+  const keyOf = (item: SuggestionEvidence) =>
+    `${item.kind}:${item.messageId ?? item.maintenanceItemId ?? item.excerpt ?? ''}`;
+  const seen = new Set(a.map(keyOf));
+  const added = b.filter((item) => !seen.has(keyOf(item)));
+  return added.length > 0 ? [...a, ...added].slice(-MAX_EVIDENCE) : a;
 }
 
 export function cleanEvidence(items: SuggestionEvidence[]): SuggestionEvidence[] {
@@ -128,7 +126,8 @@ export function cleanEvidence(items: SuggestionEvidence[]): SuggestionEvidence[]
 
 /**
  * Inserts a pending suggestion, or merges evidence into the pending one with the same dedupe
- * key (a second sighting of the same issue never creates a second decision).
+ * key (a second sighting of the same issue never creates a second decision). New evidence moves
+ * the version, so an approval of the card as it looked before does not go through.
  */
 export async function createSuggestion(
   input: CreateSuggestionInput
@@ -157,35 +156,43 @@ export async function createSuggestion(
     run_id: input.runId ?? null,
     expires_at: new Date(Date.now() + SUGGESTION_TTL_DAYS * 86400_000).toISOString(),
   };
-  const { data, error } = await sb
-    .from('agent_suggestions')
-    .insert(insert)
-    .select(SUGGESTION_COLUMNS)
-    .single();
-  if (!error) return { row: data as AgentSuggestionRow, created: true };
-  if (error.code !== '23505') throw new Error(`create suggestion failed: ${error.message}`);
+  // Another report can merge, or a host can decide, between the read and the write: try again.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { data, error } = await sb
+      .from('agent_suggestions')
+      .insert(insert)
+      .select(SUGGESTION_COLUMNS)
+      .single();
+    if (!error) return { row: data as AgentSuggestionRow, created: true };
+    if (error.code !== '23505') throw new Error(`create suggestion failed: ${error.message}`);
 
-  const { data: existing } = await sb
-    .from('agent_suggestions')
-    .select(SUGGESTION_COLUMNS)
-    .eq('organization_id', input.organizationId)
-    .eq('dedupe_key', input.dedupeKey)
-    .eq('status', 'pending')
-    .maybeSingle();
-  if (!existing) throw new Error('create suggestion failed: dedupe race');
-  const current = existing as AgentSuggestionRow;
-  const { data: merged, error: mergeErr } = await sb
-    .from('agent_suggestions')
-    .update({
-      evidence: mergeEvidence(current.evidence ?? [], evidence),
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', current.id)
-    .eq('status', 'pending')
-    .select(SUGGESTION_COLUMNS)
-    .maybeSingle();
-  if (mergeErr) throw new Error(`merge suggestion failed: ${mergeErr.message}`);
-  return { row: (merged ?? current) as AgentSuggestionRow, created: false };
+    const { data: existing } = await sb
+      .from('agent_suggestions')
+      .select(SUGGESTION_COLUMNS)
+      .eq('organization_id', input.organizationId)
+      .eq('dedupe_key', input.dedupeKey)
+      .eq('status', 'pending')
+      .maybeSingle();
+    if (!existing) continue;
+    const current = existing as AgentSuggestionRow;
+    const all = mergeEvidence(current.evidence ?? [], evidence);
+    if (all === current.evidence) return { row: current, created: false };
+    const { data: merged, error: mergeErr } = await sb
+      .from('agent_suggestions')
+      .update({
+        evidence: all,
+        payload_version: current.payload_version + 1,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', current.id)
+      .eq('status', 'pending')
+      .eq('payload_version', current.payload_version)
+      .select(SUGGESTION_COLUMNS)
+      .maybeSingle();
+    if (mergeErr) throw new Error(`merge suggestion failed: ${mergeErr.message}`);
+    if (merged) return { row: merged as AgentSuggestionRow, created: false };
+  }
+  throw new Error('create suggestion failed: dedupe race');
 }
 
 export async function getSuggestion(id: string): Promise<AgentSuggestionRow | null> {
@@ -307,6 +314,17 @@ export class SuggestionConflictError extends Error {
   }
 }
 
+export const staleConflict = () =>
+  new SuggestionConflictError('stale', 'This changed. Look again before approving.');
+
+/** Why a compare-and-set write matched no row. */
+async function lostRace(id: string): Promise<SuggestionConflictError> {
+  const fresh = await getSuggestion(id);
+  return fresh && fresh.status !== 'pending'
+    ? new SuggestionConflictError('already_handled', 'Someone already handled this.')
+    : staleConflict();
+}
+
 /**
  * Applies a host edit to a pending suggestion: validate, re-hash, bump the version. The edited
  * payload becomes the one an approval binds to.
@@ -345,8 +363,7 @@ export async function editSuggestionPayload(
     .select(SUGGESTION_COLUMNS)
     .maybeSingle();
   if (error) throw new Error(`edit suggestion failed: ${error.message}`);
-  if (!data)
-    throw new SuggestionConflictError('stale', 'This decision changed. Refresh and try again.');
+  if (!data) throw await lostRace(row.id);
   return data as AgentSuggestionRow;
 }
 
@@ -375,8 +392,7 @@ export async function refreshSuggestionForToday(
     .select(SUGGESTION_COLUMNS)
     .maybeSingle();
   if (error) throw new Error(`refresh suggestion failed: ${error.message}`);
-  if (!data)
-    throw new SuggestionConflictError('stale', 'This decision changed. Refresh and try again.');
+  if (!data) throw await lostRace(row.id);
   return data as AgentSuggestionRow;
 }
 
@@ -394,13 +410,7 @@ async function claimForExecution(
     .select(SUGGESTION_COLUMNS)
     .maybeSingle();
   if (error) throw new Error(`claim suggestion failed: ${error.message}`);
-  if (!data) {
-    const fresh = await getSuggestion(row.id);
-    if (fresh && fresh.status !== 'pending') {
-      throw new SuggestionConflictError('already_handled', 'Someone already handled this.');
-    }
-    throw new SuggestionConflictError('stale', 'This decision changed. Refresh and try again.');
-  }
+  if (!data) throw await lostRace(row.id);
   return data as AgentSuggestionRow;
 }
 
@@ -651,6 +661,9 @@ export async function settleStuckExecutions(): Promise<number> {
   return stuck?.length ?? 0;
 }
 
+/** The triage summary retells a guest's chat, so it follows the same rule as the words. */
+const hasGuestSummary = (row: AgentSuggestionRow) => row.skill_id === GUEST_MESSAGE_TRIAGE_SKILL;
+
 /** Bell + push for a new decision, or a "done by AI" note for an auto-executed one. */
 export async function notifySuggestion(row: AgentSuggestionRow, kind: 'created' | 'auto_done') {
   await createNotification({
@@ -658,7 +671,7 @@ export async function notifySuggestion(row: AgentSuggestionRow, kind: 'created' 
     propertyId: row.property_id,
     type: kind === 'created' ? 'agent_decision_needed' : 'agent_action_done',
     title: kind === 'created' ? `AI prepared: ${row.title}` : `Done by AI: ${row.title}`,
-    body: row.summary ?? null,
+    body: hasGuestSummary(row) ? null : row.summary,
     metadata: { suggestion_id: row.id, action_type: row.action_type, priority: row.priority },
     dedupeKey: `${row.id}:${kind}`,
   });
@@ -693,7 +706,7 @@ export function serializeSuggestion(
     skillId: row.skill_id,
     status: row.status,
     title: row.title,
-    summary: row.summary,
+    summary: showGuestText || !hasGuestSummary(row) ? row.summary : null,
     rationale: row.rationale,
     priority: row.priority,
     certainty: row.certainty,

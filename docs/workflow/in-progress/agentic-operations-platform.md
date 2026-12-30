@@ -37,7 +37,7 @@ Canonical journey (wave 1, built end to end):
    log records "Approved by <host>, prepared by AI", and the guest gets a short fixed message in the
    same thread ("Thanks for telling us. We've scheduled a fix for Tue, Dec 22.").
 5. If the host has set maintenance items to **Do it automatically**, steps 3 and 4 collapse into a
-   "Done by AI" row with **Undo** for 24 hours.
+   "Done by AI" row with **Undo** for 24 hours, and the guest gets no message.
 
 ## 2. Principles (from the research, binding for every wave)
 

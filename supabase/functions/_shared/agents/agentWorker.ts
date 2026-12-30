@@ -194,6 +194,11 @@ async function runTriage(
   if (loaded.kind === 'skip') return { ...base, status: 'skipped', skipReason: loaded.reason };
 
   const eventPayload = { ...event.payload, cursor: loaded.cursor };
+  // Off costs nothing: stop before the model and the recall. The cursor still moves, so turning
+  // it back on does not triage old messages.
+  if (resolveAutonomy(autonomy, 'maintenance.create_item', true) === 'off') {
+    return { ...base, status: 'noop', skipReason: 'autonomy_off', eventPayload };
+  }
   const extracted = await timed(steps, 'extract', () =>
     deps.extractor({
       organizationId: event.organization_id,

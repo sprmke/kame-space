@@ -26,6 +26,7 @@ const { getMountedEdgeHandler } = await import('../_shared/serveEdge.ts');
 const { REMEMBER_SKILL_ID } = await import('../_shared/agents/agentDecisions.ts');
 const { countActiveMemories, MAX_ACTIVE_MEMORIES_PER_ORG } =
   await import('../_shared/agents/agentMemory.ts');
+const { manilaTodayYmd } = await import('../_shared/calendarAvailabilityManila.ts');
 const { createSuggestion, executeSuggestion, getSuggestion } =
   await import('../_shared/agents/agentSuggestions.ts');
 
@@ -306,6 +307,75 @@ Deno.test({
       assertEquals(retry.status, 200, JSON.stringify(retry.json));
     } finally {
       await rest(`agent_memories?content=like.*${TAG}*`, { method: 'DELETE' });
+      await rest(`agent_suggestions?dedupe_key=eq.${encodeURIComponent(key)}`, {
+        method: 'DELETE',
+      });
+      if (userId) await removeMemberships(userId);
+    }
+  },
+});
+
+Deno.test({
+  name: 'agent-suggestions: an approval runs only what the host was shown',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const [property] = await rest(
+      'properties?select=id,organization_id&archived_at=is.null&limit=1'
+    );
+    const orgId = property.organization_id as string;
+    const propertyId = property.id as string;
+    const key = `${TAG}:shown`;
+    const today = manilaTodayYmd();
+    const yesterday = new Date(Date.parse(`${today}T12:00:00+08:00`) - 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    let userId: string | null = null;
+    let id = '';
+    try {
+      const member = await createMember('d', orgId, propertyId, ['org.settings:view']);
+      userId = member.userId;
+      const { row } = await createSuggestion({
+        organizationId: orgId,
+        propertyId,
+        skillId: 'guest_chat_report',
+        actionType: 'maintenance.create_item',
+        title: key,
+        priority: 'high',
+        certainty: 'clear',
+        payload: { label: key, category: 'Plumbing', priority: 'high', scheduled_on: yesterday },
+        evidence: [],
+        dedupeKey: key,
+      });
+      id = row.id;
+      const approve = (scheduledOn: string | null, payload?: Record<string, unknown>) =>
+        post(member, {
+          action: 'approve',
+          suggestion_id: id,
+          expected_version: row.payload_version,
+          ...(scheduledOn ? { shown: { scheduled_on: scheduledOn, guest_note: null } } : {}),
+          ...(payload ? { payload } : {}),
+        });
+      const itemsMade = () => rest(`maintenance_items?select=id&source_suggestion_id=eq.${id}`);
+
+      // The card was opened yesterday; approving it now would schedule another day.
+      const late = await approve(yesterday);
+      assertEquals([late.status, late.json.code], [409, 'changed'], JSON.stringify(late.json));
+      const lateEdit = await approve(yesterday, { ...row.payload, label: `${key} edited` });
+      assertEquals([lateEdit.status, lateEdit.json.code], [409, 'changed']);
+      assertEquals((await approve(null)).status, 400);
+      const kept = await getSuggestion(id);
+      assertEquals([kept?.status, kept?.payload_version], ['pending', row.payload_version]);
+      assertEquals(await itemsMade(), []);
+
+      const looked = await approve(today);
+      assertEquals(looked.status, 200, JSON.stringify(looked.json));
+      assertEquals((await itemsMade()).length, 1);
+
+      const again = await approve(today, { ...row.payload, label: `${key} late` });
+      assertEquals([again.status, again.json.code], [409, 'already_handled']);
+    } finally {
+      if (id) await rest(`maintenance_items?source_suggestion_id=eq.${id}`, { method: 'DELETE' });
       await rest(`agent_suggestions?dedupe_key=eq.${encodeURIComponent(key)}`, {
         method: 'DELETE',
       });

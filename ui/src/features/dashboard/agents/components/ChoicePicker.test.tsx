@@ -26,6 +26,16 @@ describe('ChoicePicker below lg', () => {
     expect(
       await screen.findByRole('listbox', { name: 'Maintenance items from guest reports' })
     ).toBeTruthy();
+    const options = screen.getAllByRole('option');
+    expect(options.map((option) => option.tabIndex)).toEqual(
+      options.map((option) => (option.getAttribute('aria-selected') === 'true' ? 0 : -1))
+    );
+    const selected = options.findIndex((option) => option.tabIndex === 0);
+    options[selected].focus();
+    fireEvent.keyDown(options[selected], { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(options[(selected + 1) % options.length]);
+    fireEvent.keyDown(options[(selected + 1) % options.length], { key: 'Home' });
+    expect(document.activeElement).toBe(options[0]);
     fireEvent.click(screen.getByText('Do it automatically'));
     expect(onChange).toHaveBeenCalledWith('auto');
   });

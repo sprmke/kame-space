@@ -6,6 +6,7 @@ import type {
   MaintenanceDecision,
   DecisionPriority,
   MaintenanceDecisionPayload,
+  ShownApproval,
 } from '@/features/dashboard/agents/lib/agentDecisionsApi';
 import {
   MAINTENANCE_CATEGORY_OPTIONS,
@@ -37,7 +38,8 @@ type Props = {
   /** Resolves true when the approval went through. */
   onApprove: (
     decision: MaintenanceDecision,
-    payload: MaintenanceDecisionPayload
+    payload: MaintenanceDecisionPayload,
+    shown: ShownApproval
   ) => Promise<boolean>;
   saving: boolean;
 };
@@ -66,22 +68,24 @@ export function DecisionEditDialog({ decision, onOpenChange, onApprove, saving }
     !!draft && /^\d{4}-\d{2}-\d{2}$/.test(draft.scheduled_on) && draft.scheduled_on >= today;
   const valid = !!draft && draft.label.trim().length >= 2 && validDate;
   const canMessageGuest = !!draft?.conversation_id && !!decision?.can.messageGuest;
-  /** The message that goes out: a new date rewrites it, and the server keeps what is sent here. */
+  /** The message that goes out: always built from the date and today, never typed. */
   const guestNote =
     draft && canMessageGuest && draft.notify_guest && validDate
-      ? draft.scheduled_on === baseline?.scheduled_on && baseline.guest_note
-        ? baseline.guest_note
-        : maintenanceGuestNote(draft.scheduled_on, today)
+      ? maintenanceGuestNote(draft.scheduled_on, today)
       : null;
 
   const handleSave = async (): Promise<boolean> => {
     if (!decision || !draft || !valid) return false;
-    return onApprove(decision, {
-      ...draft,
-      label: draft.label.trim(),
-      notes: draft.notes?.trim() || null,
-      ...(guestNote ? { guest_note: guestNote } : {}),
-    });
+    return onApprove(
+      decision,
+      {
+        ...draft,
+        label: draft.label.trim(),
+        notes: draft.notes?.trim() || null,
+        ...(guestNote ? { guest_note: guestNote } : {}),
+      },
+      { scheduled_on: draft.scheduled_on, guest_note: guestNote }
+    );
   };
 
   const {
@@ -145,7 +149,7 @@ export function DecisionEditDialog({ decision, onOpenChange, onApprove, saving }
                 value={draft.label}
                 maxLength={120}
                 onChange={(e) => update({ label: e.target.value })}
-                className="h-10"
+                className="h-11 lg:h-10"
               />
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -198,6 +202,7 @@ export function DecisionEditDialog({ decision, onOpenChange, onApprove, saving }
                 id="decision-edit-date"
                 value={draft.scheduled_on}
                 min={today}
+                className="h-11 lg:h-10"
                 onChange={(e) => update({ scheduled_on: e.target.value })}
               />
             </div>

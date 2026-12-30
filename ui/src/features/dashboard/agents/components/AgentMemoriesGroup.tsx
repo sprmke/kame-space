@@ -292,7 +292,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
             <AlertDialogAction
               className={cn(
                 buttonVariants({ variant: 'destructive' }),
-                '!bg-destructive hover:!bg-destructive/90 min-h-[44px] !bg-none lg:min-h-10'
+                '!bg-destructive-strong hover:!bg-destructive-strong/90 dark:!bg-destructive dark:hover:!bg-destructive/90 min-h-[44px] !bg-none lg:min-h-10'
               )}
               onClick={() => void handleRemove()}
             >

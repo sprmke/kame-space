@@ -35,7 +35,8 @@ org set that action to **Do it automatically** in Settings > AI features > AI ag
 agents on. The number beside it is how many cards are waiting.
 
 **Card:** priority badge (Urgent, High, Normal, Low), how sure the AI is (Clear, Likely, Check
-this), the reason, the guest's own words with **Open chat** (both need Messages access), the date,
+this), the reason, every guest message about it with **Open chat** (the words need Messages access;
+anyone else sees how many there are), the date,
 category, repeat schedule and notes (including any saved note the AI used), and the exact message the
 guest gets. A member who cannot send messages sees that the guest will not be messaged. Approving on a later day
 moves a past date to today, and the guest update says the right day.
@@ -65,11 +66,14 @@ moves a past date to today, and the guest update says the right day.
 approved) items. Only suggestions the AI made on its own (a repeat issue) expire after 7 days;
 anything a guest reported waits in To review until someone acts.
 
-**Long lists:** the most urgent and oldest cards come first in To review. **Show more** loads the next 50.
+**Long lists:** the most urgent and oldest cards come first in To review. **Show more** loads the next 50; if that
+fails, the cards stay and **Try again** appears. On a phone the Quick access button is hidden here so
+it never covers a decision.
 
 **Two people at once:** the second person to approve gets "Someone already handled this." The
-button you pressed shows a spinner while it runs. A card
-that changed since it was opened asks to refresh.
+button you pressed shows a spinner while it runs. If the
+date, the message to the guest or the guest messages changed since the card was opened (for example
+past midnight), nothing runs: the card reloads and says **This changed. Look again.**
 
 **States:** loading keeps the tabs and shows skeleton cards; an empty tab says so in one line; when
 agents are off the page says **AI agents are off** with a settings link for members who can change
@@ -87,7 +91,7 @@ in chat. You decide: approve it, change it first, tell the AI what to change, or
 - Q: Does the AI create maintenance tasks on its own?
   A: Only if you allow it. By default every item waits here for your approval. In Settings > AI features > AI agents you can set maintenance items to Do it automatically, and anything it does can be undone for 24 hours.
 - Q: Where does a decision come from?
-  A: From your guests' messages (for example "the sink is leaking") and from your maintenance history (the same problem three times in 90 days suggests a regular check). The card shows the guest's words and a link to the chat.
+  A: From your guests' messages (for example "the sink is leaking") and from your maintenance history (the same problem three times in 90 days suggests a regular check). The card shows every guest message about it and a link to the chat. The task itself only says what is broken, where and how urgent, so people without Messages access do not read the guest's words.
 - Q: Will the guest be told?
   A: If the card shows a message to the guest, approving sends exactly that text from your account. You can turn this off on the card or for the whole organization.
 - Q: What happens when I decline?

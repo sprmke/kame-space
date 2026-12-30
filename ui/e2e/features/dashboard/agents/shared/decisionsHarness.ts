@@ -167,7 +167,7 @@ export async function installDecisionsMocks(
 
     if (body.action === 'approve' && body.expected_version !== row.payloadVersion) {
       return json(
-        { success: false, error: 'This decision changed. Refresh and try again.', code: 'stale' },
+        { success: false, error: 'This changed. Look again before approving.', code: 'stale' },
         409
       );
     }

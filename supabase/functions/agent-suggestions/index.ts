@@ -6,6 +6,7 @@
  *      both return {decisions (each with `can`), nextCursor}; pass it back as &cursor=
  * GET  ...&counts=1                                     {enabled, counts per property, total} (nav badge)
  * POST { action: approve | decline | revise | undo, suggestion_id, ... }
+ *      approve also sends `shown` {scheduled_on, guest_note}: 409 `changed` when that is not what runs
  *
  * Every decision re-checks the action's own Team permission leaf on the suggestion's property,
  * its org leaf when it has one (AI notes), and the plan gate; the suggestion id in the body is
@@ -23,6 +24,7 @@ import {
   approveSuggestion,
   declineSuggestionAsHost,
   reviseSuggestionAsHost,
+  type ShownApproval,
   undoSuggestionAsHost,
 } from '../_shared/agents/agentDecisions.ts';
 import { AgentMemoryError } from '../_shared/agents/agentMemory.ts';
@@ -140,6 +142,16 @@ function conflict(req: Request, err: SuggestionConflictError): Response {
   return jsonResponse(req, { success: false, error: err.message, code: err.code, details }, 409);
 }
 
+/** What the host's screen said would happen; the approval runs exactly that or nothing. */
+function readShown(value: unknown): ShownApproval | null {
+  const shown = value as Partial<ShownApproval> | null | undefined;
+  if (typeof shown?.scheduled_on !== 'string') return null;
+  return {
+    scheduled_on: shown.scheduled_on,
+    guest_note: typeof shown.guest_note === 'string' ? shown.guest_note : null,
+  };
+}
+
 async function handlePost(req: Request, user: AuthenticatedUser): Promise<Response> {
   const body = await readJsonBody(req);
   const action = typeof body.action === 'string' ? body.action : '';
@@ -172,12 +184,17 @@ async function handlePost(req: Request, user: AuthenticatedUser): Promise<Respon
         body.payload && typeof body.payload === 'object' && !Array.isArray(body.payload)
           ? (body.payload as Record<string, unknown>)
           : null;
+      const shown = readShown(body.shown);
+      if (!shown && row.action_type === 'maintenance.create_item') {
+        return jsonError(req, 'shown is required', 400);
+      }
       const { row: done, guestNote } = await approveSuggestion({
         row,
         access,
         req,
         expectedVersion,
         editedPayload: edited,
+        shown,
       });
       return jsonSuccess(req, serializeSuggestion(done, showGuestText), { guestNote });
     }

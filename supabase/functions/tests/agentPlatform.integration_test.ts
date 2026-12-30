@@ -227,6 +227,8 @@ Deno.test({
       const merged = await getSuggestion(pending.id);
       assertEquals(merged!.status, 'pending');
       assertEquals(merged!.evidence.length, 2);
+      // An approval of the card as it looked before the second message must not go through.
+      assertEquals(merged!.payload_version, pending.payload_version + 1);
 
       // Host edits (version bump), then two approvals race: exactly one wins.
       const edited = await editSuggestionPayload(merged!, {
@@ -296,6 +298,8 @@ Deno.test({
       assertEquals(auto.status, 'auto_executed', JSON.stringify(auto));
 
       // A failed automatic run must not tell the host a decision is waiting.
+      // An open item from the same chat would make the next one ask first instead of running.
+      await sb.from('maintenance_items').delete().eq('property_id', propertyId);
       const failedAt = new Date().toISOString();
       await sb.from('properties').update({ archived_at: failedAt }).eq('id', propertyId);
       try {
@@ -715,6 +719,101 @@ Deno.test({
       ]);
     } finally {
       await sb.from('agent_suggestions').delete().like('dedupe_key', `${TAG}:%`);
+    }
+  },
+});
+
+Deno.test({
+  name: 'agent worker: maintenance items Off means no model and no recall call',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const { orgId, conversationId, ownerId } = await setup();
+    const before = await getAgentOrgSettings(orgId);
+    const startedAt = new Date().toISOString();
+    const dedupeKey = `inbox.guest_message:${conversationId}`;
+    try {
+      await upsertAgentOrgSettings({
+        organizationId: orgId,
+        enabled: true,
+        disabledPropertyIds: [],
+        autonomy: { 'maintenance.create_item': 'off' },
+        updatedBy: ownerId,
+      });
+      await sendGuestMessage(orgId, conversationId, 'The bathroom faucet is leaking');
+      const fake = fakeExtractor(leak);
+      let recalls = 0;
+      const event = await takeDueEvent(dedupeKey);
+      const result = await processAgentEvent(event, {
+        ...deps(fake),
+        hostNotes: () => {
+          recalls += 1;
+          return Promise.resolve([]);
+        },
+      });
+      assertEquals([fake.calls.length, recalls], [0, 0]);
+      assertEquals([result.status, result.reason], ['noop', 'autonomy_off']);
+      // The cursor still moves, so turning it back on does not triage old messages.
+      const { data: settled } = await sb
+        .from('agent_events')
+        .select('status, payload')
+        .eq('id', event.id)
+        .single();
+      assertEquals(settled!.status, 'done');
+      assert(typeof settled!.payload.cursor === 'string');
+    } finally {
+      await upsertAgentOrgSettings({
+        organizationId: orgId,
+        enabled: before.enabled,
+        autonomy: before.autonomy,
+        disabledPropertyIds: before.disabledPropertyIds,
+        updatedBy: ownerId,
+      });
+      for (const table of ['agent_runs', 'agent_events']) {
+        await sb.from(table).delete().eq('organization_id', orgId).gte('created_at', startedAt);
+      }
+      await sb.from('social_messages').delete().like('external_message_id', `${TAG}-%`);
+    }
+  },
+});
+
+Deno.test({
+  name: 'createSuggestion: every merged guest report is kept, also when they arrive together',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const { orgId, propertyId } = await setup();
+    const key = `${TAG}:merge`;
+    const file = (n: number) =>
+      createSuggestion({
+        organizationId: orgId,
+        propertyId,
+        skillId: 'guest_chat_report',
+        actionType: 'maintenance.create_item',
+        title: key,
+        priority: 'high',
+        certainty: 'clear',
+        payload: {
+          label: key,
+          category: 'Plumbing',
+          priority: 'high',
+          scheduled_on: '2999-01-01',
+        },
+        evidence: [{ kind: 'guest_report', excerpt: `report ${n}` }],
+        dedupeKey: key,
+      });
+    try {
+      const { row } = await file(0);
+      for (let n = 1; n <= 9; n++) await file(n);
+      await Promise.all([10, 11, 12].map(file));
+      const merged = await getSuggestion(row.id);
+      const words = merged!.evidence.map((e) => e.excerpt).sort();
+      assertEquals(words, Array.from({ length: 13 }, (_, n) => `report ${n}`).sort());
+      assertEquals(merged!.payload_version, 13);
+      await file(3);
+      assertEquals((await getSuggestion(row.id))!.payload_version, 13);
+    } finally {
+      await sb.from('agent_suggestions').delete().eq('dedupe_key', key);
     }
   },
 });

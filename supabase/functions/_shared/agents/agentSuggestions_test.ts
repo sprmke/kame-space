@@ -1,6 +1,7 @@
 import '../testSupabaseEnv.ts';
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
+import { approvalShown, payloadToRun } from './agentDecisions.ts';
 import { maintenanceGuestNote } from './guestNote.ts';
 import {
   type AgentSuggestionRow,
@@ -33,6 +34,14 @@ Deno.test('serializeSuggestion: guest words only for callers who can read the ch
   assertEquals(hidden.messageId, 'm1');
 });
 
+Deno.test('serializeSuggestion: the AI summary of a chat needs Messages access too', () => {
+  const triage = { ...row, skill_id: 'guest_message_triage', summary: 'Leak in the CR.' };
+  assertEquals(serializeSuggestion(triage, true).summary, 'Leak in the CR.');
+  assertEquals(serializeSuggestion(triage, false).summary, null);
+  const repeat = { ...row, skill_id: 'maintenance_repeat_issue', summary: 'A quarterly check.' };
+  assertEquals(serializeSuggestion(repeat, false).summary, 'A quarterly check.');
+});
+
 Deno.test('serializeSuggestion: a waiting draft shows what an approval today would run', () => {
   const draft = {
     ...row,
@@ -63,4 +72,26 @@ Deno.test('listCursorFilter: only cursors this API made reach the query', () => 
   );
   assertEquals(listCursorFilter('pending', `${at}_${id}`), null);
   assertEquals(listCursorFilter('done', `${at}",status.eq.pending_${id}`), null);
+});
+
+Deno.test('an edit that keeps the old guest message runs with the new date in it', () => {
+  const payload = {
+    label: 'Faucet issue reported by a guest',
+    category: 'Plumbing',
+    priority: 'high',
+    scheduled_on: '2026-12-31',
+    conversation_id: '00000000-0000-4000-8000-000000000001',
+    notify_guest: true,
+    guest_note: maintenanceGuestNote('2026-12-31', '2026-12-30'),
+  };
+  const runs = payloadToRun(
+    { action_type: 'maintenance.create_item', payload },
+    { ...payload, scheduled_on: '2027-01-02' },
+    '2026-12-30'
+  );
+  assertEquals(approvalShown(runs, true), {
+    scheduled_on: '2027-01-02',
+    guest_note: maintenanceGuestNote('2027-01-02', '2026-12-30'),
+  });
+  assertEquals(approvalShown(runs, false).guest_note, null);
 });

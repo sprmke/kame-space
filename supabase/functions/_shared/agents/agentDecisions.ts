@@ -13,7 +13,13 @@ import type { PropertyAccessContext } from '../orgAuth.ts';
 import { capturePostHogEvent } from '../posthog.ts';
 import { hasPropertyPermission } from '../propertyTeamPermissions.ts';
 import { getConversationById } from '../socialInboxService.ts';
-import { memoryRememberSchema, propertyHasNote, sameNoteKey } from './agentActions.ts';
+import {
+  memoryRememberSchema,
+  propertyHasNote,
+  refreshAgentPayloadForToday,
+  sameNoteKey,
+  validateAgentEdit,
+} from './agentActions.ts';
 import { GUEST_MESSAGE_PERMISSION } from './agentCapabilities.ts';
 import { canonicalJson, type DeclineReason, payloadHash, resolveAutonomy } from './agentPolicy.ts';
 import { reviseSuggestionPayload } from './agentRevise.ts';
@@ -26,6 +32,7 @@ import {
   refreshSuggestionForToday,
   executeSuggestion,
   patchSuggestionResult,
+  staleConflict,
   SuggestionConflictError,
   undoSuggestion,
 } from './agentSuggestions.ts';
@@ -107,28 +114,67 @@ async function track(
   });
 }
 
+/** The date and guest message on the host's screen; `guest_note` is null when none is sent. */
+export type ShownApproval = { scheduled_on: string; guest_note: string | null };
+
+/** Pure: what approving this payload does, in the terms the card shows it. */
+export function approvalShown(
+  payload: Record<string, unknown>,
+  canMessageGuest: boolean
+): ShownApproval {
+  const sends = canMessageGuest && payload.notify_guest === true && !!payload.conversation_id;
+  return {
+    scheduled_on: String(payload.scheduled_on ?? ''),
+    guest_note: sends && typeof payload.guest_note === 'string' ? payload.guest_note : null,
+  };
+}
+
+/** Pure: the payload an approval ends up running, by the same steps that save it. */
+export function payloadToRun(
+  row: Pick<AgentSuggestionRow, 'action_type' | 'payload'>,
+  edited: Record<string, unknown> | null,
+  today: string
+): Record<string, unknown> {
+  const current = refreshAgentPayloadForToday(row.action_type, row.payload, today);
+  if (!edited || canonicalJson(edited) === canonicalJson(current)) return current;
+  const validated = validateAgentEdit(row.action_type, current, edited);
+  if (!validated.ok) {
+    throw new SuggestionConflictError('invalid_payload', validated.issues.join('; '));
+  }
+  return refreshAgentPayloadForToday(row.action_type, validated.payload, today);
+}
+
 export async function approveSuggestion(input: {
   row: AgentSuggestionRow;
   access: PropertyAccessContext;
   req: Request;
   expectedVersion: number;
   editedPayload?: Record<string, unknown> | null;
+  /** Null only for actions without a date or guest message (AI notes). */
+  shown: ShownApproval | null;
 }): Promise<{ row: AgentSuggestionRow; guestNote: GuestNoteOutcome }> {
   let row = input.row;
-  let version = input.expectedVersion;
-  const bringUpToToday = async () => {
-    row = await refreshSuggestionForToday(row, manilaTodayYmd());
-    version = row.payload_version;
-  };
-  // The list already shows the draft brought up to today, so an edit starts from the same text.
-  if (row.payload_version === version) await bringUpToToday();
-  if (input.editedPayload && canonicalJson(input.editedPayload) !== canonicalJson(row.payload)) {
-    if (row.payload_version !== version) {
-      throw new SuggestionConflictError('stale', 'This decision changed. Refresh and try again.');
-    }
-    row = await editSuggestionPayload(row, input.editedPayload);
-    await bringUpToToday();
+  if (row.status !== 'pending') {
+    throw new SuggestionConflictError('already_handled', 'Someone already handled this.');
   }
+  if (row.payload_version !== input.expectedVersion) throw staleConflict();
+  const today = manilaTodayYmd();
+  if (input.shown) {
+    // Checked before anything is saved, so a refusal leaves the decision as it was.
+    const runs = payloadToRun(row, input.editedPayload ?? null, today);
+    const canMessage = hasPropertyPermission(input.access.permissions, GUEST_MESSAGE_PERMISSION);
+    if (canonicalJson(approvalShown(runs, canMessage)) !== canonicalJson(input.shown)) {
+      throw new SuggestionConflictError('changed', 'This changed. Look again before approving.');
+    }
+  }
+  row = await refreshSuggestionForToday(row, today);
+  if (input.editedPayload && canonicalJson(input.editedPayload) !== canonicalJson(row.payload)) {
+    row = await refreshSuggestionForToday(
+      await editSuggestionPayload(row, input.editedPayload),
+      today
+    );
+  }
+  const version = row.payload_version;
   const approver = approverFor(input.access, input.req);
   const { row: done } = await executeSuggestion(
     row,

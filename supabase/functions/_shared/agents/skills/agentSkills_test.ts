@@ -61,8 +61,13 @@ Deno.test('triage proposal: in-stay leak becomes a high, clear, valid maintenanc
   assertEquals(p.payload.scheduled_on, '2026-12-22');
   assertEquals(p.payload.category, 'Plumbing');
   assertEquals(p.evidence[0].messageId, 'm2');
-  assertStringIncludes(String(p.payload.notes), 'Bathroom faucet leaking, water on the floor.');
-  assertEquals(String(p.payload.notes).includes('a lot'), false);
+  assertEquals(p.title, 'Faucet issue in the bathroom reported by a guest');
+  // Members without Messages access read everything but the evidence and the summary.
+  const { evidence: _evidence, summary, ...visible } = p;
+  assertEquals(summary, leak.summary);
+  for (const words of ['a lot', 'water on the floor', leak.title]) {
+    assert(!JSON.stringify(visible).includes(words), JSON.stringify(visible));
+  }
   assertStringIncludes(String(p.payload.guest_note), 'scheduled a fix');
   assert(validateAgentPayload(p.actionType, p.payload).ok);
 });
@@ -74,6 +79,22 @@ Deno.test('triage proposal: open item in same category makes it unsure and says 
   });
   assertEquals(p.certainty, 'unsure');
   assertStringIncludes(String(p.rationale), 'Sink drip');
+});
+
+Deno.test('triage proposal: an open item from the same chat is never doubled on its own', () => {
+  const p = buildMaintenanceProposal(leak, messages, {
+    ...ctx,
+    openItems: [
+      {
+        id: 'i1',
+        label: 'Aircon issue reported by a guest',
+        category: 'Aircon',
+        scheduledOn: '2026-12-22',
+        conversationId: ctx.conversationId,
+      },
+    ],
+  });
+  assertEquals(p.certainty, 'unsure');
 });
 
 Deno.test('triage proposal: host notes are cited, guest note off when the host disabled it', () => {
@@ -188,7 +209,10 @@ Deno.test(
     const { evidence, ...visible } = p;
     assert(!JSON.stringify(visible).includes('tulo'), JSON.stringify(visible));
     assertEquals(evidence[0].excerpt, 'may tulo po yung gripo sa CR');
-    assertEquals(p.title, 'Plumbing issue reported by a guest');
+    assertEquals(p.title, 'Faucet issue in the bathroom reported by a guest');
+    assertStringIncludes(String(p.payload.notes), 'Thing: Faucet');
+    assertStringIncludes(String(p.payload.notes), 'Area: Bathroom');
+    assertStringIncludes(String(p.payload.notes), 'Urgency: High');
     assertEquals(p.certainty, 'clear');
     assertEquals(p.payload.category, 'Plumbing');
     assertEquals(p.priority, 'high');
@@ -197,6 +221,33 @@ Deno.test(
     assertEquals(p.dedupeKey, buildMaintenanceProposal(leak, messages, ctx).dedupeKey);
   }
 );
+
+Deno.test('guest report proposal: facts come from closed lists, never from the text', async () => {
+  const { buildGuestReportProposal } = await import('../guestReportDecision.ts');
+  const report = (description: string) =>
+    buildGuestReportProposal({
+      organizationId: ctx.organizationId,
+      propertyId: ctx.propertyId,
+      conversationId: null,
+      guestUserId: 'g1',
+      description,
+      todayYmd: '2026-12-21',
+      notifyGuest: false,
+    });
+  const aircon = report('The aircon is leaking, call Ana 0917 000 0000');
+  assertEquals(aircon.title, 'Aircon issue reported by a guest');
+  assertEquals(aircon.payload.category, 'Aircon');
+  const urgent = report('There are sparks from the outlet in the kitchen');
+  assertEquals(urgent.title, 'Outlet issue in the kitchen reported by a guest');
+  assertEquals([urgent.priority, urgent.payload.scheduled_on], ['urgent', '2026-12-21']);
+  assertStringIncludes(String(urgent.payload.notes), 'Urgency: Urgent');
+  const unknown = report('Ana Cruz in 1204 is upset');
+  assertEquals(unknown.title, 'Issue reported by a guest');
+  for (const p of [aircon, urgent, unknown]) {
+    const { evidence: _evidence, ...visible } = p;
+    assert(!/Ana|0917|1204|sparks/.test(JSON.stringify(visible)), JSON.stringify(visible));
+  }
+});
 
 Deno.test('guest report proposal: no conversation means no guest note', async () => {
   const { buildGuestReportProposal } = await import('../guestReportDecision.ts');

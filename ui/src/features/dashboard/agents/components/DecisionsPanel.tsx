@@ -26,14 +26,21 @@ import {
   type MaintenanceDecisionPayload,
   type MemoryDecision,
   type MemoryDecisionPayload,
+  isChangedDecision,
   savedDraftVersion,
+  type ShownApproval,
 } from '@/features/dashboard/agents/lib/agentDecisionsApi';
 import { DECISION_FILTER_OPTIONS } from '@/features/dashboard/agents/lib/decisionLabels';
+import { guestMessageToSend } from '@/features/dashboard/agents/lib/guestNote';
 import { parseDecisionFilter } from '@/features/dashboard/agents/lib/decisionsPageState';
+
+import type { EdgeCallError } from '@/features/dashboard/org/lib/edgeClient';
+import { useAdminLayoutSuppressFab } from '@/features/dashboard/bookings/lib/adminLayoutFillMain';
 
 import { DecisionsListSkeleton } from '@/components/skeletons/DecisionsSkeletons';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { friendlyToastError } from '@/lib/feedback/toastMessages';
 
 type Props = {
@@ -55,6 +62,9 @@ const EMPTY_COPY: Record<DecisionFilter, string> = {
   declined: 'Nothing declined',
 };
 
+/** Approve is at the bottom of a long card on a phone; take the host back to what changed. */
+const bringIntoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'center' });
+
 export function DecisionsPanel({
   scope,
   filter,
@@ -73,6 +83,10 @@ export function DecisionsPanel({
   const [noteTarget, setNoteTarget] = useState<MemoryDialogTarget | null>(null);
   const [declining, setDeclining] = useState<Decision | null>(null);
   const [revising, setRevising] = useState<Decision | null>(null);
+  /** The card whose approval was refused because it no longer matched the screen. */
+  const [changedId, setChangedId] = useState<string | null>(null);
+
+  useAdminLayoutSuppressFab(useIsBelowLg());
 
   const rows = useMemo(() => {
     // A row that moved between two page loads can be on both; show it once.
@@ -87,12 +101,14 @@ export function DecisionsPanel({
     onError?: (err: unknown) => void
   ): Promise<DecidedRow | null> => {
     setBusy({ id: decision.id, action: input.action });
+    setChangedId(null);
     try {
       const row = await decideMutation.mutateAsync(input);
       toast.success(success);
       return row;
     } catch (err) {
       toast.error(friendlyToastError(err, 'Could not save. Try again.'));
+      if (isChangedDecision(err)) setChangedId(decision.id);
       onError?.(err);
       return null;
     } finally {
@@ -102,8 +118,11 @@ export function DecisionsPanel({
 
   const approve = (
     decision: Decision,
-    payload?: MaintenanceDecisionPayload | MemoryDecisionPayload,
-    onError?: (err: unknown) => void
+    options: {
+      payload?: MaintenanceDecisionPayload | MemoryDecisionPayload;
+      shown?: ShownApproval;
+      onError?: (err: unknown) => void;
+    } = {}
   ) =>
     run(
       decision,
@@ -111,19 +130,32 @@ export function DecisionsPanel({
         action: 'approve',
         suggestionId: decision.id,
         expectedVersion: decision.payloadVersion,
-        payload,
+        payload: options.payload,
+        shown:
+          options.shown ??
+          (decision.actionType === 'maintenance.create_item'
+            ? {
+                scheduled_on: decision.payload.scheduled_on,
+                guest_note: guestMessageToSend(decision.payload, decision.can),
+              }
+            : undefined),
       },
       decision.actionType === 'memory.remember'
         ? 'Note saved'
         : 'Approved and added to maintenance',
-      onError
+      options.onError
     );
 
   const handleEditApprove = async (
     decision: MaintenanceDecision,
-    payload: MaintenanceDecisionPayload
+    payload: MaintenanceDecisionPayload,
+    shown: ShownApproval
   ) => {
-    const ok = !!(await approve(decision, payload));
+    // Past midnight the sheet shows the new message by itself. Someone else's change closes it.
+    const onError = (err: unknown) => {
+      if ((err as EdgeCallError).code === 'stale') setEditing(null);
+    };
+    const ok = !!(await approve(decision, { payload, shown, onError }));
     if (ok) setEditing(null);
     return ok;
   };
@@ -133,10 +165,11 @@ export function DecisionsPanel({
     const { content, kind } = save.mode === 'edit' ? save : save.input;
     // The draft stays on the version it was opened from, so it can never overwrite someone
     // else's edit. It moves on only when the server says this host's own text was saved.
-    const ok = !!(await approve(editingNote, { content, kind }, (err) => {
+    const onError = (err: unknown) => {
       const payloadVersion = savedDraftVersion(err);
       if (payloadVersion) setEditingNote({ ...editingNote, payloadVersion });
-    }));
+    };
+    const ok = !!(await approve(editingNote, { payload: { content, kind }, onError }));
     if (ok) closeNote();
     return ok;
   };
@@ -242,6 +275,15 @@ export function DecisionsPanel({
               <ul className="space-y-3">
                 {rows.map((decision) => (
                   <li key={decision.id}>
+                    {changedId === decision.id ? (
+                      <p
+                        ref={bringIntoView}
+                        role="alert"
+                        className="text-foreground mb-1.5 text-sm font-semibold"
+                      >
+                        This changed. Look again.
+                      </p>
+                    ) : null}
                     <DecisionCard
                       decision={decision}
                       propertyName={propertyName?.(decision) ?? null}
@@ -258,15 +300,20 @@ export function DecisionsPanel({
                   </li>
                 ))}
               </ul>
+              {query.isFetchNextPageError ? (
+                <p role="alert" className="text-muted-foreground text-center text-sm">
+                  Could not load more.
+                </p>
+              ) : null}
               {query.hasNextPage ? (
                 <Button
                   type="button"
                   variant="outline"
-                  className="min-h-[44px] w-full lg:min-h-10"
+                  className="min-h-[44px] w-full lg:mx-auto lg:flex lg:min-h-10 lg:w-auto"
                   loading={query.isFetchingNextPage}
                   onClick={() => void query.fetchNextPage()}
                 >
-                  Show more
+                  {query.isFetchNextPageError ? 'Try again' : 'Show more'}
                 </Button>
               ) : null}
             </>

@@ -3,7 +3,7 @@
  *
  * When the org has agents on, a guest's report becomes a maintenance decision for the host
  * (or runs on its own in auto mode) instead of a maintenance item written straight away. No
- * model call: the guest stated the problem, so certainty is Clear and the category is keyword-
+ * model call: the guest stated the problem, so certainty is Clear and the facts are keyword-
  * matched. Orgs that have not opted in keep the old behaviour (the caller falls back).
  */
 
@@ -12,7 +12,6 @@ import { resolvePropertyEntitlements } from '../planEntitlements.ts';
 import type { MaintenanceCreateItemPayload } from './agentActions.ts';
 import {
   GUEST_REPORT_SKILL,
-  maintenanceCategoryFor,
   maintenanceDedupeKey,
   priorityForIssue,
   resolveAutonomy,
@@ -21,6 +20,7 @@ import {
 import { agentsActiveForProperty, getAgentOrgSettings } from './agentSettings.ts';
 import type { CreateSuggestionInput } from './agentSuggestions.ts';
 import { fileProposals, type Step } from './agentWorker.ts';
+import { guestReportFacts, guestReportNotes, guestReportTitle } from './guestFacts.ts';
 import { maintenanceGuestNote } from './guestNote.ts';
 
 export type GuestReportOutcome =
@@ -39,18 +39,17 @@ export function buildGuestReportProposal(input: {
   todayYmd: string;
   notifyGuest: boolean;
 }): CreateSuggestionInput {
-  const category = maintenanceCategoryFor(input.description);
-  const priority = priorityForIssue('normal', 'degrades_stay', true);
+  const facts = guestReportFacts(input.description);
+  const { category } = facts;
+  const priority = priorityForIssue(facts.urgent ? 'urgent' : 'normal', 'degrades_stay', true);
   const scheduledOn = scheduledOnForPriority(priority, input.todayYmd);
   const notifyGuest = input.notifyGuest && Boolean(input.conversationId);
   const payload: MaintenanceCreateItemPayload = {
-    label:
-      category === 'Other' ? 'Issue reported by a guest' : `${category} issue reported by a guest`,
+    label: guestReportTitle(facts),
     category,
     priority,
     scheduled_on: scheduledOn,
-    notes:
-      "Reported by a guest staying now, through the AI receptionist. The guest's message is in Decisions.",
+    notes: guestReportNotes(facts, priority),
     recurrence_interval: null,
     conversation_id: input.conversationId,
     notify_guest: notifyGuest,

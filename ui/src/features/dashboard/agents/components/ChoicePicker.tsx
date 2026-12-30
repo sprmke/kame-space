@@ -39,6 +39,22 @@ export function ChoicePicker<T extends string>({
   const [open, setOpen] = React.useState(false);
   const current = options.find((o) => o.value === value)?.label ?? value;
 
+  const tabStop = options.some((o) => o.value === value) ? value : options[0]?.value;
+
+  const moveFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const next = {
+      ArrowDown: (at + 1) % items.length,
+      ArrowUp: (at - 1 + items.length) % items.length,
+      Home: 0,
+      End: items.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    items[next].focus();
+  };
+
   if (isBelowLg) {
     return (
       <>
@@ -55,12 +71,13 @@ export function ChoicePicker<T extends string>({
           <ChevronDown className="size-4 opacity-60" aria-hidden />
         </Button>
         <MobileChoiceSheet open={open} onOpenChange={setOpen} title={label}>
-          <div role="listbox" aria-label={label}>
+          <div role="listbox" aria-label={label} onKeyDown={moveFocus}>
             {options.map((option) => (
               <MobileChoiceItem
                 key={option.value}
                 label={option.label}
                 selected={option.value === value}
+                tabIndex={option.value === tabStop ? 0 : -1}
                 onSelect={() => {
                   onChange(option.value);
                   setOpen(false);

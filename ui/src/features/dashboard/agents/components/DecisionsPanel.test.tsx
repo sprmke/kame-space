@@ -130,4 +130,45 @@ describe('DecisionsPanel', () => {
     ]);
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
+
+  it('sends the date and message on the card, and asks for another look when they moved', async () => {
+    const guestNote = "Thanks for letting us know. We've scheduled a fix for Sat, Jan 2.";
+    const card = {
+      ...note('d1'),
+      actionType: 'maintenance.create_item',
+      title: 'Faucet issue',
+      payload: {
+        label: 'Faucet issue',
+        category: 'Plumbing',
+        priority: 'high',
+        scheduled_on: '2027-01-02',
+        conversation_id: 'c1',
+        notify_guest: true,
+        guest_note: guestNote,
+      },
+      can: { decide: true, undo: true, openChat: true, messageGuest: true },
+    } as Decision;
+    vi.mocked(fetchDecisions).mockResolvedValue({ decisions: [card], nextCursor: null });
+    vi.mocked(decide).mockRejectedValue(
+      Object.assign(new Error('This changed. Look again before approving.'), { code: 'changed' })
+    );
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText('This changed. Look again.')).toBeTruthy();
+    expect(vi.mocked(decide).mock.calls[0][0]).toMatchObject({
+      shown: { scheduled_on: '2027-01-02', guest_note: guestNote },
+    });
+  });
+
+  it('keeps the loaded cards and says so when the next page fails', async () => {
+    vi.mocked(fetchDecisions).mockImplementation(async (_scope, _filter, options) => {
+      if (options?.cursor) throw new Error('offline');
+      return { decisions: [note('n1')], nextCursor: 'c1' };
+    });
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: 'Show more' }));
+    expect(await screen.findByText('Could not load more.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.getAllByTestId('decision-card')).toHaveLength(1);
+  });
 });
