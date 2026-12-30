@@ -148,12 +148,24 @@ export function humanizeStatusCodesInText(text: string): string {
 const MONTH =
   '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
 const WEEKDAY = '(?:Mon|Tue(?:s)?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)?';
-const DATE_START = `(?:${WEEKDAY},?\\s+)?${MONTH}\\.?\\s+\\d`;
+const DATE = `(?:${MONTH}\\.?\\s+(?:\\d{4}|\\d{1,2}(?:st|nd|rd|th)?(?:,\\s*\\d{4})?)|\\d{4}-\\d{2}-\\d{2})`;
+const DATE_START = `(?:(?:${WEEKDAY},?\\s+)?${MONTH}\\.?\\s+\\d|\\d{4}-\\d{2}-\\d{2})`;
+const SIGN = '[+\\-\\u2212]?';
+const MONEY = '(?:[₱$]|PHP\\s?)';
+const AMOUNT = '\\d[\\d,]*(?:\\.\\d+)?[kM]?';
+const BARE = `(?<![₱$\\d,.]|PHP\\s?)${AMOUNT}(?:st|nd|rd|th)?`;
+const TIME = '\\d{1,2}(?::\\d{2})?\\s?[AaPp][Mm]';
+const UNSPACED_EN_DASH = '\\u2013';
 const EN_OR_TIGHT_EM_DASH = '(?:\\s*\\u2013\\s*|\\u2014)';
 const RANGE_PATTERNS = [
-  `(?<=\\d(?:%|st|nd|rd|th|k|M|\\s?[AaPp][Mm])?)${EN_OR_TIGHT_EM_DASH}(?=(?:[₱$]|PHP\\s?)?\\d|${DATE_START})`,
-  `(?<=\\b(?:${MONTH}|${WEEKDAY}))${EN_OR_TIGHT_EM_DASH}(?=(?:${MONTH}|${WEEKDAY})\\b)`,
-  `(?<=\\b${MONTH}\\.?\\s+\\d{1,2}(?:,\\s*\\d{4})?)\\s+\\u2014\\s+(?=${DATE_START})`,
+  `(?<=\\d(?:%|st|nd|rd|th|k|M|\\s?[AaPp][Mm])?)${UNSPACED_EN_DASH}(?=${SIGN}${MONEY}?\\d|${DATE_START})`,
+  `(?<=${MONEY}${AMOUNT})${EN_OR_TIGHT_EM_DASH}(?=${SIGN}${MONEY}\\d)`,
+  `(?<=\\d%|${BARE})${EN_OR_TIGHT_EM_DASH}(?=${SIGN}${AMOUNT}%)`,
+  `(?<=${TIME}|${BARE})${EN_OR_TIGHT_EM_DASH}(?=${TIME})`,
+  `(?<=${BARE})${EN_OR_TIGHT_EM_DASH}(?=\\d)`,
+  `(?<=\\b${DATE})\\s*[\\u2013\\u2014]\\s*(?=${DATE_START})`,
+  `(?<=\\b${MONTH})${EN_OR_TIGHT_EM_DASH}(?=${MONTH}\\b)`,
+  `(?<=\\b${WEEKDAY})${EN_OR_TIGHT_EM_DASH}(?=${WEEKDAY}\\b)`,
 ].map((source) => new RegExp(source, 'g'));
 
 function rewriteRangesAndDashes(text: string): string {

@@ -6,6 +6,7 @@ import {
   knowledgeSourceLinks,
   sanitizeAssistantChatBlocks,
 } from './dashboardAssistantBlocks.ts';
+import { shapeAndFinalizeForEval } from './dashboardAssistantResponseShape.ts';
 import type { ChatBlock } from './dashboardAssistantSafetyGuard.ts';
 
 const LISTED = {
@@ -356,6 +357,14 @@ Deno.test('sanitizeAssistantChatBlocks - keeps date and number ranges whole', ()
     ['Rates are ₱1,500–₱2,000 a night.', 'Rates are ₱1,500 to ₱2,000 a night.'],
     ['Occupancy sits at 40%–55%.', 'Occupancy sits at 40% to 55%.'],
     ['Check-in is 2 PM – 4 PM.', 'Check-in is 2 PM to 4 PM.'],
+    ['Call 9 – 11 AM.', 'Call 9 to 11 AM.'],
+    ['Most stays run 2 – 3 nights.', 'Most stays run 2 to 3 nights.'],
+    ['Booked Dec 1 – 29.', 'Booked Dec 1 to 29.'],
+    ['Compare January 2026 – March 2026.', 'Compare January 2026 to March 2026.'],
+    ['Stay 2026-12-01 – 2026-12-05.', 'Stay 2026-12-01 to 2026-12-05.'],
+    ['Rates are ₱1,500 – ₱2,000 a night.', 'Rates are ₱1,500 to ₱2,000 a night.'],
+    ['Growth of +2%–+5% is likely.', 'Growth of +2% to +5% is likely.'],
+    ['Growth of +2% – +5% is likely.', 'Growth of +2% to +5% is likely.'],
   ];
   for (const [input, expected] of cases) {
     assertEquals(sanitizedText(input), expected, input);
@@ -369,6 +378,11 @@ Deno.test('sanitizeAssistantChatBlocks - still splits a dash used as a sentence 
     ['You earned ₱12,000 — 3 stays are left', 'You earned ₱12,000 . 3 stays are left'],
     ['Quiet in December — 3 bookings', 'Quiet in December . 3 bookings'],
     ['Next guest—Dec 3', 'Next guest. Dec 3'],
+    ['You earned ₱12,000 – 3 stays are left', 'You earned ₱12,000 . 3 stays are left'],
+    ['You earned PHP 12,000 – 3 stays are left', 'You earned PHP 12,000 . 3 stays are left'],
+    ['You earned ₱12,000—3 stays are left', 'You earned ₱12,000. 3 stays are left'],
+    ['Occupancy is 40% – 3 stays are left', 'Occupancy is 40% . 3 stays are left'],
+    ['Bookings peak in May – Friday is busiest', 'Bookings peak in May . Friday is busiest'],
   ];
   for (const [input, expected] of cases) {
     assertEquals(sanitizedText(input), expected, input);
@@ -385,4 +399,18 @@ Deno.test('hydrateAssistantBlocksFromTools - a range in the tool note stays whol
     blocks.some((block) => block.type === 'text' && block.text.includes('Dec 1 to 29.')),
     true
   );
+});
+
+Deno.test('assistant answer - a range survives the short-answer trim', () => {
+  const answer = 'Here is your income. This month (Dec 1–29) is up.';
+  const blocks = shapeAndFinalizeForEval({
+    modelBlocks: [{ type: 'text', text: answer }],
+    toolResults: [],
+    groundingText: answer,
+    userMessage: 'How is income this month?',
+  });
+  assertEquals(blocks[0], {
+    type: 'text',
+    text: 'Here is your income. This month (Dec 1 to 29) is up.',
+  });
 });
