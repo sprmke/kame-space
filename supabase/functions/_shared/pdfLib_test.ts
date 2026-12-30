@@ -3,7 +3,8 @@ import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.t
 import { PDFDocument, PDFName } from './pdfLib.ts';
 
 // esm.sh builds a different file per caller, so the deploy bundler can get bytes the lock rejects (#1113).
-const ESM_SH_PDF_CODE = /from\s+['"]https:\/\/esm\.sh\/(?:@pdf-lib\/|pdf-lib|pako)/;
+const ESM_SH_PDF_CODE =
+  /(?:from\s+|import\s*\(\s*)['"]https:\/\/esm\.sh\/(?:@pdf-lib\/|pdf-lib|pako)/;
 
 Deno.test('no edge module runs pdf-lib or its dependencies from esm.sh', async () => {
   const offenders: string[] = [];
@@ -21,8 +22,7 @@ Deno.test('no edge module runs pdf-lib or its dependencies from esm.sh', async (
   assertEquals(offenders, []);
 });
 
-// 1x1 RGBA PNG: embedding it runs the PNG decoder and zlib inside pdf-lib.
-const SIGNATURE_PNG = Uint8Array.from(
+const RGBA_1X1_PNG = Uint8Array.from(
   atob(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
   ),
@@ -49,7 +49,7 @@ async function signTemplate(
   const realFetch = globalThis.fetch;
   const realUrl = Deno.env.get('SUPABASE_URL');
   Deno.env.set('SUPABASE_URL', STORAGE_ORIGIN);
-  globalThis.fetch = () => Promise.resolve(new Response(SIGNATURE_PNG));
+  globalThis.fetch = () => Promise.resolve(new Response(RGBA_1X1_PNG));
   try {
     await apply(doc, {
       unitOwner: 'test owner',
