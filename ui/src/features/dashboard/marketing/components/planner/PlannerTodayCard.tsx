@@ -81,7 +81,7 @@ export function PlannerTodayCard({ className }: Props) {
             />
           ))}
         </div>
-      ) : query.isError ? (
+      ) : query.isError && !query.data ? (
         <div className="border-border/60 flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-8 text-center">
           <AlertCircle className="text-destructive size-6" aria-hidden />
           <p className="text-foreground text-sm font-semibold">Could not load the plan</p>

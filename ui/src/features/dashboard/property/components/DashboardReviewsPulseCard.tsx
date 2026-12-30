@@ -74,7 +74,7 @@ export function DashboardReviewsPulseCard({
           <Skeleton className="h-11 w-full rounded-xl" />
           <Skeleton className="h-11 w-full rounded-xl" />
         </div>
-      ) : query.isError ? (
+      ) : query.isError && !query.data ? (
         <div className="border-border/60 flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center">
           <AlertCircle className="text-destructive size-6" aria-hidden />
           <p role="alert" className="text-foreground text-sm font-semibold">

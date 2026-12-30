@@ -44,6 +44,7 @@ import {
   createMaintenanceItem,
   listMaintenanceItems,
 } from './maintenanceService.ts';
+import { maintenanceIncludeOverdue } from './maintenanceSummary.ts';
 import {
   applyOrganizationProfilePatch,
   OrgProfilePatchError,
@@ -1048,19 +1049,6 @@ async function toolListFinanceBookings(
       }),
     },
   };
-}
-
-/**
- * Date-bounded maintenance requests are period-only unless the caller asks for the
- * unfinished backlog. No dates keeps the workspace default (include overdue).
- */
-function maintenanceIncludeOverdue(
-  args: Record<string, unknown>,
-  from: string | null,
-  to: string | null
-): boolean {
-  if (typeof args.includeOverdue === 'boolean') return args.includeOverdue;
-  return !(from || to);
 }
 
 async function toolGetMaintenanceSummary(

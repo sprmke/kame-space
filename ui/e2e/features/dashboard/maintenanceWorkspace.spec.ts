@@ -48,6 +48,28 @@ async function openDateRange(page: Page) {
 }
 
 test.describe('@ci maintenance workspace', () => {
+  // The cookie bar covers the calendar's last week, so today is not clickable late in the month.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('kh-cookie-consent', 'declined'));
+  });
+
+  test('Mark done warns when someone else already completed the reminder', async ({ page }) => {
+    await installPropertyTeamRbacMocks(page, 'full_access');
+    const { items } = await installMaintenanceMocks(page);
+    await page.goto(teamRbacPaths.maintenance);
+    const row = page.locator('tr', { hasText: 'Deep clean kitchen' });
+    await expect(row.getByText('Overdue')).toBeVisible({ timeout: 20_000 });
+
+    const saved = '2026-12-01T04:00:00.000Z';
+    items.find((item) => item.id === 'rem-3')!.completed_at = saved;
+    await row.getByRole('button', { name: /done/i }).first().click();
+
+    await expect(
+      page.getByText('This reminder changed since you loaded it. Refresh and try again.')
+    ).toBeVisible();
+    expect(items.find((item) => item.id === 'rem-3')!.completed_at).toBe(saved);
+  });
+
   test('shows totals and per-row Done, Pending and Overdue state', async ({ page }) => {
     await openMaintenance(page);
 

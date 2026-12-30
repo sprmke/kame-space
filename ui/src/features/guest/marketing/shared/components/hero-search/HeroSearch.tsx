@@ -652,6 +652,8 @@ export function HeroSearch({
     const onPointerDown = (event: MouseEvent | TouchEvent) => {
       const target = event.target as Node | null;
       if (rootRef.current && target && !rootRef.current.contains(target)) {
+        /* The guest pressed something else: leave focus where they put it. */
+        lastLiftedFieldRef.current = null;
         setActiveField(null);
       }
     };

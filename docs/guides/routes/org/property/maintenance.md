@@ -34,7 +34,7 @@ Single-page maintenance view (no tabs), structured like Finance.
 - **Mobile (`max-lg`):** search + refine icon (sheet: status / category / telegram / sort / per-page) + view toggle.
 - **Desktop (`lg+`):** **Status** · **Filters** (category / telegram; nested selects stay open inside Filters and match trigger width) · **search (flex)** · sort · per-page · **View**
 
-Status (**Overdue / Pending / Completed**), category, and Telegram filters apply **client-side** on items already loaded for the period; search uses the API `q` param. List/card views paginate filtered results; calendar shows all matching rows for the period. The API merges every unfinished row older than `from` (cursor-paged, no truncation) so overdue work does not age out when the month changes.
+Status (**Overdue / Pending / Completed**), category, and Telegram filters apply **client-side** on items already loaded for the period; search uses the API `q` param. List/card views paginate filtered results; calendar shows all matching rows for the period. The API reads the period and every unfinished row older than `from` in pages, so a long list is never cut off and overdue work does not age out when the month changes.
 
 **Default sort is Due soonest** (oldest scheduled first, label tie-break). Newest scheduled, Label A–Z, and Label Z–A remain available.
 

@@ -1,0 +1,162 @@
+import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+
+import { callFunction, OWN } from '../harness/agentAccess.ts';
+
+/*
+ * The real `maintenance-items` handler against an in-memory `maintenance_items` table that caps
+ * every answer at 1,000 rows, as PostgREST does (`max_rows` in `supabase/config.toml`).
+ */
+
+type Row = Record<string, unknown>;
+const MAX_ROWS = 1000;
+const ROW_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+let table: Row[] = [];
+
+function item(over: Row): Row {
+  return {
+    id: ROW_ID,
+    property_id: OWN.property,
+    label: 'Deep clean',
+    category: 'Cleaning',
+    scheduled_on: '2026-10-01',
+    notes: 'Bring the ladder',
+    recurrence_series_id: null,
+    recurrence_interval: null,
+    completed_at: null,
+    created_at: '2026-10-01T00:00:00.000Z',
+    updated_at: '2026-10-01T00:00:00.000Z',
+    ...over,
+  };
+}
+
+function matches(row: Row, column: string, filter: string): boolean {
+  const [op, ...rest] = filter.split('.');
+  const wanted = rest.join('.');
+  const value = row[column];
+  if (op === 'is') return value === null;
+  if (value === null || value === undefined) return false;
+  if (op === 'eq') return String(value) === wanted;
+  if (op === 'gt') return String(value) > wanted;
+  if (op === 'gte') return String(value) >= wanted;
+  if (op === 'lt') return String(value) < wanted;
+  if (op === 'lte') return String(value) <= wanted;
+  throw new Error(`unsupported filter ${column}=${filter}`);
+}
+
+/** `(scheduled_on.gt.D,and(scheduled_on.eq.D,id.gt.X))`, the only `or` this handler sends. */
+function matchesCursor(row: Row, or: string): boolean {
+  const cursor = or.match(
+    /^\((\w+)\.(\w+)\.([^,]+),and\((\w+)\.eq\.([^,]+),id\.(\w+)\.([^)]+)\)\)$/
+  );
+  if (!cursor) throw new Error(`unsupported or=${or}`);
+  const [, column, op, value, tieColumn, tieValue, idOp, id] = cursor;
+  return (
+    matches(row, column, `${op}.${value}`) ||
+    (matches(row, tieColumn, `eq.${tieValue}`) && matches(row, 'id', `${idOp}.${id}`))
+  );
+}
+
+function selectRows(query: URLSearchParams): Row[] {
+  const found = table.filter((row) =>
+    [...query].every(([column, filter]) => {
+      if (['select', 'order', 'limit'].includes(column)) return true;
+      return column === 'or' ? matchesCursor(row, filter) : matches(row, column, filter);
+    })
+  );
+  const order = (query.get('order') ?? '').split(',').filter(Boolean);
+  found.sort((a, b) => {
+    for (const part of order) {
+      const [column, direction] = part.split('.');
+      const compared = String(a[column]).localeCompare(String(b[column]));
+      if (compared) return direction === 'desc' ? -compared : compared;
+    }
+    return 0;
+  });
+  return found.slice(0, Math.min(MAX_ROWS, Number(query.get('limit') ?? MAX_ROWS)));
+}
+
+const otherTables = globalThis.fetch;
+globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const request = new Request(input, init);
+  const url = new URL(request.url);
+  if (url.pathname !== '/rest/v1/maintenance_items') return otherTables(request);
+  const found = selectRows(url.searchParams);
+  if (request.method === 'PATCH') {
+    const patch = await request.json();
+    found.forEach((row) => Object.assign(row, patch));
+  }
+  const single = (request.headers.get('accept') ?? '').includes('vnd.pgrst.object');
+  if (single && found.length === 0) {
+    return Response.json(
+      { code: 'PGRST116', details: 'The result contains 0 rows', message: 'no rows' },
+      { status: 406 }
+    );
+  }
+  return Response.json(single ? found[0] : found);
+}) as typeof fetch;
+
+const session = { token: 'browser-session', query: { property_id: OWN.property } };
+const patchItem = (body: Row) =>
+  callFunction('maintenance-items', { ...session, method: 'PATCH', body: { id: ROW_ID, ...body } });
+const list = async (query: Record<string, string> = {}): Promise<Row[]> => {
+  const response = await callFunction('maintenance-items', {
+    ...session,
+    query: { ...session.query, ...query },
+  });
+  assertEquals(response.status, 200);
+  return (await response.json()).data;
+};
+const backlog = (count: number, over: Row = {}) =>
+  Array.from({ length: count }, (_, i) =>
+    item({
+      id: `row-${String(i).padStart(5, '0')}`,
+      scheduled_on: `2026-0${1 + (i % 9)}-15`,
+      ...over,
+    })
+  );
+const uniqueIds = (rows: Row[]) => new Set(rows.map((row) => row.id)).size;
+
+Deno.test('Mark done saves the completion and keeps the other fields', async () => {
+  table = [item({ label: 'Renamed by a co-host' })];
+  const response = await patchItem({ marked_complete: true, expected_completed_at: null });
+  assertEquals(response.status, 200);
+  assertEquals(typeof table[0].completed_at, 'string');
+  assertEquals(table[0].label, 'Renamed by a co-host');
+  assertEquals(table[0].notes, 'Bring the ladder');
+});
+
+Deno.test('Undo clears the completion the host last saw', async () => {
+  const seen = '2026-12-01T04:00:00.000+00:00';
+  table = [item({ completed_at: seen })];
+  const response = await patchItem({ marked_complete: false, expected_completed_at: seen });
+  assertEquals(response.status, 200);
+  assertEquals(table[0].completed_at, null);
+});
+
+Deno.test('a completion that changed since the host loaded it answers 409', async () => {
+  const saved = '2026-12-01T04:00:00.000+00:00';
+  table = [item({ completed_at: saved })];
+  const response = await patchItem({ marked_complete: true, expected_completed_at: null });
+  assertEquals(response.status, 409);
+  assertEquals(
+    (await response.json()).error,
+    'This reminder changed since you loaded it. Refresh and try again.'
+  );
+  assertEquals(table[0].completed_at, saved);
+});
+
+Deno.test('a period returns its whole overdue backlog, once each', async () => {
+  table = backlog(1201);
+  const rows = await list({ from: '2026-12-01', to: '2026-12-31' });
+  assertEquals(rows.length, 1201);
+  assertEquals(uniqueIds(rows), 1201);
+});
+
+Deno.test('All dates returns more rows than one database page, newest first', async () => {
+  table = backlog(1201, { completed_at: '2026-10-02T00:00:00.000Z' });
+  const rows = await list();
+  assertEquals(rows.length, 1201);
+  assertEquals(uniqueIds(rows), 1201);
+  const dates = rows.map((row) => String(row.scheduled_on));
+  assertEquals(dates, [...dates].sort().reverse());
+});

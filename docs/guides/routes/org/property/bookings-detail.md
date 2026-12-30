@@ -316,10 +316,8 @@ Property-scoped admin session + allow list (`RequireAdmin` / org context). Route
 
 A viewer without `bookings.detail.stay:edit` sees **Restricted** instead of the saved door code, and a
 viewer without `bookings.detail.workflow:edit` gets a "View only" note where the review gate would be.
-For property-scoped full-row reads, `get-booking` also nulls the door code, the refund bank fields and
-the guest access tokens for callers missing those leaves (`_shared/bookingPayload.ts`), so the payload
-never carries what the surface hides. Org- and parking-scoped full-row reads do not apply this
-projection and return the unredacted row.
+On this page `get-booking` also nulls the door code, the refund bank fields and the guest access tokens
+for callers missing those leaves (`_shared/bookingPayload.ts`).
 
 **Edit booking** only appears when at least one Stay/Guests/Parking/Pets leaf is granted; the edit form only shows those tabs. Progress rail **status** mutations require `bookings.detail.workflow:edit`. Progress **pricing / settlement fields** are read-only without `bookings.detail.pricing:edit` (even when workflow edit is granted). Legacy stored ids `bookings:edit` / `bookings:workflow` still expand to the equivalent leaf set.
 

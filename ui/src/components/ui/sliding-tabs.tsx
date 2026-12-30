@@ -116,6 +116,17 @@ export function SlidingTabsList({
 
   const listCtx = React.useMemo(() => ({ setItemRef, size }), [setItemRef, size]);
 
+  /* One tab stop: the selected tab, or the first usable one when the selected tab is gone or
+   * disabled, so the strip is always reachable. Runs every render because the tabs can change. */
+  React.useLayoutEffect(() => {
+    const tabs = Array.from(
+      containerRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []
+    );
+    const enabled = tabs.filter((tab) => !tab.disabled);
+    const stop = enabled.find((tab) => tab.getAttribute('aria-selected') === 'true') ?? enabled[0];
+    for (const tab of tabs) tab.tabIndex = tab === stop ? 0 : -1;
+  });
+
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     onKeyDown?.(event);
     if (event.defaultPrevented) return;
@@ -186,7 +197,6 @@ export const SlidingTabsTrigger = React.forwardRef<HTMLButtonElement, SlidingTab
         type="button"
         role="tab"
         aria-selected={active}
-        tabIndex={disabled ? -1 : active ? 0 : -1}
         disabled={disabled}
         onClick={(event) => {
           onClick?.(event);
@@ -206,21 +216,17 @@ export const SlidingTabsTrigger = React.forwardRef<HTMLButtonElement, SlidingTab
   }
 );
 
-type SlidingTabsContentProps = React.HTMLAttributes<HTMLDivElement> & {
+type SlidingTabsContentProps = {
   value: string;
   children: React.ReactNode;
+  className?: string;
 };
 
-export function SlidingTabsContent({
-  value,
-  children,
-  className,
-  ...props
-}: SlidingTabsContentProps) {
+export function SlidingTabsContent({ value, children, className }: SlidingTabsContentProps) {
   const { value: activeValue } = useSlidingTabsContext();
   if (activeValue !== value) return null;
   return (
-    <div role="tabpanel" className={className} {...props}>
+    <div role="tabpanel" className={className}>
       {children}
     </div>
   );

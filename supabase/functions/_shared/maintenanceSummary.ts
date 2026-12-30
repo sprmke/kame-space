@@ -56,3 +56,16 @@ export function summarizeMaintenanceItems(
     byCategory,
   };
 }
+
+/**
+ * Date-bounded maintenance requests are period-only unless the caller asks for the
+ * unfinished backlog. No dates keeps the workspace default (include overdue).
+ */
+export function maintenanceIncludeOverdue(
+  args: Record<string, unknown>,
+  from: string | null,
+  to: string | null
+): boolean {
+  if (typeof args.includeOverdue === 'boolean') return args.includeOverdue;
+  return !(from || to);
+}

@@ -113,8 +113,8 @@ function appendOverviewSection(
     y,
     'Summary',
     hasRowFilters
-      ? 'Totals for all reminders in the selected period; filters below apply to the reminder list only'
-      : 'Totals for the selected period'
+      ? 'Totals for the selected period and older overdue reminders; filters below apply to the reminder list only'
+      : 'Totals for the selected period and older overdue reminders'
   );
   y += 2;
   const kpis: PdfKpiItem[] = [
