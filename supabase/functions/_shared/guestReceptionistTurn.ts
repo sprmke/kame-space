@@ -9,6 +9,7 @@
 import { withToolTimeout } from './ai/agent/toolTimeout.ts';
 import type { AiFeature } from './aiModelRouter.ts';
 import { generateWithTools, type GeminiContent, type GeminiContentPart } from './ai/llmTools.ts';
+import { modelPartsFrom } from './ai/toolAdapters.ts';
 import {
   buildGuestReceptionistTurnPrompt,
   GUEST_RECEPTIONIST_TURN_PROMPT,
@@ -88,7 +89,7 @@ function isGuestToolCall(call: {
  * functionResponse. If a non-guest-tool call or the per-round cap dropped any call, resending the
  * full, unfiltered modelParts would put a functionCall in history with no matching response, and
  * Gemini rejects the next round outright — so fall back to a synthetic reconstruction that is
- * guaranteed to match `calls` 1:1, even though it loses the real signature for this round.
+ * guaranteed to match `calls` 1:1, with Google's skip-validation value instead.
  */
 export function safeModelPartsForRound(
   modelParts: GeminiContentPart[] | undefined,
@@ -98,7 +99,7 @@ export function safeModelPartsForRound(
   if (modelParts && modelParts.length > 0 && calls.length === rawToolCallCount) {
     return modelParts;
   }
-  return calls.map((c) => ({ functionCall: { name: c.name, args: c.arguments } }));
+  return modelPartsFrom(null, calls);
 }
 
 /**

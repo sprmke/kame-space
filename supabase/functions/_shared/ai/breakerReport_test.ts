@@ -1,9 +1,11 @@
 /** Own file: the shared service client keeps the first `fetch` it sees, so every test uses `stub`. */
 import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
+import { enforceChainOverrides } from '../aiModelRouter.ts';
 import { reportBreakerTrip } from './breakerReport.ts';
 import { resetBreakersForTests } from './chainRunner.ts';
 import { generateText, type LlmRequest } from './llmClient.ts';
+import { generateWithTools } from './llmTools.ts';
 
 const ENV: Record<string, string | null> = {
   SUPABASE_URL: 'https://db.test',
@@ -13,6 +15,7 @@ const ENV: Record<string, string | null> = {
   OPENAI_API_KEY: null,
   GEMINI_API_KEY: null,
   GROQ_API_KEY: null,
+  AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT: 'anthropic,gemini_free',
 };
 
 const request: LlmRequest = {
@@ -94,6 +97,17 @@ Deno.test('a provider out of credit is saved for the health page', async () => {
   assertEquals(
     [row.probe_id, row.status, row.detail],
     ['ai_breaker.anthropic:claude-haiku-5-5:quota_exhausted', 'warn', 'quota_exhausted']
+  );
+});
+
+Deno.test('a tool round reports its trips too', async () => {
+  enforceChainOverrides(true);
+  const rows = await savedRows(() =>
+    generateWithTools({ ...request, user: 'Hi', feature: 'dashboard_assistant' })
+  ).finally(() => enforceChainOverrides(false));
+  assertEquals(
+    rows.map((row) => row.probe_id),
+    ['ai_breaker.anthropic:claude-sonnet-5-5:quota_exhausted']
   );
 });
 

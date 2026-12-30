@@ -2,7 +2,7 @@
  * `request_tools`: a meta-tool that lets the dashboard assistant widen its own tool set mid-turn,
  * for when the router under-matched (e.g. a pricing question comes up while answering an inbox
  * question). The round loop keeps running with the widened set for every later round of the
- * same turn — no mid-turn model switch, so Gemini thought signatures stay valid.
+ * same turn.
  *
  * This is not a security boundary: every tool already re-checks its own permission and plan
  * entitlement at call time (`resolveTargetProperty`, `requirePropertyPermissionAndFeature`, …).
