@@ -1,13 +1,20 @@
 import { describe, expect, test } from 'bun:test';
 
-import { waitForProductionDeploy } from './wait-for-production-deploy.mjs';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { positiveSeconds, waitForProductionDeploy } from './wait-for-production-deploy.mjs';
 
 const REPO = 'sprmke/kame-space';
 const SHA = '9231cf79690a8b783a703048fb5c991fecd7246c';
+const NEWER_SHA = 'e181540e9000000000000000000000000000000a';
+const OLDER_SHA = '5d315623b000000000000000000000000000000b';
 
 /**
  * Fake GitHub API. `rounds` is one entry per poll: the deployments list and the
- * newest-first statuses per deployment id that the API returns on that poll.
+ * newest-first statuses per deployment id that the API returns on that poll. `others` holds
+ * other commits' deployments, which only the list by environment returns.
  */
 function fakeGitHub(rounds) {
   let poll = -1;
@@ -15,6 +22,13 @@ function fakeGitHub(rounds) {
   const fetchImpl = async (url, init) => {
     calls.push({ url, init });
     const path = new URL(url).pathname;
+    if (path.includes('/compare/')) {
+      return Response.json({ status: path.endsWith(NEWER_SHA) ? 'ahead' : 'behind' });
+    }
+    if (path.endsWith('/deployments') && !new URL(url).searchParams.has('sha')) {
+      const { deployments = [], others = [] } = rounds[Math.max(poll, 0)];
+      return Response.json([...others, ...deployments]);
+    }
     if (path.endsWith('/deployments')) {
       poll = Math.min(poll + 1, rounds.length - 1);
       const round = rounds[poll];
@@ -40,9 +54,9 @@ function clock() {
   };
 }
 
-const production = (id, environment = 'Production') => ({
+const production = (id, environment = 'Production', sha = SHA) => ({
   id,
-  sha: SHA,
+  sha,
   environment,
   created_at: `2026-12-06T05:${String(id).padStart(2, '0')}:00Z`,
 });
@@ -149,6 +163,52 @@ describe('waitForProductionDeploy', () => {
     expect((await promise).superseded).toBe(false);
   });
 
+  // Vercel leaves a replaced deployment at `success`; nothing marks it `inactive`.
+  test('a successful deployment is superseded once a newer release is live', async () => {
+    const { promise } = run([
+      {
+        deployments: [production(1)],
+        others: [production(3, 'Production', NEWER_SHA)],
+        statuses: { 1: [{ state: 'success' }], 3: [{ state: 'success' }] },
+      },
+    ]);
+    expect((await promise).superseded).toBe(true);
+  });
+
+  test('a newer release that failed or is not Production does not supersede', async () => {
+    const { promise } = run([
+      {
+        deployments: [production(2)],
+        others: [
+          production(9, 'production', NEWER_SHA),
+          production(8, 'Production', NEWER_SHA),
+          production(1, 'Production', OLDER_SHA),
+        ],
+        statuses: {
+          9: [{ state: 'success' }],
+          8: [{ state: 'failure' }],
+          2: [{ state: 'success' }],
+          1: [{ state: 'success' }],
+        },
+      },
+    ]);
+    expect((await promise).superseded).toBe(false);
+  });
+
+  test('a commit Vercel never built is superseded when a later commit is live', async () => {
+    const older = production(1, 'Production', OLDER_SHA);
+    const { promise, c } = run([
+      { deployments: [], others: [older], statuses: { 1: [{ state: 'success' }] } },
+      {
+        deployments: [],
+        others: [older, production(2, 'Production', NEWER_SHA)],
+        statuses: { 1: [{ state: 'success' }], 2: [{ state: 'success' }] },
+      },
+    ]);
+    expect((await promise).superseded).toBe(true);
+    expect(c.slept).toEqual([15_000]);
+  });
+
   test('the last sleep stops at the time limit', async () => {
     const { promise, c } = run([{ deployments: [] }], { timeoutMs: 40_000 });
     await expect(promise).rejects.toThrow(/after 40s/);
@@ -213,5 +273,89 @@ describe('waitForProductionDeploy', () => {
     });
     await expect(promise).rejects.toThrow(/No successful Production deployment/);
     expect(seenSignal.aborted).toBe(true);
+  });
+});
+
+describe('positiveSeconds', () => {
+  test('uses the default when unset and rejects anything that is not a positive number', () => {
+    expect(positiveSeconds('WAIT_POLL_SECONDS', undefined, 15)).toBe(15);
+    expect(positiveSeconds('WAIT_POLL_SECONDS', '20', 15)).toBe(20);
+    for (const raw of ['abc', '15m', '0', '-5', 'Infinity']) {
+      expect(() => positiveSeconds('WAIT_POLL_SECONDS', raw, 15)).toThrow(/WAIT_POLL_SECONDS/);
+    }
+  });
+});
+
+describe('web-probe.yml', () => {
+  const workflow = Bun.YAML.parse(
+    readFileSync(new URL('../../.github/workflows/web-probe.yml', import.meta.url), 'utf8')
+  );
+
+  test('a second release does not cancel the checks of the first', () => {
+    expect(workflow.concurrency.group).toBe(
+      "web-probe-${{ github.event_name == 'push' && github.sha || 'live' }}"
+    );
+  });
+
+  /**
+   * Runs the real probe step in bash. The fake `node` logs each call and answers from `live`
+   * (one word per attempt: live, superseded or error) and `probe` (exit codes).
+   */
+  async function runProbeStep({ live, probe, sha = SHA }) {
+    const dir = mkdtempSync(join(tmpdir(), 'web-probe-'));
+    writeFileSync(join(dir, 'live'), `${live.join('\n')}\n`);
+    writeFileSync(join(dir, 'probe'), `${probe.join('\n')}\n`);
+    const fakeNode = `#!/bin/bash
+next() { head -n 1 "${dir}/$1"; sed 1d "${dir}/$1" > "${dir}/$1.rest"; mv "${dir}/$1.rest" "${dir}/$1"; }
+if [[ "$1" == *wait-for-production-deploy.mjs ]]; then
+  echo wait >> "${dir}/calls"
+  answer=$(next live)
+  [ "$answer" = error ] && exit 1
+  [ "$answer" = superseded ] && echo superseded=true >> "$GITHUB_OUTPUT" || echo superseded=false >> "$GITHUB_OUTPUT"
+  exit 0
+fi
+echo probe >> "${dir}/calls"
+exit "$(next probe)"
+`;
+    writeFileSync(join(dir, 'node'), fakeNode);
+    writeFileSync(join(dir, 'sleep'), '#!/bin/bash\n');
+    writeFileSync(join(dir, 'calls'), '');
+    chmodSync(join(dir, 'node'), 0o755);
+    chmodSync(join(dir, 'sleep'), 0o755);
+    const step = workflow.jobs.probe.steps.find((s) => s.name === 'Probe kamespace.com');
+    const proc = Bun.spawn(['bash', '-e', '-c', step.run], {
+      env: { PATH: `${dir}:/usr/bin:/bin`, RUNNER_TEMP: dir, DEPLOY_SHA: sha },
+      stdout: 'ignore',
+      stderr: 'ignore',
+    });
+    const code = await proc.exited;
+    return { code, calls: readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n') };
+  }
+
+  test('each attempt confirms the release is still live before probing', async () => {
+    expect(await runProbeStep({ live: ['live', 'live'], probe: [1, 0] })).toEqual({
+      code: 0,
+      calls: ['wait', 'probe', 'wait', 'probe'],
+    });
+  });
+
+  test('stops without a verdict when a newer release went live between attempts', async () => {
+    expect(await runProbeStep({ live: ['live', 'superseded'], probe: [1, 0] })).toEqual({
+      code: 0,
+      calls: ['wait', 'probe', 'wait'],
+    });
+  });
+
+  test('never passes on a probe it could not tie to this release', async () => {
+    const { code, calls } = await runProbeStep({ live: Array(8).fill('error'), probe: [0] });
+    expect(code).toBe(1);
+    expect(calls).toEqual(Array(8).fill('wait'));
+  });
+
+  test('manual and weekly runs probe whatever is live', async () => {
+    expect(await runProbeStep({ live: [], probe: [0], sha: '' })).toEqual({
+      code: 0,
+      calls: ['probe'],
+    });
   });
 });

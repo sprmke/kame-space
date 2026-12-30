@@ -279,13 +279,16 @@ live within 15 minutes. Then it probes up to eight times, one minute apart, so a
 fails on the ~2 minute window right at promote where the new `index.html` is live but some of
 its chunks still 404 at the edge. Manual and weekly runs skip the wait and check whatever is
 live. The `seo-audit` job waits the same way before its crawl.
-When a newer release has already replaced the pushed commit, both jobs skip their checks and
-leave the live site to that release's own run.
+Each release has its own run, and a later push does not cancel it. When a newer successful
+`Production` deployment has replaced the pushed commit, both jobs stop without checking and
+leave the live site to that release's own run. The probe confirms this again before every
+attempt.
 
 How the wait reads Vercel: the Git integration posts a GitHub deployment in the environment
 named exactly `Production` (capital P; the Supabase deploy job's `production` environment is a
 different one), and only once the build has finished, with a single `success` or `failure`
-status. Until then "no deployment yet" means it is still building. The step needs only
+status. Until then "no deployment yet" means it is still building. A replaced deployment keeps
+its `success` status, so the wait compares it with the newest successful one. The step needs only
 `deployments: read` on the workflow token; no Vercel token.
 
 Checks added for these failures:

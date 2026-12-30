@@ -6,7 +6,9 @@
 // creates the GitHub deployment only when the build finishes, with one `success` or
 // `failure` status. The Supabase deploy job uses a lowercase `production` environment for
 // `develop`, so the match is exact and case-sensitive. Until the deployment exists the
-// commit is still building, so "no deployment yet" means keep waiting.
+// commit is still building, so "no deployment yet" means keep waiting. A deployment that a
+// newer release replaced keeps its `success` status, so "is it still the live one" is read
+// from the newest successful Production deployment instead.
 //
 // Usage (CI): GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/repo DEPLOY_SHA=<sha> \
 //   node scripts/deploy/wait-for-production-deploy.mjs
@@ -59,11 +61,19 @@ const transient = (err) =>
   err instanceof RequestTimeout ||
   (err instanceof ApiError && (err.status >= 500 || err.status === 429));
 
+export function positiveSeconds(name, raw, fallback) {
+  const value = Number(raw || fallback);
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new Error(`${name} must be a positive number of seconds, got "${raw}".`);
+  }
+  return value;
+}
+
 /**
  * Resolves with `{ state, superseded, deploymentId, url }` once the newest deployment of `sha`
- * in `environment` reports success, or `inactive` (`superseded: true`: a newer deployment took
- * its place, so the live site is another build). Rejects when it reports failure or error, when the API
- * refuses the token, or when `timeoutMs` passes.
+ * in `environment` reports success. `superseded: true` means the live site is another, newer
+ * release. Rejects when it reports failure or error, when the API refuses the token, or when
+ * `timeoutMs` passes.
  */
 export async function waitForProductionDeploy({
   repo,
@@ -87,6 +97,45 @@ export async function waitForProductionDeploy({
         'Check the Vercel dashboard for a stuck or skipped build.'
     );
 
+  const latestStatus = async (id) => {
+    const statusesUrl = `${API}/repos/${repo}/deployments/${id}/statuses?per_page=1`;
+    const [status] = await getJson(fetchImpl, token, statusesUrl, requestLimit());
+    return status;
+  };
+
+  const aheadOfSha = new Map();
+  const isAhead = async (other) => {
+    if (!aheadOfSha.has(other)) {
+      const compareUrl = `${API}/repos/${repo}/compare/${sha}...${other}`;
+      const { status } = await getJson(fetchImpl, token, compareUrl, requestLimit());
+      aheadOfSha.set(other, status === 'ahead');
+    }
+    return aheadOfSha.get(other);
+  };
+
+  /**
+   * The successful deployment of another commit that replaced this one, if any. Without a
+   * deployment of its own (`ownId` undefined: still building, or skipped by Vercel because a
+   * later commit was queued), only a later commit counts.
+   */
+  const findReplacement = async (ownId) => {
+    const url = `${API}/repos/${repo}/deployments?environment=${environment}&per_page=100`;
+    const others = (await getJson(fetchImpl, token, url, requestLimit()))
+      .filter((d) => d.environment === environment && d.sha !== sha)
+      .sort((a, b) => b.id - a.id);
+    for (const other of others) {
+      const newer = ownId === undefined ? await isAhead(other.sha) : other.id > ownId;
+      if (!newer) return null;
+      if ((await latestStatus(other.id))?.state === 'success') return other;
+    }
+    return null;
+  };
+
+  const supersededBy = (other) => {
+    log(`${environment} is now ${other.sha} (deployment ${other.id}), not ${sha}.`);
+    return { state: 'superseded', superseded: true, deploymentId: other.id, url: null };
+  };
+
   for (;;) {
     if (now() >= deadline) throw timeoutError();
     try {
@@ -95,13 +144,16 @@ export async function waitForProductionDeploy({
         .sort((a, b) => b.id - a.id);
       const latest = deployments[0];
       if (!latest) {
+        const replacement = await findReplacement();
+        if (replacement) return supersededBy(replacement);
         log(`No ${environment} deployment of ${sha} yet; Vercel is still building.`);
       } else {
-        const statusesUrl = `${API}/repos/${repo}/deployments/${latest.id}/statuses?per_page=1`;
-        const [status] = await getJson(fetchImpl, token, statusesUrl, requestLimit());
+        const status = await latestStatus(latest.id);
         const state = status?.state ?? 'pending';
         const link = status?.log_url || status?.target_url || status?.environment_url || '';
         if (DONE_OK.has(state)) {
+          const replacement = await findReplacement(latest.id);
+          if (replacement) return supersededBy(replacement);
           log(`${environment} deployment ${latest.id} of ${sha} is ${state}. ${link}`.trim());
           return {
             state,
@@ -138,8 +190,9 @@ async function main() {
       sha: DEPLOY_SHA,
       token: GITHUB_TOKEN,
       environment: process.env.DEPLOY_ENVIRONMENT || 'Production',
-      timeoutMs: Number(process.env.WAIT_TIMEOUT_SECONDS || 900) * 1000,
-      pollMs: Number(process.env.WAIT_POLL_SECONDS || 15) * 1000,
+      timeoutMs:
+        positiveSeconds('WAIT_TIMEOUT_SECONDS', process.env.WAIT_TIMEOUT_SECONDS, 900) * 1000,
+      pollMs: positiveSeconds('WAIT_POLL_SECONDS', process.env.WAIT_POLL_SECONDS, 15) * 1000,
     });
     if (superseded) {
       console.log('::notice::A newer release replaced this one; its own run checks the live site.');

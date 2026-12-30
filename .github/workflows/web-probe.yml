@@ -19,9 +19,10 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Release-triggered runs wait for promotion and must not be cancelled by a manual or
-  # weekly live-only run that would probe the outgoing build. Keep the scopes separate.
-  group: web-probe-${{ github.event_name == 'push' && 'release' || 'live' }}
+  # One group per release commit: a later push must not cancel this release's checks, because
+  # its own deploy may fail and leave this release live. A replaced release ends early instead.
+  # Manual and weekly runs share one group of their own.
+  group: web-probe-${{ github.event_name == 'push' && github.sha || 'live' }}
   cancel-in-progress: true
 
 # deployments: read lets the wait step read the GitHub deployments Vercel posts.
@@ -54,13 +55,28 @@ jobs:
       # new index.html is live while some of its chunks still 404 at the edge (observed
       # 2026-11-04: 129/529 for ~2 min), which is exactly the stale-chunk crash. Keep
       # retrying past that window instead of failing on it.
+      # Each attempt after a push first confirms this release is still the live one.
       - name: Probe kamespace.com
         if: steps.wait.outputs.superseded != 'true'
         env:
           PREVIEW_URL: https://kamespace.com
+          GITHUB_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ github.event_name == 'push' && github.sha || '' }}
+          WAIT_TIMEOUT_SECONDS: '60'
         run: |
           for attempt in $(seq 1 8); do
             echo "probe attempt $attempt"
+            if [ -n "$DEPLOY_SHA" ]; then
+              live="$RUNNER_TEMP/live-$attempt"
+              if ! GITHUB_OUTPUT="$live" node scripts/deploy/wait-for-production-deploy.mjs; then
+                echo "could not confirm which release is live"
+                sleep 60
+                continue
+              fi
+              if grep -q 'superseded=true' "$live"; then
+                exit 0
+              fi
+            fi
             if node scripts/performance/verify-deployed-preview.mjs; then
               exit 0
             fi
