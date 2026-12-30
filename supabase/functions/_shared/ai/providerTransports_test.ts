@@ -605,3 +605,17 @@ Deno.test('a good answer that breaks off is asked again only when the caller say
     assertEquals(calls.length, 2);
   })
 );
+
+Deno.test('transport - an odd error body is a failure of the provider, not a crash', async () => {
+  for (const body of [null, { error: { message: { text: 'busy' } } }, { error: 'busy' }]) {
+    await withEnv({}, async () => {
+      globalThis.fetch = (() =>
+        Promise.resolve(Response.json(body, { status: 500 }))) as typeof fetch;
+      const err = await assertRejects(
+        () => chatCompletion('groq', ['gq'], {}, { timeoutMs: 1_000, attemptsPerKey: 1 }),
+        AiProviderError
+      );
+      assertEquals([err.code, err.message], ['provider_error', 'groq API returned 500']);
+    });
+  }
+});
