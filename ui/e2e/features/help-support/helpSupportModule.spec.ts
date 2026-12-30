@@ -273,6 +273,44 @@ test.describe('@ci help & support module', () => {
     await expect(page.getByText('Pick a ticket')).toBeHidden();
   });
 
+  test('Try again on the ticket list keeps the open thread and its unsent reply', async ({
+    page,
+  }) => {
+    await installHelpSupportMocks(page);
+    let down = true;
+    await page.route('**/functions/v1/list-support-tickets**', async (route) => {
+      if (down) {
+        return route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: '{"success":false,"error":"tickets_unavailable"}',
+        });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return route.fallback();
+    });
+    await gotoHelp(page, `${HELP_E2E_PROPERTY_PATH}/tickets/${TICKET_OPEN}`);
+    const retry = page.getByRole('button', { name: 'Try again' });
+    await expect(retry).toBeVisible({ timeout: 30_000 });
+    const reply = page.getByRole('textbox', { name: 'Reply' });
+    await reply.fill('Still broken after the update');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'form.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgo=', 'base64'),
+    });
+    const attached = page.getByRole('button', { name: /^Remove .+/ });
+    await expect(attached).toBeVisible();
+
+    down = false;
+    await retry.click();
+    await expect(page.getByRole('status', { name: 'Loading tickets' })).toBeVisible();
+    await expect(reply).toHaveValue('Still broken after the update');
+    await expect(page.getByText('Two invoices for the same month')).toBeVisible();
+    await expect(reply).toHaveValue('Still broken after the update');
+    await expect(attached).toBeVisible();
+  });
+
   test('phone ticket thread keeps the conversation and the composer usable', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await installHelpSupportMocks(page);

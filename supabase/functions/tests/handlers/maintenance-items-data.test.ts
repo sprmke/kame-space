@@ -13,6 +13,7 @@ const ROW_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 let table: Row[] = [];
 /** Runs between the handler's scope check and its write, like another host acting in that moment. */
 let beforeWrite: (() => void) | null = null;
+let beforeRead: (() => void) | null = null;
 
 function item(over: Row): Row {
   return {
@@ -83,6 +84,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(request.url);
   if (url.pathname !== '/rest/v1/maintenance_items') return otherTables(request);
   if (request.method === 'PATCH') beforeWrite?.();
+  if (request.method === 'GET') beforeRead?.();
   const found = selectRows(url.searchParams);
   if (request.method === 'PATCH') {
     const patch = await request.json();
@@ -155,6 +157,47 @@ Deno.test('editing a reminder deleted in that moment does not claim it changed',
   beforeWrite = null;
   assertEquals(response.status, 404);
 });
+
+Deno.test('a reminder deleted before the service reads it answers 404', async () => {
+  table = [item({})];
+  let reads = 0;
+  beforeRead = () => {
+    reads += 1;
+    if (reads === 2) table = [];
+  };
+  const response = await patchItem({ notes: 'New note' });
+  beforeRead = null;
+  assertEquals(response.status, 404);
+});
+
+const REJECTED: Record<string, Row> = {
+  'only an id': {},
+  'only an expected completion': { expected_completed_at: null },
+  'a label that is not text': { label: 7, notes: 'New note' },
+  'a category that is not text': { category: null, notes: 'New note' },
+  'notes that are not text': { notes: 7 },
+  'a date that is not text': { scheduled_on: 7, notes: 'New note' },
+  'a completion that is not a boolean': { marked_complete: 'yes' },
+  'an expected completion for a series': {
+    marked_complete: true,
+    expected_completed_at: null,
+    scope: 'all',
+  },
+  'an expected completion with a new schedule': {
+    marked_complete: true,
+    expected_completed_at: null,
+    recurrence_interval: 'weekly',
+  },
+};
+for (const [name, body] of Object.entries(REJECTED)) {
+  Deno.test(`PATCH rejects ${name} and writes nothing`, async () => {
+    table = [item({ recurrence_series_id: 'series-1', recurrence_interval: 'monthly' })];
+    const before = structuredClone(table);
+    const response = await patchItem(body);
+    assertEquals(response.status, 400);
+    assertEquals(table, before);
+  });
+}
 
 Deno.test('a period returns its whole overdue backlog, once each', async () => {
   table = backlog(1201);

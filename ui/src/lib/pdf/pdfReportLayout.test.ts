@@ -88,6 +88,18 @@ describe('drawSectionEyebrow', () => {
     expect(doc.getNumberOfPages()).toBeGreaterThan(1);
     expect(y).toBeLessThanOrEqual(doc.internal.pageSize.getHeight());
   });
+
+  it('still ends when the reserved space is taller than a page', () => {
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const addPage = doc.addPage.bind(doc);
+    let pages = 0;
+    doc.addPage = ((...args: Parameters<typeof addPage>) => {
+      if (++pages > 50) throw new Error('never ends');
+      return addPage(...args);
+    }) as typeof doc.addPage;
+    drawSectionEyebrow(doc, 20, 'Reminders', 'one\ntwo\nthree', 400);
+    expect(pages).toBeLessThan(10);
+  });
 });
 
 describe('advanceSectionGap', () => {

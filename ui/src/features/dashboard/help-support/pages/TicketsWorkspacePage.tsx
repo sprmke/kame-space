@@ -31,7 +31,10 @@ import {
 import { MANAGED_PLAN_INQUIRY_SUBJECT } from '@/features/dashboard/plans/lib/planPresentation';
 
 import { bottomTabBarOffsetClassName } from '@/components/mobile/BottomTabBar';
-import { TicketsWorkspaceSkeleton } from '@/components/skeletons/TicketsWorkspaceSkeleton';
+import {
+  TicketRowsSkeleton,
+  TicketsWorkspaceSkeleton,
+} from '@/components/skeletons/TicketsWorkspaceSkeleton';
 import { Button } from '@/components/ui/button';
 import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { cn } from '@/lib/utils';
@@ -94,7 +97,7 @@ export function TicketsWorkspacePage({ basePathOverride }: TicketsWorkspacePageP
     [scope.channel, scope.orgSlug, scope.orgId, scope.propertyId, scope.parkingId]
   );
 
-  const { data, isPending, isError, refetch } = useSupportTickets();
+  const { data, isPending, isError, errorUpdateCount, refetch } = useSupportTickets();
   const tickets = data?.tickets ?? [];
   const firstTicketId = tickets[0]?.id;
   const listReady = !isPending && !isError;
@@ -109,6 +112,9 @@ export function TicketsWorkspacePage({ basePathOverride }: TicketsWorkspacePageP
     ticketCount: data ? data.tickets.length : undefined,
     hint: readTicketsWorkspaceLayoutHint(layoutStorageKey),
   });
+  /* Retrying a failed list beside an open thread: only the list pane may load. Replacing the
+   * workspace would unmount the thread and lose an unsent reply or attachment. */
+  const retryingBesideThread = isPending && errorUpdateCount > 0 && Boolean(visibleTicketId);
   /** A deep link to a ticket is a two-pane workspace even on a cold load. */
   const skeletonLayout = ticketId ? 'list' : loadState === 'ready' ? 'empty' : loadState;
   const showHeaderNew = Boolean(basePath) && !isEmpty && loadState !== 'empty';
@@ -248,7 +254,7 @@ export function TicketsWorkspacePage({ basePathOverride }: TicketsWorkspacePageP
     bottomTabBarOffsetClassName()
   );
 
-  if (loadState === 'empty' || loadState === 'list') {
+  if (loadState !== 'ready' && !retryingBesideThread) {
     return (
       <div className={workspaceShellClass}>
         <TicketsWorkspaceSkeleton layout={skeletonLayout} className="min-h-0 flex-1" />
@@ -324,6 +330,10 @@ export function TicketsWorkspacePage({ basePathOverride }: TicketsWorkspacePageP
                   </Button>
                 }
               />
+            ) : retryingBesideThread ? (
+              <div role="status" aria-busy="true" aria-label="Loading tickets">
+                <TicketRowsSkeleton />
+              </div>
             ) : isEmpty ? (
               <HelpEmptyState
                 icon={Ticket}

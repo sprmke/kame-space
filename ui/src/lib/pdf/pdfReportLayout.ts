@@ -252,10 +252,11 @@ export function drawSectionEyebrow(
 
   let index = 0;
   while (index < lines.length) {
-    const available = Math.floor((pageBottom - y) / lineHeight) + 1;
+    let available = Math.floor((pageBottom - y) / lineHeight) + 1;
     if (available <= 0) {
       y = startNewPage(doc);
-      continue;
+      /* Always draw a line on a fresh page, or a too large `minBottomAfter` would never end. */
+      available = Math.max(1, Math.floor((pageBottom - y) / lineHeight) + 1);
     }
     const chunk = lines.slice(index, index + available);
     doc.text(chunk, m, y);

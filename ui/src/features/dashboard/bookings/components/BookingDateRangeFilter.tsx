@@ -127,7 +127,9 @@ export function BookingDateRangeFilter({
       ? formatDateRangeDisplay(dateRange.from, dateRange.to, datePreset, {
           compact: compactChrome,
         })
-      : 'Date';
+      : hasRange
+        ? 'Date'
+        : 'All dates';
   const showLabelSkeleton = labelPending && !isActive;
 
   const triggerActive = isActive || open || calendarOpen;

@@ -68,12 +68,15 @@ test.describe('@ci maintenance workspace', () => {
       page.getByText('This reminder changed since you loaded it. Refresh and try again.')
     ).toBeVisible();
     expect(items.find((item) => item.id === 'rem-3')!.completed_at).toBe(saved);
+    // The list is read again, so the stale Mark done does not stay on screen.
+    await expect(row.getByText('Done', { exact: true })).toBeVisible();
   });
 
   test('Back returns to All dates instead of keeping this month', async ({ page }) => {
     await openMaintenance(page);
     await page.goto(`${teamRbacPaths.maintenance}?preset=all`);
     await expect(page.getByText('Deep clean kitchen')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'All dates', exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Maintenance' }).first().click();
     await expect(page.getByRole('button', { name: 'Previous period' })).toBeVisible();
 

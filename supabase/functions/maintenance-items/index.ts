@@ -18,6 +18,7 @@ import { serveAuthenticated } from '../_shared/serveEdge.ts';
 import { logAssetActivity } from '../_shared/assetActivity.ts';
 import { assertAssetRowInScope } from '../_shared/assetRowScope.ts';
 import {
+  hasWrongMaintenancePatchType,
   validateMaintenanceItemFields,
   validateMaintenanceItemPatchFields,
 } from '../_shared/maintenanceValidation.ts';
@@ -162,6 +163,7 @@ serveAuthenticated('maintenance-items', async (req, user) => {
     if (!id) {
       return jsonError(req, 'Missing id');
     }
+    if (hasWrongMaintenancePatchType(body)) return jsonError(req, 'Invalid fields');
     const scope = isRecurrenceEditScope(body.scope) ? body.scope : 'this';
     const label = typeof body.label === 'string' ? body.label.trim() : undefined;
     const category = typeof body.category === 'string' ? body.category.trim() : undefined;
@@ -207,6 +209,17 @@ serveAuthenticated('maintenance-items', async (req, user) => {
     if (recurrence_interval) patch.recurrence_interval = recurrence_interval;
     if (typeof body.recurrence_until === 'string' && body.recurrence_until) {
       patch.recurrence_until = body.recurrence_until.slice(0, 10);
+    }
+    const { expected_completed_at: expected, ...changes } = patch;
+    if (Object.values(changes).every((value) => value === undefined)) {
+      return jsonError(req, 'Invalid fields');
+    }
+    /* The completion check covers one row, so it cannot guard a write to a series. */
+    if (
+      expected !== undefined &&
+      (scope !== 'this' || patch.recurrence_interval || patch.recurrence_until)
+    ) {
+      return jsonError(req, 'expected_completed_at only works for a single reminder');
     }
     await assertAssetRowInScope({ table: 'maintenance_items', scope: { propertyId }, id });
     let result: Awaited<ReturnType<typeof updateMaintenanceItem>>;

@@ -17,6 +17,7 @@ import type {
 } from '@/features/dashboard/maintenance/lib/types';
 import { usePropertyIdParam } from '@/features/dashboard/org/lib/adminApiScope';
 
+import { AdminEdgeFetchError } from '@/lib/api/adminEdgeFetch';
 import { friendlyToastError } from '@/lib/feedback/toastMessages';
 
 const MAINTENANCE_ITEMS_KEY = ['maintenance-items'] as const;
@@ -148,6 +149,14 @@ export function useMaintenanceItemMutations(query: MaintenanceQuery) {
     onError: (e: Error) => toast.error(maintenanceMutationErrorMessage(e)),
   });
 
+  /** Someone else changed the reminder first: say so, and show what is saved now. */
+  function showCompletionError(error: Error) {
+    toast.error(maintenanceMutationErrorMessage(error));
+    if (error instanceof AdminEdgeFetchError && error.status === 409) {
+      void refreshMaintenanceCaches(qc, propertyId, query);
+    }
+  }
+
   /**
    * Quick complete / reopen from the list. Sends `marked_complete` only so a newer edit by
    * another host (label, category, notes) is never overwritten with a stale copy.
@@ -178,7 +187,7 @@ export function useMaintenanceItemMutations(query: MaintenanceQuery) {
       }
       await refreshMaintenanceCaches(qc, propertyId, query);
     },
-    onError: (e: Error) => toast.error(maintenanceMutationErrorMessage(e)),
+    onError: showCompletionError,
   });
 
   async function reopen(item: MaintenanceItem, expectedCompletedAt: string | null) {
@@ -196,7 +205,7 @@ export function useMaintenanceItemMutations(query: MaintenanceQuery) {
       toast.success('Reminder reopened');
       await refreshMaintenanceCaches(qc, propertyId, query);
     } catch (e) {
-      toast.error(maintenanceMutationErrorMessage(e as Error));
+      showCompletionError(e as Error);
     }
   }
 

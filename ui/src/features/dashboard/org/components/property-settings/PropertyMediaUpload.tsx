@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   DndContext,
@@ -541,6 +541,7 @@ export function PropertyMediaUpload({
   const [pendingRemove, setPendingRemove] = useState<PropertyMediaItem | null>(null);
   const mediaRootRef = useRef<HTMLDivElement>(null);
   const removeOpenerRef = useRef<HTMLElement | null>(null);
+  const removeSettledRef = useRef(false);
 
   const requestRemove = (item: PropertyMediaItem) => {
     removeOpenerRef.current =
@@ -555,17 +556,29 @@ export function PropertyMediaUpload({
       const focusIsStranded =
         !active ||
         active === document.body ||
+        active === mediaRootRef.current ||
         (active instanceof HTMLElement && active.closest('[role="alertdialog"]') != null) ||
-        (opener != null && active === opener && !opener.isConnected);
+        active === opener;
       if (!focusIsStranded) return;
       const root = mediaRootRef.current;
       if (!root) return;
+      if (opener?.isConnected && !opener.matches(':disabled')) {
+        opener.focus();
+        return;
+      }
       const target = root.querySelector<HTMLElement>(
         'button[aria-label="Preview photo"]:not([disabled]), button[aria-label="Preview video"]:not([disabled]), input[type="file"]:not([disabled])'
       );
       (target ?? root).focus();
     });
   };
+
+  /* After the request settles and the buttons are enabled again, not before. */
+  useEffect(() => {
+    if (busyId || !removeSettledRef.current) return;
+    removeSettledRef.current = false;
+    focusSurvivingMediaControl();
+  }, [busyId]);
 
   const { images, video } = partitionPropertyMedia(items);
   const counts = countPropertyMedia(items);
@@ -640,10 +653,10 @@ export function PropertyMediaUpload({
       });
       applyMedia(result.media, true);
       toast.success('Media removed');
-      focusSurvivingMediaControl();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to remove media');
     } finally {
+      removeSettledRef.current = true;
       setBusyId(null);
     }
   };
@@ -838,7 +851,14 @@ export function PropertyMediaUpload({
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            removeOpenerRef.current?.focus();
+            const opener = removeOpenerRef.current;
+            if (opener?.isConnected && !opener.matches(':disabled')) {
+              opener.focus();
+              return;
+            }
+            /* Confirming disables or removes the opener: hold focus in the group. */
+            mediaRootRef.current?.focus();
+            if (!busyId) focusSurvivingMediaControl();
           }}
         >
           <AlertDialogHeader>

@@ -81,6 +81,18 @@ test.describe('@ci dashboard module shells', () => {
     await expect(card).toBeFocused();
   });
 
+  test('a failed marketing plan is announced', async ({ page }) => {
+    await installPropertyTeamRbacMocks(page, 'full_access');
+    await page.route('**/functions/v1/marketing-planner**', (route) =>
+      route.fulfill({ status: 500, contentType: 'application/json', body: '{"success":false}' })
+    );
+    await page.goto(teamRbacPaths.dashboard);
+    const card = page.getByRole('region', { name: 'Marketing', exact: true });
+    await expect(card.getByRole('alert')).toHaveText('Could not load the plan', {
+      timeout: 30_000,
+    });
+  });
+
   test('property maintenance page loads', async ({ page }) => {
     await installPropertyTeamRbacMocks(page, 'full_access');
     await page.goto('/org/sample-stays-ph/property/solea-mactan/maintenance');

@@ -75,15 +75,10 @@ type MaintenancePdfPayload = {
   brandColor?: string | null;
 };
 
-function buildMaintenanceHeaderMeta(query: MaintenanceQuery): string[] {
-  const meta: string[] = [];
-  if (query.q.trim()) meta.push(`Search: "${query.q.trim()}"`);
-  return meta;
-}
-
 /** Row-only filters. The overview is always the period summary, so these go on the list. */
 function buildMaintenanceRowFilterMeta(query: MaintenanceQuery): string[] {
   const meta: string[] = [];
+  if (query.q.trim()) meta.push(`Search: "${query.q.trim()}"`);
   if (query.statusFilter.length > 0) {
     meta.push(
       `Status: ${query.statusFilter
@@ -228,12 +223,7 @@ async function buildMaintenanceReportPdf(
 
   let y = drawReportHeader(
     doc,
-    buildPdfReportHeaderOptions(
-      REPORT_TYPE_LABEL[type],
-      payload.scopeLabel,
-      range,
-      buildMaintenanceHeaderMeta(payload.query)
-    )
+    buildPdfReportHeaderOptions(REPORT_TYPE_LABEL[type], payload.scopeLabel, range)
   );
 
   const hasRowFilters = buildMaintenanceRowFilterMeta(payload.query).length > 0;

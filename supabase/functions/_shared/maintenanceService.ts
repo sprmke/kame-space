@@ -390,7 +390,7 @@ export async function updateMaintenanceItem(
     .eq('id', id)
     .maybeSingle();
   if (fetchErr) throw new Error(`fetch maintenance_item failed: ${fetchErr.message}`);
-  if (!existing) throw new Error('maintenance_item_not_found');
+  if (!existing) throw new EdgeError(404, 'Entry not found', 'asset_row_not_found');
 
   const row = mapMaintenanceItemRow(existing as Record<string, unknown>);
   const seriesId = row.recurrence_series_id;

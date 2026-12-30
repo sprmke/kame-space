@@ -43,6 +43,19 @@ export function validateMaintenanceItemFields(input: MaintenanceItemFieldsInput)
   return null;
 }
 
+/** PATCH: a supplied field with the wrong type is an error, never silently dropped or cleared. */
+export function hasWrongMaintenancePatchType(body: Record<string, unknown>): boolean {
+  const wrong = (key: string, type: 'string' | 'boolean') =>
+    body[key] !== undefined && typeof body[key] !== type;
+  return (
+    wrong('label', 'string') ||
+    wrong('category', 'string') ||
+    wrong('scheduled_on', 'string') ||
+    wrong('marked_complete', 'boolean') ||
+    (body.notes !== null && wrong('notes', 'string'))
+  );
+}
+
 /**
  * PATCH validation: every field is optional, so a completion-only change
  * (`marked_complete` alone) does not have to resend label and category.
