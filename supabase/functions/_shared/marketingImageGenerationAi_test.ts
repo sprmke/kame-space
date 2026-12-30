@@ -105,6 +105,27 @@ Deno.test('generateMarketingImage: returns bytes + usage on a clean response', (
   })
 );
 
+Deno.test('generateMarketingImage: thinking tokens are not charged at the image price', () =>
+  withEnv({ GEMINI_API_KEY: 'test-key', GEMINI_API_KEYS: undefined }, async () => {
+    const body = imageResponseBody();
+    const usageMetadata = { ...body.usageMetadata, thoughtsTokenCount: 900 };
+    globalThis.fetch = (() =>
+      Promise.resolve(jsonResponse({ ...body, usageMetadata }))) as typeof fetch;
+    try {
+      const result = await generateMarketingImage({
+        config: CONFIG,
+        prompt: 'a bright living room',
+        aspectRatio: '1:1',
+        imageSize: '1K',
+        references: [],
+      });
+      assertEquals(result.outputTokens, 4);
+    } finally {
+      restoreFetch();
+    }
+  })
+);
+
 Deno.test('generateMarketingImage: promptFeedback.blockReason -> GenerationSafetyError', () =>
   withEnv({ GEMINI_API_KEY: 'test-key', GEMINI_API_KEYS: undefined }, async () => {
     globalThis.fetch = (() =>

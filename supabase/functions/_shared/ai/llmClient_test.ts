@@ -161,6 +161,18 @@ Deno.test(
   }
 );
 
+Deno.test('generateText - meters thinking tokens as output', async () => {
+  await withEnv({ GEMINI_API_KEY: 'k1' }, async () => {
+    stubFetch(() =>
+      Response.json({
+        candidates: [{ content: { parts: [{ text: 'ok' }] } }],
+        usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, thoughtsTokenCount: 40 },
+      })
+    );
+    assertEquals((await generateText(baseRequest)).outputTokens, 45);
+  });
+});
+
 Deno.test('generateText - per-attempt timeout surfaces as AiProviderError(timeout)', async () => {
   await withEnv({ GEMINI_API_KEY: 'k1' }, async () => {
     globalThis.fetch = ((_input: unknown, init?: RequestInit) =>

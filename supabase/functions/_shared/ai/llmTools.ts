@@ -370,30 +370,31 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
   const decoder = new TextDecoder();
   let buf = '';
   let seenToolCall = false;
-  let emitted = '';
-  let lastJson: Record<string, unknown> = {};
+  // Each event carries only its own piece of the answer; usage is the latest count.
+  const parts: Array<Record<string, unknown>> = [];
+  let usageMetadata: unknown;
 
   const consumeEvent = (raw: string) => {
     const line = raw.trim();
     if (!line.startsWith('data:')) return;
     const payload = line.slice(5).trim();
     if (!payload || payload === '[DONE]') return;
+    let event: {
+      candidates?: Array<{ content?: { parts?: Array<Record<string, unknown>> } }>;
+      usageMetadata?: unknown;
+    };
     try {
-      lastJson = JSON.parse(payload) as Record<string, unknown>;
+      event = JSON.parse(payload);
     } catch {
       return;
     }
-    const calls = parseToolCalls(lastJson);
-    if (calls.length > 0) {
-      seenToolCall = true;
-      return;
-    }
-    const text = extractGeminiText(lastJson) ?? '';
-    if (text.length > emitted.length) {
-      const delta = text.slice(emitted.length);
-      emitted = text;
-      if (delta && !seenToolCall) onTextDelta(delta);
-    }
+    usageMetadata = event.usageMetadata ?? usageMetadata;
+    const eventParts = event.candidates?.[0]?.content?.parts ?? [];
+    parts.push(...eventParts);
+    if (parseToolCalls(event).length > 0) seenToolCall = true;
+    if (seenToolCall) return;
+    const delta = eventParts.map((part) => (part.thought ? '' : (part.text ?? ''))).join('');
+    if (delta) onTextDelta(delta);
   };
 
   try {
@@ -401,9 +402,9 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
       const { done, value } = await reader.read();
       if (done) break;
       buf += decoder.decode(value, { stream: true });
-      const parts = buf.split('\n\n');
-      buf = parts.pop() ?? '';
-      for (const part of parts) consumeEvent(part);
+      const events = buf.split(/\r?\n\r?\n/);
+      buf = events.pop() ?? '';
+      for (const event of events) consumeEvent(event);
     }
     if (buf.trim()) consumeEvent(buf);
   } catch {
@@ -411,9 +412,10 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
   }
 
   trace.latencyMs = Date.now() - started;
-  const usage = extractGeminiUsage(lastJson);
-  const toolCalls = parseToolCalls(lastJson);
-  const text = extractGeminiText(lastJson);
+  const json = { candidates: [{ content: { parts } }], usageMetadata };
+  const usage = extractGeminiUsage(json);
+  const toolCalls = parseToolCalls(json);
+  const text = extractGeminiText(json);
   const raw = { provider: 'gemini' as const, model: config.model, ...usage };
   const creditsConsumed = await meter(req, raw, trace, false);
   logCall(req, trace, { status: 'success', provider: 'gemini', model: config.model });
@@ -421,7 +423,7 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
     toolCalls,
     text,
     creditsConsumed,
-    modelParts: parseModelParts(lastJson),
+    modelParts: parseModelParts(json),
     latencyMs: trace.latencyMs,
     model: config.model,
   };

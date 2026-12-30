@@ -343,3 +343,60 @@ Deno.test(
     });
   }
 );
+
+const sse = (events: unknown[], newline = '\n') =>
+  new Response(events.map((e) => `data: ${JSON.stringify(e)}${newline}${newline}`).join(''));
+const chunk = (parts: unknown[]) => ({ candidates: [{ content: { role: 'model', parts } }] });
+
+for (const [name, newline] of [
+  ['LF', '\n'],
+  ['CRLF', '\r\n'],
+]) {
+  Deno.test(
+    `a streamed reply keeps every text chunk before a usage-only event (${name})`,
+    async () => {
+      await withGemini(async () => {
+        globalThis.fetch = (() =>
+          Promise.resolve(
+            sse(
+              [
+                chunk([{ text: 'You have two arrivals ' }]),
+                chunk([{ text: 'today.' }]),
+                { usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 6 } },
+              ],
+              newline
+            )
+          )) as typeof fetch;
+        const deltas: string[] = [];
+        const result = await generateWithToolsStream({
+          ...toolRequest,
+          feature: 'dashboard_assistant',
+          onTextDelta: (delta) => deltas.push(delta),
+        });
+        assertEquals(deltas, ['You have two arrivals ', 'today.']);
+        assertEquals(result.text, 'You have two arrivals today.');
+      });
+    }
+  );
+}
+
+Deno.test('a streamed round keeps tool calls and signatures from every chunk', async () => {
+  await withGemini(async () => {
+    const first = { functionCall: { name: 'a', args: { x: 1 } }, thoughtSignature: 'sig-1' };
+    const second = { functionCall: { name: 'b', args: {} } };
+    globalThis.fetch = (() =>
+      Promise.resolve(
+        sse([chunk([first]), chunk([second]), { usageMetadata: { promptTokenCount: 10 } }])
+      )) as typeof fetch;
+    const result = await generateWithToolsStream({
+      ...toolRequest,
+      feature: 'dashboard_assistant',
+      onTextDelta: () => {},
+    });
+    assertEquals(
+      result.toolCalls.map((c) => c.name),
+      ['a', 'b']
+    );
+    assertEquals(result.modelParts, [first, second]);
+  });
+});
