@@ -106,9 +106,10 @@ export function useGuestPaymentInfo() {
       };
       if (!json.success || !json.data) {
         const err = new Error(json.error ?? 'Failed to load payment info') as Error & {
-          status: number;
+          status?: number;
         };
-        err.status = res.status;
+        // An ok response with no data is a broken contract: leave it reportable.
+        if (!res.ok) err.status = res.status;
         throw err;
       }
       return json.data;
