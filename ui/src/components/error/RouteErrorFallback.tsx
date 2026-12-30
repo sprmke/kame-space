@@ -24,6 +24,8 @@ export function RouteErrorFallback() {
   const [reference, setReference] = useState<string | undefined>(undefined);
 
   useEffect(() => {
+    // The same screen stays mounted when the next route fails too.
+    setReference(undefined);
     const error = toError(routeError);
     if (claimChunkError(error)) {
       const report = chunkFailureReport(error);

@@ -273,6 +273,57 @@ describe('installChunkErrorRecovery', () => {
     expect(capture).toHaveBeenCalledTimes(2);
   });
 
+  it('shows only references Sentry kept when CSS and script both fail offline', async () => {
+    const { browserError } = await setUpGiveUp();
+    vi.doUnmock('@/lib/sentry/capture');
+    vi.stubEnv('VITE_SENTRY_DSN', 'https://key@o0.ingest.sentry.io/1');
+    vi.resetModules();
+    const Sentry = await import('@sentry/react');
+    const kept: Array<string | undefined> = [];
+    const client = new Sentry.BrowserClient({
+      dsn: 'https://key@o0.ingest.sentry.io/1',
+      stackParser: Sentry.defaultStackParser,
+      transport: () => ({ send: async () => ({}), flush: async () => true }),
+      integrations: [Sentry.linkedErrorsIntegration(), Sentry.dedupeIntegration()],
+      beforeSend: (event) => {
+        kept.push(event.event_id);
+        return event;
+      },
+    });
+    Sentry.setCurrentClient(client);
+    client.init();
+    vi.stubGlobal('window', Object.assign(new EventTarget(), { sessionStorage: memoryStorage() }));
+    vi.stubGlobal('navigator', { onLine: false });
+    const { chunkFailureReport, installChunkErrorRecovery } = await import('@/lib/chunkReload');
+    installChunkErrorRecovery();
+    const cssError = new Error('Unable to preload CSS for /assets/page.css');
+    for (const error of [cssError, browserError]) {
+      await vitePreload(() => Promise.reject(error)).catch(() => undefined);
+    }
+    await client.flush(1000);
+    vi.unstubAllEnvs();
+
+    expect(kept).toHaveLength(2);
+    expect(kept).toEqual([
+      chunkFailureReport(cssError)?.reference,
+      chunkFailureReport(browserError)?.reference,
+    ]);
+  });
+
+  it('leaves an error thrown while a module starts to the normal reporting', async () => {
+    const { capture } = await setUpGiveUp();
+    window.sessionStorage.setItem('kh-chunk-reload-at', 'null');
+    const { withChunkRecovery } = await import('@/lib/chunkReload');
+    const bug = new TypeError("Cannot read properties of undefined (reading 'theme')");
+    await expect(vitePreload(() => Promise.reject(bug))).rejects.toBe(bug);
+    const rootCapture = vi.fn();
+    withChunkRecovery({ onCaughtError: rootCapture }).onCaughtError?.(bug, {});
+
+    expect(window.location.reload).not.toHaveBeenCalled();
+    expect(capture).not.toHaveBeenCalled();
+    expect(rootCapture).toHaveBeenCalledWith(bug, {});
+  });
+
   it('never matches a report that has no cause to another error', async () => {
     await setUpGiveUp();
     const { chunkFailureReport, reloadForChunkError } = await import('@/lib/chunkReload');

@@ -102,15 +102,17 @@ type ChunkFailureReport = {
 /** Failures already reported, per document. This module is the only reporter for them. */
 const failureReports = new Map<string, ChunkFailureReport[]>();
 
-/** Errors recovery has taken over: it either reports them itself or is about to reload. */
-const managedErrors = new WeakSet<object>();
-
 /** The report filed for exactly this error; its ID goes on the crash screen. */
 export function chunkFailureReport(
   error: unknown,
   pageId: string = PAGE_ID
 ): ChunkFailureReport | null {
   return failureReports.get(pageId)?.find((report) => report.cause === error) ?? null;
+}
+
+/** The browser error goes along as the cause, which is also what Sentry's Dedupe compares. */
+function withCause(message: string, cause: unknown): Error {
+  return cause === undefined ? new Error(message) : Object.assign(new Error(message), { cause });
 }
 
 function failureText(cause: unknown): string {
@@ -142,8 +144,7 @@ function reportChunkFailure(
  * Safe to call again for the same error.
  */
 export function claimChunkError(error: unknown): boolean {
-  const taken = typeof error === 'object' && error !== null && managedErrors.has(error);
-  if (!taken && !isChunkLoadError(error)) return false;
+  if (!isChunkLoadError(error)) return false;
   reloadForChunkError({ cause: error });
   return true;
 }
@@ -256,13 +257,12 @@ export function reloadForChunkError(deps: ReloadDeps = {}): boolean {
   const online = deps.online ?? (typeof navigator === 'undefined' || navigator.onLine !== false);
 
   const { cause } = deps;
-  if (typeof cause === 'object' && cause !== null) managedErrors.add(cause);
 
   // Offline a reload cannot fetch the missing chunk, and the second stage would
   // unregister the worker that is serving the shell. Let the caller show its error UI.
   if (!online) {
     reportChunkFailure(pageId, 'offline', cause, () =>
-      captureError(new Error('Chunk load failed while offline'), {
+      captureError(withCause('Chunk load failed while offline', cause), {
         level: 'warning',
         tags: { chunk_load: 'offline' },
         fingerprint: ['chunk_load', 'offline'],
@@ -275,19 +275,13 @@ export function reloadForChunkError(deps: ReloadDeps = {}): boolean {
   const gaveUp = failureReports.get(pageId)?.some((report) => report.kind === 'give-up');
   const { action, state } = decideChunkRecovery(readState(storage), now, pageId);
   if (gaveUp || action === 'give-up') {
-    reportChunkFailure(pageId, 'give-up', cause, () => {
-      const giveUp = new Error(
-        'Chunk load still failing after a reload and a worker reset'
-      ) as Error & {
-        cause?: unknown;
-      };
-      if (cause !== undefined) giveUp.cause = cause;
-      return captureError(giveUp, {
+    reportChunkFailure(pageId, 'give-up', cause, () =>
+      captureError(withCause('Chunk load still failing after a reload and a worker reset', cause), {
         level: 'error',
         tags: { chunk_load: 'repeat_failure' },
         fingerprint: ['chunk_load', 'repeat_failure'],
-      });
-    });
+      })
+    );
     return false;
   }
   if (action === 'handled') return true;
@@ -320,7 +314,8 @@ export function installChunkErrorRecovery(): void {
   if (typeof window === 'undefined') return;
   window.addEventListener('vite:preloadError', (event) => {
     const payload = (event as Event & { payload?: unknown }).payload;
-    reloadForChunkError({ cause: payload });
+    // Vite also fires this for an error a module throws while it starts: an ordinary bug.
+    if (!claimChunkError(payload)) return;
     // Cancelling resolves a failed JavaScript import to `undefined`, so never cancel one: it
     // must reject with the browser's error. A failed stylesheet is cancelled so Vite goes on
     // to load the JavaScript.

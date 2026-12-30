@@ -1,6 +1,6 @@
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { RouteErrorFallback } from '@/components/error/RouteErrorFallback';
@@ -36,5 +36,26 @@ describe('RouteErrorFallback', () => {
     expect(captureError).toHaveBeenCalledTimes(1);
     expect(captureError.mock.calls[0]?.[0]).toMatchObject({ cause: error });
     expect(captureRenderError).not.toHaveBeenCalled();
+  });
+
+  it('drops the reference when the next error has no report', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    captureRenderError.mockReturnValue('render-event-id');
+    const Broken = () => {
+      throw new Error('Render bug');
+    };
+    const router = createMemoryRouter([
+      {
+        path: '/',
+        errorElement: <RouteErrorFallback />,
+        children: [{ index: true, element: <Broken /> }],
+      },
+    ]);
+    render(<RouterProvider router={router} />);
+    expect(await screen.findByText(/render-event-id/)).toBeTruthy();
+
+    await act(() => router.navigate('/missing'));
+    expect(screen.getByText('Something went wrong')).toBeTruthy();
+    expect(screen.queryByText(/render-event-id/)).toBeNull();
   });
 });
