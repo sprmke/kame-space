@@ -28,7 +28,6 @@
  * Compare runs by prompt version (each prompt module's PromptRef) to attribute regressions.
  */
 
-// These two must stay first and in this order: they populate env before shared services load.
 import './loadEnvLocal.ts';
 import './evalEnv.ts';
 

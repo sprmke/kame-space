@@ -9,11 +9,10 @@ import {
 Deno.test('offline eval setup ignores a localhost app address in supabase/.env.local', async () => {
   const origin = Deno.env.get('PUBLIC_GUEST_APP_ORIGIN');
   Deno.env.delete('PUBLIC_GUEST_APP_ORIGIN');
-  const readFile = Deno.readTextFileSync;
-  const localEnv = stub(Deno, 'readTextFileSync', (path: string | URL) =>
-    String(path).endsWith('/.env.local')
-      ? 'PUBLIC_GUEST_APP_ORIGIN=http://localhost:5173\n'
-      : readFile(path)
+  const localEnv = stub(
+    Deno,
+    'readTextFileSync',
+    () => 'PUBLIC_GUEST_APP_ORIGIN=http://localhost:5173\n'
   );
   try {
     await import('./evalEnv.ts');
