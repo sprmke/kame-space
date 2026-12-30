@@ -20,10 +20,14 @@ let respond: ((request: Request) => Promise<Response>) | null = null;
 globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
   respond ? respond(new Request(input, init)) : contractFetch(input, init)) as typeof fetch;
 
+// The verifier decodes the part after `whsec_` as Base64 and uses the bytes as the HMAC key.
+const CURRENT_KEY = 'current-test-signing-key';
+const OLD_KEY = 'old-test-signing-key';
+
 const ALERT_ENV: Record<string, string> = {
   SENTRY_DSN: 'https://public@sentry.test/1',
   SENTRY_SAMPLE_RATE_WARNING: '1',
-  RESEND_INBOUND_WEBHOOK_SECRET: 'test-webhook-secret',
+  RESEND_INBOUND_WEBHOOK_SECRET: `whsec_${btoa(CURRENT_KEY)}`,
   OPS_ALERTS_FORCE_SEND: 'true',
   TELEGRAM_OPS_BOT_TOKEN: 'test-token',
   TELEGRAM_OPS_CHAT_ID: 'test-chat',
@@ -33,13 +37,13 @@ const ALERT_ENV: Record<string, string> = {
 
 const encoder = new TextEncoder();
 
-/** A complete Resend delivery, signed with a secret that is not the configured one. */
-async function deliverySignedWithOldSecret(): Promise<Record<string, string>> {
+/** The headers of a complete Resend delivery of `{}`. */
+async function deliverySignedWith(signingKey: string): Promise<Record<string, string>> {
   const id = 'msg_test';
   const timestamp = String(Math.floor(Date.now() / 1000));
   const key = await crypto.subtle.importKey(
     'raw',
-    encoder.encode('old-webhook-secret'),
+    encoder.encode(signingKey),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign']
@@ -79,6 +83,9 @@ Deno.test(
       }
       return Response.json([]);
     };
+    const warnings: unknown[][] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => warnings.push(args);
     const post = (headers: Record<string, string>) =>
       getMountedEdgeHandler('approval-email-webhook')!(
         new Request('http://127.0.0.1:54321/approval-email-webhook', {
@@ -88,24 +95,37 @@ Deno.test(
         })
       );
     try {
-      const signed = await deliverySignedWithOldSecret();
+      const accepted = await post(await deliverySignedWith(CURRENT_KEY));
+      assertEquals(accepted.status, 200, 'the configured secret must be one the verifier accepts');
+      assertEquals(alertKeys, []);
+
+      const signed = await deliverySignedWith(OLD_KEY);
       const { 'svix-id': _id, ...withoutId } = signed;
       const { 'svix-timestamp': _timestamp, ...withoutTimestamp } = signed;
       const probes = [{}, withoutId, withoutTimestamp, { ...signed, 'svix-signature': 'deadbeef' }];
       for (const probe of probes) assertEquals((await post(probe)).status, 403);
       assertEquals(alertKeys, [], 'a request that is not a Resend delivery must not page anyone');
+      // The whole line is fixed text, so nothing the sender wrote can end up in the logs.
+      assertEquals(
+        warnings,
+        probes.map(() => [
+          '[approval-email-webhook] Rejected a request with incomplete signature headers',
+        ])
+      );
 
       assertEquals((await post(signed)).status, 403);
       assertEquals(alertKeys, ['webhook:resend_inbound_signature']);
       assertEquals(telegram.length, 1);
       assertStringIncludes(telegram[0], 'Resend inbound signature rejected');
       assertStringIncludes(telegram[0], 'look for 403 responses');
+      assertStringIncludes(telegram[0], 'expired timestamp');
       // The email backup is what still arrives when Telegram is down or not set up.
       assertEquals(email.length, 1);
       assertStringIncludes(email[0], 'ops@example.test');
       assertEquals(sentry, []);
     } finally {
       respond = null;
+      console.warn = originalWarn;
       for (const [key, value] of saved) {
         if (value === undefined) Deno.env.delete(key);
         else Deno.env.set(key, value);

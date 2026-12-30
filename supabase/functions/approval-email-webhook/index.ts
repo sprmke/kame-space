@@ -515,9 +515,11 @@ servePublic('approval-email-webhook', async (req) => {
         source: 'edge',
         title: 'Resend inbound signature rejected',
         summary:
-          'Guest document approvals may have stopped. In Resend, open the webhook and look for 403 responses. If there are some, fix RESEND_INBOUND_WEBHOOK_SECRET. If there are none, it is probing traffic.',
+          'Guest document approvals may have stopped. In Resend, open the webhook and look for 403 responses. If there are some, compare RESEND_INBOUND_WEBHOOK_SECRET with its signing secret. If they match, the delivery had an expired timestamp: send it again. If there are none, it is probing traffic.',
         context: { provider: 'resend', webhook: 'signature' },
       });
+    } else {
+      console.warn('[approval-email-webhook] Rejected a request with incomplete signature headers');
     }
     return jsonError(req, 'Invalid signature', 403);
   }
