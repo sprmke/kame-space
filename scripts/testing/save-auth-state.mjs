@@ -47,7 +47,9 @@ function parseArgs(argv) {
       args.baseUrl = value;
       i += 1;
     } else if (key === '-h' || key === '--help') {
-      console.log('Usage: bun scripts/testing/save-auth-state.mjs [--role host|guest] [--out path] [--base-url url]');
+      console.log(
+        'Usage: bun scripts/testing/save-auth-state.mjs [--role host|guest] [--out path] [--base-url url]'
+      );
       process.exit(0);
     }
   }
@@ -86,7 +88,12 @@ const outPath = args.out || join(evidenceRoot(), 'auth', `${args.role}.json`);
 mkdirSync(dirname(outPath), { recursive: true });
 
 function isLoopbackHostname(hostname) {
-  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || hostname === '::1';
+  return (
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '[::1]' ||
+    hostname === '::1'
+  );
 }
 
 const parsedBaseUrl = new URL(baseUrl);
@@ -116,13 +123,18 @@ try {
 
   try {
     await page.waitForFunction(
-      () => Object.keys(window.localStorage).some((key) => key.startsWith('sb-') && key.endsWith('-auth-token')),
+      () =>
+        Object.keys(window.localStorage).some(
+          (key) => key.startsWith('sb-') && key.endsWith('-auth-token')
+        ),
       undefined,
       { timeout: 30000 }
     );
   } catch (error) {
     if (blockedHosts.size > 0) {
-      throw new Error(`Refusing to contact non-local hosts during auth capture (${[...blockedHosts].join(', ')}). Use a local Supabase stack.`);
+      throw new Error(
+        `Refusing to contact non-local hosts during auth capture (${[...blockedHosts].join(', ')}). Use a local Supabase stack.`
+      );
     }
     throw error;
   }
