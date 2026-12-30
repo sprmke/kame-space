@@ -54,6 +54,7 @@ const NEXT_STATUS: Record<string, { label: string; to: string } | undefined> = {
 };
 
 const ENDORSEMENT_NOTE_MAX = 500;
+const OFFER_RECHECK_MS = 15_000;
 
 function formatPeso(value: number): string {
   return `₱${value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -159,6 +160,15 @@ export function ParkingBookingDetailPage() {
         )
       : undefined
   );
+  // Another host can claim while this page is open. The reread then finds the offer gone.
+  useEffect(() => {
+    if (!isPendingAcceptance || offerClosed) return;
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') void refetchBooking();
+    }, OFFER_RECHECK_MS);
+    return () => clearInterval(id);
+  }, [isPendingAcceptance, offerClosed, refetchBooking]);
+
   const next = booking?.status ? NEXT_STATUS[String(booking.status)] : undefined;
   const canCancel =
     booking?.status &&
@@ -236,9 +246,10 @@ export function ParkingBookingDetailPage() {
   const busy = claim.isPending || decline.isPending;
   const vehicleLabel =
     [booking.car_brand_model, booking.car_color].filter(Boolean).join(' · ') || '-';
-  const hostNote = booking.parking_payment_under_review
-    ? null
-    : PARKING_HOST_STATUS_NOTE[booking.status as keyof typeof PARKING_HOST_STATUS_NOTE];
+  const hostNote =
+    offerClosed || booking.parking_payment_under_review
+      ? null
+      : PARKING_HOST_STATUS_NOTE[booking.status as keyof typeof PARKING_HOST_STATUS_NOTE];
 
   const hasActions = !offerClosed && (myBroadcastPending || Boolean(next) || Boolean(canCancel));
   const desktopActions =
@@ -468,7 +479,7 @@ export function ParkingBookingDetailPage() {
             </div>
           ) : null}
 
-          {payment ? (
+          {payment && !offerClosed ? (
             <div className="border-border/60 border-t pt-4">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-section-title">Payment</h2>
