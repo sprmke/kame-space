@@ -252,13 +252,14 @@ export async function listSuggestions(input: {
     .select(SUGGESTION_COLUMNS)
     .eq('organization_id', input.organizationId)
     .in('property_id', input.propertyIds)
-    .in('status', FILTER_STATUSES[input.filter]);
+    .in('status', FILTER_STATUSES[input.filter])
+    .limit(limit + 1);
   const after = input.cursor ? listCursorFilter(input.filter, input.cursor) : null;
   if (after) query = query.or(after);
   query = pending
     ? query.order('priority_rank').order('created_at').order('id')
     : query.order('updated_at', { ascending: false }).order('id', { ascending: false });
-  const { data, error } = await query.limit(limit + 1);
+  const { data, error } = await query;
   if (error) throw new Error(`list suggestions failed: ${error.message}`);
   const found = (data ?? []) as AgentSuggestionRow[];
   const rows = found.slice(0, limit);
