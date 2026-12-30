@@ -610,6 +610,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           recentToolNames: [] as string[],
           knownFactsText: '',
           resumablePlanSteps: null,
+          openGoalsText: '',
         };
       }),
     ]);
@@ -622,9 +623,9 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
       !!conversationCtx.resumablePlanSteps &&
       conversationCtx.resumablePlanSteps.length > 0;
     const resumeNote = isResumingPlan
-      ? '\n\nThis turn continues a plan that ran out of room last time - its open goals are already loaded below. Do not call plan_task again; just keep working the remaining open goals.'
+      ? '\n\nThis turn continues a plan that ran out of room last time - its open goals are already loaded. Do not call plan_task again; just keep working the remaining open goals.'
       : '';
-    const systemPrompt = `${SYSTEM_PROMPT_PREFIX}\n\nKnown facts:\n${groundingPrompt}\n\npageContext: ${JSON.stringify(pageContext)}${attachedContextLine}${attachedTemplate.promptText}${attachmentLine}${conversationContextPromptSection(conversationSummary)}${conversationCtx.knownFactsText}${resumeNote}`;
+    const systemPrompt = `${SYSTEM_PROMPT_PREFIX}\n\nKnown facts:\n${groundingPrompt}\n\npageContext: ${JSON.stringify(pageContext)}${attachedContextLine}${attachedTemplate.promptText}${attachmentLine}${conversationContextPromptSection(conversationSummary)}${conversationCtx.knownFactsText}${conversationCtx.openGoalsText}${resumeNote}`;
 
     /** True once the assistant reply + usage increment have been committed. */
     let turnCommitted = false;
@@ -1601,6 +1602,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
       // `turn_timing` SSE event / JSON `timing` field carry the complete figure.
       timer.addCredits(turnCreditsConsumed);
       const persistedTiming = timer.snapshot();
+      const goalSteps = taskPlan.goalSteps();
       const { data: assistantRow } = await sb
         .from('ai_dashboard_assistant_messages')
         .insert({
@@ -1608,11 +1610,12 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           role: 'assistant',
           content_text: finalText || null,
           blocks: responseBlocks,
-          // Audit copy only (never fed back to the model) — contact / identity fields redacted.
-          tool_calls:
-            toolResultsForGrounding.length > 0
-              ? redactSensitiveFields(toolResultsForGrounding)
-              : [],
+          // Goals first: the next turn reads their real names back (`goal_steps`). The tool results
+          // are an audit copy, never fed back to the model — contact / identity fields redacted.
+          tool_calls: [
+            ...(goalSteps.length > 0 ? [{ tool: 'plan_task', goalSteps }] : []),
+            ...toolResultsForGrounding.map((result) => redactSensitiveFields(result)),
+          ],
           latency_breakdown: persistedTiming,
           guard_mode: persistedTiming.guard_mode,
           entity_refs: capEntityRefs(dedupeEntityRefs(turnEntityRefs)),

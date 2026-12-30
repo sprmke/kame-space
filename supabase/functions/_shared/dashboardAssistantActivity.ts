@@ -171,9 +171,15 @@ export class TurnTaskPlanRecorder {
 
   constructor(private emit?: AssistantStreamEmitter) {}
 
+  /** Goals the model named, with the real names. Never show these: `buildBlock` is what shows. */
+  goalSteps(): Array<Pick<TaskPlanStep, 'id' | 'label' | 'status'>> {
+    if (!this.goalPlanActive) return [];
+    return this.steps.map(({ id, label, status }) => ({ id, label, status }));
+  }
+
   /** Goal names the model wrote, to check with the turn's answer. */
   goalNames(): string[] {
-    return this.goalPlanActive ? this.steps.map((step) => step.label) : [];
+    return this.goalSteps().map((step) => step.label);
   }
 
   /** Call only when the answer and the names passed the turn's safety check. */
