@@ -8,6 +8,16 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=scripts/dev/ui-pr-evidence-guard-lib.sh
 source "$ROOT/scripts/dev/ui-pr-evidence-guard-lib.sh"
 
+# Uses the caller's `fail` flag.
+expect_body() {
+  local want="$1" name="$2" got=fail
+  if ui_pr_body_has_screenshot_evidence "$3"; then got=pass; fi
+  if [[ "$got" != "$want" ]]; then
+    echo "FAIL: $name should $want"
+    fail=1
+  fi
+}
+
 self_test() {
   local fail=0
   if printf '%s\n' 'ui/src/App.tsx' | ui_pr_files_have_ui_changes; then
@@ -30,6 +40,35 @@ self_test() {
     echo "FAIL: a body with no screenshots should fail"
     fail=1
   fi
+  local img='![](https://example.com/shot.png)'
+  local upload='<img width="375" alt="shot" src="https://github.com/user-attachments/assets/0f1e2d3c" />'
+  local base=https://github.com/o/r/releases/download/agent-evidence
+  expect_body fail "only the words, no image" 'Before and after: see before.png and after.png'
+  expect_body fail "labels with file names, no image" $'**Before:** before.png\n**After:** after.png'
+  expect_body fail "local paths are not image links" $'**Before:** ![](.local-evidence/b.png)\n**After:** ![](.local-evidence/a.png)'
+  expect_body fail "no After image" "**Before:** $img"$'\n**After:**'
+  expect_body fail "no Before image" $'**Before:**\n**After:** '"$img"
+  expect_body fail "both images under After" $'**Before:**\n**After:**\n'"$img"$'\n'"$img"
+  expect_body fail "a later section does not belong to After" "## Before"$'\n'"$img"$'\n## After\n## Notes\n'"$img"
+  expect_body fail "a sentence starting with a label word" "Before this change it broke."$'\n'"$img"$'\nAfter the fix it works.\n'"$img"
+  expect_body fail "images inside an HTML comment" $'<!--\n**Before:** '"$img"$'\n**After:** '"$img"$'\n-->\nBefore and after to follow'
+  expect_body fail "images inside a code block" $'```\n**Before:** '"$img"$'\n**After:** '"$img"$'\n```'
+  expect_body fail "the untouched PR template" "$(cat "$ROOT/.github/PULL_REQUEST_TEMPLATE.md")"
+  expect_body pass "heading sections with sub-headings" $'## Before\n### 375\n'"$img"$'\n## After\n### 375\n'"$img"
+  expect_body pass "st-agent evidence table" "| Page (width) | Before | After |"$'\n| --- | --- | --- |\n| home (375px) | '"$img | $img |"
+  expect_body pass "Before and After as table rows" "| Before | $img |"$'\n| After | '"$img |"
+  expect_body pass "bare release asset links" "Before: $base/b.png"$'\n'"After: $base/a.webp"
+  expect_body pass "pasted GitHub uploads" $'Before (375):\n'"$upload"$'\nAfter (375):\n'"$upload"
+  expect_body pass "CRLF line endings" $'## Before\r\n\r\n'"$img"$'\r\n## After\r\n\r\n'"$img"$'\r\n'
+  expect_body pass "N/A with a reason" 'ui-evidence: N/A, no rendered change'
+  expect_body pass "N/A with a reason in a list" '- **ui-evidence:** N/A (test ids only)'
+  expect_body fail "N/A without a reason" 'ui-evidence: N/A'
+  expect_body fail "N/A with the placeholder reason" 'ui-evidence: N/A, <why>'
+  expect_body fail "N/A inside an HTML comment" '<!-- ui-evidence: N/A, backend only -->'
+  local cmd='gh pr create --title t --body "'
+  expect_body pass "inline gh pr create body" "$(ui_pr_extract_body "$cmd**Before:** $img"$'\n'"**After:** $img\"")"
+  expect_body pass "heredoc gh pr create body" "$(ui_pr_extract_body "$cmd\$(cat <<'EOF'"$'\n'"ui-evidence: N/A, backend only"$'\nEOF\n)"')"
+  expect_body fail "gh pr create --fill" "$(ui_pr_extract_body 'gh pr create --fill')"
   self_test_event_cases || fail=1
   if [[ "$fail" -ne 0 ]]; then
     exit 1
@@ -115,7 +154,11 @@ STUB
     fi
     write_event "$shots"
     run_check STUB_GH_FAIL=1 STUB_GH_BODY="" >/dev/null || { echo "FAIL: event body evidence should pass when the live body is unavailable"; exit 1; }
-    # 4. A UI PR with no evidence anywhere still fails.
+    # 4. The words without any image do not pass.
+    if run_check STUB_GH_BODY="Before and after: before.png, after.png" >/dev/null; then
+      echo "FAIL: UI PR with only the words before, after and .png should fail"; exit 1
+    fi
+    # 5. A UI PR with no evidence anywhere still fails.
     write_event "none"
     if run_check STUB_GH_BODY="also none" >/dev/null; then
       echo "FAIL: UI PR without evidence should fail"; exit 1
