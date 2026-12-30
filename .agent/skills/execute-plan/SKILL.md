@@ -286,7 +286,7 @@ EOF
 ```
 
 Take the PR through every gate and report its URL. **Do not merge by hand and do not stop to ask:** the merge
-steward merges it once its proof holds, and asks the owner itself when it is critical.
+steward merges it once its proof holds, and asks the owner itself when it needs a yes.
 After a merge, delete the branch and the worktree.
 
 Unless `--no-pr`: stop after Phase 5 and report the branch and worktree path.

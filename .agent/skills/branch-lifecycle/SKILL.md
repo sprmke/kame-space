@@ -30,7 +30,7 @@ Run this before you tell the user the work is complete.
 | 7. Delete local branch | `git branch -d <name>`                 | Only after the merge                                                                                                         |
 
 **Never merge by hand, and do not stop to ask.** Taking the PR through every gate is the agent's job.
-The merge steward merges it once its proof holds, and asks the owner itself when it is critical.
+The merge steward merges it once its proof holds, and asks the owner itself when it needs a yes.
 
 If the change is docs-only or a one-liner, the same flow applies. It is cheaper than a branch
 that rots for a month.
@@ -63,7 +63,7 @@ git worktree list
 | Any `MISSING` file                           | Look for a renamed successor in `develop` (`git log develop --oneline -- '*name*'`). If none, **keep** |
 | Unapplied patches that look real             | **Keep** and report what needs merging                                                                 |
 | Worktree with `git status` output            | **Keep**. Commit or move the work first                                                                |
-| Open PR                                      | Close or merge the PR first, then delete                                                               |
+| Open PR                                      | Close it, or wait for the steward to merge it, then delete                                             |
 
 Deleting a branch is cheap to undo only while the objects survive: the SHA map in
 `docs/archive/operations/branch-cleanup-audit.md` is the durable record. Restore with
