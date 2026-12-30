@@ -122,6 +122,7 @@ Prefer `serveAdmin`/`servePublic`/`serveCronPost` (`_shared/serveEdge.ts`) over 
 - **Naming**: `PascalCase.tsx` components/pages, `useX.ts` hooks, `camelCase.ts` lib/schema, `kebab-case/index.ts` edge functions, shadcn stays `kebab-case.tsx`. Named exports only. Full rules: `.cursor/rules/naming-conventions.mdc`.
 - **Secrets**: local edge secrets in `supabase/.env.local` (gitignored); never commit or log credentials/tokens/PII.
 - **Testing**: Vitest (UI unit, Node env), Deno test (`_shared/*_test.ts`, `functions/tests/*.test.ts`), Playwright mocked E2E (`ui/e2e/features/`). Commands: `bun run test`, `test:edge`, `test:edge:handlers`, `test:e2e:smoke`, `test:e2e:ci`, `bun run ci:quality`. Skill **`testing`**, rule **`.cursor/rules/testing.mdc`**. Playwright MCP is for exploration only, not CI.
+- **Prove UI and flow changes** with skill **`verify-kame-space`** (`.agents/skills/verify-kame-space/`): launch on local seed data, drive it like a user, attach the screenshot.
 - **Mobile**: every screen works at 375/768/1024px+, native bottom sheets/nav on phone — **always-on** `.cursor/rules/mobile-native-ui.mdc` + glob spec `mobile-responsive.mdc`; **invoke `mobile-responsive` skill** on every UI task (Codex / OpenCode).
 - **Copy**: prefer no extra UI prose (`ui-minimal-copy.mdc` / `minimal-ui-copy`). When text is required, keep it short, plain, and production-grade with no AI tells and no em dashes (`human-copy.mdc` / skill `human-copy`). Codex: invoke `human-copy` on string changes.
 

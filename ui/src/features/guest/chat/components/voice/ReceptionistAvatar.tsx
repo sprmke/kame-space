@@ -107,12 +107,27 @@ function blendPoses(from: Pose, to: Pose, amount: number): Pose {
   return blended;
 }
 
-/** A browser without WebGL gets the flat avatar instead of a crashed page. */
+/** CPU renderers: SwiftShader (Chrome without a usable GPU), Mesa llvmpipe, Windows WARP. */
+const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+
+/**
+ * A browser without hardware WebGL gets the flat avatar instead of a crashed or frozen page:
+ * on a software renderer the rig's environment map and soft shadows block the main thread for
+ * seconds. The probe context is released right away: Chromium caps live contexts and drops the
+ * oldest one, the rig's, past it.
+ */
 function supportsWebGl(): boolean {
   if (typeof document === 'undefined') return false;
   try {
     const canvas = document.createElement('canvas');
-    return Boolean(canvas.getContext('webgl2') ?? canvas.getContext('webgl'));
+    const options = { failIfMajorPerformanceCaveat: true };
+    const gl = (canvas.getContext('webgl2', options) ?? canvas.getContext('webgl', options)) as
+      WebGLRenderingContext | WebGL2RenderingContext | null;
+    if (!gl) return false;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return !SOFTWARE_RENDERER.test(renderer);
   } catch {
     return false;
   }
@@ -147,7 +162,8 @@ export function ReceptionistAvatar({ state, size = 160, className }: Props) {
     blush: 1.12,
   });
   const [currentPose, setCurrentPose] = useState(poseRef.current);
-  const render3d = useRef(supportsWebGl()).current;
+  // Lazy initializer: the avatar re-renders every animation frame, so probe once per mount.
+  const [render3d] = useState(supportsWebGl);
 
   useEffect(() => {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
