@@ -12,12 +12,7 @@
 
 import type { SupabaseClient } from './supabaseJs.ts';
 
-import {
-  AiProviderError,
-  geminiModelPath,
-  geminiRequest,
-  isGeminiConfigured,
-} from './ai/llmTransport.ts';
+import { AiProviderError, geminiModelPath, geminiRequest, isGeminiConfigured } from './ai/llmTransport.ts';
 import { type AiImageModelConfig, estimateTokenCostUsd } from './aiModelRouter.ts';
 import { extractGeminiUsage } from './aiGeminiKeys.ts';
 import { PROPERTY_MEDIA_BUCKET } from './propertyMedia.ts';
@@ -184,7 +179,6 @@ export async function generateMarketingImage(
       content?: { parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }> };
     }>;
     promptFeedback?: { blockReason?: string };
-    usageMetadata?: Record<string, number>;
   };
   if (json.promptFeedback?.blockReason) {
     throw new GenerationSafetyError();
@@ -207,12 +201,7 @@ export async function generateMarketingImage(
 
   const bytes = base64ToBytes(imagePart.inlineData.data);
   const dimensions = readImageDimensions(bytes);
-  // Google bills an image model's thinking at a lower text price than `outputUsdPer1M` (images), so
-  // it is left out here instead of being charged at the image price.
-  const { thoughtsTokenCount = 0, totalTokenCount = 0, ...usage } = json.usageMetadata ?? {};
-  const { inputTokens, outputTokens } = extractGeminiUsage({
-    usageMetadata: { ...usage, totalTokenCount: totalTokenCount - thoughtsTokenCount },
-  });
+  const { inputTokens, outputTokens } = extractGeminiUsage(json);
 
   return {
     bytes,

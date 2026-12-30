@@ -65,7 +65,6 @@ export type LlmToolRequest = {
 
 export type LlmToolResult = {
   toolCalls: Array<{ name: string; arguments: Record<string, unknown> }>;
-  /** Null when there is no text or Gemini was cut off before the end of it. */
   text: string | null;
   /** Credits this call consumed — 0 on a cache hit. Loops should sum this per turn. */
   creditsConsumed: number;
@@ -89,7 +88,7 @@ function buildToolRequestBody(
     maxOutputTokens: req.maxOutputTokens ?? maxOutputTokens,
   };
   const thinkingConfig = geminiThinkingConfig(model, thinkingBudget);
-  // Some models that take thinkingBudget reject 0 in tool mode, so it is left out for them.
+  // Some Gemini models reject thinkingBudget: 0 in tool mode, so a zero budget is left out.
   if ('thinkingLevel' in thinkingConfig || thinkingBudget !== 0) {
     generationConfig.thinkingConfig = thinkingConfig;
   }
@@ -130,13 +129,6 @@ function parseToolCalls(json: unknown): LlmToolResult['toolCalls'] {
     }
   }
   return calls;
-}
-
-/** Gemini stopped before the end of the answer (token cap, safety, ...), so its text is partial. */
-function isCutOff(json: unknown): boolean {
-  const reason = (json as { candidates?: Array<{ finishReason?: string }> }).candidates?.[0]
-    ?.finishReason;
-  return Boolean(reason) && reason !== 'STOP';
 }
 
 /** Valid base64 (the field's wire type) — never decodable as a real signature, only well-formed. */
@@ -298,12 +290,11 @@ export async function generateWithTools(req: LlmToolRequest): Promise<LlmToolRes
   trace.latencyMs = Date.now() - started;
   const usage = extractGeminiUsage(json);
   const toolCalls = parseToolCalls(json);
-  const cutOff = isCutOff(json);
-  const text = cutOff ? null : extractGeminiText(json);
+  const text = extractGeminiText(json);
   const raw = { provider: 'gemini' as const, model: answeredByModel, ...usage };
   const creditsConsumed = await meter(req, raw, trace, false);
 
-  if (cacheKey && !cutOff) {
+  if (cacheKey) {
     await setCachedAiResponse(req.feature, cacheKey, {
       ...raw,
       responseText: JSON.stringify({ toolCalls, text }),
@@ -379,36 +370,30 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
   const decoder = new TextDecoder();
   let buf = '';
   let seenToolCall = false;
-  // Each event carries only its own piece of the answer; usage is the latest count.
-  const parts: Array<Record<string, unknown>> = [];
-  let usageMetadata: unknown;
-  let finishReason: string | undefined;
+  let emitted = '';
+  let lastJson: Record<string, unknown> = {};
 
   const consumeEvent = (raw: string) => {
     const line = raw.trim();
     if (!line.startsWith('data:')) return;
     const payload = line.slice(5).trim();
     if (!payload || payload === '[DONE]') return;
-    let event: {
-      candidates?: Array<{
-        content?: { parts?: Array<Record<string, unknown>> };
-        finishReason?: string;
-      }>;
-      usageMetadata?: unknown;
-    };
     try {
-      event = JSON.parse(payload);
+      lastJson = JSON.parse(payload) as Record<string, unknown>;
     } catch {
       return;
     }
-    usageMetadata = event.usageMetadata ?? usageMetadata;
-    finishReason = event.candidates?.[0]?.finishReason ?? finishReason;
-    const eventParts = event.candidates?.[0]?.content?.parts ?? [];
-    parts.push(...eventParts);
-    if (parseToolCalls(event).length > 0) seenToolCall = true;
-    if (seenToolCall) return;
-    const delta = eventParts.map((part) => (part.thought ? '' : (part.text ?? ''))).join('');
-    if (delta) onTextDelta(delta);
+    const calls = parseToolCalls(lastJson);
+    if (calls.length > 0) {
+      seenToolCall = true;
+      return;
+    }
+    const text = extractGeminiText(lastJson) ?? '';
+    if (text.length > emitted.length) {
+      const delta = text.slice(emitted.length);
+      emitted = text;
+      if (delta && !seenToolCall) onTextDelta(delta);
+    }
   };
 
   try {
@@ -416,9 +401,9 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
       const { done, value } = await reader.read();
       if (done) break;
       buf += decoder.decode(value, { stream: true });
-      const events = buf.split(/\r?\n\r?\n/);
-      buf = events.pop() ?? '';
-      for (const event of events) consumeEvent(event);
+      const parts = buf.split('\n\n');
+      buf = parts.pop() ?? '';
+      for (const part of parts) consumeEvent(part);
     }
     if (buf.trim()) consumeEvent(buf);
   } catch {
@@ -426,10 +411,9 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
   }
 
   trace.latencyMs = Date.now() - started;
-  const json = { candidates: [{ content: { parts }, finishReason }], usageMetadata };
-  const usage = extractGeminiUsage(json);
-  const toolCalls = parseToolCalls(json);
-  const text = isCutOff(json) ? null : extractGeminiText(json);
+  const usage = extractGeminiUsage(lastJson);
+  const toolCalls = parseToolCalls(lastJson);
+  const text = extractGeminiText(lastJson);
   const raw = { provider: 'gemini' as const, model: config.model, ...usage };
   const creditsConsumed = await meter(req, raw, trace, false);
   logCall(req, trace, { status: 'success', provider: 'gemini', model: config.model });
@@ -437,7 +421,7 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
     toolCalls,
     text,
     creditsConsumed,
-    modelParts: parseModelParts(json),
+    modelParts: parseModelParts(lastJson),
     latencyMs: trace.latencyMs,
     model: config.model,
   };
