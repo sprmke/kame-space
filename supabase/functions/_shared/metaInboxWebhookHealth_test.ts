@@ -72,7 +72,10 @@ Deno.test('auditMetaAppSubscriptions: missing fields are listed once per object'
     opts
   );
   assertEquals(problems.length, 2);
-  assertEquals(problems.every((problem) => problem.reason === 'missing_fields'), true);
+  assertEquals(
+    problems.every((problem) => problem.reason === 'missing_fields'),
+    true
+  );
   assertEquals(problems[0]!.detail.includes('standby'), true);
 });
 
@@ -130,6 +133,36 @@ Deno.test(
       assertEquals(request!.url.searchParams.get('object'), 'page');
       assertEquals(request!.url.searchParams.get('callback_url'), CALLBACK);
       assertEquals(request!.url.searchParams.get('fields'), META_WEBHOOK_SUBSCRIBED_FIELDS);
+    } finally {
+      globalThis.fetch = realFetch;
+      for (const [key, value] of previous) {
+        if (value === undefined) Deno.env.delete(key);
+        else Deno.env.set(key, value);
+      }
+    }
+  }
+);
+
+Deno.test(
+  'reconcileMetaAppSubscriptions: a network failure never reports the request URL',
+  async () => {
+    const env = ['META_APP_ID', 'META_APP_SECRET', 'META_WEBHOOK_VERIFY_TOKEN', 'PUBLIC_API_URL'];
+    const previous = env.map((key) => [key, Deno.env.get(key)] as const);
+    Deno.env.set('META_APP_ID', 'seed-app-id');
+    Deno.env.set('META_APP_SECRET', 'seed-app-secret');
+    Deno.env.set('META_WEBHOOK_VERIFY_TOKEN', 'seed-verify-token');
+    Deno.env.set('PUBLIC_API_URL', 'https://abc.supabase.co');
+    const realFetch = globalThis.fetch;
+    // Deno puts the whole URL in a failed fetch's message.
+    globalThis.fetch = (input: string | URL | Request) =>
+      Promise.reject(new TypeError(`error sending request for url (${String(input)})`));
+    try {
+      const result = await reconcileMetaAppSubscriptions([
+        { object: 'page', reason: 'missing_fields', detail: 'missing standby' },
+      ]);
+      assertEquals(result.failed, [
+        { object: 'page', error: 'Meta app subscriptions request failed' },
+      ]);
     } finally {
       globalThis.fetch = realFetch;
       for (const [key, value] of previous) {

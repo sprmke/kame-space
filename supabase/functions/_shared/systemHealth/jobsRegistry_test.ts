@@ -241,3 +241,14 @@ Deno.test('scheduled job entries are unique', () => {
   }
   assertEquals(duplicates, []);
 });
+
+Deno.test('evaluateJobs: a paused job with an old failure still says it is paused', () => {
+  const job = evaluateJobs({
+    cronJobs: [cron('sd-refund-cron', '*/15 * * * *', false)],
+    heartbeats: [beat('sd-refund-cron', { last_status: 'error', consecutive_failures: 1 })],
+    isProd: true,
+    now,
+  }).jobs.find((row) => row.fn === 'sd-refund-cron')!;
+  assertEquals(job.status, 'warn');
+  assertEquals(job.detail, 'Cron job paused. Last run failed');
+});

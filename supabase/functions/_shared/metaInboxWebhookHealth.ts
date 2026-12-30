@@ -20,8 +20,7 @@ import { socialInboxDb } from './socialInboxDb.ts';
 import type { SocialChannelConnectionRow } from './socialInboxTypes.ts';
 
 /** Stored on `social_channel_connections.error_message` — never a Graph dump. */
-const HOST_FACING_WEBHOOK_VERIFY_FAILED =
-  'Could not verify Meta. Try Fix connection in Channels.';
+const HOST_FACING_WEBHOOK_VERIFY_FAILED = 'Could not verify Meta. Try Fix connection in Channels.';
 const HOST_FACING_WEBHOOK_STILL_MISSING =
   'Live messages may not arrive. Try Fix connection in Channels.';
 
@@ -217,12 +216,21 @@ export function auditMetaAppSubscriptions(
   return problems;
 }
 
+/** These URLs carry the app secret and Deno quotes the URL in network errors, so never rethrow them. */
+async function fetchAppSubscriptionsEdge(url: URL, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url.toString(), init);
+  } catch {
+    throw new Error('Meta app subscriptions request failed');
+  }
+}
+
 /** Read the app-level webhook subscriptions. Needs the app access token, not a Page token. */
 export async function fetchMetaAppSubscriptions(): Promise<MetaAppSubscription[]> {
   const { appId, appSecret } = getMetaAppCredentials();
   const url = new URL(`${META_GRAPH_BASE}/app/subscriptions`);
   url.searchParams.set('access_token', `${appId}|${appSecret}`);
-  const res = await fetch(url.toString());
+  const res = await fetchAppSubscriptionsEdge(url);
   const json = await parseMetaGraphJson(res);
   if (!res.ok) {
     throw new Error(
@@ -258,7 +266,7 @@ export async function subscribeMetaAppWebhook(object: 'page'): Promise<void> {
   url.searchParams.set('fields', META_WEBHOOK_SUBSCRIBED_FIELDS);
   url.searchParams.set('verify_token', verifyToken);
   url.searchParams.set('access_token', `${appId}|${appSecret}`);
-  const res = await fetch(url.toString(), { method: 'POST' });
+  const res = await fetchAppSubscriptionsEdge(url, { method: 'POST' });
   const json = await parseMetaGraphJson(res);
   if (!res.ok || json.success === false) {
     const raw =
@@ -342,14 +350,16 @@ export const META_OUTAGE_RECOVERY_HOURS = 72;
  * `meta_sync_state.watermark` only moves forward inside `meta_sync_finish`, so lowering it
  * once is a one-shot wide look-back rather than a permanently wider scan.
  */
-async function requestMetaOutageRecovery(
-  connection: SocialChannelConnectionRow
-): Promise<void> {
+async function requestMetaOutageRecovery(connection: SocialChannelConnectionRow): Promise<void> {
   const sb = socialInboxDb();
   const since = new Date(Date.now() - META_OUTAGE_RECOVERY_HOURS * 3_600_000).toISOString();
   const { error } = await sb
     .from('meta_sync_state')
-    .update({ next_run_at: new Date().toISOString(), watermark: since, updated_at: new Date().toISOString() })
+    .update({
+      next_run_at: new Date().toISOString(),
+      watermark: since,
+      updated_at: new Date().toISOString(),
+    })
     .eq('connection_id', connection.id);
   if (error) console.warn('[metaInboxWebhookHealth] outage recovery:', error.message);
 }

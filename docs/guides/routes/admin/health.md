@@ -121,9 +121,10 @@ Full walkthrough: `docs/guides/testing/observability-manual.md`.
   `sd-refund-cron` / `calendar-sync-cron` / `superhost-assessment-cron` handlers record only their
   unscoped cron runs (scoped admin runs are not counted). Auth failures are not recorded. The
   expected interval comes from the matching `cron.job` schedule (matched by `/functions/v1/<fn>` in the
-  command). Status order: not used in production → off; 3+ consecutive failures → error; last run
-  failed → warn (even when pg_cron is missing, so local heartbeats still surface); no pg_cron →
-  unknown; not scheduled / paused → warn in production, off elsewhere; no heartbeat → unknown; no
+  command). Status order: not used in production → off; no pg_cron → the recorded failure if any, else
+  unknown; not scheduled / paused → the recorded failure if any (the detail names both), else warn in
+  production, off elsewhere; 3+ consecutive failures → error; last run failed → warn; no heartbeat →
+  unknown; no
   success within 2× interval + 10 min → warn; else ok. Cron jobs that do not call an edge function are
   listed under **SQL jobs**.
 - **Database checks** (Jobs page): `pg_cron` / `pg_net` installed, Vault `project_url` / `anon_key`,
