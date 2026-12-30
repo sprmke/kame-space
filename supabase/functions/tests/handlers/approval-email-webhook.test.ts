@@ -31,6 +31,27 @@ const ALERT_ENV: Record<string, string> = {
   RESEND_API_KEY: 'test-key',
 };
 
+const encoder = new TextEncoder();
+
+/** A complete Resend delivery, signed with a secret that is not the configured one. */
+async function deliverySignedWithOldSecret(): Promise<Record<string, string>> {
+  const id = 'msg_test';
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode('old-webhook-secret'),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(`${id}.${timestamp}.{}`));
+  return {
+    'svix-id': id,
+    'svix-timestamp': timestamp,
+    'svix-signature': `v1,${btoa(String.fromCharCode(...new Uint8Array(signature)))}`,
+  };
+}
+
 Deno.test(
   'approval-email-webhook rejected signature raises an ops alert and no Sentry event',
   async () => {
@@ -58,18 +79,27 @@ Deno.test(
       }
       return Response.json([]);
     };
-    try {
-      const response = await getMountedEdgeHandler('approval-email-webhook')!(
+    const post = (headers: Record<string, string>) =>
+      getMountedEdgeHandler('approval-email-webhook')!(
         new Request('http://127.0.0.1:54321/approval-email-webhook', {
           method: 'POST',
-          headers: { 'content-type': 'application/json', 'svix-signature': 'deadbeef' },
+          headers: { 'content-type': 'application/json', ...headers },
           body: '{}',
         })
       );
-      assertEquals(response.status, 403);
+    try {
+      const signed = await deliverySignedWithOldSecret();
+      const { 'svix-id': _id, ...withoutId } = signed;
+      const { 'svix-timestamp': _timestamp, ...withoutTimestamp } = signed;
+      const probes = [{}, withoutId, withoutTimestamp, { ...signed, 'svix-signature': 'deadbeef' }];
+      for (const probe of probes) assertEquals((await post(probe)).status, 403);
+      assertEquals(alertKeys, [], 'a request that is not a Resend delivery must not page anyone');
+
+      assertEquals((await post(signed)).status, 403);
       assertEquals(alertKeys, ['webhook:resend_inbound_signature']);
       assertEquals(telegram.length, 1);
       assertStringIncludes(telegram[0], 'Resend inbound signature rejected');
+      assertStringIncludes(telegram[0], 'look for 403 responses');
       // The email backup is what still arrives when Telegram is down or not set up.
       assertEquals(email.length, 1);
       assertStringIncludes(email[0], 'ops@example.test');

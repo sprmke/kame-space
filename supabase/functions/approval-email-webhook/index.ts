@@ -506,16 +506,19 @@ servePublic('approval-email-webhook', async (req) => {
       windowSec: 60,
     });
     if (limited) return limited;
-    // Resend inbound carries guest ID and pet documents. A rejected signature is either a
-    // rotated secret (which stops approvals silently) or someone probing the endpoint.
-    await raiseOpsAlertAfterResponse({
-      key: 'webhook:resend_inbound_signature',
-      tier: 'p1',
-      source: 'edge',
-      title: 'Resend inbound signature rejected',
-      summary: 'Check RESEND_INBOUND_WEBHOOK_SECRET or ignore probing traffic.',
-      context: { provider: 'resend', webhook: 'signature' },
-    });
+    // Resend inbound carries guest ID and pet documents, so a rotated secret stops approvals
+    // silently. Resend always sends all three headers; anything less is a probe and pages no one.
+    if (svixId && svixTimestamp && svixSignature.startsWith('v1,')) {
+      await raiseOpsAlertAfterResponse({
+        key: 'webhook:resend_inbound_signature',
+        tier: 'p1',
+        source: 'edge',
+        title: 'Resend inbound signature rejected',
+        summary:
+          'Guest document approvals may have stopped. In Resend, open the webhook and look for 403 responses. If there are some, fix RESEND_INBOUND_WEBHOOK_SECRET. If there are none, it is probing traffic.',
+        context: { provider: 'resend', webhook: 'signature' },
+      });
+    }
     return jsonError(req, 'Invalid signature', 403);
   }
 
