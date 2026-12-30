@@ -9,15 +9,15 @@ The 12 JPEGs live in the `agent-evidence` GitHub release, not in git. They are
 linked from the [#652 comment](https://github.com/sprmke/kame-space/pull/652#issuecomment-7452907791).
 Every shot runs with mocked edge functions, so no production data is shown.
 
-| Screen                          | Frame (width x height)         |
-| ------------------------------- | ------------------------------ |
-| Property Settings, Manage sheet | 1280 x 720                     |
-| Booking detail                  | 486 x 420 panel after, 1280 x 720 before |
-| Bookings list                   | 1280 x 720                     |
+| Screen                          | Frame (width x height)                     |
+| ------------------------------- | ------------------------------------------ |
+| Property Settings, Manage sheet | 1280 x 720                                 |
+| Booking detail                  | 486 x 420 panel after, 1280 x 720 before   |
+| Bookings list                   | 1280 x 720                                 |
 | Trip page                       | 1280 full-page before, 534 x 213 row after |
-| Cancel sheet (phone)            | 375 x 812                      |
-| Trip change sheet, review step  | 1280 x 720 (desktop)           |
-| Settings sheet (phone)          | 375 x 812                      |
+| Cancel sheet (phone)            | 375 x 812                                  |
+| Trip change sheet, review step  | 1280 x 720 (desktop)                       |
+| Settings sheet (phone)          | 375 x 812                                  |
 
 Regenerate with:
 
