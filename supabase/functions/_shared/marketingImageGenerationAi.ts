@@ -209,8 +209,9 @@ export async function generateMarketingImage(
   const dimensions = readImageDimensions(bytes);
   // Google bills an image model's thinking at a lower text price than `outputUsdPer1M` (images), so
   // it is left out here instead of being charged at the image price.
+  const { thoughtsTokenCount = 0, totalTokenCount = 0, ...usage } = json.usageMetadata ?? {};
   const { inputTokens, outputTokens } = extractGeminiUsage({
-    usageMetadata: { ...json.usageMetadata, thoughtsTokenCount: 0 },
+    usageMetadata: { ...usage, totalTokenCount: totalTokenCount - thoughtsTokenCount },
   });
 
   return {

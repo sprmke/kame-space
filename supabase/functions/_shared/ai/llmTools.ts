@@ -65,6 +65,7 @@ export type LlmToolRequest = {
 
 export type LlmToolResult = {
   toolCalls: Array<{ name: string; arguments: Record<string, unknown> }>;
+  /** Null when there is no text or Gemini was cut off before the end of it. */
   text: string | null;
   /** Credits this call consumed — 0 on a cache hit. Loops should sum this per turn. */
   creditsConsumed: number;
@@ -88,7 +89,7 @@ function buildToolRequestBody(
     maxOutputTokens: req.maxOutputTokens ?? maxOutputTokens,
   };
   const thinkingConfig = geminiThinkingConfig(model, thinkingBudget);
-  // Some Gemini models reject thinkingBudget: 0 in tool mode, so a zero budget is left out.
+  // Some models that take thinkingBudget reject 0 in tool mode, so it is left out for them.
   if ('thinkingLevel' in thinkingConfig || thinkingBudget !== 0) {
     generationConfig.thinkingConfig = thinkingConfig;
   }
@@ -129,6 +130,13 @@ function parseToolCalls(json: unknown): LlmToolResult['toolCalls'] {
     }
   }
   return calls;
+}
+
+/** Gemini stopped before the end of the answer (token cap, safety, ...), so its text is partial. */
+function isCutOff(json: unknown): boolean {
+  const reason = (json as { candidates?: Array<{ finishReason?: string }> }).candidates?.[0]
+    ?.finishReason;
+  return Boolean(reason) && reason !== 'STOP';
 }
 
 /** Valid base64 (the field's wire type) — never decodable as a real signature, only well-formed. */
@@ -290,11 +298,12 @@ export async function generateWithTools(req: LlmToolRequest): Promise<LlmToolRes
   trace.latencyMs = Date.now() - started;
   const usage = extractGeminiUsage(json);
   const toolCalls = parseToolCalls(json);
-  const text = extractGeminiText(json);
+  const cutOff = isCutOff(json);
+  const text = cutOff ? null : extractGeminiText(json);
   const raw = { provider: 'gemini' as const, model: answeredByModel, ...usage };
   const creditsConsumed = await meter(req, raw, trace, false);
 
-  if (cacheKey) {
+  if (cacheKey && !cutOff) {
     await setCachedAiResponse(req.feature, cacheKey, {
       ...raw,
       responseText: JSON.stringify({ toolCalls, text }),
@@ -373,6 +382,7 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
   // Each event carries only its own piece of the answer; usage is the latest count.
   const parts: Array<Record<string, unknown>> = [];
   let usageMetadata: unknown;
+  let finishReason: string | undefined;
 
   const consumeEvent = (raw: string) => {
     const line = raw.trim();
@@ -380,7 +390,10 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
     const payload = line.slice(5).trim();
     if (!payload || payload === '[DONE]') return;
     let event: {
-      candidates?: Array<{ content?: { parts?: Array<Record<string, unknown>> } }>;
+      candidates?: Array<{
+        content?: { parts?: Array<Record<string, unknown>> };
+        finishReason?: string;
+      }>;
       usageMetadata?: unknown;
     };
     try {
@@ -389,6 +402,7 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
       return;
     }
     usageMetadata = event.usageMetadata ?? usageMetadata;
+    finishReason = event.candidates?.[0]?.finishReason ?? finishReason;
     const eventParts = event.candidates?.[0]?.content?.parts ?? [];
     parts.push(...eventParts);
     if (parseToolCalls(event).length > 0) seenToolCall = true;
@@ -412,10 +426,10 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
   }
 
   trace.latencyMs = Date.now() - started;
-  const json = { candidates: [{ content: { parts } }], usageMetadata };
+  const json = { candidates: [{ content: { parts }, finishReason }], usageMetadata };
   const usage = extractGeminiUsage(json);
   const toolCalls = parseToolCalls(json);
-  const text = extractGeminiText(json);
+  const text = isCutOff(json) ? null : extractGeminiText(json);
   const raw = { provider: 'gemini' as const, model: config.model, ...usage };
   const creditsConsumed = await meter(req, raw, trace, false);
   logCall(req, trace, { status: 'success', provider: 'gemini', model: config.model });

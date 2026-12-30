@@ -823,6 +823,9 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
 
         if (roundResult.toolCalls.length === 0) {
           finalText = roundResult.text ?? '';
+          if (streamedPreview && !finalText) {
+            emit?.({ type: 'retract', fallbackText: 'Working on your answer.' });
+          }
           break;
         }
         if (streamedPreview) {

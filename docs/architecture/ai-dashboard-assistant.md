@@ -536,7 +536,7 @@ Preferences and house style were removed (`20261316126900` drops `ai_dashboard_a
 
 ### 9.8 Model routing
 
-No per-turn model switching. Routing and titles make no model call (the deterministic router; titles come from the first message), which is cheaper than Flash-Lite. The gateway picks the model per feature (`_shared/aiModelRouter.ts`, `dashboard_assistant` = `gemini-3.5-flash-lite`). Another model for a deploy is `GEMINI_MODEL_OVERRIDE_DASHBOARD_ASSISTANT`. Changing models between tool rounds would break Gemini thought-signature continuity in the multi-round loop.
+No per-turn model switching. Routing and titles make no model call (the deterministic router; titles come from the first message), which is cheaper than a model call. The gateway picks the model per feature (`_shared/aiModelRouter.ts`, `dashboard_assistant` = `gemini-3.5-flash-lite`). Another model for a deploy is `GEMINI_MODEL_OVERRIDE_DASHBOARD_ASSISTANT`. Changing models between tool rounds would break Gemini thought-signature continuity in the multi-round loop.
 
 ### 9.9 Canvas layout
 

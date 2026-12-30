@@ -361,7 +361,9 @@ for (const [name, newline] of [
             sse(
               [
                 chunk([{ text: 'You have two arrivals ' }]),
-                chunk([{ text: 'today.' }]),
+                {
+                  candidates: [{ content: { parts: [{ text: 'today.' }] }, finishReason: 'STOP' }],
+                },
                 { usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 6 } },
               ],
               newline
@@ -400,3 +402,24 @@ Deno.test('a streamed round keeps tool calls and signatures from every chunk', a
     assertEquals(result.modelParts, [first, second]);
   });
 });
+
+for (const finishReason of ['MAX_TOKENS', 'SAFETY']) {
+  Deno.test(`a reply cut off by ${finishReason} is not returned as an answer`, async () => {
+    await withGemini(async () => {
+      const cut = { content: { parts: [{ text: 'Your balance is ' }] } };
+      globalThis.fetch = ((url: string) =>
+        Promise.resolve(
+          url.includes('streamGenerateContent')
+            ? sse([
+                { candidates: [cut] },
+                { candidates: [{ finishReason }] },
+                { usageMetadata: { promptTokenCount: 10 } },
+              ])
+            : Response.json({ candidates: [{ ...cut, finishReason }] })
+        )) as typeof fetch;
+      const req = { ...toolRequest, feature: 'dashboard_assistant' as const };
+      assertEquals((await generateWithTools(req)).text, null);
+      assertEquals((await generateWithToolsStream({ ...req, onTextDelta: () => {} })).text, null);
+    });
+  });
+}
