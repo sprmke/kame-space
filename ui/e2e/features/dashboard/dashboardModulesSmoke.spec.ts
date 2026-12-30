@@ -57,10 +57,28 @@ test.describe('@ci dashboard module shells', () => {
     await expect(page.getByRole('region', { name: 'Key metrics' })).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByRole('region', { name: /Needs attention|Recent bookings/i })).toBeVisible(
-      { timeout: 20_000 }
-    );
+    await expect(
+      page.getByRole('region', { name: /Needs attention|Recent bookings/i })
+    ).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('region', { name: 'Rates' })).toBeVisible({ timeout: 20_000 });
+  });
+
+  test('Try again on a dashboard card keeps keyboard focus on the card', async ({ page }) => {
+    await installPropertyTeamRbacMocks(page, 'full_access');
+    let down = true;
+    await page.route('**/functions/v1/list-property-reviews**', (route) =>
+      down
+        ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"success":false}' })
+        : route.fallback()
+    );
+    await page.goto(teamRbacPaths.dashboard);
+    const card = page.getByRole('region', { name: 'Reviews', exact: true });
+    const retry = card.getByRole('button', { name: 'Try again' });
+    await expect(retry).toBeVisible({ timeout: 30_000 });
+    down = false;
+    await retry.press('Enter');
+    await expect(card.getByText('Maria Santos')).toBeVisible();
+    await expect(card).toBeFocused();
   });
 
   test('property maintenance page loads', async ({ page }) => {

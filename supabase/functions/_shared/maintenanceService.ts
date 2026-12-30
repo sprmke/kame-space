@@ -15,6 +15,7 @@ import {
   type RecurrenceEditScope,
   type RecurrenceInterval,
 } from './financeRecurrence.ts';
+import { EdgeError } from './httpResponse.ts';
 import { rebuildMaterializedRecurrenceSeries } from './recurringSeriesScheduleRebuild.ts';
 import {
   type MaintenanceTelegramReminderInput,
@@ -88,13 +89,15 @@ const MAINTENANCE_PAGE_SIZE = 500;
 
 /**
  * Every matching row, newest or oldest first. PostgREST silently cuts an answer at `max_rows`, so
- * read in pages. The cursor is the last (scheduled_on, id) read: offset paging can skip a row when
+ * read in pages. The cursor is the last (date, id) read: offset paging can skip a row when
  * another editor completes an earlier item while we page.
  */
 async function readAllMaintenanceRows(
   supabase: ReturnType<typeof getSupabase>,
   params: {
     propertyId?: string;
+    /** The date that `from` and `to` bound and the pages follow. */
+    dateColumn?: 'scheduled_on' | 'telegram_due_date';
     from?: string | null;
     to?: string | null;
     /** Only unfinished rows scheduled before this date. */
@@ -103,24 +106,25 @@ async function readAllMaintenanceRows(
   }
 ): Promise<MaintenanceItemRow[]> {
   const rows: MaintenanceItemRow[] = [];
+  const dateColumn = params.dateColumn ?? 'scheduled_on';
   const next = params.ascending ? 'gt' : 'lt';
   for (;;) {
     let query = supabase
       .from('maintenance_items')
       .select('*')
-      .order('scheduled_on', { ascending: params.ascending })
+      .order(dateColumn, { ascending: params.ascending })
       .order('id', { ascending: params.ascending })
       .limit(MAINTENANCE_PAGE_SIZE);
     if (params.propertyId) query = query.eq('property_id', params.propertyId);
-    if (params.from) query = query.gte('scheduled_on', params.from);
-    if (params.to) query = query.lte('scheduled_on', params.to);
+    if (params.from) query = query.gte(dateColumn, params.from);
+    if (params.to) query = query.lte(dateColumn, params.to);
     if (params.overdueBefore) {
       query = query.lt('scheduled_on', params.overdueBefore).is('completed_at', null);
     }
     const last = rows.at(-1);
     if (last) {
       query = query.or(
-        `scheduled_on.${next}.${last.scheduled_on},and(scheduled_on.eq.${last.scheduled_on},id.${next}.${last.id})`
+        `${dateColumn}.${next}.${last[dateColumn]},and(${dateColumn}.eq.${last[dateColumn]},id.${next}.${last.id})`
       );
     }
     const { data, error } = await query;
@@ -157,21 +161,14 @@ export async function listMaintenanceItems(params: {
   const merged = new Map(inPeriod.map((item) => [item.id, item]));
 
   if (params.includeDueInRange && params.to) {
-    let dueQuery = supabase
-      .from('maintenance_items')
-      .select('*')
-      .gte('telegram_due_date', params.from)
-      .lte('telegram_due_date', params.to)
-      .order('telegram_due_date', { ascending: true });
-    if (params.propertyId) dueQuery = dueQuery.eq('property_id', params.propertyId);
-    const { data: dueData, error: dueError } = await dueQuery;
-    if (dueError) {
-      throw new Error(`maintenance_items due query failed: ${dueError.message}`);
-    }
-    for (const raw of dueData ?? []) {
-      const item = mapMaintenanceItemRow(raw as Record<string, unknown>);
-      merged.set(item.id, item);
-    }
+    const due = await readAllMaintenanceRows(supabase, {
+      propertyId: params.propertyId,
+      dateColumn: 'telegram_due_date',
+      from: params.from,
+      to: params.to,
+      ascending: true,
+    });
+    for (const item of due) merged.set(item.id, item);
   }
 
   if (params.includeOverdue !== false) {
@@ -520,7 +517,10 @@ export async function updateMaintenanceItem(
     }
     const { data, error } = await updateQuery.select('*').maybeSingle();
     if (error) throw new Error(`update maintenance_item failed: ${error.message}`);
-    if (!data) throw new Error('maintenance_item_changed');
+    if (!data) {
+      if (patch.expected_completed_at !== undefined) throw new Error('maintenance_item_changed');
+      throw new EdgeError(404, 'Entry not found', 'asset_row_not_found');
+    }
     return {
       row: mapMaintenanceItemRow(data as Record<string, unknown>),
       updated_count: 1,

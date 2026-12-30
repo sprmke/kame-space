@@ -11,6 +11,8 @@ type Row = Record<string, unknown>;
 const MAX_ROWS = 1000;
 const ROW_ID = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 let table: Row[] = [];
+/** Runs between the handler's scope check and its write, like another host acting in that moment. */
+let beforeWrite: (() => void) | null = null;
 
 function item(over: Row): Row {
   return {
@@ -80,6 +82,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const request = new Request(input, init);
   const url = new URL(request.url);
   if (url.pathname !== '/rest/v1/maintenance_items') return otherTables(request);
+  if (request.method === 'PATCH') beforeWrite?.();
   const found = selectRows(url.searchParams);
   if (request.method === 'PATCH') {
     const patch = await request.json();
@@ -145,6 +148,14 @@ Deno.test('a completion that changed since the host loaded it answers 409', asyn
   assertEquals(table[0].completed_at, saved);
 });
 
+Deno.test('editing a reminder deleted in that moment does not claim it changed', async () => {
+  table = [item({})];
+  beforeWrite = () => (table = []);
+  const response = await patchItem({ notes: 'New note' });
+  beforeWrite = null;
+  assertEquals(response.status, 404);
+});
+
 Deno.test('a period returns its whole overdue backlog, once each', async () => {
   table = backlog(1201);
   const rows = await list({ from: '2026-12-01', to: '2026-12-31' });
@@ -159,4 +170,14 @@ Deno.test('All dates returns more rows than one database page, newest first', as
   assertEquals(uniqueIds(rows), 1201);
   const dates = rows.map((row) => String(row.scheduled_on));
   assertEquals(dates, [...dates].sort().reverse());
+});
+
+Deno.test('a period returns every reminder due in it by Telegram date, once each', async () => {
+  table = backlog(1201, { scheduled_on: '2027-02-01' }).map((row, i) => ({
+    ...row,
+    telegram_due_date: `2026-12-0${1 + (i % 9)}`,
+  }));
+  const rows = await list({ from: '2026-12-01', to: '2026-12-31', include_due_in_range: 'true' });
+  assertEquals(rows.length, 1201);
+  assertEquals(uniqueIds(rows), 1201);
 });

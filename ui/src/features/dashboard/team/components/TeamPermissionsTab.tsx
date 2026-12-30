@@ -94,10 +94,11 @@ export function TeamPermissionsTab({
               <div
                 id="team-role-permissions"
                 role="tabpanel"
+                tabIndex={0}
                 aria-labelledby={
                   activeRole ? `team-role-tab-${activeRole.id}` : 'team-role-permissions'
                 }
-                className="space-y-4"
+                className="focus-visible:ring-ring space-y-4 rounded-lg focus-visible:outline-none focus-visible:ring-2"
               >
                 {config.categories.map((category) => (
                   <section key={category}>

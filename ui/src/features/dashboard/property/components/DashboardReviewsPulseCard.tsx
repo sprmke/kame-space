@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+
 import { Link } from 'react-router-dom';
 
 import { AlertCircle, ArrowRight, RefreshCw, Star } from 'lucide-react';
@@ -37,6 +39,7 @@ export function DashboardReviewsPulseCard({
   enabled = true,
 }: Props) {
   const reviewsHref = propertySectionPath(orgSlug, propertySlug, 'reviews');
+  const cardRef = useRef<HTMLElement>(null);
   const query = usePropertyReviews('received', defaultReviewsQuery('received'), { enabled });
 
   const summary = query.data?.summary;
@@ -46,8 +49,11 @@ export function DashboardReviewsPulseCard({
 
   return (
     <section
+      ref={cardRef}
+      tabIndex={-1}
       className={cn(
         'surface-card flex min-h-0 min-w-0 flex-col overflow-hidden p-3 sm:p-4',
+        'focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-2',
         className
       )}
       aria-label="Reviews"
@@ -83,7 +89,11 @@ export function DashboardReviewsPulseCard({
           <button
             type="button"
             className="border-border bg-card text-foreground hover:bg-muted inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold"
-            onClick={() => void query.refetch()}
+            onClick={() => {
+              /* This button unmounts while loading; keep keyboard focus on the card. */
+              cardRef.current?.focus();
+              void query.refetch();
+            }}
           >
             <RefreshCw className="size-4" aria-hidden />
             Try again

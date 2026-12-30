@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   Bell,
@@ -48,6 +49,7 @@ import {
   useMaintenanceItemMutations,
   useMaintenanceItems,
 } from '@/features/dashboard/maintenance/hooks/useMaintenanceItems';
+import { MAINTENANCE_SUMMARY_KEY } from '@/features/dashboard/maintenance/hooks/useMaintenanceSummary';
 import {
   filterMaintenanceItems,
   maintenanceReminderStatus,
@@ -136,13 +138,20 @@ export function MaintenanceRemindersTab({
   const [wizard, setWizard] = useState<MaintenanceItemFormWizardState>(INITIAL_WIZARD);
   const [formDirty, setFormDirty] = useState(false);
   const [todayIso, setTodayIso] = useState(manilaTodayIso);
+  const queryClient = useQueryClient();
   const formRef = useRef<MaintenanceItemFormHandle>(null);
   const submitPending = create.isPending || update.isPending;
 
   useEffect(() => {
-    const timer = window.setInterval(() => setTodayIso(manilaTodayIso()), 60_000);
+    const timer = window.setInterval(() => {
+      const next = manilaTodayIso();
+      if (next === todayIso) return;
+      setTodayIso(next);
+      /* The server splits pending and overdue by today, so the totals and the PDF need a new read. */
+      void queryClient.invalidateQueries({ queryKey: MAINTENANCE_SUMMARY_KEY });
+    }, 60_000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [todayIso, queryClient]);
 
   const handleWizardStateChange = useCallback((state: MaintenanceItemFormWizardState) => {
     setWizard(state);
@@ -475,7 +484,8 @@ export function MaintenanceRemindersTab({
                             type="button"
                             className={cn(
                               adminTableIconButtonClass,
-                              'hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300'
+                              'hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300',
+                              'disabled:pointer-events-none disabled:opacity-40'
                             )}
                             aria-label={`Mark ${item.label} done`}
                             title="Mark done"

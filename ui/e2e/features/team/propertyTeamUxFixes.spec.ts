@@ -105,6 +105,16 @@ test.describe('@ci property team ux fixes', () => {
     await expect(dialog.getByText(/only Gmail addresses are supported/i)).toBeVisible();
   });
 
+  test('Tab moves from a role to its permissions', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await installPropertyTeamRbacMocks(page, 'full_access', { teamFixtures: true });
+    await page.goto(teamRbacPaths.team);
+    await page.getByRole('tab', { name: 'Permissions' }).click({ timeout: 20_000 });
+    await page.getByRole('tab', { name: 'Operations' }).click();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('tabpanel', { name: 'Operations' })).toBeFocused();
+  });
+
   test('phone permissions tab shows one role at a time, not a 640px table', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await installPropertyTeamRbacMocks(page, 'full_access', { teamFixtures: true });

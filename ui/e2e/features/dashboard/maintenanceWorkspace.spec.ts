@@ -70,6 +70,46 @@ test.describe('@ci maintenance workspace', () => {
     expect(items.find((item) => item.id === 'rem-3')!.completed_at).toBe(saved);
   });
 
+  test('Back returns to All dates instead of keeping this month', async ({ page }) => {
+    await openMaintenance(page);
+    await page.goto(`${teamRbacPaths.maintenance}?preset=all`);
+    await expect(page.getByText('Deep clean kitchen')).toBeVisible({ timeout: 20_000 });
+    await page.getByRole('link', { name: 'Maintenance' }).first().click();
+    await expect(page.getByRole('button', { name: 'Previous period' })).toBeVisible();
+
+    await page.goBack();
+    await expect(page.getByRole('button', { name: 'Previous period' })).toHaveCount(0);
+    await expect(page).toHaveURL(/preset=all/);
+    await expect(page).not.toHaveURL(/from=/);
+  });
+
+  test('totals refresh when the day changes in Manila', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-15T23:58:00+08:00') });
+    let reads = 0;
+    page.on('request', (request) => {
+      if (request.url().includes('/maintenance-summary')) reads += 1;
+    });
+    await openMaintenance(page);
+    await expect(page.getByText('Deep clean kitchen')).toBeVisible({ timeout: 20_000 });
+    const before = reads;
+    await page.clock.fastForward('05:00');
+    await expect.poll(() => reads).toBeGreaterThan(before);
+  });
+
+  test('Mark done looks disabled while a completion is saving', async ({ page }) => {
+    await openMaintenance(page);
+    await page.route('**/functions/v1/maintenance-items**', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      return route.fallback();
+    });
+    const other = page.getByRole('button', { name: 'Mark Aircon filter service done' });
+    await expect(other).toHaveCSS('opacity', '1');
+    await page.getByRole('button', { name: 'Mark Deep clean kitchen done' }).click();
+    await expect(other).toBeDisabled();
+    await expect(other).not.toHaveCSS('opacity', '1', { timeout: 1500 });
+  });
+
   test('shows totals and per-row Done, Pending and Overdue state', async ({ page }) => {
     await openMaintenance(page);
 

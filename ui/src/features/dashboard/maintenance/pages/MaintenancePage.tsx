@@ -97,6 +97,14 @@ export function MaintenancePage() {
           : undefined,
   });
 
+  /* The address changed to All dates while this page was open (Back, a link). Empty the picker
+   * before the sync effect runs, or it writes the previous dates back. */
+  const [wasAllDates, setWasAllDates] = useState(explicitAllDates);
+  if (wasAllDates !== explicitAllDates) {
+    setWasAllDates(explicitAllDates);
+    if (explicitAllDates) dateNav.clearDateRange();
+  }
+
   useEffect(() => {
     if (searchParams.get('preset') === 'all') return;
     if (searchParams.get('from') || searchParams.get('to')) return;

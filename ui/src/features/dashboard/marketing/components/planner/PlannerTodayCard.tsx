@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 
 import { Link, useParams } from 'react-router-dom';
 
@@ -36,6 +36,7 @@ type Props = {
 export function PlannerTodayCard({ className }: Props) {
   const gate = useFeatureGate('marketingPlanner');
   const { orgSlug, propertySlug } = useParams<{ orgSlug: string; propertySlug: string }>();
+  const cardRef = useRef<HTMLElement>(null);
   const query = useMarketingPlan('today');
 
   const items = useMemo(
@@ -49,8 +50,11 @@ export function PlannerTodayCard({ className }: Props) {
 
   return (
     <section
+      ref={cardRef}
+      tabIndex={-1}
       className={cn(
         'surface-card flex min-h-0 min-w-0 flex-col overflow-hidden p-3 sm:p-4',
+        'focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-2',
         className
       )}
       aria-label="Marketing"
@@ -88,7 +92,11 @@ export function PlannerTodayCard({ className }: Props) {
           <button
             type="button"
             className="border-border bg-card text-foreground hover:bg-muted inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold"
-            onClick={() => void query.refetch()}
+            onClick={() => {
+              /* This button unmounts while loading; keep keyboard focus on the card. */
+              cardRef.current?.focus();
+              void query.refetch();
+            }}
           >
             <RefreshCw className="size-4" aria-hidden />
             Try again
