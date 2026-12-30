@@ -27,6 +27,8 @@ const ALERT_ENV: Record<string, string> = {
   OPS_ALERTS_FORCE_SEND: 'true',
   TELEGRAM_OPS_BOT_TOKEN: 'test-token',
   TELEGRAM_OPS_CHAT_ID: 'test-chat',
+  OPS_ALERT_EMAILS: 'ops@example.test',
+  RESEND_API_KEY: 'test-key',
 };
 
 Deno.test(
@@ -40,12 +42,14 @@ Deno.test(
 
     const alertKeys: string[] = [];
     const telegram: string[] = [];
+    const email: string[] = [];
     const sentry: string[] = [];
     respond = async (request) => {
       const url = new URL(request.url);
       const body = await request.text();
       if (url.hostname === 'sentry.test') sentry.push(body);
       if (url.hostname === 'api.telegram.org') telegram.push(body);
+      if (url.hostname === 'api.resend.com') email.push(body);
       if (url.pathname.endsWith('/rpc/bump_rate_limit')) return Response.json(1);
       if (url.pathname.endsWith('/ops_alerts') && request.method === 'POST') {
         const row = JSON.parse(body);
@@ -66,6 +70,9 @@ Deno.test(
       assertEquals(alertKeys, ['webhook:resend_inbound_signature']);
       assertEquals(telegram.length, 1);
       assertStringIncludes(telegram[0], 'Resend inbound signature rejected');
+      // The email backup is what still arrives when Telegram is down or not set up.
+      assertEquals(email.length, 1);
+      assertStringIncludes(email[0], 'ops@example.test');
       assertEquals(sentry, []);
     } finally {
       respond = null;

@@ -66,12 +66,12 @@ instead of relying on four vendor dashboards.
 
 **What ships**
 
-| Piece                     | Role                                                                                                                                                                                                                                                  |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `public.ops_alerts`       | One open row per `alert_key`; occurrences, `last_notified_at`, ack/resolved state. Service-role only, 180-day retention (`prune_ops_alerts()`).                                                                                                       |
-| `_shared/ops/opsAlert.ts` | `raiseOpsAlert` / `resolveOpsAlert`: dedupe, per-tier re-notify (P0 15 min, P1 1 h, P2 6 h, P3 24 h; 5 min when no channel accepted the send), storm guard (>10 notifications in 5 min collapses to one message), 5 s channel timeouts, never throws. |
-| `ops-alert-ingest`        | `POST`, HMAC-SHA256 over the raw body in `X-Ops-Signature: sha256=<hex>`, validates and calls the dispatcher. `verify_jwt = false`.                                                                                                                   |
-| `handleEdgeError`         | Every **5xx** raises `edge:<fn>:5xx` (P0) fire-and-forget. 4xx stays a normal outcome and never pages.                                                                                                                                                |
+| Piece                     | Role                                                                                                                                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `public.ops_alerts`       | One open row per `alert_key`; occurrences, `last_notified_at`, ack/resolved state. Service-role only, 180-day retention (`prune_ops_alerts()`).                                                              |
+| `_shared/ops/opsAlert.ts` | `raiseOpsAlert` / `resolveOpsAlert`: dedupe, per-tier re-notify (P0 15 min, P1 1 h, P2 6 h, P3 24 h), storm guard (>10 notifications in 5 min collapses to one message), 5 s channel timeouts, never throws. |
+| `ops-alert-ingest`        | `POST`, HMAC-SHA256 over the raw body in `X-Ops-Signature: sha256=<hex>`, validates and calls the dispatcher. `verify_jwt = false`.                                                                          |
+| `handleEdgeError`         | Every **5xx** raises `edge:<fn>:5xx` (P0) fire-and-forget. 4xx stays a normal outcome and never pages.                                                                                                       |
 
 **Environment (Supabase Edge secrets)**
 

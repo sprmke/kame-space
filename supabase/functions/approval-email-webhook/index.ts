@@ -510,7 +510,7 @@ servePublic('approval-email-webhook', async (req) => {
     // rotated secret (which stops approvals silently) or someone probing the endpoint.
     await raiseOpsAlertAfterResponse({
       key: 'webhook:resend_inbound_signature',
-      tier: 'p2',
+      tier: 'p1',
       source: 'edge',
       title: 'Resend inbound signature rejected',
       summary: 'Check RESEND_INBOUND_WEBHOOK_SECRET or ignore probing traffic.',

@@ -60,9 +60,6 @@ const RE_NOTIFY_MS: Record<OpsAlertTier, number> = {
   drill: 0,
 };
 
-/** A send that no channel accepted is tried again after this, not after the tier interval. */
-const FAILED_SEND_RETRY_MS = 5 * 60 * 1000;
-
 const STORM_WINDOW_MS = 5 * 60 * 1000;
 const STORM_THRESHOLD = 10;
 const SEND_TIMEOUT_MS = 5000;
@@ -208,11 +205,10 @@ async function withTimeout<T>(
   }
 }
 
-/** Null when the channel is not configured, else whether the message was accepted. */
-async function sendTelegram(message: string): Promise<boolean | null> {
+async function sendTelegram(message: string): Promise<boolean> {
   const token = Deno.env.get('TELEGRAM_OPS_BOT_TOKEN')?.trim();
   const chatId = Deno.env.get('TELEGRAM_OPS_CHAT_ID')?.trim();
-  if (!token || !chatId) return null;
+  if (!token || !chatId) return false;
 
   const result = await withTimeout('telegram', (signal) =>
     fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -230,13 +226,13 @@ async function sendTelegram(message: string): Promise<boolean | null> {
   return result?.ok === true;
 }
 
-async function sendOpsEmail(subject: string, message: string): Promise<boolean | null> {
+async function sendOpsEmail(subject: string, message: string): Promise<boolean> {
   const apiKey = Deno.env.get('RESEND_API_KEY')?.trim();
   const recipients = (Deno.env.get('OPS_ALERT_EMAILS') ?? '')
     .split(',')
     .map((value) => value.trim())
     .filter(Boolean);
-  if (!apiKey || recipients.length === 0) return null;
+  if (!apiKey || recipients.length === 0) return false;
 
   const from = Deno.env.get('OPS_ALERT_FROM_EMAIL')?.trim() || 'Kame Space Ops <ops@kamespace.com>';
   const text = message.replace(/<[^>]+>/g, '');
@@ -255,18 +251,15 @@ async function sendOpsEmail(subject: string, message: string): Promise<boolean |
   return result?.ok === true;
 }
 
-/** False only when a configured channel was tried and none accepted the message. */
-async function deliver(row: OpsAlertRow, message: string): Promise<boolean> {
+async function deliver(row: OpsAlertRow, message: string): Promise<void> {
   const telegram = await sendTelegram(message);
-  let email: boolean | null = null;
   // Email is the durable record and the backup when Telegram is down; P0/P1 only.
   if (row.tier === 'p0' || row.tier === 'p1' || row.tier === 'drill') {
-    email = await sendOpsEmail(scrubOpsAlertText(row.title), message);
+    await sendOpsEmail(scrubOpsAlertText(row.title), message);
   }
   if (!telegram) {
     console.warn(`[ops-alert] telegram not configured or failed for ${row.alert_key}`);
   }
-  return telegram === true || email === true || (telegram === null && email === null);
 }
 
 /**
@@ -345,21 +338,14 @@ export async function raiseOpsAlert(input: OpsAlertInput): Promise<OpsAlertOutco
     );
 
     const message = storm ? formatStormMessage(recentRows) : formatOpsAlertMessage(row);
-    const delivered = await deliver(row, message);
+    await deliver(row, message);
 
-    // After a failed send, date the cooldown back so it ends in FAILED_SEND_RETRY_MS: a full
-    // cooldown would silence the alert, and none would hammer a channel that is down.
-    const backdateMs = Math.max(0, reNotifyIntervalMs(input.tier) - FAILED_SEND_RETRY_MS);
     await supabase
       .from('ops_alerts')
-      .update(
-        delivered
-          ? { last_notified_at: nowIso, notify_count: (row.notify_count ?? 0) + 1 }
-          : { last_notified_at: new Date(now.getTime() - backdateMs).toISOString() }
-      )
+      .update({ last_notified_at: nowIso, notify_count: (row.notify_count ?? 0) + 1 })
       .eq('id', row.id);
 
-    return { notified: delivered, storm };
+    return { notified: true, storm };
   } catch (error) {
     console.error('[ops-alert] raise failed:', error instanceof Error ? error.message : error);
     return { notified: false, skipped: 'error' };
