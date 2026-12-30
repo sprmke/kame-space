@@ -20,6 +20,8 @@ import {
   AiSettingsToggleRow,
   AiSettingsUsageStat,
 } from '@/features/dashboard/org/components/settings/AiSettingsChrome';
+import { useAdminLayoutSuppressFab } from '@/features/dashboard/bookings/lib/adminLayoutFillMain';
+import type { EdgeCallError } from '@/features/dashboard/org/lib/edgeClient';
 import { useOrgSlugParam } from '@/features/dashboard/org/lib/adminApiScope';
 import {
   AI_SETTINGS_AGENTS_GROUP_TITLE,
@@ -27,9 +29,12 @@ import {
 } from '@/features/dashboard/org/lib/aiSettingsLabels';
 import { PlanGatedText } from '@/features/dashboard/plans/components/PlanUpgradeLink';
 
+import { NeedsConnectionHint } from '@/components/pwa/NeedsConnectionHint';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useConnectivity } from '@/hooks/useConnectivity';
+import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { friendlyToastError } from '@/lib/feedback/toastMessages';
 
@@ -49,11 +54,35 @@ function toDraft(settings: AgentSettings): Draft {
   };
 }
 
-function draftKey(draft: Draft): string {
-  return JSON.stringify({
-    ...draft,
-    disabledPropertyIds: [...draft.disabledPropertyIds].sort(),
-  });
+/** Only the fields, and the actions, that differ from what was loaded. */
+function changesOf(draft: Draft, base: Draft): Partial<Draft> {
+  const changes: Partial<Draft> = {};
+  if (draft.enabled !== base.enabled) changes.enabled = draft.enabled;
+  if (draft.notifyGuest !== base.notifyGuest) changes.notifyGuest = draft.notifyGuest;
+  const modes = Object.entries(draft.autonomy).filter(
+    ([type, mode]) => base.autonomy[type as AgentActionType] !== mode
+  );
+  if (modes.length > 0) changes.autonomy = Object.fromEntries(modes);
+  const ids = (list: string[]) => [...list].sort().join();
+  if (ids(draft.disabledPropertyIds) !== ids(base.disabledPropertyIds)) {
+    changes.disabledPropertyIds = draft.disabledPropertyIds;
+  }
+  return changes;
+}
+
+/** This person's edits on top of settings someone else saved in between. */
+function rebase(draft: Draft, base: Draft, latest: Draft): Draft {
+  const changes = changesOf(draft, base);
+  const kept = latest.disabledPropertyIds.filter(
+    (id) => draft.disabledPropertyIds.includes(id) || !base.disabledPropertyIds.includes(id)
+  );
+  const added = draft.disabledPropertyIds.filter((id) => !base.disabledPropertyIds.includes(id));
+  return {
+    ...latest,
+    ...changes,
+    autonomy: { ...latest.autonomy, ...changes.autonomy },
+    disabledPropertyIds: [...new Set([...kept, ...added])],
+  };
 }
 
 type Props = {
@@ -66,30 +95,46 @@ export function OrgAgentSettingsGroup({ properties, readOnly }: Props) {
   const { data, isLoading, isError, refetch, isFetching } = useAgentSettings(orgSlug);
   const update = useUpdateAgentSettings(orgSlug);
   const [draft, setDraft] = React.useState<Draft | null>(null);
-  const [baseline, setBaseline] = React.useState<Draft | null>(null);
+  /** The saved settings the draft started from; a save names this version. */
+  const [baseline, setBaseline] = React.useState<AgentSettings | null>(null);
   const [loadedFor, setLoadedFor] = React.useState<string | null>(null);
+  const { connected, reason: offlineReason } = useConnectivity();
+
+  useAdminLayoutSuppressFab(useIsBelowLg());
+
+  const changes = draft && baseline ? changesOf(draft, toDraft(baseline)) : {};
+  const dirty = Object.keys(changes).length > 0;
 
   React.useEffect(() => {
-    if (!data?.settings || loadedFor === orgSlug) return;
-    const next = toDraft(data.settings);
-    setDraft(next);
-    setBaseline(next);
+    if (!data?.settings) return;
+    // Newer settings replace what is on screen, but never an edit in progress.
+    const current = loadedFor === orgSlug;
+    if (current && (dirty || data.settings.updatedAt === baseline?.updatedAt)) return;
+    setDraft(toDraft(data.settings));
+    setBaseline(data.settings);
     setLoadedFor(orgSlug);
-  }, [data, orgSlug, loadedFor]);
-
-  const dirty = !!draft && !!baseline && draftKey(draft) !== draftKey(baseline);
+  }, [data, orgSlug, loadedFor, dirty, baseline]);
 
   const handleSave = async (): Promise<boolean> => {
-    if (!draft) return false;
+    if (!draft || !baseline) return false;
     try {
-      const { settings } = await update.mutateAsync(draft);
-      const next = toDraft(settings);
-      setDraft(next);
-      setBaseline(next);
+      const { settings } = await update.mutateAsync({
+        ...changes,
+        expectedUpdatedAt: baseline.updatedAt,
+      });
+      setDraft(toDraft(settings));
+      setBaseline(settings);
       toast.success('AI agent settings saved');
       return true;
     } catch (err) {
       toast.error(friendlyToastError(err, 'Could not save AI agent settings'));
+      if ((err as EdgeCallError).code === 'stale') {
+        const latest = (await refetch()).data?.settings;
+        if (latest) {
+          setDraft(rebase(draft, toDraft(baseline), toDraft(latest)));
+          setBaseline(latest);
+        }
+      }
       return false;
     }
   };
@@ -210,7 +255,7 @@ export function OrgAgentSettingsGroup({ properties, readOnly }: Props) {
               disabled={readOnly}
               onCheckedChange={(checked) => edit({ notifyGuest: checked === true })}
             />
-            Let guests know when a fix is scheduled
+            Let guests know when you approve a fix
           </label>
 
           {properties.length > 1 ? (
@@ -250,14 +295,17 @@ export function OrgAgentSettingsGroup({ properties, readOnly }: Props) {
       ) : null}
 
       {dirty && !readOnly ? (
-        <Button
-          type="button"
-          className="min-h-[44px]"
-          disabled={update.isPending}
-          onClick={() => void handleSave()}
-        >
-          {update.isPending ? 'Saving…' : 'Save AI agent settings'}
-        </Button>
+        <div className="space-y-2">
+          <NeedsConnectionHint reason={offlineReason} />
+          <Button
+            type="button"
+            className="min-h-[44px]"
+            disabled={update.isPending || !connected}
+            onClick={() => void handleSave()}
+          >
+            {update.isPending ? 'Saving…' : 'Save AI agent settings'}
+          </Button>
+        </div>
       ) : null}
     </AiSettingsFeatureGroup>
   );

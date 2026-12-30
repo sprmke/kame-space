@@ -11,6 +11,8 @@ import {
   fetchDecisions,
 } from '@/features/dashboard/agents/lib/agentDecisionsApi';
 
+import { useConnectivityStore } from '@/lib/pwa/connectivity';
+
 vi.mock('@/features/dashboard/agents/lib/agentDecisionsApi', async (original) => ({
   ...(await original<object>()),
   fetchDecisions: vi.fn(),
@@ -170,5 +172,42 @@ describe('DecisionsPanel', () => {
     expect(await screen.findByText('Could not load more.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     expect(screen.getAllByTestId('decision-card')).toHaveLength(1);
+  });
+
+  it('turns every write off while offline', async () => {
+    vi.mocked(fetchDecisions).mockResolvedValue({ decisions: [note('n1')], nextCursor: null });
+    useConnectivityStore.setState({ status: 'offline' });
+    try {
+      renderPanel();
+      await screen.findByText('You are offline.');
+      for (const name of ['Save note', 'Edit', 'Decline']) {
+        expect(screen.getByRole('button', { name })).toHaveProperty('disabled', true);
+      }
+    } finally {
+      useConnectivityStore.setState({ status: 'online' });
+    }
+  });
+
+  it('keeps a card busy until its own request ends', async () => {
+    vi.mocked(fetchDecisions).mockResolvedValue({
+      decisions: [note('n1'), note('n2')],
+      nextCursor: null,
+    });
+    const fail: Record<string, () => void> = {};
+    vi.mocked(decide).mockImplementation(
+      ({ suggestionId }) =>
+        new Promise((_resolve, reject) => {
+          fail[suggestionId] = () => reject(new Error('no'));
+        })
+    );
+    renderPanel();
+    const [first, second] = await screen.findAllByRole('button', { name: 'Save note' });
+    fireEvent.click(first);
+    fireEvent.click(second);
+    await waitFor(() => expect(Object.keys(fail)).toEqual(['n1', 'n2']));
+    expect(first).toHaveProperty('disabled', true);
+    fail.n2();
+    await waitFor(() => expect(second).toHaveProperty('disabled', false));
+    expect(first).toHaveProperty('disabled', true);
   });
 });

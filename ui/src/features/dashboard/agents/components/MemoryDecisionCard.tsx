@@ -9,6 +9,7 @@ import { canUndo, decisionStatusLabel } from '@/features/dashboard/agents/lib/de
 import { MEMORY_KIND_LABEL } from '@/features/dashboard/agents/lib/memoryLabels';
 
 import { Button } from '@/components/ui/button';
+import { useConnectivity } from '@/hooks/useConnectivity';
 import { formatManilaDateTime } from '@/utils/format/dates';
 
 type Props = Omit<DecisionCardActions, 'onRevise'> & {
@@ -39,7 +40,8 @@ export function MemoryDecisionCard({
   const pending = decision.status === 'pending';
   const statusLabel = decisionStatusLabel(decision.status);
   const undoable = canUndoAction && canUndo(decision);
-  const busy = busyAction !== null;
+  const { connected } = useConnectivity();
+  const busy = busyAction !== null || !connected;
 
   return (
     <article

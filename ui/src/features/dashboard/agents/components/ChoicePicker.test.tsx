@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AUTONOMY_OPTIONS } from '@/features/dashboard/agents/lib/decisionLabels';
@@ -38,5 +38,6 @@ describe('ChoicePicker below lg', () => {
     expect(document.activeElement).toBe(options[0]);
     fireEvent.click(screen.getByText('Do it automatically'));
     expect(onChange).toHaveBeenCalledWith('auto');
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 });

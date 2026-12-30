@@ -1,3 +1,5 @@
+import { AlertTriangle } from 'lucide-react';
+
 import type { AgentHealth } from '@/features/dashboard/super-admin/hooks/useSuperAdminAiUsage';
 
 import { AdminSurfaceCardHeader } from '@/components/shared/AdminSurfaceCardHeader';
@@ -43,6 +45,9 @@ function Row({
           flagged ? 'text-destructive-strong font-medium' : undefined
         )}
       >
+        {flagged ? (
+          <AlertTriangle className="mr-1 inline size-3.5 align-[-0.125em]" aria-hidden />
+        ) : null}
         {value}
         {flagged ? <span className="sr-only"> (needs attention)</span> : null}
       </span>

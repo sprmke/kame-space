@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
+import { useConnectivity } from '@/hooks/useConnectivity';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { cn } from '@/lib/utils';
 
@@ -23,6 +24,7 @@ type Props = {
 };
 
 export function DecisionDeclineDialog({ decision, onOpenChange, onDecline, saving }: Props) {
+  const { connected } = useConnectivity();
   const open = !!decision;
   const [reason, setReason] = useState<DeclineReason | null>(null);
   const [note, setNote] = useState('');
@@ -68,7 +70,7 @@ export function DecisionDeclineDialog({ decision, onOpenChange, onDecline, savin
             <Button
               type="button"
               className="min-h-[44px] lg:min-h-10"
-              disabled={saving || !reason}
+              disabled={saving || !connected || !reason}
               onClick={() => void handleSave()}
             >
               {saving ? (

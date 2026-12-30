@@ -19,6 +19,8 @@ import {
 import { MAINTENANCE_SUMMARY_KEY } from '@/features/dashboard/maintenance/hooks/useMaintenanceSummary';
 import { AGENT_MEMORIES_KEY } from '@/features/dashboard/agents/hooks/useAgentMemories';
 
+import { onlineOnly } from '@/lib/pwa/onlineOnly';
+
 export const DECISIONS_KEY = ['agent-decisions'] as const;
 export const DECISION_COUNTS_KEY = ['agent-decision-counts'] as const;
 
@@ -58,7 +60,7 @@ export function useDecisionCounts(scope: DecisionScope | null, options?: { enabl
 export function useDecide() {
   const queryClient = useQueryClient();
   return useMutation<DecidedRow, Error, DecideInput>({
-    mutationFn: decide,
+    ...onlineOnly(decide),
     onSuccess: (updated) => {
       queryClient.setQueriesData<InfiniteData<DecisionsPage>>(
         { queryKey: DECISIONS_KEY },

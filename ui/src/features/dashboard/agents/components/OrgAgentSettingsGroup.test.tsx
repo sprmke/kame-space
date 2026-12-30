@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AgentSettingsResponse } from '@/features/dashboard/agents/lib/agentDecisionsApi';
@@ -6,6 +6,7 @@ import type { AgentSettingsResponse } from '@/features/dashboard/agents/lib/agen
 let orgSlug = 'org-a';
 const byOrg: Record<string, AgentSettingsResponse> = {};
 const mutateAsync = vi.fn();
+const refetch = vi.fn();
 
 vi.mock('@/features/dashboard/org/lib/adminApiScope', () => ({
   useOrgSlugParam: () => orgSlug,
@@ -16,7 +17,7 @@ vi.mock('@/features/dashboard/agents/hooks/useAgentSettings', () => ({
     isLoading: false,
     isError: false,
     isFetching: false,
-    refetch: vi.fn(),
+    refetch,
   }),
   useUpdateAgentSettings: () => ({ mutateAsync, isPending: false }),
 }));
@@ -56,6 +57,7 @@ describe('OrgAgentSettingsGroup', () => {
     byOrg['org-a'] = response('a', true);
     byOrg['org-b'] = response('b', false);
     mutateAsync.mockReset();
+    refetch.mockReset();
   });
 
   it('shows each action label while loading, so the card does not jump', () => {
@@ -83,11 +85,42 @@ describe('OrgAgentSettingsGroup', () => {
     expect(screen.queryByRole('switch')).toBeNull();
   });
 
-  it('saves the draft for the organization on screen', async () => {
-    mutateAsync.mockResolvedValue(response('a', false));
-    render(<OrgAgentSettingsGroup properties={[]} readOnly={false} />);
-    fireEvent.click(screen.getByRole('switch', { name: 'Enable AI agents' }));
+  const save = () =>
     fireEvent.click(screen.getByRole('button', { name: 'Save AI agent settings' }));
-    expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
+
+  it('sends only what changed, with the version it was opened on', async () => {
+    byOrg['org-a'].settings.updatedAt = 'v1';
+    mutateAsync.mockResolvedValue(response('a', true));
+    render(<OrgAgentSettingsGroup properties={[]} readOnly={false} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Let guests know/ }));
+    save();
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(1));
+    expect(mutateAsync.mock.calls[0][0]).toEqual({ notifyGuest: false, expectedUpdatedAt: 'v1' });
+  });
+
+  it("shows someone else's change after a refused save and keeps this one's edit", async () => {
+    byOrg['org-a'].settings.updatedAt = 'v1';
+    byOrg['org-a'].settings.autonomy = { 'maintenance.create_item': 'auto' };
+    render(<OrgAgentSettingsGroup properties={[]} readOnly={false} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Let guests know/ }));
+
+    const latest = response('a', true);
+    latest.settings = {
+      ...latest.settings,
+      autonomy: { 'maintenance.create_item': 'off' },
+      updatedAt: 'v2',
+    };
+    mutateAsync.mockRejectedValueOnce(Object.assign(new Error('changed'), { code: 'stale' }));
+    refetch.mockResolvedValue({ data: latest });
+    save();
+    await waitFor(() => expect(screen.getByRole('combobox').textContent).toContain('Off'));
+    expect(
+      screen.getByRole('checkbox', { name: /Let guests know/ }).getAttribute('aria-checked')
+    ).toBe('false');
+
+    mutateAsync.mockResolvedValue({ settings: latest.settings });
+    save();
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(2));
+    expect(mutateAsync.mock.calls[1][0]).toEqual({ notifyGuest: false, expectedUpdatedAt: 'v2' });
   });
 });

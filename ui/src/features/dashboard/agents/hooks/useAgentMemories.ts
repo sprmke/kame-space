@@ -11,6 +11,8 @@ import {
   updateAgentMemory,
 } from '@/features/dashboard/agents/lib/agentMemoriesApi';
 
+import { onlineOnly } from '@/lib/pwa/onlineOnly';
+
 export const AGENT_MEMORIES_KEY = ['agent-memories'] as const;
 
 export function useAgentMemories(orgSlug: string | null, enabled = true) {
@@ -46,12 +48,12 @@ function applyChange(
 export function useAgentMemoryMutation(orgSlug: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (change: MemoryChange) => {
+    ...onlineOnly((change: MemoryChange) => {
       const slug = orgSlug as string;
       if (change.kind === 'create') return createAgentMemory(slug, change.input);
       if (change.kind === 'update') return updateAgentMemory(slug, change.id, change.patch);
       return archiveAgentMemory(slug, change.id);
-    },
+    }),
     onSuccess: ({ memory }, change) => {
       queryClient.setQueryData<AgentMemoriesResponse>([...AGENT_MEMORIES_KEY, orgSlug], (current) =>
         applyChange(current, change, memory)

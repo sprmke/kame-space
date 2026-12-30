@@ -37,9 +37,11 @@ import { parseDecisionFilter } from '@/features/dashboard/agents/lib/decisionsPa
 import type { EdgeCallError } from '@/features/dashboard/org/lib/edgeClient';
 import { useAdminLayoutSuppressFab } from '@/features/dashboard/bookings/lib/adminLayoutFillMain';
 
+import { NeedsConnectionHint } from '@/components/pwa/NeedsConnectionHint';
 import { DecisionsListSkeleton } from '@/components/skeletons/DecisionsSkeletons';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useConnectivity } from '@/hooks/useConnectivity';
 import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { friendlyToastError } from '@/lib/feedback/toastMessages';
 
@@ -77,7 +79,9 @@ export function DecisionsPanel({
 }: Props) {
   const query = useDecisions(scope, filter, propertyFilter ?? null);
   const decideMutation = useDecide();
-  const [busy, setBusy] = useState<{ id: string; action: DecideInput['action'] } | null>(null);
+  /** One entry per card with a request running. */
+  const [busy, setBusy] = useState<Record<string, DecideInput['action'] | null>>({});
+  const { reason: offlineReason } = useConnectivity();
   const [editing, setEditing] = useState<MaintenanceDecision | null>(null);
   const [editingNote, setEditingNote] = useState<MemoryDecision | null>(null);
   const [noteTarget, setNoteTarget] = useState<MemoryDialogTarget | null>(null);
@@ -100,7 +104,9 @@ export function DecisionsPanel({
     success: string,
     onError?: (err: unknown) => void
   ): Promise<DecidedRow | null> => {
-    setBusy({ id: decision.id, action: input.action });
+    const mark = (action: DecideInput['action'] | null) =>
+      setBusy((current) => ({ ...current, [decision.id]: action }));
+    mark(input.action);
     setChangedId(null);
     try {
       const row = await decideMutation.mutateAsync(input);
@@ -112,7 +118,7 @@ export function DecisionsPanel({
       onError?.(err);
       return null;
     } finally {
-      setBusy(null);
+      mark(null);
     }
   };
 
@@ -272,6 +278,7 @@ export function DecisionsPanel({
             </div>
           ) : (
             <>
+              <NeedsConnectionHint reason={offlineReason} />
               <ul className="space-y-3">
                 {rows.map((decision) => (
                   <li key={decision.id}>
@@ -290,7 +297,7 @@ export function DecisionsPanel({
                       threadHref={decision.can.openChat ? threadHref(decision) : null}
                       canDecide={decision.can.decide}
                       canUndoAction={decision.can.undo}
-                      busyAction={busy?.id === decision.id ? busy.action : null}
+                      busyAction={busy[decision.id] ?? null}
                       onApprove={(d) => void approve(d)}
                       onEdit={openEdit}
                       onRevise={setRevising}
@@ -326,11 +333,11 @@ export function DecisionsPanel({
         decision={editing}
         onOpenChange={(open) => (open ? null : setEditing(null))}
         onApprove={handleEditApprove}
-        saving={!!editing && busy?.id === editing.id}
+        saving={!!editing && !!busy[editing.id]}
       />
       <AgentMemoryDialog
         target={noteTarget}
-        saving={!!editingNote && busy?.id === editingNote.id}
+        saving={!!editingNote && !!busy[editingNote.id]}
         onOpenChange={(open) => (open ? null : closeNote())}
         onSave={handleNoteSave}
       />
@@ -339,14 +346,14 @@ export function DecisionsPanel({
         decision={declining}
         onOpenChange={(open) => (open ? null : setDeclining(null))}
         onDecline={handleDecline}
-        saving={!!declining && busy?.id === declining.id}
+        saving={!!declining && !!busy[declining.id]}
       />
       <DecisionReviseDialog
         key={revising ? `revise-${revising.id}` : 'revise-closed'}
         decision={revising}
         onOpenChange={(open) => (open ? null : setRevising(null))}
         onRevise={handleRevise}
-        saving={!!revising && busy?.id === revising.id}
+        saving={!!revising && !!busy[revising.id]}
       />
     </>
   );

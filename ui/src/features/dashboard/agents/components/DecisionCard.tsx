@@ -18,6 +18,7 @@ import { recurrenceIntervalLabel } from '@/features/dashboard/finance/lib/recurr
 
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { useConnectivity } from '@/hooks/useConnectivity';
 import { formatManilaDateTime } from '@/utils/format/dates';
 
 export type DecisionCardActions = {
@@ -49,6 +50,7 @@ function formatYmd(ymd: string): string {
 
 export function DecisionCard(props: Props) {
   const { decision } = props;
+  const { connected } = useConnectivity();
   if (decision.actionType === 'memory.remember') {
     return <MemoryDecisionCard {...props} decision={decision} />;
   }
@@ -74,7 +76,7 @@ export function DecisionCard(props: Props) {
   const guestUpdate = pending ? guestMessageToSend(payload, decision.can) : null;
   const cannotSend = pending && canDecide && payload.notify_guest && !decision.can.messageGuest;
   const undoable = canUndoAction && canUndo(decision);
-  const busy = busyAction !== null;
+  const busy = busyAction !== null || !connected;
 
   return (
     <article

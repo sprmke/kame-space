@@ -37,6 +37,7 @@ export function ChoicePicker<T extends string>({
 }: Props<T>) {
   const isBelowLg = useIsBelowLg();
   const [open, setOpen] = React.useState(false);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
   const current = options.find((o) => o.value === value)?.label ?? value;
 
   const tabStop = options.some((o) => o.value === value) ? value : options[0]?.value;
@@ -59,6 +60,7 @@ export function ChoicePicker<T extends string>({
     return (
       <>
         <Button
+          ref={triggerRef}
           id={id}
           type="button"
           variant="outline"
@@ -70,7 +72,12 @@ export function ChoicePicker<T extends string>({
           {current}
           <ChevronDown className="size-4 opacity-60" aria-hidden />
         </Button>
-        <MobileChoiceSheet open={open} onOpenChange={setOpen} title={label}>
+        <MobileChoiceSheet
+          open={open}
+          onOpenChange={setOpen}
+          title={label}
+          returnFocusRef={triggerRef}
+        >
           <div role="listbox" aria-label={label} onKeyDown={moveFocus}>
             {options.map((option) => (
               <MobileChoiceItem

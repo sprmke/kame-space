@@ -202,7 +202,10 @@ export type AgentSettingsResponse = {
 
 export type AgentSettingsPatch = Partial<
   Pick<AgentSettings, 'enabled' | 'autonomy' | 'notifyGuest' | 'disabledPropertyIds'>
->;
+> & {
+  /** The `updatedAt` on screen; the server refuses a save made on an older one. */
+  expectedUpdatedAt: string | null;
+};
 
 export function fetchAgentSettings(orgSlug: string): Promise<AgentSettingsResponse> {
   return callEdgeFunction<AgentSettingsResponse>(

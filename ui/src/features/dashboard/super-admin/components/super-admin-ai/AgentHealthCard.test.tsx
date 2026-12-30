@@ -43,6 +43,7 @@ describe('AgentHealthCard', () => {
     render(<AgentHealthCard health={{ ...empty, deadEvents: 2, queuedEvents: 5 }} />);
     expect(screen.getByText('2 · 5').className).toContain('text-destructive-strong');
     expect(screen.getByText('(needs attention)')).toBeTruthy();
+    expect(screen.getByText('2 · 5').querySelector('svg')).toBeTruthy();
   });
 
   it('keeps one decimal so a rate just over the bar does not read as on it', () => {

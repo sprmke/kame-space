@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
 import { Check } from 'lucide-react';
 
@@ -19,6 +19,8 @@ type MobileChoiceSheetProps = {
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
+  /** Gets focus back on close; needed when the opener is not a sheet trigger. */
+  returnFocusRef?: RefObject<HTMLElement | null>;
 };
 
 /**
@@ -33,10 +35,18 @@ export function MobileChoiceSheet({
   children,
   footer,
   className,
+  returnFocusRef,
 }: MobileChoiceSheetProps) {
   return (
     <BottomSheet open={open} onOpenChange={onOpenChange}>
-      <BottomSheetContent className={cn('gap-0', className)}>
+      <BottomSheetContent
+        className={cn('gap-0', className)}
+        onCloseAutoFocus={(event) => {
+          if (!returnFocusRef?.current) return;
+          event.preventDefault();
+          returnFocusRef.current.focus();
+        }}
+      >
         <BottomSheetHeader className="border-border/60 space-y-0 border-b px-4 pb-3 pt-1 text-left">
           <BottomSheetTitle className="text-base font-semibold">{title}</BottomSheetTitle>
           {description ? (

@@ -9,6 +9,7 @@ import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useConnectivity } from '@/hooks/useConnectivity';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 
 const MAX_INSTRUCTION = 500;
@@ -21,6 +22,7 @@ type Props = {
 };
 
 export function DecisionReviseDialog({ decision, onOpenChange, onRevise, saving }: Props) {
+  const { connected } = useConnectivity();
   const open = !!decision;
   const [instruction, setInstruction] = useState('');
   const trimmed = instruction.trim();
@@ -65,7 +67,7 @@ export function DecisionReviseDialog({ decision, onOpenChange, onRevise, saving 
             <Button
               type="button"
               className="min-h-[44px] lg:min-h-10"
-              disabled={saving || trimmed.length < 2}
+              disabled={saving || !connected || trimmed.length < 2}
               onClick={() => void handleSave()}
             >
               {saving ? (

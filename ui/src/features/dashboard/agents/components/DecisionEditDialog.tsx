@@ -29,6 +29,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { useConnectivity } from '@/hooks/useConnectivity';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { manilaTodayIso } from '@/lib/date/manilaPeriod';
 
@@ -56,6 +57,7 @@ function samePayload(a: MaintenanceDecisionPayload, b: MaintenanceDecisionPayloa
 }
 
 export function DecisionEditDialog({ decision, onOpenChange, onApprove, saving }: Props) {
+  const { connected } = useConnectivity();
   const open = !!decision;
   const [draft, setDraft] = useState<MaintenanceDecisionPayload | null>(() =>
     decision ? { ...decision.payload } : null
@@ -125,7 +127,7 @@ export function DecisionEditDialog({ decision, onOpenChange, onApprove, saving }
             <Button
               type="button"
               className="min-h-[44px] lg:min-h-10"
-              disabled={saving || !valid}
+              disabled={saving || !connected || !valid}
               onClick={() => void handleSave()}
             >
               {saving ? (
@@ -167,7 +169,7 @@ export function DecisionEditDialog({ decision, onOpenChange, onApprove, saving }
                   </SelectTrigger>
                   <SelectContent className="z-[104]">
                     {MAINTENANCE_CATEGORY_OPTIONS.map((option) => (
-                      <SelectItem key={option} value={option}>
+                      <SelectItem key={option} value={option} className="min-h-[44px] lg:min-h-0">
                         {option}
                       </SelectItem>
                     ))}
@@ -188,7 +190,11 @@ export function DecisionEditDialog({ decision, onOpenChange, onApprove, saving }
                   </SelectTrigger>
                   <SelectContent className="z-[104]">
                     {PRIORITY_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
+                      <SelectItem
+                        key={option.value}
+                        value={option.value}
+                        className="min-h-[44px] lg:min-h-0"
+                      >
                         {option.label}
                       </SelectItem>
                     ))}

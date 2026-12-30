@@ -8,6 +8,8 @@ import {
   type AgentSettingsResponse,
 } from '@/features/dashboard/agents/lib/agentDecisionsApi';
 
+import { onlineOnly } from '@/lib/pwa/onlineOnly';
+
 export const AGENT_SETTINGS_KEY = ['agent-settings'] as const;
 
 export function useAgentSettings(orgSlug: string | null) {
@@ -22,7 +24,7 @@ export function useAgentSettings(orgSlug: string | null) {
 export function useUpdateAgentSettings(orgSlug: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (patch: AgentSettingsPatch) => patchAgentSettings(orgSlug as string, patch),
+    ...onlineOnly((patch: AgentSettingsPatch) => patchAgentSettings(orgSlug as string, patch)),
     onSuccess: ({ settings }) => {
       queryClient.setQueryData<AgentSettingsResponse>(
         [...AGENT_SETTINGS_KEY, orgSlug],

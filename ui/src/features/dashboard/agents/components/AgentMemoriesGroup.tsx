@@ -35,6 +35,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useConnectivity } from '@/hooks/useConnectivity';
 import { friendlyToastError } from '@/lib/feedback/toastMessages';
 import { cn } from '@/lib/utils';
 
@@ -96,6 +97,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
   const agentsOn = settings.data?.settings?.enabled === true;
   const { data, isLoading, isError, refetch, isFetching } = useAgentMemories(orgSlug, agentsOn);
   const mutation = useAgentMemoryMutation(orgSlug);
+  const { connected } = useConnectivity();
   const [target, setTarget] = React.useState<MemoryDialogTarget | null>(null);
   const [removing, setRemoving] = React.useState<AgentMemory | null>(null);
 
@@ -154,6 +156,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
         variant="outline"
         size="sm"
         className="settings-action gap-1.5"
+        disabled={!connected}
         onClick={() => setTarget({ mode: 'new' })}
       >
         <Plus className="size-3.5" aria-hidden />
@@ -228,7 +231,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
                           size="icon"
                           className="admin-overflow-trigger sm:before:content-['']"
                           aria-label="Edit note"
-                          disabled={mutation.isPending}
+                          disabled={mutation.isPending || !connected}
                           onClick={() =>
                             setTarget({
                               mode: 'edit',
@@ -247,7 +250,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
                           size="icon"
                           className="admin-overflow-trigger sm:before:content-['']"
                           aria-label="Remove note"
-                          disabled={mutation.isPending}
+                          disabled={mutation.isPending || !connected}
                           onClick={() => setRemoving(memory)}
                         >
                           <Trash2 className="size-4" aria-hidden />

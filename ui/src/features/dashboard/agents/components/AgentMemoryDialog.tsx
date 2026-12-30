@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
+import { useConnectivity } from '@/hooks/useConnectivity';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { cn } from '@/lib/utils';
 
@@ -65,6 +66,7 @@ export function AgentMemoryDialog({
   onOpenChange,
   onSave,
 }: Props) {
+  const { connected } = useConnectivity();
   const open = !!target;
   const [shown, setShown] = useState(target);
   const [draft, setDraft] = useState<Draft>(() => initialDraft(target));
@@ -144,7 +146,7 @@ export function AgentMemoryDialog({
             <Button
               type="button"
               className="min-h-[44px] lg:min-h-10"
-              disabled={saving || !valid || (view?.mode === 'edit' && !dirty)}
+              disabled={saving || !connected || !valid || (view?.mode === 'edit' && !dirty)}
               onClick={() => void handleSave()}
             >
               {saving ? (
