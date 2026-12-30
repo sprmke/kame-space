@@ -77,10 +77,7 @@ Deno.test('validateMaintenanceItemPatchFields allows a completion-only patch', (
 });
 
 Deno.test('validateMaintenanceItemPatchFields validates only supplied fields', () => {
-  assertEquals(
-    validateMaintenanceItemPatchFields({ label: 'Task', category: 'Aircon' }),
-    null
-  );
+  assertEquals(validateMaintenanceItemPatchFields({ label: 'Task', category: 'Aircon' }), null);
   assertEquals(validateMaintenanceItemPatchFields({ label: '' }), 'Invalid fields');
   assertEquals(validateMaintenanceItemPatchFields({ category: '' }), 'Invalid fields');
   assertEquals(

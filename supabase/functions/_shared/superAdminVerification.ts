@@ -34,9 +34,10 @@ export const SUPER_ADMIN_OTP_HEADER = 'x-superadmin-otp';
  */
 export const GATED_SUPER_ADMIN_ACTIONS: Record<string, string> = {
   org_subscription: 'change an organization subscription or billing period',
-  platform_payment_settings: "change the platform's payment rails",
+  platform_payment_settings: "change the platform's payment settings",
   platform_parking_settings: "change the parking vertical's commission and rate settings",
   parking_payout: 'record a parking payout or clawback',
+  manual_payment_review: 'approve or reject a payment receipt',
   ai_credit_wallet: "adjust an organization's AI credit wallet",
   ai_global_settings: 'change platform-wide AI settings',
   dashboard_assistant_global_settings: 'change the dashboard assistant kill switch',

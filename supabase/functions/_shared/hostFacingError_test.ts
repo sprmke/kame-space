@@ -18,6 +18,21 @@ Deno.test('toHostFacingError maps a Gemini quota dump to a short busy line', () 
   assertEquals(toHostFacingError(new Error(GEMINI_QUOTA_DUMP)), HOST_FACING_BUSY);
 });
 
+Deno.test('toHostFacingError maps provider credit and quota text to the busy line', () => {
+  assertEquals(
+    toHostFacingError(
+      'You exceeded your current quota, please check your plan and billing details.'
+    ),
+    HOST_FACING_BUSY
+  );
+  assertEquals(
+    toHostFacingError(
+      'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.'
+    ),
+    HOST_FACING_BUSY
+  );
+});
+
 Deno.test('toHostFacingError keeps already-friendly generation copy', () => {
   assertEquals(
     toHostFacingError('That prompt was blocked. Try rephrasing.'),

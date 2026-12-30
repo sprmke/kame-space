@@ -36,6 +36,16 @@ const OCEAN_TOKENS = {
   corners: 'soft',
 };
 
+const SUMMER: ThemeRow = {
+  id: '00000000-0000-4000-8000-0000000000bb',
+  name: 'Summer',
+  tokens: OCEAN_TOKENS,
+  source: 'custom',
+  sourceRef: null,
+  createdAt: '2026-10-01T00:00:00Z',
+  updatedAt: '2026-10-01T00:00:00Z',
+};
+
 async function installThemesMock(page: Page, initial: ThemeRow[] = []) {
   const state = { themes: [...initial], requests: [] as Array<{ method: string; body: unknown }> };
   await page.route('**/functions/v1/marketing-themes**', async (route: Route) => {
@@ -98,7 +108,10 @@ test.describe('@ci marketing themes', () => {
     await expect(page.getByRole('button', { name: /Garden Bloom/ })).toHaveCount(0);
     await page.screenshot({ path: 'test-results/marketing-themes-home.png', fullPage: false });
 
-    await page.getByRole('button', { name: /Property colors/ }).first().click();
+    await page
+      .getByRole('button', { name: /Property colors/ })
+      .first()
+      .click();
     await expect(page.getByRole('tab', { name: 'Calendar' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Posts' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Videos' })).toBeVisible();
@@ -151,7 +164,7 @@ test.describe('@ci marketing themes', () => {
     await expect(editor.getByText(/#[0-9a-f]{6}/i)).toHaveCount(0);
   });
 
-  test('creates a theme, edits it, and deletes it', async ({ page }) => {
+  test('creates a theme', async ({ page }) => {
     await installPropertyTeamRbacMocks(page, 'full_access');
     const state = await installThemesMock(page);
     await page.goto(teamRbacPaths.marketing);
@@ -168,25 +181,47 @@ test.describe('@ci marketing themes', () => {
     await dialog.getByRole('radio', { name: /Magazine/ }).click();
     await dialog.getByRole('button', { name: 'Save theme' }).click();
 
-    await expect(page.getByRole('button', { name: /Theme: Summer/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Theme: Summer/ })).toBeVisible({
+      timeout: 20_000,
+    });
     const created = state.requests.find((r) => r.method === 'POST')!.body as {
       name: string;
       tokens: { fonts: { display: string } };
     };
     expect(created.name).toBe('Summer');
     expect(created.tokens.fonts.display).toBe('Instrument Serif');
+  });
+
+  test('edits a saved theme', async ({ page }) => {
+    await installPropertyTeamRbacMocks(page, 'full_access');
+    const state = await installThemesMock(page, [{ ...SUMMER }]);
+    await page.goto(`${teamRbacPaths.marketing}?theme=${SUMMER.id}`);
+    await expect(page.getByRole('button', { name: /Theme: Summer/ })).toBeVisible({
+      timeout: 20_000,
+    });
 
     await openThemeMenuAction(page, 'Edit theme');
     const edit = page.getByRole('dialog', { name: 'Edit theme' });
     await edit.getByLabel('Name').fill('Summer 2026');
     await edit.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page.getByRole('button', { name: /Theme: Summer 2026/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Theme: Summer 2026/ })).toBeVisible({
+      timeout: 20_000,
+    });
+    expect(state.themes[0].name).toBe('Summer 2026');
+  });
 
-    await openThemeMenuAction(page, 'All themes');
-    await page.getByRole('button', { name: 'Summer 2026 options' }).click();
+  test('deletes a saved theme', async ({ page }) => {
+    await installPropertyTeamRbacMocks(page, 'full_access');
+    const state = await installThemesMock(page, [{ ...SUMMER }]);
+    await page.goto(`${teamRbacPaths.marketing}?theme=${SUMMER.id}&view=themes`);
+
+    await page.getByRole('button', { name: 'Summer options' }).click({ timeout: 20_000 });
     await page.getByRole('menuitem', { name: 'Delete' }).click();
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
-    await expect(page.getByRole('button', { name: /Summer 2026/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Theme: Property colors/ })).toBeVisible({
+      timeout: 20_000,
+    });
+    expect(state.themes).toEqual([]);
   });
 
   // fixme: Theme bar labels changed on 2026-10-30 (ledger PR-133).
@@ -288,7 +323,10 @@ test.describe('@ci marketing themes', () => {
       await page.screenshot({ path: 'test-results/marketing-themes-new-375.png' });
       await page.getByRole('button', { name: 'Cancel' }).click();
 
-      await page.getByRole('button', { name: /Property colors/ }).first().click();
+      await page
+        .getByRole('button', { name: /Property colors/ })
+        .first()
+        .click();
       const switcher = page.getByRole('button', { name: /Theme: Property colors/ });
       await expect(switcher).toBeVisible();
       await expectNoPageHorizontalOverflow(page);

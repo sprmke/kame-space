@@ -4,9 +4,17 @@
  * or in DatabaseService overlap/buffer checks.
  */
 
+import dayjs from 'dayjs';
+import { normalizeDateToYYYYMMDD } from './utils.ts';
+
 export type GuestFormFormatValidationResult =
   | { ok: true }
   | { ok: false; message: string };
+
+function toCalendarDate(value: string): string {
+  const normalized = normalizeDateToYYYYMMDD(value);
+  return normalized && dayjs(normalized, 'YYYY-MM-DD', true).isValid() ? normalized : '';
+}
 
 /**
  * Check-out may equal check-in: same-day stays are allowed (day use) and occupy the
@@ -19,7 +27,12 @@ export function validateGuestFormCheckOutNotBeforeCheckIn(
   if (!checkInDate || !checkOutDate) {
     return { ok: false, message: 'Check-in and check-out dates are required' };
   }
-  if (checkOutDate < checkInDate) {
+  const checkIn = toCalendarDate(checkInDate);
+  const checkOut = toCalendarDate(checkOutDate);
+  if (!checkIn || !checkOut) {
+    return { ok: false, message: 'Check-in and check-out dates must be valid dates' };
+  }
+  if (checkOut < checkIn) {
     return { ok: false, message: 'Check-out date cannot be before check-in date' };
   }
   return { ok: true };
