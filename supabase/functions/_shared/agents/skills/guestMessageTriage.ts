@@ -22,7 +22,7 @@ import { assertOrgAndPropertyAiQuota } from '../../aiUsageService.ts';
 import { manilaTodayYmd, normalizeBookingDateToYmd } from '../../calendarAvailabilityManila.ts';
 import { createServiceClient } from '../../orgAuth.ts';
 import { getConversationById } from '../../socialInboxService.ts';
-import { maintenanceGuestNote, type MaintenanceCreateItemPayload } from '../agentActions.ts';
+import type { MaintenanceCreateItemPayload } from '../agentActions.ts';
 import {
   type AgentCertainty,
   clipText,
@@ -33,6 +33,7 @@ import {
   scheduledOnForPriority,
 } from '../agentPolicy.ts';
 import type { CreateSuggestionInput, SuggestionEvidence } from '../agentSuggestions.ts';
+import { maintenanceGuestNote } from '../guestNote.ts';
 
 export type TriageMessage = { id: string; body: string; sentAt: string; createdAt: string };
 

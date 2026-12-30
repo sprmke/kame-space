@@ -6,6 +6,7 @@
 import { createNotification } from '../notificationService.ts';
 import { createServiceClient } from '../orgAuth.ts';
 import { capturePostHogEvent } from '../posthog.ts';
+import { manilaTodayYmd } from '../calendarAvailabilityManila.ts';
 import {
   type AgentActionType,
   type AgentCertainty,
@@ -60,6 +61,7 @@ export type AgentSuggestionRow = {
   summary: string | null;
   rationale: string | null;
   priority: AgentPriority;
+  priority_rank: number;
   certainty: AgentCertainty;
   payload: Record<string, unknown>;
   payload_version: number;
@@ -83,7 +85,7 @@ export type AgentSuggestionRow = {
 };
 
 const SUGGESTION_COLUMNS =
-  'id, organization_id, property_id, parking_id, skill_id, action_type, status, title, summary, rationale, priority, certainty, payload, payload_version, payload_hash, evidence, memory_refs, dedupe_key, source_event_id, run_id, expires_at, edited, revision_count, decided_by, decided_at, decision_reason, decision_note, result, undo_until, created_at, updated_at';
+  'id, organization_id, property_id, parking_id, skill_id, action_type, status, title, summary, rationale, priority, priority_rank, certainty, payload, payload_version, payload_hash, evidence, memory_refs, dedupe_key, source_event_id, run_id, expires_at, edited, revision_count, decided_by, decided_at, decision_reason, decision_note, result, undo_until, created_at, updated_at';
 
 export type CreateSuggestionInput = {
   organizationId: string;
@@ -120,7 +122,7 @@ function mergeEvidence(a: SuggestionEvidence[], b: SuggestionEvidence[]): Sugges
 export function cleanEvidence(items: SuggestionEvidence[]): SuggestionEvidence[] {
   return items.slice(0, MAX_EVIDENCE).map((e) => ({
     ...e,
-    excerpt: e.excerpt ? clipText(e.excerpt, 280) : null,
+    excerpt: e.excerpt ? clipText(e.excerpt, e.kind === 'guest_report' ? 1500 : 280) : null,
   }));
 }
 
@@ -204,23 +206,70 @@ const FILTER_STATUSES: Record<SuggestionListFilter, SuggestionStatus[]> = {
   declined: ['declined', 'expired', 'superseded'],
 };
 
+const LIST_PAGE_SIZE = 50;
+
+/** Sort position of the last row of a page: `<rank>_<created_at>_<id>` or `<updated_at>_<id>`. */
+const CURSOR_PATTERN: Record<'pending' | 'settled', RegExp> = {
+  pending: /^([0-3])_(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2}))_([0-9a-f-]{36})$/,
+  settled: /^(\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2}))_([0-9a-f-]{36})$/,
+};
+
+/** PostgREST `or` filter for "after this cursor", or null when the cursor is not one of ours. */
+export function listCursorFilter(filter: SuggestionListFilter, cursor: string): string | null {
+  if (filter === 'pending') {
+    const match = CURSOR_PATTERN.pending.exec(cursor);
+    if (!match) return null;
+    const [, rank, at, id] = match;
+    return [
+      `priority_rank.gt.${rank}`,
+      `and(priority_rank.eq.${rank},created_at.gt."${at}")`,
+      `and(priority_rank.eq.${rank},created_at.eq."${at}",id.gt.${id})`,
+    ].join(',');
+  }
+  const match = CURSOR_PATTERN.settled.exec(cursor);
+  if (!match) return null;
+  const [, at, id] = match;
+  return `updated_at.lt."${at}",and(updated_at.eq."${at}",id.lt.${id})`;
+}
+
+/**
+ * One page, in the order the host works: To review is most urgent first, then oldest first;
+ * the other tabs are latest change first. A cursor (not an offset) keeps pages from skipping a
+ * row when someone approves or a new report arrives between two requests.
+ */
 export async function listSuggestions(input: {
   organizationId: string;
   propertyIds: string[];
   filter: SuggestionListFilter;
+  cursor?: string | null;
   limit?: number;
-}): Promise<AgentSuggestionRow[]> {
-  if (input.propertyIds.length === 0) return [];
-  const { data, error } = await createServiceClient()
+}): Promise<{ rows: AgentSuggestionRow[]; nextCursor: string | null }> {
+  if (input.propertyIds.length === 0) return { rows: [], nextCursor: null };
+  const limit = input.limit ?? LIST_PAGE_SIZE;
+  const pending = input.filter === 'pending';
+  let query = createServiceClient()
     .from('agent_suggestions')
     .select(SUGGESTION_COLUMNS)
     .eq('organization_id', input.organizationId)
     .in('property_id', input.propertyIds)
-    .in('status', FILTER_STATUSES[input.filter])
-    .order('created_at', { ascending: false })
-    .limit(Math.min(input.limit ?? 50, 100));
+    .in('status', FILTER_STATUSES[input.filter]);
+  const after = input.cursor ? listCursorFilter(input.filter, input.cursor) : null;
+  if (after) query = query.or(after);
+  query = pending
+    ? query.order('priority_rank').order('created_at').order('id')
+    : query.order('updated_at', { ascending: false }).order('id', { ascending: false });
+  const { data, error } = await query.limit(limit + 1);
   if (error) throw new Error(`list suggestions failed: ${error.message}`);
-  return (data ?? []) as AgentSuggestionRow[];
+  const found = (data ?? []) as AgentSuggestionRow[];
+  const rows = found.slice(0, limit);
+  const last = rows.at(-1);
+  if (found.length <= limit || !last) return { rows, nextCursor: null };
+  return {
+    rows,
+    nextCursor: pending
+      ? `${last.priority_rank}_${last.created_at}_${last.id}`
+      : `${last.updated_at}_${last.id}`,
+  };
 }
 
 export async function countPendingSuggestions(input: {
@@ -246,6 +295,11 @@ export async function countPendingSuggestions(input: {
 
 export class SuggestionConflictError extends Error {
   readonly code: string;
+  /**
+   * The version this request itself left on the row, when it failed after saving the host's edit.
+   * Only that host may retry on it; a newer version is someone else's.
+   */
+  savedVersion?: number;
   constructor(code: string, message: string) {
     super(message);
     this.code = code;
@@ -622,8 +676,15 @@ export async function notifySuggestion(row: AgentSuggestionRow, kind: 'created' 
 }
 
 /** Host-facing shape. Never includes the payload hash or internal ids beyond what the UI needs. */
-/** `showGuestText` is false for callers without `inbox:view`: evidence keeps its links, not the words. */
-export function serializeSuggestion(row: AgentSuggestionRow, showGuestText: boolean) {
+/**
+ * `showGuestText` is false for callers without `inbox:view`: evidence keeps its links, not the
+ * words. A waiting draft is shown brought up to today, because that is what an approval runs.
+ */
+export function serializeSuggestion(
+  row: AgentSuggestionRow,
+  showGuestText: boolean,
+  todayYmd = manilaTodayYmd()
+) {
   return {
     id: row.id,
     propertyId: row.property_id,
@@ -635,7 +696,10 @@ export function serializeSuggestion(row: AgentSuggestionRow, showGuestText: bool
     rationale: row.rationale,
     priority: row.priority,
     certainty: row.certainty,
-    payload: row.payload,
+    payload:
+      row.status === 'pending' && isAgentActionType(row.action_type)
+        ? refreshAgentPayloadForToday(row.action_type, row.payload, todayYmd)
+        : row.payload,
     payloadVersion: row.payload_version,
     evidence: (row.evidence ?? []).map((e) => (showGuestText ? e : { ...e, excerpt: null })),
     edited: row.edited,

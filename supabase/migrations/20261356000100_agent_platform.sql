@@ -123,14 +123,29 @@ GRANT EXECUTE ON FUNCTION public.enqueue_agent_event(UUID, UUID, UUID, TEXT, TEX
   TO service_role;
 
 -- Claim due events for one worker run. SKIP LOCKED lets two workers run side by side without
--- taking the same row; locked_until returns a crashed worker's rows to the queue.
-CREATE OR REPLACE FUNCTION public.claim_agent_events(p_limit INTEGER, p_lock_seconds INTEGER)
+-- taking the same row; locked_until returns a crashed worker's rows to the queue. A row whose
+-- worker died on every attempt is closed as dead here, because no worker lived to do it.
+CREATE OR REPLACE FUNCTION public.claim_agent_events(
+  p_limit INTEGER,
+  p_lock_seconds INTEGER,
+  p_max_attempts INTEGER
+)
 RETURNS SETOF public.agent_events
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
+  UPDATE public.agent_events e
+  SET status = 'dead',
+      last_error = 'attempts_exhausted',
+      locked_until = NULL,
+      processed_at = NOW(),
+      updated_at = NOW()
+  WHERE e.status = 'processing'
+    AND e.locked_until < NOW()
+    AND e.attempts >= p_max_attempts;
+
   RETURN QUERY
   WITH due AS (
     SELECT e.id
@@ -154,8 +169,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.claim_agent_events(INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.claim_agent_events(INTEGER, INTEGER) TO service_role;
+REVOKE ALL ON FUNCTION public.claim_agent_events(INTEGER, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_agent_events(INTEGER, INTEGER, INTEGER) TO service_role;
 
 -- ---------------------------------------------------------------------------
 -- Run traces
@@ -211,6 +226,10 @@ CREATE TABLE IF NOT EXISTS public.agent_suggestions (
   summary TEXT,
   rationale TEXT,
   priority TEXT NOT NULL DEFAULT 'normal',
+  -- Sort key for To review: priority names do not sort by urgency.
+  priority_rank SMALLINT NOT NULL GENERATED ALWAYS AS (
+    CASE priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END
+  ) STORED,
   certainty TEXT NOT NULL DEFAULT 'likely',
   payload JSONB NOT NULL DEFAULT '{}'::jsonb,
   payload_version INTEGER NOT NULL DEFAULT 1,
@@ -257,7 +276,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS agent_suggestions_pending_dedupe_idx
   WHERE status = 'pending';
 
 CREATE INDEX IF NOT EXISTS agent_suggestions_org_status_idx
-  ON public.agent_suggestions (organization_id, status, created_at DESC);
+  ON public.agent_suggestions (organization_id, status, updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS agent_suggestions_org_queue_idx
+  ON public.agent_suggestions (organization_id, priority_rank, created_at, id)
+  WHERE status IN ('pending', 'executing');
 
 CREATE INDEX IF NOT EXISTS agent_suggestions_property_status_idx
   ON public.agent_suggestions (property_id, status, created_at DESC)

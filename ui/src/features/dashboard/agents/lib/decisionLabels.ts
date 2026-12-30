@@ -94,7 +94,7 @@ export function decisionStatusLabel(status: DecisionStatus): string | null {
 export function priorityBadgeClass(priority: DecisionPriority): string {
   switch (priority) {
     case 'urgent':
-      return 'border-destructive/30 bg-destructive/10 text-destructive';
+      return 'border-destructive/30 bg-destructive/5 text-destructive-strong';
     case 'high':
       return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300';
     default:
@@ -110,24 +110,19 @@ export function canUndo(decision: Decision, now = Date.now()): boolean {
   );
 }
 
-const PRIORITY_RANK: Record<DecisionPriority, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
-
-/** To review: most urgent first, then oldest first. Other tabs: newest first. */
-export function sortDecisions(rows: Decision[], filter: DecisionFilter): Decision[] {
-  const copy = [...rows];
-  if (filter !== 'pending') {
-    return copy.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+/** What the host reads about the guest update after deciding; null when none was asked for. */
+export function guestNoteOutcomeLabel(decision: Decision): string | null {
+  switch (decision.result?.guest_note) {
+    case 'sent':
+      return 'Guest updated';
+    case 'failed':
+      return 'Guest update did not send';
+    case 'no_permission':
+    case 'no_conversation':
+      return 'Guest not updated';
+    default:
+      return null;
   }
-  return copy.sort(
-    (a, b) =>
-      PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
-      a.createdAt.localeCompare(b.createdAt)
-  );
-}
-
-export function guestNoteOutcome(decision: Decision): 'sent' | 'failed' | null {
-  const note = decision.result?.guest_note;
-  return note === 'sent' || note === 'failed' ? note : null;
 }
 
 /** The guest chat a decision came from, for the "Open chat" link. Notes have none. */

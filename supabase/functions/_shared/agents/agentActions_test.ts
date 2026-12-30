@@ -10,11 +10,11 @@ import { AgentMemoryError } from './agentMemory.ts';
 import {
   AI_NOTES_PERMISSION,
   getAgentAction,
-  maintenanceGuestNote,
   refreshAgentPayloadForToday,
   validateAgentEdit,
   validateAgentPayload,
 } from './agentActions.ts';
+import { maintenanceGuestNote } from './guestNote.ts';
 import { resolveAutonomy } from './agentPolicy.ts';
 
 const base = {

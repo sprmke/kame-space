@@ -2,7 +2,7 @@
 title: 'Decisions — operator guide'
 status: active
 tags: [guides, routes, org, property]
-updated: 2026-12-27
+updated: 2026-12-30
 ---
 
 # Decisions — operator guide
@@ -36,15 +36,16 @@ agents on. The number beside it is how many cards are waiting.
 
 **Card:** priority badge (Urgent, High, Normal, Low), how sure the AI is (Clear, Likely, Check
 this), the reason, the guest's own words with **Open chat** (both need Messages access), the date,
-category and repeat schedule, and whether the guest gets a short update. Approving on a later day
+category, repeat schedule and notes (including any saved note the AI used), and the exact message the
+guest gets. A member who cannot send messages sees that the guest will not be messaged. Approving on a later day
 moves a past date to today, and the guest update says the right day.
 
 **Actions (To review):**
 
 - **Approve** creates the maintenance item exactly as shown.
 - **Edit** opens a sheet (bottom sheet on phone) with the fields, then **Approve with changes**.
-  Changing the date or priority rewrites the guest update so it names the new date, unless the host
-  wrote their own.
+  Changing the date rewrites the message to the guest, and the sheet shows the new text. Past dates
+  cannot be picked.
 - **Tell AI** sends a short instruction ("move it to Monday"); the AI rewrites the draft, which
   still waits for approval. The AI cannot change who gets messaged. When the instruction states a
   lasting fact ("call Mang Jun, he's our plumber"), a second card, **Remember this**, appears with
@@ -58,12 +59,13 @@ moves a past date to today, and the guest update says the right day.
   for a note: Not needed, Already saved, Not true, Other) and an optional note. Declines teach the agent: a recent decline stops the same repeat-issue
   suggestion.
 
-**Done tab:** approved and automatic items with when they happened, whether the guest update was
-sent, and **Undo** for 24 hours (removes the maintenance item if it is not completed yet).
+**Done tab:** approved and automatic items with when they happened, whether the guest was updated, and **Undo** for 24 hours (removes the maintenance item if it is not completed yet).
 
 **Declined tab:** declined, expired and no longer needed (the property was archived before anyone
 approved) items. Only suggestions the AI made on its own (a repeat issue) expire after 7 days;
 anything a guest reported waits in To review until someone acts.
+
+**Long lists:** the most urgent and oldest cards come first in To review. **Show more** loads the next 50.
 
 **Two people at once:** the second person to approve gets "Someone already handled this." The
 button you pressed shows a spinner while it runs. A card
@@ -87,7 +89,7 @@ in chat. You decide: approve it, change it first, tell the AI what to change, or
 - Q: Where does a decision come from?
   A: From your guests' messages (for example "the sink is leaking") and from your maintenance history (the same problem three times in 90 days suggests a regular check). The card shows the guest's words and a link to the chat.
 - Q: Will the guest be told?
-  A: If the card says the guest gets a short update, approving sends a fixed message with the scheduled date from your account. You can turn this off on the card or for the whole organization.
+  A: If the card shows a message to the guest, approving sends exactly that text from your account. You can turn this off on the card or for the whole organization.
 - Q: What happens when I decline?
   A: The item is not created. Pick a reason so the AI learns what you do not want; it stops suggesting the same repeat check for a while.
 - Q: How do I turn AI agents on or off?
@@ -137,7 +139,7 @@ in chat. You decide: approve it, change it first, tell the AI what to change, or
 
 | Layer | Path / spec                                                                                                              | Manual |
 | ----- | ------------------------------------------------------------------------------------------------------------------------ | ------ |
-| Unit  | `ui/src/features/dashboard/agents/lib/decisionLabels.test.ts`                                                            | —      |
+| Unit  | `ui/src/features/dashboard/agents/` (`lib/*.test.ts`, `components/*.test.tsx`)                                           | —      |
 | E2E   | `ui/e2e/features/dashboard/agents/decisions.spec.ts` (`@ci`) — list, approve, edit, decline, tell AI, undo, empty, phone | —      |
 | Edge  | `bun run test:edge:agents`, `tests/handlers/agent-suggestions.test.ts`                                                   | —      |
 

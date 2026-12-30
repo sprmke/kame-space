@@ -1,8 +1,9 @@
 /**
  * agent-suggestions — the host's Decisions inbox (#846).
  *
- * GET  ?property_id=<id>&filter=pending|done|declined   one property; each row has `can`
- * GET  ?org_slug=<slug>&filter=...                      every property the member may see
+ * GET  ?property_id=<id>&filter=pending|done|declined   one property
+ * GET  ?org_slug=<slug>[&property_id=<id>]&filter=...   every property the member may see, or one
+ *      both return {decisions (each with `can`), nextCursor}; pass it back as &cursor=
  * GET  ...&counts=1                                     {enabled, counts per property, total} (nav badge)
  * POST { action: approve | decline | revise | undo, suggestion_id, ... }
  *
@@ -34,6 +35,7 @@ import { getAgentOrgSettings } from '../_shared/agents/agentSettings.ts';
 import {
   countPendingSuggestions,
   getSuggestion,
+  listCursorFilter,
   listSuggestions,
   serializeSuggestion,
   type SuggestionListFilter,
@@ -53,6 +55,7 @@ import {
   verifyPropertyAccess,
 } from '../_shared/orgAuth.ts';
 import { catchPlanFeatureError, requirePropertyFeature } from '../_shared/planEntitlements.ts';
+import { listPropertyIdsForOrganization } from '../_shared/propertyScope.ts';
 import { serveAuthenticated } from '../_shared/serveEdge.ts';
 
 const FILTERS: readonly SuggestionListFilter[] = ['pending', 'done', 'declined'];
@@ -73,7 +76,7 @@ async function handleGet(req: Request, user: AuthenticatedUser): Promise<Respons
   let propertyIds: string[];
   let capabilitiesFor: () => Promise<CapabilityCheck>;
 
-  if (propertyId) {
+  if (propertyId && !orgSlug) {
     const access = await verifyPropertyAccess(req, propertyId, MAINTENANCE_VIEW_PERMISSION, user);
     organizationId = access.org.id;
     propertyIds = [propertyId];
@@ -83,11 +86,15 @@ async function handleGet(req: Request, user: AuthenticatedUser): Promise<Respons
         await orgPermissionsForUser(access.user, access.org)
       );
   } else if (orgSlug) {
-    const { org } = await verifyOrgListAccess(req, undefined, orgSlug, user);
+    const { org, canListAllProperties } = await verifyOrgListAccess(req, undefined, orgSlug, user);
     organizationId = org.id;
-    const idsWith = (leaf: TeamPermissionId) =>
-      resolvePropertyIdsWithPermissionForOrgUser(user.id, org.id, leaf);
-    propertyIds = await idsWith(MAINTENANCE_VIEW_PERMISSION);
+    // Owners, platform admins and all-listings members hold every leaf on every property.
+    const allIds = canListAllProperties ? await listPropertyIdsForOrganization(org.id) : null;
+    const idsWith = async (leaf: TeamPermissionId) =>
+      allIds ?? (await resolvePropertyIdsWithPermissionForOrgUser(user.id, org.id, leaf));
+    propertyIds = (await idsWith(MAINTENANCE_VIEW_PERMISSION)).filter(
+      (id) => !propertyId || id === propertyId
+    );
     capabilitiesFor = async () => {
       const [byLeaf, orgPermissions] = await Promise.all([
         Promise.all(
@@ -112,21 +119,25 @@ async function handleGet(req: Request, user: AuthenticatedUser): Promise<Respons
     return jsonSuccess(req, { enabled: settings.enabled, counts, total });
   }
 
-  const [rows, can] = await Promise.all([
-    listSuggestions({ organizationId, propertyIds, filter: readFilter(url) }),
+  const filter = readFilter(url);
+  const cursor = url.searchParams.get('cursor');
+  if (cursor && !listCursorFilter(filter, cursor)) return jsonError(req, 'Unknown cursor', 400);
+  const [{ rows, nextCursor }, can] = await Promise.all([
+    listSuggestions({ organizationId, propertyIds, filter, cursor }),
     capabilitiesFor(),
   ]);
-  return jsonSuccess(
-    req,
-    rows.map((row) => {
+  return jsonSuccess(req, {
+    decisions: rows.map((row) => {
       const rowCan = can(row.action_type, row.property_id ?? '');
       return { ...serializeSuggestion(row, rowCan.openChat), can: rowCan };
-    })
-  );
+    }),
+    nextCursor,
+  });
 }
 
 function conflict(req: Request, err: SuggestionConflictError): Response {
-  return jsonResponse(req, { success: false, error: err.message, code: err.code }, 409);
+  const details = err.savedVersion ? { payloadVersion: err.savedVersion } : undefined;
+  return jsonResponse(req, { success: false, error: err.message, code: err.code, details }, 409);
 }
 
 async function handlePost(req: Request, user: AuthenticatedUser): Promise<Response> {

@@ -22,6 +22,23 @@ describe('resolveNotificationPath', () => {
     expect(typeof resolveNotificationPath).toBe('function');
   });
 
+  it('opens an automatic AI action on the Done tab and a new decision on To review', () => {
+    const path = (type: string) =>
+      resolveNotificationPath(
+        {
+          type,
+          booking_id: null,
+          conversation_id: null,
+          property_id: 'prop-1',
+          parking_id: null,
+          metadata: {},
+        },
+        scope
+      );
+    expect(path('agent_action_done')).toBe('/org/acme/property/solea/decisions?tab=done');
+    expect(path('agent_decision_needed')).toBe('/org/acme/property/solea/decisions');
+  });
+
   it('opens a property inbox thread with conversation, platform, and message', () => {
     expect(
       resolveNotificationPath(
@@ -35,9 +52,7 @@ describe('resolveNotificationPath', () => {
         },
         scope
       )
-    ).toBe(
-      '/org/acme/property/solea/messages?conversationId=c-1&platform=facebook&messageId=m-9'
-    );
+    ).toBe('/org/acme/property/solea/messages?conversationId=c-1&platform=facebook&messageId=m-9');
   });
 
   it('prefers Messages over booking detail when both conversation_id and booking_id are set', () => {

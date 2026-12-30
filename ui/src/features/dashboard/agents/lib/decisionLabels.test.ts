@@ -7,8 +7,7 @@ import type {
 import {
   canUndo,
   declineReasonOptions,
-  guestNoteOutcome,
-  sortDecisions,
+  guestNoteOutcomeLabel,
 } from '@/features/dashboard/agents/lib/decisionLabels';
 import {
   parseDecisionFilter,
@@ -45,33 +44,10 @@ function decision(patch: Partial<MaintenanceDecision>): Decision {
     expiresAt: '2027-01-03T00:00:00Z',
     createdAt: '2026-12-27T00:00:00Z',
     updatedAt: '2026-12-27T00:00:00Z',
-    can: { decide: true, undo: true, openChat: true },
+    can: { decide: true, undo: true, openChat: true, messageGuest: true },
     ...patch,
   };
 }
-
-describe('sortDecisions', () => {
-  it('puts urgent first on To review, then the oldest', () => {
-    const rows = [
-      decision({ id: 'normal-old', priority: 'normal', createdAt: '2026-12-20T00:00:00Z' }),
-      decision({ id: 'urgent-new', priority: 'urgent', createdAt: '2026-12-27T00:00:00Z' }),
-      decision({ id: 'urgent-old', priority: 'urgent', createdAt: '2026-12-21T00:00:00Z' }),
-    ];
-    expect(sortDecisions(rows, 'pending').map((d) => d.id)).toEqual([
-      'urgent-old',
-      'urgent-new',
-      'normal-old',
-    ]);
-  });
-
-  it('shows the latest change first on Done', () => {
-    const rows = [
-      decision({ id: 'a', updatedAt: '2026-12-20T00:00:00Z' }),
-      decision({ id: 'b', updatedAt: '2026-12-26T00:00:00Z' }),
-    ];
-    expect(sortDecisions(rows, 'done').map((d) => d.id)).toEqual(['b', 'a']);
-  });
-});
 
 describe('canUndo', () => {
   const now = Date.parse('2026-12-27T12:00:00Z');
@@ -95,11 +71,14 @@ describe('canUndo', () => {
   });
 });
 
-describe('guestNoteOutcome', () => {
-  it('reads only the sent and failed outcomes', () => {
-    expect(guestNoteOutcome(decision({ result: { guest_note: 'sent' } }))).toBe('sent');
-    expect(guestNoteOutcome(decision({ result: { guest_note: 'failed' } }))).toBe('failed');
-    expect(guestNoteOutcome(decision({ result: { guest_note: 'not_requested' } }))).toBeNull();
+describe('guestNoteOutcomeLabel', () => {
+  it('says when a requested guest update was sent, failed or skipped', () => {
+    const label = (guest_note: string) =>
+      guestNoteOutcomeLabel(decision({ result: { guest_note } }));
+    expect(label('sent')).toBe('Guest updated');
+    expect(label('failed')).toBe('Guest update did not send');
+    expect(label('no_permission')).toBe('Guest not updated');
+    expect(label('not_requested')).toBeNull();
   });
 });
 

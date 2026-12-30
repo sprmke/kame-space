@@ -10,7 +10,6 @@ import { z } from 'zod';
 
 import type { ActorContext } from '../activityLog.ts';
 import { logActivity } from '../activityLog.ts';
-import { manilaTodayYmd } from '../calendarAvailabilityManila.ts';
 import type { RecurrenceInterval } from '../financeRecurrence.ts';
 import { createMaintenanceItem, deleteMaintenanceItem } from '../maintenanceService.ts';
 import { createServiceClient } from '../orgAuth.ts';
@@ -29,6 +28,7 @@ import {
   normalizeMemoryContent,
 } from './agentMemory.ts';
 import { AGENT_PRIORITIES, type AgentActionType, MAINTENANCE_CATEGORIES } from './agentPolicy.ts';
+import { maintenanceGuestNote } from './guestNote.ts';
 
 export type AgentActionRisk = 'low' | 'medium' | 'high';
 
@@ -107,19 +107,6 @@ export const maintenanceCreateItemSchema = z
   .strict();
 
 export type MaintenanceCreateItemPayload = z.infer<typeof maintenanceCreateItemSchema>;
-
-/** Fixed, code-built guest message. Never model text (guest-visible output stays deterministic). */
-export function maintenanceGuestNote(scheduledOn: string, todayYmd = manilaTodayYmd()): string {
-  const date = new Date(`${scheduledOn}T12:00:00+08:00`).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'Asia/Manila',
-  });
-  return scheduledOn === todayYmd
-    ? `Thanks for letting us know. We're on it and have scheduled a fix for today (${date}).`
-    : `Thanks for letting us know. We've scheduled a fix for ${date}.`;
-}
 
 function isCodeBuiltGuestNote(note: string, scheduledOn: string): boolean {
   return (

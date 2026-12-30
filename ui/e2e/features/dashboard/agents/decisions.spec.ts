@@ -46,6 +46,7 @@ test.describe('@ci decisions', () => {
     await expect(card(page)).toContainText('Fix leaking bathroom sink');
     await expect(card(page)).toContainText('High');
     await expect(card(page)).toContainText('the bathroom sink is leaking');
+    await expect(card(page)).toContainText("Thanks for letting us know. We've scheduled a fix.");
     await expect(card(page).getByRole('link', { name: 'Open chat' })).toHaveAttribute(
       'href',
       /messages\?conversationId=/
@@ -158,7 +159,11 @@ test.describe('@ci decisions', () => {
 
   test('a member without the AI notes permission sees the note read-only', async ({ page }) => {
     await openDecisions(page, {
-      rows: [noteDecisionFixture({ can: { decide: false, undo: false, openChat: false } })],
+      rows: [
+        noteDecisionFixture({
+          can: { decide: false, undo: false, openChat: false, messageGuest: false },
+        }),
+      ],
     });
     await expect(card(page)).toContainText('Our plumber is Mang Jun.');
     await expect(card(page).getByRole('button', { name: 'Save note' })).toHaveCount(0);
@@ -234,6 +239,15 @@ test.describe('@ci decisions', () => {
     await expect(card(page)).toContainText('Fix leaking bathroom sink');
   });
 
+  test('loads the rest of a long list on Show more', async ({ page }) => {
+    const rows = Array.from({ length: 51 }, (_, i) => decisionFixture({ id: `decision-${i}` }));
+    await openDecisions(page, { rows });
+    await expect(card(page)).toHaveCount(50);
+    await page.getByRole('button', { name: 'Show more' }).click();
+    await expect(card(page)).toHaveCount(51);
+    await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+  });
+
   test('phone layout keeps actions reachable', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await openDecisions(page);
@@ -250,7 +264,11 @@ test.describe('@ci decisions', () => {
 
   test('shows a view-only member the card without actions', async ({ page }) => {
     await openDecisions(page, {
-      rows: [decisionFixture({ can: { decide: false, undo: false, openChat: false } })],
+      rows: [
+        decisionFixture({
+          can: { decide: false, undo: false, openChat: false, messageGuest: false },
+        }),
+      ],
     });
 
     await expect(card(page)).toContainText('Fix leaking bathroom sink');

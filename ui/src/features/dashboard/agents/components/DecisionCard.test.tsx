@@ -2,7 +2,11 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { DecisionCard } from '@/features/dashboard/agents/components/DecisionCard';
-import type { MemoryDecision } from '@/features/dashboard/agents/lib/agentDecisionsApi';
+import type {
+  Decision,
+  MaintenanceDecision,
+  MemoryDecision,
+} from '@/features/dashboard/agents/lib/agentDecisionsApi';
 
 function noteDecision(patch: Partial<MemoryDecision> = {}): MemoryDecision {
   return {
@@ -29,13 +33,13 @@ function noteDecision(patch: Partial<MemoryDecision> = {}): MemoryDecision {
     expiresAt: '2027-01-03T00:00:00Z',
     createdAt: '2026-12-27T00:00:00Z',
     updatedAt: '2026-12-27T00:00:00Z',
-    can: { decide: true, undo: true, openChat: false },
+    can: { decide: true, undo: true, openChat: false, messageGuest: true },
     ...patch,
   };
 }
 
 function renderCard(
-  decision: MemoryDecision,
+  decision: Decision,
   canDecide = true,
   busyAction: 'approve' | 'undo' | null = null
 ) {
@@ -130,5 +134,52 @@ describe('DecisionCard for an AI note', () => {
     expect(screen.queryByRole('button', { name: 'Save note' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(actions.onUndo).toHaveBeenCalledWith(decision);
+  });
+});
+
+const GUEST_NOTE = "Thanks for letting us know. We've scheduled a fix for Sat, Jan 2.";
+
+function maintenanceDecision(messageGuest: boolean, patch = {}): MaintenanceDecision {
+  return {
+    ...noteDecision(),
+    actionType: 'maintenance.create_item',
+    title: 'Plumbing issue reported by a guest',
+    payload: {
+      label: 'Plumbing issue reported by a guest',
+      category: 'Plumbing',
+      priority: 'high',
+      scheduled_on: '2027-01-02',
+      notes: 'From your notes: Call Mang Jun first.',
+      conversation_id: 'c1',
+      notify_guest: true,
+      guest_note: GUEST_NOTE,
+    },
+    can: { decide: true, undo: true, openChat: true, messageGuest },
+    ...patch,
+  } as MaintenanceDecision;
+}
+
+describe('DecisionCard for a maintenance item', () => {
+  it('shows the notes and the exact guest message before approval', () => {
+    renderCard(maintenanceDecision(true));
+    expect(screen.getByText('From your notes: Call Mang Jun first.')).toBeTruthy();
+    expect(screen.getByText(GUEST_NOTE)).toBeTruthy();
+  });
+
+  it('does not promise a guest message to someone who cannot send it', () => {
+    renderCard(maintenanceDecision(false));
+    expect(screen.queryByText(GUEST_NOTE)).toBeNull();
+    expect(screen.getByText('Not sent. You cannot message guests.')).toBeTruthy();
+  });
+
+  it('says when the guest was not updated', () => {
+    renderCard(
+      maintenanceDecision(false, {
+        status: 'executed',
+        decidedAt: '2026-12-30T04:00:00Z',
+        result: { guest_note: 'no_permission' },
+      })
+    );
+    expect(screen.getByText(/Guest not updated/)).toBeTruthy();
   });
 });

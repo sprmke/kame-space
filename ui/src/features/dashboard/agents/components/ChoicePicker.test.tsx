@@ -23,7 +23,10 @@ describe('ChoicePicker below lg', () => {
     const trigger = screen.getByRole('button', { name: /Ask me/ });
     expect(trigger.className).toContain('min-h-[44px]');
     fireEvent.click(trigger);
-    fireEvent.click(await screen.findByText('Do it automatically'));
+    expect(
+      await screen.findByRole('listbox', { name: 'Maintenance items from guest reports' })
+    ).toBeTruthy();
+    fireEvent.click(screen.getByText('Do it automatically'));
     expect(onChange).toHaveBeenCalledWith('auto');
   });
 });

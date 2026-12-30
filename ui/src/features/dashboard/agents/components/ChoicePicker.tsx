@@ -55,17 +55,19 @@ export function ChoicePicker<T extends string>({
           <ChevronDown className="size-4 opacity-60" aria-hidden />
         </Button>
         <MobileChoiceSheet open={open} onOpenChange={setOpen} title={label}>
-          {options.map((option) => (
-            <MobileChoiceItem
-              key={option.value}
-              label={option.label}
-              selected={option.value === value}
-              onSelect={() => {
-                onChange(option.value);
-                setOpen(false);
-              }}
-            />
-          ))}
+          <div role="listbox" aria-label={label}>
+            {options.map((option) => (
+              <MobileChoiceItem
+                key={option.value}
+                label={option.label}
+                selected={option.value === value}
+                onSelect={() => {
+                  onChange(option.value);
+                  setOpen(false);
+                }}
+              />
+            ))}
+          </div>
         </MobileChoiceSheet>
       </>
     );

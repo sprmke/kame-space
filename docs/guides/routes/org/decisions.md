@@ -2,7 +2,7 @@
 title: 'Org Decisions — operator guide'
 status: active
 tags: [guides, routes, org]
-updated: 2026-12-27
+updated: 2026-12-30
 ---
 
 # Org Decisions — operator guide
@@ -27,8 +27,9 @@ One list of AI-prepared decisions across every property the member can see maint
 card names its property. Cards, tabs, sheets and rules are the same as the
 [property Decisions page](property/decisions.md).
 
-**Property filter:** a select next to the title on desktop and above the tabs on phone. It narrows
-the list already loaded; the server only returns properties the member can open.
+**Property filter:** a select next to the title on desktop and above the tabs on phone. The server
+filters the list, so a property's cards show even when the organization has a long queue, and it only
+returns properties the member can open.
 
 **Permissions per card:** each card shows only the actions the member has on that card's own
 property. A member who can approve at one property but only view another sees the second card
@@ -68,7 +69,7 @@ the queue without switching properties.
 | Page             | `ui/src/features/dashboard/agents/pages/OrgDecisionsPage.tsx` |
 | List, card       | `DecisionsPanel.tsx`, `DecisionCard.tsx`                      |
 | Loading skeleton | `OrgDecisionsRouteSkeleton` (`RouteSkeletons.tsx`)            |
-| API              | `agent-suggestions?org_slug=`                                 |
+| API              | `agent-suggestions?org_slug=&property_id=&cursor=`            |
 
 ---
 

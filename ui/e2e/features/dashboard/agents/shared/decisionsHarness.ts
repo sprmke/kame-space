@@ -36,7 +36,7 @@ export type DecisionFixture = {
   expiresAt: string;
   createdAt: string;
   updatedAt: string;
-  can: { decide: boolean; undo: boolean; openChat: boolean };
+  can: { decide: boolean; undo: boolean; openChat: boolean; messageGuest: boolean };
 };
 
 export function decisionFixture(patch: Partial<DecisionFixture> = {}): DecisionFixture {
@@ -81,7 +81,7 @@ export function decisionFixture(patch: Partial<DecisionFixture> = {}): DecisionF
     expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
     createdAt: now,
     updatedAt: now,
-    can: { decide: true, undo: true, openChat: true },
+    can: { decide: true, undo: true, openChat: true, messageGuest: true },
     ...patch,
   };
 }
@@ -102,6 +102,9 @@ export function noteDecisionFixture(patch: Partial<DecisionFixture> = {}): Decis
     ...patch,
   });
 }
+
+/** Same page size as the server. */
+const PAGE_SIZE = 50;
 
 const TABS: Record<string, Status[]> = {
   pending: ['pending'],
@@ -141,7 +144,19 @@ export async function installDecisionsMocks(
       }
       const filter = url.searchParams.get('filter') ?? 'pending';
       const statuses = TABS[filter] ?? TABS.pending;
-      return json({ success: true, data: state.rows.filter((r) => statuses.includes(r.status)) });
+      const propertyId = url.searchParams.get('property_id');
+      const start = Number(url.searchParams.get('cursor') ?? 0);
+      const matching = state.rows.filter(
+        (r) => statuses.includes(r.status) && (!propertyId || r.propertyId === propertyId)
+      );
+      const end = start + PAGE_SIZE;
+      return json({
+        success: true,
+        data: {
+          decisions: matching.slice(start, end),
+          nextCursor: end < matching.length ? String(end) : null,
+        },
+      });
     }
 
     const body = (request.postDataJSON() ?? {}) as Record<string, unknown>;
@@ -157,15 +172,18 @@ export async function installDecisionsMocks(
       );
     }
     if (body.action === 'approve' && state.notesFull && row.actionType === 'memory.remember') {
+      let saved = {};
       if (body.payload && typeof body.payload === 'object') {
         row.payload = body.payload as Record<string, unknown>;
         row.payloadVersion += 1;
+        saved = { details: { payloadVersion: row.payloadVersion } };
       }
       return json(
         {
           success: false,
           error: 'You can keep up to 200 notes. Remove one in Settings first.',
           code: 'memory_limit',
+          ...saved,
         },
         409
       );

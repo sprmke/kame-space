@@ -11,6 +11,7 @@ import {
   MAINTENANCE_CATEGORY_OPTIONS,
   PRIORITY_OPTIONS,
 } from '@/features/dashboard/agents/lib/decisionLabels';
+import { maintenanceGuestNote } from '@/features/dashboard/agents/lib/guestNote';
 
 import { AdminDialogShell } from '@/components/AdminDialogShell';
 import { UnsavedChangesDialog } from '@/components/forms/UnsavedChangesDialog';
@@ -28,6 +29,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
+import { manilaTodayIso } from '@/lib/date/manilaPeriod';
 
 type Props = {
   decision: MaintenanceDecision | null;
@@ -59,8 +61,18 @@ export function DecisionEditDialog({ decision, onOpenChange, onApprove, saving }
 
   const baseline = decision?.payload ?? null;
   const isDirty = !!draft && !!baseline && !samePayload(draft, baseline);
-  const valid =
-    !!draft && draft.label.trim().length >= 2 && /^\d{4}-\d{2}-\d{2}$/.test(draft.scheduled_on);
+  const today = manilaTodayIso();
+  const validDate =
+    !!draft && /^\d{4}-\d{2}-\d{2}$/.test(draft.scheduled_on) && draft.scheduled_on >= today;
+  const valid = !!draft && draft.label.trim().length >= 2 && validDate;
+  const canMessageGuest = !!draft?.conversation_id && !!decision?.can.messageGuest;
+  /** The message that goes out: a new date rewrites it, and the server keeps what is sent here. */
+  const guestNote =
+    draft && canMessageGuest && draft.notify_guest && validDate
+      ? draft.scheduled_on === baseline?.scheduled_on && baseline.guest_note
+        ? baseline.guest_note
+        : maintenanceGuestNote(draft.scheduled_on, today)
+      : null;
 
   const handleSave = async (): Promise<boolean> => {
     if (!decision || !draft || !valid) return false;
@@ -68,6 +80,7 @@ export function DecisionEditDialog({ decision, onOpenChange, onApprove, saving }
       ...draft,
       label: draft.label.trim(),
       notes: draft.notes?.trim() || null,
+      ...(guestNote ? { guest_note: guestNote } : {}),
     });
   };
 
@@ -184,6 +197,7 @@ export function DecisionEditDialog({ decision, onOpenChange, onApprove, saving }
               <IsoDateInput
                 id="decision-edit-date"
                 value={draft.scheduled_on}
+                min={today}
                 onChange={(e) => update({ scheduled_on: e.target.value })}
               />
             </div>
@@ -197,7 +211,7 @@ export function DecisionEditDialog({ decision, onOpenChange, onApprove, saving }
                 onChange={(e) => update({ notes: e.target.value })}
               />
             </div>
-            {draft.conversation_id ? (
+            {canMessageGuest ? (
               <label className="flex min-h-[44px] items-center gap-2 text-sm">
                 <Checkbox
                   checked={!!draft.notify_guest}
@@ -205,6 +219,14 @@ export function DecisionEditDialog({ decision, onOpenChange, onApprove, saving }
                 />
                 Let the guest know
               </label>
+            ) : null}
+            {guestNote ? (
+              <p
+                className="border-border bg-muted/30 text-foreground rounded-lg border-l-2 px-3 py-2 text-sm"
+                aria-live="polite"
+              >
+                {guestNote}
+              </p>
             ) : null}
           </div>
         ) : null}

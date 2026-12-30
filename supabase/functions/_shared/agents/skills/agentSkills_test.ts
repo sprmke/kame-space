@@ -184,6 +184,11 @@ Deno.test(
       todayYmd: '2026-12-21',
       notifyGuest: true,
     });
+    // Members without Messages access see everything but the evidence, so only that has the guest's words.
+    const { evidence, ...visible } = p;
+    assert(!JSON.stringify(visible).includes('tulo'), JSON.stringify(visible));
+    assertEquals(evidence[0].excerpt, 'may tulo po yung gripo sa CR');
+    assertEquals(p.title, 'Plumbing issue reported by a guest');
     assertEquals(p.certainty, 'clear');
     assertEquals(p.payload.category, 'Plumbing');
     assertEquals(p.priority, 'high');
@@ -207,4 +212,34 @@ Deno.test('guest report proposal: no conversation means no guest note', async ()
   assertEquals(p.payload.notify_guest, false);
   assertEquals(p.payload.guest_note, null);
   assertEquals(p.dedupeKey, `maintenance:${ctx.propertyId}:g1:aircon`);
+});
+
+Deno.test('guest report: a failure falls back only when no decision was stored', async () => {
+  const { fileGuestMaintenanceReport } = await import('../guestReportDecision.ts');
+  const report = {
+    organizationId: ctx.organizationId,
+    propertyId: ctx.propertyId,
+    conversationId: null,
+    guestUserId: 'g1',
+    description: 'The aircon is not cold',
+  };
+  const settings = {
+    organizationId: ctx.organizationId,
+    enabled: true,
+    autonomy: {},
+    notifyGuest: true,
+    disabledPropertyIds: [],
+    updatedAt: null,
+  };
+  const deps = (storedFirst: boolean) =>
+    ({
+      getSettings: () => Promise.resolve(settings),
+      getEntitlements: () => Promise.resolve({ aiDashboardAssistant: true }),
+      file: (_proposals: unknown, _autonomy: unknown, steps: unknown[]) => {
+        steps.push({ name: 'file', ms: 1, outcome: storedFirst ? 'ok' : 'error' });
+        return Promise.reject(new Error('database down'));
+      },
+    }) as unknown as Parameters<typeof fileGuestMaintenanceReport>[1];
+  assertEquals(await fileGuestMaintenanceReport(report, deps(false)), 'failed');
+  assertEquals(await fileGuestMaintenanceReport(report, deps(true)), 'filed');
 });

@@ -10,7 +10,7 @@ import {
   PRIORITY_LABEL,
   canUndo,
   decisionStatusLabel,
-  guestNoteOutcome,
+  guestNoteOutcomeLabel,
   priorityBadgeClass,
 } from '@/features/dashboard/agents/lib/decisionLabels';
 import { recurrenceIntervalLabel } from '@/features/dashboard/finance/lib/recurrence';
@@ -64,8 +64,9 @@ export function DecisionCard(props: Props) {
   const pending = decision.status === 'pending';
   const statusLabel = decisionStatusLabel(decision.status);
   const repeats = recurrenceIntervalLabel(payload.recurrence_interval);
-  const excerpt = decision.evidence.find((e) => e.excerpt)?.excerpt ?? null;
-  const note = guestNoteOutcome(decision);
+  const quote = decision.evidence.find((e) => e.excerpt);
+  const guestOutcome = guestNoteOutcomeLabel(decision);
+  const guestUpdate = pending && payload.notify_guest ? payload.guest_note : null;
   const undoable = canUndoAction && canUndo(decision);
   const busy = busyAction !== null;
 
@@ -118,13 +119,17 @@ export function DecisionCard(props: Props) {
         <p className="text-muted-foreground text-sm leading-relaxed">{decision.rationale}</p>
       ) : null}
 
-      {excerpt ? (
+      {quote ? (
         <blockquote className="border-border bg-muted/30 text-foreground rounded-lg border-l-2 px-3 py-2 text-sm">
-          <span className="line-clamp-3">{excerpt}</span>
+          <span
+            className={cn('block break-words', quote.kind !== 'guest_report' && 'line-clamp-3')}
+          >
+            {quote.excerpt}
+          </span>
           {threadHref ? (
             <Link
               to={threadHref}
-              className="text-primary inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold"
+              className="text-brand-ink inline-flex min-h-[44px] items-center gap-1 text-xs font-semibold"
             >
               <MessageSquare className="size-3.5" aria-hidden />
               Open chat
@@ -151,11 +156,18 @@ export function DecisionCard(props: Props) {
             <dd>{repeats}</dd>
           </div>
         ) : null}
-        {pending && payload.notify_guest && payload.guest_note ? (
-          <div className="flex items-center gap-2 sm:col-span-2">
-            <dt className="sr-only">Guest</dt>
-            <MessageSquare className="text-muted-foreground size-4 shrink-0" aria-hidden />
-            <dd className="text-muted-foreground">The guest gets a short update</dd>
+        {pending && payload.notes ? (
+          <div className="min-w-0 sm:col-span-2">
+            <dt className="text-muted-foreground text-xs font-medium">Notes</dt>
+            <dd className="whitespace-pre-line break-words">{payload.notes}</dd>
+          </div>
+        ) : null}
+        {guestUpdate && (decision.can.messageGuest || canDecide) ? (
+          <div className="min-w-0 sm:col-span-2">
+            <dt className="text-muted-foreground text-xs font-medium">Message to the guest</dt>
+            <dd className="break-words">
+              {decision.can.messageGuest ? guestUpdate : 'Not sent. You cannot message guests.'}
+            </dd>
           </div>
         ) : null}
       </dl>
@@ -163,8 +175,7 @@ export function DecisionCard(props: Props) {
       {!pending && decision.decidedAt ? (
         <p className="text-muted-foreground text-xs">
           {formatManilaDateTime(decision.decidedAt)}
-          {note === 'sent' ? ' · Guest updated' : null}
-          {note === 'failed' ? ' · Guest update did not send' : null}
+          {guestOutcome ? ` · ${guestOutcome}` : null}
         </p>
       ) : null}
 

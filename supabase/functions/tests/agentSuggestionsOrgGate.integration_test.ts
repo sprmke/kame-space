@@ -24,6 +24,8 @@ const ANON_KEY =
 await import('../agent-suggestions/index.ts');
 const { getMountedEdgeHandler } = await import('../_shared/serveEdge.ts');
 const { REMEMBER_SKILL_ID } = await import('../_shared/agents/agentDecisions.ts');
+const { countActiveMemories, MAX_ACTIVE_MEMORIES_PER_ORG } =
+  await import('../_shared/agents/agentMemory.ts');
 const { createSuggestion, executeSuggestion, getSuggestion } =
   await import('../_shared/agents/agentSuggestions.ts');
 
@@ -123,6 +125,15 @@ async function post(member: Member, body: Record<string, unknown>) {
   return { status: res.status, json };
 }
 
+async function list(member: Member, query: string) {
+  const res = await handler!(
+    new Request(`http://localhost/functions/v1/agent-suggestions?${query}`, {
+      headers: { apikey: ANON_KEY, Authorization: `Bearer ${member.token}` },
+    })
+  );
+  return { status: res.status, json: await res.json() };
+}
+
 Deno.test({
   name: 'agent-suggestions: AI note decisions need the org AI notes leaf',
   sanitizeOps: false,
@@ -215,6 +226,90 @@ Deno.test({
         { method: 'DELETE' }
       );
       for (const userId of userIds) await removeMemberships(userId);
+    }
+  },
+});
+
+Deno.test({
+  name: 'agent-suggestions: list filters on the server, and a failed save names its own version',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const [property] = await rest(
+      'properties?select=id,organization_id&archived_at=is.null&limit=1'
+    );
+    const orgId = property.organization_id as string;
+    const propertyId = property.id as string;
+    const [org] = await rest(`organizations?select=slug,owner_id&id=eq.${orgId}`);
+    const key = `${TAG}:list`;
+    let userId: string | null = null;
+    try {
+      const member = await createMember('c', orgId, propertyId, [
+        'org.settings:view',
+        'org.settings.aiAssistant:edit',
+      ]);
+      userId = member.userId;
+      const { row } = await createSuggestion({
+        organizationId: orgId,
+        propertyId,
+        skillId: REMEMBER_SKILL_ID,
+        actionType: 'memory.remember',
+        title: key,
+        priority: 'urgent',
+        certainty: 'clear',
+        payload: { content: `Draft ${TAG}`, kind: 'fact' },
+        evidence: [],
+        dedupeKey: key,
+      });
+
+      const mine = await list(member, `org_slug=${org.slug}&property_id=${propertyId}`);
+      assertEquals(mine.status, 200, JSON.stringify(mine.json));
+      const found = mine.json.data.decisions.find((d: { id: string }) => d.id === row.id);
+      assertEquals(found.can, { decide: true, undo: true, openChat: false, messageGuest: false });
+      const other = await list(member, `org_slug=${org.slug}&property_id=${crypto.randomUUID()}`);
+      assertEquals(other.json.data, { decisions: [], nextCursor: null });
+      const bad = await list(member, `property_id=${propertyId}&cursor=1),status.eq.done`);
+      assertEquals(bad.status, 400);
+
+      const missing = MAX_ACTIVE_MEMORIES_PER_ORG - (await countActiveMemories(orgId));
+      if (missing > 0) {
+        await rest('agent_memories', {
+          method: 'POST',
+          body: JSON.stringify(
+            Array.from({ length: missing }, (_, i) => ({
+              organization_id: orgId,
+              scope_type: 'organization',
+              kind: 'fact',
+              content: `Filler ${i} ${TAG}`,
+              created_by: org.owner_id,
+              updated_by: org.owner_id,
+            }))
+          ),
+        });
+      }
+      const save = (version: number, content: string) =>
+        post(member, {
+          action: 'approve',
+          suggestion_id: row.id,
+          expected_version: version,
+          payload: { content: `${content} ${TAG}`, kind: 'fact' },
+        });
+      const full = await save(1, 'My edit');
+      assertEquals([full.status, full.json.code], [409, 'memory_limit']);
+      assertEquals(full.json.details, { payloadVersion: 2 });
+      const lateHost = await save(1, 'Old text');
+      assertEquals([lateHost.status, lateHost.json.code], [409, 'stale']);
+      assertEquals((await getSuggestion(row.id))?.payload.content, `My edit ${TAG}`);
+
+      await rest(`agent_memories?content=like.Filler*${TAG}`, { method: 'DELETE' });
+      const retry = await save(2, 'My edit');
+      assertEquals(retry.status, 200, JSON.stringify(retry.json));
+    } finally {
+      await rest(`agent_memories?content=like.*${TAG}*`, { method: 'DELETE' });
+      await rest(`agent_suggestions?dedupe_key=eq.${encodeURIComponent(key)}`, {
+        method: 'DELETE',
+      });
+      if (userId) await removeMemberships(userId);
     }
   },
 });

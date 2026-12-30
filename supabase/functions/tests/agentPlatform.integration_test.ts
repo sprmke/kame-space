@@ -29,8 +29,10 @@ const {
   expireStaleSuggestions,
   reopenFailedSuggestion,
   declineSuggestion,
+  createSuggestion,
+  listSuggestions,
 } = await import('../_shared/agents/agentSuggestions.ts');
-const { maintenanceGuestNote } = await import('../_shared/agents/agentActions.ts');
+const { maintenanceGuestNote } = await import('../_shared/agents/guestNote.ts');
 const { manilaTodayYmd } = await import('../_shared/calendarAvailabilityManila.ts');
 const { getAgentOrgSettings, upsertAgentOrgSettings } =
   await import('../_shared/agents/agentSettings.ts');
@@ -546,6 +548,173 @@ Deno.test({
           'id',
           (rows ?? []).map((r) => r.id)
         );
+    }
+  },
+});
+
+Deno.test({
+  name: 'agent worker: a gate that throws puts the event back in the queue',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const { orgId, propertyId, conversationId, ownerId } = await setup();
+    const before = await getAgentOrgSettings(orgId);
+    const { data: event, error } = await sb
+      .from('agent_events')
+      .insert({
+        organization_id: orgId,
+        property_id: propertyId,
+        event_type: 'inbox.guest_message',
+        subject_type: 'conversation',
+        subject_id: conversationId,
+        dedupe_key: `${TAG}:gate`,
+        status: 'processing',
+        attempts: 1,
+        locked_until: new Date(Date.now() + 60_000).toISOString(),
+      })
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    try {
+      await upsertAgentOrgSettings({
+        organizationId: orgId,
+        enabled: true,
+        disabledPropertyIds: [],
+        updatedBy: ownerId,
+      });
+      const result = await processAgentEvent(event, {
+        ...deps(fakeExtractor(leak)),
+        aiBlocker: () => Promise.reject(new Error('settings read failed')),
+      });
+      assertEquals(result.status, 'retry');
+      const { data: row } = await sb
+        .from('agent_events')
+        .select('status, locked_until')
+        .eq('id', event.id)
+        .single();
+      assertEquals(row, { status: 'pending', locked_until: null });
+    } finally {
+      await upsertAgentOrgSettings({
+        organizationId: orgId,
+        enabled: before.enabled,
+        disabledPropertyIds: before.disabledPropertyIds,
+        updatedBy: ownerId,
+      });
+      await sb.from('agent_runs').delete().eq('event_id', event.id);
+      await sb.from('agent_events').delete().eq('id', event.id);
+    }
+  },
+});
+
+Deno.test({
+  name: 'claim_agent_events: a row whose worker died five times is closed as dead',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const { orgId, propertyId, conversationId } = await setup();
+    const expired = (key: string, attempts: number) => ({
+      organization_id: orgId,
+      property_id: propertyId,
+      event_type: 'inbox.guest_message',
+      subject_type: 'conversation',
+      subject_id: conversationId,
+      dedupe_key: `${TAG}:${key}`,
+      status: 'processing',
+      attempts,
+      available_at: '2000-01-01T00:00:00Z',
+      locked_until: '2000-01-01T00:07:00Z',
+    });
+    const { data: rows, error } = await sb
+      .from('agent_events')
+      .insert([expired('spent', 5), expired('retry', 4)])
+      .select('id, attempts');
+    if (error) throw new Error(error.message);
+    const spent = rows.find((r) => r.attempts === 5)!.id;
+    const retry = rows.find((r) => r.attempts === 4)!.id;
+    try {
+      const { data: claimed, error: claimError } = await sb.rpc('claim_agent_events', {
+        p_limit: 1,
+        p_lock_seconds: 60,
+        p_max_attempts: 5,
+      });
+      if (claimError) throw new Error(claimError.message);
+      assertEquals(
+        (claimed as { id: string }[]).map((r) => r.id),
+        [retry]
+      );
+      const { data: dead } = await sb
+        .from('agent_events')
+        .select('status, last_error')
+        .eq('id', spent)
+        .single();
+      assertEquals(dead, { status: 'dead', last_error: 'attempts_exhausted' });
+    } finally {
+      await sb.from('agent_events').delete().in('id', [spent, retry]);
+    }
+  },
+});
+
+Deno.test({
+  name: 'listSuggestions: urgent work comes first across pages, however old it is',
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const { orgId, propertyId } = await setup();
+    const file = async (key: string, priority: 'urgent' | 'normal', createdAt: string) => {
+      const { row } = await createSuggestion({
+        organizationId: orgId,
+        propertyId,
+        skillId: 'guest_message_triage',
+        actionType: 'maintenance.create_item',
+        title: `${key} ${TAG}`,
+        priority,
+        certainty: 'likely',
+        payload: { label: key, category: 'Plumbing', priority, scheduled_on: '2999-01-01' },
+        evidence: [],
+        dedupeKey: `${TAG}:${key}`,
+      });
+      await sb
+        .from('agent_suggestions')
+        .update({ created_at: createdAt, updated_at: createdAt })
+        .eq('id', row.id);
+      return row.id;
+    };
+    const ids: string[] = [];
+    const walk = async (filter: 'pending' | 'declined') => {
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page = await listSuggestions({
+          organizationId: orgId,
+          propertyIds: [propertyId],
+          filter,
+          cursor,
+          limit: 2,
+        });
+        seen.push(...page.rows.map((r) => r.id));
+        cursor = page.nextCursor;
+      } while (cursor);
+      return seen.filter((id) => ids.includes(id));
+    };
+    try {
+      const urgentOld = await file('urgent-old', 'urgent', '2026-01-01T00:00:00.123456Z');
+      const normalA = await file('normal-a', 'normal', '2026-01-02T00:00:00Z');
+      const normalB = await file('normal-b', 'normal', '2026-01-02T00:00:00Z');
+      const normalNew = await file('normal-new', 'normal', '2026-01-03T00:00:00Z');
+      const urgentNew = await file('urgent-new', 'urgent', '2026-01-04T00:00:00Z');
+      ids.push(urgentOld, normalA, normalB, normalNew, urgentNew);
+      const ties = [normalA, normalB].sort();
+      assertEquals(await walk('pending'), [urgentOld, urgentNew, ...ties, normalNew]);
+
+      await sb.from('agent_suggestions').update({ status: 'declined' }).in('id', ids);
+      assertEquals(await walk('declined'), [
+        urgentNew,
+        normalNew,
+        ...ties.slice().reverse(),
+        urgentOld,
+      ]);
+    } finally {
+      await sb.from('agent_suggestions').delete().like('dedupe_key', `${TAG}:%`);
     }
   },
 });

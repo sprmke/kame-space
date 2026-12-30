@@ -14,6 +14,7 @@ import { capturePostHogEvent } from '../posthog.ts';
 import { hasPropertyPermission } from '../propertyTeamPermissions.ts';
 import { getConversationById } from '../socialInboxService.ts';
 import { memoryRememberSchema, propertyHasNote, sameNoteKey } from './agentActions.ts';
+import { GUEST_MESSAGE_PERMISSION } from './agentCapabilities.ts';
 import { canonicalJson, type DeclineReason, payloadHash, resolveAutonomy } from './agentPolicy.ts';
 import { reviseSuggestionPayload } from './agentRevise.ts';
 import { agentsActiveForProperty, getAgentOrgSettings } from './agentSettings.ts';
@@ -60,7 +61,7 @@ export async function sendGuestNote(
     typeof payload.conversation_id === 'string' ? payload.conversation_id : null;
   if (payload.notify_guest !== true || !note) return 'not_requested';
   if (!conversationId) return 'no_conversation';
-  if (!hasPropertyPermission(access.permissions, 'inbox.messages:edit')) return 'no_permission';
+  if (!hasPropertyPermission(access.permissions, GUEST_MESSAGE_PERMISSION)) return 'no_permission';
   try {
     const conv = await getConversationById(row.organization_id, conversationId);
     if (!conv || (conv as { property_id?: string | null }).property_id !== row.property_id) {
@@ -115,23 +116,28 @@ export async function approveSuggestion(input: {
 }): Promise<{ row: AgentSuggestionRow; guestNote: GuestNoteOutcome }> {
   let row = input.row;
   let version = input.expectedVersion;
+  const bringUpToToday = async () => {
+    row = await refreshSuggestionForToday(row, manilaTodayYmd());
+    version = row.payload_version;
+  };
+  // The list already shows the draft brought up to today, so an edit starts from the same text.
+  if (row.payload_version === version) await bringUpToToday();
   if (input.editedPayload && canonicalJson(input.editedPayload) !== canonicalJson(row.payload)) {
     if (row.payload_version !== version) {
       throw new SuggestionConflictError('stale', 'This decision changed. Refresh and try again.');
     }
     row = await editSuggestionPayload(row, input.editedPayload);
-    version = row.payload_version;
-  }
-  if (row.payload_version === version) {
-    row = await refreshSuggestionForToday(row, manilaTodayYmd());
-    version = row.payload_version;
+    await bringUpToToday();
   }
   const approver = approverFor(input.access, input.req);
   const { row: done } = await executeSuggestion(
     row,
     { approver },
     { expectedVersion: version, mode: 'approved' }
-  );
+  ).catch((err) => {
+    if (err instanceof SuggestionConflictError) err.savedVersion = version;
+    throw err;
+  });
   const guestNote = await sendGuestNote(done, input.access);
   await patchSuggestionResult(done.id, { guest_note: guestNote });
   await logActivity({

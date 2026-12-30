@@ -1,5 +1,5 @@
 import type { AgentMemoryKind } from '@/features/dashboard/agents/lib/agentMemoriesApi';
-import { callEdgeFunction } from '@/features/dashboard/org/lib/edgeClient';
+import { callEdgeFunction, type EdgeCallError } from '@/features/dashboard/org/lib/edgeClient';
 
 export type DecisionStatus =
   | 'pending'
@@ -47,7 +47,12 @@ export type MemoryDecisionPayload = {
 };
 
 /** What the caller may do with this decision, from their permissions on its property. */
-export type DecisionCapabilities = { decide: boolean; undo: boolean; openChat: boolean };
+export type DecisionCapabilities = {
+  decide: boolean;
+  undo: boolean;
+  openChat: boolean;
+  messageGuest: boolean;
+};
 
 type DecisionBase = {
   id: string;
@@ -100,10 +105,19 @@ function scopeParams(scope: DecisionScope): URLSearchParams {
     : new URLSearchParams({ org_slug: scope.orgSlug });
 }
 
-export function fetchDecisions(scope: DecisionScope, filter: DecisionFilter): Promise<Decision[]> {
+/** In the order the host works them; the server sorts and filters before it cuts the page. */
+export type DecisionsPage = { decisions: Decision[]; nextCursor: string | null };
+
+export function fetchDecisions(
+  scope: DecisionScope,
+  filter: DecisionFilter,
+  options: { propertyId?: string | null; cursor?: string | null } = {}
+): Promise<DecisionsPage> {
   const params = scopeParams(scope);
   params.set('filter', filter);
-  return callEdgeFunction<Decision[]>(`agent-suggestions?${params}`);
+  if (options.propertyId) params.set('property_id', options.propertyId);
+  if (options.cursor) params.set('cursor', options.cursor);
+  return callEdgeFunction<DecisionsPage>(`agent-suggestions?${params}`);
 }
 
 export function fetchDecisionCounts(scope: DecisionScope): Promise<DecisionCounts> {
@@ -139,6 +153,13 @@ export function decide(input: DecideInput): Promise<DecidedRow> {
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+/** Version a failed approve left behind after saving this host's own edit, else null. */
+export function savedDraftVersion(error: unknown): number | null {
+  const details = (error as EdgeCallError | null)?.details as
+    { payloadVersion?: unknown } | undefined;
+  return typeof details?.payloadVersion === 'number' ? details.payloadVersion : null;
 }
 
 export type AgentActionStats = {

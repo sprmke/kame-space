@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type InfiniteData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 
 import {
   decide,
@@ -6,9 +12,9 @@ import {
   fetchDecisions,
   type DecideInput,
   type DecidedRow,
-  type Decision,
   type DecisionFilter,
   type DecisionScope,
+  type DecisionsPage,
 } from '@/features/dashboard/agents/lib/agentDecisionsApi';
 import { MAINTENANCE_SUMMARY_KEY } from '@/features/dashboard/maintenance/hooks/useMaintenanceSummary';
 import { AGENT_MEMORIES_KEY } from '@/features/dashboard/agents/hooks/useAgentMemories';
@@ -21,10 +27,17 @@ function scopeKey(scope: DecisionScope | null): string {
   return 'propertyId' in scope ? `p:${scope.propertyId}` : `o:${scope.orgSlug}`;
 }
 
-export function useDecisions(scope: DecisionScope | null, filter: DecisionFilter) {
-  return useQuery({
-    queryKey: [...DECISIONS_KEY, scopeKey(scope), filter],
-    queryFn: () => fetchDecisions(scope as DecisionScope, filter),
+export function useDecisions(
+  scope: DecisionScope | null,
+  filter: DecisionFilter,
+  propertyId: string | null = null
+) {
+  return useInfiniteQuery({
+    queryKey: [...DECISIONS_KEY, scopeKey(scope), filter, propertyId],
+    queryFn: ({ pageParam }) =>
+      fetchDecisions(scope as DecisionScope, filter, { propertyId, cursor: pageParam }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
     enabled: !!scope,
     staleTime: 30_000,
   });
@@ -47,8 +60,18 @@ export function useDecide() {
   return useMutation<DecidedRow, Error, DecideInput>({
     mutationFn: decide,
     onSuccess: (updated) => {
-      queryClient.setQueriesData<Decision[]>({ queryKey: DECISIONS_KEY }, (rows) =>
-        rows?.map((row) => (row.id === updated.id ? { ...row, ...updated } : row))
+      queryClient.setQueriesData<InfiniteData<DecisionsPage>>(
+        { queryKey: DECISIONS_KEY },
+        (data) =>
+          data && {
+            ...data,
+            pages: data.pages.map((page) => ({
+              ...page,
+              decisions: page.decisions.map((row) =>
+                row.id === updated.id ? { ...row, ...updated } : row
+              ),
+            })),
+          }
       );
     },
     onSettled: (_row, error) => {

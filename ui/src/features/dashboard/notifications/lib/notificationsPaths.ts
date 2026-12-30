@@ -83,7 +83,10 @@ export function resolveNotificationPath(
    */
   if (notification.type?.startsWith('agent_') && notification.property_id) {
     const slug = propertySlugById.get(notification.property_id);
-    if (slug) return propertyDecisionsPath(orgSlug, slug);
+    if (slug) {
+      const path = propertyDecisionsPath(orgSlug, slug);
+      return notification.type === 'agent_action_done' ? `${path}?tab=done` : path;
+    }
   }
 
   if (notification.conversation_id && notification.property_id) {

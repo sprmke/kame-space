@@ -9,6 +9,9 @@ import { ADMIN_MODULE_LABEL } from '@/features/dashboard/bookings/lib/adminModul
 
 const MAX_PRIMARY_ROUTE_TABS = 3;
 
+/** Comes and goes with the AI agents switch, so it stays in More and never moves the tabs. */
+const MORE_ONLY_LABEL = 'Decisions';
+
 const CORE_ROUTE_LABELS = ['Dashboard', 'Bookings', ADMIN_MODULE_LABEL.inbox] as const;
 
 export type AdminBottomNavOverlays = {
@@ -37,7 +40,7 @@ function pickPrimaryRouteTabs(navigable: SidebarNavItem[]): SidebarNavItem[] {
 
   for (const item of navigable) {
     if (picked.length >= MAX_PRIMARY_ROUTE_TABS) break;
-    if (!item.href || used.has(item.href)) continue;
+    if (!item.href || used.has(item.href) || item.label === MORE_ONLY_LABEL) continue;
     picked.push(item);
     used.add(item.href);
   }

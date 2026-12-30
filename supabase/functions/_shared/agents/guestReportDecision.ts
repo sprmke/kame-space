@@ -9,9 +9,8 @@
 
 import { manilaTodayYmd } from '../calendarAvailabilityManila.ts';
 import { resolvePropertyEntitlements } from '../planEntitlements.ts';
-import { maintenanceGuestNote, type MaintenanceCreateItemPayload } from './agentActions.ts';
+import type { MaintenanceCreateItemPayload } from './agentActions.ts';
 import {
-  clipText,
   GUEST_REPORT_SKILL,
   maintenanceCategoryFor,
   maintenanceDedupeKey,
@@ -21,11 +20,16 @@ import {
 } from './agentPolicy.ts';
 import { agentsActiveForProperty, getAgentOrgSettings } from './agentSettings.ts';
 import type { CreateSuggestionInput } from './agentSuggestions.ts';
-import { fileProposals } from './agentWorker.ts';
+import { fileProposals, type Step } from './agentWorker.ts';
+import { maintenanceGuestNote } from './guestNote.ts';
 
-export type GuestReportOutcome = 'filed' | 'auto_done' | 'autonomy_off' | 'agents_inactive';
+export type GuestReportOutcome =
+  'filed' | 'auto_done' | 'autonomy_off' | 'agents_inactive' | 'failed';
 
-/** Pure: the decision a guest's own report becomes. */
+/**
+ * Pure: the decision a guest's own report becomes. The guest's words go only into the evidence,
+ * which needs `inbox:view`; the title and notes reach every member who can see maintenance.
+ */
 export function buildGuestReportProposal(input: {
   organizationId: string;
   propertyId: string;
@@ -40,11 +44,13 @@ export function buildGuestReportProposal(input: {
   const scheduledOn = scheduledOnForPriority(priority, input.todayYmd);
   const notifyGuest = input.notifyGuest && Boolean(input.conversationId);
   const payload: MaintenanceCreateItemPayload = {
-    label: clipText(input.description, 80) || 'Guest-reported issue',
+    label:
+      category === 'Other' ? 'Issue reported by a guest' : `${category} issue reported by a guest`,
     category,
     priority,
     scheduled_on: scheduledOn,
-    notes: `Reported by a guest staying now, via the AI receptionist: "${clipText(input.description, 1500)}"`,
+    notes:
+      "Reported by a guest staying now, through the AI receptionist. The guest's message is in Decisions.",
     recurrence_interval: null,
     conversation_id: input.conversationId,
     notify_guest: notifyGuest,
@@ -78,16 +84,50 @@ export function buildGuestReportProposal(input: {
   };
 }
 
-export async function fileGuestMaintenanceReport(input: {
+type GuestReport = {
   organizationId: string;
   propertyId: string;
   conversationId: string | null;
   guestUserId: string;
   description: string;
-}): Promise<GuestReportOutcome> {
-  const settings = await getAgentOrgSettings(input.organizationId);
+};
+
+const reportDeps = {
+  getSettings: getAgentOrgSettings,
+  getEntitlements: resolvePropertyEntitlements,
+  file: fileProposals,
+};
+
+/**
+ * Never throws: a guest's report must reach the host. `failed` means no decision was stored, so
+ * the caller writes the maintenance item itself.
+ */
+export async function fileGuestMaintenanceReport(
+  input: GuestReport,
+  deps = reportDeps
+): Promise<GuestReportOutcome> {
+  const steps: Step[] = [];
+  try {
+    return await fileReport(input, deps, steps);
+  } catch (err) {
+    const stored = steps.some((step) => step.name === 'file' && step.outcome === 'ok');
+    console.warn('[guestReportDecision] report failed', {
+      property_id: input.propertyId,
+      stored,
+      error: err instanceof Error ? err.name : 'unknown',
+    });
+    return stored ? 'filed' : 'failed';
+  }
+}
+
+async function fileReport(
+  input: GuestReport,
+  deps: typeof reportDeps,
+  steps: Step[]
+): Promise<GuestReportOutcome> {
+  const settings = await deps.getSettings(input.organizationId);
   if (!agentsActiveForProperty(settings, input.propertyId)) return 'agents_inactive';
-  const entitlements = await resolvePropertyEntitlements(input.propertyId);
+  const entitlements = await deps.getEntitlements(input.propertyId);
   if (!entitlements.aiDashboardAssistant) return 'agents_inactive';
   if (resolveAutonomy(settings.autonomy, 'maintenance.create_item', true) === 'off') {
     return 'autonomy_off';
@@ -97,6 +137,6 @@ export async function fileGuestMaintenanceReport(input: {
     todayYmd: manilaTodayYmd(),
     notifyGuest: settings.notifyGuest,
   });
-  const filed = await fileProposals([proposal], settings.autonomy, []);
+  const filed = await deps.file([proposal], settings.autonomy, steps);
   return filed.autoExecuted > 0 ? 'auto_done' : 'filed';
 }

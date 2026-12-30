@@ -71,7 +71,7 @@ export type AgentWorkerDeps = {
   batchSize?: number;
 };
 
-type Step = { name: string; ms: number; outcome: string };
+export type Step = { name: string; ms: number; outcome: string };
 
 type SkillRunOutcome = {
   skillId: string;
@@ -382,12 +382,12 @@ export async function processAgentEvent(
   deps: AgentWorkerDeps = defaultAgentWorkerDeps
 ): Promise<ProcessedEvent> {
   const started = Date.now();
-  const gate = await gateFor(event, deps);
-  if (!gate.ok) {
-    await settleEvent(event, 'skipped', { lastError: gate.reason });
-    return { id: event.id, type: event.event_type, status: 'skipped', reason: gate.reason };
-  }
   try {
+    const gate = await gateFor(event, deps);
+    if (!gate.ok) {
+      await settleEvent(event, 'skipped', { lastError: gate.reason });
+      return { id: event.id, type: event.event_type, status: 'skipped', reason: gate.reason };
+    }
     let outcome: SkillRunOutcome;
     if (event.event_type === 'inbox.guest_message') {
       outcome = await runTriage(event, gate.autonomy, gate.notifyGuest, deps);
@@ -446,6 +446,7 @@ export async function runAgentWorker(
   const { data, error } = await createServiceClient().rpc('claim_agent_events', {
     p_limit: deps.batchSize ?? WORKER_BATCH_SIZE,
     p_lock_seconds: WORKER_LOCK_SECONDS,
+    p_max_attempts: MAX_EVENT_ATTEMPTS,
   });
   if (error) throw new Error(`claim_agent_events failed: ${error.message}`);
   const events = (data ?? []) as AgentEventRow[];

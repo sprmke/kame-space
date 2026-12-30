@@ -221,12 +221,12 @@ export function AgentMemoriesGroup({ properties }: Props) {
                       <Badge variant="outline">{MEMORY_KIND_LABEL[memory.kind]}</Badge>
                     </div>
                     {canEditNote(memory) ? (
-                      <div className="flex shrink-0 gap-1">
+                      <div className="flex shrink-0 gap-3">
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="admin-overflow-trigger"
+                          className="admin-overflow-trigger sm:before:content-['']"
                           aria-label="Edit note"
                           disabled={mutation.isPending}
                           onClick={() =>
@@ -245,7 +245,7 @@ export function AgentMemoriesGroup({ properties }: Props) {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="admin-overflow-trigger"
+                          className="admin-overflow-trigger sm:before:content-['']"
                           aria-label="Remove note"
                           disabled={mutation.isPending}
                           onClick={() => setRemoving(memory)}
@@ -290,7 +290,10 @@ export function AgentMemoriesGroup({ properties }: Props) {
           <AlertDialogFooter>
             <AlertDialogCancel className="min-h-[44px] lg:min-h-10">Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className={cn(buttonVariants({ variant: 'destructive' }), 'min-h-[44px] lg:min-h-10')}
+              className={cn(
+                buttonVariants({ variant: 'destructive' }),
+                '!bg-destructive hover:!bg-destructive/90 min-h-[44px] !bg-none lg:min-h-10'
+              )}
               onClick={() => void handleRemove()}
             >
               Remove

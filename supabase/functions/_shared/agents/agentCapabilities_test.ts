@@ -16,17 +16,28 @@ Deno.test('capabilityCheck: AI notes need the org leaf, maintenance does not', (
     decide: false,
     undo: false,
     openChat: false,
+    messageGuest: false,
   });
   assertEquals(withoutOrgLeaf('maintenance.create_item', 'p1').decide, true);
 
   const withOrgLeaf = capabilityCheck(hasLeaf, ['org.settings.aiAssistant:edit']);
-  assertEquals(withOrgLeaf('memory.remember', 'p1'), { decide: true, undo: true, openChat: false });
+  assertEquals(withOrgLeaf('memory.remember', 'p1'), {
+    decide: true,
+    undo: true,
+    openChat: false,
+    messageGuest: false,
+  });
 });
 
 Deno.test('capabilityCheck: the org leaf alone is not enough without the property leaf', () => {
   const check = capabilityCheck(() => false, ['org.settings.aiAssistant:edit']);
   assertEquals(check('memory.remember', 'p1').decide, false);
-  assertEquals(check('unknown.action', 'p1'), { decide: false, undo: false, openChat: false });
+  assertEquals(check('unknown.action', 'p1'), {
+    decide: false,
+    undo: false,
+    openChat: false,
+    messageGuest: false,
+  });
 });
 
 Deno.test(
@@ -40,6 +51,7 @@ Deno.test(
       decide: false,
       undo: false,
       openChat: false,
+      messageGuest: false,
     });
 
     const canAddOnly = capabilityCheck(
@@ -50,6 +62,14 @@ Deno.test(
       decide: true,
       undo: false,
       openChat: false,
+      messageGuest: false,
     });
   }
 );
+
+Deno.test('capabilityCheck: messaging the guest needs its own Messages leaf', () => {
+  const check = capabilityCheck((leaf) => leaf !== 'inbox.messages:edit', []);
+  assertEquals(check('maintenance.create_item', 'p1').openChat, true);
+  assertEquals(check('maintenance.create_item', 'p1').messageGuest, false);
+  assertEquals(capabilityCheck(() => true, [])('maintenance.create_item', 'p1').messageGuest, true);
+});
