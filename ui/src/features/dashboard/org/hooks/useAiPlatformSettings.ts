@@ -49,7 +49,10 @@ export type AiPlatformUsageSummaryDto = {
   dailyCostRemaining: number;
   planTier: string;
   quotaExceeded: boolean;
-  featureBreakdown: AiPlatformUsageFeatureBreakdown[];
+  featureBreakdown: {
+    today: AiPlatformUsageFeatureBreakdown[];
+    month: AiPlatformUsageFeatureBreakdown[];
+  };
   propertyBreakdown: AiPlatformUsagePropertyBreakdown[];
 };
 
