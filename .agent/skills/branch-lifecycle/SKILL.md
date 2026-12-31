@@ -26,11 +26,11 @@ Run this before you tell the user the work is complete.
 | 3. Push                | `git push -u origin HEAD`              | Branch is on `origin`                                                                                                        |
 | 4. Open the PR         | `gh pr create --base develop --body …` | URL returned. UI/UX PRs need before/after screenshots in the body (`ui-pr-screenshots`). `--fill` is not enough for a UI PR. |
 | 5. Report              | —                                      | The PR URL is in your reply                                                                                                  |
-| 6. Merge               | after the user approves                | `gh pr merge <n> --squash --delete-branch`                                                                                   |
+| 6. Merge               | the merge steward, not you             | Merged, or it says the PR waits for the owner's yes                                                                          |
 | 7. Delete local branch | `git branch -d <name>`                 | Only after the merge                                                                                                         |
 
-**Never merge on your own initiative.** Opening the PR is the agent's job. Merging is the
-user's decision: ask, then act on the answer.
+**Never merge by hand, and do not stop to ask.** Taking the PR through every gate is the agent's job.
+The merge steward merges it once its proof holds, and asks the owner itself when it needs a yes.
 
 If the change is docs-only or a one-liner, the same flow applies. It is cheaper than a branch
 that rots for a month.
@@ -63,7 +63,7 @@ git worktree list
 | Any `MISSING` file                           | Look for a renamed successor in `develop` (`git log develop --oneline -- '*name*'`). If none, **keep** |
 | Unapplied patches that look real             | **Keep** and report what needs merging                                                                 |
 | Worktree with `git status` output            | **Keep**. Commit or move the work first                                                                |
-| Open PR                                      | Close or merge the PR first, then delete                                                               |
+| Open PR                                      | Close it, or wait for the steward to merge it, then delete                                             |
 
 Deleting a branch is cheap to undo only while the objects survive: the SHA map in
 `docs/archive/operations/branch-cleanup-audit.md` is the durable record. Restore with
@@ -101,7 +101,7 @@ Report first, delete second. The user decides about:
 | "The work is done, I'll leave the branch for the user" | An unmerged branch is unfinished work. Open the PR.          |
 | "The PR is up, so the branch is harmless"              | Harmless until it rots. Delete after merge.                  |
 | "It is only docs, no need for a PR"                    | Docs-only branches rot the same way. Same flow.              |
-| "I'll merge it since CI is green"                      | Merging is the user's call. Ask.                             |
+| "I'll merge it since CI is green"                      | The merge steward merges. Never by hand, never ask.          |
 | "This branch is old, it must be merged"                | Age proves nothing. Run the four checks.                     |
 | "`git cherry` says merged, so the files are fine"      | Check added files too. A squash merge can drop a new file.   |
 | "The worktree is clean, so the branch is safe"         | Check `git status` in the worktree, not just the main tree.  |
