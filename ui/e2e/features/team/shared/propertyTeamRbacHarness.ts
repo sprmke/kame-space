@@ -910,7 +910,7 @@ function aiPlatformUsagePayload() {
     dailyCostRemaining: 10,
     planTier: 'pro',
     quotaExceeded: false,
-    featureBreakdown: [] as Array<{ feature: string; calls: number; estimatedCostUsd: number }>,
+    featureBreakdown: [] as Array<{ feature: string; calls: number; chargedCostUsd: number }>,
     propertyBreakdown: [] as Array<{
       propertyId: string;
       todayCallCount: number;

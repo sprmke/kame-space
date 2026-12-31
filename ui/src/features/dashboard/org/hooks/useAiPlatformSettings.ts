@@ -18,7 +18,7 @@ export type AiPlatformOrgSettingsDto = {
 export type AiPlatformUsageFeatureBreakdown = {
   feature: string;
   calls: number;
-  estimatedCostUsd: number;
+  chargedCostUsd: number;
 };
 
 export type AiPlatformUsagePropertyBreakdown = {

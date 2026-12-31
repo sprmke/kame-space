@@ -1,5 +1,5 @@
 /**
- * ai-platform-usage — Org GET for AI usage summary (calls + estimated USD).
+ * ai-platform-usage — Org GET for AI usage summary (calls + charged USD).
  */
 
 import { getOrgCreditWalletBalance } from '../_shared/aiCreditLedger.ts';
