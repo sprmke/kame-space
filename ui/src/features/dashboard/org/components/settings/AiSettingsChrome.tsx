@@ -54,7 +54,7 @@ export function AiSettingsUsageStat({ label, value }: AiSettingsUsageStatProps) 
   return (
     <div className="border-border/40 bg-muted/10 rounded-lg border px-3 py-2.5">
       <p className="text-muted-foreground text-xs font-medium leading-none">{label}</p>
-      <p className="text-foreground mt-1.5 truncate text-sm font-semibold tabular-nums leading-tight">
+      <p className="text-foreground mt-1.5 break-words text-sm font-semibold tabular-nums leading-tight">
         {value}
       </p>
     </div>
