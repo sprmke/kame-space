@@ -38,7 +38,9 @@ describe('humanizeAssistantConfirmationCopy', () => {
   });
 
   it('uses the host label for known field keys', () => {
-    expect(humanizeAssistantConfirmationCopy('Update downPayment')).toBe('Update down payment');
+    expect(humanizeAssistantConfirmationCopy('Update parkingRateGuest')).toBe(
+      'Update guest parking rate'
+    );
   });
 });
 
