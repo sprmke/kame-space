@@ -69,6 +69,11 @@ Deno.test(`${FN} answers with the fallback when Gemini returns no audio`, async 
   assertEquals(await previewAnswer('test-key', noAudio), [502, 'Could not preview voice']);
 });
 
+Deno.test(`${FN} answers with the fallback when Gemini returns a null body`, async () => {
+  const nullBody = () => Response.json(null);
+  assertEquals(await previewAnswer('test-key', nullBody), [502, 'Could not preview voice']);
+});
+
 Deno.test(`${FN} does not name the missing setting to the host`, async () => {
   assertEquals(await previewAnswer(undefined), [502, 'This is temporarily unavailable.']);
 });
