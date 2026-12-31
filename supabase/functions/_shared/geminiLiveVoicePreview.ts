@@ -74,7 +74,7 @@ export async function previewGeminiLiveVoice(
       const inline = json.candidates?.[0]?.content?.parts?.[0]?.inlineData;
       const audioBase64 = inline?.data?.trim();
       if (!audioBase64) {
-        lastError = new Error('empty audio candidate');
+        lastError = new AiProviderError('gemini', 'empty_response', 'empty audio candidate');
         continue;
       }
       const mimeType = inline?.mimeType?.trim() || 'audio/L16;rate=24000';

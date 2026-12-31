@@ -1,7 +1,3 @@
-/**
- * A provider's own error sentence never reaches a host from the receipt check or the ID check.
- * `fetch` is stubbed and billing has no org, so nothing touches the network or the database.
- */
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import { resetBreakersForTests } from './ai/chainRunner.ts';

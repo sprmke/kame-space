@@ -71,7 +71,7 @@ serveAuthenticated('voice-receptionist-voice-preview', async (req, user) => {
   } catch (e) {
     const fallback = 'Could not preview voice';
     if (e instanceof AiProviderError) return jsonError(req, aiFailureMessage(e, fallback), 502);
-    const message = (e as Error).message || fallback;
+    const message = (e instanceof Error && e.message) || fallback;
     const status = message.includes('voiceId must be') ? 400 : 502;
     return jsonError(req, message, status);
   }
