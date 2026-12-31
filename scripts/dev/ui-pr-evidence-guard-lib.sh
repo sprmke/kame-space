@@ -99,7 +99,7 @@ ui_pr_evidence_block_reason() {
 Blocked: this branch changes UI/UX, so gh pr create needs before and after screenshots in the PR body.
 
 Capture every changed surface at 375 and 1440 (plus 768 if tablet layout changed).
-Store files with bun run evidence:path, upload the review set to the agent-evidence release,
+Store files with bun run evidence:path, upload the review set to an agent-evidence-N release with room,
 and put paired Before/After images in --body. gh pr create --fill is not enough.
 
 Rule: .cursor/rules/ui-pr-screenshots.mdc

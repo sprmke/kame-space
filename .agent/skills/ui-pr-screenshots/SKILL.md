@@ -46,8 +46,30 @@ EVIDENCE="$(bun run evidence:path)"
 bun run evidence:migrate
 ```
 
-Upload the review set to the `agent-evidence` GitHub release and copy the asset
-URLs. Keep local paths in the PR body for a reviewer on this machine.
+Upload the review set to a GitHub evidence release that has room and copy the
+asset URLs. GitHub caps a release at 1000 assets; uploading to a full one fails
+with HTTP 422 (`file_count limited to 1000 assets per release`).
+
+If the PR exists and this machine has `st-agent`, it picks the release for you
+(repeat `--file` per image) and prints the image block to paste:
+
+```bash
+~/Projects/personal-projects/kame-ops/bin/st-agent evidence upload <pr url> --file <path>
+```
+
+Otherwise take the first of `agent-evidence`, `agent-evidence-2`,
+`agent-evidence-3`, … whose asset count plus your files is 1000 or less:
+
+```bash
+gh release view <tag> --json assets --jq '.assets | length'
+gh release upload <tag> <files…>
+```
+
+If every existing one is full, create the next number first:
+`gh release create <tag> --prerelease --title "Agent PR evidence" --notes "PR screenshots and videos. Not a release."`
+Do not delete old assets to make room; merged PRs still link to them.
+
+Keep local paths in the PR body for a reviewer on this machine.
 
 Never `git add` PNG/WebP/MP4 evidence.
 
