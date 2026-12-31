@@ -67,6 +67,15 @@ Hosts sign in with Google. The invite email must match the Google account the pe
 
 Deletion is permanent and only allowed when there is no booking history and no blocking finance or maintenance records. You must type the organization slug to confirm. Your Google sign-in account stays; only this org and its properties are removed.
 
+### What does Charged to daily limit mean in AI features?
+
+- category: Getting Started
+- audience: host
+- source: docs/guides/routes/org/settings.md
+- order: 41
+
+It is how much of today's AI cost limit your organization has used. The amount is what counts against the limit, rounded down to the cent.
+
 ### Does Kame replace Airbnb or Agoda?
 
 - category: Getting Started

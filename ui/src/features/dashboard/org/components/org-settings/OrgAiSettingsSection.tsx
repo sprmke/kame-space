@@ -45,6 +45,11 @@ type AssistantDraft = {
   disabledPropertyIds: string[];
 };
 
+function floorToCents(usd: number): string {
+  const microUsd = Math.round(usd * 1_000_000);
+  return (Math.floor(microUsd / 10_000) / 100).toFixed(2);
+}
+
 /**
  * Org AI card: one master switch (syncs all properties). Feature details appear only when on.
  */
@@ -175,8 +180,8 @@ export function OrgAiSettingsSection() {
                     value={`${usage.monthCallCount} / ${usage.monthlyCallLimit}`}
                   />
                   <AiSettingsUsageStat
-                    label="Est. cost today"
-                    value={`$${usage.todayCostUsd.toFixed(2)} / $${usage.dailyCostUsdLimit}`}
+                    label="Charged to daily limit"
+                    value={`$${floorToCents(usage.todayCostUsd)} / $${usage.dailyCostUsdLimit}`}
                   />
                   <AiSettingsUsageStat
                     label="Plan"
