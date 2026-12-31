@@ -9,6 +9,7 @@
 
 import { z } from 'zod';
 
+import { aiFailureMessage } from './ai/aiErrorResponse.ts';
 import { AiProviderError, generateStructured, isAiGatewayError } from './ai/llmClient.ts';
 import {
   IDENTITY_EXTRACTION_JSON_SCHEMA,
@@ -16,7 +17,6 @@ import {
   IDENTITY_EXTRACTION_SYSTEM_PROMPT,
 } from './ai/prompts/identityExtraction.ts';
 import { isAiQuotaError, type AiActorType } from './aiUsageService.ts';
-import { toHostFacingError } from './hostFacingError.ts';
 import type { IdentityFaceMatchVerdict } from './identityVerification.ts';
 
 const IDENTITY_FEATURE = 'identity_extraction' as const;
@@ -215,7 +215,7 @@ export async function extractIdentityDocument(options: {
       console.warn(`[identity-extraction] failed: ${err.name}`);
       return emptyResult(
         'error',
-        toHostFacingError(err, 'AI extraction is unavailable right now. Try again.')
+        aiFailureMessage(err, 'AI extraction is unavailable right now. Try again.')
       );
     }
     throw err;

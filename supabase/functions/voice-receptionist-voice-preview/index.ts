@@ -4,6 +4,8 @@
  * The sample greets with the organization name (voice config is org-wide).
  */
 
+import { aiFailureMessage } from '../_shared/ai/aiErrorResponse.ts';
+import { AiProviderError } from '../_shared/ai/llmClient.ts';
 import {
   assertOrgAndPropertyAiQuota,
   isAiPlatformDisabledError,
@@ -67,8 +69,10 @@ serveAuthenticated('voice-receptionist-voice-preview', async (req, user) => {
     }
     return jsonSuccess(req, data);
   } catch (e) {
-    const message = (e as Error).message || 'Could not preview voice';
-    const status = message.includes('voiceId must be') || message.includes('not set') ? 400 : 502;
+    const fallback = 'Could not preview voice';
+    if (e instanceof AiProviderError) return jsonError(req, aiFailureMessage(e, fallback), 502);
+    const message = (e as Error).message || fallback;
+    const status = message.includes('voiceId must be') ? 400 : 502;
     return jsonError(req, message, status);
   }
 });

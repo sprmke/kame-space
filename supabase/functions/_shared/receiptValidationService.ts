@@ -8,6 +8,7 @@ import { z } from 'zod';
 
 import { createClient } from './supabaseJs.ts';
 
+import { aiFailureMessage } from './ai/aiErrorResponse.ts';
 import { AiProviderError, generateStructured, isAiGatewayError } from './ai/llmClient.ts';
 import {
   DOCUMENT_VERDICT_JSON_SCHEMA,
@@ -21,7 +22,6 @@ import type { AiProvider } from './ai/providers.ts';
 import type { PromptRef } from './ai/prompt.ts';
 import { getModelConfig } from './aiModelRouter.ts';
 import { isAiQuotaError, type AiActorType } from './aiUsageService.ts';
-import { toHostFacingError } from './hostFacingError.ts';
 import { computeTotalGuestBalanceFromBooking } from './totalGuestBalance.ts';
 
 export type AiUsageContext = {
@@ -214,7 +214,7 @@ async function validateDocument(options: {
       console.warn(`[${options.logTag}] AI validation failed: ${err.name}`);
       return aiModelFailure(
         'AI validation temporarily unavailable',
-        toHostFacingError(err, 'AI validation is unavailable right now. Try again.')
+        aiFailureMessage(err, 'AI validation is unavailable right now. Try again.')
       );
     }
     throw err;

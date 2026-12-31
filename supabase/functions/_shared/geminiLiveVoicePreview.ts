@@ -3,12 +3,7 @@
  * Returns raw PCM base64 — clients wrap as WAV for playback.
  */
 
-import {
-  AiProviderError,
-  geminiModelPath,
-  geminiRequest,
-  isGeminiConfigured,
-} from './ai/llmTransport.ts';
+import { AiProviderError, geminiModelPath, geminiRequest } from './ai/llmTransport.ts';
 import { GEMINI_TTS_PREVIEW_MODELS } from './aiModelRouter.ts';
 import { GEMINI_LIVE_VOICES, type GeminiLiveVoice } from './geminiLiveEphemeral.ts';
 import { PROPERTY_GUEST_NAME_FALLBACK } from './propertyGuestName.ts';
@@ -57,12 +52,8 @@ export async function previewGeminiLiveVoice(
 
   const previewLine = voicePreviewLine(propertyName);
 
-  if (!isGeminiConfigured()) {
-    throw new Error('GEMINI_API_KEYS or GEMINI_API_KEY not set');
-  }
-
   // Try each TTS model in turn (preview models come and go); keys rotate inside the transport.
-  let lastError = 'voice preview unavailable';
+  let lastError = new Error('voice preview unavailable');
   for (const model of GEMINI_TTS_PREVIEW_MODELS) {
     try {
       const json = (await geminiRequest(
@@ -83,7 +74,7 @@ export async function previewGeminiLiveVoice(
       const inline = json.candidates?.[0]?.content?.parts?.[0]?.inlineData;
       const audioBase64 = inline?.data?.trim();
       if (!audioBase64) {
-        lastError = 'empty audio candidate';
+        lastError = new Error('empty audio candidate');
         continue;
       }
       const mimeType = inline?.mimeType?.trim() || 'audio/L16;rate=24000';
@@ -96,9 +87,9 @@ export async function previewGeminiLiveVoice(
       };
     } catch (err) {
       if (!(err instanceof AiProviderError) || err.code === 'aborted') throw err;
-      lastError = err.message;
+      lastError = err;
     }
   }
 
-  throw new Error(lastError);
+  throw lastError;
 }
