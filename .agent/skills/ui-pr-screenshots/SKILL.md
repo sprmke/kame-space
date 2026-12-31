@@ -65,8 +65,10 @@ gh release view <tag> --json assets --jq '.assets | length'
 gh release upload <tag> <files…>
 ```
 
-Asset names must be unique in a release, so put the PR or issue number in each
-one (`pr<n>-before-….png`). Do not use `--clobber`; it replaces another PR's file.
+The asset takes the file's name, which must be unique in the release. Before this
+manual upload, copy each `before-…` / `after-…` file to a name that carries the PR
+or issue number (`pr<n>-before-….png`). Do not use `--clobber`; it replaces the
+existing asset.
 
 If every existing one is full, create the next number first:
 `gh release create <tag> --prerelease --title "Agent PR evidence" --notes "PR screenshots and videos. Not a release."`

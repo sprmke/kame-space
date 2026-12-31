@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Refuse tracked (or staged) binary QA media under docs/workflow/**.
 # Screenshots and recordings belong in the local evidence store
-# (scripts/dev/local-evidence.sh) or on the agent-evidence GitHub release.
+# (scripts/dev/local-evidence.sh) or on an agent-evidence / agent-evidence-N release.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
