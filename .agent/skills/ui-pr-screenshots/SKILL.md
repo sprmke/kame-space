@@ -51,7 +51,9 @@ asset URLs. GitHub caps a release at 1000 assets; uploading to a full one fails
 with HTTP 422 (`file_count limited to 1000 assets per release`).
 
 If the PR exists and this machine has `st-agent`, it picks the release for you
-(repeat `--file` per image) and prints the image block to paste:
+and prints the image block to paste. It uploads what `st-agent evidence capture`
+or `verify-kame-space` `--pr` saved for this head; add `--file` for each image
+captured anywhere else:
 
 ```bash
 ~/Projects/personal-projects/kame-ops/bin/st-agent evidence upload <pr url> --file <path>
