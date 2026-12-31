@@ -71,6 +71,11 @@ Local: `<evidence-root>/pr/<branch>/`
 
 `gh pr create --fill` is not allowed for a UI PR. Use an explicit `--body`.
 
+The check needs an image link under Before and a different one under After; words, file
+names, local paths or one image used for both do not pass. When nothing renders
+differently, or a new page has no before screen, add `ui-evidence: N/A, <why>` (a new page
+still attaches its After shots).
+
 ## Done only when
 
 - Every changed surface has Before and After at the required widths

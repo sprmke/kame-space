@@ -65,7 +65,17 @@ Do **not** run `gh pr create` or claim the PR is reviewable until the body has:
 - image URLs a remote reviewer can open
 
 `gh pr create --fill` is not enough for a UI PR. Shell hooks deny a UI `gh pr create`
-whose body has no before/after screenshot evidence.
+whose body has no before/after screenshot evidence, and CI job `ui-pr-screenshots`
+fails the PR.
+
+What the check accepts:
+
+- at least one image link (a web address) under a **Before** label and one under an **After**
+  label. A label is a heading, a `**Before:**` line, or a table column or row. The words,
+  file names or local paths alone do not count, and neither does one image used for both.
+- or this line with a reason: `ui-evidence: N/A, <why>`. Use it when a changed file under
+  `ui/` renders nothing different, or for a new page with no before screen (still attach
+  the After shots).
 
 If capture is blocked (no browser, no working UI, API down), **do not open the PR**.
 Say what blocked capture.

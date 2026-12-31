@@ -43,6 +43,7 @@ run_step "support content parser tests" bun run test:support-content
 run_step "ops and security script tests" bun test scripts/captchaProbe.test.ts scripts/dev/assert-no-csp-violations.test.mjs \
   scripts/dev/lint-local-db.test.ts scripts/dev/build-local-functions-env.test.ts scripts/deploy/vercel-ignore-build.test.ts ./.agents/skills/verify-kame-space/control.test.mjs
 run_step "seo route registry" bun run check:seo-routes
+run_step "UI PR screenshot check self-test" bash scripts/dev/check-ui-pr-screenshots.sh --self-test
 run_step "migration versions" bash scripts/dev/check-migration-versions.sh
 run_step "migration security" bash scripts/dev/check-migration-security.sh
 run_step "local seed identity" node scripts/dev/check-seed-identity.mjs

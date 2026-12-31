@@ -8,6 +8,15 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 # shellcheck source=scripts/dev/ui-pr-evidence-guard-lib.sh
 source "$ROOT/scripts/dev/ui-pr-evidence-guard-lib.sh"
 
+expect_body() {
+  local want="$1" name="$2" got=fail
+  if ui_pr_body_has_screenshot_evidence "$3"; then got=pass; fi
+  if [[ "$got" != "$want" ]]; then
+    echo "FAIL: $name should $want"
+    fail=1
+  fi
+}
+
 self_test() {
   local fail=0
   if printf '%s\n' 'ui/src/App.tsx' | ui_pr_files_have_ui_changes; then
@@ -30,6 +39,58 @@ self_test() {
     echo "FAIL: a body with no screenshots should fail"
     fail=1
   fi
+  local b='![](https://example.com/b.png)' a='![](https://example.com/a.png)' f='```'
+  local upload_b='<img width="375" alt="shot" src="https://github.com/user-attachments/assets/0f1e2d3c" />'
+  local upload_a='<img width="375" alt="shot" src="https://github.com/user-attachments/assets/4b5a6978" />'
+  local base=https://github.com/o/r/releases/download/agent-evidence
+  local pair="**Before:** $b"$'\n'"**After:** $a"
+  expect_body fail "only the words, no image" 'Before and after: see before.png and after.png'
+  expect_body fail "labels with file names, no image" $'**Before:** before.png\n**After:** after.png'
+  expect_body fail "local paths are not image links" $'**Before:** ![](.local-evidence/b.png)\n**After:** ![](.local-evidence/a.png)'
+  expect_body fail "unfinished image markers" $'**Before:** ![](https://\n**After:** ![](https://'
+  expect_body fail "unfinished img tags" $'**Before:** <img src="https://\n**After:** <img src="https://'
+  expect_body fail "one image used for both" "**Before:** $b"$'\n'"**After:** $b"
+  expect_body fail "no After image" "**Before:** $b"$'\n**After:**'
+  expect_body fail "no Before image" $'**Before:**\n**After:** '"$a"
+  expect_body fail "both images under After" $'**Before:**\n**After:**\n'"$b"$'\n'"$a"
+  expect_body fail "a later section does not belong to After" "## Before"$'\n'"$b"$'\n## After\n## Notes\n'"$a"
+  expect_body fail "a sentence starting with a label word" "Before this change it broke."$'\n'"$b"$'\nAfter the fix it works.\n'"$a"
+  expect_body fail "a label word followed by a comma" "Before, it broke."$'\n'"$b"$'\nAfter, it works.\n'"$a"
+  expect_body fail "one image under a shared Before and After title" "## Before → After"$'\n'"$b"
+  expect_body fail "images inside an HTML comment" $'<!--\n'"$pair"$'\n-->\nBefore and after to follow'
+  expect_body fail "images inside a code block" "$f"$'\n'"$pair"$'\n'"$f"
+  expect_body fail "a tilde line does not close a backtick block" "$f"$'\n~~~\n'"$pair"$'\n'"$f"
+  expect_body fail "a shorter fence does not close a longer one" "\`$f"$'\n'"$f"$'\n'"$pair"$'\n'"\`$f"
+  expect_body fail "images in an indented code block" $'Example:\n\n    **Before:** '"$b"$'\n    **After:** '"$a"
+  expect_body fail "images in inline code" "**Before:** \`$b\`"$'\n'"**After:** \`$a\`"
+  expect_body fail "the untouched PR template" "$(cat "$ROOT/.github/PULL_REQUEST_TEMPLATE.md")"
+  expect_body pass "paired labels" "$pair"
+  expect_body pass "images indented under a list" $'- **Before:**\n\n    '"$b"$'\n- **After:**\n\n    '"$a"
+  expect_body pass "images after a closed code block" "$f"$'sh\nbun test\n'"$f"$'\n'"$pair"
+  expect_body pass "a one-line triple backtick span" "$f bun test $f"$'\n'"$pair"
+  expect_body pass "images after a comment with an indented end" $'<!--\n\n    -->\n'"$pair"
+  expect_body pass "heading sections with sub-headings" $'## Before\n### 375\n'"$b"$'\n## After\n### 375\n'"$a"
+  expect_body pass "st-agent evidence table" "| Page (width) | Before | After |"$'\n| --- | --- | --- |\n| home (375px) | '"$b | $a |"
+  expect_body pass "Before and After as table rows" "| Before | $b |"$'\n| After | '"$a |"
+  expect_body pass "bare release asset links" "Before: $base/b.png"$'\n'"After: $base/a.webp."
+  expect_body pass "pasted GitHub uploads" $'Before (375):\n'"$upload_b"$'\nAfter (375):\n'"$upload_a"
+  expect_body pass "CRLF line endings" $'## Before\r\n\r\n'"$b"$'\r\n## After\r\n\r\n'"$a"$'\r\n'
+  expect_body pass "N/A with a reason" 'ui-evidence: N/A, no rendered change'
+  expect_body pass "N/A with a reason in a list" '- **ui-evidence:** N/A (test ids only)'
+  expect_body pass "N/A written as inline code" '`ui-evidence: N/A, backend only`'
+  expect_body pass "N/A with code in the reason" 'ui-evidence: N/A, `data-testid` only'
+  expect_body pass "N/A before a comment left open on its line" 'ui-evidence: N/A, backend only <!-- note'
+  expect_body fail "N/A without a reason" 'ui-evidence: N/A'
+  expect_body fail "N/A with the placeholder reason" 'ui-evidence: N/A, <why>'
+  expect_body fail "N/A inside an HTML comment" '<!-- ui-evidence: N/A, backend only -->'
+  expect_body fail "N/A inside a comment block" $'<!--\nui-evidence: N/A, backend only\n-->'
+  expect_body fail "N/A inside a comment that closes on its line" $'<!--\nui-evidence: N/A, backend only --> text'
+  local cmd='gh pr create --title t --body "'
+  expect_body pass "inline gh pr create body" "$(ui_pr_extract_body "$cmd$pair\"")"
+  expect_body pass "short -b gh pr create body" "$(ui_pr_extract_body "git checkout -b \"x\" && gh pr create -b \"$pair\"")"
+  expect_body pass "ANSI-quoted gh pr create body" "$(ui_pr_extract_body "gh pr create --body \$'**Before:** $b\\n**After:** $a'")"
+  expect_body pass "heredoc gh pr create body" "$(ui_pr_extract_body "$cmd\$(cat <<'EOF'"$'\n'"ui-evidence: N/A, backend only"$'\nEOF\n)"')"
+  expect_body fail "gh pr create --fill" "$(ui_pr_extract_body 'gh pr create --fill')"
   self_test_event_cases || fail=1
   if [[ "$fail" -ne 0 ]]; then
     exit 1
@@ -115,6 +176,9 @@ STUB
     fi
     write_event "$shots"
     run_check STUB_GH_FAIL=1 STUB_GH_BODY="" >/dev/null || { echo "FAIL: event body evidence should pass when the live body is unavailable"; exit 1; }
+    if run_check STUB_GH_BODY="Before and after: before.png, after.png" >/dev/null; then
+      echo "FAIL: UI PR with only the words before, after and .png should fail"; exit 1
+    fi
     # 4. A UI PR with no evidence anywhere still fails.
     write_event "none"
     if run_check STUB_GH_BODY="also none" >/dev/null; then
