@@ -3,6 +3,7 @@ import {
   buildConversationSummary,
   collectKnownFacts,
   conversationContextPromptSection,
+  loadConversationContext,
   openPlanStepsFromLastAssistantMessage,
   priorMessagesToGeminiHistory,
   type ConversationMessageRow,
@@ -217,3 +218,51 @@ Deno.test(
     );
   }
 );
+
+function fakeDbWithPlanCard(cancelledPlanIds: string[]) {
+  const tables: Record<string, unknown[]> = {
+    ai_dashboard_assistant_messages: [
+      {
+        id: 'm2',
+        role: 'assistant',
+        content_text: `I prepared both changes for your review. ${'x'.repeat(400)}`,
+        blocks: [
+          {
+            type: 'action_plan',
+            planId: 'p1',
+            status: 'cancelled',
+            steps: [{ summary: 'Add a filter reminder' }, { summary: 'Block Jan 3' }],
+          },
+        ],
+      },
+      { id: 'm1', role: 'user', content_text: 'Add a reminder and block Jan 3' },
+    ],
+    ai_dashboard_assistant_action_plans: cancelledPlanIds.map((id) => ({ id })),
+  };
+  return {
+    from(table: string) {
+      const query = Object.assign(Promise.resolve({ data: tables[table], error: null }), {
+        select: () => query,
+        eq: () => query,
+        order: () => query,
+        limit: () => query,
+      });
+      return query;
+    },
+  };
+}
+
+Deno.test('the next turn is told that the host cancelled a plan', async () => {
+  const { summary, priorHistory } = await loadConversationContext(fakeDbWithPlanCard(['p1']), 'c1');
+  const note =
+    'Server record: the host cancelled this plan, so none of its steps will run: ' +
+    'Add a filter reminder; Block Jan 3';
+  assertEqual(summary.includes(note), true, 'summary');
+  assertEqual(JSON.stringify(priorHistory).includes(note), true, 'history');
+});
+
+Deno.test('a card that says cancelled is not believed without the server record', async () => {
+  const { summary, priorHistory } = await loadConversationContext(fakeDbWithPlanCard([]), 'c1');
+  const sent = JSON.stringify([summary, priorHistory]);
+  assertEqual(sent.includes('cancelled'), false, 'no cancel claimed');
+});

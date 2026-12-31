@@ -12,6 +12,7 @@ import {
   parseEntityRefs,
   type EntityRef,
 } from './dashboardAssistantEntityRefs.ts';
+import type { SupabaseClient } from './supabaseJs.ts';
 
 export type ConversationMessageRow = {
   id: string;
@@ -22,6 +23,8 @@ export type ConversationMessageRow = {
   created_at?: string;
   latency_breakdown?: unknown;
   entity_refs?: unknown;
+  /** Set by `loadConversationContext` from the plans table, never stored on the message. */
+  cancelledPlanNote?: string;
 };
 
 const MAX_PRIOR_MESSAGES = 16;
@@ -99,6 +102,10 @@ export function assistantBlocksToSnippet(blocks: unknown): string {
 }
 
 function messageSnippet(row: ConversationMessageRow): string {
+  return [replySnippet(row), row.cancelledPlanNote].filter(Boolean).join('\n');
+}
+
+function replySnippet(row: ConversationMessageRow): string {
   if (row.role === 'user') {
     const text = asText(row.content_text);
     const attachmentNote = attachmentPathsNote(row.attachments);
@@ -248,6 +255,53 @@ export function collectKnownFacts(messages: readonly ConversationMessageRow[]): 
   return capEntityRefs(dedupeEntityRefs(all));
 }
 
+type PersistedActionPlanBlock = {
+  type: 'action_plan';
+  planId: string;
+  steps?: Array<{ summary?: unknown }>;
+};
+
+function isPersistedActionPlanBlock(block: unknown): block is PersistedActionPlanBlock {
+  return (
+    !!block && typeof block === 'object' && (block as { type?: unknown }).type === 'action_plan'
+  );
+}
+
+async function withCancelledPlanNotes(
+  sb: SupabaseClient,
+  conversationId: string,
+  messages: ConversationMessageRow[]
+): Promise<ConversationMessageRow[]> {
+  const planCards = (row: ConversationMessageRow) =>
+    (Array.isArray(row.blocks) ? row.blocks : []).filter(isPersistedActionPlanBlock);
+  if (!messages.some((row) => planCards(row).length > 0)) return messages;
+  const { data, error } = await sb
+    .from('ai_dashboard_assistant_action_plans')
+    .select('id')
+    .eq('conversation_id', conversationId)
+    .eq('status', 'cancelled')
+    .order('created_at', { ascending: false })
+    .limit(MAX_PRIOR_MESSAGES);
+  if (error) {
+    console.warn('[conversation-context] could not read cancelled plans:', error.message);
+    return messages;
+  }
+  const cancelled = new Set((data ?? []).map((plan: { id: string }) => plan.id));
+  return messages.map((row) => {
+    const steps = planCards(row)
+      .filter((card) => cancelled.has(card.planId))
+      .flatMap((card) => card.steps ?? [])
+      .map((step) => asText(step.summary))
+      .filter(Boolean)
+      .join('; ');
+    if (!steps) return row;
+    return {
+      ...row,
+      cancelledPlanNote: `Server record: the host cancelled this plan, so none of its steps will run: ${steps.slice(0, MAX_ASSISTANT_SNIPPET)}`,
+    };
+  });
+}
+
 /**
  * Load prior messages for this conversation (excludes the current user row when provided).
  */
@@ -271,10 +325,11 @@ export async function loadConversationContext(
   }
 
   const excludeId = options?.excludeMessageId ?? null;
-  const recent = ((data ?? []) as ConversationMessageRow[])
+  const rows = ((data ?? []) as ConversationMessageRow[])
     .filter((row) => !excludeId || row.id !== excludeId)
     .reverse()
     .slice(-MAX_PRIOR_MESSAGES);
+  const recent = await withCancelledPlanNotes(sb, conversationId, rows);
 
   return {
     summary: buildConversationSummary(recent),
