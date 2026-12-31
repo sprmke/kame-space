@@ -30,6 +30,16 @@ describe('humanizeAssistantConfirmationCopy', () => {
   it('humanizeAssistantConfirmationCopy is exported', () => {
     expect(typeof humanizeAssistantConfirmationCopy).toBe('function');
   });
+
+  it('keeps words named like built-in object properties as words', () => {
+    expect(humanizeAssistantConfirmationCopy('Call toString and valueOf')).toBe(
+      'Call to string and value of'
+    );
+  });
+
+  it('uses the host label for known field keys', () => {
+    expect(humanizeAssistantConfirmationCopy('Update downPayment')).toBe('Update down payment');
+  });
 });
 
 describe('hostFacingUserMessageText', () => {
