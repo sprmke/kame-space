@@ -30,6 +30,7 @@ export type ConversationMessageRow = {
 const MAX_PRIOR_MESSAGES = 16;
 const MAX_SUMMARY_CHARS = 1800;
 const MAX_ASSISTANT_SNIPPET = 320;
+const MAX_CANCEL_NOTE_STEPS_CHARS = 600;
 
 function asText(value: unknown): string {
   if (value == null) return '';
@@ -267,39 +268,67 @@ function isPersistedActionPlanBlock(block: unknown): block is PersistedActionPla
   );
 }
 
-async function withCancelledPlanNotes(
+async function cancelledPlanNote(
   sb: SupabaseClient,
   conversationId: string,
-  messages: ConversationMessageRow[]
-): Promise<ConversationMessageRow[]> {
-  const planCards = (row: ConversationMessageRow) =>
-    (Array.isArray(row.blocks) ? row.blocks : []).filter(isPersistedActionPlanBlock);
-  if (!messages.some((row) => planCards(row).length > 0)) return messages;
-  const { data, error } = await sb
+  since: string
+): Promise<string> {
+  // A plan can only be cancelled before it expires, so this finds every cancel made since `since`,
+  // however old its card is.
+  const { data: plans, error } = await sb
     .from('ai_dashboard_assistant_action_plans')
-    .select('id')
+    .select('id, message_id')
     .eq('conversation_id', conversationId)
     .eq('status', 'cancelled')
+    .gte('expires_at', since)
     .order('created_at', { ascending: false })
     .limit(MAX_PRIOR_MESSAGES);
   if (error) {
     console.warn('[conversation-context] could not read cancelled plans:', error.message);
-    return messages;
+    return '';
   }
-  const cancelled = new Set((data ?? []).map((plan: { id: string }) => plan.id));
-  return messages.map((row) => {
-    const steps = planCards(row)
-      .filter((card) => cancelled.has(card.planId))
-      .flatMap((card) => card.steps ?? [])
-      .map((step) => asText(step.summary))
-      .filter(Boolean)
-      .join('; ');
-    if (!steps) return row;
-    return {
-      ...row,
-      cancelledPlanNote: `Server record: the host cancelled this plan, so none of its steps will run: ${steps.slice(0, MAX_ASSISTANT_SNIPPET)}`,
-    };
-  });
+  if (!plans?.length) return '';
+
+  const { data: cardRows, error: cardError } = await sb
+    .from('ai_dashboard_assistant_messages')
+    .select('blocks')
+    .in(
+      'id',
+      plans.map((plan: { message_id: string }) => plan.message_id)
+    )
+    .limit(MAX_PRIOR_MESSAGES);
+  if (cardError) {
+    console.warn('[conversation-context] could not read cancelled plan cards:', cardError.message);
+    return '';
+  }
+  const cancelled = new Set(plans.map((plan: { id: string }) => plan.id));
+  const steps = (cardRows ?? [])
+    .flatMap((row: { blocks: unknown }) => (Array.isArray(row.blocks) ? row.blocks : []))
+    .filter(isPersistedActionPlanBlock)
+    .filter((card: PersistedActionPlanBlock) => cancelled.has(card.planId))
+    .flatMap((card: PersistedActionPlanBlock) => card.steps ?? [])
+    .map((step: { summary?: unknown }) => asText(step.summary))
+    .filter(Boolean);
+  if (steps.length === 0) return '';
+
+  const room = Math.max(40, Math.floor(MAX_CANCEL_NOTE_STEPS_CHARS / steps.length));
+  const labels = steps.map((step: string) =>
+    step.length <= room ? step : `${step.slice(0, room - 1)}…`
+  );
+  return `Server record: the host cancelled an earlier plan, so none of these steps ran: ${labels.join('; ')}`;
+}
+
+async function withCancelledPlanNote(
+  sb: SupabaseClient,
+  conversationId: string,
+  messages: ConversationMessageRow[]
+): Promise<ConversationMessageRow[]> {
+  const since = messages[0]?.created_at;
+  const lastReply = messages.findLast((row) => row.role === 'assistant');
+  if (!since || !lastReply) return messages;
+  const note = await cancelledPlanNote(sb, conversationId, since);
+  if (!note) return messages;
+  return messages.map((row) => (row === lastReply ? { ...row, cancelledPlanNote: note } : row));
 }
 
 /**
@@ -329,7 +358,7 @@ export async function loadConversationContext(
     .filter((row) => !excludeId || row.id !== excludeId)
     .reverse()
     .slice(-MAX_PRIOR_MESSAGES);
-  const recent = await withCancelledPlanNotes(sb, conversationId, rows);
+  const recent = await withCancelledPlanNote(sb, conversationId, rows);
 
   return {
     summary: buildConversationSummary(recent),

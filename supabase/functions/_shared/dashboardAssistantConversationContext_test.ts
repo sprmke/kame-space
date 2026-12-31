@@ -219,50 +219,127 @@ Deno.test(
   }
 );
 
-function fakeDbWithPlanCard(cancelledPlanIds: string[]) {
-  const tables: Record<string, unknown[]> = {
-    ai_dashboard_assistant_messages: [
-      {
-        id: 'm2',
-        role: 'assistant',
-        content_text: `I prepared both changes for your review. ${'x'.repeat(400)}`,
-        blocks: [
-          {
-            type: 'action_plan',
-            planId: 'p1',
-            status: 'cancelled',
-            steps: [{ summary: 'Add a filter reminder' }, { summary: 'Block Jan 3' }],
-          },
-        ],
-      },
-      { id: 'm1', role: 'user', content_text: 'Add a reminder and block Jan 3' },
-    ],
-    ai_dashboard_assistant_action_plans: cancelledPlanIds.map((id) => ({ id })),
-  };
+const minute = (n: number) => `2026-12-31T01:${String(n).padStart(2, '0')}:00Z`;
+
+function fakeDb(tables: Record<string, Array<Record<string, unknown>>>) {
   return {
     from(table: string) {
-      const query = Object.assign(Promise.resolve({ data: tables[table], error: null }), {
+      let rows = [...tables[table]];
+      const query = {
         select: () => query,
-        eq: () => query,
-        order: () => query,
-        limit: () => query,
-      });
+        eq: (column: string, value: unknown) => {
+          rows = rows.filter((row) => row[column] === value);
+          return query;
+        },
+        gte: (column: string, value: string) => {
+          rows = rows.filter((row) => String(row[column]) >= value);
+          return query;
+        },
+        in: (column: string, values: unknown[]) => {
+          rows = rows.filter((row) => values.includes(row[column]));
+          return query;
+        },
+        order: (column: string, { ascending = true } = {}) => {
+          rows.sort((a, b) => String(a[column]).localeCompare(String(b[column])));
+          if (!ascending) rows.reverse();
+          return query;
+        },
+        limit: (count: number) => {
+          rows = rows.slice(0, count);
+          return query;
+        },
+        then: (resolve: (result: { data: unknown; error: null }) => unknown) =>
+          resolve({ data: rows, error: null }),
+      };
       return query;
     },
   };
 }
 
+/** A two-step plan card, then `laterReplies` newer messages in the same chat. */
+function planChat({
+  status = 'cancelled',
+  conversationId = 'c1',
+  firstStep = 'Add a filter reminder',
+  laterReplies = 0,
+} = {}) {
+  const message = (id: string, at: number, role: string, text: string, blocks: unknown[] = []) => ({
+    id,
+    conversation_id: 'c1',
+    role,
+    content_text: text,
+    blocks,
+    created_at: minute(at),
+  });
+  return fakeDb({
+    ai_dashboard_assistant_messages: [
+      message('m1', 1, 'user', 'Add a reminder and block Jan 3'),
+      message('m2', 2, 'assistant', `Here are both changes. ${'x'.repeat(400)}`, [
+        {
+          type: 'action_plan',
+          planId: 'p1',
+          status: 'cancelled',
+          steps: [{ summary: firstStep }, { summary: 'Block Jan 3' }],
+        },
+      ]),
+      ...Array.from({ length: laterReplies }, (_, i) =>
+        message(`l${i}`, 3 + i, i % 2 ? 'assistant' : 'user', `Later message ${i}`)
+      ),
+    ],
+    ai_dashboard_assistant_action_plans: [
+      {
+        id: 'p1',
+        conversation_id: conversationId,
+        message_id: 'm2',
+        status,
+        created_at: minute(2),
+        expires_at: minute(17),
+      },
+    ],
+  });
+}
+
+async function sentToModel(db: ReturnType<typeof fakeDb>): Promise<string[]> {
+  const { summary, priorHistory } = await loadConversationContext(db, 'c1');
+  return [summary, JSON.stringify(priorHistory)];
+}
+
+const CANCEL_NOTE =
+  'Server record: the host cancelled an earlier plan, so none of these steps ran: ';
+
 Deno.test('the next turn is told that the host cancelled a plan', async () => {
-  const { summary, priorHistory } = await loadConversationContext(fakeDbWithPlanCard(['p1']), 'c1');
-  const note =
-    'Server record: the host cancelled this plan, so none of its steps will run: ' +
-    'Add a filter reminder; Block Jan 3';
-  assertEqual(summary.includes(note), true, 'summary');
-  assertEqual(JSON.stringify(priorHistory).includes(note), true, 'history');
+  for (const sent of await sentToModel(planChat())) {
+    assertEqual(
+      sent.includes(`${CANCEL_NOTE}Add a filter reminder; Block Jan 3`),
+      true,
+      'cancel note'
+    );
+  }
 });
 
-Deno.test('a card that says cancelled is not believed without the server record', async () => {
-  const { summary, priorHistory } = await loadConversationContext(fakeDbWithPlanCard([]), 'c1');
-  const sent = JSON.stringify([summary, priorHistory]);
-  assertEqual(sent.includes('cancelled'), false, 'no cancel claimed');
+Deno.test(
+  'a cancel reaches the next turn after its card has left the recent messages',
+  async () => {
+    for (const sent of await sentToModel(planChat({ laterReplies: 16 }))) {
+      assertEqual(sent.includes('Here are both changes'), false, 'card is out of the window');
+      assertEqual(
+        sent.includes(`${CANCEL_NOTE}Add a filter reminder; Block Jan 3`),
+        true,
+        'cancel note'
+      );
+    }
+  }
+);
+
+Deno.test('a long step does not push the other cancelled steps out', async () => {
+  const [summary] = await sentToModel(planChat({ firstStep: `Message ${'y'.repeat(900)}` }));
+  assertEqual(summary.includes('y…; Block Jan 3'), true, 'both steps named');
+});
+
+Deno.test('only the server record of this chat says a plan was cancelled', async () => {
+  for (const db of [planChat({ status: 'proposed' }), planChat({ conversationId: 'c2' })]) {
+    for (const sent of await sentToModel(db)) {
+      assertEqual(sent.includes('Server record'), false, 'no cancel claimed');
+    }
+  }
 });
