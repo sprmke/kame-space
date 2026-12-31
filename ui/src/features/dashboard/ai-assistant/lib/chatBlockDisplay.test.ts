@@ -48,6 +48,12 @@ describe('hostFacingUserMessageText', () => {
   it('hostFacingUserMessageText is exported', () => {
     expect(typeof hostFacingUserMessageText).toBe('function');
   });
+
+  it('never turns a word in a saved message into function source', () => {
+    expect(hostFacingUserMessageText('Call toString and valueOf')).toBe(
+      'Call to string and value of'
+    );
+  });
 });
 
 describe('dataTableRowCells', () => {
