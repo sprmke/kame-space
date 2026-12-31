@@ -52,8 +52,8 @@ If it fails, fix or report errors; do not open a broken PR unless the user insis
 Follow **`.cursor/rules/ui-pr-screenshots.mdc`** and skill **`ui-pr-screenshots`**.
 Capture Before and After for every changed surface at 375 and 1440 (plus 768 if
 tablet layout changed). Store under `bun run evidence:path`, upload the review set
-to the `agent-evidence` release, and put the pairs in the PR body. Do not use
-`gh pr create --fill` for a UI PR. If capture is blocked, do not open the PR.
+to an evidence release with room (see the skill), and put the pairs in the PR body.
+Do not use `gh pr create --fill` for a UI PR. If capture is blocked, do not open the PR.
 
 5. **Push** (needs network):
 
