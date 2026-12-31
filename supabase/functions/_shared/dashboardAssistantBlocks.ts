@@ -148,31 +148,20 @@ export function humanizeStatusCodesInText(text: string): string {
 const MONTH =
   '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
 const WEEKDAY = '(?:Mon|Tue(?:s)?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)?';
-const DATE = `(?:${MONTH}\\.?\\s+(?:\\d{4}|\\d{1,2}(?:st|nd|rd|th)?(?:,\\s*\\d{4})?)|\\d{4}-\\d{2}-\\d{2})`;
-const DATE_START = `(?:(?:${WEEKDAY},?\\s+)?${MONTH}\\.?\\s+\\d|\\d{4}-\\d{2}-\\d{2})`;
-const SIGN = '[+\\-\\u2212]?';
-const MONEY = '(?:[₱$]|PHP\\s?)';
-const AMOUNT = '\\d[\\d,]*(?:\\.\\d+)?[kM]?';
-const BARE = `(?<![₱$\\d,.]|PHP\\s?)${AMOUNT}(?:st|nd|rd|th)?`;
-const TIME = '\\d{1,2}(?::\\d{2})?\\s?[AaPp][Mm]';
-const UNSPACED_EN_DASH = '\\u2013';
-const EN_OR_TIGHT_EM_DASH = '(?:\\s*\\u2013\\s*|\\u2014)';
-const RANGE_PATTERNS = [
-  `(?<=\\d(?:%|st|nd|rd|th|k|M|\\s?[AaPp][Mm])?)${UNSPACED_EN_DASH}(?=${SIGN}${MONEY}?\\d|${DATE_START})`,
-  `(?<=${MONEY}${AMOUNT})${EN_OR_TIGHT_EM_DASH}(?=${SIGN}${MONEY}\\d)`,
-  `(?<=\\d%|${BARE})${EN_OR_TIGHT_EM_DASH}(?=${SIGN}${AMOUNT}%)`,
-  `(?<=${TIME}|${BARE})${EN_OR_TIGHT_EM_DASH}(?=${TIME})`,
-  `(?<=${BARE})${EN_OR_TIGHT_EM_DASH}(?=\\d)`,
-  `(?<=\\b${DATE})\\s*[\\u2013\\u2014]\\s*(?=${DATE_START})`,
-  `(?<=\\b${MONTH})${EN_OR_TIGHT_EM_DASH}(?=${MONTH}\\b)`,
-  `(?<=\\b${WEEKDAY})${EN_OR_TIGHT_EM_DASH}(?=${WEEKDAY}\\b)`,
-].map((source) => new RegExp(source, 'g'));
+const NUMBER_END = '\\d(?:%|st|nd|rd|th|k|M|\\s?[AaPp]\\.?[Mm])?';
+const NUMBER_START = '[+\\-\\u2212]?(?:[₱$]|PHP\\s?)?\\d';
+const DATE_NAME = `(?:${MONTH}|${WEEKDAY})\\b`;
+const RANGE_DASH = new RegExp(
+  `(?<=${NUMBER_END}|\\b${DATE_NAME})(\\s*)([\\u2013\\u2014])(\\s*)(?=${NUMBER_START}|${DATE_NAME})`,
+  'g'
+);
 
-function rewriteRangesAndDashes(text: string): string {
-  return RANGE_PATTERNS.reduce((out, range) => out.replace(range, ' to '), text).replace(
-    /[\u2014\u2013]/g,
-    '. '
-  );
+function rewriteDashes(text: string): string {
+  return text
+    .replace(RANGE_DASH, (_match, before: string, dash: string, after: string) =>
+      dash === '\u2014' ? ' - ' : `${before}-${after}`
+    )
+    .replace(/[\u2014\u2013]/g, '. ');
 }
 
 const SUB_FORM_HINT: Record<Exclude<ReturnType<typeof requiredSubForm>, null>, string> = {
@@ -706,7 +695,7 @@ export function sanitizeAssistantChatBlocks(
   const out: ChatBlock[] = [];
   for (const block of blocks) {
     if (block.type === 'text') {
-      const text = rewriteRangesAndDashes(humanizeStatusCodesInText(asDisplay(block.text)))
+      const text = rewriteDashes(humanizeStatusCodesInText(asDisplay(block.text)))
         .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '')
         .replace(/\s{2,}/g, ' ')
         .trim();
@@ -1069,7 +1058,7 @@ export function hydrateAssistantBlocksFromTools(
     if (!blocksMention(next, 'not enough') && !blocksMention(next, 'Not enough')) {
       next.unshift({
         type: 'text',
-        text: rewriteRangesAndDashes(note ?? '') || 'Not enough history for a full review.',
+        text: rewriteDashes(note ?? '') || 'Not enough history for a full review.',
       });
     }
     const thin = records.find((record) => record.enough === false);
