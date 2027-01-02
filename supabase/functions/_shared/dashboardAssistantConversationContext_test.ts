@@ -3,6 +3,7 @@ import {
   buildConversationSummary,
   collectKnownFacts,
   conversationContextPromptSection,
+  openGoalsPromptSection,
   openPlanStepsFromLastAssistantMessage,
   priorMessagesToGeminiHistory,
   type ConversationMessageRow,
@@ -217,3 +218,17 @@ Deno.test(
     );
   }
 );
+
+Deno.test('openGoalsPromptSection names only the open goals of the last answer', () => {
+  const answer = (statuses: string[]): ConversationMessageRow => ({
+    id: '1',
+    role: 'assistant',
+    content_text: 'Partly done.',
+    goal_steps: statuses.map((status, i) => ({ id: `g${i}`, label: `Goal ${i}`, status })),
+  });
+  const text = openGoalsPromptSection([answer(['done', 'pending'])]);
+  assertEqual(text.endsWith('["Goal 1"]'), true, 'open goal only');
+  assertEqual(openGoalsPromptSection([answer(['done', 'done'])]), '', 'all done');
+  const later = { id: '2', role: 'assistant', content_text: 'Hi' };
+  assertEqual(openGoalsPromptSection([answer(['pending']), later]), '', 'an older answer');
+});

@@ -34,6 +34,7 @@ import {
   prependTaskPlan,
   TurnActivityRecorder,
   TurnTaskPlanRecorder,
+  withoutProgressBlocks,
 } from '../_shared/dashboardAssistantActivity.ts';
 import {
   capEntityRefs,
@@ -161,7 +162,6 @@ import {
 import {
   generateStructuredViaTool,
   generateWithTools,
-  generateWithToolsStream,
   type GeminiContent,
 } from '../_shared/ai/llmTools.ts';
 import {
@@ -174,7 +174,6 @@ import {
   readJsonBody,
   requireHttpMethod,
 } from '../_shared/httpResponse.ts';
-import { HOST_FACING_GENERIC } from '../_shared/hostFacingError.ts';
 import {
   PlanFeatureRequiredError,
   requireOrgFeature,
@@ -193,7 +192,9 @@ import {
 } from '../_shared/ai/contextBudget.ts';
 import { aiErrorResponse, aiFailureMessage } from '../_shared/ai/aiErrorResponse.ts';
 import { isAiGatewayError } from '../_shared/ai/llmClient.ts';
+import { modelPartsFrom } from '../_shared/ai/toolAdapters.ts';
 import { redactSensitiveFields } from '../_shared/ai/redact.ts';
+import { HOST_FACING_GENERIC } from '../_shared/hostFacingError.ts';
 import { inlineUntrusted } from '../_shared/ai/untrusted.ts';
 import {
   BLOCKS_RESPONSE_SCHEMA,
@@ -609,6 +610,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           recentToolNames: [] as string[],
           knownFactsText: '',
           resumablePlanSteps: null,
+          openGoalsText: '',
         };
       }),
     ]);
@@ -621,9 +623,9 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
       !!conversationCtx.resumablePlanSteps &&
       conversationCtx.resumablePlanSteps.length > 0;
     const resumeNote = isResumingPlan
-      ? '\n\nThis turn continues a plan that ran out of room last time - its open goals are already loaded below. Do not call plan_task again; just keep working the remaining open goals.'
+      ? '\n\nThis turn continues a plan that ran out of room last time - its open goals are already loaded. Do not call plan_task again; just keep working the remaining open goals.'
       : '';
-    const systemPrompt = `${SYSTEM_PROMPT_PREFIX}\n\nKnown facts:\n${groundingPrompt}\n\npageContext: ${JSON.stringify(pageContext)}${attachedContextLine}${attachedTemplate.promptText}${attachmentLine}${conversationContextPromptSection(conversationSummary)}${conversationCtx.knownFactsText}${resumeNote}`;
+    const systemPrompt = `${SYSTEM_PROMPT_PREFIX}\n\nKnown facts:\n${groundingPrompt}\n\npageContext: ${JSON.stringify(pageContext)}${attachedContextLine}${attachedTemplate.promptText}${attachmentLine}${conversationContextPromptSection(conversationSummary)}${conversationCtx.knownFactsText}${conversationCtx.openGoalsText}${resumeNote}`;
 
     /** True once the assistant reply + usage increment have been committed. */
     let turnCommitted = false;
@@ -720,7 +722,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         recentToolNames: recentToolNames.slice(-12),
       });
       // Mutable: request_tools (below) widens this for later rounds of the same turn when the
-      // router under-matched. Never shrinks, and never changes which model is in use mid-turn.
+      // router under-matched. Never shrinks.
       let turnTools = [
         RESPOND_WITH_BLOCKS_DECLARATION,
         REQUEST_TOOLS_DECLARATION,
@@ -733,9 +735,9 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         ),
       ];
       timer.setModules(toolRoute.failOpen ? [] : toolRoute.modules);
-      // Picked once, before the loop starts, and held for every round of this turn — never
-      // mid-turn, since Gemini's thought signatures are only valid for the model that produced
-      // them (docs/workflow/in-progress/agentic-ai-assistants.md, Phase 2 model policy).
+      // Picked once, before the loop starts, and held for every round of this turn: it sets the
+      // chain, thinking budget and output cap (docs/workflow/in-progress/agentic-ai-assistants.md,
+      // Phase 2 model policy).
       const turnFeature = resolveDashboardAssistantFeature({
         message: userTurnText,
         attachmentCount: storedAttachments.length,
@@ -787,8 +789,6 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
 
       for (let round = 0; round < effectiveMaxRounds; round++) {
         assertTurnActive();
-        const streamLiveText = round > 0 && emit != null;
-        let streamedPreview = '';
         const modelReq = {
           feature: turnFeature,
           prompt: DASHBOARD_ASSISTANT_PROMPT,
@@ -798,6 +798,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           toolMode: 'auto' as const,
           history,
           maxOutputTokens: turnMaxOutputTokens,
+          deadlineMs: turnDeadline.remainingMs(),
           signal: turnAbort.signal,
           billing: {
             organizationId: orgCtx.org.id,
@@ -806,30 +807,14 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             actorType: 'staff' as const,
           },
         };
-        const roundResult = await timer.measure('model', () =>
-          streamLiveText
-            ? generateWithToolsStream({
-                ...modelReq,
-                onTextDelta: (delta) => {
-                  if (!streamedPreview) emit?.({ type: 'text_start' });
-                  streamedPreview += delta;
-                  emit?.({ type: 'text_chunk', delta });
-                },
-              })
-            : generateWithTools(modelReq)
-        );
+        // The host sees progress only: text goes out after grounding and the safety guard (#1042).
+        const roundResult = await timer.measure('model', () => generateWithTools(modelReq));
         turnCreditsConsumed += roundResult.creditsConsumed;
         assertTurnActive();
 
         if (roundResult.toolCalls.length === 0) {
           finalText = roundResult.text ?? '';
           break;
-        }
-        if (streamedPreview) {
-          emit?.({
-            type: 'retract',
-            fallbackText: 'Working on the next step.',
-          });
         }
 
         // Turn-level, not per-round: a write is judged against every write and every
@@ -845,9 +830,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           parts:
             roundResult.modelParts && roundResult.modelParts.length > 0
               ? roundResult.modelParts
-              : roundResult.toolCalls.map((tc) => ({
-                  functionCall: { name: tc.name, args: tc.arguments },
-                })),
+              : modelPartsFrom(null, roundResult.toolCalls),
         });
 
         const responseParts: GeminiContent['parts'] = [];
@@ -1076,7 +1059,12 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           !turnDeadline.hasRoomForAnotherRound() ||
           turnCreditsConsumed >= orgSettings.turnCreditCeiling
         ) {
-          const openStepsNote = describeOpenPlanSteps(taskPlan.getOpenSteps());
+          const openSteps = taskPlan.getOpenSteps();
+          // Names the model wrote stay out of this text: it is saved whatever the check says (#1065).
+          const openStepsNote =
+            openSteps.length > 0 && taskPlan.goalNames().length > 0
+              ? "I didn't finish every step of your request."
+              : describeOpenPlanSteps(openSteps);
           // Phase 7 telemetry: the completion check (above) found an open goal when the turn ran
           // out of rounds/budget — see dashboardAssistantTurnTiming.ts#completion_check_miss.
           if (openStepsNote) timer.markCompletionCheckMiss();
@@ -1278,10 +1266,9 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
 
         const openGoalsAfterPlan = taskPlan.getOpenSteps();
         if (openGoalsAfterPlan.length > 0) {
-          const labels = openGoalsAfterPlan.map((step) => step.label.replace(/[.!?]+$/, ''));
           blocks.push({
             type: 'text',
-            text: `Also still to do: ${labels.join(', ')}. I'll get to that after you review this plan.`,
+            text: "Your request has more steps. I'll get to them after you review this plan.",
           });
         }
 
@@ -1357,13 +1344,13 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         blocks.push(...heldBack);
 
         // A Tier-2 proposal ends the loop before a later declared goal was even attempted (not
-        // bundled into the same round as this one) — name it so it's queued, not silently lost.
+        // bundled into the same round as this one). Say so, without the names the model wrote: this
+        // answer has no safety check (#1065).
         const openGoalsAfterProposal = taskPlan.getOpenSteps();
         if (openGoalsAfterProposal.length > 0) {
-          const labels = openGoalsAfterProposal.map((step) => step.label.replace(/[.!?]+$/, ''));
           blocks.push({
             type: 'text',
-            text: `Also still to do: ${labels.join(', ')}. I'll get to that after you confirm this one.`,
+            text: "Your request has more steps. I'll get to them after you confirm this one.",
           });
         } else if (
           turnHasMultipleIntents &&
@@ -1451,7 +1438,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         }
 
         const shaped = shapeCandidateBlocks({
-          modelBlocks,
+          modelBlocks: withoutProgressBlocks(modelBlocks),
           draftText,
           toolResults: toolResultsForGrounding,
           groundingText,
@@ -1474,11 +1461,14 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           });
         } else {
           assertTurnActive();
-          const runLlmGuard = shouldRunLlmGuard({
+          const guardSignals = {
             untrustedContentRead,
             hasProposal: Boolean(proposedAction),
             hasDeferredWrites: deferredWrites.length > 0,
             hasExecutedWrites: executedActions.length > 0,
+          };
+          const runLlmGuard = shouldRunLlmGuard({
+            ...guardSignals,
             quickScanFailed: false,
             groundingRejected: !shaped.grounded,
             answerText: combinedText,
@@ -1516,6 +1506,16 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             }
           }
           if (safetyApproved) {
+            // The model wrote the step names too. They show when they would need no closer check.
+            const goalNames = taskPlan.goalNames().join('. ');
+            const namesNeedCheck = shouldRunLlmGuard({
+              ...guardSignals,
+              quickScanFailed: !quickSafetyScan(goalNames).ok,
+              groundingRejected: false,
+              answerText: goalNames,
+              groundingText: `${groundingText}\n${turnMessage}`,
+            });
+            if (!namesNeedCheck) taskPlan.approveGoalNames();
             const citations =
               knowledgeHits.length > 0 && !safeBlocks.some((b) => b.type === 'link_list')
                 ? knowledgeSourceLinks(knowledgeHits, {
@@ -1602,6 +1602,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
       // `turn_timing` SSE event / JSON `timing` field carry the complete figure.
       timer.addCredits(turnCreditsConsumed);
       const persistedTiming = timer.snapshot();
+      const goalSteps = taskPlan.goalSteps();
       const { data: assistantRow } = await sb
         .from('ai_dashboard_assistant_messages')
         .insert({
@@ -1609,11 +1610,12 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           role: 'assistant',
           content_text: finalText || null,
           blocks: responseBlocks,
-          // Audit copy only (never fed back to the model) — contact / identity fields redacted.
-          tool_calls:
-            toolResultsForGrounding.length > 0
-              ? redactSensitiveFields(toolResultsForGrounding)
-              : [],
+          // Goals first: the next turn reads their real names back (`goal_steps`). The tool results
+          // are an audit copy, never fed back to the model — contact / identity fields redacted.
+          tool_calls: [
+            ...(goalSteps.length > 0 ? [{ tool: 'plan_task', goalSteps }] : []),
+            ...toolResultsForGrounding.map((result) => redactSensitiveFields(result)),
+          ],
           latency_breakdown: persistedTiming,
           guard_mode: persistedTiming.guard_mode,
           entity_refs: capEntityRefs(dedupeEntityRefs(turnEntityRefs)),

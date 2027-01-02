@@ -177,8 +177,11 @@ function callStep(
   }
 }
 
-/** Adds a failed step's reported tokens to its provider rollup, then rethrows the error. */
-function meterFailedStep(step: ChainStep, err: unknown): never {
+/**
+ * @internal gateway helper (also used by llmTools.ts). Adds a failed step's reported tokens to
+ * its provider rollup, then rethrows the error.
+ */
+export function meterFailedStep(step: ChainStep, err: unknown): never {
   if (err instanceof AiProviderError && err.usage) {
     const { inputTokens, outputTokens } = err.usage;
     // Not awaited: the next provider must not wait on the spend write.
@@ -258,7 +261,7 @@ async function callProviders(
 export async function meter(
   req: AiCallContext,
   raw: Pick<RawCompletion, 'provider' | 'model' | 'inputTokens' | 'outputTokens'> & {
-    /** The answering chain step, priced at its own rates; omitted by llmTools (feature price). */
+    /** The answering chain step, priced at its own rates; omitted on a cache hit (feature price). */
     step?: ChainStep;
     /** Gemini's count for the same call, when another provider answered; caps the host charge. */
     geminiTokens?: TokenCount;
@@ -339,7 +342,7 @@ export function logCall(
 }
 
 /** Ops/eval switch: `AI_RESPONSE_CACHE_DISABLED=1` bypasses the response cache entirely. */
-const responseCacheDisabled = () => Deno.env.get('AI_RESPONSE_CACHE_DISABLED') === '1';
+export const responseCacheDisabled = () => Deno.env.get('AI_RESPONSE_CACHE_DISABLED') === '1';
 
 /** @internal exported for tests. The chain is part of the key, so an override never serves a
  * cached answer from the previous providers. */

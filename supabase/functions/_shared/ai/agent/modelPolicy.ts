@@ -1,6 +1,6 @@
 /**
- * Picks the dashboard assistant's model/feature once, before the tool loop starts — never
- * mid-turn, since Gemini's thought signatures are only valid for the model that produced them.
+ * Picks the dashboard assistant's feature (chain, thinking budget, output cap) once, before the
+ * tool loop starts. A round can still be answered by a later model of that feature's chain.
  * Pure heuristics, no model call: zero added latency or cost.
  *
  * docs/workflow/in-progress/agentic-ai-assistants.md (Phase 2, Model policy).

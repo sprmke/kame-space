@@ -8,6 +8,7 @@
  */
 
 import type { GeminiContent, GeminiContentPart } from '../llmTools.ts';
+import { modelPartsFrom } from '../toolAdapters.ts';
 
 export type AgentToolCall = { name: string; arguments: Record<string, unknown> };
 
@@ -63,7 +64,7 @@ export type AgentLoopOptions<R extends AgentModelRound> = {
   /** Throws to abort the turn (cancelled request). Called before every model call and tool. */
   assertActive?: () => void;
   callModel: (round: number, history: GeminiContent[]) => Promise<R>;
-  /** The model returned tool calls: retract previews, plan escalation, seed task lists. */
+  /** The model returned tool calls: plan escalation, seed task lists. */
   onToolCalls?: (round: number, result: R, calls: AgentToolCall[]) => void;
   /** Sync side effects when a call starts (activity events). Runs in call order. */
   onCallStart?: (call: AgentToolCall, meta: { round: number; callIndex: number }) => void;
@@ -142,7 +143,7 @@ export async function runAgentLoop<R extends AgentModelRound>(
       parts:
         result.modelParts && result.modelParts.length > 0
           ? result.modelParts
-          : result.toolCalls.map((tc) => ({ functionCall: { name: tc.name, args: tc.arguments } })),
+          : modelPartsFrom(null, result.toolCalls),
     });
 
     const budgeted = result.toolCalls.slice(0, opts.maxCallsPerRound);

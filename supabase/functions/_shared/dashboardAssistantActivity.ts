@@ -166,8 +166,34 @@ export class TurnTaskPlanRecorder {
   private active = false;
   /** True once the model declared its own goals via `plan_task` — replaces per-round inference. */
   private goalPlanActive = false;
+  /** The model wrote the goal names, so they read "Step 1" until they are approved (#1065). */
+  private goalNamesApproved = false;
 
   constructor(private emit?: AssistantStreamEmitter) {}
+
+  /** Goals the model named, with the real names. Never show these: `buildBlock` is what shows. */
+  goalSteps(): Array<Pick<TaskPlanStep, 'id' | 'label' | 'status'>> {
+    if (!this.goalPlanActive) return [];
+    return this.steps.map(({ id, label, status }) => ({ id, label, status }));
+  }
+
+  /** Goal names the model wrote, to check with the turn's answer. */
+  goalNames(): string[] {
+    return this.goalSteps().map((step) => step.label);
+  }
+
+  /** Call only when the answer and the names passed the turn's safety check. */
+  approveGoalNames(): void {
+    this.goalNamesApproved = true;
+  }
+
+  private shownSteps(): TaskPlanStep[] {
+    const hideNames = this.goalPlanActive && !this.goalNamesApproved;
+    return this.steps.map((step, i) => ({
+      ...step,
+      ...(hideNames ? { label: `Step ${i + 1}` } : {}),
+    }));
+  }
 
   /** Phase 2 `plan_task`: the model's own declared sub-goals, called before any other tool. */
   declareGoals(goals: readonly string[]): void {
@@ -180,7 +206,7 @@ export class TurnTaskPlanRecorder {
       label,
       status: 'pending' as const,
     }));
-    const streamSteps: AssistantStreamTaskPlanStep[] = this.steps.map((step) => ({ ...step }));
+    const streamSteps: AssistantStreamTaskPlanStep[] = this.shownSteps();
     this.emit?.({ type: 'plan', title: this.title, steps: streamSteps });
   }
 
@@ -200,7 +226,7 @@ export class TurnTaskPlanRecorder {
       label: step.label,
       status: step.status === 'done' ? ('done' as const) : ('pending' as const),
     }));
-    const streamSteps: AssistantStreamTaskPlanStep[] = this.steps.map((step) => ({ ...step }));
+    const streamSteps: AssistantStreamTaskPlanStep[] = this.shownSteps();
     this.emit?.({ type: 'plan', title: this.title, steps: streamSteps });
   }
 
@@ -256,7 +282,7 @@ export class TurnTaskPlanRecorder {
       label: 'Prepare your answer',
       status: 'pending',
     });
-    const streamSteps: AssistantStreamTaskPlanStep[] = this.steps.map((step) => ({ ...step }));
+    const streamSteps: AssistantStreamTaskPlanStep[] = this.shownSteps();
     this.emit?.({ type: 'plan', title: this.title, steps: streamSteps });
   }
 
@@ -294,7 +320,7 @@ export class TurnTaskPlanRecorder {
     return {
       type: 'task_plan',
       title: this.title,
-      steps: this.steps,
+      steps: this.shownSteps(),
     };
   }
 
@@ -321,6 +347,14 @@ export function prependActivityTimeline(
   if (!timeline) return blocks;
   if (!recorder.hasToolActivity() && recorder.entryCount <= 1) return blocks;
   return [timeline, ...blocks];
+}
+
+/** Only the server draws these, so a copy the model wrote is dropped: nobody checked its labels. */
+export function withoutProgressBlocks(blocks: unknown[]): unknown[] {
+  return blocks.filter((block) => {
+    const type = (block as { type?: unknown } | null)?.type;
+    return type !== 'task_plan' && type !== 'activity_timeline';
+  });
 }
 
 export function prependTaskPlan(blocks: ChatBlock[], recorder: TurnTaskPlanRecorder): ChatBlock[] {

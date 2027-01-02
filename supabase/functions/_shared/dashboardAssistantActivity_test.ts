@@ -97,6 +97,7 @@ Deno.test('a declared-goal plan replaces the per-tool-call inferred checklist', 
   recorder.declareGoals(['First', 'Second']);
   // Would normally seed 2 tool steps + a synth step when 2+ calls happen in a round.
   recorder.initFromToolCalls([{ name: 'list_bookings' }, { name: 'get_booking' }], 0);
+  recorder.approveGoalNames();
   const block = recorder.buildBlock() as { steps: Array<{ label: string }> };
   assertEquals(block.steps.length, 2);
   assertEquals(block.steps[0]?.label, 'First');
@@ -120,6 +121,7 @@ Deno.test('resumeFrom seeds the plan from a prior turn, keeping done steps done'
     { id: 'g1', label: 'Raise weekend rates 10%', status: 'pending' },
     { id: 'g2', label: 'Message the Garcia booking', status: 'pending' },
   ]);
+  recorder.approveGoalNames();
   const block = recorder.buildBlock() as {
     steps: Array<{ id: string; label: string; status: string }>;
   };
@@ -172,4 +174,33 @@ Deno.test('advanceDeclaredGoal continues working through a resumed plan', () => 
   ]);
   recorder.advanceDeclaredGoal();
   assertEquals(recorder.getOpenSteps(), []);
+});
+
+Deno.test('step names the model wrote show only after they were approved', () => {
+  const events: AssistantStreamEvent[] = [];
+  const recorder = new TurnTaskPlanRecorder((event) => events.push(event));
+  const labels = () =>
+    (recorder.buildBlock() as { steps: Array<{ label: string }> }).steps.map((s) => s.label);
+
+  recorder.declareGoals(['Unsafe one', 'Unsafe two']);
+  recorder.advanceDeclaredGoal();
+  assertEquals(labels(), ['Step 1', 'Step 2']);
+  recorder.resumeFrom([
+    { id: 'g0', label: 'Unsafe one', status: 'done' },
+    { id: 'g1', label: 'Unsafe two', status: 'pending' },
+  ]);
+  assertEquals(labels(), ['Step 1', 'Step 2']);
+  assertEquals(JSON.stringify(events).includes('Unsafe'), false);
+  assertEquals(recorder.goalNames(), ['Unsafe one', 'Unsafe two']);
+
+  recorder.approveGoalNames();
+  assertEquals(labels(), ['Unsafe one', 'Unsafe two']);
+});
+
+Deno.test('rows named after a tool are ours, so they always show', () => {
+  const recorder = new TurnTaskPlanRecorder();
+  recorder.initFromToolCalls([{ name: 'list_bookings' }, { name: 'list_bookings' }], 0);
+  const block = recorder.buildBlock() as { steps: Array<{ label: string }> };
+  assertEquals(block.steps.at(-1)?.label, 'Prepare your answer');
+  assertEquals(recorder.goalNames(), []);
 });
