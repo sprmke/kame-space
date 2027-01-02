@@ -145,6 +145,25 @@ export function humanizeStatusCodesInText(text: string): string {
   });
 }
 
+const MONTH =
+  '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)';
+const WEEKDAY = '(?:Mon|Tue(?:s)?|Wed(?:nes)?|Thu(?:rs)?|Fri|Sat(?:ur)?|Sun)(?:day)?';
+const NUMBER_END = '\\d(?:%|st|nd|rd|th|k|M|\\s?[AaPp]\\.?[Mm])?';
+const NUMBER_START = '[+\\-\\u2212]?(?:[₱$]|PHP\\s?)?\\d';
+const DATE_NAME = `(?:${MONTH}|${WEEKDAY})\\b`;
+const RANGE_DASH = new RegExp(
+  `(?<=${NUMBER_END}|\\b${DATE_NAME})(\\s*)([\\u2013\\u2014])(\\s*)(?=${NUMBER_START}|${DATE_NAME})`,
+  'g'
+);
+
+function rewriteDashes(text: string): string {
+  return text
+    .replace(RANGE_DASH, (_match, before: string, dash: string, after: string) =>
+      dash === '\u2014' ? ' - ' : `${before}-${after}`
+    )
+    .replace(/[\u2014\u2013]/g, '. ');
+}
+
 const SUB_FORM_HINT: Record<Exclude<ReturnType<typeof requiredSubForm>, null>, string> = {
   pricing: 'Confirm pricing before proceeding',
   parking: 'Complete parking endorsement',
@@ -676,8 +695,7 @@ export function sanitizeAssistantChatBlocks(
   const out: ChatBlock[] = [];
   for (const block of blocks) {
     if (block.type === 'text') {
-      const text = humanizeStatusCodesInText(asDisplay(block.text))
-        .replace(/[\u2014\u2013]/g, '. ')
+      const text = rewriteDashes(humanizeStatusCodesInText(asDisplay(block.text)))
         .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '')
         .replace(/\s{2,}/g, ' ')
         .trim();
@@ -1040,8 +1058,7 @@ export function hydrateAssistantBlocksFromTools(
     if (!blocksMention(next, 'not enough') && !blocksMention(next, 'Not enough')) {
       next.unshift({
         type: 'text',
-        text:
-          (note ?? '').replace(/[\u2014\u2013]/g, '. ') || 'Not enough history for a full review.',
+        text: rewriteDashes(note ?? '') || 'Not enough history for a full review.',
       });
     }
     const thin = records.find((record) => record.enough === false);

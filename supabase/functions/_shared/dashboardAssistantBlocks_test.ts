@@ -6,6 +6,7 @@ import {
   knowledgeSourceLinks,
   sanitizeAssistantChatBlocks,
 } from './dashboardAssistantBlocks.ts';
+import { shapeAndFinalizeForEval } from './dashboardAssistantResponseShape.ts';
 import type { ChatBlock } from './dashboardAssistantSafetyGuard.ts';
 
 const LISTED = {
@@ -333,4 +334,71 @@ Deno.test('hydrateAssistantBlocksFromTools - enough=false injects the tool note'
     ),
     true
   );
+});
+
+function sanitizedText(text: string): string {
+  const [block] = sanitizeAssistantChatBlocks([{ type: 'text', text }]);
+  if (block?.type !== 'text') throw new Error('expected a text block');
+  return block.text;
+}
+
+Deno.test('sanitizeAssistantChatBlocks - a dash between numbers or dates stays a dash', () => {
+  const cases: [string, string][] = [
+    ['Income this month (Dec 1–29) is up.', 'Income this month (Dec 1-29) is up.'],
+    ['Most stays run 2–3 nights.', 'Most stays run 2-3 nights.'],
+    ['Booked Dec 30 – Jan 2.', 'Booked Dec 30 - Jan 2.'],
+    ['Booked Dec 30—Jan 2.', 'Booked Dec 30 - Jan 2.'],
+    ['Booked Dec. 30–Jan. 2.', 'Booked Dec. 30-Jan. 2.'],
+    ['Stay 2026-12-01 — 2026-12-05.', 'Stay 2026-12-01 - 2026-12-05.'],
+    ['Open Fri, Dec 4 – Sun, Dec 6.', 'Open Fri, Dec 4 - Sun, Dec 6.'],
+    ['Weekends (Fri–Sun) sell first in Jan–Mar.', 'Weekends (Fri-Sun) sell first in Jan-Mar.'],
+    ['Rates are ₱1,500 – 2,000 a night.', 'Rates are ₱1,500 - 2,000 a night.'],
+    ['Occupancy sits at 40%–55%.', 'Occupancy sits at 40%-55%.'],
+    ['Check-in is 2 PM – 4 PM.', 'Check-in is 2 PM - 4 PM.'],
+    ['Growth of +2%–+5% is likely.', 'Growth of +2%-+5% is likely.'],
+    ['Change of −2 – −1 points.', 'Change of −2 - −1 points.'],
+    ['You have 3—2 are pending', 'You have 3 - 2 are pending'],
+    ['You earned ₱12,000 – 3 stays are left', 'You earned ₱12,000 - 3 stays are left'],
+  ];
+  for (const [input, expected] of cases) {
+    assertEquals(sanitizedText(input), expected, input);
+  }
+});
+
+Deno.test('sanitizeAssistantChatBlocks - still splits a dash used between words', () => {
+  const cases: [string, string][] = [
+    ['Income is up—great month', 'Income is up. great month'],
+    ['You have 3 – both are pending', 'You have 3 . both are pending'],
+    ['Next guest—Dec 3', 'Next guest. Dec 3'],
+    ['Stays are up – 3 more than May', 'Stays are up . 3 more than May'],
+  ];
+  for (const [input, expected] of cases) {
+    assertEquals(sanitizedText(input), expected, input);
+  }
+});
+
+Deno.test('hydrateAssistantBlocksFromTools - a range in the tool note stays whole', () => {
+  const blocks = hydrateAssistantBlocksFromTools(
+    [],
+    [{ enough: false, note: 'Not enough history for Dec 1–29.' }],
+    'How is Shore Residences 2B performing?'
+  );
+  assertEquals(
+    blocks.some((block) => block.type === 'text' && block.text.includes('Dec 1-29.')),
+    true
+  );
+});
+
+Deno.test('assistant answer - a range survives the short-answer trim', () => {
+  const answer = 'Here is your income. This month (Dec 1–29) is up.';
+  const blocks = shapeAndFinalizeForEval({
+    modelBlocks: [{ type: 'text', text: answer }],
+    toolResults: [],
+    groundingText: answer,
+    userMessage: 'How is income this month?',
+  });
+  assertEquals(blocks[0], {
+    type: 'text',
+    text: 'Here is your income. This month (Dec 1-29) is up.',
+  });
 });
