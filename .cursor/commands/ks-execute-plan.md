@@ -26,6 +26,6 @@ Not for: a single ticket (`/ks-start-work`), or reviewing without implementing (
 - **Isolate first.** Never implement in the main checkout while other sessions are active. `.worktrees/` is gitignored here; branch from `origin/develop`.
 - **Copy gitignored env files** into the worktree. A fresh worktree has no `ui/.env*` or `node_modules`, so gates fail for reasons unrelated to the work.
 - **No production Supabase command without `kamewave`.** Complete everything up to the deploy, then report the exact command and what remains.
-- **Do not merge.** Report the PR URL and stop.
+- **Do not merge by hand.** Take the PR through every gate; the merge steward merges it, or asks the owner when it needs a yes.
 
 This command is available in chat as **/ks-execute-plan**
