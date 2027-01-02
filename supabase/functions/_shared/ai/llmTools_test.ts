@@ -8,6 +8,7 @@ import { z } from 'zod';
 import {
   generateStructuredViaTool,
   generateWithTools,
+  generateWithToolsStream,
   shouldTryFallbackModel,
 } from './llmTools.ts';
 import { AiProviderError, resetKeyRotationForTests } from './llmTransport.ts';
@@ -160,7 +161,7 @@ Deno.test(
         billing: { organizationId: null },
       });
       assertEquals(result.text, 'ok from fallback');
-      assertEquals(result.model, 'gemini-2.5-flash');
+      assertEquals(result.model, 'gemini-3.5-flash-lite');
       assert(calls >= 3, `expected the primary model retried then a fallback call, got ${calls}`);
     });
   }
@@ -274,3 +275,71 @@ Deno.test('generateWithTools never falls back for a non-retryable error', async 
     );
   });
 });
+
+type SentRequest = { url: string; thinkingConfig: unknown };
+
+/** Records what each Gemini request says about thinking; `respond` picks the answer. */
+function recordThinking(respond: (url: string) => Response): SentRequest[] {
+  const sent: SentRequest[] = [];
+  globalThis.fetch = ((url: string, init: RequestInit) => {
+    const { generationConfig } = JSON.parse(String(init.body));
+    sent.push({ url, thinkingConfig: generationConfig.thinkingConfig });
+    return Promise.resolve(respond(url));
+  }) as typeof fetch;
+  return sent;
+}
+
+const sseText = () =>
+  new Response(
+    `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: 'hi' }] } }] })}\n\n`
+  );
+
+const toolRequest = {
+  prompt: { id: 'test_thinking', version: '1' },
+  system: 'You are helpful.',
+  user: 'Hi',
+  billing: { organizationId: null },
+};
+
+for (const [feature, thinkingLevel] of [
+  ['dashboard_assistant', 'minimal'],
+  ['dashboard_assistant_complex', 'low'],
+] as const) {
+  Deno.test(
+    `${feature} sends thinkingLevel ${thinkingLevel}, not thinkingBudget (#744)`,
+    async () => {
+      await withGemini(async () => {
+        const sent = recordThinking((url) =>
+          url.includes('streamGenerateContent') ? sseText() : noCall()
+        );
+        await generateWithTools({ ...toolRequest, feature });
+        await generateWithToolsStream({ ...toolRequest, feature, onTextDelta: () => {} });
+        assertEquals(
+          sent.map((s) => s.url.includes('streamGenerateContent')),
+          [false, true]
+        );
+        for (const { url, thinkingConfig } of sent) {
+          assert(url.includes('gemini-3.5-flash-lite'), url);
+          assertEquals(thinkingConfig, { thinkingLevel });
+        }
+      });
+    }
+  );
+}
+
+Deno.test(
+  'the inbox tool-loop retry sends thinkingLevel on gemini-3.5-flash-lite (#744)',
+  async () => {
+    await withGemini(async () => {
+      const sent = recordThinking((url) =>
+        url.includes('gemini-3.1-flash-lite')
+          ? Response.json({ error: { message: 'high demand' } }, { status: 503 })
+          : noCall()
+      );
+      await generateWithTools({ ...toolRequest, feature: 'inbox_suggest' });
+      assertEquals(sent[0].thinkingConfig, undefined);
+      assert(sent.at(-1)?.url.includes('gemini-3.5-flash-lite'), sent.at(-1)?.url);
+      assertEquals(sent.at(-1)?.thinkingConfig, { thinkingLevel: 'minimal' });
+    });
+  }
+);

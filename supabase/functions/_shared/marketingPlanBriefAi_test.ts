@@ -144,6 +144,6 @@ Deno.test('draftPlanBriefs - an item left out of a long prompt gets no AI copy',
 });
 
 Deno.test('draftPlanBriefs - reports the model that answered', async () => {
-  assertEquals((await draftWith((key) => key)).model, 'gemini-2.5-flash');
+  assertEquals((await draftWith((key) => key)).model, 'gemini-3.5-flash-lite');
   assertEquals((await draftWith((key) => key, ITEMS, [], true)).model, 'gpt-5.4-mini');
 });

@@ -137,6 +137,30 @@ Deno.test('generateText - 429 retries the same key honoring retry-after', async 
   });
 });
 
+Deno.test(
+  'generateText - gemini-3.5-flash-lite never gets thinkingBudget, free or paid',
+  async () => {
+    await withEnv({ GEMINI_API_KEYS: 'free', GEMINI_API_KEY: 'paid' }, async () => {
+      const calls = stubFetch((call) =>
+        call.headers['x-goog-api-key'] === 'free'
+          ? Response.json({ error: { message: 'denied' } }, { status: 403 })
+          : geminiOk('ok')
+      );
+      await generateText({ ...baseRequest, feature: 'identity_extraction' });
+      assertEquals(
+        calls.map((c) => c.headers['x-goog-api-key']),
+        ['free', 'paid']
+      );
+      for (const { url, body } of calls) {
+        assert(url.includes('gemini-3.5-flash-lite'), url);
+        assertEquals((body.generationConfig as Record<string, unknown>).thinkingConfig, {
+          thinkingLevel: 'minimal',
+        });
+      }
+    });
+  }
+);
+
 Deno.test('generateText - per-attempt timeout surfaces as AiProviderError(timeout)', async () => {
   await withEnv({ GEMINI_API_KEY: 'k1' }, async () => {
     globalThis.fetch = ((_input: unknown, init?: RequestInit) =>

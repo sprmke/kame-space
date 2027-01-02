@@ -15,8 +15,8 @@ import {
 const BEFORE_CHAINS: Record<AiFeature, { groq: boolean; toolLoopRetry?: string }> = {
   identity_extraction: { groq: true },
   receipt_validation: { groq: true },
-  inbox_suggest: { groq: true, toolLoopRetry: 'gemini-2.5-flash' },
-  inbox_auto_reply: { groq: true, toolLoopRetry: 'gemini-2.5-flash' },
+  inbox_suggest: { groq: true, toolLoopRetry: 'gemini-3.5-flash-lite' },
+  inbox_auto_reply: { groq: true, toolLoopRetry: 'gemini-3.5-flash-lite' },
   marketing_caption: { groq: true },
   marketing_template: { groq: true },
   marketing_image_prompt_enhance: { groq: false },
@@ -250,6 +250,14 @@ Deno.test(
 
 Deno.test('env schema keeps an AI_CHAIN_OVERRIDE key for every AI feature', () => {
   assertEquals([...AI_CHAIN_OVERRIDE_FEATURES].sort(), [...AI_FEATURES].sort());
+});
+
+Deno.test('no feature or fallback uses the retired gemini-2.5-flash (#744)', () => {
+  for (const feature of AI_FEATURES) {
+    const config = getModelConfig(feature);
+    const models = [config.model, ...config.chain.map((step) => step.model)];
+    assertEquals(models.includes('gemini-2.5-flash'), false, `${feature}: ${models.join(', ')}`);
+  }
 });
 
 Deno.test(

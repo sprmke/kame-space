@@ -267,7 +267,7 @@ The job runs **inline** on `POST booking-ai-review` (not background `waitUntil` 
 - **Guests** — one batched Gemini call on all uploaded guest ID images (slots 1–5), extracting name/age/nationality and flagging minors, non-Filipino, and mismatches vs typed data.
 - **Pricing** — one Gemini call on the downpayment receipt, extracting amount and date and flagging total-vs-required mismatches plus an unreasonable receipt date (future-dated, or unusually old). Guest-balance receipt issues (`invalid` / `unclear`, or missing at check-in) are appended from the stored `balance_receipt_ai_*` verdict — no second Gemini call. Uploading a balance receipt patches this section in place so the tab does not go Outdated.
 - **Parking** — derived from Pricing results; no extra AI call.
-- **Pets** — one batched Gemini call on pet photo + vaccination record, only when `has_pets` (same `gemini-2.5-flash` tier as other vision sections).
+- **Pets** — one batched Gemini call on pet photo + vaccination record, only when `has_pets` (same `gemini-3.5-flash-lite` tier as other vision sections).
 
 Provider/API failures are logged server-side only; the UI shows a short “could not be checked” note per section, never raw Gemini/Groq error text.
 

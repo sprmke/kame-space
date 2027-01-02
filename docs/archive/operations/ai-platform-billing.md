@@ -45,7 +45,7 @@ Shared server modules:
 
 | Feature                                                                                  | Model                   |
 | ---------------------------------------------------------------------------------------- | ----------------------- |
-| Receipt validation / marketing templates / booking AI review / dashboard assistant       | `gemini-2.5-flash`      |
+| Receipt validation / marketing templates / booking AI review / dashboard assistant       | `gemini-3.5-flash-lite` |
 | Inbox suggest / auto-reply / marketing captions / import column map / integration verify | `gemini-3.1-flash-lite` |
 | Voice Live (provider Preview)                                                            | `gemini-3.8-live`       |
 

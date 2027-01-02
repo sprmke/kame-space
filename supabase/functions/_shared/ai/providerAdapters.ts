@@ -32,11 +32,24 @@ function emptyResponse(
   return err;
 }
 
-export function buildGeminiBody(req: NeutralRequest) {
+/**
+ * gemini-3.5-flash-lite takes `thinkingLevel`; `thinkingBudget` is deprecated there and 0 is a 400.
+ * `low` is the lowest level Google calls capable of agentic tasks. Thinking counts toward the
+ * output cap, so a higher level can cut a reply off: https://aistudio.google.com/docs/thinking
+ */
+export function geminiThinkingConfig(
+  model: string,
+  thinkingBudget: number
+): { thinkingLevel: 'minimal' | 'low' } | { thinkingBudget: number } {
+  if (!model.startsWith('gemini-3.5-flash-lite')) return { thinkingBudget };
+  return { thinkingLevel: thinkingBudget === 0 ? 'minimal' : 'low' };
+}
+
+export function buildGeminiBody(req: NeutralRequest, model: string) {
   const generationConfig: Record<string, unknown> = {
     temperature: req.temperature,
     maxOutputTokens: req.maxOutputTokens,
-    thinkingConfig: { thinkingBudget: req.thinkingBudget },
+    thinkingConfig: geminiThinkingConfig(model, req.thinkingBudget),
   };
   if (req.jsonSchema) {
     generationConfig.responseMimeType = 'application/json';

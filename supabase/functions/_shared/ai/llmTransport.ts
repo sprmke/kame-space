@@ -355,7 +355,7 @@ export async function geminiRequestWithKey(
 }
 
 /**
- * POST/GET a Gemini REST path (e.g. `models/gemini-2.5-flash:generateContent`,
+ * POST/GET a Gemini REST path (e.g. `models/gemini-3.5-flash-lite:generateContent`,
  * `operations/abc`), with rotation, retries and timeout.
  */
 export async function geminiRequest(

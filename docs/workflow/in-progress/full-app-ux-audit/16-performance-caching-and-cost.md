@@ -2,7 +2,7 @@
 title: 'Audit 16: performance, caching and cost'
 status: active
 tags: [audit, performance, caching, cost, ai]
-updated: 2026-11-19
+updated: 2026-12-30
 ---
 
 # 16: Performance, caching and cost
@@ -137,9 +137,9 @@ Pricing lives in code, not in the database:
 
 | Feature                      | Model                       | Cost driver                   | Cost per action                      |
 | ---------------------------- | --------------------------- | ----------------------------- | ------------------------------------ |
-| Receipt / ID validation      | gemini-2.5-flash            | tokens ($0.30 / $2.50 per 1M) | ~$0.001 (1 credit)                   |
+| Receipt / ID validation      | gemini-3.5-flash-lite       | tokens ($0.30 / $2.50 per 1M) | ~$0.001 (1 credit)                   |
 | Inbox suggest / captions     | gemini-3.1-flash-lite       | tokens ($0.25 / $1.50)        | ~$0.0005                             |
-| Dashboard assistant          | flash / flash-lite          | tokens + tool rounds          | ~$0.01 per complex turn (10 credits) |
+| Dashboard assistant          | gemini-3.5-flash-lite       | tokens + tool rounds          | ~$0.01 per complex turn (10 credits) |
 | Image, draft                 | gemini-3.1-flash-lite-image | per image                     | $0.0336 (34 credits)                 |
 | Image, standard 1K / 4K      | gemini-3.1-flash-image      | per image                     | $0.045 / $0.151 (45 / 151 credits)   |
 | Image, premium               | gemini-3.1-flash-image      | per image                     | $0.134-0.24 (134-240 credits)        |
