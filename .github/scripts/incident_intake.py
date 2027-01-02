@@ -5,7 +5,7 @@ Push, not poll: GitHub tells this workflow when a run or a Vercel deploy fails. 
 and updates that issue on repeats. No model, no external service, no secret beyond the repo's GITHUB_TOKEN.
 
 Installed by kame-ops as `.github/scripts/incident_intake.py`; the workflow beside it is
-`.github/workflows/incident-intake.yml`. Tests live in kame-ops/tests/test_incident_intake.py.
+`.github/workflows/incident-intake.yml`. Tests: `test_incident_intake.py` beside this file.
 
 Safety: all error text is scrubbed and fenced. A security-class failure never becomes a public issue; the run is
 marked red with no details, and a maintainer handles it privately.
@@ -323,9 +323,22 @@ def open_incidents():
     return out
 
 
-def find_issue(fp):
-    for issue in open_incidents():
+def deployment_ids(body):
+    """The Vercel deployments a `deploy` incident names; empty for any other source."""
+    if not re.match(r"<!-- incident-fp: \S+ -->\s+<!-- incident-source: deploy -->", body):
+        return set()
+    return set(re.findall(r"\bdpl_[A-Za-z0-9]+\b", body))
+
+
+def find_issue(fp, body):
+    incidents = open_incidents()
+    for issue in incidents:
         if f"<!-- incident-fp: {fp} -->" in (issue.get("body") or ""):
+            return issue
+    # The kame-ops Vercel poller files the same failed deployment under its id, not under this hash.
+    ids = deployment_ids(body)
+    for issue in incidents:
+        if ids & deployment_ids(issue.get("body") or ""):
             return issue
     # A closed issue for the same fingerprint is reopened: one issue per problem, not one per occurrence.
     query = urllib.parse.quote(f'repo:{REPO} label:incident "incident-fp: {fp}"')
@@ -360,6 +373,7 @@ def safe_url(url):
     return urllib.parse.urlunsplit((parts.scheme, netloc, parts.path, "", ""))[:800]
 
 
+COUNT_LINE_RE = re.compile(r"(?m)^(- (?:Occurrences|Times filed by the intake): )(\d+)")
 LAST_FAILURE_RE = re.compile(r"<!-- incident-last-failure: ([^\s]*) -->")
 SOURCE_LINE_RE = re.compile(r"(?m)^<!-- incident-source: [^\n]*-->$")
 FP_LINE_RE = re.compile(r"(?m)^<!-- incident-fp: [^\n]*-->$")
@@ -469,9 +483,9 @@ def update_occurrence(issue, url, sha, source, priority, failure_event=""):
         pass
     body = issue.get("body") or ""
     count = 1
-    m = re.search(r"(?m)^- Occurrences: (\d+)", body)
+    m = COUNT_LINE_RE.search(body)
     if m:
-        count = int(m.group(1)) + 1
+        count = int(m.group(2)) + 1
     comments = []
     page = 1
     while page <= 3:
@@ -540,12 +554,12 @@ def update_occurrence(issue, url, sha, source, priority, failure_event=""):
     try:
         _, _, latest = api("GET", f"/repos/{REPO}/issues/{issue['number']}")
         latest_body = (latest or {}).get("body") or body
-        latest_match = re.search(r"(?m)^- Occurrences: (\d+)", latest_body)
-        final_count = max(count, int(latest_match.group(1)) if latest_match else 0)
+        latest_match = COUNT_LINE_RE.search(latest_body)
+        final_count = max(count, int(latest_match.group(2)) if latest_match else 0)
     except Exception:
         latest_body = body
         final_count = count
-    new_body = re.sub(r"(?m)^- Occurrences: \d+", f"- Occurrences: {final_count}", latest_body)
+    new_body = COUNT_LINE_RE.sub(rf"\g<1>{final_count}", latest_body)
     new_body = with_failure_event(new_body, failure_event)
     if new_body != latest_body:
         write("PATCH", f"/repos/{REPO}/issues/{issue['number']}", {"body": new_body})
@@ -570,7 +584,7 @@ def file_issue(source, title, body, priority):
     if security:
         return create_advisory(security)
     ensure_labels()
-    issue = find_issue(fp)
+    issue = find_issue(fp, body)
     if issue:
         state = (issue.get("state") or "").lower()
         if state == "closed":
