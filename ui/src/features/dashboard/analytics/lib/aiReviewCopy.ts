@@ -66,8 +66,12 @@ export function humanizeReviewText(input: string): string {
     }
   );
 
-  text = text.replace(/\bRevPAR\b/g, 'revenue per night');
-  text = text.replace(/\bADR\b/g, 'average nightly rate');
+  const metricName = (label: string) => (_match: string, offset: number, source: string) =>
+    /(^|[.!?]\s+)$/.test(source.slice(0, offset))
+      ? label.charAt(0).toUpperCase() + label.slice(1)
+      : label;
+  text = text.replace(/\bRevPAR\b/g, metricName('revenue per night'));
+  text = text.replace(/\bADR\b/g, metricName('average nightly rate'));
 
   return text;
 }

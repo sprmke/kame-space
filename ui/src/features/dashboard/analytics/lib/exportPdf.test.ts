@@ -5,6 +5,7 @@ import {
   buildOriginRows,
   formatPdfPeriod,
   pdfPeso,
+  pdfPlainMoney,
 } from '@/features/dashboard/analytics/lib/exportPdf';
 import type { AnalyticsBundle } from '@/features/dashboard/analytics/lib/types';
 
@@ -19,10 +20,18 @@ function bundleWith(
 }
 
 describe('pdfPeso', () => {
-  it('always names the currency, since the PDF font has no peso glyph', () => {
+  it('always names the currency', () => {
     expect(pdfPeso(3500)).toBe('PHP 3,500.00');
     expect(pdfPeso(0)).toBe('PHP 0.00');
     expect(pdfPeso(-120)).toBe('-PHP 120.00');
+  });
+});
+
+describe('pdfPlainMoney', () => {
+  it('names the currency in review text the same way as the rest of the report', () => {
+    expect(pdfPlainMoney('Two stays owe ₱16,500 and ₱ 300.')).toBe(
+      'Two stays owe PHP 16,500 and PHP 300.'
+    );
   });
 });
 

@@ -71,7 +71,13 @@ describe('humanizeReviewText', () => {
 
   it('uses the page labels for internal metric names', () => {
     expect(humanizeReviewText('ADR held, RevPAR rose')).toBe(
-      'average nightly rate held, revenue per night rose'
+      'Average nightly rate held, revenue per night rose'
+    );
+  });
+
+  it('capitalises a metric name that starts a sentence', () => {
+    expect(humanizeReviewText('RevPAR rose. ADR held.')).toBe(
+      'Revenue per night rose. Average nightly rate held.'
     );
   });
 

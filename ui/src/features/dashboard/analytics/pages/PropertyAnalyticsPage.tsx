@@ -337,6 +337,7 @@ export function PropertyAnalyticsPage() {
               role="tabpanel"
               id={analyticsPanelId(section)}
               aria-labelledby={analyticsTabId(section)}
+              tabIndex={0}
               className={SECTION_GAP}
             >
               {section === 'overview' ? <AnalyticsOverviewSection bundle={data} /> : null}

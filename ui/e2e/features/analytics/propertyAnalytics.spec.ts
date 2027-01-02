@@ -151,6 +151,8 @@ test.describe('@ci property analytics', () => {
 
     const panel = page.getByRole('tabpanel');
     await expect(panel).toHaveAttribute('aria-labelledby', 'analytics-tab-overview');
+    await expect(panel).toHaveAttribute('tabindex', '0');
+    await expect(page.getByRole('tab', { name: 'Trends' })).not.toHaveAttribute('aria-controls');
 
     await page.getByRole('tab', { name: 'Overview' }).focus();
     await page.keyboard.press('ArrowRight');
@@ -191,7 +193,7 @@ test.describe('@ci property analytics', () => {
     await installAnalyticsMocks(page, { noLastYear: true });
     await openAnalyticsTab(page, 'Trends');
 
-    await expect(page.locator('.recharts-bar-rectangle').first()).toBeVisible();
+    await expect(page.locator('.recharts-bar-rectangle path').first()).toBeVisible();
     await expect(page.locator('.recharts-area-area')).toHaveCount(0);
     await expect(page.getByText('Last year')).toHaveCount(0);
     await expect(page.getByText('This period')).toHaveCount(0);

@@ -16,28 +16,31 @@ export const DONUT_MAX_SLICES = 6;
  */
 export function buildDonutPoints(
   slices: DonutSlice[],
-  options: { maxSlices?: number; othersColor?: string } = {}
+  options: { maxSlices?: number; othersColor?: string; total?: number } = {}
 ): DonutPoint[] {
   const maxSlices = Math.max(2, options.maxSlices ?? DONUT_MAX_SLICES);
   const sorted = slices.filter((slice) => slice.count > 0).sort((a, b) => b.count - a.count);
 
-  const head = sorted.slice(0, maxSlices - 1);
+  const listed = sorted.reduce((sum, slice) => sum + slice.count, 0);
+  const unlisted = Math.max(0, (options.total ?? listed) - listed);
+  const fold = unlisted > 0 || sorted.length > maxSlices;
+
+  const head = fold ? sorted.slice(0, maxSlices - 1) : sorted;
   // A real source can already be keyed "others" (a referrer host); do not collide with it.
   let foldedKey = 'others';
   while (head.some((slice) => slice.key === foldedKey)) foldedKey = `${foldedKey}-folded`;
 
-  const visible: DonutSlice[] =
-    sorted.length > maxSlices
-      ? [
-          ...head,
-          {
-            key: foldedKey,
-            label: 'Others',
-            count: sorted.slice(maxSlices - 1).reduce((sum, slice) => sum + slice.count, 0),
-            color: options.othersColor ?? '#64748b',
-          },
-        ]
-      : sorted;
+  const visible: DonutSlice[] = fold
+    ? [
+        ...head,
+        {
+          key: foldedKey,
+          label: 'Others',
+          count: sorted.slice(head.length).reduce((sum, slice) => sum + slice.count, unlisted),
+          color: options.othersColor ?? '#64748b',
+        },
+      ]
+    : head;
 
   const total = visible.reduce((sum, slice) => sum + slice.count, 0);
   return visible.map((slice) => ({

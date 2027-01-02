@@ -15,6 +15,8 @@ export type AnalyticsDonutSlice = {
 
 type Props = {
   slices: AnalyticsDonutSlice[];
+  /** All items counted, when `slices` lists only the largest. The rest shows as "Others". */
+  total?: number;
   centerValue: number;
   centerLabel: string;
   emptyMessage: string;
@@ -95,6 +97,7 @@ function DonutTooltip({
 
 export function AnalyticsDonutChart({
   slices,
+  total,
   centerValue,
   centerLabel,
   emptyMessage,
@@ -108,8 +111,9 @@ export function AnalyticsDonutChart({
       buildDonutPoints(slices, {
         maxSlices: DONUT_MAX_SLICES,
         othersColor: analyticsDonutColor(DONUT_MAX_SLICES - 1),
+        total,
       }),
-    [slices]
+    [slices, total]
   );
 
   const chartSummary = useMemo(

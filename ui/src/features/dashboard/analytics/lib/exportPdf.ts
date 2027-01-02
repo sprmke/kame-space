@@ -42,9 +42,14 @@ const BALANCE_STATE_LABEL: Record<string, string> = {
   at_risk: 'Balances at risk',
 };
 
-/** `PHP 3,500.00` — ASCII code, because the embedded PDF font has no peso glyph. */
+/** `pdfMoney` is a bare amount; this names the currency, e.g. `PHP 3,500.00`. */
 export function pdfPeso(value: number): string {
   return value < 0 ? `-PHP ${pdfMoney(Math.abs(value))}` : `PHP ${pdfMoney(value)}`;
+}
+
+/** Review text arrives with `₱`; the rest of this report writes `PHP`. */
+export function pdfPlainMoney(text: string): string {
+  return text.replace(/₱\s*/g, 'PHP ');
 }
 
 function pct(n: number | null): string {
@@ -123,7 +128,7 @@ function appendStateSection(doc: jsPDF, y: number, bundle: AnalyticsBundle): num
 
 function appendAiReviewSection(doc: jsPDF, y: number, review: AnalyticsAiReviewRecord): number {
   y = ensurePageSpace(doc, y, 60);
-  y = drawSectionEyebrow(doc, y, 'AI Performance Review', review.headline);
+  y = drawSectionEyebrow(doc, y, 'AI Performance Review', pdfPlainMoney(review.headline));
 
   y = drawHeroMetric(
     doc,
@@ -145,7 +150,9 @@ function appendAiReviewSection(doc: jsPDF, y: number, review: AnalyticsAiReviewR
     y = drawBulletNotes(
       doc,
       y,
-      review.payload.strengths.map((s) => (s.evidence ? `${s.title} - ${s.evidence}` : s.title))
+      review.payload.strengths.map((s) =>
+        pdfPlainMoney(s.evidence ? `${s.title} - ${s.evidence}` : s.title)
+      )
     );
   }
 
@@ -157,7 +164,7 @@ function appendAiReviewSection(doc: jsPDF, y: number, review: AnalyticsAiReviewR
       y,
       review.payload.improvements.map((item) => {
         const detail = item.action ?? item.why ?? item.evidence;
-        return detail ? `${item.title} - ${detail}` : item.title;
+        return pdfPlainMoney(detail ? `${item.title} - ${detail}` : item.title);
       })
     );
   }
@@ -168,7 +175,9 @@ function appendAiReviewSection(doc: jsPDF, y: number, review: AnalyticsAiReviewR
     y = drawBulletNotes(
       doc,
       y,
-      review.payload.avoid.map((item) => (item.why ? `${item.title} - ${item.why}` : item.title))
+      review.payload.avoid.map((item) =>
+        pdfPlainMoney(item.why ? `${item.title} - ${item.why}` : item.title)
+      )
     );
   }
 
@@ -236,12 +245,7 @@ function appendDistributionsSection(doc: jsPDF, y: number, bundle: AnalyticsBund
   if (originRows.length > 0) {
     autoTable(doc, {
       ...shared,
-      margin: {
-        left: left + halfW + gap,
-        right: right - (left + halfW + gap) + left,
-        top: 14,
-        bottom: 18,
-      },
+      margin: { left: left + halfW + gap, right: left, top: 14, bottom: 18 },
       head: [['Guest origin', 'Share']],
       body: originRows,
       columnStyles: {

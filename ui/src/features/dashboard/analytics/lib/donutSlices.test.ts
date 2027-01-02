@@ -37,6 +37,28 @@ describe('buildDonutPoints', () => {
     expect(buildDonutPoints([])).toEqual([]);
   });
 
+  it('counts sources the list left out in Others and in every share', () => {
+    const points = buildDonutPoints([slice('a', 30), slice('b', 20)], { total: 100 });
+
+    expect(points.map((point) => [point.label, point.count, point.pct])).toEqual([
+      ['a', 30, 30],
+      ['b', 20, 20],
+      ['Others', 50, 50],
+    ]);
+  });
+
+  it('adds left-out sources to the folded tail', () => {
+    const points = buildDonutPoints([slice('a', 5), slice('b', 3), slice('c', 2)], {
+      maxSlices: 2,
+      total: 20,
+    });
+
+    expect(points.map((point) => [point.label, point.count, point.pct])).toEqual([
+      ['a', 5, 25],
+      ['Others', 15, 75],
+    ]);
+  });
+
   it('uses the caller colour for the Others row', () => {
     const points = buildDonutPoints([slice('a', 1), slice('b', 1), slice('c', 1)], {
       maxSlices: 2,
