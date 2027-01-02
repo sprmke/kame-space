@@ -127,7 +127,7 @@ function appendStateSection(doc: jsPDF, y: number, bundle: AnalyticsBundle): num
 }
 
 function appendAiReviewSection(doc: jsPDF, y: number, review: AnalyticsAiReviewRecord): number {
-  y = ensurePageSpace(doc, y, 60);
+  y = ensurePageSpace(doc, y, 70);
   y = drawSectionEyebrow(doc, y, 'AI Performance Review', pdfPlainMoney(review.headline));
 
   y = drawHeroMetric(

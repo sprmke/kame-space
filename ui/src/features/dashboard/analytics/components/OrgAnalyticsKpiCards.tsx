@@ -22,7 +22,6 @@ export function OrgAnalyticsKpiCards({ portfolio }: Props) {
         <StatCard
           title="Revenue"
           value={formatMoneyCompact(portfolio.totalRevenue)}
-          titleClassName="lg:min-h-10 xl:min-h-0"
           change={portfolio.totalRevenueChangePct ?? undefined}
           icon={DollarSign}
         />
