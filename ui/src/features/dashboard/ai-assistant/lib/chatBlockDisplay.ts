@@ -50,7 +50,9 @@ const HOST_FIELD_LABELS: Record<string, string> = {
 const CAMEL_CASE_TOKEN_RE = /\b[A-Za-z]+[a-z][A-Z][A-Za-z0-9]*\b/g;
 
 function humanizeCamelToken(token: string): string {
-  if (HOST_FIELD_LABELS[token]) return HOST_FIELD_LABELS[token];
+  if (Object.prototype.hasOwnProperty.call(HOST_FIELD_LABELS, token)) {
+    return HOST_FIELD_LABELS[token];
+  }
   if (/^[A-Z]{2,5}$/.test(token)) return token;
   return token
     .replace(/([a-z])([A-Z])/g, '$1 $2')

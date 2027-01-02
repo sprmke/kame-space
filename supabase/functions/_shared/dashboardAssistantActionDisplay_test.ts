@@ -27,6 +27,16 @@ Deno.test('humanizeHostFacingCopy rewrites camelCase in free text', () => {
   assertEqual(text.includes('weekend nightly rate'), true, 'rewritten');
 });
 
+Deno.test('words named like built-in object properties stay words', () => {
+  assertEqual(
+    humanizeHostFacingCopy('Call toString and valueOf'),
+    'Call to string and value of',
+    'free text'
+  );
+  assertEqual(humanizeHostFieldLabel('toString'), 'To String', 'field label');
+  assertEqual(humanizeHostFieldLabel('constructor'), 'Constructor', 'lowercase field key');
+});
+
 Deno.test('humanizeActionConfirmationSummary prefers payload when summary empty', () => {
   const summary = humanizeActionConfirmationSummary('propose_update_property_base_rate', '', {
     weekendNightlyRate: 3299,

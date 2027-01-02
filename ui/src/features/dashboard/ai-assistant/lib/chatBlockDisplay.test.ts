@@ -30,11 +30,29 @@ describe('humanizeAssistantConfirmationCopy', () => {
   it('humanizeAssistantConfirmationCopy is exported', () => {
     expect(typeof humanizeAssistantConfirmationCopy).toBe('function');
   });
+
+  it('keeps words named like built-in object properties as words', () => {
+    expect(humanizeAssistantConfirmationCopy('Call toString and valueOf')).toBe(
+      'Call to string and value of'
+    );
+  });
+
+  it('uses the host label for known field keys', () => {
+    expect(humanizeAssistantConfirmationCopy('Update parkingRateGuest')).toBe(
+      'Update guest parking rate'
+    );
+  });
 });
 
 describe('hostFacingUserMessageText', () => {
   it('hostFacingUserMessageText is exported', () => {
     expect(typeof hostFacingUserMessageText).toBe('function');
+  });
+
+  it('never turns a word in a saved message into function source', () => {
+    expect(hostFacingUserMessageText('Call toString and valueOf')).toBe(
+      'Call to string and value of'
+    );
   });
 });
 

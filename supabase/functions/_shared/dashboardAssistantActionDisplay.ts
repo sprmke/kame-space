@@ -103,8 +103,7 @@ function asDisplay(value: unknown): string {
 }
 
 export function humanizeHostFieldLabel(key: string): string {
-  const known = HOST_FIELD_LABELS[key];
-  if (known) return known;
+  if (Object.hasOwn(HOST_FIELD_LABELS, key)) return HOST_FIELD_LABELS[key];
   return key
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/_/g, ' ')
@@ -149,7 +148,7 @@ export function humanizeHostFacingCopy(text: string): string {
   if (!text.trim()) return text;
   return text
     .replace(CAMEL_CASE_TOKEN_RE, (token) => {
-      if (HOST_FIELD_LABELS[token]) return HOST_FIELD_LABELS[token].toLowerCase();
+      if (Object.hasOwn(HOST_FIELD_LABELS, token)) return HOST_FIELD_LABELS[token].toLowerCase();
       // Keep short all-caps acronyms (GAF, PDF) and normal Title Case words alone.
       if (/^[A-Z]{2,5}$/.test(token)) return token;
       return humanizeHostFieldLabel(token).toLowerCase();
