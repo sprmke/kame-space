@@ -63,8 +63,12 @@ export type LlmToolRequest = {
 };
 
 export type LlmToolResult = {
+  /** Empty when Gemini stopped before the end of its answer. */
   toolCalls: Array<{ name: string; arguments: Record<string, unknown> }>;
+  /** Null when there is no text, or Gemini stopped before the end of it. */
   text: string | null;
+  /** Why Gemini stopped (token cap, safety filter, ...) when it did not finish its answer. */
+  stopReason?: string;
   /** Credits this call consumed — 0 on a cache hit. Loops should sum this per turn. */
   creditsConsumed: number;
   /**
@@ -124,6 +128,32 @@ function parseToolCalls(json: unknown): LlmToolResult['toolCalls'] {
     }
   }
   return calls;
+}
+
+type GeminiAnswer = {
+  candidates?: Array<{
+    content?: { parts?: Array<Record<string, unknown>> };
+    finishReason?: string;
+  }>;
+  usageMetadata?: unknown;
+};
+
+const isCutOff = (reason?: string) => Boolean(reason) && reason !== 'STOP';
+
+/**
+ * What a round may use. When Gemini stopped early (token cap, safety filter, ...) the text is
+ * partial and a tool call may miss the rest of the plan, so nothing is kept.
+ */
+function readRound(answer: GeminiAnswer) {
+  const reason = answer.candidates?.[0]?.finishReason;
+  if (isCutOff(reason)) {
+    return { stopReason: reason, toolCalls: [], text: null, modelParts: [] };
+  }
+  return {
+    toolCalls: parseToolCalls(answer),
+    text: extractGeminiText(answer),
+    modelParts: parseModelParts(answer),
+  };
 }
 
 /** Valid base64 (the field's wire type) — never decodable as a real signature, only well-formed. */
@@ -279,12 +309,11 @@ export async function generateWithTools(req: LlmToolRequest): Promise<LlmToolRes
 
   trace.latencyMs = Date.now() - started;
   const usage = extractGeminiUsage(json);
-  const toolCalls = parseToolCalls(json);
-  const text = extractGeminiText(json);
+  const { stopReason, toolCalls, text, modelParts } = readRound(json);
   const raw = { provider: 'gemini' as const, model: answeredByModel, ...usage };
   const creditsConsumed = await meter(req, raw, trace, false);
 
-  if (cacheKey) {
+  if (cacheKey && !stopReason) {
     await setCachedAiResponse(req.feature, cacheKey, {
       ...raw,
       responseText: JSON.stringify({ toolCalls, text }),
@@ -292,12 +321,18 @@ export async function generateWithTools(req: LlmToolRequest): Promise<LlmToolRes
     }).catch(() => undefined);
   }
 
-  logCall(req, trace, { status: 'success', provider: 'gemini', model: answeredByModel });
+  logCall(req, trace, {
+    status: 'success',
+    provider: 'gemini',
+    model: answeredByModel,
+    stopReason,
+  });
   return {
     toolCalls,
     text,
+    stopReason,
     creditsConsumed,
-    modelParts: parseModelParts(json),
+    modelParts,
     latencyMs: trace.latencyMs,
     model: answeredByModel,
   };
@@ -305,12 +340,14 @@ export async function generateWithTools(req: LlmToolRequest): Promise<LlmToolRes
 
 export type LlmStreamToolRequest = LlmToolRequest & {
   onTextDelta?: (delta: string) => void;
+  /** The text sent so far is not the answer: a tool call followed it, or the reply did not finish. */
+  onTextRetract?: () => void;
 };
 
 /**
  * Gemini `streamGenerateContent` for the last tool-loop round. Emits text deltas until a
- * function call appears (then the caller should retract the preview). Falls back to
- * `generateWithTools` when streaming is unavailable.
+ * function call appears, and `onTextRetract` when the text sent was not the answer. Falls back to
+ * `generateWithTools` when streaming is unavailable or ends before Gemini gives a finish reason.
  */
 export async function generateWithToolsStream(req: LlmStreamToolRequest): Promise<LlmToolResult> {
   const onTextDelta = req.onTextDelta;
@@ -355,30 +392,37 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
   const decoder = new TextDecoder();
   let buf = '';
   let seenToolCall = false;
-  let emitted = '';
-  let lastJson: Record<string, unknown> = {};
+  let emitted = false;
+  // Each event carries only its own piece of the answer; usage is the latest count.
+  const parts: Array<Record<string, unknown>> = [];
+  let finishReason: string | undefined;
+  let usageMetadata: unknown;
+  const retract = () => {
+    if (emitted) req.onTextRetract?.();
+  };
 
   const consumeEvent = (raw: string) => {
     const line = raw.trim();
     if (!line.startsWith('data:')) return;
     const payload = line.slice(5).trim();
     if (!payload || payload === '[DONE]') return;
+    let event: GeminiAnswer;
     try {
-      lastJson = JSON.parse(payload) as Record<string, unknown>;
+      event = JSON.parse(payload);
     } catch {
       return;
     }
-    const calls = parseToolCalls(lastJson);
-    if (calls.length > 0) {
-      seenToolCall = true;
-      return;
-    }
-    const text = extractGeminiText(lastJson) ?? '';
-    if (text.length > emitted.length) {
-      const delta = text.slice(emitted.length);
-      emitted = text;
-      if (delta && !seenToolCall) onTextDelta(delta);
-    }
+    usageMetadata = event.usageMetadata ?? usageMetadata;
+    const candidate = event.candidates?.[0];
+    finishReason = candidate?.finishReason ?? finishReason;
+    const eventParts = candidate?.content?.parts ?? [];
+    parts.push(...eventParts);
+    if (parseToolCalls(event).length > 0) seenToolCall = true;
+    if (seenToolCall || isCutOff(finishReason)) return;
+    const delta = eventParts.map((part) => (part.thought ? '' : (part.text ?? ''))).join('');
+    if (!delta) return;
+    emitted = true;
+    onTextDelta(delta);
   };
 
   try {
@@ -386,27 +430,46 @@ export async function generateWithToolsStream(req: LlmStreamToolRequest): Promis
       const { done, value } = await reader.read();
       if (done) break;
       buf += decoder.decode(value, { stream: true });
-      const parts = buf.split('\n\n');
-      buf = parts.pop() ?? '';
-      for (const part of parts) consumeEvent(part);
+      const events = buf.split(/\r?\n\r?\n/);
+      buf = events.pop() ?? '';
+      for (const event of events) consumeEvent(event);
     }
     if (buf.trim()) consumeEvent(buf);
   } catch {
-    return generateWithTools(req);
+    finishReason = undefined;
+  }
+  trace.latencyMs = Date.now() - started;
+  if (!finishReason) {
+    retract();
+    const outcome = { provider: 'gemini' as const, model: config.model };
+    logCall(req, trace, { status: 'error', errorCode: 'stream_incomplete', ...outcome });
+    // Google bills what the broken stream used. A cancelled turn is not billed, as before.
+    const spent =
+      usageMetadata && !req.signal?.aborted
+        ? await meter(req, { ...outcome, ...extractGeminiUsage({ usageMetadata }) }, trace, false)
+        : 0;
+    const retry = await generateWithTools(req);
+    return { ...retry, creditsConsumed: retry.creditsConsumed + spent };
   }
 
-  trace.latencyMs = Date.now() - started;
-  const usage = extractGeminiUsage(lastJson);
-  const toolCalls = parseToolCalls(lastJson);
-  const text = extractGeminiText(lastJson);
+  const answer = { candidates: [{ content: { parts }, finishReason }], usageMetadata };
+  const usage = extractGeminiUsage(answer);
+  const { stopReason, toolCalls, text, modelParts } = readRound(answer);
+  if (toolCalls.length > 0 || !text) retract();
   const raw = { provider: 'gemini' as const, model: config.model, ...usage };
   const creditsConsumed = await meter(req, raw, trace, false);
-  logCall(req, trace, { status: 'success', provider: 'gemini', model: config.model });
+  logCall(req, trace, {
+    status: 'success',
+    provider: 'gemini',
+    model: config.model,
+    stopReason,
+  });
   return {
     toolCalls,
     text,
+    stopReason,
     creditsConsumed,
-    modelParts: parseModelParts(lastJson),
+    modelParts,
     latencyMs: trace.latencyMs,
     model: config.model,
   };

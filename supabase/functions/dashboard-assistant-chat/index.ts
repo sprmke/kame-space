@@ -107,6 +107,7 @@ import {
   CONTINUE_REST_ACTION,
   finalizeResponseBlocks,
   shapeCandidateBlocks,
+  withCutOffNotice,
 } from '../_shared/dashboardAssistantResponseShape.ts';
 import {
   guardDashboardAssistantResponse,
@@ -765,6 +766,8 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
       let executedActions: Array<{ toolName: string; result: ToolResult }> = [];
       let journeyGuidanceIntro: string | null = null;
       let finalText = '';
+      /** Gemini stopped before the end of its last reply, so there is no draft to use. */
+      let replyCutOff = false;
       /** Tool already produced host-facing copy (e.g. Meta attachment refuse) — skip block synth. */
       let skipBlockSynthWithText: string | null = null;
       let inlineSynthBlocks: unknown[] | null = null;
@@ -788,7 +791,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
       for (let round = 0; round < effectiveMaxRounds; round++) {
         assertTurnActive();
         const streamLiveText = round > 0 && emit != null;
-        let streamedPreview = '';
+        let previewStarted = false;
         const modelReq = {
           feature: turnFeature,
           prompt: DASHBOARD_ASSISTANT_PROMPT,
@@ -811,10 +814,12 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             ? generateWithToolsStream({
                 ...modelReq,
                 onTextDelta: (delta) => {
-                  if (!streamedPreview) emit?.({ type: 'text_start' });
-                  streamedPreview += delta;
+                  if (!previewStarted) emit?.({ type: 'text_start' });
+                  previewStarted = true;
                   emit?.({ type: 'text_chunk', delta });
                 },
+                // Empty, so the chat goes back to its progress steps.
+                onTextRetract: () => emit?.({ type: 'retract', fallbackText: '' }),
               })
             : generateWithTools(modelReq)
         );
@@ -823,15 +828,9 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
 
         if (roundResult.toolCalls.length === 0) {
           finalText = roundResult.text ?? '';
+          replyCutOff = Boolean(roundResult.stopReason);
           break;
         }
-        if (streamedPreview) {
-          emit?.({
-            type: 'retract',
-            fallbackText: 'Working on the next step.',
-          });
-        }
-
         // Turn-level, not per-round: a write is judged against every write and every
         // guest-text read this whole turn, so spreading writes across rounds cannot dodge
         // escalation (docs/workflow/in-progress/agentic-ai-assistants.md, Phase 0).
@@ -1401,6 +1400,8 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         let modelBlocks: unknown[] = inlineSynthBlocks ?? [];
         let draftText: string | null | undefined = finalText || skipBlockSynthWithText;
         if (
+          // A cut-off reply gets a notice (`withCutOffNotice`), not another paid call.
+          replyCutOff ||
           canSkipStructuredSynth({
             hasInlineBlocks: Boolean(inlineSynthBlocks),
             hasToolResults: toolResultsForGrounding.length > 0,
@@ -1596,7 +1597,9 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             ...handoffBlocks,
           ]
         : [...finalizedBlocks, ...handoffBlocks];
-      const responseBlocks: ChatBlock[] = appendLeadChips(merged, turnMessage);
+      const withChips = appendLeadChips(merged, turnMessage);
+      // Last, so no path (proposal, safety check, ...) can present the reply as finished.
+      const responseBlocks: ChatBlock[] = replyCutOff ? withCutOffNotice(withChips) : withChips;
 
       // Persisted breakdown excludes the commit itself (it cannot time its own insert); the
       // `turn_timing` SSE event / JSON `timing` field carry the complete figure.

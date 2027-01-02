@@ -316,6 +316,8 @@ export function logCall(
     model?: string;
     errorCode?: string;
     cacheHit?: boolean;
+    /** Why Gemini stopped, when it did not finish its answer. */
+    stopReason?: string;
   }
 ) {
   logEvent(outcome.status === 'error' ? 'warn' : 'info', {
@@ -334,6 +336,7 @@ export function logCall(
       fallbackUsed: trace.fallbackUsed ?? false,
       cacheHit: outcome.cacheHit ?? false,
       errorCode: outcome.errorCode,
+      stopReason: outcome.stopReason,
     },
   });
 }

@@ -570,3 +570,15 @@ Deno.test('generateText - an image-heavy receipt on Claude never costs a host mo
   assertEquals(claude.chargedUsd, everywhere(claude.credits / 1_000_000));
   assert(claude.credits > 0 && claude.credits <= gemini.credits, `${claude.credits} credits`);
 });
+
+Deno.test('generateText - meters thinking tokens as output', async () => {
+  await withEnv({ GEMINI_API_KEY: 'k1' }, async () => {
+    stubFetch(() =>
+      Response.json({
+        candidates: [{ content: { parts: [{ text: 'ok' }] } }],
+        usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, thoughtsTokenCount: 40 },
+      })
+    );
+    assertEquals((await generateText(baseRequest)).outputTokens, 45);
+  });
+});
