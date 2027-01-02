@@ -165,23 +165,25 @@ export function OrgAiSettingsSection() {
           <>
             {usage ? (
               <AiSettingsFeatureGroup title={AI_SETTINGS_PLATFORM_GROUP_TITLE}>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <AiSettingsUsageStat
-                    label="Today"
-                    value={`${usage.todayCallCount} / ${usage.dailyCallLimit}`}
-                  />
-                  <AiSettingsUsageStat
-                    label="This month"
-                    value={`${usage.monthCallCount} / ${usage.monthlyCallLimit}`}
-                  />
-                  <AiSettingsUsageStat
-                    label="Est. cost today"
-                    value={`$${usage.todayCostUsd.toFixed(2)} / $${usage.dailyCostUsdLimit}`}
-                  />
-                  <AiSettingsUsageStat
-                    label="Plan"
-                    value={<span className="capitalize">{usage.planTier.replace('_', ' ')}</span>}
-                  />
+                <div className="@container">
+                  <div className="@lg:grid-cols-4 grid grid-cols-2 gap-2">
+                    <AiSettingsUsageStat
+                      label="Today"
+                      value={`${usage.todayCallCount} / ${usage.dailyCallLimit}`}
+                    />
+                    <AiSettingsUsageStat
+                      label="This month"
+                      value={`${usage.monthCallCount} / ${usage.monthlyCallLimit}`}
+                    />
+                    <AiSettingsUsageStat
+                      label="Est. cost today"
+                      value={`$${usage.todayCostUsd.toFixed(2)} / $${usage.dailyCostUsdLimit}`}
+                    />
+                    <AiSettingsUsageStat
+                      label="Plan"
+                      value={<span className="capitalize">{usage.planTier.replace('_', ' ')}</span>}
+                    />
+                  </div>
                 </div>
                 <AiSettingsCreditsBar
                   consumed={usage.monthCreditsConsumed}
