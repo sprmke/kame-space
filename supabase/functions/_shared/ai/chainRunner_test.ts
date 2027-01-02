@@ -458,7 +458,6 @@ Deno.test(
     const realNow = Date.now;
     let now = 1_000_000;
     Date.now = () => now;
-    // Three rounds; the deadline cuts the slow step after about 5 s each time.
     const downAfter = async (hung: boolean) => {
       setup();
       const slow = step('gemini_free', 'gemini-2.5-flash');

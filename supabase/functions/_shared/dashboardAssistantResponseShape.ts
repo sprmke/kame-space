@@ -99,6 +99,8 @@ const TEXTS: ReadonlySet<string> = new Set([
   'href',
   'url',
   'prompt',
+  'checkIn',
+  'checkOut',
 ]);
 
 /** What each row of a card must say. The model's schema has other row fields, so a card it fills in by
@@ -174,7 +176,6 @@ export function shapeCandidateBlocks(input: ShapeCandidateInput): ShapeCandidate
   const written = input.modelBlocks
     .map(withoutServerFields)
     .filter((block) => isReadableBlock(block) && !SERVER_BLOCKS.has(block.type))
-    // Only the submit handler marks a form as sent.
     .map((block) => (block.type === 'dynamic_form' ? { ...block, status: 'pending' } : block));
   const seed: unknown[] =
     written.length > 0 ? written : draft ? [{ type: 'text', text: draft }] : [];
@@ -185,8 +186,6 @@ export function shapeCandidateBlocks(input: ShapeCandidateInput): ShapeCandidate
     input.userMessage,
     { attachedContext: input.attachedContext ?? [], rawModelBlocks: seed }
   );
-  // A `visual` hint whose card was built has done its work. Left in, it would count as an ungrounded
-  // block and send the answer to the model safety check, as a hint without a card still does.
   const isUsedHint = (block: { type: string; kind?: unknown }) =>
     block.type === 'visual' &&
     hydrated.some((card) => card.type === block.kind && isHydratedBlock(card));

@@ -4,6 +4,7 @@ import {
   canSkipStructuredSynth,
   shapeCandidateBlocks,
   textOfBlocks,
+  finalizeResponseBlocks,
 } from './dashboardAssistantResponseShape.ts';
 
 Deno.test('canSkipStructuredSynth is true when hydrators have input', () => {
@@ -103,6 +104,23 @@ Deno.test('shapeCandidateBlocks - a broken block is dropped, not the whole answe
     });
     assertEquals(blocks, [{ type: 'text', text: 'Here is the booking.' }]);
     assertEquals(grounded, true);
+  }
+});
+
+Deno.test('shapeCandidateBlocks - a booking date that is not text does not lose the answer', () => {
+  for (const dates of [{ checkIn: 20270105 }, { checkOut: 20270107 }]) {
+    const card = { type: 'booking_card', bookingId: 'b1', guestName: 'Sample Guest', ...dates };
+    const { blocks } = shapeCandidateBlocks({
+      modelBlocks: [card, { type: 'text', text: 'Here is the booking.' }],
+      draftText: '',
+      toolResults: [],
+      groundingText: '',
+      userMessage: 'Show the booking',
+    });
+    assertEquals(
+      finalizeResponseBlocks({ blocks, toolResults: [], userMessage: 'Show the booking' }),
+      [{ type: 'text', text: 'Here is the booking.' }]
+    );
   }
 });
 

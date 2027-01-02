@@ -146,7 +146,6 @@ Deno.test('Claude tool_use blocks come back as Gemini-shaped calls; thinking is 
     { text: 'Let me check.' },
     {
       functionCall: { name: 'get_booking', args: { bookingId: 'B1' } },
-      // The exact string matters: Gemini refuses any other made-up signature.
       thoughtSignature: 'context_engineering_is_the_way_to_go',
     },
   ]);

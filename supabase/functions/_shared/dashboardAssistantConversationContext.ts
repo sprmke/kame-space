@@ -25,6 +25,7 @@ export type ConversationMessageRow = {
 };
 
 const MAX_PRIOR_MESSAGES = 16;
+const MAX_CHECKED_PLANS = 100;
 const MAX_SUMMARY_CHARS = 1800;
 const MAX_ASSISTANT_SNIPPET = 320;
 /** Shared by the steps of a plan, so a long first step leaves room for the others. */
@@ -47,8 +48,6 @@ export function assistantBlocksToSnippet(blocks: unknown): string {
     } else if (rec.type === 'action_confirmation' && asText(rec.summary)) {
       parts.push(asText(rec.summary));
     } else if (rec.type === 'action_plan' && Array.isArray(rec.steps)) {
-      // Only what was offered or cancelled: a stored card is not proof of what ran, and the outcome
-      // of a plan the host confirmed is a text block of its own.
       const offer = rec.status === 'cancelled' ? 'Cancelled by the host' : 'Offered for review';
       const steps = (rec.steps as Array<{ summary?: unknown } | null>)
         .map((step) => asText(step?.summary))
@@ -120,14 +119,10 @@ function messageSnippet(row: ConversationMessageRow): string {
     if (text && attachmentNote) return `${text}\n${attachmentNote}`;
     return text || attachmentNote;
   }
-  // The blocks are what the host was shown. `content_text` of an older row can hold a draft the
-  // safety check refused, and the chat never shows it, so it is not read here.
-  // Titles and button labels skip that check, so they stand in only when nothing else was shown.
+  // Not `content_text`: on an older row it can hold a draft the safety check refused.
   const blocks = Array.isArray(row.blocks) ? row.blocks : [];
   const said = blocks.filter((block) => CHECKED_BLOCKS.has(block?.type));
   const plans = blocks.filter((block) => block?.type === 'action_plan');
-  // The result of a plan is the last text of its message. It goes first and the plan itself last,
-  // so the result is never the part that is cut off.
   const checked = plans.length > 0 ? [...said.slice(-1), ...said.slice(0, -1), ...plans] : said;
   return assistantBlocksToSnippet(checked) || assistantBlocksToSnippet(blocks);
 }
@@ -281,7 +276,9 @@ async function withRealPlans(
   const { data, error } = await sb
     .from('ai_dashboard_assistant_action_plans')
     .select('id')
-    .eq('conversation_id', conversationId);
+    .eq('conversation_id', conversationId)
+    .order('created_at', { ascending: false })
+    .limit(MAX_CHECKED_PLANS);
   if (error) {
     console.warn('[conversation-context] could not check the plans of this chat:', error.message);
   }

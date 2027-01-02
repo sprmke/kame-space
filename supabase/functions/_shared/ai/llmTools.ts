@@ -167,10 +167,7 @@ function parseModelParts(json: unknown): GeminiContentPart[] {
     (json as { candidates?: Array<{ content?: { parts?: unknown[] } }> }).candidates ?? [];
   const rawParts = (candidates[0]?.content?.parts ?? []) as Array<Record<string, unknown>>;
 
-  // Gemini requires a signature on the first functionCall of a round and refuses the next round
-  // without it. It signs that part itself, but a round can come back unsigned (seen live on
-  // gemini-2.5-flash), and only then does the first call get Google's skip-validation value.
-  // Later calls stay as they came.
+  // Gemini refuses a round whose first call is unsigned, so that call gets Google's skip value.
   let firstCall = true;
   const out: GeminiContentPart[] = [];
   for (const part of rawParts) {
@@ -288,7 +285,6 @@ async function readable(
     return parse(json);
   } catch (err) {
     if (err instanceof AiProviderError) throw err;
-    // The vendor charged for it, so what it used still counts.
     const usage = provider === 'gemini' ? extractGeminiUsage(json ?? {}) : claudeUsage(json);
     throw emptyResponse(provider, `${provider} sent an unreadable answer`, usage);
   }
@@ -447,7 +443,6 @@ export async function generateWithTools(req: LlmToolRequest): Promise<LlmToolRes
           hasOtherModel: ctx.hasOtherModel,
         }).catch((err) => meterFailedStep(step, err)),
       {
-        // The caller's time runs from the call, not from the end of the quota check.
         deadlineMs: Math.min(
           config.deadlineMs,
           (req.deadlineMs ?? Infinity) - (Date.now() - started)
@@ -475,8 +470,7 @@ export async function generateWithTools(req: LlmToolRequest): Promise<LlmToolRes
     inputTokens: value.inputTokens,
     outputTokens: value.outputTokens,
   };
-  // A host never pays more than the feature's own Gemini model would cost: not for another vendor,
-  // and not for a dearer Gemini retry model.
+  // A host never pays more than the feature's own Gemini model would cost.
   const geminiTokens =
     raw.provider !== 'gemini'
       ? geminiToolTokenFloor(turn, value)
@@ -550,8 +544,7 @@ export async function generateStructuredViaTool<T>(
   let creditsConsumed = result.creditsConsumed;
 
   // One retry when the model skipped the call or returned arguments that don't match the
-  // schema — a transient slip, not worth failing the whole turn over. The retry skips the
-  // response cache, which holds the bad first answer.
+  // schema — a transient slip, not worth failing the whole turn over.
   if (!parsed.success) {
     result = await call(undefined);
     creditsConsumed += result.creditsConsumed;

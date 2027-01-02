@@ -305,11 +305,9 @@ Deno.test('a strict override (evals) never brings back a provider it does not li
   };
   enforceChainOverrides(true);
   try {
-    // Lenient, the Gemini tool-loop retry step stays in and an unusable override is ignored.
     assertEquals(chainOf('inbox_auto_reply', 'openai'), ['openai']);
     assertEquals(chainOf('dashboard_assistant_complex', 'openai'), ['openai']);
     assertEquals(chainOf('marketing_caption', 'nonsense'), []);
-    // Without an override the switch changes nothing.
     withEnv({}, () => {
       assertEquals(getModelConfig('marketing_caption').chain.length > 1, true);
     });

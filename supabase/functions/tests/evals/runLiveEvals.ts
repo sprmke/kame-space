@@ -95,7 +95,6 @@ import {
   scoreTrajectory,
 } from './trajectoryEval.ts';
 
-// A call the chosen providers cannot serve fails its case instead of being scored on another one.
 enforceChainOverrides(true);
 
 type SuiteResult = { suite: string; gate: number; cases: CaseResult[] };

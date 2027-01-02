@@ -25,7 +25,6 @@ const KEY_ENVS = [
 async function withKeys(keys: Record<string, string>, fn: () => Promise<void>) {
   const saved = Object.fromEntries(KEY_ENVS.map((name) => [name, Deno.env.get(name)]));
   for (const name of KEY_ENVS) Deno.env.delete(name);
-  // The tool loop follows a chain override in evals only, and these tests use one as evals do.
   enforceChainOverrides(true);
   for (const [name, value] of Object.entries(keys)) Deno.env.set(name, value);
   resetKeyRotationForTests();
@@ -774,7 +773,6 @@ async function billedRound(
         if (url.includes('/rpc/increment_ai_provider_usage_daily')) {
           spend.push([body.p_provider, body.p_cost_usd > 0]);
         }
-        // A small credit unit, so rounding up to whole credits hides no difference.
         return Promise.resolve(
           Response.json(
             url.includes('global_settings') ? [{ id: 1, credit_unit_usd: 0.000001 }] : []
@@ -808,7 +806,6 @@ const claudeAnswer = (content: unknown[]) =>
 
 Deno.test('a tool round on Claude never costs a host more than on Gemini', async () => {
   const text = 'v'.repeat(100);
-  // What Gemini counts for this request at about 4 characters per token.
   const gemini = await billedRound({ GEMINI_API_KEY: 'g1' }, () =>
     Response.json({
       candidates: [{ content: { parts: [{ text }] } }],
@@ -855,7 +852,6 @@ for (const [name, broken] of [
           })
         : noCall()
     ).finally(() => Deno.env.delete('AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT'));
-    // Gemini answered; it has no cap, so only Claude's spend is recorded.
     assertEquals(spend, [['anthropic', true]]);
   });
 }

@@ -115,7 +115,6 @@ export async function runTrajectory(input: {
   let stoppedBy: TrajectoryResult['stoppedBy'] = 'no_more_calls';
 
   for (let round = 0; round < maxRounds; round++) {
-    // No second try: when the whole provider chain fails, production ends the turn there too.
     const res = await generateWithTools({
       feature: input.feature,
       prompt: input.prompt,

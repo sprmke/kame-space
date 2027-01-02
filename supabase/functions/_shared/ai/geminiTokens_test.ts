@@ -64,6 +64,5 @@ Deno.test('geminiToolTokenFloor - counts history, tools and calls, not JSON punc
     },
     { text: null, toolCalls: [{ name: 'c'.repeat(5), arguments: { k: true } }] }
   );
-  // 100 + 50 + (4+6+4+2+2) + (4+4+8+4+2+2) + (4+4+11+20+10) = 241 characters and one image.
   assertEquals(floor, { inputTokens: 48 + 256, outputTokens: 4 });
 });
