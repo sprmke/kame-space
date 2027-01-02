@@ -8,6 +8,7 @@
 
 import { DatabaseService } from '../_shared/databaseService.ts';
 import { jsonResponse, parsePageLimit } from '../_shared/httpResponse.ts';
+import { markParkingPaymentsUnderReview } from '../_shared/manualPaymentDetails.ts';
 import {
   resolveAssignedListingIdsForOrgUser,
   verifyParkingTeamAccess,
@@ -126,5 +127,7 @@ serveAuthenticated('list-bookings', async (req) => {
     expandImportedBatch,
   });
 
-  return jsonResponse(req, { success: true, data: rows, total, page, limit });
+  const data = await markParkingPaymentsUnderReview(rows);
+
+  return jsonResponse(req, { success: true, data, total, page, limit });
 });

@@ -4,6 +4,7 @@
  * candidates are exhausted, flips the booking to `NO_HOST_AVAILABLE`.
  */
 
+import { hasOpenManualReceipt } from './manualPaymentDetails.ts';
 import { createServiceClient } from './orgAuth.ts';
 import { verifyCronSecret } from './cronSecretGate.ts';
 import {
@@ -269,10 +270,18 @@ export async function runExpireParkingPayments(): Promise<Record<string, unknown
       // releasing the slot; if the money is already in, fulfill instead (M-3).
       const { data: pendingTxn } = await supabase
         .from('parking_payment_transactions')
-        .select('id, provider_reference')
+        .select('id, provider, provider_reference')
         .eq('booking_id', bookingId)
         .eq('status', 'pending')
         .maybeSingle();
+      // A receipt under review pauses the window (the deadline is normally cleared on submit;
+      // this covers a submit that raced the cron).
+      if (
+        pendingTxn?.provider === 'manual' &&
+        (await hasOpenManualReceipt('parking_booking', String(pendingTxn.id)))
+      ) {
+        continue;
+      }
       if (pendingTxn?.provider_reference) {
         const state = await getPaymongoProviderPaymentState(String(pendingTxn.provider_reference));
         if (state === 'paid') {

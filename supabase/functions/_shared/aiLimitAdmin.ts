@@ -723,7 +723,9 @@ export async function loadMatrix(filters: MatrixFilters): Promise<{
     sb.from('ai_platform_org_settings').select('organization_id, enabled').limit(50_000),
     sb
       .from('ai_platform_usage_daily')
-      .select('organization_id, usage_date, call_count, estimated_cost_usd, credits_consumed')
+      .select(
+        'organization_id, usage_date, call_count, estimated_cost_usd, charged_cost_usd, credits_consumed'
+      )
       .gte('usage_date', monthStartUtc())
       .limit(200_000),
   ]);
@@ -749,7 +751,7 @@ export async function loadMatrix(filters: MatrixFilters): Promise<{
     u.monthCredits += Number(r.credits_consumed ?? 0);
     if (r.usage_date === today) {
       u.todayCalls += Number(r.call_count ?? 0);
-      u.todayCostUsd += Number(r.estimated_cost_usd ?? 0);
+      u.todayCostUsd += Number(r.charged_cost_usd ?? 0);
     }
     usage.set(id, u);
   }

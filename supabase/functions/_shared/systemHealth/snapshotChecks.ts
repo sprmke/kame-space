@@ -1,3 +1,7 @@
+import type { BreakerTripCode } from '../ai/breakerReport.ts';
+import type { ProviderSpend } from '../ai/providerBudget.ts';
+import type { AiProviderStatus, AiProviderTraffic } from '../ai/providerHealth.ts';
+import type { AiProvider, ProviderId } from '../ai/providers.ts';
 import {
   SCHEDULED_JOBS,
   vaultSecretName,
@@ -76,16 +80,7 @@ export type SystemHealthSnapshot = {
       org_slug: string | null;
     }>;
   } | null;
-  ai_providers?: Record<
-    string,
-    {
-      calls: number;
-      errors: number;
-      rate_limited: number;
-      auth: number;
-      last_error_at: string | null;
-    }
-  >;
+  ai_providers?: Record<string, AiProviderTraffic>;
   email?: {
     bounced_7d: number;
     complained_7d: number;
@@ -168,7 +163,10 @@ export function evaluateDatabase(
     secretPairsByEnv.set(job.secretEnv, { env: job.secretEnv, label: job.label });
   }
   if (!secretPairsByEnv.has('PUSH_FANOUT_SECRET')) {
-    secretPairsByEnv.set('PUSH_FANOUT_SECRET', { env: 'PUSH_FANOUT_SECRET', label: 'Push fan-out' });
+    secretPairsByEnv.set('PUSH_FANOUT_SECRET', {
+      env: 'PUSH_FANOUT_SECRET',
+      label: 'Push fan-out',
+    });
   }
   const secretPairs = [...secretPairsByEnv.values()];
   for (const pair of secretPairs) {
@@ -282,53 +280,151 @@ export function evaluatePlatformPosture(
   return checks;
 }
 
-const AI_CONSOLES: Record<string, string> = {
-  gemini: 'https://aistudio.google.com/apikey',
-  groq: 'https://console.groq.com/keys',
+const AI_VENDORS: Record<AiProvider, { label: string; features: string[]; console?: string }> = {
+  anthropic: {
+    label: 'Claude',
+    features: ['AI credits, used first'],
+    console: 'https://platform.claude.com/settings/keys',
+  },
+  openai: {
+    label: 'OpenAI',
+    features: ['AI credits, used first'],
+    console: 'https://platform.openai.com/api-keys',
+  },
+  opencode_go: {
+    label: 'OpenCode Go',
+    features: ['Off unless a chain lists it'],
+  },
+  gemini: {
+    label: 'Gemini',
+    features: ['All AI features'],
+    console: 'https://aistudio.google.com/apikey',
+  },
+  groq: {
+    label: 'Groq',
+    features: ['AI fallback'],
+    console: 'https://console.groq.com/keys',
+  },
 };
 
-/** Real-traffic provider errors (24h). Catches exhausted quotas the free probes cannot see. */
-export function evaluateAiProviders(snapshot: SystemHealthSnapshot): HealthCheck[] {
+const POOL_LABELS: Partial<Record<ProviderId, string>> = {
+  gemini_paid: 'Paid key',
+  gemini_free: 'Free keys',
+};
+
+const TRIP_REASONS: Record<BreakerTripCode, string> = {
+  auth: 'key rejected',
+  quota_exhausted: 'credits or quota used up',
+  rate_limited: 'rate limited',
+  timeout: 'timeouts',
+  network: 'network errors',
+  provider_error: 'provider errors',
+};
+
+const manilaTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString('en-US', {
+    timeZone: 'Asia/Manila',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
+function breakerDetails(statuses: AiProviderStatus[]): string[] {
+  const details = statuses.flatMap(({ provider, breaker, lastTrip }) => {
+    if (!lastTrip) return [];
+    const pool = POOL_LABELS[provider] ? `${POOL_LABELS[provider]}: ` : '';
+    const reason = TRIP_REASONS[lastTrip.code];
+    return breaker === 'open'
+      ? `${pool}breaker open until ${manilaTime(lastTrip.downUntil)} (${reason})`
+      : `${pool}breaker closed, last opened ${manilaTime(lastTrip.at)} (${reason})`;
+  });
+  return details.length > 0 || statuses.length === 0 ? details : ['breaker closed'];
+}
+
+function spendDetail({ cycleStart, spentUsd, capUsd }: ProviderSpend): string {
+  const since = new Date(cycleStart).toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+  });
+  const cap = capUsd === null ? '' : ` of $${capUsd.toFixed(2)}`;
+  return `$${spentUsd.toFixed(2)}${cap} spent since ${since}`;
+}
+
+/**
+ * Real-traffic provider errors (24h), spend this credit cycle and breaker state. Catches exhausted
+ * quotas and credits the free probes cannot see.
+ */
+export function evaluateAiProviders(
+  snapshot: SystemHealthSnapshot,
+  statuses: AiProviderStatus[]
+): HealthCheck[] {
   if (!snapshot.ai_providers) return [];
-  return (['gemini', 'groq'] as const).map((provider): HealthCheck => {
-    const stats = snapshot.ai_providers?.[provider];
-    const label = provider === 'gemini' ? 'Gemini calls (24h)' : 'Groq calls (24h)';
+  return (Object.keys(AI_VENDORS) as AiProvider[]).map((vendor): HealthCheck => {
+    const { label, features, console } = AI_VENDORS[vendor];
+    const stats = snapshot.ai_providers?.[vendor];
+    const own = statuses.filter((s) => s.vendor === vendor);
     const base = {
-      id: `traffic.ai.${provider}`,
+      id: `traffic.ai.${vendor}`,
       category: 'integrations' as const,
       group: 'AI',
-      label,
-      features: provider === 'gemini' ? ['All AI features'] : ['AI fallback'],
+      label: `${label} calls (24h)`,
+      features,
       fixHref: '/admin/ai?tab=usage',
     };
-    if (!stats || stats.calls === 0) return { ...base, status: 'off', detail: 'No calls' };
-    const errorRate = stats.errors / stats.calls;
-    const parts = [`${stats.calls} calls`, `${stats.errors} failed`];
-    if (stats.rate_limited) parts.push(`${stats.rate_limited} rate limited`);
-    if (stats.auth) parts.push(`${stats.auth} key rejected`);
-    const detail = parts.join(', ');
-    if (stats.auth > 0) {
+    const isCreditProvider = vendor !== 'gemini' && vendor !== 'groq';
+    if (isCreditProvider && own.length === 0) {
+      return { ...base, status: 'off', detail: 'Not configured' };
+    }
+
+    const parts = !stats
+      ? [isCreditProvider ? 'Calls could not be read' : 'No calls']
+      : stats.calls === 0
+        ? ['No calls']
+        : [`${stats.calls} calls`, `${stats.errors} failed`];
+    if (stats?.rate_limited) parts.push(`${stats.rate_limited} rate limited`);
+    if (stats?.auth) parts.push(`${stats.auth} key rejected`);
+    const spend = stats?.spend;
+    if (spend) parts.push(spendDetail(spend));
+    const detail = [...parts, ...breakerDetails(own)].join(', ');
+
+    const openReasons = own.flatMap((s) => (s.breaker === 'open' ? [s.lastTrip.code] : []));
+    if (stats?.auth || openReasons.includes('auth')) {
       return {
         ...base,
         status: 'error',
         detail,
         hint: 'A key was rejected. Run live checks to find which one.',
-        manageHref: AI_CONSOLES[provider],
+        manageHref: console,
       };
     }
-    if (stats.rate_limited > 0 || errorRate > 0.1) {
+    if (spend && spend.capUsd !== null && spend.spentUsd >= spend.capUsd) {
       return {
         ...base,
         status: 'warn',
         detail,
-        hint:
-          stats.rate_limited > 0
-            ? 'Quota or rate limit reached. Add a key or raise the quota.'
-            : undefined,
-        manageHref: AI_CONSOLES[provider],
+        hint: 'Budget cap reached. Skipped until the next credit cycle.',
       };
     }
-    return { ...base, status: 'ok', detail };
+    const rateLimited = Boolean(stats?.rate_limited);
+    if (rateLimited || openReasons.length > 0 || (stats && stats.errors / stats.calls > 0.1)) {
+      const outOfQuota =
+        rateLimited ||
+        openReasons.includes('quota_exhausted') ||
+        openReasons.includes('rate_limited');
+      return {
+        ...base,
+        status: 'warn',
+        detail,
+        hint: outOfQuota
+          ? 'Quota or rate limit reached. Add a key or raise the quota.'
+          : openReasons.length > 0
+            ? 'Skipped for now. The next provider answers until it recovers.'
+            : undefined,
+        manageHref: console,
+      };
+    }
+    if (!stats) return { ...base, status: isCreditProvider ? 'unknown' : 'off', detail };
+    return { ...base, status: stats.calls === 0 ? 'off' : 'ok', detail };
   });
 }
 

@@ -58,7 +58,7 @@ export function SuperAdminPage({
             {errorMessage ?? `Could not load ${title.toLowerCase()}.`}
           </p>
           {onRetry ? (
-            <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+            <Button type="button" variant="outline" size="sm" className="min-h-[44px]" onClick={onRetry}>
               <RotateCw className="size-4" aria-hidden />
               Retry
             </Button>

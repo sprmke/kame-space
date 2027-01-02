@@ -7,7 +7,7 @@
 
 import { z } from 'zod';
 
-import { generateStructured } from './ai/llmClient.ts';
+import { generateStructured, type LlmBilling } from './ai/llmClient.ts';
 import { definePrompt } from './ai/prompt.ts';
 import { wrapUntrusted } from './ai/untrusted.ts';
 import { assertOrgAndPropertyAiQuota, type AiActorType } from './aiUsageService.ts';
@@ -101,9 +101,11 @@ export type GenerateMarketingThemeInput = {
   actorType?: AiActorType;
 };
 
+type ThemePromptInput = Pick<GenerateMarketingThemeInput, 'prompt' | 'propertyName' | 'brandColor'>;
+
 export type GeneratedMarketingTheme = { name: string; tokens: MarketingThemeTokens };
 
-function userPrompt(input: GenerateMarketingThemeInput): string {
+function userPrompt(input: ThemePromptInput): string {
   const lines = [
     `Property: ${wrapUntrusted('property_name', input.propertyName, 120)}`,
     `Host description: ${wrapUntrusted('host_prompt', input.prompt, 300)}`,
@@ -134,6 +136,21 @@ export async function generateMarketingTheme(
   input: GenerateMarketingThemeInput
 ): Promise<GeneratedMarketingTheme> {
   await assertOrgAndPropertyAiQuota(input.organizationId, input.propertyId, FEATURE);
+  const raw = await draftMarketingTheme(input, {
+    organizationId: input.organizationId,
+    propertyId: input.propertyId,
+    actorUserId: input.actorUserId ?? null,
+    actorType: input.actorType ?? 'staff',
+    quotaChecked: true,
+  });
+  return parseGeneratedTheme(raw);
+}
+
+/** The model call after the caller has checked quota; returns the raw theme object. */
+export async function draftMarketingTheme(
+  input: ThemePromptInput,
+  billing: LlmBilling
+): Promise<z.infer<typeof responseContract>> {
   const result = await generateStructured({
     feature: FEATURE,
     prompt: MARKETING_THEME_PROMPT,
@@ -143,13 +160,7 @@ export async function generateMarketingTheme(
     schema: responseContract,
     jsonSchema: RESPONSE_SCHEMA as unknown as Record<string, unknown>,
     cache: {},
-    billing: {
-      organizationId: input.organizationId,
-      propertyId: input.propertyId,
-      actorUserId: input.actorUserId ?? null,
-      actorType: input.actorType ?? 'staff',
-      quotaChecked: true,
-    },
+    billing,
   });
-  return parseGeneratedTheme(result.data);
+  return result.data;
 }

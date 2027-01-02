@@ -9,8 +9,7 @@ import {
 } from './opsReport.ts';
 import { fetchSentryIssues } from './opsReportSentry.ts';
 import { sendResendEmail } from './sendResendEmail.ts';
-import { collectSystemHealthChecks } from './systemHealth/collect.ts';
-import type { SystemHealthSnapshot } from './systemHealth/snapshotChecks.ts';
+import { collectSystemHealthChecks, loadSystemHealthSnapshot } from './systemHealth/collect.ts';
 import { isProductionEnv } from './systemHealth/types.ts';
 
 const MANILA_OFFSET_MS = 8 * 60 * 60 * 1000;
@@ -99,8 +98,8 @@ export async function generateOpsReport(input: {
   const environment: OpsEnvironment = isProductionEnv(env) ? 'production' : 'non-production';
   const { periodStart, periodEnd } = opsReportPeriod({ periodKind: input.periodKind, now });
 
-  const [snapshotResult, capacityResult, metricsResult] = await Promise.all([
-    supabase.rpc('get_system_health_snapshot'),
+  const [snapshot, capacityResult, metricsResult] = await Promise.all([
+    loadSystemHealthSnapshot(supabase),
     supabase.rpc('get_system_health_capacity'),
     supabase.rpc('get_ops_weekly_metrics', {
       p_since: periodStart,
@@ -108,10 +107,6 @@ export async function generateOpsReport(input: {
     }),
   ]);
 
-  if (snapshotResult.error) {
-    throw new Error(`health snapshot failed: ${snapshotResult.error.message}`);
-  }
-  const snapshot = snapshotResult.data as SystemHealthSnapshot;
   const { checks } = collectSystemHealthChecks({
     snapshot,
     get: env,

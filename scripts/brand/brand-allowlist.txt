@@ -58,6 +58,7 @@ ui/e2e/features/assistant/shared/assistantLiveLocalHarness.ts  # local seed tena
 ui/e2e/features/parking/shared/parkingLiveLocalHarness.ts  # local seed tenant
 ui/e2e/features/guest-form/guestFlowVisualCapture.spec.ts  # local seed tenant (capture harness)
 docs/workflow/in-progress/guest-flow-ux-audit/README.md  # audit quotes the seed slugs
+.agents/skills/verify-kame-space/**  # verify skill drives the local seed tenant
 
 # K-12 legacy redirect / slug fixtures
 ui/vercel.json  # legacy slug redirect destinations

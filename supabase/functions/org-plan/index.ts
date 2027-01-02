@@ -11,6 +11,11 @@ import { reconcilePendingOrgPaymentTransaction } from '../_shared/orgPaymentReco
 import { buildOrgPaymentQuote } from '../_shared/orgBillingContext.ts';
 import { getLedgerBalancePhp } from '../_shared/orgBillingLedger.ts';
 import { getPlatformPaymentSettings } from '../_shared/platformPaymentSettings.ts';
+import { paymentModeFromSettings } from '../_shared/manualPaymentDetails.ts';
+import {
+  buildManualOrgCheckout,
+  type ManualOrgCheckout,
+} from '../_shared/orgSubscriptionCheckout.ts';
 import { getActiveOrgSubscription } from '../_shared/planEntitlements.ts';
 import { parsePlanFeatures } from '../_shared/planFeatures.ts';
 import {
@@ -107,13 +112,13 @@ serveAuthenticated('org-plan', async (req) => {
   }
 
   const sub = await getActiveOrgSubscription(organizationId);
+  const settings = await getPlatformPaymentSettings();
 
   let subscription: Record<string, unknown> | null = null;
   let assignedPropertyIds: string[] = [];
   let upcomingPayment: Record<string, unknown> | null = null;
 
   if (sub) {
-    const settings = await getPlatformPaymentSettings();
     const scheduledPlan = sub.scheduledPlanId
       ? (plans ?? []).find((row) => row.id === sub.scheduledPlanId)
       : null;
@@ -196,6 +201,29 @@ serveAuthenticated('org-plan', async (req) => {
     .limit(1)
     .maybeSingle();
 
+  const paymentMode = paymentModeFromSettings(settings);
+  let manualPayment: (ManualOrgCheckout & { planId: string; purpose: string | null }) | null = null;
+  if (canViewBilling) {
+    const { data: manualRow } = await supabase
+      .from('org_payment_transactions')
+      .select('id, amount, expires_at, plan_id, purpose')
+      .eq('organization_id', organizationId)
+      .eq('status', 'pending')
+      .eq('provider', 'manual')
+      .maybeSingle();
+    if (manualRow) {
+      manualPayment = {
+        ...(await buildManualOrgCheckout({
+          id: manualRow.id as string,
+          amount: manualRow.amount as number,
+          expires_at: (manualRow.expires_at as string | null) ?? null,
+        })),
+        planId: manualRow.plan_id as string,
+        purpose: (manualRow.purpose as string | null) ?? null,
+      };
+    }
+  }
+
   let transactionsQuery = supabase
     .from('org_payment_transactions')
     .select(TRANSACTION_SELECT)
@@ -267,5 +295,7 @@ serveAuthenticated('org-plan', async (req) => {
     pendingCheckoutPlanId: (pendingCheckout?.plan_id as string | null) ?? null,
     pendingCheckoutExpiresAt: (pendingCheckout?.expires_at as string | null) ?? null,
     pendingCheckoutPurpose: (pendingCheckout?.purpose as string | null) ?? null,
+    paymentMode,
+    manualPayment,
   });
 });

@@ -174,6 +174,7 @@ import {
   readJsonBody,
   requireHttpMethod,
 } from '../_shared/httpResponse.ts';
+import { HOST_FACING_GENERIC } from '../_shared/hostFacingError.ts';
 import {
   PlanFeatureRequiredError,
   requireOrgFeature,
@@ -190,6 +191,8 @@ import {
   estimateHistoryTokens,
   fitHistoryToTokenBudget,
 } from '../_shared/ai/contextBudget.ts';
+import { aiErrorResponse, aiFailureMessage } from '../_shared/ai/aiErrorResponse.ts';
+import { isAiGatewayError } from '../_shared/ai/llmClient.ts';
 import { redactSensitiveFields } from '../_shared/ai/redact.ts';
 import { inlineUntrusted } from '../_shared/ai/untrusted.ts';
 import {
@@ -1715,9 +1718,11 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
                 message:
                   aiBlocker === 'platform'
                     ? AI_OFF_BY_PLATFORM_MESSAGE
-                    : err instanceof Error
-                      ? err.message
-                      : 'Turn failed',
+                    : isAiGatewayError(err)
+                      ? aiFailureMessage(err, HOST_FACING_GENERIC)
+                      : err instanceof Error
+                        ? err.message
+                        : 'Turn failed',
                 ...(aiBlocker ? { aiBlocker } : {}),
               });
               try {
@@ -1780,6 +1785,9 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         },
         503
       );
+    }
+    if (isAiGatewayError(err)) {
+      return aiErrorResponse(req, err, 'dashboard-assistant-chat', HOST_FACING_GENERIC);
     }
     return handleEdgeError(req, err, 'dashboard-assistant-chat');
   }

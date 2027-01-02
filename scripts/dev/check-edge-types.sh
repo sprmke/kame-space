@@ -118,5 +118,11 @@ for shared in _shared/metaInbox*.ts _shared/socialInbox*.ts _shared/inboxAccess.
   [[ -f "$shared" && "$shared" != *_test.ts ]] && targets+=("$shared")
 done
 
+# Agent access: the token check sits in front of every function.
+targets+=(agent-tokens/index.ts agent-manifest/index.ts agent-summary/index.ts _shared/serveEdge.ts)
+for shared in _shared/agentAccess/*.ts; do
+  [[ "$shared" != *_test.ts ]] && targets+=("$shared")
+done
+
 echo "→ deno check (${#targets[@]} launch and cron edge modules)"
 deno check --allow-import "${targets[@]}"

@@ -12,7 +12,7 @@
 
 import { z } from 'zod';
 
-import { generateStructured } from './ai/llmClient.ts';
+import { generateStructured, type LlmBilling } from './ai/llmClient.ts';
 import { definePrompt } from './ai/prompt.ts';
 import type { AnalyticsBundle } from './analyticsService.ts';
 import { assertOrgAndPropertyAiQuota } from './aiUsageService.ts';
@@ -256,8 +256,7 @@ function shapeOutput(
   };
 }
 
-/** Attempt the AI pass. Returns null on any failure — caller shows the deterministic bundle only. */
-export async function maybeRunAnalyticsAiReview(args: {
+type AnalyticsAiReviewInput = {
   organizationId: string;
   propertyId: string;
   propertyName: string;
@@ -269,13 +268,36 @@ export async function maybeRunAnalyticsAiReview(args: {
    *  slugs the model is allowed to cite in `improvements[].articleSlugs`. Optional; omit or pass
    *  [] to skip article citation for this review. */
   playbookArticles?: AnalyticsPlaybookHint[];
-}): Promise<AnalyticsAiReviewResult | null> {
+};
+
+/** Attempt the AI pass. Returns null on any failure — caller shows the deterministic bundle only. */
+export async function maybeRunAnalyticsAiReview(
+  args: AnalyticsAiReviewInput
+): Promise<AnalyticsAiReviewResult | null> {
   try {
     await assertOrgAndPropertyAiQuota(args.organizationId, args.propertyId, FEATURE);
   } catch {
     return null;
   }
 
+  try {
+    return await runAnalyticsAiReview(args, {
+      organizationId: args.organizationId,
+      propertyId: args.propertyId,
+      actorType: 'system',
+      quotaChecked: true,
+    });
+  } catch (err) {
+    console.warn('[analyticsAiReview] AI pass failed:', (err as Error).message);
+    return null;
+  }
+}
+
+/** The model call and shaping, after the caller has checked quota. Throws on AI failure. */
+export async function runAnalyticsAiReview(
+  args: Omit<AnalyticsAiReviewInput, 'organizationId' | 'propertyId'>,
+  billing: LlmBilling
+): Promise<AnalyticsAiReviewResult> {
   const playbookArticles = args.playbookArticles ?? [];
   const validArticleSlugs = new Set(playbookArticles.map((a) => a.slug));
 
@@ -285,31 +307,21 @@ export async function maybeRunAnalyticsAiReview(args: {
     activitySummaries: args.activitySummaries,
     playbookArticles,
   });
-  try {
-    const result = await generateStructured({
-      feature: FEATURE,
-      prompt: ANALYTICS_REVIEW_PROMPT,
-      system,
-      user,
-      temperature: 0.4,
-      schema: AnalyticsReviewResponse,
-      jsonSchema: RESPONSE_SCHEMA,
-      billing: {
-        organizationId: args.organizationId,
-        propertyId: args.propertyId,
-        actorType: 'system',
-        quotaChecked: true,
-      },
-    });
-    return {
-      output: shapeOutput(result.data, args.orgSlug, args.propertySlug, validArticleSlugs),
-      creditsConsumed: result.creditsConsumed,
-      model: result.model,
-    };
-  } catch (err) {
-    console.warn('[analyticsAiReview] AI pass failed:', (err as Error).message);
-    return null;
-  }
+  const result = await generateStructured({
+    feature: FEATURE,
+    prompt: ANALYTICS_REVIEW_PROMPT,
+    system,
+    user,
+    temperature: 0.4,
+    schema: AnalyticsReviewResponse,
+    jsonSchema: RESPONSE_SCHEMA,
+    billing,
+  });
+  return {
+    output: shapeOutput(result.data, args.orgSlug, args.propertySlug, validArticleSlugs),
+    creditsConsumed: result.creditsConsumed,
+    model: result.model,
+  };
 }
 
 export type AnalyticsReviewRow = {

@@ -12,6 +12,7 @@
  * Plan:  docs/planning/NEW_FLOW_PLAN.md §3.2
  */
 
+import { refuseAgentToken } from './agentAccess/agentAuth.ts';
 import { createServiceClient } from './orgAuth.ts';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -47,6 +48,8 @@ function forbiddenResponse(message: string): Response {
  * return it directly.
  */
 export async function verifyAdminJwt(req: Request): Promise<AdminUser> {
+  refuseAgentToken(req);
+
   // 1. Extract JWT
   const authHeader = req.headers.get('Authorization');
   if (!authHeader?.startsWith('Bearer ')) {
