@@ -80,6 +80,39 @@ Deno.test('evaluateJobs: missing pg_cron is unknown', () => {
   );
 });
 
+Deno.test('evaluateJobs: heartbeat failure still warns when pg_cron is missing', () => {
+  assertEquals(
+    statusOf(
+      {
+        cronJobs: null,
+        heartbeats: [
+          beat('calendar-sync-cron', {
+            last_status: 'error',
+            consecutive_failures: 2,
+            last_error: 'Airbnb feed returned HTTP 502',
+          }),
+        ],
+        isProd: false,
+        now,
+      },
+      'calendar-sync-cron'
+    ),
+    'warn'
+  );
+  assertEquals(
+    statusOf(
+      {
+        cronJobs: null,
+        heartbeats: [beat('calendar-sync-cron', { last_status: 'error', consecutive_failures: 3 })],
+        isProd: false,
+        now,
+      },
+      'calendar-sync-cron'
+    ),
+    'error'
+  );
+});
+
 Deno.test('evaluateJobs: unscheduled job warns in prod, off in dev', () => {
   assertEquals(
     statusOf({ cronJobs: [], heartbeats: [], isProd: true, now }, 'sd-refund-cron'),
@@ -207,4 +240,15 @@ Deno.test('scheduled job entries are unique', () => {
     seen.add(job.fn);
   }
   assertEquals(duplicates, []);
+});
+
+Deno.test('evaluateJobs: a paused job with an old failure still says it is paused', () => {
+  const job = evaluateJobs({
+    cronJobs: [cron('sd-refund-cron', '*/15 * * * *', false)],
+    heartbeats: [beat('sd-refund-cron', { last_status: 'error', consecutive_failures: 1 })],
+    isProd: true,
+    now,
+  }).jobs.find((row) => row.fn === 'sd-refund-cron')!;
+  assertEquals(job.status, 'warn');
+  assertEquals(job.detail, 'Cron job paused. Last run failed');
 });

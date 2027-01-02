@@ -94,6 +94,42 @@ describe('installServiceWorkerErrorBridge', () => {
     expect(captureError).not.toHaveBeenCalled();
   });
 
+  it('skips service worker network and storage-eviction noise', async () => {
+    const worker = fakeServiceWorker();
+    vi.stubGlobal('navigator', { serviceWorker: worker });
+    const { installServiceWorkerErrorBridge } = await loadBridge();
+
+    installServiceWorkerErrorBridge();
+    worker.emit({
+      type: 'gfm:sw-error',
+      handler: 'unhandledrejection',
+      message: 'A network error occurred.',
+    });
+    worker.emit({
+      type: 'gfm:sw-error',
+      handler: 'global',
+      message: 'UnknownError: Database deleted by request of the user',
+    });
+
+    expect(captureError).not.toHaveBeenCalled();
+  });
+
+  it('skips a bare WebKit Load failed but captures a module load failure', async () => {
+    const worker = fakeServiceWorker();
+    vi.stubGlobal('navigator', { serviceWorker: worker });
+    const { installServiceWorkerErrorBridge } = await loadBridge();
+
+    installServiceWorkerErrorBridge();
+    worker.emit({ type: 'gfm:sw-error', handler: 'unhandledrejection', message: 'Load failed' });
+    worker.emit({
+      type: 'gfm:sw-error',
+      handler: 'global',
+      message: 'Importing a module script failed: workbox chunk load failed',
+    });
+
+    expect(captureError).toHaveBeenCalledTimes(1);
+  });
+
   it('falls back to safe labels when the payload is thin', async () => {
     const worker = fakeServiceWorker();
     vi.stubGlobal('navigator', { serviceWorker: worker });

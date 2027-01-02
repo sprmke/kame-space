@@ -127,7 +127,8 @@ Deno.test(
       {
         object: 'instagram',
         reason: 'missing_fields',
-        detail: 'App subscription for instagram is missing messaging_seen.',
+        detail:
+          'App subscription for instagram is missing messaging_seen. Fix manually in the Meta App Dashboard.',
       },
     ]);
   }

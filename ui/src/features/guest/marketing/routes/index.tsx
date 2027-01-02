@@ -5,6 +5,8 @@ import { Navigate, Route, useParams } from 'react-router-dom';
 import { guestAccountRoutes } from '@/features/guest/account/routes';
 import { MarketingLayoutShell } from '@/features/guest/marketing/shared/components/MarketingLayoutShell';
 
+import { lazyNamed } from '@/lib/lazyNamed';
+
 const ExplorePreviewPage = lazy(() =>
   import('@/features/guest/marketing/explore-preview/pages/ExplorePreviewPage').then((m) => ({
     default: m.ExplorePreviewPage,
@@ -92,10 +94,9 @@ const ParkingsLocationPage = lazy(() =>
 const PrivacyPage = lazy(() =>
   import('@/features/guest/marketing/pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage }))
 );
-const PropertiesListPage = lazy(() =>
-  import('@/features/guest/marketing/pages/PropertiesListPage').then((m) => ({
-    default: m.PropertiesListPage,
-  }))
+const PropertiesListPage = lazyNamed(
+  () => import('@/features/guest/marketing/pages/PropertiesListPage'),
+  'PropertiesListPage'
 );
 const PropertiesLocationPage = lazy(() =>
   import('@/features/guest/marketing/pages/PropertiesLocationPage').then((m) => ({

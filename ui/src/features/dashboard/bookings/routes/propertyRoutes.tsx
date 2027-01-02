@@ -13,21 +13,20 @@ import {
   PropertySettingsRouteSkeleton,
   PropertyTemplatesRouteSkeleton,
 } from '@/components/skeletons/RouteSkeletons';
+import { lazyNamed } from '@/lib/lazyNamed';
 
 const AdminSettingsPage = lazy(() =>
   import('@/features/dashboard/bookings/pages/AdminSettingsPage').then((m) => ({
     default: m.AdminSettingsPage,
   }))
 );
-const BookingDetailPage = lazy(() =>
-  import('@/features/dashboard/bookings/pages/BookingDetailPage').then((m) => ({
-    default: m.BookingDetailPage,
-  }))
+const BookingDetailPage = lazyNamed(
+  () => import('@/features/dashboard/bookings/pages/BookingDetailPage'),
+  'BookingDetailPage'
 );
-const BookingsListPage = lazy(() =>
-  import('@/features/dashboard/bookings/pages/BookingsListPage').then((m) => ({
-    default: m.BookingsListPage,
-  }))
+const BookingsListPage = lazyNamed(
+  () => import('@/features/dashboard/bookings/pages/BookingsListPage'),
+  'BookingsListPage'
 );
 const NotificationsPage = lazy(() =>
   import('@/features/dashboard/bookings/pages/NotificationsPage').then((m) => ({

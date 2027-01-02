@@ -23,22 +23,20 @@ import {
   OrgSettingsRouteSkeleton,
   OrgTeamRouteSkeleton,
 } from '@/components/skeletons/RouteSkeletons';
+import { lazyNamed } from '@/lib/lazyNamed';
 
 /** Shells pull in AdminLayout + every dashboard provider; keep them out of the guest entry chunk. */
-const OrgAdminShell = lazy(() =>
-  import('@/features/dashboard/org/components/OrgAdminShell').then((m) => ({
-    default: m.OrgAdminShell,
-  }))
+const OrgAdminShell = lazyNamed(
+  () => import('@/features/dashboard/org/components/OrgAdminShell'),
+  'OrgAdminShell'
 );
-const ParkingAdminShell = lazy(() =>
-  import('@/features/dashboard/org/components/ParkingAdminShell').then((m) => ({
-    default: m.ParkingAdminShell,
-  }))
+const ParkingAdminShell = lazyNamed(
+  () => import('@/features/dashboard/org/components/ParkingAdminShell'),
+  'ParkingAdminShell'
 );
-const PropertyAdminShell = lazy(() =>
-  import('@/features/dashboard/org/components/PropertyAdminShell').then((m) => ({
-    default: m.PropertyAdminShell,
-  }))
+const PropertyAdminShell = lazyNamed(
+  () => import('@/features/dashboard/org/components/PropertyAdminShell'),
+  'PropertyAdminShell'
 );
 
 function lazyShell(shell: ReactNode): ReactNode {
@@ -85,10 +83,9 @@ const OrgPropertiesPage = lazy(() =>
     default: m.OrgPropertiesPage,
   }))
 );
-const OrgSelectorPage = lazy(() =>
-  import('@/features/dashboard/org/pages/OrgSelectorPage').then((m) => ({
-    default: m.OrgSelectorPage,
-  }))
+const OrgSelectorPage = lazyNamed(
+  () => import('@/features/dashboard/org/pages/OrgSelectorPage'),
+  'OrgSelectorPage'
 );
 const OrgSettingsPage = lazy(() =>
   import('@/features/dashboard/org/pages/OrgSettingsPage').then((m) => ({

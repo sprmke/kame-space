@@ -9,6 +9,7 @@ import {
   META_INSTAGRAM_APP_WEBHOOK_FIELDS,
   META_WEBHOOK_SUBSCRIBED_FIELDS,
   metaInboxPublicBaseUrl,
+  metaWebhookVerifyToken,
 } from './metaInboxConfig.ts';
 import {
   getPageAccessToken,
@@ -19,8 +20,7 @@ import { socialInboxDb } from './socialInboxDb.ts';
 import type { SocialChannelConnectionRow } from './socialInboxTypes.ts';
 
 /** Stored on `social_channel_connections.error_message` — never a Graph dump. */
-const HOST_FACING_WEBHOOK_VERIFY_FAILED =
-  'Could not verify Meta. Try Fix connection in Channels.';
+const HOST_FACING_WEBHOOK_VERIFY_FAILED = 'Could not verify Meta. Try Fix connection in Channels.';
 const HOST_FACING_WEBHOOK_STILL_MISSING =
   'Live messages may not arrive. Try Fix connection in Channels.';
 
@@ -179,19 +179,28 @@ export function auditMetaAppSubscriptions(
   const normalize = (url: string | null) => (url ?? '').trim().replace(/\/+$/, '');
 
   for (const object of ['page', 'instagram'] as const) {
+    const manualNote = object === 'instagram' ? ' Fix manually in the Meta App Dashboard.' : '';
     const row = subscriptions.find((entry) => entry.object === object);
     if (!row) {
-      problems.push({ object, reason: 'missing', detail: `No app subscription for ${object}.` });
+      problems.push({
+        object,
+        reason: 'missing',
+        detail: `No app subscription for ${object}.${manualNote}`,
+      });
       continue;
     }
     if (!row.active) {
-      problems.push({ object, reason: 'inactive', detail: `App subscription for ${object} is off.` });
+      problems.push({
+        object,
+        reason: 'inactive',
+        detail: `App subscription for ${object} is off.${manualNote}`,
+      });
     }
     if (normalize(row.callbackUrl) !== normalize(opts.expectedCallbackUrl)) {
       problems.push({
         object,
         reason: 'wrong_callback_url',
-        detail: `App subscription for ${object} points at ${row.callbackUrl ?? '(none)'}.`,
+        detail: `App subscription for ${object} points at ${row.callbackUrl ?? '(none)'}.${manualNote}`,
       });
     }
     const missing = opts.requiredFields(object).filter((field) => !row.fields.includes(field));
@@ -199,7 +208,7 @@ export function auditMetaAppSubscriptions(
       problems.push({
         object,
         reason: 'missing_fields',
-        detail: `App subscription for ${object} is missing ${missing.join(', ')}.`,
+        detail: `App subscription for ${object} is missing ${missing.join(', ')}.${manualNote}`,
       });
     }
   }
@@ -207,12 +216,21 @@ export function auditMetaAppSubscriptions(
   return problems;
 }
 
+/** These URLs carry the app secret and Deno quotes the URL in network errors, so never rethrow them. */
+async function fetchAppSubscriptionsEdge(url: URL, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url.toString(), init);
+  } catch {
+    throw new Error('Meta app subscriptions request failed');
+  }
+}
+
 /** Read the app-level webhook subscriptions. Needs the app access token, not a Page token. */
 export async function fetchMetaAppSubscriptions(): Promise<MetaAppSubscription[]> {
   const { appId, appSecret } = getMetaAppCredentials();
   const url = new URL(`${META_GRAPH_BASE}/app/subscriptions`);
   url.searchParams.set('access_token', `${appId}|${appSecret}`);
-  const res = await fetch(url.toString());
+  const res = await fetchAppSubscriptionsEdge(url);
   const json = await parseMetaGraphJson(res);
   if (!res.ok) {
     throw new Error(
@@ -228,6 +246,59 @@ export async function fetchMetaAppSubscriptions(): Promise<MetaAppSubscription[]
     active: row.active !== false,
     fields: normalizeAppSubscriptionFields(row.fields),
   }));
+}
+
+/**
+ * Create or refresh the app-level `page` webhook subscription.
+ *
+ * Meta's `/{app-id}/subscriptions` edge only supports `page`; Instagram app subscriptions
+ * must be set in the App Dashboard, so drift there is reported for manual correction instead
+ * of retried here. App-level and Page-level subscriptions are separate: Page
+ * `subscribed_apps` can look complete while the app itself is missing fields or still
+ * pointing at a tunnel.
+ */
+export async function subscribeMetaAppWebhook(object: 'page'): Promise<void> {
+  const { appId, appSecret } = getMetaAppCredentials();
+  const verifyToken = metaWebhookVerifyToken();
+  const url = new URL(`${META_GRAPH_BASE}/${appId}/subscriptions`);
+  url.searchParams.set('object', object);
+  url.searchParams.set('callback_url', expectedMetaWebhookCallbackUrl());
+  url.searchParams.set('fields', META_WEBHOOK_SUBSCRIBED_FIELDS);
+  url.searchParams.set('verify_token', verifyToken);
+  url.searchParams.set('access_token', `${appId}|${appSecret}`);
+  const res = await fetchAppSubscriptionsEdge(url, { method: 'POST' });
+  const json = await parseMetaGraphJson(res);
+  if (!res.ok || json.success === false) {
+    const raw =
+      (json.error as { message?: string } | undefined)?.message ??
+      `Failed to subscribe Meta app webhooks for ${object}`;
+    throw new Error(raw);
+  }
+}
+
+/**
+ * Repair app-level `page` subscription drift found by {@link auditMetaAppSubscriptions}.
+ *
+ * Instagram app-level drift is left untouched for manual App Dashboard correction.
+ * Returns the objects re-subscribed and those that failed. Callers should re-audit after this.
+ */
+export async function reconcileMetaAppSubscriptions(
+  problems: MetaAppSubscriptionProblem[]
+): Promise<{ repaired: string[]; failed: Array<{ object: string; error: string }> }> {
+  if (!problems.some((problem) => problem.object === 'page')) {
+    return { repaired: [], failed: [] };
+  }
+  try {
+    await subscribeMetaAppWebhook('page');
+    return { repaired: ['page'], failed: [] };
+  } catch (error) {
+    return {
+      repaired: [],
+      failed: [
+        { object: 'page', error: error instanceof Error ? error.message : 'subscribe failed' },
+      ],
+    };
+  }
 }
 
 type MetaTokenDebugResult = {
@@ -279,14 +350,16 @@ export const META_OUTAGE_RECOVERY_HOURS = 72;
  * `meta_sync_state.watermark` only moves forward inside `meta_sync_finish`, so lowering it
  * once is a one-shot wide look-back rather than a permanently wider scan.
  */
-async function requestMetaOutageRecovery(
-  connection: SocialChannelConnectionRow
-): Promise<void> {
+async function requestMetaOutageRecovery(connection: SocialChannelConnectionRow): Promise<void> {
   const sb = socialInboxDb();
   const since = new Date(Date.now() - META_OUTAGE_RECOVERY_HOURS * 3_600_000).toISOString();
   const { error } = await sb
     .from('meta_sync_state')
-    .update({ next_run_at: new Date().toISOString(), watermark: since, updated_at: new Date().toISOString() })
+    .update({
+      next_run_at: new Date().toISOString(),
+      watermark: since,
+      updated_at: new Date().toISOString(),
+    })
     .eq('connection_id', connection.id);
   if (error) console.warn('[metaInboxWebhookHealth] outage recovery:', error.message);
 }

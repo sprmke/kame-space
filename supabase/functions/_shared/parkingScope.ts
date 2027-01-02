@@ -2,6 +2,7 @@
  * Resolve parking scope for admin edge handlers (org-owner access v1).
  */
 
+import { internalError } from './httpResponse.ts';
 import {
   createServiceClient,
   type OrgAccessContext,
@@ -230,7 +231,11 @@ export async function loadPublicParkingBySlug(slug: string) {
     .eq('status', 'ACTIVE')
     .maybeSingle();
 
-  if (error || !data) return null;
+  if (error) {
+    console.error('[parkingScope] public parking load failed:', error.message);
+    throw internalError('Failed to load public parking');
+  }
+  if (!data) return null;
 
   const parkingId = data.id as string;
   const [hostRates, platformSettings, overrideRows] = await Promise.all([

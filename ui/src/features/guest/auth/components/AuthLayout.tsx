@@ -1,30 +1,28 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 
 import { Link, Outlet, useLocation } from 'react-router-dom';
 
 import { MarketingBrandLogo } from '@/features/guest/marketing/shared/components/MarketingBrandLogo';
 
 import { ThemeToggle } from '@/components/theme/ThemeToggle';
+import { lazyNamed } from '@/lib/lazyNamed';
 import { platformCopyrightLine } from '@/lib/platformBranding';
 
 // Pulls in Remotion (video tour rendering) — this shell is imported eagerly by the
 // guest auth route tree, so keep the heavy player out of the main bundle.
-const HostWorkspaceSidePanel = lazy(() =>
-  import('@/features/guest/marketing/shared/components/HostWorkspaceSidePanel').then((m) => ({
-    default: m.HostWorkspaceSidePanel,
-  }))
+const HostWorkspaceSidePanel = lazyNamed(
+  () => import('@/features/guest/marketing/shared/components/HostWorkspaceSidePanel'),
+  'HostWorkspaceSidePanel'
 );
 
 // Guest showcase pulls in framer-motion scenes; load it beside the page, not in the shell.
-const GuestExperienceSidePanel = lazy(() =>
-  import('@/features/guest/auth/components/GuestExperienceSidePanel').then((m) => ({
-    default: m.GuestExperienceSidePanel,
-  }))
+const GuestExperienceSidePanel = lazyNamed(
+  () => import('@/features/guest/auth/components/GuestExperienceSidePanel'),
+  'GuestExperienceSidePanel'
 );
-const GuestExperienceMobileSection = lazy(() =>
-  import('@/features/guest/auth/components/GuestExperienceSidePanel').then((m) => ({
-    default: m.GuestExperienceMobileSection,
-  }))
+const GuestExperienceMobileSection = lazyNamed(
+  () => import('@/features/guest/auth/components/GuestExperienceSidePanel'),
+  'GuestExperienceMobileSection'
 );
 
 const HOST_AUTH_PREFIX = '/for-hosts/';
