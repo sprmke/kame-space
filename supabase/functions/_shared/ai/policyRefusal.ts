@@ -6,6 +6,7 @@
 import {
   ACCOUNT_ERROR_TYPES,
   AiProviderError,
+  POLICY_WORDS,
   UNREAD_BODY,
   type AiProvider,
 } from './llmTransport.ts';
@@ -40,9 +41,6 @@ const POLICY_VENDOR_CODES: ReadonlySet<string> = new Set([
   'moderation_blocked',
   'content_policy_violation',
 ]);
-
-const POLICY_WORDS =
-  /safety|moderation|responsible ai|prohibited|content_blocked|(content|usage)[ _]polic/i;
 
 /** How the vendors' own key, account and region errors begin. Any other 400, 401 or 403 may be about
  * the content, whatever words it uses. */
@@ -120,7 +118,6 @@ type GeminiAnswer = {
 function hasBlockSignal(json: unknown): boolean {
   const { promptFeedback, candidates } = (json as GeminiAnswer) ?? {};
   const ratings = [promptFeedback?.safetyRatings, candidates?.[0]?.safetyRatings];
-  // The message about a limited account names the use policy, but it is not about this prompt.
   const aboutAccount = candidates?.[0]?.finishReason === GEMINI_ACCOUNT_LIMITED;
   return (
     Boolean(promptFeedback?.blockReason) ||

@@ -35,7 +35,6 @@ const FEATURE = 'marketing_image_prompt_enhance' as const;
 
 export const IMAGE_PROMPT_ENHANCE_PROMPT = definePrompt({
   id: 'marketing_image_prompt_enhance',
-  // Bumped for the refusal check: answers cached before it could be part of a refusal.
   version: '2026-12-29.5',
 });
 

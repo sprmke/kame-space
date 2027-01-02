@@ -277,7 +277,6 @@ export async function generateMarketingImage(
   }
   const deadlineAt = (input.startedAt ?? Date.now()) + IMAGE_DEADLINE_MS;
   let geminiTimedOut = false;
-  // A key in both lists is asked once, as the paid one.
   const triedFreeKeys = new Set(steps.includes('gemini_paid') ? providerKeys('gemini_paid') : []);
   const untriedFreeKeys = () =>
     providerKeys('gemini_free').filter((key) => !triedFreeKeys.has(key));
@@ -290,7 +289,6 @@ export async function generateMarketingImage(
     const last = queue.length === 0;
     const beforeOpenAi = queue.includes('openai');
     const keys = step === 'gemini_free' ? untriedFreeKeys() : providerKeys(step);
-    // After a slow start the reserve is half of what is left, so this step still gets its turn.
     const reserve = Math.min(LAST_STEP_RESERVE_MS, (deadlineAt - Date.now()) / 2);
     let stepDeadline = last || geminiTimedOut ? deadlineAt : deadlineAt - reserve;
     if (step === 'openai' && queue.includes('gemini_free')) {
@@ -304,7 +302,6 @@ export async function generateMarketingImage(
       attemptsPerKey: last ? 2 : 1,
       onAttempt: (key) => step === 'gemini_free' && triedFreeKeys.add(key),
       stopOn: (err) => {
-        // A refusal ends the request, and the key was charged for an answer that got lost.
         if (mayBeRefusal(err)) return true;
         if (step === 'openai') return isUnanswered(err);
         const otherFreeKey = step === 'gemini_free' && untriedFreeKeys().length > 0;
@@ -326,8 +323,6 @@ export async function generateMarketingImage(
         if (isPolicyRejection(err)) throw new GenerationSafetyError();
         lastError = new GenerationProviderError(hostMessage(err));
         if (ranOutOfTime(err) && beforeOpenAi) {
-          // Every Gemini key runs the same slow model: OpenAI is next with all the time that is
-          // left, and the free keys come after it.
           geminiTimedOut = true;
           const freeKeyLeft = steps.includes('gemini_free') && untriedFreeKeys().length > 0;
           queue = freeKeyLeft ? ['openai', 'gemini_free'] : ['openai'];
@@ -336,7 +331,6 @@ export async function generateMarketingImage(
           step === 'gemini_free' &&
           untriedFreeKeys().length
         ) {
-          // One key's own problem, such as its region, or a slow or lost answer: another may work.
           queue.unshift(step);
         }
         // A lost answer may have been a refusal, so only the same provider is asked again.
@@ -345,10 +339,8 @@ export async function generateMarketingImage(
         }
       } else if (err instanceof GenerationOutputError) {
         lastError = err;
-        // A picture that cannot be used: a free key not asked yet draws it before another provider.
         if (step === 'gemini_free' && untriedFreeKeys().length > 0) queue.unshift(step);
       } else {
-        // The answer had a shape the parser cannot walk, so it counts as one without a picture.
         console.warn(`[marketingImageGenerationAi] unreadable answer from ${step}:`, err);
         throw new GenerationProviderError(NO_IMAGE);
       }
@@ -502,7 +494,6 @@ async function generateWithOpenAi(
   } | null;
   const inputTokens = json?.usage?.input_tokens ?? 0;
   const outputTokens = json?.usage?.output_tokens ?? 0;
-  // Without a split, input counts at the photo price: the higher one.
   const imageInputTokens =
     json?.usage?.input_tokens_details?.image_tokens ??
     (input.references.length > 0 ? inputTokens : 0);

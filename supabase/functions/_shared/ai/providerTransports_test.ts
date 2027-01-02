@@ -16,6 +16,7 @@ import {
   openCodeSessionId,
   resetKeyRotationForTests,
 } from './llmTransport.ts';
+import { isPolicyRejection, mayBeRefusal } from './policyRefusal.ts';
 import { DOCUMENT_VERDICT_JSON_SCHEMA } from './prompts/documentValidation.ts';
 import { IDENTITY_EXTRACTION_JSON_SCHEMA } from './prompts/identityExtraction.ts';
 
@@ -597,7 +598,6 @@ Deno.test('a good answer that breaks off is asked again only when the caller say
       );
     const submit = (brokenAnswerIsLost?: boolean) =>
       geminiRequest('models/veo:predictLongRunning', {}, { timeoutMs: 1_000, brokenAnswerIsLost });
-    // A Veo submit is paid once Google took it, so it is never sent twice.
     let calls = stubFetch(broken);
     assertEquals([await submit(), calls.length], [{}, 1]);
     calls = stubFetch(broken);
@@ -619,3 +619,32 @@ Deno.test('transport - an odd error body is a failure of the provider, not a cra
     });
   }
 });
+
+Deno.test(
+  'transport - a 429 that names a policy block in any field is not sent again',
+  async () => {
+    const error = { code: 429, message: 'Too many requests.' };
+    const limit = { reason: 'RATE_LIMIT_EXCEEDED' };
+    const blocked = { reason: 'CONTENT_BLOCKED' };
+    for (const body of [
+      { error: { code: 'CONTENT_BLOCKED' } },
+      { error: { ...error, status: 'CONTENT_BLOCKED' } },
+      { error: { ...error, details: [limit, blocked] } },
+      { error: { ...error, details: [blocked] } },
+    ]) {
+      await withEnv({}, async () => {
+        const calls = stubFetch(() => Response.json(body, { status: 429 }));
+        const err = await assertRejects(
+          () =>
+            geminiRequest(
+              'models/m:generateContent',
+              {},
+              { timeoutMs: 1_000, keys: ['g1', 'g2'], stopOn: mayBeRefusal }
+            ),
+          AiProviderError
+        );
+        assertEquals([body, isPolicyRejection(err), calls.length], [body, true, 1]);
+      });
+    }
+  }
+);

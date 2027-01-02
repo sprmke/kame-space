@@ -162,6 +162,9 @@ const CLEAR_CODES: ReadonlySet<string | null> = new Set([
   'content_policy_violation',
 ]);
 
+export const POLICY_WORDS =
+  /safety|moderation|responsible ai|prohibited|content_blocked|(content|usage)[ _]polic/i;
+
 /** Error types about the key, the account or its region: Claude's `error.type` and Google's
  * `error.status`. Google's `PERMISSION_DENIED` is not one: it can refuse a prompt too. */
 export const ACCOUNT_ERROR_TYPES: ReadonlySet<unknown> = new Set([
@@ -174,12 +177,17 @@ export const ACCOUNT_ERROR_TYPES: ReadonlySet<unknown> = new Set([
 
 type VendorError = { code?: unknown; type?: unknown; status?: unknown; details?: unknown };
 
-/** `error.code`, an account error type, or the reason Google puts in `error.details` (its
- * `error.code` is a number). */
+/** A code or reason that names a policy block, else `error.code`, an account error type, or the
+ * reason Google puts in `error.details` (its `error.code` is a number). */
 function vendorErrorCode(json: unknown): string | null {
   const error = (json as { error?: VendorError } | null)?.error;
   const details = Array.isArray(error?.details) ? error.details : [];
-  const reason = details.map((detail) => detail?.reason).find((r) => typeof r === 'string');
+  const reasons = details.map((detail) => detail?.reason);
+  const blocked = [error?.code, error?.type, error?.status, ...reasons].find(
+    (name) => typeof name === 'string' && POLICY_WORDS.test(name)
+  );
+  if (blocked) return String(blocked);
+  const reason = reasons.find((r) => typeof r === 'string');
   if (reason) return reason;
   const known = typeof error?.code === 'string' ? error.code : null;
   const accountType = [error?.type, error?.status].find((type) => ACCOUNT_ERROR_TYPES.has(type));

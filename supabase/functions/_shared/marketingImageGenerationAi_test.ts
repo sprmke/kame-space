@@ -247,7 +247,6 @@ Deno.test('generateMarketingImage: rotates to the next key on a 5xx, succeeds on
     globalThis.fetch = ((url: string) => {
       seenUrls.push(String(url));
       call += 1;
-      // Both keys fail once, then the first one works.
       if (call <= 2)
         return Promise.resolve(jsonResponse({ error: { message: 'overloaded' } }, 503));
       return Promise.resolve(jsonResponse(imageResponseBody()));
@@ -345,7 +344,6 @@ Deno.test('generateMarketingImage: Gemini 503 fails over to OpenAI generations',
       assertEquals(sent.size, '1024x1024');
       assertEquals(result.provider, 'openai');
       assertEquals(result.model, 'gpt-image-2.6-flare');
-      // 600 text * $5 + 400 image * $8 + 2000 output * $30, per 1M tokens.
       assertEquals(result.estimatedCostUsd, 0.0662);
     } finally {
       restoreFetch();
@@ -456,7 +454,6 @@ Deno.test('imageCreditCapUsd: a fallback image costs the host at most the shown 
   assertEquals(imageCreditCapUsd('gemini', 'premium', '4K'), undefined);
   assertEquals(imageCreditCapUsd('openai', 'premium', '4K'), estimateImageCostUsd('premium', '4K'));
   assertEquals(imageCreditCapUsd('openai', 'draft', '1K'), estimateImageCostUsd('draft', '1K'));
-  // The 2K estimate is the 4K price, so Gemini's own 2K price is the lower one.
   assertEquals(imageCreditCapUsd('openai', 'standard', '2K'), 0.101);
   assertEquals(imageCreditCapUsd('openai', 'premium', '2K'), 0.134);
   assertEquals(imageCreditCapUsd('openai', 'unknown', '1K'), undefined);
@@ -824,7 +821,6 @@ Deno.test('generateMarketingImage: OpenAI spend is counted even when no image co
         for (answer of [{ ...OPENAI_IMAGE_BODY, data: [] }, { data: [], usage: {} }, {}, null]) {
           await assertRejects(() => generateMarketingImage(IMAGE_INPUT), GenerationProviderError);
         }
-        // An answer that does not say what it used counts at a high estimate.
         const estimate = ['openai', UNREPORTED_1K_USD];
         assertEquals(spend, [['openai', 0.0662], estimate, estimate, estimate]);
       } finally {
@@ -919,7 +915,6 @@ const NO_IMAGE_ANSWERS = [
   { candidates: 'x' },
   { candidates: [{ content: { parts: [null] } }] },
   { candidates: [{ finishReason: 'NO_IMAGE' }] },
-  // How Gemini turns a request down in words.
   { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: "I can't make that." }] } }] },
   { data: 'x' },
   { data: [null] },

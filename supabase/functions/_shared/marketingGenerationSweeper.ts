@@ -147,8 +147,7 @@ export async function runMarketingGenerationSweeper(): Promise<Record<string, un
       return 0;
     });
 
-  // Images first: slow video polls must not keep a crashed image's credits reserved. A video that
-  // finished late still gets its finalize pass before it can expire.
+  // Images expire before the slow video polls, videos after them so a late one can still finalize.
   const expiredImages = await expire('image');
   const finalized = await runFinalizePass(sb);
   const expired = expiredImages + (await expire('video'));
