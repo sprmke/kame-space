@@ -330,7 +330,7 @@ export function OrgReviewsRouteSkeleton() {
 }
 
 export function OrgAnalyticsRouteSkeleton() {
-  const view = useOrgListingSkeletonView('listings');
+  const view = useOrgListingSkeletonView('listings', 'xl');
   return (
     <AdminMobilePage
       title="Analytics"

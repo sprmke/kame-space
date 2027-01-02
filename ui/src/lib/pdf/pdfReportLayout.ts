@@ -204,8 +204,10 @@ export function drawSectionEyebrow(
     y += 5;
     setPdfFont(doc, 'semibold', PDF_TYPE.caption);
     setPdfText(doc, PDF_COLORS.muted);
-    doc.text(subtitle, m, y);
-    return y + PDF_LAYOUT.afterSectionTitle;
+    const lines = doc.splitTextToSize(subtitle, contentWidth(doc)) as string[];
+    doc.text(lines, m, y);
+    const lineHeight = doc.getLineHeight() / doc.internal.scaleFactor;
+    return y + (lines.length - 1) * lineHeight + PDF_LAYOUT.afterSectionTitle;
   }
 
   return y + PDF_LAYOUT.afterSectionTitle + 2;
@@ -273,8 +275,13 @@ export function drawKpiGrid(doc: jsPDF, y: number, items: PdfKpiItem[], cols = 3
     const c = accentRgb(item.accent ?? 'neutral');
     setPdfFont(doc, 'bold', PDF_TYPE.data);
     setPdfText(doc, c);
-    const valueLines = doc.splitTextToSize(item.value, colW - 7);
-    doc.text(valueLines[0], x + 3.5, itemY + 15);
+    const valueLines = doc.splitTextToSize(item.value, colW - 7) as string[];
+    if (valueLines.length <= 1) {
+      doc.text(valueLines[0] ?? item.value, x + 3.5, itemY + 15);
+    } else {
+      // Money plus signed change can wrap; line one alone drops the comparison.
+      doc.text(valueLines.slice(0, 2), x + 3.5, itemY + 13.4, { lineHeightFactor: 1.15 });
+    }
   });
 
   const rows = Math.ceil(items.length / cols);

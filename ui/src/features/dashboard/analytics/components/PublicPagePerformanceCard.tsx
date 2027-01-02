@@ -60,6 +60,7 @@ export function PublicPagePerformanceCard({ publicPage, compact = true, classNam
 
       <AnalyticsDonutChart
         slices={slices}
+        total={pageViews}
         centerValue={pageViews}
         centerLabel={pageViews === 1 ? 'page view' : 'page views'}
         emptyMessage="No page views in this period"

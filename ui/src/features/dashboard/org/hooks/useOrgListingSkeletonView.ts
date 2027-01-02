@@ -9,7 +9,7 @@ import {
 } from '@/features/dashboard/org/lib/orgListingViewMode';
 import type { Parking, Property } from '@/features/dashboard/org/types';
 
-import { useIsBelowLg } from '@/hooks/useMediaQuery';
+import { useIsBelowLg, useIsBelowXl } from '@/hooks/useMediaQuery';
 
 type ListingSource = 'properties' | 'parkings' | 'listings';
 
@@ -17,10 +17,15 @@ type ListingSource = 'properties' | 'parkings' | 'listings';
  * Default org listing view for a loading skeleton, from the cached property / parking
  * lists (the sidebar loads both). Read-only: never starts a fetch.
  */
-export function useOrgListingSkeletonView(source: ListingSource): OrgListingViewMode {
+export function useOrgListingSkeletonView(
+  source: ListingSource,
+  tableBreakpoint: 'lg' | 'xl' = 'lg'
+): OrgListingViewMode {
   const { orgSlug } = useParams<{ orgSlug: string }>();
   const queryClient = useQueryClient();
-  const hideTable = useIsBelowLg();
+  const belowLg = useIsBelowLg();
+  const belowXl = useIsBelowXl();
+  const hideTable = tableBreakpoint === 'xl' ? belowXl : belowLg;
 
   const propertyCount =
     source === 'parkings'

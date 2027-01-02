@@ -80,7 +80,7 @@ export function OrgAnalyticsPage() {
   }, [dateNav]);
 
   const { data, isLoading, isError, refetch } = useOrgAnalyticsSummary(period);
-  const skeletonView = useOrgListingSkeletonView('listings');
+  const skeletonView = useOrgListingSkeletonView('listings', 'xl');
   const { data: access } = useOrgPermissions();
   const canExport = hasOrgPermission(access?.permissions, 'org.analytics:export');
   const { canUse: canExportByPlan, isLoading: exportPlanLoading } =
@@ -158,7 +158,10 @@ export function OrgAnalyticsPage() {
       {isLoading && !data ? (
         <OrgAnalyticsSkeleton view={skeletonView} />
       ) : isError && !data ? (
-        <FloatingPanel padding="lg" className="flex flex-col items-center gap-3 py-8 sm:py-12 text-center">
+        <FloatingPanel
+          padding="lg"
+          className="flex flex-col items-center gap-3 py-8 text-center sm:py-12"
+        >
           <p className="text-foreground text-sm font-semibold">Could not load analytics</p>
           <p className="text-caption max-w-sm">Please try again.</p>
           <button

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { jsPDF } from 'jspdf';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   pdfTableFootHalign,
@@ -133,5 +134,23 @@ describe('PDF_TABLE_MARGIN', () => {
 describe('PDF_TABLE_MONEY_COLUMN', () => {
   it('is defined', () => {
     expect(PDF_TABLE_MONEY_COLUMN).toBeDefined();
+  });
+});
+
+describe('drawSectionEyebrow with a long subtitle', () => {
+  it('wraps it inside the page and moves the next section down', () => {
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const text = vi.spyOn(doc, 'text');
+    const subtitle = 'Average nightly rate held while revenue per night cooled. '.repeat(3).trim();
+
+    const oneLine = drawSectionEyebrow(doc, 20, 'AI Performance Review', 'Short');
+    const wrapped = drawSectionEyebrow(doc, 20, 'AI Performance Review', subtitle);
+
+    const lines = text.mock.calls.at(-1)?.[0] as string[];
+    expect(lines.length).toBeGreaterThan(1);
+    for (const line of lines) {
+      expect(doc.getTextWidth(line)).toBeLessThanOrEqual(contentWidth(doc));
+    }
+    expect(wrapped).toBeGreaterThan(oneLine);
   });
 });
