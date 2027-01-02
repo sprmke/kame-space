@@ -1,8 +1,10 @@
-import { assertEquals, assertThrows } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { assertEquals, assertRejects, assertThrows } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import {
   BOOKING_PATCH_ALLOWED_COLUMNS,
   BOOKING_PATCH_COLUMN_PERMISSIONS,
+  applyBookingDetailsPatch,
+  assertBookingBalanceNonNegative,
   assertBookingPropertyScope,
   bookingAssetClearPatch,
   assertStayDateOrder,
@@ -79,6 +81,18 @@ Deno.test('sanitizeBookingPatchPayload validates numeric fields', () => {
   });
   assertEquals(patch.booking_rate, 5000);
   assertEquals(patch.down_payment, 1000);
+});
+
+Deno.test('assertBookingBalanceNonNegative rejects a negative computed balance before the DB write', () => {
+  assertThrows(
+    () => assertBookingBalanceNonNegative({ booking_rate: 5000, down_payment: 6000, balance: -1000 }),
+    Error,
+    'Down payment cannot exceed booking rate'
+  );
+  assertEquals(
+    assertBookingBalanceNonNegative({ booking_rate: 5000, down_payment: 1000, balance: 4000 }),
+    undefined
+  );
 });
 
 Deno.test('sanitizeBookingPatchPayload requires real booleans', () => {
@@ -295,4 +309,53 @@ Deno.test('assertStayDateOrder - same-day allowed, inverted rejected', () => {
   assertStayDateOrder('01-10-2026', '01-10-2026');
   assertThrows(() => assertStayDateOrder('2026-01-12', '2026-01-10'));
   assertThrows(() => assertStayDateOrder('not-a-date', '2026-01-10'));
+});
+
+for (const [name, payload] of [
+  ['both amounts', { booking_rate: 5000, down_payment: 6000 }],
+  ['down payment only', { down_payment: 6000 }],
+  ['booking rate only', { booking_rate: 500 }],
+] as const) {
+  Deno.test(`applyBookingDetailsPatch rejects ${name} above the rate before the DB write`, async () => {
+    await assertRejects(
+      () =>
+        applyBookingDetailsPatch({
+          bookingId: '00000000-0000-0000-0000-000000000001',
+          propertyId: '00000000-0000-0000-0000-000000000002',
+          operation: 'patch',
+          body: { payload },
+          existingBooking: {
+            property_id: '00000000-0000-0000-0000-000000000002',
+            status: 'PENDING_REVIEW',
+            booking_rate: 5000,
+            down_payment: 1000,
+          },
+        }),
+      Error,
+      'Down payment cannot exceed booking rate'
+    );
+  });
+}
+
+Deno.test('assertBookingBalanceNonNegative allows a balance-only correction on an overpaid booking', () => {
+  assertBookingBalanceNonNegative({ balance: 0 }, { booking_rate: 5000, down_payment: 6000 });
+});
+
+Deno.test('assertBookingBalanceNonNegative treats a resent unchanged amount as no edit', () => {
+  assertBookingBalanceNonNegative(
+    { booking_rate: 5000, balance: 0 },
+    { booking_rate: 5000, down_payment: 6000 }
+  );
+});
+
+Deno.test('assertBookingBalanceNonNegative rejects setting a missing rate to zero under a down payment', () => {
+  assertThrows(
+    () =>
+      assertBookingBalanceNonNegative(
+        { booking_rate: 0 },
+        { booking_rate: null, down_payment: 1000 }
+      ),
+    Error,
+    'Down payment cannot exceed booking rate'
+  );
 });

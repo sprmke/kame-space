@@ -17,6 +17,7 @@ import {
   guestBalancePaymentReceiptRequired,
 } from './totalGuestBalance.ts';
 import { assertAiVerdictAllowsProceed } from './aiVerdictOverride.ts';
+import { assertBookingBalanceNonNegative } from './bookingDetailsPatch.ts';
 import { generatePDF, generatePetPDF } from './pdfService.ts';
 import { UploadService } from './uploadService.ts';
 import { bookingAssetStorageKey } from './bookingStoragePaths.ts';
@@ -526,6 +527,16 @@ export class WorkflowOrchestrator {
     const balance = isReviewProceedAttempt
       ? computeBalance(payload.booking_rate, payload.down_payment)
       : null;
+    if (isReviewProceedAttempt) {
+      assertBookingBalanceNonNegative(
+        {
+          booking_rate: payload.booking_rate,
+          down_payment: payload.down_payment,
+          balance,
+        },
+        booking
+      );
+    }
 
     // 4. Build workflow fields to persist in DB
     const workflowFields: Record<string, unknown> = {};
