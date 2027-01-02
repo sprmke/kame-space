@@ -67,6 +67,8 @@ Organization settings control your brand identity and public presence: logo, nam
 
 - Q: Where do I set up the AI voice receptionist?
   A: Here, under **AI features → Voice receptionist**. One voice and persona apply to all your properties. Tick a property under **Disable on specific properties** to keep it off there. The receptionist is included on the Business plan and above.
+- Q: What does **Charged to daily limit** mean under AI features?
+  A: It is how much of today's AI cost limit your organization has used. The amount is what counts against the limit, rounded down to the cent.
 - Q: Where do I set the email address guests see on booking messages?
   A: That's set in per-property settings and team contact info, not on this org profile page. Update the property’s operator settings or the owner’s contact row on **Org team**.
 - Q: What happens if I delete the organization?
@@ -188,6 +190,8 @@ All AI configuration lives here. Property Settings has no AI section.
 | Allowed features    | `ai_platform_global_settings.allowed_features` | Read-only; controlled by super-admin.                                            |
 | AI enabled          | `ai_platform_org_settings.enabled`             | Org master switch. Saves on toggle.                                              |
 | Limits and usage    | resolved by `aiLimitResolver`                  | Read-only usage panel: calls, cost, credits vs the limits Kame set for the plan. |
+
+**Charged to daily limit** is today's charged cost against the daily cost limit. It rounds down to the cent, so it does not show the full limit while some is left.
 
 Save path: master toggle → `PATCH ai-platform-settings` with `{ enabled }` only (`org.settings.aiPlatform:edit`). Limits are platform-managed (**403** `ai_limit_platform_managed`). Activity: `ai.platform_toggled`. Hook: `useAiPlatformSettings.ts`.
 
