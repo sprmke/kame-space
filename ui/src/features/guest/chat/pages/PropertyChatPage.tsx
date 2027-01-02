@@ -28,7 +28,6 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useIsBelowLg } from '@/hooks/useMediaQuery';
 import { useChatThreadSearch } from '@/lib/chat/useChatThreadSearch';
-import { captureError } from '@/lib/sentry/capture';
 import { cn } from '@/lib/utils';
 import { parseGuestInquiryDateRange } from '@/utils/format/dates';
 
@@ -151,7 +150,7 @@ function PropertyChatContent({
     <VoiceSessionPanel
       propertySlug={propertySlug}
       onClose={closeVoice}
-      className={fullscreenCall ? 'fixed inset-0 z-[60] h-dvh w-full bg-card' : undefined}
+      className={fullscreenCall ? 'bg-card fixed inset-0 z-[60] h-dvh w-full' : undefined}
       fullscreen={fullscreenCall}
     />
   );
@@ -177,12 +176,6 @@ function PropertyChatContent({
   const threadSearch = useChatThreadSearch(messages);
 
   if (startQuery.isError && !startQuery.data) {
-    // Keep the transport detail in logs. A guest gets a sentence they can act on.
-    captureError(startQuery.error, {
-      level: 'warning',
-      tags: { chat: 'start', surface: 'guest_property_chat' },
-      fingerprint: ['guest_chat', 'start'],
-    });
     return (
       <div className="mx-auto w-full max-w-2xl p-4">
         <div className="bg-card border-border rounded-2xl border p-4 shadow-sm sm:p-6">
@@ -319,7 +312,11 @@ function PropertyChatContent({
           <Skeleton className="h-[50vh] w-full rounded-2xl" />
         </div>
       ) : voiceSessionOpen ? (
-        fullscreenCall ? createPortal(voicePanel, document.body) : voicePanel
+        fullscreenCall ? (
+          createPortal(voicePanel, document.body)
+        ) : (
+          voicePanel
+        )
       ) : (
         <GuestChatThread
           conversationId={conversationId}
@@ -332,9 +329,7 @@ function PropertyChatContent({
           inquiryCheckOut={checkOutDate}
           stayGuideUrl={startQuery.data?.stayGuideUrl ?? null}
           tripPath={startQuery.data?.tripPath ?? null}
-          onStartVoiceSession={
-            startQuery.data?.voiceReceptionistEnabled ? openVoice : undefined
-          }
+          onStartVoiceSession={startQuery.data?.voiceReceptionistEnabled ? openVoice : undefined}
           threadSearch={threadSearch}
           searchInHeader
           sending={send.isPending}
