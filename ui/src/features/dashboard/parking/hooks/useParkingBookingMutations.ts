@@ -39,7 +39,6 @@ export function useClaimParkingBooking(parkingId: string | null) {
               : err.message;
       toast.error(message);
       queryClient.invalidateQueries({ queryKey: BOOKINGS_QUERY_KEY });
-      // A lost or late claim means the open page is stale: reread the offer and the booking.
       queryClient.invalidateQueries({ queryKey: ['booking', variables.bookingId] });
       queryClient.invalidateQueries({
         queryKey: ['parking-broadcast-status', variables.bookingId],

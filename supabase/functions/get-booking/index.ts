@@ -58,7 +58,6 @@ async function loadBookingById(bookingId: string): Promise<LoadedBooking | null>
   return data as LoadedBooking;
 }
 
-/** This parking's answer to the broadcast; null when it was never offered the booking. */
 async function broadcastOffer(
   bookingId: string,
   parkingId: string
@@ -76,7 +75,6 @@ async function broadcastOffer(
   return { response: data?.response ?? null, failed: false };
 }
 
-/** What a parking that no longer has a live offer may see: enough to say so, no guest details. */
 function pastOfferSummary(booking: LoadedBooking) {
   const { id, status, check_in_date, check_out_date } = booking;
   return { id, status, check_in_date, check_out_date, offer_closed: true };
@@ -108,7 +106,6 @@ serveAuthenticated('get-booking', async (req) => {
 
   let booking: LoadedBooking | null = null;
   let propertyIdForMeta: string | null = null;
-  /** Effective leaves for this request; null when the scope cannot state them (org). */
   let callerPermissions: string[] | null = null;
 
   if (explicitPropertyId) {
@@ -131,11 +128,10 @@ serveAuthenticated('get-booking', async (req) => {
       return jsonError(req, 'Booking not found', 404);
     }
     if (booking.parking_id !== explicitParkingId) {
-      // A booking with a property or another parking is out of scope whatever the lookup said.
       if (booking.parking_id != null || booking.property_id != null) {
         return jsonError(req, 'Booking not found', 404);
       }
-      // Read after the booking: a claim or decline that lands in between then shows as closed.
+      // The offer is read second, so this parking's own claim can land in between: reread it then.
       const offer = await broadcastOffer(bookingId, explicitParkingId);
       if (offer.failed) {
         throw internalError('Could not verify parking access');
@@ -144,7 +140,11 @@ serveAuthenticated('get-booking', async (req) => {
         return jsonError(req, 'Booking not found', 404);
       }
       if (!isOfferOpen(booking, offer.response)) {
-        return jsonSuccess(req, pastOfferSummary(booking));
+        const claimed = offer.response === 'claimed' ? await loadBookingById(bookingId) : null;
+        if (claimed?.parking_id !== explicitParkingId) {
+          return jsonSuccess(req, pastOfferSummary(booking));
+        }
+        booking = claimed;
       }
     }
   } else if (orgSlug || orgId) {

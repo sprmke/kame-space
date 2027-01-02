@@ -100,7 +100,7 @@ type Scenario = {
   broadcasts: string[];
   broadcastResponse: string;
   broadcastLookupFails: boolean;
-  claimedByParkingADuringBroadcastLookup: boolean;
+  claimedDuringBroadcastLookupBy: string | null;
   orgMember: Record<string, unknown> | null;
 };
 
@@ -112,7 +112,7 @@ const DEFAULT_SCENARIO: Scenario = {
   broadcasts: [],
   broadcastResponse: 'pending',
   broadcastLookupFails: false,
-  claimedByParkingADuringBroadcastLookup: false,
+  claimedDuringBroadcastLookupBy: null,
   orgMember: null,
 };
 
@@ -210,10 +210,10 @@ globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     if (scenario.broadcastLookupFails) {
       return json({ message: 'synthetic database failure' }, 500);
     }
-    if (scenario.claimedByParkingADuringBroadcastLookup && scenario.booking) {
-      // Like the claim RPC: the booking moves and every other offer expires in one change.
-      scenario.booking = { ...scenario.booking, parking_id: PARKING_A, status: 'PENDING_PAYMENT' };
-      scenario.broadcastResponse = 'expired';
+    const winner = scenario.claimedDuringBroadcastLookupBy;
+    if (winner && scenario.booking) {
+      scenario.booking = { ...scenario.booking, parking_id: winner, status: 'PENDING_PAYMENT' };
+      scenario.broadcastResponse = winner === PARKING_B ? 'claimed' : 'expired';
     }
     const pair = `${eqParam(url, 'booking_id')}:${eqParam(url, 'parking_id')}`;
     return json(
@@ -419,7 +419,7 @@ Deno.test(
       ...ORG_B_OWNER,
       booking: UNCLAIMED_PARKING_REQUEST,
       broadcasts: [`${UNCLAIMED_PARKING_REQUEST.id}:${PARKING_B}`],
-      claimedByParkingADuringBroadcastLookup: true,
+      claimedDuringBroadcastLookupBy: PARKING_A,
     });
     const response = await getBooking(
       `booking_id=${UNCLAIMED_PARKING_REQUEST.id}&parking_id=${PARKING_B}&format=row`
@@ -428,6 +428,26 @@ Deno.test(
     assertEquals(response.status, 200);
     assertEquals(JSON.parse(text).data.offer_closed, true);
     assert(!text.includes('Test Parking Guest'));
+  }
+);
+
+Deno.test(
+  'get-booking parking scope returns the booking when this parking claims mid-read',
+  async () => {
+    resetScenario({
+      ...ORG_B_OWNER,
+      booking: UNCLAIMED_PARKING_REQUEST,
+      broadcasts: [`${UNCLAIMED_PARKING_REQUEST.id}:${PARKING_B}`],
+      claimedDuringBroadcastLookupBy: PARKING_B,
+    });
+    const response = await getBooking(
+      `booking_id=${UNCLAIMED_PARKING_REQUEST.id}&parking_id=${PARKING_B}&format=row`
+    );
+    assertEquals(response.status, 200);
+    const body = await response.json();
+    assertEquals(body.data.offer_closed, undefined);
+    assertEquals(body.data.status, 'PENDING_PAYMENT');
+    assertEquals(body.data.primary_guest_name, 'Test Parking Guest');
   }
 );
 

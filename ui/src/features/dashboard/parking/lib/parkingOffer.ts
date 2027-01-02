@@ -1,9 +1,6 @@
 import type { ParkingBroadcastResponse } from '@/features/dashboard/parking/hooks/useParkingBroadcastStatus';
 
-/**
- * Whether this parking's offer is over, so its page shows no guest details and no actions.
- * The booking read, the broadcast status and the deadline refresh at different times: any one closes it.
- */
+/** Any one signal closes the offer: the three refresh at different times. */
 export function isOfferClosed(offer: {
   closedByBooking: boolean;
   isPendingAcceptance: boolean;

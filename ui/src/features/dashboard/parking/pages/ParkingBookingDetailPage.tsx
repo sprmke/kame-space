@@ -151,26 +151,30 @@ export function ParkingBookingDetailPage() {
   const guestName = offerClosed
     ? null
     : booking?.primary_guest_name || booking?.guest_facebook_name;
+  const showSkeleton =
+    isLoading || (isPendingAcceptance && !booking?.offer_closed && broadcastLoading);
+  const notFound =
+    error || !booking || (isPendingAcceptance && !booking.offer_closed && !broadcastStatus?.exists);
   usePageTitle(
-    booking && !error
-      ? parkingDashboardPageTitle(
-          org.name,
-          parking.name,
-          guestName ? `Booking: ${guestName}` : `Booking ${booking.id.slice(0, 8)}`
-        )
-      : // Replaces a guest's name left in the tab when access to the booking ends.
-        parkingDashboardPageTitle(org.name, parking.name, 'Booking')
+    parkingDashboardPageTitle(
+      org.name,
+      parking.name,
+      showSkeleton || notFound
+        ? 'Booking'
+        : guestName
+          ? `Booking: ${guestName}`
+          : `Booking ${booking.id.slice(0, 8)}`
+    )
   );
-  // Another host can claim while this page is open. The reread then finds the offer gone.
+  // Only the server ends the rereads: this page's clock can pass the deadline before a claim lands.
   useEffect(() => {
-    if (!isPendingAcceptance || offerClosed) return;
+    if (!isPendingAcceptance || booking?.offer_closed) return;
     const id = setInterval(() => {
       if (document.visibilityState === 'visible') void refetchBooking();
     }, OFFER_RECHECK_MS);
     return () => clearInterval(id);
-  }, [isPendingAcceptance, offerClosed, refetchBooking]);
+  }, [isPendingAcceptance, booking?.offer_closed, refetchBooking]);
 
-  // A teammate may have claimed just before the deadline: ask the server once it passes.
   useEffect(() => {
     if (offerExpired) void refetchBooking();
   }, [offerExpired, refetchBooking]);
@@ -220,16 +224,13 @@ export function ParkingBookingDetailPage() {
     decline.mutate({ bookingId: booking.id }, { onSuccess: () => setDeclineOpen(false) });
   };
 
-  if (isLoading || (isPendingAcceptance && !booking?.offer_closed && broadcastLoading)) {
+  if (showSkeleton) {
     return (
       <AdminMobilePage title="Booking" subtitle={parking.name} titleId="parking-booking-heading">
         <ParkingBookingDetailPageSkeleton />
       </AdminMobilePage>
     );
   }
-
-  const notFound =
-    error || !booking || (isPendingAcceptance && !booking.offer_closed && !broadcastStatus?.exists);
 
   if (notFound) {
     return (
