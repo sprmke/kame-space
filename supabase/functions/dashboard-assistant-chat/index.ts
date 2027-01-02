@@ -174,6 +174,7 @@ import {
   readJsonBody,
   requireHttpMethod,
 } from '../_shared/httpResponse.ts';
+import { HOST_FACING_GENERIC } from '../_shared/hostFacingError.ts';
 import {
   PlanFeatureRequiredError,
   requireOrgFeature,
@@ -190,11 +191,10 @@ import {
   estimateHistoryTokens,
   fitHistoryToTokenBudget,
 } from '../_shared/ai/contextBudget.ts';
-import { aiErrorResponse, providerFailureMessage } from '../_shared/ai/aiErrorResponse.ts';
-import { AiProviderError } from '../_shared/ai/llmTransport.ts';
+import { aiErrorResponse, aiFailureMessage } from '../_shared/ai/aiErrorResponse.ts';
+import { isAiGatewayError } from '../_shared/ai/llmClient.ts';
 import { modelPartsFrom } from '../_shared/ai/toolAdapters.ts';
 import { redactSensitiveFields } from '../_shared/ai/redact.ts';
-import { HOST_FACING_GENERIC } from '../_shared/hostFacingError.ts';
 import { inlineUntrusted } from '../_shared/ai/untrusted.ts';
 import {
   BLOCKS_RESPONSE_SCHEMA,
@@ -806,7 +806,6 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             actorType: 'staff' as const,
           },
         };
-        // The host sees progress only: text goes out after grounding and the safety guard (#1042).
         const roundResult = await timer.measure('model', () => generateWithTools(modelReq));
         turnCreditsConsumed += roundResult.creditsConsumed;
         assertTurnActive();
@@ -1589,7 +1588,6 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         .insert({
           conversation_id: conversationId,
           role: 'assistant',
-          // Only what the host was shown: the browser and later turns read this back.
           content_text: textOfBlocks(responseBlocks) || null,
           blocks: responseBlocks,
           // Audit copy only (never fed back to the model) — contact / identity fields redacted.
@@ -1701,8 +1699,8 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
                 message:
                   aiBlocker === 'platform'
                     ? AI_OFF_BY_PLATFORM_MESSAGE
-                    : err instanceof AiProviderError
-                      ? providerFailureMessage(err, HOST_FACING_GENERIC)
+                    : isAiGatewayError(err)
+                      ? aiFailureMessage(err, HOST_FACING_GENERIC)
                       : err instanceof Error
                         ? err.message
                         : 'Turn failed',
@@ -1769,7 +1767,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         503
       );
     }
-    if (err instanceof AiProviderError) {
+    if (isAiGatewayError(err)) {
       return aiErrorResponse(req, err, 'dashboard-assistant-chat', HOST_FACING_GENERIC);
     }
     return handleEdgeError(req, err, 'dashboard-assistant-chat');

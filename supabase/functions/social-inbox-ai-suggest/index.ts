@@ -3,7 +3,7 @@
  */
 
 import { aiErrorResponse } from '../_shared/ai/aiErrorResponse.ts';
-import { AiProviderError } from '../_shared/ai/llmTransport.ts';
+import { isAiGatewayError } from '../_shared/ai/llmClient.ts';
 import { runGuestReceptionistTurn } from '../_shared/guestReceptionistTurn.ts';
 import { isAiPlatformDisabledError, isAiQuotaError } from '../_shared/aiUsageService.ts';
 import { resolveInboxAccess } from '../_shared/inboxAccess.ts';
@@ -100,7 +100,7 @@ serveAuthenticated('social-inbox-ai-suggest', async (req, user) => {
     if (isAiPlatformDisabledError(e)) {
       return jsonError(req, e.message, 503);
     }
-    if (e instanceof AiProviderError) return aiErrorResponse(req, e, 'social-inbox-ai-suggest');
+    if (isAiGatewayError(e)) return aiErrorResponse(req, e, 'social-inbox-ai-suggest');
     return jsonError(req, (e as Error).message, 503);
   }
 });

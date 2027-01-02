@@ -76,7 +76,7 @@ AI mode turns the dashboard into a chat workspace. Ask questions or ask for chan
 - Q: Why do I only see steps while the assistant is working?
   A: The answer shows once it is finished. Until then you see the steps it is on. If a card asks you to confirm a change, read it first.
 - Q: The assistant says it is busy. What do I do?
-  A: Wait a minute, then tap **Retry**. If you asked for a change, check the page first so you do not ask for it twice.
+  A: Wait a minute, then tap **Retry**, or send your message again if you do not see it or you attached a file. If you asked for a change, check the page first so you do not ask for it twice.
 - Q: What does Continue with the rest do?
   A: The assistant already answered with what it found. Tap the chip to have it keep going from there.
 - Q: Why do extra chips appear after a change?

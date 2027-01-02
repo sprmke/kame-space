@@ -590,7 +590,6 @@ Deno.test('transport - only an attempt that ran for its whole timeout counts as 
   };
   await withEnv({}, async () => {
     assertEquals(await call(40, 60), ['timeout', true]);
-    // A busy answer and its wait used most of the time; no attempt had its whole timeout.
     const busy = new Response('{}', { status: 503, headers: { 'retry-after': '0.05' } });
     assertEquals(await call(100, 120, busy), ['timeout', false]);
   });
@@ -607,4 +606,18 @@ Deno.test('transport - a 2xx body cut off by the caller is aborted', async () =>
     );
     assertEquals(err.code, 'aborted');
   });
+});
+
+Deno.test('transport - an odd error body is a failure of the provider, not a crash', async () => {
+  for (const body of [null, { error: { message: { text: 'busy' } } }, { error: 'busy' }]) {
+    await withEnv({}, async () => {
+      globalThis.fetch = (() =>
+        Promise.resolve(Response.json(body, { status: 500 }))) as typeof fetch;
+      const err = await assertRejects(
+        () => chatCompletion('groq', ['gq'], {}, { timeoutMs: 1_000, attemptsPerKey: 1 }),
+        AiProviderError
+      );
+      assertEquals([err.code, err.message], ['provider_error', 'groq API returned 500']);
+    });
+  }
 });
