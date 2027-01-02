@@ -3,7 +3,7 @@
  * receipt (the footer says so). Standard Helvetica has no peso glyph, so amounts print as "PHP".
  */
 
-import { PDFDocument, StandardFonts, rgb } from 'https://esm.sh/pdf-lib@1.17.1';
+import { PDFDocument, StandardFonts, rgb } from './pdfLib.ts';
 
 export type ReceiptLine = { label: string; amountPhp: number };
 

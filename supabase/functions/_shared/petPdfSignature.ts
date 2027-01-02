@@ -10,7 +10,7 @@ import {
   type PDFImage,
   type PDFPage,
   type PDFSignature,
-} from 'https://esm.sh/pdf-lib@1.17.1';
+} from './pdfLib.ts';
 import { formatGafUnitOwnerPrintedName, setGafPdfTextField } from './gafPdfSignature.ts';
 import { fetchFirstPartyOrPublic, firstPartySupabaseOrigins } from './safeOutboundUrl.ts';
 
