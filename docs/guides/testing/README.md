@@ -57,6 +57,7 @@ Need full parity before a deploy anyway? Run `bun run ci:quality` locally.
 | UI unit (Vitest)                | `bun run test`                     | every PR             |
 | Edge unit (Deno `_shared`)      | `bun run test:edge`                | every PR             |
 | Edge handlers                   | `bun run test:edge:handlers`       | every PR             |
+| Ops and security scripts        | `bun run test:ops-scripts`         | every PR             |
 | Auth parity seed (doc 21, opt.) | `bun run test:auth-parity-seed`    | local / manual       |
 | Playwright smoke                | `bun run test:e2e:smoke`           | PR + develop         |
 | Playwright phone + tablet smoke | `bun run test:e2e:smoke`           | every PR             |
