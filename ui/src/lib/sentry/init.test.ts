@@ -3,7 +3,7 @@ import type { Breadcrumb, ErrorEvent } from '@sentry/react';
 import { describe, expect, it } from 'vitest';
 
 import {
-  IGNORED_ERRORS,
+  filterEvent,
   isSentryInitialised,
   isSentrySdkEnabled,
   resolveTracePropagationTargets,
@@ -96,7 +96,7 @@ describe('scrubEvent', () => {
   });
 });
 
-describe('IGNORED_ERRORS', () => {
+describe('filterEvent', () => {
   const EXTENSION = 'Object Not Found Matching Id:3, MethodName:update, ParamCount:4';
 
   /** Runs the real SDK with its global handler and returns what it would send. */
@@ -106,15 +106,11 @@ describe('IGNORED_ERRORS', () => {
       dsn: 'https://key@o0.ingest.sentry.io/1',
       stackParser: Sentry.defaultStackParser,
       transport: () => ({ send: async () => ({}), flush: async () => true }),
-      integrations: [
-        Sentry.eventFiltersIntegration(),
-        Sentry.globalHandlersIntegration(),
-        Sentry.dedupeIntegration(),
-      ],
-      ignoreErrors: IGNORED_ERRORS,
-      beforeSend: (event) => {
-        sent.push(event.exception?.values?.[0]?.value ?? event.message);
-        return event;
+      integrations: [Sentry.globalHandlersIntegration(), Sentry.dedupeIntegration()],
+      beforeSend: (event, hint) => {
+        const kept = filterEvent(event, hint);
+        if (kept) sent.push(kept.exception?.values?.[0]?.value ?? kept.message);
+        return kept;
       },
     });
     Sentry.setCurrentClient(client);
@@ -140,6 +136,15 @@ describe('IGNORED_ERRORS', () => {
       Sentry.captureException(EXTENSION);
     });
     expect(sent).toHaveLength(4);
+  });
+
+  it('keeps an error the app captures with the whole rejection text', async () => {
+    const text = `Non-Error promise rejection captured with value: ${EXTENSION}`;
+    const sent = await sentFor((reject) => {
+      reject(EXTENSION);
+      Sentry.captureException(new Error(text));
+    });
+    expect(sent).toEqual([text]);
   });
 
   it('keeps deleted storage, which can be a guest draft that was not saved', async () => {

@@ -89,14 +89,21 @@ export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   return event;
 }
 
-/** Deliberately small. Grow it from real data, not from guesses. */
-export const IGNORED_ERRORS: Array<string | RegExp> = [
-  'ResizeObserver loop limit exceeded',
-  'ResizeObserver loop completed with undelivered notifications',
-  'Non-Error promise rejection captured with value: undefined',
-  // A browser extension's own rejection (KAME-SPACE-WEB-3S). The app never throws this text.
-  /^Non-Error promise rejection captured with value: Object Not Found Matching Id:\d+, MethodName:update, ParamCount:4$/,
-];
+const EXTENSION_REJECTION = /^Object Not Found Matching Id:\d+, MethodName:update, ParamCount:4$/;
+
+/** Drops a browser extension's own unhandled rejection (KAME-SPACE-WEB-3S), and nothing else. */
+export function filterEvent(
+  event: Sentry.ErrorEvent,
+  hint: Sentry.EventHint
+): Sentry.ErrorEvent | null {
+  const reason = hint.originalException;
+  const fromExtension =
+    event.exception?.values?.[0]?.mechanism?.type ===
+      'auto.browser.global_handlers.onunhandledrejection' &&
+    typeof reason === 'string' &&
+    EXTENSION_REJECTION.test(reason);
+  return fromExtension ? null : scrubEvent(event);
+}
 
 export function initSentry(): void {
   if (!dsn || initialised) return;
@@ -143,8 +150,13 @@ export function initSentry(): void {
         /^safari-extension:/,
         /^safari-web-extension:/,
       ],
-      ignoreErrors: IGNORED_ERRORS,
-      beforeSend: scrubEvent,
+      // Deliberately small. Grow it from real data, not from guesses.
+      ignoreErrors: [
+        'ResizeObserver loop limit exceeded',
+        'ResizeObserver loop completed with undelivered notifications',
+        'Non-Error promise rejection captured with value: undefined',
+      ],
+      beforeSend: filterEvent,
       beforeBreadcrumb: scrubBreadcrumb,
     });
     initialised = true;
