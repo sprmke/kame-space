@@ -30,7 +30,7 @@
  * Plan: docs/planning/NEW_FLOW_PLAN.md §3.1, admin-dashboard.mdc §WorkflowPanel
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Loader2 } from 'lucide-react';
@@ -60,7 +60,10 @@ import { WorkflowStageDeckHeader } from '@/features/dashboard/bookings/component
 import { WorkflowStageSlide } from '@/features/dashboard/bookings/components/workflow-panel/WorkflowStageSlide';
 import { WorkflowSubFormHost } from '@/features/dashboard/bookings/components/workflow-panel/WorkflowSubFormHost';
 import { useAppSettings } from '@/features/dashboard/bookings/hooks/useAppSettings';
-import { BOOKING_QUERY_KEY } from '@/features/dashboard/bookings/hooks/useBooking';
+import {
+  bookingDetailQueryKey,
+  useBookingDetailScope,
+} from '@/features/dashboard/bookings/hooks/useBooking';
 import type { BookingAssetPreviewHandler } from '@/features/dashboard/bookings/hooks/useBookingAssetPreview';
 import { usePendingReviewAck } from '@/features/dashboard/bookings/hooks/usePendingReviewAck';
 import {
@@ -195,6 +198,16 @@ function WorkflowPanelInner({
   const propertySlug = resolveBookingPropertySlug(booking, orgContext?.propertySlug) ?? '';
   const isModal = variant === 'modal';
   const queryClient = useQueryClient();
+  const { propertyId: bookingDetailPropertyId, parkingId: bookingDetailParkingId } =
+    useBookingDetailScope();
+  const bookingDetailKey = useMemo(
+    () =>
+      bookingDetailQueryKey(booking.id, {
+        propertyId: bookingDetailPropertyId,
+        parkingId: bookingDetailParkingId,
+      }),
+    [booking.id, bookingDetailPropertyId, bookingDetailParkingId]
+  );
   const {
     defaults: propertyPricingDefaults,
     data: propertyPricingData,
@@ -496,8 +509,8 @@ function WorkflowPanelInner({
       const before = approvedPdfUrlForDocStep(booking, sub, documentRequirements);
       setRecheckDocSub(sub);
       try {
-        await queryClient.refetchQueries({ queryKey: BOOKING_QUERY_KEY(booking.id) });
-        const data = queryClient.getQueryData<BookingRow | null>(BOOKING_QUERY_KEY(booking.id));
+        await queryClient.refetchQueries({ queryKey: bookingDetailKey });
+        const data = queryClient.getQueryData<BookingRow | null>(bookingDetailKey);
         const after = data ? approvedPdfUrlForDocStep(data, sub, documentRequirements) : before;
         if (after && after !== before) {
           toast.success('Approved document received');
@@ -512,17 +525,15 @@ function WorkflowPanelInner({
         setRecheckDocSub(null);
       }
     },
-    [booking, documentRequirements, queryClient, recheckDocSub]
+    [booking, bookingDetailKey, documentRequirements, queryClient, recheckDocSub]
   );
 
   const recheckGuestSdSubmission = useCallback(async () => {
     const before = booking.status;
     setRecheckSdGuestSubmitPending(true);
     try {
-      await queryClient.refetchQueries({
-        queryKey: BOOKING_QUERY_KEY(booking.id),
-      });
-      const data = queryClient.getQueryData<BookingRow | null>(BOOKING_QUERY_KEY(booking.id));
+      await queryClient.refetchQueries({ queryKey: bookingDetailKey });
+      const data = queryClient.getQueryData<BookingRow | null>(bookingDetailKey);
       const next = data?.status ?? before;
       if (next === 'PENDING_SD_REFUND' && before !== 'PENDING_SD_REFUND') {
         toast.success('Guest submitted the SD refund form.');
@@ -534,7 +545,7 @@ function WorkflowPanelInner({
     } finally {
       setRecheckSdGuestSubmitPending(false);
     }
-  }, [booking.id, booking.status, queryClient]);
+  }, [booking.status, bookingDetailKey, queryClient]);
 
   async function handleSdCron() {
     try {
@@ -1164,8 +1175,8 @@ function WorkflowPanelInner({
           booking={booking as unknown as Record<string, unknown>}
           checkInTime={
             String(
-              (orgContext?.property?.settings as Record<string, unknown> | undefined)?.checkInTime ??
-                '14:00'
+              (orgContext?.property?.settings as Record<string, unknown> | undefined)
+                ?.checkInTime ?? '14:00'
             ) || '14:00'
           }
           isPending={cancelMut.isPending}
