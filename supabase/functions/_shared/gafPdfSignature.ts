@@ -10,7 +10,7 @@ import {
   type PDFPage,
   type PDFTextField,
   type PDFImage,
-} from 'https://esm.sh/pdf-lib@1.17.1';
+} from './pdfLib.ts';
 import { fetchFirstPartyOrPublic, firstPartySupabaseOrigins } from './safeOutboundUrl.ts';
 
 /** Adobe Sign suffix on the signature widget — use this exact name in code. */
