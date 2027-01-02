@@ -339,9 +339,13 @@ const PARKING_ONLY_STATUS_TONE: Record<string, StatusTone> = {
   NO_HOST_AVAILABLE: 'neutral',
 };
 
+function ownValue<T>(table: Record<string, T>, key: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
+}
+
 export function statusLabel(value: string): string {
   if (isBookingStatus(value)) return STATUS_LABELS[value];
-  return PARKING_ONLY_STATUS_LABELS[value] ?? value;
+  return ownValue(PARKING_ONLY_STATUS_LABELS, value) ?? value;
 }
 
 export function bookingRowStatusLabel(row: {
@@ -356,5 +360,5 @@ export function bookingRowStatusLabel(row: {
 
 export function statusTone(value: string): StatusTone {
   if (isBookingStatus(value)) return STATUS_TONE[value];
-  return PARKING_ONLY_STATUS_TONE[value] ?? 'neutral';
+  return ownValue(PARKING_ONLY_STATUS_TONE, value) ?? 'neutral';
 }
