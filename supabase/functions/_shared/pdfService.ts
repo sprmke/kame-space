@@ -1,4 +1,4 @@
-import { PDFDocument } from 'https://esm.sh/pdf-lib@1.17.1';
+import { PDFDocument } from './pdfLib.ts';
 import { createClient } from './supabaseJs.ts';
 import { GuestFormData } from './types.ts';
 import { applyGafDefaultsToFormData, resolveAppSettings } from './appSettings.ts';
