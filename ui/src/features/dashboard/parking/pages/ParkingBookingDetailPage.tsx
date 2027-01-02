@@ -21,6 +21,7 @@ import {
   useParkingBookingPayment,
   useResendParkingEndorsement,
 } from '@/features/dashboard/parking/hooks/useParkingPayments';
+import { isOfferClosed } from '@/features/dashboard/parking/lib/parkingOffer';
 import { useParkingPermissions } from '@/features/dashboard/team/hooks/useParkingPermissions';
 import { hasParkingPermission } from '@/features/dashboard/team/lib/parkingPermissions';
 import { useIsBelowLg } from '@/hooks/useMediaQuery';
@@ -53,6 +54,7 @@ const NEXT_STATUS: Record<string, { label: string; to: string } | undefined> = {
 };
 
 const ENDORSEMENT_NOTE_MAX = 500;
+const OFFER_RECHECK_MS = 15_000;
 
 function formatPeso(value: number): string {
   return `₱${value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -105,17 +107,12 @@ export function ParkingBookingDetailPage() {
   const isBelowLg = useIsBelowLg();
   const { bookingId } = useParams<{ bookingId: string }>();
   const { parking, org, orgSlug, parkingSlug } = useParkingContext();
-  const { data: booking, isLoading, error } = useBooking(bookingId, { parkingId: parking.id });
-  const guestName = booking?.primary_guest_name || booking?.guest_facebook_name;
-  usePageTitle(
-    booking
-      ? parkingDashboardPageTitle(
-          org.name,
-          parking.name,
-          guestName ? `Booking: ${guestName}` : `Booking ${booking.id.slice(0, 8)}`
-        )
-      : undefined
-  );
+  const {
+    data: booking,
+    isLoading,
+    error,
+    refetch: refetchBooking,
+  } = useBooking(bookingId, { parkingId: parking.id });
   const transition = useTransitionParkingBooking(parking.id);
   const claim = useClaimParkingBooking(parking.id);
   const decline = useDeclineParkingBooking(parking.id);
@@ -133,6 +130,9 @@ export function ParkingBookingDetailPage() {
     parking.id,
     isPendingAcceptance
   );
+  useEffect(() => {
+    if (isPendingAcceptance && broadcastStatus?.response === 'claimed') void refetchBooking();
+  }, [isPendingAcceptance, broadcastStatus?.response, refetchBooking]);
   const { data: parkingAccess } = useParkingPermissions();
   const canEdit = hasParkingPermission(parkingAccess?.permissions, 'bookings:edit');
   const canViewFinance = hasParkingPermission(parkingAccess?.permissions, 'finance:view');
@@ -141,6 +141,43 @@ export function ParkingBookingDetailPage() {
   const offerExpired = useOfferExpired(
     booking?.status === 'PENDING_HOST_ACCEPTANCE' ? booking?.parking_broadcast_expires_at : null
   );
+
+  const offerClosed = isOfferClosed({
+    closedByBooking: Boolean(booking?.offer_closed),
+    isPendingAcceptance,
+    response: broadcastStatus?.response,
+    expired: offerExpired,
+  });
+  const guestName = offerClosed
+    ? null
+    : booking?.primary_guest_name || booking?.guest_facebook_name;
+  const showSkeleton =
+    isLoading || (isPendingAcceptance && !booking?.offer_closed && broadcastLoading);
+  const notFound =
+    error || !booking || (isPendingAcceptance && !booking.offer_closed && !broadcastStatus?.exists);
+  usePageTitle(
+    parkingDashboardPageTitle(
+      org.name,
+      parking.name,
+      showSkeleton || notFound
+        ? 'Booking'
+        : guestName
+          ? `Booking: ${guestName}`
+          : `Booking ${booking.id.slice(0, 8)}`
+    )
+  );
+  // Only the server ends the rereads: this page's clock can pass the deadline before a claim lands.
+  useEffect(() => {
+    if (!isPendingAcceptance || booking?.offer_closed) return;
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') void refetchBooking();
+    }, OFFER_RECHECK_MS);
+    return () => clearInterval(id);
+  }, [isPendingAcceptance, booking?.offer_closed, refetchBooking]);
+
+  useEffect(() => {
+    if (offerExpired) void refetchBooking();
+  }, [offerExpired, refetchBooking]);
 
   const next = booking?.status ? NEXT_STATUS[String(booking.status)] : undefined;
   const canCancel =
@@ -183,19 +220,17 @@ export function ParkingBookingDetailPage() {
   });
 
   const submitDecline = () => {
-    if (!booking) return;
+    if (!booking || offerClosed || !isPendingAcceptance) return;
     decline.mutate({ bookingId: booking.id }, { onSuccess: () => setDeclineOpen(false) });
   };
 
-  if (isLoading || (isPendingAcceptance && broadcastLoading)) {
+  if (showSkeleton) {
     return (
       <AdminMobilePage title="Booking" subtitle={parking.name} titleId="parking-booking-heading">
         <ParkingBookingDetailPageSkeleton />
       </AdminMobilePage>
     );
   }
-
-  const notFound = error || !booking || (isPendingAcceptance && !broadcastStatus?.exists);
 
   if (notFound) {
     return (
@@ -214,83 +249,87 @@ export function ParkingBookingDetailPage() {
   }
 
   const myBroadcastPending =
-    isPendingAcceptance && broadcastStatus?.response === 'pending' && !offerExpired;
+    isPendingAcceptance && !offerClosed && broadcastStatus?.response === 'pending';
   const busy = claim.isPending || decline.isPending;
   const vehicleLabel =
     [booking.car_brand_model, booking.car_color].filter(Boolean).join(' · ') || '-';
-  const hostNote = booking.parking_payment_under_review
-    ? null
-    : PARKING_HOST_STATUS_NOTE[booking.status as keyof typeof PARKING_HOST_STATUS_NOTE];
+  const hostNote =
+    offerClosed || booking.parking_payment_under_review
+      ? null
+      : PARKING_HOST_STATUS_NOTE[booking.status as keyof typeof PARKING_HOST_STATUS_NOTE];
 
-  const desktopActions = !canEdit ? null : (
-    <div className="flex flex-wrap gap-2">
-      {myBroadcastPending ? (
-        <>
+  const hasActions = !offerClosed && (myBroadcastPending || Boolean(next) || Boolean(canCancel));
+  const desktopActions =
+    !canEdit || !hasActions ? null : (
+      <div className="flex flex-wrap gap-2">
+        {myBroadcastPending ? (
+          <>
+            <Button
+              type="button"
+              disabled={busy}
+              loading={claim.isPending}
+              className="min-h-[44px]"
+              onClick={() =>
+                claim.mutate({ bookingId: booking.id, endorsementNote: endorsementNote.trim() })
+              }
+            >
+              Accept
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              loading={decline.isPending}
+              className="min-h-[44px]"
+              onClick={() => setDeclineOpen(true)}
+            >
+              Decline
+            </Button>
+          </>
+        ) : null}
+        {next ? (
           <Button
             type="button"
-            disabled={busy}
-            loading={claim.isPending}
+            disabled={transition.isPending}
             className="min-h-[44px]"
-            onClick={() =>
-              claim.mutate({ bookingId: booking.id, endorsementNote: endorsementNote.trim() })
-            }
+            onClick={() => transition.mutate({ bookingId: booking.id, toStatus: next.to })}
           >
-            Accept
+            {next.label}
           </Button>
+        ) : null}
+        {canCancel ? (
           <Button
             type="button"
             variant="outline"
-            disabled={busy}
-            loading={decline.isPending}
+            disabled={transition.isPending}
             className="min-h-[44px]"
-            onClick={() => setDeclineOpen(true)}
+            onClick={() => setCancelOpen(true)}
           >
-            Decline
+            Cancel
           </Button>
-        </>
-      ) : null}
-      {next ? (
-        <Button
-          type="button"
-          disabled={transition.isPending}
-          className="min-h-[44px]"
-          onClick={() => transition.mutate({ bookingId: booking.id, toStatus: next.to })}
-        >
-          {next.label}
-        </Button>
-      ) : null}
-      {canCancel ? (
-        <Button
-          type="button"
-          variant="outline"
-          disabled={transition.isPending}
-          className="min-h-[44px]"
-          onClick={() => setCancelOpen(true)}
-        >
-          Cancel
-        </Button>
-      ) : null}
-    </div>
-  );
+        ) : null}
+      </div>
+    );
 
   return (
     <>
       <AdminMobilePage
-        title={booking.primary_guest_name || 'Parking booking'}
+        title={(!offerClosed && booking.primary_guest_name) || 'Parking booking'}
         subtitle={parking.name}
         titleId="parking-booking-heading"
         desktopActions={desktopActions}
       >
         <FloatingPanel padding="lg" className="space-y-5">
-          {(isPendingAcceptance ||
+          {!offerClosed &&
+          (isPendingAcceptance ||
             isPendingPayment ||
             booking.status === 'PENDING_REVIEW' ||
-            booking.status === 'READY_FOR_CHECKIN') && (
+            booking.status === 'READY_FOR_CHECKIN') ? (
             <ParkingFlowStepper
               steps={PARKING_STATUS_FLOW_STEPS}
               activeIndex={parkingStatusFlowIndex(String(booking.status))}
             />
-          )}
+          ) : null}
 
           <AnimatePresence initial={false}>
             {myBroadcastPending && booking.parking_broadcast_expires_at ? (
@@ -368,16 +407,16 @@ export function ParkingBookingDetailPage() {
             ) : null}
           </AnimatePresence>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusBadge status={booking.status} label={bookingRowStatusLabel(booking)} />
-            {isPendingAcceptance && offerExpired ? (
-              <span className="text-destructive text-xs font-medium">Offer expired</span>
-            ) : isPendingAcceptance &&
+          {offerClosed ? null : (
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={booking.status} label={bookingRowStatusLabel(booking)} />
+              {isPendingAcceptance &&
               booking.parking_broadcast_expires_at &&
               !myBroadcastPending ? (
-              <ParkingBroadcastCountdown expiresAt={booking.parking_broadcast_expires_at} />
-            ) : null}
-          </div>
+                <ParkingBroadcastCountdown expiresAt={booking.parking_broadcast_expires_at} />
+              ) : null}
+            </div>
+          )}
 
           <ParkingStaySummary
             checkIn={booking.check_in_date}
@@ -412,27 +451,33 @@ export function ParkingBookingDetailPage() {
             </div>
           )}
 
-          {isPendingAcceptance && !myBroadcastPending && (
+          {(offerClosed || (isPendingAcceptance && !myBroadcastPending)) && (
             <p className="text-muted-foreground text-sm" aria-live="polite">
-              {broadcastStatus?.response === 'claimed'
-                ? 'Another host claimed this request.'
-                : broadcastStatus?.response === 'declined'
-                  ? 'You declined this request.'
+              {broadcastStatus?.response === 'declined'
+                ? 'You declined this request.'
+                : offerExpired
+                  ? 'Offer expired.'
                   : 'This request is no longer available.'}
             </p>
           )}
 
-          <dl className="border-border/60 grid gap-4 border-t pt-4 sm:grid-cols-2">
-            <DetailField label="Email" value={booking.guest_email ?? '-'} icon={Mail} />
-            <DetailField label="Phone" value={booking.guest_phone_number ?? '-'} icon={Phone} />
-            <DetailField label="Plate" value={booking.car_plate_number ?? '-'} icon={Car} />
-            <DetailField label="Vehicle" value={vehicleLabel} icon={Car} />
-            {booking.tower_and_unit_number ? (
-              <DetailField label="Unit / tower" value={booking.tower_and_unit_number} icon={Car} />
-            ) : null}
-          </dl>
+          {offerClosed ? null : (
+            <dl className="border-border/60 grid gap-4 border-t pt-4 sm:grid-cols-2">
+              <DetailField label="Email" value={booking.guest_email ?? '-'} icon={Mail} />
+              <DetailField label="Phone" value={booking.guest_phone_number ?? '-'} icon={Phone} />
+              <DetailField label="Plate" value={booking.car_plate_number ?? '-'} icon={Car} />
+              <DetailField label="Vehicle" value={vehicleLabel} icon={Car} />
+              {booking.tower_and_unit_number ? (
+                <DetailField
+                  label="Unit / tower"
+                  value={booking.tower_and_unit_number}
+                  icon={Car}
+                />
+              ) : null}
+            </dl>
+          )}
 
-          {booking.guest_special_requests ? (
+          {!offerClosed && booking.guest_special_requests ? (
             <div className="border-border/60 border-t pt-4">
               <p className="text-muted-foreground text-xs">Guest notes</p>
               <p className="text-foreground mt-1 text-sm leading-relaxed">
@@ -441,7 +486,7 @@ export function ParkingBookingDetailPage() {
             </div>
           ) : null}
 
-          {payment ? (
+          {payment && !offerClosed ? (
             <div className="border-border/60 border-t pt-4">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-section-title">Payment</h2>
@@ -548,7 +593,7 @@ export function ParkingBookingDetailPage() {
         </FloatingPanel>
 
         <AdminDialogShell
-          open={declineOpen}
+          open={declineOpen && isPendingAcceptance && !offerClosed}
           onOpenChange={setDeclineOpen}
           title="Decline this request?"
           description="The guest is told no host accepted. The request moves to the next batch or closes if no hosts remain."

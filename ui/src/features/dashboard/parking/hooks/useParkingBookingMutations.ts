@@ -28,7 +28,7 @@ export function useClaimParkingBooking(parkingId: string | null) {
       queryClient.invalidateQueries({ queryKey: ['booking', variables.bookingId] });
       toast.success('Booking accepted');
     },
-    onError: (err: Error) => {
+    onError: (err: Error, variables) => {
       const message =
         err.message === 'already_claimed'
           ? 'Already claimed'
@@ -39,6 +39,10 @@ export function useClaimParkingBooking(parkingId: string | null) {
               : err.message;
       toast.error(message);
       queryClient.invalidateQueries({ queryKey: BOOKINGS_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: ['booking', variables.bookingId] });
+      queryClient.invalidateQueries({
+        queryKey: ['parking-broadcast-status', variables.bookingId],
+      });
     },
   });
 }
@@ -60,9 +64,18 @@ export function useDeclineParkingBooking(parkingId: string | null) {
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: BOOKINGS_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: ['booking', variables.bookingId] });
+      queryClient.invalidateQueries({
+        queryKey: ['parking-broadcast-status', variables.bookingId],
+      });
       toast.success('Request declined');
     },
-    onError: (err: Error) => toast.error(err.message),
+    onError: (err: Error, variables) => {
+      toast.error(err.message);
+      queryClient.invalidateQueries({ queryKey: ['booking', variables.bookingId] });
+      queryClient.invalidateQueries({
+        queryKey: ['parking-broadcast-status', variables.bookingId],
+      });
+    },
   });
 }
 
