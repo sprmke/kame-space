@@ -1,28 +1,26 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 import { RuntimeErrorFallback } from '@/components/error/RuntimeErrorFallback';
-import { isChunkLoadError, reloadForChunkError, resetAppShellAndReload } from '@/lib/chunkReload';
+import { claimChunkError, resetAppShellAndReload } from '@/lib/chunkReload';
 import { captureRenderError } from '@/lib/sentry/capture';
 
 type Props = { children: ReactNode };
-type State = { error: Error | null; reference: string | undefined };
+type State = { error: Error | null };
 
 /**
  * Top-level render-error catch-all for trees outside the data router.
  * Route render errors inside `RouterProvider` use `RouteErrorFallback` instead.
  */
 export class AppErrorBoundary extends Component<Props, State> {
-  state: State = { error: null, reference: undefined };
+  state: State = { error: null };
 
-  static getDerivedStateFromError(error: Error): Partial<State> {
+  static getDerivedStateFromError(error: Error): State {
     return { error };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    if (isChunkLoadError(error) && reloadForChunkError()) return;
     console.error('[AppErrorBoundary]', error, info.componentStack);
-    const reference = captureRenderError(error, info.componentStack);
-    if (reference) this.setState({ reference });
+    if (!claimChunkError(error)) captureRenderError(error, info.componentStack);
   }
 
   render() {
@@ -30,9 +28,9 @@ export class AppErrorBoundary extends Component<Props, State> {
 
     return (
       <RuntimeErrorFallback
-        reference={this.state.reference}
+        error={this.state.error}
         onReload={() => {
-          this.setState({ error: null, reference: undefined });
+          this.setState({ error: null });
           resetAppShellAndReload();
         }}
       />

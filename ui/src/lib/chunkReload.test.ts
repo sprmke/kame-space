@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { decideChunkRecovery, isChunkLoadError, reloadForChunkError } from '@/lib/chunkReload';
 
@@ -46,6 +46,13 @@ describe('isChunkLoadError', () => {
     expect(isChunkLoadError(new SyntaxError('Unexpected token } in JSON at position 3'))).toBe(
       false
     );
+    for (const message of [
+      `Unexpected token '<', "<!DOCTYPE "... is not valid JSON`,
+      'Unexpected token < in JSON at position 0',
+      "JSON Parse error: Unrecognized token '<'",
+    ]) {
+      expect(isChunkLoadError(new SyntaxError(message))).toBe(false);
+    }
     expect(isChunkLoadError(null)).toBe(false);
   });
 });
@@ -128,6 +135,202 @@ describe('reloadForChunkError', () => {
     expect(reloadForChunkError({ storage, now: 6_000, pageId: 'b', reload, reset })).toBe(true);
     expect(reset).toHaveBeenCalledWith(reload);
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('installChunkErrorRecovery', () => {
+  // Mirrors Vite 7's preload: preventDefault() makes a failed import resolve to undefined.
+  function vitePreload<T>(baseModule: () => Promise<T>): Promise<T> {
+    return baseModule().catch((err: unknown) => {
+      const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), {
+        payload: err,
+      });
+      window.dispatchEvent(event);
+      if (!event.defaultPrevented) throw err;
+    }) as Promise<T>;
+  }
+
+  async function setUpGiveUp() {
+    vi.resetModules();
+    const capture = vi.fn();
+    vi.doMock('@/lib/sentry/capture', () => ({ captureError: capture }));
+    const storage = memoryStorage();
+    storage.setItem(
+      'kh-chunk-reload-at',
+      JSON.stringify({ pageId: 'earlier-document', attempts: 2, at: Date.now() })
+    );
+    vi.stubGlobal(
+      'window',
+      Object.assign(new EventTarget(), { sessionStorage: storage, location: { reload: vi.fn() } })
+    );
+    const { installChunkErrorRecovery } = await import('@/lib/chunkReload');
+    installChunkErrorRecovery();
+    const browserError = new TypeError('Importing a module script failed.');
+    const loadRoute = () =>
+      vitePreload(() => Promise.reject<{ PropertyDetailPage: () => null }>(browserError)).then(
+        (m) => ({ default: m.PropertyDetailPage })
+      );
+    return { capture, browserError, loadRoute };
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.doUnmock('@/lib/sentry/capture');
+  });
+
+  it('lets a lazy route that still fails after recovery reject with the browser error', async () => {
+    const { browserError, loadRoute } = await setUpGiveUp();
+    await expect(loadRoute()).rejects.toBe(browserError);
+  });
+
+  it('rejects with the browser error while the reload is still under way', async () => {
+    const { browserError, loadRoute } = await setUpGiveUp();
+    window.sessionStorage.setItem('kh-chunk-reload-at', 'null');
+    await expect(loadRoute()).rejects.toBe(browserError);
+    expect(window.location.reload).toHaveBeenCalled();
+  });
+
+  it('lets a lazy route continue when only its stylesheet failed to preload', async () => {
+    await setUpGiveUp();
+    const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), {
+      payload: new Error('Unable to preload CSS for /assets/page.css'),
+    });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('reports the browser error as the cause of the give-up event', async () => {
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
+    await loadRoute().catch(() => undefined);
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(capture.mock.calls[0]?.[0]).toMatchObject({ cause: browserError });
+  });
+
+  it('reports a give-up once per document when the boundary calls recovery again', async () => {
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
+    await loadRoute().catch(() => undefined);
+    const { reloadForChunkError } = await import('@/lib/chunkReload');
+    expect(reloadForChunkError({ cause: browserError })).toBe(false);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps rejecting later failed imports once recovery is exhausted', async () => {
+    const { browserError, loadRoute } = await setUpGiveUp();
+    await expect(loadRoute()).rejects.toBe(browserError);
+    await expect(loadRoute()).rejects.toBe(browserError);
+  });
+
+  it('stays exhausted for the lifetime of the document', async () => {
+    const { browserError, loadRoute } = await setUpGiveUp();
+    await loadRoute().catch(() => undefined);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    await expect(loadRoute()).rejects.toBe(browserError);
+    expect(window.location.reload).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
+  it('warns once when the preload listener and the boundary both see an offline failure', async () => {
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
+    vi.stubGlobal('navigator', { onLine: false });
+    await loadRoute().catch(() => undefined);
+    const { reloadForChunkError } = await import('@/lib/chunkReload');
+    expect(reloadForChunkError({ cause: browserError })).toBe(false);
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the script failure its own report when its stylesheet failed first', async () => {
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
+    const cssError = new Error('Unable to preload CSS for /assets/page.css');
+    window.dispatchEvent(
+      Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload: cssError })
+    );
+    await loadRoute().catch(() => undefined);
+    expect(capture.mock.calls.map(([error]) => error.cause)).toEqual([cssError, browserError]);
+  });
+
+  it('leaves an error thrown while a module starts to the normal reporting', async () => {
+    const { capture } = await setUpGiveUp();
+    window.sessionStorage.setItem('kh-chunk-reload-at', 'null');
+    const { withChunkRecovery } = await import('@/lib/chunkReload');
+    const bug = new TypeError("Cannot read properties of undefined (reading 'theme')");
+    await expect(vitePreload(() => Promise.reject(bug))).rejects.toBe(bug);
+    const rootCapture = vi.fn();
+    withChunkRecovery({ onCaughtError: rootCapture }).onCaughtError?.(bug, {});
+
+    expect(window.location.reload).not.toHaveBeenCalled();
+    expect(capture).not.toHaveBeenCalled();
+    expect(rootCapture).toHaveBeenCalledWith(bug, {});
+  });
+
+  it('reports the same offline failure once, however long the page stays open', async () => {
+    const { capture, loadRoute } = await setUpGiveUp();
+    vi.stubGlobal('navigator', { onLine: false });
+    await loadRoute().catch(() => undefined);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    await loadRoute().catch(() => undefined);
+    vi.restoreAllMocks();
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it('files a report for each error object and leaves duplicates to Sentry', async () => {
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
+    await loadRoute().catch(() => undefined);
+    const { reloadForChunkError } = await import('@/lib/chunkReload');
+    const twin = Object.assign(new TypeError(browserError.message), { stack: browserError.stack });
+    expect(reloadForChunkError({ cause: twin })).toBe(false);
+    expect(capture.mock.calls.map(([error]) => error.cause)).toEqual([browserError, twin]);
+  });
+
+  it.each([
+    ['given up', undefined],
+    ['reloading', 'null'],
+  ])('keeps the React root handler out while recovery has %s', async (_name, state) => {
+    const { browserError, loadRoute } = await setUpGiveUp();
+    if (state) window.sessionStorage.setItem('kh-chunk-reload-at', state);
+    const { withChunkRecovery } = await import('@/lib/chunkReload');
+    const capture = vi.fn();
+    const handlers = withChunkRecovery({ onCaughtError: capture, onUncaughtError: capture });
+    await loadRoute().catch(() => undefined);
+    handlers.onCaughtError?.(browserError, {});
+    handlers.onUncaughtError?.(browserError, {});
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  it('owns a chunk error that reaches the React root handler with no Vite event', async () => {
+    const { capture } = await setUpGiveUp();
+    const { reloadForChunkError, withChunkRecovery } = await import('@/lib/chunkReload');
+    const rootCapture = vi.fn();
+    const error = new SyntaxError("Unexpected token '<'");
+    withChunkRecovery({ onCaughtError: rootCapture }).onCaughtError?.(error, {});
+    expect(reloadForChunkError({ cause: error })).toBe(false);
+    expect(rootCapture).not.toHaveBeenCalled();
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves every other error to the React root handler', async () => {
+    const { capture } = await setUpGiveUp();
+    const { withChunkRecovery } = await import('@/lib/chunkReload');
+    const rootCapture = vi.fn();
+    const badJson = new SyntaxError(`Unexpected token '<', "<!DOCTYPE "... is not valid JSON`);
+    withChunkRecovery({ onCaughtError: rootCapture }).onCaughtError?.(badJson, {});
+    expect(rootCapture).toHaveBeenCalledWith(badJson, {});
+    expect(capture).not.toHaveBeenCalled();
+    expect(withChunkRecovery({})).toEqual({});
+  });
+
+  it('keeps a failed background import from the global rejection handler', async () => {
+    const { capture, browserError, loadRoute } = await setUpGiveUp();
+    const sentry = vi.fn();
+    window.addEventListener('unhandledrejection', (event) => sentry(event.reason));
+    const reject = (reason: unknown) =>
+      window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }));
+
+    await loadRoute().catch(reject);
+    const other = new Error('A real fault');
+    reject(other);
+    expect(sentry.mock.calls).toEqual([[other]]);
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(capture.mock.calls[0]?.[0]).toMatchObject({ cause: browserError });
   });
 });
 

@@ -1,15 +1,16 @@
 import { RotateCw } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { useSentReference } from '@/lib/sentry/sentReference';
 
 type RuntimeErrorFallbackProps = {
   onReload: () => void;
-  /** Sentry event id, so support can pull the exact report. */
-  reference?: string;
+  error: Error;
 };
 
 /** Shared crash UI for React error boundaries and React Router `errorElement`. */
-export function RuntimeErrorFallback({ onReload, reference }: RuntimeErrorFallbackProps) {
+export function RuntimeErrorFallback({ onReload, error }: RuntimeErrorFallbackProps) {
+  const reference = useSentReference(error);
   return (
     <div className="bg-background flex min-h-screen items-center justify-center px-4 py-16">
       <div className="flex max-w-sm flex-col items-center gap-4 text-center">

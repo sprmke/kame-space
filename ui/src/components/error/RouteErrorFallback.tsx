@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import { isRouteErrorResponse, useRouteError } from 'react-router-dom';
 
 import { RuntimeErrorFallback } from '@/components/error/RuntimeErrorFallback';
-import { isChunkLoadError, reloadForChunkError, resetAppShellAndReload } from '@/lib/chunkReload';
+import { claimChunkError, resetAppShellAndReload } from '@/lib/chunkReload';
 import { captureRenderError } from '@/lib/sentry/capture';
 
 function toError(error: unknown): Error {
@@ -21,23 +21,20 @@ function toError(error: unknown): Error {
  */
 export function RouteErrorFallback() {
   const routeError = useRouteError();
-  const [reference, setReference] = useState<string | undefined>(undefined);
+  const error = useMemo(() => toError(routeError), [routeError]);
 
   useEffect(() => {
-    const error = toError(routeError);
-    if (isChunkLoadError(error) && reloadForChunkError()) return;
+    console.error('[RouteErrorFallback]', error);
+    if (claimChunkError(error)) return;
     // A 404 is a user outcome, not a fault. The router already renders its own page for
     // it, and paging on every bad link trains people to ignore alerts.
     const isNotFound = isRouteErrorResponse(routeError) && routeError.status === 404;
-    console.error('[RouteErrorFallback]', error);
-    if (isNotFound) return;
-    const eventId = captureRenderError(error, null);
-    if (eventId) setReference(eventId);
-  }, [routeError]);
+    if (!isNotFound) captureRenderError(error, null);
+  }, [error, routeError]);
 
   return (
     <RuntimeErrorFallback
-      reference={reference}
+      error={error}
       onReload={() => {
         resetAppShellAndReload();
       }}

@@ -1,4 +1,10 @@
-import { captureError } from '@/lib/sentry/capture';
+import type { ErrorInfo } from 'react';
+
+import {
+  captureError,
+  type CaptureOptions,
+  type reactRootErrorHandlers,
+} from '@/lib/sentry/capture';
 
 import { PWA_VERSION_URL } from '@/pwa/shared';
 
@@ -38,7 +44,7 @@ const CHUNK_ERROR_PATTERNS = [
   /Unable to preload CSS/i, // Vite CSS preload
   /does not provide an export named/i, // old + new chunks mixed after a deploy
   /Importing binding name/i, // same, Safari wording
-  /Unexpected token ['"]?</, // HTML parsed as a module (never a real syntax error)
+  /Unexpected token ['"]?<['"]?$/, // HTML parsed as a module; JSON.parse adds more text
   /ChunkLoadError/i,
 ];
 
@@ -87,7 +93,41 @@ type ReloadDeps = {
   reload?: () => void;
   /** Injectable for tests; unregisters stale workers, then reloads. */
   reset?: (reload: () => void) => void;
+  cause?: unknown;
 };
+
+const reported = new Set<unknown>();
+const gaveUp = new Set<string>();
+
+function withCause(message: string, cause: unknown): Error {
+  return cause === undefined ? new Error(message) : Object.assign(new Error(message), { cause });
+}
+
+function reportOnce(message: string, cause: unknown, options: CaptureOptions): void {
+  if (reported.has(cause)) return;
+  reported.add(cause);
+  captureError(withCause(message, cause), options);
+}
+
+/** True means recovery has the error (reloading, or report filed): the caller must not capture it. */
+export function claimChunkError(error: unknown): boolean {
+  if (!isChunkLoadError(error)) return false;
+  reloadForChunkError({ cause: error });
+  return true;
+}
+
+export function withChunkRecovery(
+  handlers: ReturnType<typeof reactRootErrorHandlers>
+): ReturnType<typeof reactRootErrorHandlers> {
+  return Object.fromEntries(
+    Object.entries(handlers).map(([name, handler]) => [
+      name,
+      (error: unknown, info: ErrorInfo) => {
+        if (!claimChunkError(error)) handler(error, info);
+      },
+    ])
+  );
+}
 
 function sessionStorageOrNull(): Pick<Storage, 'getItem' | 'setItem'> | null {
   try {
@@ -182,10 +222,12 @@ export function reloadForChunkError(deps: ReloadDeps = {}): boolean {
   const reload = deps.reload ?? (() => window.location.reload());
   const online = deps.online ?? (typeof navigator === 'undefined' || navigator.onLine !== false);
 
+  const { cause } = deps;
+
   // Offline a reload cannot fetch the missing chunk, and the second stage would
   // unregister the worker that is serving the shell. Let the caller show its error UI.
   if (!online) {
-    captureError(new Error('Chunk load failed while offline'), {
+    reportOnce('Chunk load failed while offline', cause, {
       level: 'warning',
       tags: { chunk_load: 'offline' },
       fingerprint: ['chunk_load', 'offline'],
@@ -194,15 +236,16 @@ export function reloadForChunkError(deps: ReloadDeps = {}): boolean {
   }
 
   const { action, state } = decideChunkRecovery(readState(storage), now, pageId);
-  if (action === 'handled') return true;
-  if (action === 'give-up') {
-    captureError(new Error('Chunk load still failing after a reload and a worker reset'), {
+  if (gaveUp.has(pageId) || action === 'give-up') {
+    gaveUp.add(pageId);
+    reportOnce('Chunk load still failing after a reload and a worker reset', cause, {
       level: 'error',
       tags: { chunk_load: 'repeat_failure' },
       fingerprint: ['chunk_load', 'repeat_failure'],
     });
     return false;
   }
+  if (action === 'handled') return true;
 
   writeState(storage, state);
   if (action === 'reload') {
@@ -231,7 +274,14 @@ export function resetAppShellAndReload(): void {
 export function installChunkErrorRecovery(): void {
   if (typeof window === 'undefined') return;
   window.addEventListener('vite:preloadError', (event) => {
-    event.preventDefault();
-    reloadForChunkError();
+    const payload = (event as Event & { payload?: unknown }).payload;
+    // Vite also fires this for an error a module throws while it starts: an ordinary bug.
+    if (!claimChunkError(payload)) return;
+    // Cancelling resolves a failed JavaScript import to `undefined`: cancel only stylesheet failures.
+    const message = payload instanceof Error ? payload.message : String(payload ?? '');
+    if (/Unable to preload CSS/i.test(message)) event.preventDefault();
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    if (claimChunkError(event.reason)) event.stopImmediatePropagation();
   });
 }

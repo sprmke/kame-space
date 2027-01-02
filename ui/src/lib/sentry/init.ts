@@ -10,6 +10,8 @@ import * as Sentry from '@sentry/react';
 import { detectAnalyticsEnvironment, detectAppTrack, isLoopbackHost } from '@/lib/posthog/env';
 import { scrubRecord, scrubUrl } from '@/lib/telemetry/scrub';
 
+import { trackSentErrors } from './sentReference';
+
 /**
  * Browser Sentry initialisation.
  *
@@ -98,7 +100,7 @@ export function initSentry(): void {
   if (typeof window !== 'undefined' && isLoopbackHost(window.location.hostname)) return;
 
   try {
-    Sentry.init({
+    const client = Sentry.init({
       dsn,
       release: (import.meta.env.VITE_APP_VERSION as string | undefined) ?? undefined,
       environment: detectAnalyticsEnvironment(),
@@ -143,6 +145,7 @@ export function initSentry(): void {
       beforeSend: scrubEvent,
       beforeBreadcrumb: scrubBreadcrumb,
     });
+    if (client) trackSentErrors(client);
     initialised = true;
   } catch {
     // telemetry must never break the app
