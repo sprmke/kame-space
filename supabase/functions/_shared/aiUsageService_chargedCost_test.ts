@@ -29,6 +29,7 @@ const ENV_KEYS = [
 type Settings = Record<string, unknown>;
 
 let settings: Settings = {};
+let propertySettings: Settings | null = null;
 let today = freshDay();
 let propertyDay = { ...freshDay(), property_id: PROPERTY };
 let events: Record<string, unknown>[] = [];
@@ -60,13 +61,24 @@ function fakeFetch(input: string | URL | Request, init?: RequestInit): Promise<R
     events.push(JSON.parse(String(init.body)));
     return Promise.resolve(Response.json([{ id: 'event-1' }]));
   }
-  let rows: unknown[] = [];
+  let rows: Record<string, unknown>[] = [];
   if (url.includes('/ai_platform_global_settings')) rows = [settings];
   if (url.includes('/ai_platform_usage_daily')) rows = [today];
   if (url.includes('/ai_platform_property_usage_daily')) rows = [propertyDay];
   if (url.includes('/ai_platform_usage_events')) rows = events;
+  if (url.includes('/ai_platform_property_settings') && propertySettings) rows = [propertySettings];
   if (url.includes('/organizations')) rows = [{ id: ORG, name: 'Test org', slug: 'test-org' }];
-  return Promise.resolve(Response.json(rows));
+  return Promise.resolve(Response.json(selectColumns(url, rows)));
+}
+
+/** Like PostgREST: a column the query does not name is not returned. */
+function selectColumns(url: string, rows: Record<string, unknown>[]) {
+  const select = new URL(url).searchParams.get('select');
+  if (!select || select === '*') return rows;
+  const columns = select.split(',');
+  return rows.map((row) =>
+    Object.fromEntries(columns.filter((c) => c in row).map((c) => [c, row[c]]))
+  );
 }
 
 async function withUsageDb(overrides: Settings, fn: () => Promise<void>) {
@@ -80,6 +92,7 @@ async function withUsageDb(overrides: Settings, fn: () => Promise<void>) {
   settings = { id: 1, credit_unit_usd: 0.001, default_daily_cost_usd_limit: 10, ...overrides };
   today = freshDay();
   propertyDay = { ...freshDay(), property_id: PROPERTY };
+  propertySettings = null;
   events = [];
   globalThis.fetch = fakeFetch;
   try {
@@ -144,10 +157,7 @@ Deno.test('property and per feature costs count the charged cost', async () => {
     // A new credit price must not move what was already spent.
     settings.credit_unit_usd = 0.01;
     const byFeature = await getOrgAiUsageBreakdown(ORG);
-    assertEquals(
-      [byFeature.today[0].estimatedCostUsd, byFeature.month[0].estimatedCostUsd],
-      [2, 2]
-    );
+    assertEquals([byFeature.today[0].chargedCostUsd, byFeature.month[0].chargedCostUsd], [2, 2]);
   });
 });
 
@@ -170,6 +180,27 @@ Deno.test('an organization stops at its daily limit in charged cost', async () =
   await withUsageDb({}, async () => {
     await record(10, 10);
     await assertRejects(gate, AiQuotaExceededError, 'Daily AI cost limit reached');
+  });
+});
+
+Deno.test('a property stops at its own daily limit in charged cost', async () => {
+  await withUsageDb({}, async () => {
+    propertySettings = {
+      property_id: PROPERTY,
+      organization_id: ORG,
+      enabled: true,
+      daily_cost_usd_limit: 1,
+    };
+    const propertyGate = () => assertOrgAndPropertyAiQuota(ORG, PROPERTY, 'receipt_validation');
+    await record(3, 0.5);
+    await propertyGate();
+    await record(3, 0.5);
+    await assertRejects(
+      propertyGate,
+      AiQuotaExceededError,
+      'Daily AI cost limit reached for this property'
+    );
+    await gate();
   });
 });
 

@@ -765,8 +765,8 @@ export async function getOrgAiUsageSummary(organizationId: string): Promise<AiUs
 }
 
 export async function getOrgAiUsageBreakdown(organizationId: string): Promise<{
-  today: Array<{ feature: string; calls: number; estimatedCostUsd: number }>;
-  month: Array<{ feature: string; calls: number; estimatedCostUsd: number }>;
+  today: Array<{ feature: string; calls: number; chargedCostUsd: number }>;
+  month: Array<{ feature: string; calls: number; chargedCostUsd: number }>;
 }> {
   const sb = db();
   const today = todayUtcDate();
@@ -775,18 +775,18 @@ export async function getOrgAiUsageBreakdown(organizationId: string): Promise<{
   type UsageRow = { feature: string | null; charged_cost_usd: number };
 
   const aggregateUsageByFeature = (rows: UsageRow[]) => {
-    const byFeature = new Map<string, { calls: number; estimatedCostUsd: number }>();
+    const byFeature = new Map<string, { calls: number; chargedCostUsd: number }>();
     for (const row of rows) {
       const feature = String(row.feature ?? 'unknown');
-      const current = byFeature.get(feature) ?? { calls: 0, estimatedCostUsd: 0 };
+      const current = byFeature.get(feature) ?? { calls: 0, chargedCostUsd: 0 };
       current.calls += 1;
-      current.estimatedCostUsd += Number(row.charged_cost_usd);
+      current.chargedCostUsd += Number(row.charged_cost_usd);
       byFeature.set(feature, current);
     }
     return [...byFeature.entries()].map(([feature, totals]) => ({
       feature,
       calls: totals.calls,
-      estimatedCostUsd: totals.estimatedCostUsd,
+      chargedCostUsd: totals.chargedCostUsd,
     }));
   };
 
