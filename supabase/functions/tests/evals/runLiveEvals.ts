@@ -28,7 +28,8 @@
  * Compare runs by prompt version (each prompt module's PromptRef) to attribute regressions.
  */
 
-import './evalEnv.ts'; // must stay first: populates env before shared services load
+import './loadEnvLocal.ts';
+import './evalEnv.ts';
 
 import { z } from 'zod';
 
