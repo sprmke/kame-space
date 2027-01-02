@@ -46,7 +46,6 @@ describe('isChunkLoadError', () => {
     expect(isChunkLoadError(new SyntaxError('Unexpected token } in JSON at position 3'))).toBe(
       false
     );
-    // JSON.parse on an HTML response, in Chromium, older Chromium and Safari wording.
     for (const message of [
       `Unexpected token '<', "<!DOCTYPE "... is not valid JSON`,
       'Unexpected token < in JSON at position 0',
@@ -140,9 +139,7 @@ describe('reloadForChunkError', () => {
 });
 
 describe('installChunkErrorRecovery', () => {
-  // Vite 7 `__vitePreload` (vite/dist/node/chunks/config.js, `preload`): a rejected lazy import
-  // dispatches `vite:preloadError`; when a listener calls preventDefault() the import resolves
-  // to undefined instead of rethrowing.
+  // Mirrors Vite 7's preload: preventDefault() makes a failed import resolve to undefined.
   function vitePreload<T>(baseModule: () => Promise<T>): Promise<T> {
     return baseModule().catch((err: unknown) => {
       const event = Object.assign(new Event('vite:preloadError', { cancelable: true }), {
@@ -158,7 +155,6 @@ describe('installChunkErrorRecovery', () => {
     const capture = vi.fn();
     vi.doMock('@/lib/sentry/capture', () => ({ captureError: capture }));
     const storage = memoryStorage();
-    // An earlier document already reloaded and a later one already reset the worker.
     storage.setItem(
       'kh-chunk-reload-at',
       JSON.stringify({ pageId: 'earlier-document', attempts: 2, at: Date.now() })
@@ -170,7 +166,6 @@ describe('installChunkErrorRecovery', () => {
     const { installChunkErrorRecovery } = await import('@/lib/chunkReload');
     installChunkErrorRecovery();
     const browserError = new TypeError('Importing a module script failed.');
-    // Same shape as the route: lazy(() => import(...).then((m) => ({ default: m.PropertyDetailPage })))
     const loadRoute = () =>
       vitePreload(() => Promise.reject<{ PropertyDetailPage: () => null }>(browserError)).then(
         (m) => ({ default: m.PropertyDetailPage })
@@ -306,7 +301,6 @@ describe('installChunkErrorRecovery', () => {
     const { reloadForChunkError, withChunkRecovery } = await import('@/lib/chunkReload');
     const rootCapture = vi.fn();
     const error = new SyntaxError("Unexpected token '<'");
-    // React calls the root handler first, then the boundary.
     withChunkRecovery({ onCaughtError: rootCapture }).onCaughtError?.(error, {});
     expect(reloadForChunkError({ cause: error })).toBe(false);
     expect(rootCapture).not.toHaveBeenCalled();
@@ -326,13 +320,11 @@ describe('installChunkErrorRecovery', () => {
 
   it('keeps a failed background import from the global rejection handler', async () => {
     const { capture, browserError, loadRoute } = await setUpGiveUp();
-    // Stands in for Sentry's `onunhandledrejection`, which is set after ours.
     const sentry = vi.fn();
     window.addEventListener('unhandledrejection', (event) => sentry(event.reason));
     const reject = (reason: unknown) =>
       window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }));
 
-    // `void import('...').then(...)`: nothing catches the rejection.
     await loadRoute().catch(reject);
     const other = new Error('A real fault');
     reject(other);

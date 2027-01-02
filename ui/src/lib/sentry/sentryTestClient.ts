@@ -4,10 +4,6 @@ import { trackSentErrors } from './sentReference';
 
 export type NetworkAnswer = 'sent' | 'rate limited' | 'offline';
 
-/**
- * Tests only: makes the real SDK client the current one, with a fake network. `nextAnswer` says
- * what happens to each event; `sentIds` collects the ones that got through.
- */
 export function startSentryTestClient(nextAnswer: () => NetworkAnswer) {
   const sentIds: string[] = [];
   const client = new Sentry.BrowserClient({

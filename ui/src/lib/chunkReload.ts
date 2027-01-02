@@ -93,40 +93,29 @@ type ReloadDeps = {
   reload?: () => void;
   /** Injectable for tests; unregisters stale workers, then reloads. */
   reset?: (reload: () => void) => void;
-  /** The original browser error, from Vite's preloadError event or the error boundary. */
   cause?: unknown;
 };
 
-/** Errors already reported. This module is the only reporter for chunk failures. */
 const reported = new Set<unknown>();
-/** Documents where recovery gave up. Retrying there would not change the outcome. */
 const gaveUp = new Set<string>();
 
-/** The browser error goes along as the cause, which is also what Sentry's Dedupe compares. */
 function withCause(message: string, cause: unknown): Error {
   return cause === undefined ? new Error(message) : Object.assign(new Error(message), { cause });
 }
 
-/** Several paths hand over the same error; it is one report. */
 function reportOnce(message: string, cause: unknown, options: CaptureOptions): void {
   if (reported.has(cause)) return;
   reported.add(cause);
   captureError(withCause(message, cause), options);
 }
 
-/**
- * The one ownership check, made before anything captures an error: the error boundaries,
- * React's root handlers and the global rejection listener all ask it. True means recovery has
- * the error, so it is reloading or has filed the report, and the caller must not capture it.
- * Safe to call again for the same error.
- */
+/** True means recovery has the error (reloading, or report filed): the caller must not capture it. */
 export function claimChunkError(error: unknown): boolean {
   if (!isChunkLoadError(error)) return false;
   reloadForChunkError({ cause: error });
   return true;
 }
 
-/** React's root error handlers, minus the errors recovery owns. */
 export function withChunkRecovery(
   handlers: ReturnType<typeof reactRootErrorHandlers>
 ): ReturnType<typeof reactRootErrorHandlers> {
@@ -288,13 +277,10 @@ export function installChunkErrorRecovery(): void {
     const payload = (event as Event & { payload?: unknown }).payload;
     // Vite also fires this for an error a module throws while it starts: an ordinary bug.
     if (!claimChunkError(payload)) return;
-    // Cancelling resolves a failed JavaScript import to `undefined`, so never cancel one: it
-    // must reject with the browser's error. A failed stylesheet is cancelled so Vite goes on
-    // to load the JavaScript.
+    // Cancelling resolves a failed JavaScript import to `undefined`: cancel only stylesheet failures.
     const message = payload instanceof Error ? payload.message : String(payload ?? '');
     if (/Unable to preload CSS/i.test(message)) event.preventDefault();
   });
-  // A background import nobody awaits (`void import(...)`) rejects globally.
   window.addEventListener('unhandledrejection', (event) => {
     if (claimChunkError(event.reason)) event.stopImmediatePropagation();
   });

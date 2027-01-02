@@ -7,7 +7,6 @@ import { startSentryTestClient, type NetworkAnswer } from './sentryTestClient';
 let stop = () => undefined as void;
 afterEach(() => stop());
 
-/** `answers` is what the network does with each event, in order. */
 function client(...answers: NetworkAnswer[]) {
   const started = startSentryTestClient(() => answers.shift() ?? 'sent');
   stop = started.stop;

@@ -7,7 +7,6 @@ let online = true;
 let sentry: { sentIds: string[]; stop: () => void };
 let failure: Error;
 
-/** Renders a route that throws `failure`, with the app's own root handlers and the real SDK. */
 async function renderBrokenRoute() {
   const { RouteErrorFallback } = await import('@/components/error/RouteErrorFallback');
   const { withChunkRecovery } = await import('@/lib/chunkReload');
@@ -36,7 +35,6 @@ beforeEach(() => {
   vi.stubEnv('VITE_SENTRY_DSN', 'https://key@o0.ingest.sentry.io/1');
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   online = true;
-  // An earlier document already reloaded and a later one already reset the worker.
   window.sessionStorage.setItem(
     'kh-chunk-reload-at',
     JSON.stringify({ pageId: 'earlier-document', attempts: 2, at: Date.now() })

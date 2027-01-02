@@ -5,7 +5,6 @@ import { useSentReference } from '@/lib/sentry/sentReference';
 
 type RuntimeErrorFallbackProps = {
   onReload: () => void;
-  /** The caught error. Its Sentry event ID is shown once the report was really sent. */
   error: Error;
 };
 
