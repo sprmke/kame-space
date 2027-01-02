@@ -89,6 +89,22 @@ export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   return event;
 }
 
+const EXTENSION_REJECTION = /^Object Not Found Matching Id:\d+, MethodName:update, ParamCount:4$/;
+
+/** Drops a browser extension's own unhandled rejection (KAME-SPACE-WEB-3S), and nothing else. */
+export function filterEvent(
+  event: Sentry.ErrorEvent,
+  hint: Sentry.EventHint
+): Sentry.ErrorEvent | null {
+  const reason = hint.originalException;
+  const fromExtension =
+    event.exception?.values?.[0]?.mechanism?.type ===
+      'auto.browser.global_handlers.onunhandledrejection' &&
+    typeof reason === 'string' &&
+    EXTENSION_REJECTION.test(reason);
+  return fromExtension ? null : scrubEvent(event);
+}
+
 export function initSentry(): void {
   if (!dsn || initialised) return;
 
@@ -140,7 +156,7 @@ export function initSentry(): void {
         'ResizeObserver loop completed with undelivered notifications',
         'Non-Error promise rejection captured with value: undefined',
       ],
-      beforeSend: scrubEvent,
+      beforeSend: filterEvent,
       beforeBreadcrumb: scrubBreadcrumb,
     });
     initialised = true;
