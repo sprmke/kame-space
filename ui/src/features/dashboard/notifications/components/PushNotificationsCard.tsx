@@ -60,8 +60,7 @@ export function PushNotificationsRow({ push, embedded = false, className }: RowP
   } else if (!supported) {
     /*
      * The switch is disabled in this state, so the row itself has to explain why.
-     * Plain ink, not destructive red: a disabled capability is not an error, and
-     * `text-destructive` on the card surface only reaches 3.78:1 (WCAG AA wants 4.5).
+     * `!` beats the muted token; destructive red would only reach 3.78:1 here.
      */
     description = pushUnsupportedMessage(reason);
     descriptionClassName = '!text-foreground';

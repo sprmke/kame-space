@@ -175,11 +175,6 @@ export function InAppNotificationsPanel({
             const inboxPlatform = notificationInboxPlatform(notification.metadata);
             const platformLabel = formatNotificationInboxPlatformLabel(notification.metadata);
             const unread = !notification.isRead;
-            /*
-             * A row with no destination must not look tappable: the old handler
-             * marked it read and then stayed put, so the unread dot vanished for
-             * nothing. Static rows stay readable and "Mark all as read" still works.
-             */
             const path = resolveNotificationPath(notification, pathScope);
             const rowClassName = cn(
               'flex min-h-[44px] w-full items-start gap-2.5 border-l-2 px-3 py-2.5 text-left sm:gap-3 sm:px-4',

@@ -147,7 +147,6 @@ describe('resolveNotificationPath', () => {
       )
     ).toBe('/org/acme/property/solea/maintenance');
 
-    // The request approval card lives in the conversation, not Maintenance.
     expect(
       resolveNotificationPath(
         {
@@ -202,7 +201,6 @@ describe('resolveNotificationPath', () => {
   });
 
   it('returns null only when the row has no resolvable destination', () => {
-    // Legacy guest requests carry no conversation id, so they have no inbox target.
     expect(
       resolveNotificationPath(
         {

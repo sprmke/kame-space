@@ -63,7 +63,6 @@ serveAuthenticated('telegram-message-log', async (req) => {
   if (decoded?.legacy) {
     query = query.lt('created_at', decoded.createdAt);
   } else if (decoded) {
-    /* Two sends can share a timestamp; the id keeps the page boundary exact. */
     query = query.or(
       `created_at.lt.${decoded.createdAt},and(created_at.eq.${decoded.createdAt},id.lt.${decoded.id})`
     );

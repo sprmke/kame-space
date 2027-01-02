@@ -72,11 +72,6 @@ type DialogProps = {
   telegramContent: ReactNode;
   /** `?module=` deep link: scroll to that card once the sheet is open. */
   focusModuleId?: string | null;
-  /**
-   * Whether the caller may change Telegram delivery at all. The server gates the
-   * PATCH on one module edit leaf, so a read-only member must not get a switch
-   * that always fails.
-   */
   deliveryEditable?: boolean;
 };
 
@@ -181,11 +176,6 @@ export function NotificationsManageDialog({
                       <DevicePushPausedPanel className="border-border rounded-none border-0 border-t bg-transparent" />
                     ) : null}
 
-                    {/*
-                     * Preferences and quiet hours are account-level, not per device, so they
-                     * stay visible even when this device cannot receive push. Hiding them made
-                     * a group muted on a phone impossible to unmute from a desktop.
-                     */}
                     <div className="border-border border-t px-3 py-3 sm:px-4">
                       <NotificationPreferencesCard />
                     </div>

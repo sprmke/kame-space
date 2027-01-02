@@ -148,7 +148,6 @@ export function TelegramStaffSettingsCard({ embedded: _embedded = true }: { embe
         }
       }
       if (cronSyncPending) {
-        // Retry an unacknowledged scheduler sync without requiring another config change.
         patch.dailySummaryTimeManila = draft.dailySummaryTimeManila;
       }
       if (Object.keys(patch).length === 0) return true;

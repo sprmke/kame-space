@@ -229,10 +229,6 @@ type TelegramSwitchProps = {
   showPausedPanel?: boolean;
   /** Nest inside a parent card (hub Telegram tab). */
   embedded?: boolean;
-  /**
-   * The caller cannot change delivery. The server requires one module edit leaf,
-   * so a read-only member gets a disabled switch instead of a failing write.
-   */
   disabled?: boolean;
   className?: string;
 };

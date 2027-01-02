@@ -15,6 +15,7 @@ import {
 } from '@/features/dashboard/bookings/hooks/useTelegramGlobalBotToken';
 
 import { FeatureAvailabilityButton } from '@/components/feature-availability/FeatureAvailabilityButton';
+import { useFeatureAvailability } from '@/lib/featureAvailability/useFeatureAvailability';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -23,6 +24,8 @@ import { friendlyToastError } from '@/lib/feedback/toastMessages';
 
 export function TelegramGlobalBotTokenCard() {
   const settingsEditable = useTelegramNotificationsSettingsEditable();
+  const settingsFeature = useFeatureAvailability('notifications.telegram.settings');
+  const featureBlocked = !settingsFeature.available && !settingsFeature.isLoading;
   const { data, isLoading } = useTelegramGlobalBotToken();
   const save = useUpdateTelegramGlobalBotToken();
   const verify = useVerifyTelegramGlobalBotToken();
@@ -128,16 +131,23 @@ export function TelegramGlobalBotTokenCard() {
                 {busy ? <Activity className="size-4 shrink-0 animate-pulse" aria-hidden /> : null}
                 {actionLabel}
               </Button>
-            ) : (
+            ) : featureBlocked ? (
               <FeatureAvailabilityButton featureKey="notifications.telegram.settings">
                 <Button
                   type="button"
-                  disabled
                   className="@lg:w-auto @lg:min-w-[7.5rem] @lg:justify-self-end min-h-[44px] w-full gap-2"
                 >
                   {actionLabel}
                 </Button>
               </FeatureAvailabilityButton>
+            ) : (
+              <Button
+                type="button"
+                disabled
+                className="@lg:w-auto @lg:min-w-[7.5rem] @lg:justify-self-end min-h-[44px] w-full gap-2"
+              >
+                {actionLabel}
+              </Button>
             )}
 
             {showModuleSuggestion && settingsEditable && connectedModule ? (

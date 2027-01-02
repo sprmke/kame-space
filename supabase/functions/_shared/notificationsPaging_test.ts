@@ -1,12 +1,4 @@
-/**
- * Cursor + page-fill rules for the Notifications feed.
- *
- * The two regressions this guards:
- *   - bulk-inserted rows share `created_at`, so a timestamp-only cursor skipped them
- *   - legacy per-message inbox rows collapse after the fetch, so a busy thread could
- *     shrink a full page to one row
- */
-import { assertEquals, assertNotEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import {
   collapseInboxRows,
@@ -121,7 +113,6 @@ Deno.test('a chatty conversation still fills the page from more batches', async 
     page.rows.map((r) => r.id),
     ['m1', 'b1', 'b2']
   );
-  /* b3 was read but not shown, so the cursor points at the last shown row. */
   assertEquals(page.nextCursor, encodeNotificationCursor(batches[1]![1]!));
   assertEquals(page.fetched, 6);
 });
@@ -146,12 +137,33 @@ Deno.test('the batch cap returns a cursor instead of dropping rows', async () =>
     fetch: async () => batches[call++] ?? [],
   });
 
-  /* Under-filled on purpose: better than looping on one thread forever. */
   assertEquals(
     page.rows.map((r) => r.id),
     ['m1', 'm4']
   );
   assertEquals(page.nextCursor, encodeNotificationCursor(batches[1]![2]!));
+});
+
+Deno.test('a short final batch keeps a cursor for the rows that did not fit', async () => {
+  const batches: Row[][] = [
+    [
+      row('m1', { type: 'inbox_new_message', conversation_id: 'c1' }),
+      row('m2', { type: 'inbox_new_message', conversation_id: 'c1' }),
+      row('b1'),
+    ],
+    [row('b2'), row('b3')],
+  ];
+  let call = 0;
+  const page = await fillNotificationPage({
+    limit: 3,
+    fetch: async () => batches[call++] ?? [],
+  });
+
+  assertEquals(
+    page.rows.map((r) => r.id),
+    ['m1', 'b1', 'b2']
+  );
+  assertEquals(page.nextCursor, encodeNotificationCursor(batches[1]![0]!));
 });
 
 Deno.test('an exhausted feed never hands back a cursor', async () => {

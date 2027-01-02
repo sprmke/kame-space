@@ -32,11 +32,6 @@ export function propertyChannelSyncPath(orgSlug: string, propertySlug: string): 
   return `${propertySectionPath(orgSlug, propertySlug, 'pricing')}?${CHANNEL_SYNC_OPEN_PARAM}=1`;
 }
 
-/**
- * Fallback page for notification types that are not tied to a booking or a
- * conversation. Without these the row had no destination at all, so tapping it
- * marked it read and left the host on the same screen.
- */
 const PROPERTY_SECTION_BY_TYPE: Partial<Record<string, PropertySection>> = {
   review_received: 'reviews',
   review_due: 'reviews',
@@ -130,7 +125,6 @@ export function resolveNotificationPath(
     if (slug) return parkingBookingDetailPath(orgSlug, slug, notification.booking_id);
   }
 
-  // Billing notices are org scoped and carry no property id.
   if (notification.type === 'billing_notice') {
     return `${orgPlansPath(orgSlug)}?tab=billing`;
   }
@@ -144,7 +138,6 @@ export function resolveNotificationPath(
     if (slug) return propertyChannelSyncPath(orgSlug, slug);
   }
 
-  // Everything else lands on the property page that owns the event.
   const section = notification.type ? PROPERTY_SECTION_BY_TYPE[notification.type] : undefined;
   if (section && notification.property_id) {
     const slug = propertySlugById.get(notification.property_id);

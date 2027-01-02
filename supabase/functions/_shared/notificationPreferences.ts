@@ -290,11 +290,6 @@ export function parseNotificationPreferencesPayload(
 
 export type NotificationPreferencesPatch = Partial<NotificationPreferencesPayload>;
 
-/**
- * Validate a PATCH body containing only the fields the caller changed. The
- * database write updates just those columns so two devices editing different
- * sections (for example muted groups and quiet hours) do not undo each other.
- */
 export function parseNotificationPreferencesPatch(
   body: Record<string, unknown>
 ): { ok: true; value: NotificationPreferencesPatch } | { ok: false; error: string } {

@@ -118,11 +118,8 @@ export function InboxPage({
   });
   // `?search=` lets other screens (bookings list) open the inbox with the guest name typed in.
   const [searchInput, setSearchInput] = useState(() => searchParams.get('search') ?? '');
-  // Conversation explicitly opened by an external deep link (bell tap, shared link).
-  // It stays open even while the target is outside the loaded page of threads.
+  // A conversation opened by link stays selected even when it is not on the loaded page.
   const deepLinkProtectedIdRef = useRef<string | null>(searchParams.get('conversationId'));
-  // Tracks the conversationId this page itself wrote to the URL via selectConversation,
-  // so an external deep-link navigation (bell tap, shared link) can be told apart.
   const selfWrittenConversationIdRef = useRef<string | null>(null);
   const platformFilterRef = useRef(platformFilter);
   platformFilterRef.current = platformFilter;
@@ -156,7 +153,6 @@ export function InboxPage({
     }
     const selfWritten = selfWrittenConversationIdRef.current === conversationIdParam;
     selfWrittenConversationIdRef.current = null;
-    // Every external deep-link target is protected, not only the mount-time one.
     if (!selfWritten) deepLinkProtectedIdRef.current = conversationIdParam;
     setSelectedId(conversationIdParam);
     setMobileShowConversation(true);

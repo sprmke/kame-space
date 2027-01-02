@@ -46,8 +46,7 @@ serveAuthenticated('notification-preferences', async (req, user) => {
       row.quiet_hours_timezone = value.quietHoursTimezone;
     }
 
-    // Upsert only the changed columns: on conflict, untouched columns keep their
-    // current value, so concurrent edits from another device are not overwritten.
+    // Upsert only changed columns so another device's edit is not overwritten.
     const { data, error } = await sb
       .from('notification_preferences')
       .upsert(row, { onConflict: 'user_id' })

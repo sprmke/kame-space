@@ -97,7 +97,6 @@ export function NotificationsTelegramHistory() {
 
         <div
           ref={setScrollRoot}
-          /* Clear the floating Quick access pill so the last row is reachable. */
           className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pb-16"
         >
           {showSkeleton ? (

@@ -7,7 +7,6 @@ import { NOTIFICATIONS_HELP_COPY } from '@/features/dashboard/notifications/lib/
 import { InfoHint } from '@/components/help/InfoHint';
 import { StatCard, StatCardGrid, StatCardSkeleton } from '@/components/shared/StatCard';
 
-/** "0 of 6" reads as a count; "0/6" reads as a date or a fraction. */
 function ratioValue(numerator: number, denominator: number): string {
   return `${numerator} of ${denominator}`;
 }
@@ -16,7 +15,6 @@ type Props = {
   unreadCount: number;
   summary: NotificationsUnreadSummary | undefined;
   activityLoading?: boolean;
-  /** The list request failed, so a `0` would be a lie. */
   activityError?: boolean;
   telegram: TelegramHubStats;
   onFocusActivity?: () => void;
@@ -65,7 +63,6 @@ export function NotificationsHubSummaryCards({
 
   const inbox = summary?.inbox ?? 0;
   const { moduleCount, enabledCount, connectedCount } = telegram;
-  /* A failed list is not "zero unread": say so instead of showing a clean 0. */
   const activityValue = (value: number) => (activityError ? 'n/a' : String(value));
 
   return (

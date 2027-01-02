@@ -9,14 +9,6 @@ import {
 
 import { Button } from '@/components/ui/button';
 
-/**
- * `/org/:orgSlug/notifications` has no page of its own: the hub is property scoped.
- * Without this route the URL fell through to the public 404, so a bookmark or a
- * stale link dropped an authenticated host out of the dashboard entirely.
- *
- * Resolves the org from the URL (not the last-used org) and reuses the last property
- * when it belongs to that org, otherwise the first one.
- */
 export function OrgNotificationsRedirect() {
   const { orgSlug } = useParams<{ orgSlug: string }>();
   const { data, isLoading, isError, refetch } = useProperties(orgSlug);

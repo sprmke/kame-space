@@ -15,8 +15,6 @@ import {
  * Instant-save preferences. Toggles have no Save button: each change writes once
  * and the previous value comes back if the request fails.
  */
-let sharedWriteQueue: Promise<unknown> = Promise.resolve();
-
 export function useNotificationPreferences() {
   const qc = useQueryClient();
 
@@ -29,6 +27,7 @@ export function useNotificationPreferences() {
   const hasData = query.data !== undefined;
 
   const save = useMutation({
+    scope: { id: 'notification-preferences' },
     mutationFn: ({ patch }: { patch: Partial<NotificationPreferences>; successMessage?: string }) =>
       saveNotificationPreferences(patch),
     onMutate: async ({ patch }) => {
@@ -53,22 +52,13 @@ export function useNotificationPreferences() {
 
   const update = useCallback(
     (patch: Partial<NotificationPreferences>, successMessage?: string) => {
-      // Reject only before the first successful load. Retained cache from an
-      // earlier load is safe to merge into even if a background refetch failed.
       if (
         qc.getQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_QUERY_KEY) === undefined
       ) {
         toast.error('Preferences have not loaded yet. Try again.');
         return;
       }
-      /*
-       * Serialize writes and send only the changed fields. The server merges
-       * field-level patches, so another device editing a different section (or
-       * the other card on this page) cannot be overwritten by this save.
-       */
-      sharedWriteQueue = sharedWriteQueue
-        .then(() => save.mutateAsync({ patch, successMessage }))
-        .catch(() => undefined);
+      save.mutate({ patch, successMessage });
     },
     [qc, save]
   );
@@ -78,7 +68,7 @@ export function useNotificationPreferences() {
     loading: query.isPending,
     saving: save.isPending,
     canEdit: hasData,
-    error: query.isError,
+    error: query.isError && !hasData,
     refetch: query.refetch,
     update,
   };

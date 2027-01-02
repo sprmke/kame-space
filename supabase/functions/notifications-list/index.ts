@@ -1,9 +1,5 @@
 /**
- * List notifications for the caller's org.
- *
- * Paging is a `<created_at>|<id>` keyset (see `_shared/notificationsPaging.ts`):
- * a timestamp-only cursor skipped rows that share a timestamp, which happens on
- * every bulk insert.
+ * List notifications for the caller's org (keyset pagination, see `_shared/notificationsPaging.ts`).
  */
 
 import {
@@ -76,7 +72,6 @@ serveAuthenticated('notifications-list', async (req, user) => {
 
   const sb = createServiceClient();
 
-  /** One batch after `after` (a `<created_at>|<id>` cursor). Throws so the page fill stops. */
   const fetchBatch = async (
     after: string | null,
     batchLimit: number
@@ -96,7 +91,6 @@ serveAuthenticated('notifications-list', async (req, user) => {
     if (decoded?.legacy) {
       query = query.lt('created_at', decoded.createdAt);
     } else if (decoded) {
-      /* `id` breaks the tie: bulk-inserted rows share a timestamp. */
       query = query.or(
         `created_at.lt.${decoded.createdAt},and(created_at.eq.${decoded.createdAt},id.lt.${decoded.id})`
       );

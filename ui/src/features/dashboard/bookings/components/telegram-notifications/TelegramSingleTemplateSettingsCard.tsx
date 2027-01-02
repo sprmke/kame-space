@@ -139,7 +139,6 @@ export function TelegramSingleTemplateSettingsCard<TDto extends TelegramSingleTe
         patch.dailyCheckTimeManila = draft.dailyCheckTimeManila;
       }
       if (cronSyncPending) {
-        // Retry an unacknowledged scheduler sync without requiring another config change.
         if (moduleId === 'finance') patch.dailyCheckTimeManila = draft.dailyCheckTimeManila;
         else patch.defaultReminderTemplate = draft.defaultReminderTemplate;
       }

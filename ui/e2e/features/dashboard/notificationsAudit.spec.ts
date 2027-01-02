@@ -1,15 +1,6 @@
 /**
  * Visual + behavioural audit of the Notifications module (`@demo`: headed, never CI).
- *
- * Walks every surface a host can reach — Activity feed, Telegram history, the
- * Manage sheet on both tabs, the notifications sheet, deep links, paused/empty/
- * error states and the restricted-permission variant — at phone, tablet and
- * desktop widths, writing one screenshot per state to
- * `test-results/notifications-audit/`.
- *
- * Full local run with the slow-motion walkthrough:
- *   PLAYWRIGHT_RECORD_VIDEO=1 PLAYWRIGHT_SLOW_MO=350 \
- *     bunx playwright test ui/e2e/features/dashboard/notificationsAudit.spec.ts --project=chromium
+ * Video: PLAYWRIGHT_RECORD_VIDEO=1 PLAYWRIGHT_SLOW_MO=350 with `--project=chromium`.
  */
 import path from 'node:path';
 
@@ -23,7 +14,6 @@ import { installPropertyTeamRbacMocks } from '../team/shared/propertyTeamRbacHar
 
 const HUB = '/org/sample-stays-ph/property/solea-mactan/notifications';
 const PARKING_HUB = '/org/sample-stays-ph/parking/slot-12a/notifications';
-/** `NOTIFICATIONS_SHOTS` lets a before/after pair land in separate folders. */
 const SHOTS = path.join('test-results', process.env.NOTIFICATIONS_SHOTS ?? 'notifications-audit');
 
 const now = Date.now();
@@ -52,7 +42,6 @@ function feedRow(
   };
 }
 
-/** Mixed, realistic feed: unread chat, linked stay, calendar conflict, long copy. */
 function richFeed() {
   return [
     feedRow(
@@ -298,10 +287,6 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`), animations: 'disabled' });
 }
 
-/**
- * Manage lives in the desktop header at lg+, and in the hero as an icon below it.
- * `.or()` waits for whichever renders instead of racing a bare `count()`.
- */
 async function openManage(page: Page) {
   await page
     .getByRole('button', { name: 'Manage', exact: true })
@@ -310,7 +295,6 @@ async function openManage(page: Page) {
     .click();
 }
 
-/** The bell is the Quick Access pill on desktop and phone. */
 async function openBell(page: Page) {
   await page
     .getByRole('button', { name: /Quick access/ })
@@ -382,7 +366,6 @@ test.describe('@demo notifications audit', () => {
       await shot(page, 'desktop-08-how-it-works');
       await help.getByRole('button', { name: 'Close' }).first().click();
 
-      /* Desktop reaches the bell through the Quick access pill. */
       await openBell(page);
       await shot(page, 'desktop-09-bell-sheet');
     });
@@ -588,7 +571,6 @@ test.describe('@demo notifications audit', () => {
           }),
         })
       );
-      // The parking hub also reads the other Telegram settings endpoints.
       for (const endpoint of [
         'telegram-chat-settings',
         'telegram-finance-settings',

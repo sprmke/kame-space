@@ -72,7 +72,6 @@ export function useTelegramAdminSettings() {
   const scope = useAdminAssetScope();
   const scopeKey = assetScopeKey(scope);
   return useQuery({
-    /* Six modules load together on the Notifications hub; cache so tab hops do not refetch all of them. Mutations invalidate their own key. */
     staleTime: 60_000,
     queryKey: ['telegram-admin-settings', scopeKey],
     queryFn: () =>

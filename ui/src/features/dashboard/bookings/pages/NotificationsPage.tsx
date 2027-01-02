@@ -102,7 +102,6 @@ export function NotificationsPage() {
     setManageOpen(true);
   };
 
-  /** Drop `?module=` on close so a refresh or Back does not reopen the sheet. */
   const onManageOpenChange = (next: boolean) => {
     setManageOpen(next);
     if (next || !searchParams.has('module')) return;
@@ -149,7 +148,7 @@ export function NotificationsPage() {
                 </p>
               ) : null}
 
-              <TelegramModuleEditLock locked={accessReady && !canEditGlobalBot}>
+              <TelegramModuleEditLock locked={!canEditGlobalBot}>
                 <TelegramGlobalBotTokenCard />
               </TelegramModuleEditLock>
 
@@ -159,7 +158,7 @@ export function NotificationsPage() {
                 icon={MessageCircle}
                 description={MODULE_DESCRIPTIONS.chat}
               >
-                <TelegramModuleEditLock locked={accessReady && !canEditModule('chat')}>
+                <TelegramModuleEditLock locked={!canEditModule('chat')}>
                   <TelegramChatSettingsCard embedded />
                 </TelegramModuleEditLock>
               </AdminSection>
@@ -170,7 +169,7 @@ export function NotificationsPage() {
                 icon={Megaphone}
                 description={MODULE_DESCRIPTIONS.marketing}
               >
-                <TelegramModuleEditLock locked={accessReady && !canEditModule('marketing')}>
+                <TelegramModuleEditLock locked={!canEditModule('marketing')}>
                   <TelegramMarketingSettingsCard embedded />
                 </TelegramModuleEditLock>
               </AdminSection>
@@ -181,7 +180,7 @@ export function NotificationsPage() {
                 icon={HardHat}
                 description={MODULE_DESCRIPTIONS.staff}
               >
-                <TelegramModuleEditLock locked={accessReady && !canEditModule('staff')}>
+                <TelegramModuleEditLock locked={!canEditModule('staff')}>
                   <TelegramStaffSettingsCard embedded />
                 </TelegramModuleEditLock>
               </AdminSection>
@@ -192,7 +191,7 @@ export function NotificationsPage() {
                 icon={Bell}
                 description={MODULE_DESCRIPTIONS.operations}
               >
-                <TelegramModuleEditLock locked={accessReady && !canEditModule('operations')}>
+                <TelegramModuleEditLock locked={!canEditModule('operations')}>
                   <TelegramAdminSettingsCard embedded />
                 </TelegramModuleEditLock>
               </AdminSection>
@@ -203,7 +202,7 @@ export function NotificationsPage() {
                 icon={DollarSign}
                 description={MODULE_DESCRIPTIONS.finance}
               >
-                <TelegramModuleEditLock locked={accessReady && !canEditModule('finance')}>
+                <TelegramModuleEditLock locked={!canEditModule('finance')}>
                   <TelegramFinanceSettingsCard embedded />
                 </TelegramModuleEditLock>
               </AdminSection>
@@ -214,7 +213,7 @@ export function NotificationsPage() {
                 icon={Wrench}
                 description={MODULE_DESCRIPTIONS.maintenance}
               >
-                <TelegramModuleEditLock locked={accessReady && !canEditModule('maintenance')}>
+                <TelegramModuleEditLock locked={!canEditModule('maintenance')}>
                   <TelegramMaintenanceSettingsCard embedded />
                 </TelegramModuleEditLock>
               </AdminSection>

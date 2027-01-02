@@ -8,17 +8,12 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { useConnectivity } from '@/hooks/useConnectivity';
 
-/** Coalesce a native time picker's stream of changes into one write. */
 const QUIET_HOURS_SAVE_DELAY_MS = 500;
 
 /**
  * Quiet hours is a schedule, not a notification group, so it sits in its own
  * section below Push preferences instead of as a ninth switch in that list.
  * Times are saved in the stored IANA zone; start === end means "no window".
- *
- * Time fields keep a local draft and save once the picker settles: `type="time"`
- * fires `change` on every step, which used to send one PUT per keystroke. A
- * pending edit is flushed on blur and on unmount so closing the sheet keeps it.
  */
 export function QuietHoursCard() {
   const fieldId = useId();
@@ -48,7 +43,6 @@ export function QuietHoursCard() {
     if (Object.keys(pending).length > 0) updateRef.current(pending);
   }, []);
 
-  /* Keep the fields honest when the server value lands or another tab changes it. */
   useEffect(() => {
     setStart(preferences.quietHoursStart);
   }, [preferences.quietHoursStart]);
@@ -57,7 +51,6 @@ export function QuietHoursCard() {
     setEnd(preferences.quietHoursEnd);
   }, [preferences.quietHoursEnd]);
 
-  /* Never drop the last edit when the sheet closes mid-debounce. */
   useEffect(() => flush, [flush]);
 
   const scheduleSave = (patch: { quietHoursStart?: string; quietHoursEnd?: string }) => {

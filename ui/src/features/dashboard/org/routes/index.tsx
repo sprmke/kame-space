@@ -141,7 +141,6 @@ export function orgAdminRoutes(orgRoute: OrgRouteFn): ReactNode {
         element={orgRoute('parkings', <OrgParkingsPage />, <OrgParkingsRouteSkeleton />)}
       />
       <Route path="team" element={orgRoute('team', <OrgTeamPage />, <OrgTeamRouteSkeleton />)} />
-      {/* The hub is property scoped; this keeps the org-level URL inside the dashboard. */}
       <Route path="notifications" element={<OrgNotificationsRedirect />} />
       <Route
         path="plans"

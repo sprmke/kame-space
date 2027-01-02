@@ -257,7 +257,6 @@ test.describe('@ci notifications hub', () => {
     await expect(deviceSwitch).toBeVisible();
     await expect(deviceSwitch).toBeDisabled();
     await expect(dialog.getByText(/Preparing push|not available|don't support/i)).toBeVisible();
-    /* Account-level preferences stay reachable even when this device cannot push. */
     await expect(dialog.getByText('Push preferences')).toBeVisible();
     await expect(dialog.getByRole('switch', { name: 'Bookings' })).toBeVisible();
 
@@ -368,11 +367,6 @@ test.describe('@ci notifications hub', () => {
   });
 });
 
-/**
- * Behaviour added by the notifications UX pass: permission-gated controls, rows
- * that have nowhere to go, honest error copy, the desktop bell entry point and
- * the org-level URL.
- */
 test.describe('@ci notifications hub permissions and edge states', () => {
   test.beforeEach(async ({ page }) => {
     await installPropertyTeamRbacMocks(page, 'full_access');
@@ -397,7 +391,6 @@ test.describe('@ci notifications hub permissions and edge states', () => {
   });
 
   test('a row with no destination is not rendered as a button', async ({ page }) => {
-    // Legacy guest request rows have no conversation id, so they have no target.
     const rows = [
       {
         id: 'n-legacy-request',

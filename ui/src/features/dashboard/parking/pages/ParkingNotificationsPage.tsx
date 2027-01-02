@@ -55,7 +55,6 @@ const MODULE_DESCRIPTIONS: Record<ParkingNotificationModule, string> = {
 export function ParkingNotificationsPage() {
   const parkingTenant = useOptionalParkingContext();
   const { data: access } = useParkingPermissions();
-  /* Parking gates every Telegram module on one leaf, unlike the per-module property leaves. */
   const canEditNotifications = hasParkingPermission(access?.permissions, 'notifications:edit');
   const accessReady = access !== undefined;
 
@@ -90,7 +89,6 @@ export function ParkingNotificationsPage() {
     setManageOpen(true);
   };
 
-  /** Drop `?module=` on close so a refresh or Back does not reopen the sheet. */
   const onManageOpenChange = (next: boolean) => {
     setManageOpen(next);
     if (next || !searchParams.has('module')) return;
@@ -130,7 +128,7 @@ export function ParkingNotificationsPage() {
                 </p>
               ) : null}
 
-              <TelegramModuleEditLock locked={accessReady && !canEditNotifications}>
+              <TelegramModuleEditLock locked={!canEditNotifications}>
                 <TelegramGlobalBotTokenCard />
               </TelegramModuleEditLock>
 
@@ -140,7 +138,7 @@ export function ParkingNotificationsPage() {
                 icon={MessageCircle}
                 description={MODULE_DESCRIPTIONS.chat}
               >
-                <TelegramModuleEditLock locked={accessReady && !canEditNotifications}>
+                <TelegramModuleEditLock locked={!canEditNotifications}>
                   <TelegramChatSettingsCard embedded />
                 </TelegramModuleEditLock>
               </AdminSection>
@@ -151,7 +149,7 @@ export function ParkingNotificationsPage() {
                 icon={Car}
                 description={MODULE_DESCRIPTIONS.parking}
               >
-                <TelegramModuleEditLock locked={accessReady && !canEditNotifications}>
+                <TelegramModuleEditLock locked={!canEditNotifications}>
                   <TelegramParkingSettingsCard />
                 </TelegramModuleEditLock>
               </AdminSection>
@@ -162,7 +160,7 @@ export function ParkingNotificationsPage() {
                 icon={DollarSign}
                 description={MODULE_DESCRIPTIONS.finance}
               >
-                <TelegramModuleEditLock locked={accessReady && !canEditNotifications}>
+                <TelegramModuleEditLock locked={!canEditNotifications}>
                   <TelegramFinanceSettingsCard embedded />
                 </TelegramModuleEditLock>
               </AdminSection>

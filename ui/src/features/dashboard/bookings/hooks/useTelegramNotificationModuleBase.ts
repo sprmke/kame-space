@@ -94,7 +94,6 @@ export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsD
     const scopeChanged = previousScopeRef.current !== scopeKey;
     if (scopeChanged) {
       previousScopeRef.current = scopeKey;
-      // A different property/parking scope must never inherit the previous draft.
       setDraft(data);
       setBaseline(data);
       return;
@@ -106,8 +105,6 @@ export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsD
       setBaseline(data);
       return;
     }
-    // A background refresh merges untouched fields into the draft and advances the
-    // baseline, so locally edited fields survive without reverting newer server data.
     setDraft(rebaseTelegramDraft(currentDraft, currentBaseline, data));
     setBaseline(data);
   }, [data, scopeKey]);
@@ -117,7 +114,6 @@ export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsD
   }, [scopeKey]);
 
   const cronSyncPending = cronSyncPendingKey === scopeKey;
-  /** Track a PATCH whose scheduler sync was not acknowledged, so the next save retries it. */
   const recordCronSyncResult = React.useCallback(
     (result: unknown) => {
       const failed = telegramCronSyncFailed(result);
