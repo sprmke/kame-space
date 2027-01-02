@@ -21,6 +21,7 @@ import {
   recordMarketingGenerationJobUsage,
 } from './marketingGenerationJobs.ts';
 import { removeGenerationObjects } from './marketingGenerationStorage.ts';
+import { imageCreditCapUsd } from './marketingImageGenerationAi.ts';
 import { pollAndFinalizeMarketingVideoJob } from './marketingVideoGenerationAi.ts';
 
 const CRON_ACTOR = 'marketing-generation-sweeper';
@@ -86,9 +87,16 @@ async function runBillingRepairPass(sb: ReturnType<typeof createServiceClient>):
         organizationId: String(row.organization_id),
         propertyId: String(row.property_id),
         feature: isVideo ? 'marketing_video_generate' : 'marketing_image_generate',
-        provider: 'gemini',
+        provider: row.provider === 'openai' ? 'openai' : 'gemini',
         model: String(row.model),
         estimatedCostUsd: Number(row.estimated_cost_usd ?? 0),
+        creditCostUsd: isVideo
+          ? undefined
+          : imageCreditCapUsd(
+              String(row.provider),
+              String(row.quality_tier),
+              String(row.image_size)
+            ),
         durationSeconds: isVideo ? Number(row.duration_seconds ?? 0) : undefined,
         actorUserId: (row.triggered_by as string | null) ?? null,
         actorType: 'staff',
@@ -133,12 +141,16 @@ export async function runMarketingGenerationSweeper(): Promise<Record<string, un
     return 0;
   });
 
-  const finalized = await runFinalizePass(sb);
+  const expire = (mediaType: 'image' | 'video') =>
+    expireStaleMarketingGenerationJobs(sb, [mediaType]).catch((err) => {
+      console.error(`[marketing-generation-sweeper] ${mediaType} expire pass failed:`, err.message);
+      return 0;
+    });
 
-  const expired = await expireStaleMarketingGenerationJobs(sb).catch((err) => {
-    console.error('[marketing-generation-sweeper] expire pass failed:', err.message);
-    return 0;
-  });
+  // Images expire before the slow video polls, videos after them so a late one can still finalize.
+  const expiredImages = await expire('image');
+  const finalized = await runFinalizePass(sb);
+  const expired = expiredImages + (await expire('video'));
 
   const repaired = await runBillingRepairPass(sb);
   const pruned = await runReferencePrunePass(sb).catch((err) => {

@@ -527,9 +527,12 @@ export function getModelConfig(feature: AiFeature): AiModelConfig {
 
 /** True when a step of the `ai_integration_verify` chain has a key, i.e. the probe can run. */
 export function isAiVerifyChainConfigured(): boolean {
-  return getModelConfig('ai_integration_verify').chain.some((step) =>
-    isProviderConfigured(step.provider)
-  );
+  return isChainConfigured('ai_integration_verify');
+}
+
+/** True when a provider in this feature's chain, an override included, has a key. */
+export function isChainConfigured(feature: AiFeature): boolean {
+  return getModelConfig(feature).chain.some((step) => isProviderConfigured(step.provider));
 }
 
 function env(name: string): string | undefined {
@@ -613,7 +616,11 @@ export type MarketingGenerationTier = 'draft' | 'standard' | 'premium';
 export type AiImageModelConfig = Omit<AiModelConfig, 'chain' | 'deadlineMs' | 'pii'> & {
   /** Total reference images the model accepts in one request. */
   maxReferenceImages: number;
+  /** `quality` when OPENAI_IMAGE_MODEL answers for this tier. */
+  openAiQuality: 'low' | 'medium' | 'high';
   allowedSizes: readonly string[];
+  /** Google's name for our Small (512px), on the one model that draws it. The others draw 1K. */
+  geminiSmallSize?: '512';
   allowedAspectRatios: readonly string[];
 };
 
@@ -649,6 +656,7 @@ export const MARKETING_IMAGE_MODELS: Record<MarketingGenerationTier, AiImageMode
     defaultMaxOutputTokens: 8192,
     thinkingBudget: 0,
     timeoutMs: 45000,
+    openAiQuality: 'low',
     maxReferenceImages: 14,
     allowedSizes: ['1K'],
     allowedAspectRatios: IMAGE_ASPECT_RATIOS,
@@ -661,8 +669,10 @@ export const MARKETING_IMAGE_MODELS: Record<MarketingGenerationTier, AiImageMode
     defaultMaxOutputTokens: 8192,
     thinkingBudget: 0,
     timeoutMs: 45000,
+    openAiQuality: 'medium',
     maxReferenceImages: 10,
     allowedSizes: ['512px', '1K', '2K', '4K'],
+    geminiSmallSize: '512',
     allowedAspectRatios: IMAGE_ASPECT_RATIOS,
   },
   premium: {
@@ -673,11 +683,20 @@ export const MARKETING_IMAGE_MODELS: Record<MarketingGenerationTier, AiImageMode
     defaultMaxOutputTokens: 8192,
     thinkingBudget: 0,
     timeoutMs: 45000,
+    openAiQuality: 'high',
     maxReferenceImages: 6,
     allowedSizes: ['512px', '1K', '2K', '4K'],
     allowedAspectRatios: IMAGE_ASPECT_RATIOS,
   },
 };
+
+/** USD per 1M tokens, developers.openai.com/api/docs/pricing, checked Dec 27, 2026. */
+export const OPENAI_IMAGE_MODEL = {
+  model: 'gpt-image-2.6-flare',
+  textInputUsdPer1M: 5,
+  imageInputUsdPer1M: 8,
+  outputUsdPer1M: 30,
+} as const;
 
 /**
  * Prices per Google's Gemini API pricing page (2026-10). 4k is not offered: Meta

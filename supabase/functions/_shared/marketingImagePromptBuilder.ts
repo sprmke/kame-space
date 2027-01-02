@@ -23,8 +23,10 @@
  * unenhanced) prompt from `buildStructuredImagePrompt`.
  */
 
+import { isChainConfigured } from './aiModelRouter.ts';
 import { generateText } from './ai/llmClient.ts';
-import { isGeminiConfigured } from './ai/llmTransport.ts';
+import { AiProviderError, type AiProvider } from './ai/llmTransport.ts';
+import { mayBeRefusal } from './ai/policyRefusal.ts';
 import { definePrompt } from './ai/prompt.ts';
 import { withUntrustedDataRule, wrapUntrusted } from './ai/untrusted.ts';
 import { resolveAmenityLabels } from './publicPropertyAmenities.ts';
@@ -33,7 +35,7 @@ const FEATURE = 'marketing_image_prompt_enhance' as const;
 
 export const IMAGE_PROMPT_ENHANCE_PROMPT = definePrompt({
   id: 'marketing_image_prompt_enhance',
-  version: '2026-09-24.1',
+  version: '2026-12-29.5',
 });
 
 /**
@@ -195,6 +197,35 @@ export function buildImageEditPrompt(input: { instruction: string; aspectRatio: 
   ].join('\n\n');
 }
 
+/** The model says apart from the scene whether it accepts the request, so a refusal in words, in
+ * any language, never reads as a scene. */
+const SCENE_JSON_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    allowed: { type: 'BOOLEAN' },
+    scene: { type: 'STRING' },
+  },
+  required: ['allowed', 'scene'],
+};
+
+/** A real scene runs to several sentences (over 500 characters live). */
+const MIN_SCENE_CHARS = 300;
+
+/** The scene the model wrote, '' when it accepted the request but wrote no real scene, or null when
+ * it did not clearly accept. */
+function sceneFrom(text: string): string | null {
+  // The whole answer must be the JSON: a refusal in words can quote an accepted one.
+  let answer: { allowed?: unknown; scene?: unknown } | null;
+  try {
+    answer = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (answer?.allowed !== true || typeof answer.scene !== 'string') return null;
+  const scene = answer.scene.trim();
+  return scene.length >= MIN_SCENE_CHARS ? scene : '';
+}
+
 export type EnhanceMarketingImagePromptInput = {
   organizationId: string;
   propertyId: string;
@@ -212,13 +243,16 @@ export type EnhanceMarketingImagePromptResult = {
   prompt: string;
   /** True only when the LLM rewrite ran and its output was used. */
   enhanced: boolean;
+  /** The provider that refused the prompt itself: no other provider may get it. */
+  refusedBy?: AiProvider;
 };
 
 /**
  * Rewrites the host's shorthand into a full scene description. Fail-open: any error,
  * non-ok response, empty output, or timeout falls back to the structured prompt and
  * returns `enhanced: false` — it never throws, so a caller can await this unconditionally
- * without a try/catch of its own.
+ * without a try/catch of its own. A refusal also falls back, and comes back as `refusedBy`: the
+ * caller must not send the prompt to any other provider.
  */
 export async function enhanceMarketingImagePrompt(
   input: EnhanceMarketingImagePromptInput
@@ -228,19 +262,20 @@ export async function enhanceMarketingImagePrompt(
     aspectRatio: input.aspectRatio,
     property: input.property,
   });
-
-  if (!isGeminiConfigured()) return { prompt: fallback, enhanced: false };
+  if (!isChainConfigured(FEATURE)) return { prompt: fallback, enhanced: false };
 
   const propertyLine = describeProperty(input.property ?? null);
   const platformLine = resolvePlatformIntent(input.aspectRatio).framing;
 
   const systemPrompt = withUntrustedDataRule(
     'You expand short image requests for a vacation-rental marketing tool into one ' +
-    'detailed scene description for a photorealistic image model. Follow this shape: ' +
-    'subject and action, setting, lighting, camera angle and lens, in flowing sentences ' +
-    '(not a keyword list). Stay under 120 words. Do not invent people, brand names, or ' +
-    "text to render. Do not contradict the host's request. Output only the finished " +
-    'scene description, nothing else. No preamble, no quotes, no labels.'
+      'detailed scene description for a photorealistic image model. Follow this shape: ' +
+      'subject and action, setting, lighting, camera angle and lens, in flowing sentences ' +
+      '(not a keyword list). Stay under 120 words. Do not invent people, brand names, or ' +
+      "text to render. Do not contradict the host's request. Answer with JSON: " +
+      '"allowed" is true and "scene" is only the finished scene description, with no ' +
+      'preamble, quotes or labels. If you will not describe the request, for any reason, ' +
+      '"allowed" is false and "scene" is empty.'
   );
 
   const userPrompt = [
@@ -262,12 +297,14 @@ export async function enhanceMarketingImagePrompt(
       prompt: IMAGE_PROMPT_ENHANCE_PROMPT,
       system: systemPrompt,
       user: userPrompt,
+      jsonSchema: SCENE_JSON_SCHEMA,
       temperature: 0.6,
       // Fail-open + latency-critical: each key gets one attempt with its own timeout (a dead
       // first key must never starve a healthy second key), no same-key retry, no fallback.
       attemptsPerKey: 1,
+      stopOnRefusal: true,
       timeoutMs: ENHANCE_TIMEOUT_MS,
-      cache: {},
+      cache: { shouldStore: (text) => Boolean(sceneFrom(text)) },
       // Absorbed as platform cost, not host credits — "Decision 2" in the plan doc.
       billing: {
         organizationId: input.organizationId,
@@ -277,10 +314,15 @@ export async function enhanceMarketingImagePrompt(
         mode: 'platform',
       },
     });
-    const text = result.text.trim();
-    if (!text) return { prompt: fallback, enhanced: false };
-    return { prompt: text, enhanced: true };
+    const scene = sceneFrom(result.text);
+    if (scene === null) {
+      return { prompt: fallback, enhanced: false, refusedBy: result.provider };
+    }
+    return { prompt: scene || fallback, enhanced: Boolean(scene) };
   } catch (err) {
+    if (err instanceof AiProviderError && mayBeRefusal(err)) {
+      return { prompt: fallback, enhanced: false, refusedBy: err.provider };
+    }
     console.warn('[marketingImagePromptBuilder] enhancement failed open:', (err as Error).message);
     return { prompt: fallback, enhanced: false };
   }

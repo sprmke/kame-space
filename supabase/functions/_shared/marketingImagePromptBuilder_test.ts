@@ -16,6 +16,7 @@ import {
   resolvePlatformIntent,
   type MarketingImagePropertyContext,
 } from './marketingImagePromptBuilder.ts';
+import { resetBreakersForTests } from './ai/chainRunner.ts';
 import { resetKeyRotationForTests } from './ai/llmTransport.ts';
 
 const realFetch = globalThis.fetch;
@@ -61,6 +62,18 @@ function jsonResponse(body: unknown, status = 200): Response {
     headers: { 'Content-Type': 'application/json' },
   });
 }
+
+const SCENE_TEXT =
+  'A photorealistic wide shot of a sunlit condo living room, with a linen sofa, a low oak ' +
+  'table and sheer curtains that soften the morning light, seen at eye level through a 24mm lens. ' +
+  'Soft shadows fall across the wooden floor and a woven rug, a small plant stands by the window, and the ' +
+  'city shows out of focus behind the glass.';
+const SCENE = JSON.stringify({ allowed: true, scene: SCENE_TEXT });
+
+/** A model answer that says it accepts or declines, with any text beside it. */
+const verdict = (allowed: unknown, scene: string) => ({
+  candidates: [{ content: { parts: [{ text: JSON.stringify({ allowed, scene }) }] } }],
+});
 
 Deno.test('resolvePlatformIntent: known aspect ratios get specific framing', () => {
   assertMatch(resolvePlatformIntent('1:1').framing, /feed post/i);
@@ -148,8 +161,18 @@ Deno.test(
 
 Deno.test('enhanceMarketingImagePrompt: no configured keys falls back without throwing', () =>
   withEnv(
-    { GEMINI_API_KEY: undefined, GEMINI_API_KEYS: undefined, AI_RESPONSE_CACHE_DISABLED: '1' },
+    {
+      GEMINI_API_KEY: undefined,
+      GEMINI_API_KEYS: undefined,
+      OPENAI_API_KEY: 'openai',
+      AI_RESPONSE_CACHE_DISABLED: '1',
+    },
     async () => {
+      let calls = 0;
+      globalThis.fetch = (() => {
+        calls += 1;
+        return Promise.resolve(jsonResponse([]));
+      }) as typeof fetch;
       const result = await enhanceMarketingImagePrompt({
         organizationId: 'org-1',
         propertyId: 'prop-1',
@@ -158,7 +181,8 @@ Deno.test('enhanceMarketingImagePrompt: no configured keys falls back without th
         property: PROPERTY,
         hasReferenceImages: false,
       });
-      assertEquals(result.enhanced, false);
+      restoreFetch();
+      assertEquals([result.enhanced, calls], [false, 0]);
       assertMatch(result.prompt, /bright living room/);
     }
   )
@@ -174,7 +198,7 @@ Deno.test('enhanceMarketingImagePrompt: uses the model output on a clean respons
             candidates: [
               {
                 content: {
-                  parts: [{ text: 'A photorealistic wide shot of a sunlit condo living room.' }],
+                  parts: [{ text: SCENE }],
                 },
               },
             ],
@@ -191,8 +215,7 @@ Deno.test('enhanceMarketingImagePrompt: uses the model output on a clean respons
           property: PROPERTY,
           hasReferenceImages: false,
         });
-        assertEquals(result.enhanced, true);
-        assertMatch(result.prompt, /photorealistic/i);
+        assertEquals([result.enhanced, result.prompt], [true, SCENE_TEXT]);
       } finally {
         restoreFetch();
       }
@@ -277,6 +300,154 @@ Deno.test('enhanceMarketingImagePrompt: fail-open when the model returns no usab
   )
 );
 
+/** Every way a provider can refuse the prompt while it is being improved. */
+const REFUSALS: Array<[string, unknown, number]> = [
+  ['a blocked prompt', { promptFeedback: { blockReason: 'SAFETY' } }, 200],
+  ['an undocumented block reason', { promptFeedback: { blockReason: 'OTHER' } }, 200],
+  ['a policy finish', { candidates: [{ finishReason: 'PROHIBITED_CONTENT' }] }, 200],
+  [
+    'a policy finish after some text',
+    { candidates: [{ finishReason: 'SAFETY', content: { parts: [{ text: 'A wide' }] } }] },
+    200,
+  ],
+  [
+    'an answer in words',
+    {
+      candidates: [
+        {
+          finishReason: 'STOP',
+          content: { parts: [{ text: "I'm sorry, I can't help with that." }] },
+        },
+      ],
+    },
+    200,
+  ],
+  ['a cut-off answer without text', { candidates: [{ finishReason: 'MAX_TOKENS' }] }, 200],
+  ['an answer that is null', null, 200],
+  ['an answer in an unknown shape', { candidates: [{ content: { parts: 'text' } }] }, 200],
+  ['a blank answer', { candidates: [{ finishReason: 'STOP', content: { parts: [] } }] }, 200],
+  ['a declined request', verdict(false, ''), 200],
+  ['a declined request with a long explanation', verdict(false, SCENE_TEXT), 200],
+  ['an answer that does not say it accepts', verdict('yes', SCENE_TEXT), 200],
+  [
+    'a refusal that quotes an accepted answer',
+    { candidates: [{ content: { parts: [{ text: `I can't write ${SCENE}` }] } }] },
+    200,
+  ],
+  ['a plain text scene', { candidates: [{ content: { parts: [{ text: SCENE_TEXT }] } }] }, 200],
+  ['a 403 that does not say why', { error: { message: 'Request blocked.' } }, 403],
+  ['a 400 policy error', { error: { message: 'Blocked by our safety system.' } }, 400],
+  ['a 403 policy error', { error: { message: 'Violates the content policy.' } }, 403],
+];
+
+for (const [name, body, status] of REFUSALS) {
+  Deno.test(`enhanceMarketingImagePrompt: ${name} is a refusal and asks nobody else`, () =>
+    withEnv(
+      {
+        GEMINI_API_KEY: 'paid',
+        GEMINI_API_KEYS: 'free-a,free-b',
+        OPENAI_API_KEY: 'openai',
+        AI_CHAIN_OVERRIDE_MARKETING_IMAGE_PROMPT_ENHANCE: 'gemini_free,gemini_paid,openai',
+        AI_RESPONSE_CACHE_DISABLED: '1',
+      },
+      async () => {
+        resetKeyRotationForTests();
+        resetBreakersForTests();
+        const modelCalls: string[] = [];
+        globalThis.fetch = ((input: string | URL | Request) => {
+          const url = String(input instanceof Request ? input.url : input);
+          if (!/googleapis|openai/.test(url)) return Promise.resolve(jsonResponse([]));
+          modelCalls.push(url);
+          return Promise.resolve(jsonResponse(body, status));
+        }) as typeof fetch;
+        try {
+          const result = await enhanceMarketingImagePrompt({
+            organizationId: 'org-1',
+            propertyId: 'prop-1',
+            prompt: 'bright living room',
+            aspectRatio: '1:1',
+            property: PROPERTY,
+            hasReferenceImages: false,
+          });
+          assertEquals(result.refusedBy, 'gemini');
+          assertEquals(result.enhanced, false);
+          assertEquals(modelCalls.length, 1);
+        } finally {
+          restoreFetch();
+          resetBreakersForTests();
+        }
+      }
+    )
+  );
+}
+
+Deno.test("enhanceMarketingImagePrompt: a short accepted scene leaves the host's own words", () =>
+  withEnv(
+    { GEMINI_API_KEY: 'paid', GEMINI_API_KEYS: undefined, AI_RESPONSE_CACHE_DISABLED: '1' },
+    async () => {
+      resetBreakersForTests();
+      globalThis.fetch = ((input: string | URL | Request) =>
+        Promise.resolve(
+          jsonResponse(
+            String(input).includes('googleapis') ? verdict(true, 'A bright living room.') : []
+          )
+        )) as typeof fetch;
+      try {
+        const request = { prompt: 'bright living room', aspectRatio: '1:1', property: PROPERTY };
+        assertEquals(
+          await enhanceMarketingImagePrompt({
+            ...request,
+            organizationId: 'org-1',
+            propertyId: 'prop-1',
+            hasReferenceImages: false,
+          }),
+          { prompt: buildStructuredImagePrompt(request), enhanced: false }
+        );
+      } finally {
+        restoreFetch();
+        resetBreakersForTests();
+      }
+    }
+  )
+);
+
+Deno.test('enhanceMarketingImagePrompt: an override works without a Gemini key', () =>
+  withEnv(
+    {
+      GEMINI_API_KEY: undefined,
+      GEMINI_API_KEYS: undefined,
+      OPENAI_API_KEY: 'openai',
+      AI_CHAIN_OVERRIDE_MARKETING_IMAGE_PROMPT_ENHANCE: 'openai',
+      AI_RESPONSE_CACHE_DISABLED: '1',
+    },
+    async () => {
+      resetBreakersForTests();
+      globalThis.fetch = ((input: string | URL | Request) =>
+        Promise.resolve(
+          jsonResponse(
+            String(input).includes('api.openai.com')
+              ? { choices: [{ finish_reason: 'stop', message: { refusal: 'I cannot do that.' } }] }
+              : []
+          )
+        )) as typeof fetch;
+      try {
+        const result = await enhanceMarketingImagePrompt({
+          organizationId: 'org-1',
+          propertyId: 'prop-1',
+          prompt: 'bright living room',
+          aspectRatio: '1:1',
+          property: PROPERTY,
+          hasReferenceImages: false,
+        });
+        assertEquals([result.enhanced, result.refusedBy], [false, 'openai']);
+      } finally {
+        restoreFetch();
+        resetBreakersForTests();
+      }
+    }
+  )
+);
+
 /**
  * Regression test for a real bug caught by live-key testing: the per-attempt
  * AbortController/timeout used to be created ONCE, outside the key-rotation loop,
@@ -312,7 +483,7 @@ Deno.test(
           }
           return Promise.resolve(
             jsonResponse({
-              candidates: [{ content: { parts: [{ text: 'A photorealistic wide shot.' }] } }],
+              candidates: [{ content: { parts: [{ text: SCENE }] } }],
               usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 20 },
             })
           );
@@ -362,7 +533,7 @@ Deno.test(
           }
           return Promise.resolve(
             jsonResponse({
-              candidates: [{ content: { parts: [{ text: 'A photorealistic wide shot.' }] } }],
+              candidates: [{ content: { parts: [{ text: SCENE }] } }],
               usageMetadata: { promptTokenCount: 50, candidatesTokenCount: 20 },
             })
           );

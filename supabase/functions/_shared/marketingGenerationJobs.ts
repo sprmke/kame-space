@@ -300,7 +300,10 @@ export async function listMarketingVideoJobsDueForPoll(
 }
 
 /** Sweeper pass 3 — in-flight jobs past their deadline, failed without a charge. */
-export async function expireStaleMarketingGenerationJobs(sb: SupabaseClient): Promise<number> {
+export async function expireStaleMarketingGenerationJobs(
+  sb: SupabaseClient,
+  mediaTypes: Array<'image' | 'video'> = ['image', 'video']
+): Promise<number> {
   const { data, error } = await sb
     .from('marketing_generation_jobs')
     .update({
@@ -311,6 +314,7 @@ export async function expireStaleMarketingGenerationJobs(sb: SupabaseClient): Pr
       completed_at: new Date().toISOString(),
     })
     .in('job_status', ['pending', 'processing', 'finalizing'])
+    .in('media_type', mediaTypes)
     .lt('expires_at', new Date().toISOString())
     .select('id');
   if (error) throw new Error(error.message);
@@ -399,6 +403,9 @@ export type CompleteMarketingGenerationJobInput = {
   outputWidth?: number | null;
   outputHeight?: number | null;
   estimatedCostUsd: number;
+  /** The provider and model that answered, when a fallback replaced the job's first model. */
+  provider?: string;
+  model?: string;
 };
 
 /**
@@ -425,6 +432,8 @@ export async function completeMarketingGenerationJob(
       output_width: input.outputWidth ?? null,
       output_height: input.outputHeight ?? null,
       estimated_cost_usd: input.estimatedCostUsd,
+      ...(input.provider ? { provider: input.provider } : {}),
+      ...(input.model ? { model: input.model } : {}),
       finalize_claim_token: null,
       error_code: null,
       error_message: null,

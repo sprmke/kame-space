@@ -10,7 +10,13 @@ import { estimateTokenCostUsd, getModelConfig } from '../aiModelRouter.ts';
 import { runTrendClassify } from '../marketingTrends/marketingTrendsClassify.ts';
 import { resetBreakersForTests } from './chainRunner.ts';
 import { AiProviderError, generateStructured, generateText, type LlmRequest } from './llmClient.ts';
-import { chatCompletion, openCodeSessionId, resetKeyRotationForTests } from './llmTransport.ts';
+import {
+  chatCompletion,
+  geminiRequest,
+  openCodeSessionId,
+  resetKeyRotationForTests,
+} from './llmTransport.ts';
+import { isPolicyRejection, mayBeRefusal } from './policyRefusal.ts';
 import { DOCUMENT_VERDICT_JSON_SCHEMA } from './prompts/documentValidation.ts';
 import { IDENTITY_EXTRACTION_JSON_SCHEMA } from './prompts/identityExtraction.ts';
 
@@ -584,6 +590,22 @@ Deno.test('transport - a 2xx body cut off by the caller is aborted', async () =>
   });
 });
 
+Deno.test('a good answer that breaks off is asked again only when the caller says so', () =>
+  withEnv({ GEMINI_API_KEY: 'g1' }, async () => {
+    const broken = () =>
+      new Response(
+        new ReadableStream({ pull: (controller) => controller.error(new TypeError('reset')) })
+      );
+    const submit = (brokenAnswerIsLost?: boolean) =>
+      geminiRequest('models/veo:predictLongRunning', {}, { timeoutMs: 1_000, brokenAnswerIsLost });
+    let calls = stubFetch(broken);
+    assertEquals([await submit(), calls.length], [{}, 1]);
+    calls = stubFetch(broken);
+    await assertRejects(() => submit(true), AiProviderError);
+    assertEquals(calls.length, 2);
+  })
+);
+
 Deno.test('transport - an odd error body is a failure of the provider, not a crash', async () => {
   for (const body of [null, { error: { message: { text: 'busy' } } }, { error: 'busy' }]) {
     await withEnv({}, async () => {
@@ -597,3 +619,32 @@ Deno.test('transport - an odd error body is a failure of the provider, not a cra
     });
   }
 });
+
+Deno.test(
+  'transport - a 429 that names a policy block in any field is not sent again',
+  async () => {
+    const error = { code: 429, message: 'Too many requests.' };
+    const limit = { reason: 'RATE_LIMIT_EXCEEDED' };
+    const blocked = { reason: 'CONTENT_BLOCKED' };
+    for (const body of [
+      { error: { code: 'CONTENT_BLOCKED' } },
+      { error: { ...error, status: 'CONTENT_BLOCKED' } },
+      { error: { ...error, details: [limit, blocked] } },
+      { error: { ...error, details: [blocked] } },
+    ]) {
+      await withEnv({}, async () => {
+        const calls = stubFetch(() => Response.json(body, { status: 429 }));
+        const err = await assertRejects(
+          () =>
+            geminiRequest(
+              'models/m:generateContent',
+              {},
+              { timeoutMs: 1_000, keys: ['g1', 'g2'], stopOn: mayBeRefusal }
+            ),
+          AiProviderError
+        );
+        assertEquals([body, isPolicyRejection(err), calls.length], [body, true, 1]);
+      });
+    }
+  }
+);

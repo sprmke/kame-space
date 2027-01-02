@@ -114,6 +114,25 @@ Deno.test('runChain - auth error: next step, provider down for an hour', async (
   assertEquals(isStepDown(CLAUDE, Date.now() + 59 * 60_000), true);
 });
 
+Deno.test('runChain - a refusal stopOn catches ends the call and parks nobody', async () => {
+  setup();
+  const trips: unknown[] = [];
+  const asked: string[] = [];
+  const refusal = fail('auth', 403);
+  await assertRejects(() =>
+    runChain(
+      [CLAUDE, OPENAI],
+      (s) => {
+        asked.push(s.provider);
+        return Promise.reject(refusal);
+      },
+      { ...options, stopOn: (err) => err === refusal, onTrip: (trip) => trips.push(trip) }
+    )
+  );
+  assertEquals([asked, trips], [['anthropic'], []]);
+  assertEquals(isStepDown(CLAUDE, Date.now()), false);
+});
+
 Deno.test('runChain - 400 stops when only the same adapter is left', async () => {
   setup();
   const { result, tried } = run([OPENAI, GROQ], { openai: fail('bad_request', 400) });

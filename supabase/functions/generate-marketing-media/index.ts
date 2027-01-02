@@ -61,8 +61,8 @@ import {
   touchGenerationReferences,
 } from '../_shared/marketingGenerationJobs.ts';
 import {
-  GenerationOutputError,
   generateMarketingImage,
+  imageCreditCapUsd,
   isGenerationSafetyError,
   loadReferenceInlineData,
   type ReferenceInlineData,
@@ -72,6 +72,7 @@ import {
   buildImageEditPrompt,
   buildStructuredImagePrompt,
   enhanceMarketingImagePrompt,
+  type EnhanceMarketingImagePromptResult,
   type MarketingImagePropertyContext,
 } from '../_shared/marketingImagePromptBuilder.ts';
 import { startMarketingVideoJob } from '../_shared/marketingVideoGenerationAi.ts';
@@ -93,7 +94,6 @@ import {
 } from '../_shared/marketingGenerationFeatureConfig.ts';
 import {
   extensionForVisualMime,
-  isDegenerateGeneratedImage,
   marketingGenerationStoragePath,
   uploadGenerationBytes,
 } from '../_shared/marketingGenerationStorage.ts';
@@ -111,6 +111,12 @@ import { capturePostHogEvent } from '../_shared/posthog.ts';
 const MAX_REFERENCE_IDS = 14;
 /** Video jobs run for up to ~6 minutes (Veo p99); expire the row if it never finishes. */
 const VIDEO_JOB_TTL_MS = 45 * 60_000;
+
+/**
+ * Past the function's own 150 s limit, so a job still open then lost its function mid-image, and
+ * before AI Studio stops polling at 8 minutes (STUCK_PROCESSING_MS), so the host sees it fail.
+ */
+const IMAGE_JOB_TTL_MS = 5 * 60_000;
 /** Formats Veo accepts for the first frame. */
 const VIDEO_START_FRAME_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
@@ -129,6 +135,7 @@ type SessionPlan = {
 };
 
 serveAuthenticated('generate-marketing-media', async (req) => {
+  const startedAt = Date.now();
   if (req.method !== 'POST') {
     return jsonError(req, 'Method not allowed', 405);
   }
@@ -255,6 +262,7 @@ serveAuthenticated('generate-marketing-media', async (req) => {
       body,
       feature,
       plan,
+      startedAt,
     });
   }
 
@@ -271,6 +279,7 @@ serveAuthenticated('generate-marketing-media', async (req) => {
     body,
     feature,
     plan,
+    startedAt,
   });
 });
 
@@ -287,6 +296,7 @@ type GenerationRequestContext = {
   body: Record<string, unknown>;
   feature: 'marketing_image_generate' | 'marketing_video_generate';
   plan: SessionPlan;
+  startedAt: number;
 };
 
 async function handleImageGeneration(req: Request, ctx: GenerationRequestContext) {
@@ -302,6 +312,7 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
     references,
     body,
     plan,
+    startedAt,
   } = ctx;
   const sampleId = readSampleId(body.sampleId);
 
@@ -357,11 +368,9 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
     return jsonError(req, TREND_UNAVAILABLE_MESSAGE, 400);
   }
   const trendContext = trend.ok ? trend.context : null;
-  const modelPrompt = trendContext
-    ? `${prompt}\n\n${buildTrendPromptBlock(trendContext)}`
-    : prompt;
+  const modelPrompt = trendContext ? `${prompt}\n\n${buildTrendPromptBlock(trendContext)}` : prompt;
 
-  const enhancement = plan.parentJobId
+  const enhancement: EnhanceMarketingImagePromptResult = plan.parentJobId
     ? {
         prompt: buildImageEditPrompt({ instruction: prompt, aspectRatio: options.aspectRatio }),
         enhanced: false,
@@ -419,32 +428,21 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
     estimatedCredits,
     estimatedCostUsd: 0,
     triggeredBy: actorUserId,
+    expiresAt: new Date(Date.now() + IMAGE_JOB_TTL_MS).toISOString(),
   });
   const jobId = String(job.id);
 
   try {
-    const inlineReferences = await loadReferenceInlineData(sb, references);
     const generated = await generateMarketingImage({
       config: options.config,
       prompt: enhancement.prompt,
       negativePrompt,
       aspectRatio: options.aspectRatio,
       imageSize: options.imageSize,
-      references: inlineReferences,
+      references: await loadReferenceInlineData(sb, references),
+      refusedBy: enhancement.refusedBy,
+      startedAt,
     });
-
-    const dimensions =
-      generated.width && generated.height
-        ? { width: generated.width, height: generated.height }
-        : null;
-    const degenerate = await isDegenerateGeneratedImage({
-      bytes: generated.bytes,
-      dimensions,
-      requestedAspectRatio: options.aspectRatio,
-    });
-    if (degenerate.degenerate) {
-      throw new GenerationOutputError(degenerate.reason);
-    }
 
     const storagePath = marketingGenerationStoragePath(
       propertyId,
@@ -466,6 +464,8 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
       outputWidth: generated.width,
       outputHeight: generated.height,
       estimatedCostUsd: generated.estimatedCostUsd,
+      provider: generated.provider,
+      model: generated.model,
     });
     if (!completed) {
       return jsonError(req, 'Generation could not be saved', 500);
@@ -481,11 +481,12 @@ async function handleImageGeneration(req: Request, ctx: GenerationRequestContext
         organizationId,
         propertyId,
         feature: 'marketing_image_generate',
-        provider: 'gemini',
+        provider: generated.provider,
         model: generated.model,
         inputTokens: generated.inputTokens,
         outputTokens: generated.outputTokens,
         estimatedCostUsd: generated.estimatedCostUsd,
+        creditCostUsd: imageCreditCapUsd(generated.provider, options.tier, options.imageSize),
         actorUserId,
         actorType: 'staff',
       });

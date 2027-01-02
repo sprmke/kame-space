@@ -60,6 +60,7 @@ import {
   type LlmPart,
   type NeutralRequest,
 } from './providerAdapters.ts';
+import { assertNotRefused, mayBeRefusal } from './policyRefusal.ts';
 import type { PromptRef } from './prompt.ts';
 import { recordProviderSpend } from './providerBudget.ts';
 import {
@@ -103,6 +104,9 @@ export type LlmRequest = {
   /** Attempts per key for transient failures (default 2). Use 1 on latency-critical, fail-open paths. */
   attemptsPerKey?: number;
   signal?: AbortSignal;
+  /** End the call when a provider refuses the prompt (`mayBeRefusal`): no other key or step
+   * gets it, and the caller sees the refusal. By default a refusal is an empty answer. */
+  stopOnRefusal?: boolean;
   /** Short-term response cache (aiQuotaCache). `shouldStore` lets callers cache only accepted output. */
   cache?: { extras?: Record<string, unknown>; shouldStore?: (text: string) => boolean };
   /** Gemini responseSchema (OpenAPI subset). Switches every provider to JSON mode. */
@@ -149,23 +153,50 @@ type RawCompletion = Completion & {
   fallbackUsed: boolean;
 };
 
+/** Tokens of an answer that was refused before it was parsed: Claude's names, or OpenAI's. */
+function reportedUsage(json: unknown): AiProviderError['usage'] {
+  const usage = (json as { usage?: Record<string, unknown> } | null)?.usage;
+  const inputTokens = Number(usage?.input_tokens ?? usage?.prompt_tokens ?? 0) || 0;
+  const outputTokens = Number(usage?.output_tokens ?? usage?.completion_tokens ?? 0) || 0;
+  return inputTokens > 0 || outputTokens > 0 ? { inputTokens, outputTokens } : null;
+}
+
 function callStep(
   step: ChainStep,
   neutral: NeutralRequest,
-  transport: TransportOptions & { sessionId?: string }
+  { stopOnRefusal, ...rest }: TransportOptions & { sessionId?: string; stopOnRefusal?: boolean }
 ): Promise<Completion> {
   const { provider, model } = step;
   const keys = providerKeys(provider);
+  const transport = stopOnRefusal ? { ...rest, stopOn: mayBeRefusal } : rest;
+  const vendor = providerVendor(provider);
+  const read =
+    (parse: (json: unknown) => Completion) =>
+    (json: unknown): Completion => {
+      if (!stopOnRefusal) return parse(json);
+      try {
+        assertNotRefused(vendor, json);
+        return parse(json);
+      } catch (err) {
+        // An answer nobody can read may have been a refusal.
+        const failure =
+          err instanceof AiProviderError
+            ? err
+            : new AiProviderError(vendor, 'empty_response', `${vendor} sent an unreadable answer`);
+        failure.usage ??= reportedUsage(json);
+        throw failure;
+      }
+    };
   switch (provider) {
     case 'gemini_free':
     case 'gemini_paid':
       return geminiRequest(geminiModelPath(model, 'generateContent'), buildGeminiBody(neutral), {
         ...transport,
         keys,
-      }).then(parseGeminiResponse);
+      }).then(read(parseGeminiResponse));
     case 'anthropic':
       return anthropicMessages(keys, buildAnthropicBody(model, neutral), transport).then(
-        parseAnthropicResponse
+        read(parseAnthropicResponse)
       );
     default:
       return chatCompletion(
@@ -173,7 +204,7 @@ function callStep(
         keys,
         buildChatBody(provider, model, neutral),
         transport
-      ).then((json) => parseChatResponse(provider, json));
+      ).then(read((json) => parseChatResponse(provider, json)));
   }
 }
 
@@ -227,6 +258,7 @@ async function callProviders(
         attemptsPerKey: req.attemptsPerKey,
         deadlineAt: ctx.deadlineAt,
         sessionId: requestId,
+        stopOnRefusal: req.stopOnRefusal,
       }).then(
         (completion) => ({ ...completion, model: step.model }),
         (err) => meterFailedStep(step, err)
@@ -234,6 +266,7 @@ async function callProviders(
     {
       deadlineMs: config.deadlineMs,
       pii: config.pii,
+      stopOn: req.stopOnRefusal ? mayBeRefusal : undefined,
       onTrip:
         organizationId && mode !== 'none' ? (trip) => void reportBreakerTrip(trip) : undefined,
       notConfigured: () =>

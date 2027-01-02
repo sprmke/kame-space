@@ -21,6 +21,7 @@ export type { AiProvider } from './providers.ts';
 export const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com';
 export const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const OPENAI_CHAT_URL = 'https://api.openai.com/v1/chat/completions';
+const OPENAI_IMAGES_URL = 'https://api.openai.com/v1/images';
 const ANTHROPIC_MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
 export const ANTHROPIC_VERSION = '2023-06-01';
 const OPENCODE_GO_DEFAULT_BASE_URL = 'https://opencode.ai/inference/go/openai/v1';
@@ -48,13 +49,16 @@ export class AiProviderError extends Error {
   model: string | null = null;
   /** Tokens the provider reported on a failed answer (empty text), so its spend is still metered. */
   usage: { inputTokens: number; outputTokens: number } | null = null;
+  /** The provider's own error code or reason, when it sends one. */
+  readonly vendorCode: string | null;
 
   constructor(
     provider: AiProvider,
     code: AiErrorCode,
     message: string,
     status: number | null = null,
-    retryAfter: string | null = null
+    retryAfter: string | null = null,
+    vendorCode: string | null = null
   ) {
     super(message);
     this.name = 'AiProviderError';
@@ -62,6 +66,7 @@ export class AiProviderError extends Error {
     this.code = code;
     this.status = status;
     this.retryAfter = retryAfter;
+    this.vendorCode = vendorCode;
   }
 
   get retryable(): boolean {
@@ -86,6 +91,13 @@ export type TransportOptions = {
    * e.g. 404 when polling a long-running operation owned by another key's project.
    */
   keySpecificStatuses?: number[];
+  /** A failure this returns true for is thrown at once: no retry and no other key. */
+  stopOn?: (error: AiProviderError) => boolean;
+  /** Called with the key of each attempt, just before it is sent. */
+  onAttempt?: (key: string) => void;
+  /** A good answer that breaks off on the way is a lost connection, so it is asked again. Else it
+   * reads as an empty answer: a second Veo submit, for one, would be a second paid video. */
+  brokenAnswerIsLost?: boolean;
   /** Epoch ms after which no new attempt starts; each attempt's timeout is capped to it. */
   deadlineAt?: number;
 };
@@ -119,16 +131,12 @@ export function backoffDelayMs(attempt: number, retryAfterHeader: string | null)
 }
 
 /** Prepaid credits or plan quota used up: Anthropic `credit balance`, OpenAI `insufficient_quota`. */
-function isQuotaExhausted(json: Record<string, unknown>, message: string): boolean {
-  const code = (json.error as { code?: unknown } | undefined)?.code;
+function isQuotaExhausted(json: unknown, message: string): boolean {
+  const code = (json as { error?: { code?: unknown } } | null)?.error?.code;
   return code === 'insufficient_quota' || /credit balance is too low/i.test(message);
 }
 
-function classifyStatus(
-  status: number,
-  message: string,
-  json: Record<string, unknown>
-): AiErrorCode {
+function classifyStatus(status: number, message: string, json: unknown): AiErrorCode {
   if (isQuotaExhausted(json, message)) return 'quota_exhausted';
   if (status === 429) return 'rate_limited';
   if (status === 401 || status === 403) return 'auth';
@@ -141,9 +149,54 @@ function classifyStatus(
 type HttpAttempt = {
   url: string;
   headers: Record<string, string>;
-  body?: string;
+  /** JSON text, or multipart form data (fetch sets its own Content-Type). */
+  body?: string | FormData;
   method?: 'POST' | 'GET';
 };
+
+/** Codes that say enough without a message: the key, the account or a refused prompt. */
+const CLEAR_CODES: ReadonlySet<string | null> = new Set([
+  'invalid_api_key',
+  'insufficient_quota',
+  'moderation_blocked',
+  'content_policy_violation',
+]);
+
+export const POLICY_WORDS =
+  /safety|moderation|responsible ai|prohibited|content_blocked|(content|usage)[ _]polic/i;
+
+/** Error types about the key, the account or its region: Claude's `error.type` and Google's
+ * `error.status`. Google's `PERMISSION_DENIED` is not one: it can refuse a prompt too. */
+export const ACCOUNT_ERROR_TYPES: ReadonlySet<unknown> = new Set([
+  'authentication_error',
+  'billing_error',
+  'permission_error',
+  'FAILED_PRECONDITION',
+  'UNAUTHENTICATED',
+]);
+
+type VendorError = { code?: unknown; type?: unknown; status?: unknown; details?: unknown };
+
+/** A code or reason that names a policy block, else `error.code`, an account error type, or the
+ * reason Google puts in `error.details` (its `error.code` is a number). */
+function vendorErrorCode(json: unknown): string | null {
+  const error = (json as { error?: VendorError } | null)?.error;
+  const details = Array.isArray(error?.details) ? error.details : [];
+  const reasons = details.map((detail) => detail?.reason);
+  const blocked = [error?.code, error?.type, error?.status, ...reasons].find(
+    (name) => typeof name === 'string' && POLICY_WORDS.test(name)
+  );
+  if (blocked) return String(blocked);
+  const reason = reasons.find((r) => typeof r === 'string');
+  if (reason) return reason;
+  const known = typeof error?.code === 'string' ? error.code : null;
+  const accountType = [error?.type, error?.status].find((type) => ACCOUNT_ERROR_TYPES.has(type));
+  if (!known && accountType) return String(accountType);
+  return providerError(json, '') || CLEAR_CODES.has(known) ? known : UNREAD_BODY;
+}
+
+/** `vendorCode` of an HTTP error that does not say why: cut off, not JSON, or without a message. */
+export const UNREAD_BODY = 'unread_body';
 
 /** One HTTP attempt with timeout + caller signal. Returns parsed JSON or throws AiProviderError. */
 async function attemptJson(
@@ -157,7 +210,10 @@ async function attemptJson(
   try {
     res = await fetch(attempt.url, {
       method: attempt.method ?? 'POST',
-      headers: { 'Content-Type': 'application/json', ...attempt.headers },
+      headers:
+        attempt.body instanceof FormData
+          ? attempt.headers
+          : { 'Content-Type': 'application/json', ...attempt.headers },
       body: attempt.body,
       signal,
     });
@@ -182,7 +238,7 @@ async function attemptJson(
   let json: Record<string, unknown>;
   try {
     json = (await res.json()) as Record<string, unknown>;
-  } catch {
+  } catch (err) {
     if (options.signal?.aborted) {
       throw new AiProviderError(provider, 'aborted', 'AI request cancelled');
     }
@@ -190,8 +246,14 @@ async function attemptJson(
       throw new AiProviderError(
         provider,
         'timeout',
-        `AI request timed out after ${options.timeoutMs}ms`
+        `AI request timed out after ${options.timeoutMs}ms`,
+        res.status,
+        null,
+        res.ok ? undefined : UNREAD_BODY
       );
+    }
+    if (options.brokenAnswerIsLost && res.ok && !(err instanceof SyntaxError)) {
+      throw new AiProviderError(provider, 'network', 'The answer broke off', res.status);
     }
     json = {};
   }
@@ -205,7 +267,8 @@ async function attemptJson(
         : classifyStatus(res.status, message, json),
       message,
       res.status,
-      res.headers.get('retry-after')
+      res.headers.get('retry-after'),
+      vendorErrorCode(json)
     );
   }
   return json;
@@ -264,6 +327,7 @@ async function withRetries(
       if (remainingMs <= 0) {
         throw poolError() ?? new AiProviderError(provider, 'timeout', 'AI call deadline reached');
       }
+      options.onAttempt?.(key);
       try {
         return await attemptJson(provider, buildAttempt(key), {
           ...options,
@@ -275,6 +339,7 @@ async function withRetries(
         if (error.code === 'auth') sawAuth = true;
         keyError = error.code === 'auth' ? null : error;
         if (error.code === 'aborted' || error.code === 'bad_request') throw error;
+        if (options.stopOn?.(error)) throw error;
         if (error.code === 'auth') break; // key-specific: next key, no retry
         if (!error.retryable) break;
         if (attempt < attemptsPerKey - 1) {
@@ -310,6 +375,8 @@ export function resetKeyRotationForTests(): void {
 
 /** Round-robin starting key per isolate so free-tier load spreads across projects. */
 function nextKeyStartIndex(provider: AiProvider, keyCount: number): number {
+  // A pool of one has nothing to rotate, and must not reset the turn of its provider's larger pool.
+  if (keyCount === 1) return 0;
   const start = keyCursor[provider] % keyCount;
   keyCursor[provider] = (keyCursor[provider] + 1) % keyCount;
   return start;
@@ -435,6 +502,28 @@ export function anthropicMessages(
       url: ANTHROPIC_MESSAGES_URL,
       headers: { 'x-api-key': key, 'anthropic-version': ANTHROPIC_VERSION },
       body: JSON.stringify(body),
+    }),
+    options
+  );
+}
+
+/**
+ * OpenAI image API: `generations` takes JSON; `edits` takes multipart form data with the
+ * reference images as `image[]`.
+ */
+export function openAiImages(
+  keys: string[],
+  endpoint: 'generations' | 'edits',
+  body: Record<string, unknown> | FormData,
+  options: TransportOptions
+): Promise<Record<string, unknown>> {
+  return withRetries(
+    'openai',
+    keys,
+    (key) => ({
+      url: `${OPENAI_IMAGES_URL}/${endpoint}`,
+      headers: { Authorization: `Bearer ${key}` },
+      body: body instanceof FormData ? body : JSON.stringify(body),
     }),
     options
   );

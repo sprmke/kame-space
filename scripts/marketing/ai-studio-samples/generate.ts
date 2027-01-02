@@ -31,10 +31,7 @@ import {
   getMarketingImageModel,
   getMarketingVideoModel,
 } from '../../../supabase/functions/_shared/aiModelRouter.ts';
-import {
-  fetchGeneratedVideoBytes,
-  isDegenerateGeneratedImage,
-} from '../../../supabase/functions/_shared/marketingGenerationStorage.ts';
+import { fetchGeneratedVideoBytes } from '../../../supabase/functions/_shared/marketingGenerationStorage.ts';
 import { generateMarketingImage } from '../../../supabase/functions/_shared/marketingImageGenerationAi.ts';
 import {
   enhanceMarketingImagePrompt,
@@ -174,16 +171,8 @@ async function makePhoto(sample: PhotoSample) {
     aspectRatio: sample.aspect,
     imageSize: sample.imageSize,
     references: [reference],
+    refusedBy: enhancement?.refusedBy,
   });
-  const degenerate = await isDegenerateGeneratedImage({
-    bytes: generated.bytes,
-    dimensions:
-      generated.width && generated.height
-        ? { width: generated.width, height: generated.height }
-        : null,
-    requestedAspectRatio: sample.aspect,
-  });
-  if (degenerate.degenerate) throw new Error(`Rejected output: ${degenerate.reason}`);
   const { dir, n } = await nextAttempt(sample.id);
   const ext = generated.mimeType.includes('png') ? 'png' : 'jpg';
   await Deno.writeFile(`${dir}/${n}.${ext}`, generated.bytes);
@@ -192,7 +181,7 @@ async function makePhoto(sample: PhotoSample) {
     JSON.stringify(
       {
         sampleId: sample.id,
-        model: config.model,
+        model: generated.model,
         hostPrompt: prompt,
         sentPrompt: enhancement?.prompt ?? prompt,
         promptEnhanced: enhancement?.enhanced ?? false,
