@@ -161,8 +161,8 @@ Concrete evidence that the change works. Show a before and after.
 
 Screenshots are mandatory for any UI/UX change. Follow
 **`.cursor/rules/ui-pr-screenshots.mdc`** and skill **`ui-pr-screenshots`**:
-pair Before and After for every changed surface, upload to `agent-evidence`,
-and embed the images in this section. `gh pr create --fill` is not enough.
+pair Before and After for every changed surface, upload to an evidence release
+with room, and embed the images in this section. `gh pr create --fill` is not enough.
 
 Execution-based evidence is A-tier. Test results, console output. Show the exact test that now fails and passes, using pseudocode.
 

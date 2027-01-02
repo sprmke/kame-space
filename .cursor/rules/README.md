@@ -26,7 +26,7 @@ Keep this list **small**. Heavy domain specs use globs.
 | `unsaved-changes.mdc`           | Editable surfaces with a manual Save must warn before edits are lost (shared guard) |
 | `mobile-native-ui.mdc`          | Always-on gate: native mobile look/feel for any UI change in `ui/src/**`            |
 | `skeleton-loaders.mdc`          | Loading states: real static text/icons; skeleton only async values, rows, media     |
-| `branch-lifecycle.mdc`          | Finished work lands on `develop`: PR, report, merge when green, delete the branch   |
+| `branch-lifecycle.mdc`          | Finished work lands on `develop`: PR, report, steward merges it, delete the branch  |
 | `wip-preservation.mdc`          | Never stash/reset/delete dirty work: preserve on a `wip/` branch first              |
 | `local-evidence.mdc`            | Screenshots/videos stay off git; durable store outside worktrees (`evidence:*`)     |
 | `ui-pr-screenshots.mdc`         | UI/UX PRs must include before/after screenshots of every changed surface            |
@@ -152,6 +152,7 @@ Run **`bun run check:ai-tooling-sync`** after changing hooks, commands, agents, 
 | `design-md`                   | Root `DESIGN.md` + awesome-design-md inspiration catalog                                         |
 | `design-taste-frontend`       | Taste Skill anti-slop craft (`.agents/skills/` — also redesign / stitch variants)                |
 | `playwright-cli`              | Token-efficient browser automation via `bun x playwright-cli` (prefer over MCP for coding loops) |
+| `verify-kame-space`           | Prove a UI or flow change in the real app: `control.mjs` up, drive, screenshot, down             |
 | `component-generator`         | New components                                                                                   |
 | `tanstack-table`              | Admin list tables                                                                                |
 | `accessibility`               | WCAG deep patterns                                                                               |

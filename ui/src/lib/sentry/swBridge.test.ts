@@ -94,6 +94,58 @@ describe('installServiceWorkerErrorBridge', () => {
     expect(captureError).not.toHaveBeenCalled();
   });
 
+  it('skips service worker network and storage-eviction noise', async () => {
+    const worker = fakeServiceWorker();
+    vi.stubGlobal('navigator', { serviceWorker: worker });
+    const { installServiceWorkerErrorBridge } = await loadBridge();
+
+    installServiceWorkerErrorBridge();
+    worker.emit({
+      type: 'gfm:sw-error',
+      handler: 'unhandledrejection',
+      message: 'A network error occurred.',
+    });
+    worker.emit({
+      type: 'gfm:sw-error',
+      handler: 'global',
+      message: 'UnknownError: Database deleted by request of the user',
+    });
+
+    expect(captureError).not.toHaveBeenCalled();
+  });
+
+  it('skips a bare WebKit Load failed but captures a module load failure', async () => {
+    const worker = fakeServiceWorker();
+    vi.stubGlobal('navigator', { serviceWorker: worker });
+    const { installServiceWorkerErrorBridge } = await loadBridge();
+
+    installServiceWorkerErrorBridge();
+    worker.emit({ type: 'gfm:sw-error', handler: 'unhandledrejection', message: 'Load failed' });
+    worker.emit({
+      type: 'gfm:sw-error',
+      handler: 'global',
+      message: 'Importing a module script failed: workbox chunk load failed',
+    });
+
+    expect(captureError).toHaveBeenCalledTimes(1);
+  });
+
+  it('captures a failed module load that starts with a transport phrase', async () => {
+    const worker = fakeServiceWorker();
+    vi.stubGlobal('navigator', { serviceWorker: worker });
+    const { installServiceWorkerErrorBridge } = await loadBridge();
+
+    installServiceWorkerErrorBridge();
+    for (const message of [
+      'Failed to fetch dynamically imported module: https://app.test/assets/x.js',
+      "NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope'",
+    ]) {
+      worker.emit({ type: 'gfm:sw-error', handler: 'global', message });
+    }
+
+    expect(captureError).toHaveBeenCalledTimes(2);
+  });
+
   it('falls back to safe labels when the payload is thin', async () => {
     const worker = fakeServiceWorker();
     vi.stubGlobal('navigator', { serviceWorker: worker });

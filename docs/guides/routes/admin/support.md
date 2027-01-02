@@ -118,7 +118,7 @@ First-class Platform nav item and overview card (label **FAQs**). Each row shows
 | Shared nav         | `ui/src/features/dashboard/super-admin/lib/superAdminPlatformNav.ts`                                                                                   |
 | Hooks              | `ui/src/features/dashboard/super-admin/hooks/{useSupportTicketsAdmin,useHelpCenterFaqsAdmin}.ts`                                                       |
 | Edge functions     | `supabase/functions/{list,get,reply}-support-ticket-admin`, `update-support-ticket-status`, `{list,create,update,delete}-help-center-faq*`             |
-| Route registration | `ui/src/features/dashboard/super-admin/routes/index.tsx`, `superAdminPaths.ts`                                                                         |
+| Route registration | `ui/src/features/dashboard/super-admin/routes/SuperAdminRoutes.tsx`, `superAdminPaths.ts`                                                              |
 
 ---
 

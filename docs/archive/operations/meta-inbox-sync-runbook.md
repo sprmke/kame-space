@@ -61,6 +61,9 @@ Two invariants worth remembering:
 or `missing_fields` per object, then captures the problem to Sentry. App-level and Page-level
 subscriptions are separate settings, and the app-level one is what actually gates delivery: a
 Page can look perfectly subscribed while the app points at an ngrok tunnel or is switched off.
+`page` must have every field in `META_WEBHOOK_SUBSCRIBED_FIELDS`; `instagram` is checked
+against Instagram's own names in `META_INSTAGRAM_APP_WEBHOOK_FIELDS` (`messaging_seen`,
+`messaging_handover`, `messaging_referral`).
 
 Fix the app-level subscription in the Meta console, then run the same check again. A
 re-subscribe now asks reconciliation for a **72-hour look-back** on that connection, so the
@@ -129,6 +132,13 @@ per minute per connection).
 `meta_sync_state.rate_limit_pct` is the highest `call_count` Meta reported. At 75% the
 interval doubles. At 90% only `check_now` runs, so a host opening the inbox still gets a fresh
 check while background work pauses.
+
+## Upstream gateway errors
+
+When Supabase's REST gateway is unavailable (a 522 HTML timeout page), `meta-inbox-webhook`
+condenses the page to `Upstream gateway error: ...` before logging and Sentry capture and
+returns 500 so Meta retries the idempotent enqueue. A burst of these is an upstream outage,
+not a webhook bug.
 
 ## Sentry alerts to configure
 

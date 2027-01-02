@@ -153,11 +153,20 @@ test.describe('@smoke voice receptionist consent', () => {
     await installLiveBrowserMocks(page);
     await page.goto('/properties/solea/messages?checkInDate=2026-10-01&checkOutDate=2026-10-03');
 
+    // The mock provider sends GoAway with its first reply, so the call resumes on a second socket
+    // and renews its lease with a heartbeat. Going offline before that lands races the resume
+    // instead of testing a steady call that loses its connection (#709).
+    const resumed = page.waitForResponse(
+      (response) =>
+        response.url().endsWith('/voice-receptionist-session') &&
+        response.request().postDataJSON()?.action === 'heartbeat'
+    );
     await page.getByRole('button', { name: 'Talk to Kame', exact: true }).click();
     await page.getByRole('button', { name: 'Start call' }).click();
     await expect(
       page.getByTestId('voice-caption').filter({ hasText: 'How can I help with your stay?' })
     ).toBeVisible();
+    await resumed;
 
     await page.clock.install();
     await context.setOffline(true);
