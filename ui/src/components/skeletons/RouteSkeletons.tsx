@@ -330,7 +330,6 @@ export function OrgReviewsRouteSkeleton() {
 }
 
 export function OrgAnalyticsRouteSkeleton() {
-  // Matches OrgAnalyticsPage: the analytics table option is xl+ only.
   const view = useOrgListingSkeletonView('listings', 'xl');
   return (
     <AdminMobilePage

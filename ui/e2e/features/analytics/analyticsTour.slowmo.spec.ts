@@ -161,11 +161,9 @@ test.describe('analytics tour phone @demo', () => {
     await demoScroll(page, { step: 300, steps: 4 });
     await demoPause(page, 0.8);
 
-    // Return to the top so the hero does not cover the tab row.
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
     await demoPause(page, 0.8);
 
-    // Fourth tab is off-screen at 375; force so the recording shows the clipped strip working.
     await bestEffort(async () => {
       await page.getByRole('tab', { name: 'AI review' }).click({ force: true, timeout: 8000 });
     });

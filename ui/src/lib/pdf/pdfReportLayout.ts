@@ -277,8 +277,7 @@ export function drawKpiGrid(doc: jsPDF, y: number, items: PdfKpiItem[], cols = 3
     if (valueLines.length <= 1) {
       doc.text(valueLines[0] ?? item.value, x + 3.5, itemY + 15);
     } else {
-      // Money + signed change wraps in the 4-column grid; drawing only line one silently
-      // dropped the comparison. Two lines fit inside kpiRowH (20mm).
+      // Money plus signed change can wrap; line one alone drops the comparison.
       doc.text(valueLines.slice(0, 2), x + 3.5, itemY + 13.4, { lineHeightFactor: 1.15 });
     }
   });

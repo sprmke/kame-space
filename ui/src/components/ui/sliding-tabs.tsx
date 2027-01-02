@@ -113,16 +113,13 @@ export function SlidingTabsList({
   const { value, onValueChange } = useSlidingTabsContext();
   const { containerRef, setItemRef, bounds } = useSlidingActivePill(value, remeasureDeps);
 
-  // If the selected tab disappears (e.g. the last pending invitation expires), no trigger
-  // matches `value` and every tab would get tabIndex -1, stranding keyboard users. Keep the
-  // first enabled tab in the tab order so the strip stays reachable.
+  /** Keeps one tab focusable when the selected one disappears (an expired invitations tab). */
   React.useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const tabs = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
     if (tabs.length === 0) return;
-    // Normalise every tab first: a fallback tabIndex we set earlier is not reset by React
-    // when the prop stays -1, which would leave two tabs in the tab order.
+    // Reset every tab: React will not undo an earlier fallback while the prop stays -1.
     let hasSelected = false;
     for (const tab of tabs) {
       const selected = tab.getAttribute('aria-selected') === 'true';

@@ -90,7 +90,6 @@ test.describe('@ci property analytics', () => {
     await expect(donut).toHaveAttribute('aria-label', /Direct 22% \(4\)/);
     await expect(donut).toHaveAttribute('aria-label', /bookings: 18/);
 
-    // The legend carries the same numbers, so the ring is readable without hovering.
     const sources = page.getByRole('region', { name: 'Booking sources' });
     await expect(sources.getByText('Airbnb', { exact: true })).toBeVisible();
     await expect(sources.getByText('9 · 50%')).toBeVisible();
@@ -215,7 +214,6 @@ test.describe('@ci property analytics', () => {
     await expect(page.getByText('Cancellation')).toBeVisible();
     await expect(page.getByText('96%')).toBeVisible();
 
-    // The visible labels are capitalised in CSS; the accessible names stay lowercase.
     await page.getByRole('tab', { name: 'Revenue', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Revenue', exact: true })).toHaveAttribute(
       'aria-selected',
@@ -268,7 +266,6 @@ test.describe('@ci property analytics', () => {
     await installAnalyticsMocks(page, { empty: true, sampleSize: 5, aiReview: 'none' });
     await openAnalytics(page);
 
-    // The dashboard is preview-open: no "not enough history" page gate.
     await expect(page.getByRole('tab', { name: 'AI review' })).toBeVisible();
     await expect(page.getByText('Not enough booking history yet')).toHaveCount(0);
 
@@ -288,7 +285,6 @@ test.describe('@ci property analytics', () => {
     await installAnalyticsMocks(page);
     await openAnalytics(page);
 
-    // Font embedding is the slow part of the client-side PDF; give a cold machine room.
     const downloadPromise = page.waitForEvent('download', { timeout: 60_000 });
     await page.getByRole('button', { name: 'Export PDF' }).click();
     const download = await downloadPromise;
@@ -345,7 +341,6 @@ test.describe('@ci property analytics on phone', () => {
     await installAnalyticsMocks(page);
     await openAnalytics(page);
 
-    // The tab strip overflows at 375; selecting the last tab must scroll it fully into view.
     const list = page.getByRole('tablist').first();
     expect(await list.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
     await page.getByRole('tab', { name: 'AI review' }).click();
@@ -384,7 +379,6 @@ test.describe('@ci property analytics on a 1024 laptop', () => {
     await expect(kpis.getByText('₱2,506', { exact: true })).toBeVisible();
     await expect(kpis.getByText('₱3,480.00', { exact: true })).toHaveCount(0);
 
-    // CSS ellipsis does not add text, so check rendered width instead of looking for "...".
     const clipped = await kpis
       .locator('p')
       .evaluateAll((els) => els.some((el) => el.scrollWidth > el.clientWidth + 1));

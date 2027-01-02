@@ -50,9 +50,7 @@ export function AdminSortMenu<T extends string>({
     triggerRef.current?.focus();
   };
 
-  // Desktop listbox: focus the selected option when the menu opens or switches to the
-  // desktop layout. Options/sort are read from refs so a re-render that recreates the
-  // options array does not pull focus away from wherever the user moved it.
+  // Read through refs: a re-render that recreates `options` must not pull focus back.
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const sortRef = useRef(sort);

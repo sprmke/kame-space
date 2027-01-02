@@ -68,7 +68,6 @@ export function OrgAnalyticsListingsSection({ rows }: Props) {
   const showKindFilter = hasProperties && hasParkings;
 
   const { viewMode, onViewModeChange } = useOrgListingViewMode(rows.length, false, orgSlug, {
-    // Seven columns do not fit at 1024; the table only earns its place from xl up.
     hideTable: isBelowXl,
   });
 
@@ -110,9 +109,7 @@ export function OrgAnalyticsListingsSection({ rows }: Props) {
           viewMode={viewMode}
           limit={pagination.limit}
           hideTableView={isBelowXl}
-          sortControl={
-            isBelowXl ? <OrgAnalyticsSortMenu sort={sort} onChange={setSort} /> : null
-          }
+          sortControl={isBelowXl ? <OrgAnalyticsSortMenu sort={sort} onChange={setSort} /> : null}
           labels={{
             searchPlaceholder: 'Search listings…',
             searchAriaLabel: 'Search listings',

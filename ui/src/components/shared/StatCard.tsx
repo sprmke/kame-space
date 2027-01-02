@@ -142,7 +142,7 @@ export function StatCard({
                   compact
                     ? 'text-[11px] sm:text-xs'
                     : responsive
-                      ? 'text-[11px] sm:text-xs sm:line-clamp-none md:text-sm'
+                      ? 'text-[11px] sm:line-clamp-none sm:text-xs md:text-sm'
                       : 'text-xs sm:line-clamp-none sm:text-sm',
                   titleClassName
                 )}

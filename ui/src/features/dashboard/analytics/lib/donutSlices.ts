@@ -22,8 +22,7 @@ export function buildDonutPoints(
   const sorted = slices.filter((slice) => slice.count > 0).sort((a, b) => b.count - a.count);
 
   const head = sorted.slice(0, maxSlices - 1);
-  // A real source can already be keyed "others" (e.g. referrer host "others"); do not
-  // let the folded tail collide with it.
+  // A real source can already be keyed "others" (a referrer host); do not collide with it.
   let foldedKey = 'others';
   while (head.some((slice) => slice.key === foldedKey)) foldedKey = `${foldedKey}-folded`;
 

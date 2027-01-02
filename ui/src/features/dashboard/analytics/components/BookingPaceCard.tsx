@@ -234,8 +234,6 @@ export function BookingPaceCard({ pace, className }: Props) {
               )}
             />
             {metric === 'reservations' ? (
-              // Counts are discrete: bars say "four bookings on four days", a smoothed
-              // area turns the same data into four mountains.
               <Bar dataKey="current" fill={stroke} radius={[3, 3, 0, 0]} maxBarSize={26} />
             ) : (
               <Area

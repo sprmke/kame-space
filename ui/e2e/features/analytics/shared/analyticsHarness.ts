@@ -434,7 +434,6 @@ export async function installAnalyticsMocks(
   const template = options.template ?? 'full_access';
   await installPropertyTeamRbacMocks(page, template, { freePlan: options.freePlan });
 
-  // Registered last, so it wins over the shared harness handler; everything else falls through.
   await page.route('**/functions/v1/**', async (route: Route) => {
     const url = new URL(route.request().url());
     const endpoint = url.pathname.split('/').pop();

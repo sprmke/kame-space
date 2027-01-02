@@ -18,11 +18,7 @@ type Props = {
   onChange: (sort: OrgAnalyticsSort) => void;
 };
 
-/**
- * Sort for the grid and list views. The table carries its own sortable headers, but the
- * table is hidden below `xl`, so without this the portfolio could not be sorted at
- * 1024-1279 or on any phone.
- */
+/** Sort for the grid and list views, the only sort control below `xl` (no table there). */
 export function OrgAnalyticsSortMenu({ sort, onChange }: Props) {
   const resolveLabel = (key: OrgAnalyticsSortKey) => {
     const label = OPTIONS.find((option) => option.value === key)?.label ?? 'Sort';

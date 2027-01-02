@@ -97,6 +97,12 @@ describe('humanizeAiReview', () => {
     );
   });
 
+  it('fills in lists that an older stored review does not have', () => {
+    const cleaned = humanizeAiReview({ ...review(), payload: {} as never });
+
+    expect(cleaned?.payload).toEqual({ strengths: [], improvements: [], avoid: [] });
+  });
+
   it('returns null for a missing review', () => {
     expect(humanizeAiReview(null)).toBeNull();
   });

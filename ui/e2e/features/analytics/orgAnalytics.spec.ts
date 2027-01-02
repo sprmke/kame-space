@@ -88,7 +88,6 @@ test.describe('@ci org analytics at 1024', () => {
     await installOrgAnalyticsMocks(page);
     await openOrgAnalytics(page);
 
-    // The seven-column table is not offered below xl; the stacked list carries the metrics.
     await expect(page.locator('table')).toHaveCount(0);
     await expect(page.getByText('Occupancy', { exact: true }).first()).toBeVisible();
 
@@ -118,8 +117,6 @@ test.describe('@ci org analytics at 1280', () => {
     expect(box).not.toBeNull();
     if (box) expect(box.width).toBeGreaterThan(20);
 
-    // A bounding box alone cannot see CSS ellipsis; assert the overflow container itself
-    // is not clipping the amount or the change.
     const fits = await cell.evaluate((el) => {
       const container = el.closest('.truncate');
       if (!container) return true;

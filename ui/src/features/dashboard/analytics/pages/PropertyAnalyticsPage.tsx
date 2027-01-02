@@ -82,7 +82,6 @@ export function PropertyAnalyticsPage() {
   const isBelowMd = useIsBelowMd();
   const compactChrome = useDashboardCompactChrome();
   const reducedMotion = usePrefersReducedMotion();
-  // The tab lives in the URL so Back, reload and a shared link keep it.
   const section = resolveAnalyticsSection(searchParams);
   const setSection = useCallback(
     (next: AnalyticsSection) => {
@@ -160,8 +159,6 @@ export function PropertyAnalyticsPage() {
   const { data: aiReviewRecord, isLoading: isAiReviewLoading } = useAnalyticsAiReview({
     enabled: aiReviewQueryEnabled,
   });
-  // Model output is stored raw: turn state ids, ISO dates and `PHP 12000` into host copy once,
-  // so the card and the PDF export read the same cleaned record.
   const aiReview = useMemo(() => humanizeAiReview(aiReviewRecord), [aiReviewRecord]);
   const regenerateAiReview = useRegenerateAnalyticsAiReview();
   const orgContext = useOptionalOrgContext();
