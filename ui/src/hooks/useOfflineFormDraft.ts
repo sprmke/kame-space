@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef } from 'react';
 
 import { clear, createStore, del, get, set } from 'idb-keyval';
 
+import { captureError } from '@/lib/sentry/capture';
+
 import { DRAFTS_DB_NAME } from '@/pwa/shared';
 
 /**
@@ -42,6 +44,29 @@ export type UseOfflineFormDraftOptions<T> = {
   debounceMs?: number;
 };
 
+type DraftStep = 'save' | 'restore' | 'clear';
+
+const stepsReportedThisPageLoad = new Set<DraftStep>();
+
+async function runDraftStepReportingOnce<R>(
+  step: DraftStep,
+  run: () => Promise<R>
+): Promise<R | undefined> {
+  try {
+    return await run();
+  } catch (error) {
+    if (stepsReportedThisPageLoad.has(step)) return undefined;
+    stepsReportedThisPageLoad.add(step);
+    // A new error per step: idb-keyval gives overlapping calls one error object, and
+    // Sentry sends any one object only once.
+    captureError(Object.assign(new Error(`Offline draft ${step} failed`), { cause: error }), {
+      level: 'warning',
+      tags: { feature: 'offline-form-draft', draft_step: step },
+      fingerprint: ['offline-form-draft', step],
+    });
+  }
+}
+
 export function useOfflineFormDraft<T>({
   key,
   values,
@@ -60,8 +85,8 @@ export function useOfflineFormDraft<T>({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearDraft = useCallback(() => {
-    void del(`${VALUES_PREFIX}${key}`, store);
-    void del(`${FILES_PREFIX}${key}`, store);
+    void runDraftStepReportingOnce('clear', () => del(`${VALUES_PREFIX}${key}`, store));
+    void runDraftStepReportingOnce('clear', () => del(`${FILES_PREFIX}${key}`, store));
   }, [key]);
 
   // Restore once, before the first save.
@@ -69,21 +94,22 @@ export function useOfflineFormDraft<T>({
     if (restoredRef.current) return;
     restoredRef.current = true;
     void (async () => {
-      const envelope = await get<DraftEnvelope<T>>(`${VALUES_PREFIX}${key}`, store);
+      const envelope = await runDraftStepReportingOnce('restore', () =>
+        get<DraftEnvelope<T>>(`${VALUES_PREFIX}${key}`, store)
+      );
       if (envelope) {
         if (Date.now() - envelope.savedAt > maxAgeMs) {
-          void del(`${VALUES_PREFIX}${key}`, store);
+          void runDraftStepReportingOnce('clear', () => del(`${VALUES_PREFIX}${key}`, store));
         } else {
           onRestoreRef.current(envelope.values, envelope.savedAt);
         }
       }
-      const fileEnvelope = await get<DraftEnvelope<Record<string, DraftFile | null>>>(
-        `${FILES_PREFIX}${key}`,
-        store
+      const fileEnvelope = await runDraftStepReportingOnce('restore', () =>
+        get<DraftEnvelope<Record<string, DraftFile | null>>>(`${FILES_PREFIX}${key}`, store)
       );
       if (fileEnvelope) {
         if (Date.now() - fileEnvelope.savedAt > maxAgeMs) {
-          void del(`${FILES_PREFIX}${key}`, store);
+          void runDraftStepReportingOnce('clear', () => del(`${FILES_PREFIX}${key}`, store));
         } else {
           onRestoreFilesRef.current?.(fileEnvelope.values, fileEnvelope.savedAt);
         }
@@ -97,11 +123,17 @@ export function useOfflineFormDraft<T>({
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       const savedAt = Date.now();
-      void set(`${VALUES_PREFIX}${key}`, { savedAt, values } satisfies DraftEnvelope<T>, store);
+      void runDraftStepReportingOnce('save', () =>
+        set(`${VALUES_PREFIX}${key}`, { savedAt, values } satisfies DraftEnvelope<T>, store)
+      );
       if (files) {
-        void set(`${FILES_PREFIX}${key}`, { savedAt, values: files } satisfies DraftEnvelope<
-          Record<string, DraftFile | null>
-        >, store);
+        void runDraftStepReportingOnce('save', () =>
+          set(
+            `${FILES_PREFIX}${key}`,
+            { savedAt, values: files } satisfies DraftEnvelope<Record<string, DraftFile | null>>,
+            store
+          )
+        );
       }
     }, debounceMs);
     return () => {
@@ -144,7 +176,11 @@ export function toDraftValues<T extends Record<string, unknown>>(values: T): Par
 /** Imperative API for forms that already own their own change subscription. */
 export async function saveFormDraft<T>(key: string, values: T): Promise<void> {
   try {
-    await set(`${VALUES_PREFIX}${key}`, { savedAt: Date.now(), values } satisfies DraftEnvelope<T>, store);
+    await set(
+      `${VALUES_PREFIX}${key}`,
+      { savedAt: Date.now(), values } satisfies DraftEnvelope<T>,
+      store
+    );
   } catch {
     // quota / private mode — a draft is an optimisation, never a requirement
   }
