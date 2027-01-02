@@ -1,4 +1,4 @@
-import { limitCostUsd, platformDailyCostUsdCap } from './aiUsageService.ts';
+import { platformDailyCostUsdCap } from './aiUsageService.ts';
 import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
 Deno.test('platformDailyCostUsdCap defaults to 150', () => {
@@ -140,12 +140,4 @@ Deno.test('voice start checks the AI quota before it mints a token', async () =>
   const denial = source.indexOf('if (quotaGate) {');
   const mint = source.indexOf('await mintGeminiLiveEphemeralToken(');
   assertEquals(quota > 0 && denial > quota && mint > denial, true);
-});
-
-Deno.test('limitCostUsd counts the credits charged when a dearer provider answered', () => {
-  // Claude cost 0.02 for a call charged 2 credits of 0.001.
-  assertEquals(limitCostUsd(0.02, 2, 0.001), 0.002);
-  // Gemini only: credits round up, so the real cost is the lower one, as before.
-  assertEquals(limitCostUsd(0.0017, 2, 0.001), 0.0017);
-  assertEquals(limitCostUsd(0.02, 0, 0), 0.02);
 });

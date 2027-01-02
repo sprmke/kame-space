@@ -65,8 +65,9 @@ export function useRescheduleBooking() {
       return booking as BookingRow;
     },
 
-    onSuccess: async (updated, { bookingId }) => {
-      qc.setQueryData(BOOKING_QUERY_KEY(bookingId), updated);
+    onSuccess: async (_updated, { bookingId }) => {
+      // Refetch: the response is the raw row, `get-booking` applies field permissions.
+      await qc.invalidateQueries({ queryKey: BOOKING_QUERY_KEY(bookingId) });
       await invalidateBookingsListForProperty(qc, propertyId);
       await invalidateBookingAiReviewQueries(qc, bookingId);
     },
