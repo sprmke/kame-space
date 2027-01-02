@@ -13,9 +13,15 @@ export function installEntryOffer(input: {
   hasGuide: boolean;
   canPrompt: boolean;
   promptCheckSettled: boolean;
+  /** Signed-in host: keep the entry so it can open the "open in browser" instructions. */
+  hasHostFallback?: boolean;
+  /** The fallback copy only makes sense inside another app's webview. */
+  inAppBrowser?: boolean;
 }): InstallEntryOffer {
   if (input.standalone) return 'hidden';
-  if (input.hasGuide || input.canPrompt) return 'ready';
+  if (input.hasGuide || input.canPrompt || (input.hasHostFallback && input.inAppBrowser)) {
+    return 'ready';
+  }
   if (!input.promptCheckSettled) return 'checking';
   return 'hidden';
 }

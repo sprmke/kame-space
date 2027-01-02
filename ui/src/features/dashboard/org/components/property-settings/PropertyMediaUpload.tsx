@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   DndContext,
@@ -539,6 +539,46 @@ export function PropertyMediaUpload({
   const [altOpen, setAltOpen] = useState(false);
   /** Removal is destructive and one tap away on phone, so it gets a confirm step. */
   const [pendingRemove, setPendingRemove] = useState<PropertyMediaItem | null>(null);
+  const mediaRootRef = useRef<HTMLDivElement>(null);
+  const removeOpenerRef = useRef<HTMLElement | null>(null);
+  const removeSettledRef = useRef(false);
+
+  const requestRemove = (item: PropertyMediaItem) => {
+    removeOpenerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setPendingRemove(item);
+  };
+
+  const focusSurvivingMediaControl = () => {
+    window.requestAnimationFrame(() => {
+      const active = document.activeElement;
+      const opener = removeOpenerRef.current;
+      const focusIsStranded =
+        !active ||
+        active === document.body ||
+        active === mediaRootRef.current ||
+        (active instanceof HTMLElement && active.closest('[role="alertdialog"]') != null) ||
+        active === opener;
+      if (!focusIsStranded) return;
+      const root = mediaRootRef.current;
+      if (!root) return;
+      if (opener?.isConnected && !opener.matches(':disabled')) {
+        opener.focus();
+        return;
+      }
+      const target = root.querySelector<HTMLElement>(
+        'button[aria-label="Preview photo"]:not([disabled]), button[aria-label="Preview video"]:not([disabled]), input[type="file"]:not([disabled])'
+      );
+      (target ?? root).focus();
+    });
+  };
+
+  /* After the request settles and the buttons are enabled again, not before. */
+  useEffect(() => {
+    if (busyId || !removeSettledRef.current) return;
+    removeSettledRef.current = false;
+    focusSurvivingMediaControl();
+  }, [busyId]);
 
   const { images, video } = partitionPropertyMedia(items);
   const counts = countPropertyMedia(items);
@@ -616,6 +656,7 @@ export function PropertyMediaUpload({
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to remove media');
     } finally {
+      removeSettledRef.current = true;
       setBusyId(null);
     }
   };
@@ -711,7 +752,13 @@ export function PropertyMediaUpload({
   const previewItems = previewItem?.type === 'video' ? (video ? [video] : []) : images;
 
   return (
-    <div className="space-y-3">
+    <div
+      ref={mediaRootRef}
+      role="group"
+      aria-label="Property media"
+      tabIndex={-1}
+      className="space-y-3 outline-none"
+    >
       <PropertyMediaPreviewDialog
         item={previewItem}
         items={previewItems}
@@ -753,7 +800,7 @@ export function PropertyMediaUpload({
                       busy={busyId === item.id}
                       reorderDisabled={uploadingKind !== null}
                       onSetPrimary={() => setPrimary(item.id)}
-                      onRemove={() => setPendingRemove(item)}
+                      onRemove={() => requestRemove(item)}
                       onPreview={() => openPreview(item)}
                       onEditAlt={() => {
                         setAltItem(item);
@@ -778,7 +825,7 @@ export function PropertyMediaUpload({
                   item={video}
                   disabled={disabled}
                   busy={busyId === video.id}
-                  onRemove={() => setPendingRemove(video)}
+                  onRemove={() => requestRemove(video)}
                   onPreview={() => openPreview(video)}
                 />
               ) : (
@@ -801,7 +848,19 @@ export function PropertyMediaUpload({
           if (!next) setPendingRemove(null);
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const opener = removeOpenerRef.current;
+            if (opener?.isConnected && !opener.matches(':disabled')) {
+              opener.focus();
+              return;
+            }
+            /* Confirming disables or removes the opener: hold focus in the group. */
+            mediaRootRef.current?.focus();
+            if (!busyId) focusSurvivingMediaControl();
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>
               {pendingRemove?.type === 'video' ? 'Remove this video?' : 'Remove this photo?'}

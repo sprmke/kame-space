@@ -75,7 +75,8 @@ type MaintenancePdfPayload = {
   brandColor?: string | null;
 };
 
-function buildMaintenanceHeaderMeta(query: MaintenanceQuery): string[] {
+/** Row-only filters. The overview is always the period summary, so these go on the list. */
+function buildMaintenanceRowFilterMeta(query: MaintenanceQuery): string[] {
   const meta: string[] = [];
   if (query.q.trim()) meta.push(`Search: "${query.q.trim()}"`);
   if (query.statusFilter.length > 0) {
@@ -94,10 +95,24 @@ function buildMaintenanceHeaderMeta(query: MaintenanceQuery): string[] {
   return meta;
 }
 
-function appendOverviewSection(doc: jsPDF, y: number, summary: MaintenanceSummary): number {
+function appendOverviewSection(
+  doc: jsPDF,
+  y: number,
+  summary: MaintenanceSummary,
+  hasRowFilters: boolean,
+  hasPeriod: boolean
+): number {
+  const totalsScope = hasPeriod
+    ? 'Totals for the selected period, reminders due in it on Telegram, and older overdue reminders'
+    : 'Totals for all reminders';
   y = drawHeroMetric(doc, y, 'Total reminders', String(summary.total), PDF_COLORS.foreground);
 
-  y = drawSectionEyebrow(doc, y, 'Summary', 'Totals for the selected period');
+  y = drawSectionEyebrow(
+    doc,
+    y,
+    'Summary',
+    hasRowFilters ? `${totalsScope}; filters below apply to the reminder list only` : totalsScope
+  );
   y += 2;
   const kpis: PdfKpiItem[] = [
     { label: 'Telegram enabled', value: String(summary.telegramEnabled) },
@@ -111,8 +126,13 @@ function appendOverviewSection(doc: jsPDF, y: number, summary: MaintenanceSummar
       value: String(summary.pending),
       accent: summary.pending > 0 ? 'estimate' : 'neutral',
     },
+    {
+      label: 'Overdue',
+      value: String(summary.overdue),
+      accent: summary.overdue > 0 ? 'negative' : 'neutral',
+    },
   ];
-  y = drawKpiGrid(doc, y, kpis, 3);
+  y = drawKpiGrid(doc, y, kpis, 4);
 
   if (summary.byCategory.length > 0) {
     y = ensurePageSpace(doc, y, 60);
@@ -139,12 +159,19 @@ function appendOverviewSection(doc: jsPDF, y: number, summary: MaintenanceSummar
   return y;
 }
 
-function appendRemindersSection(doc: jsPDF, y: number, items: MaintenanceItem[]): number {
+function appendRemindersSection(
+  doc: jsPDF,
+  y: number,
+  items: MaintenanceItem[],
+  query: MaintenanceQuery
+): number {
+  const filterMeta = buildMaintenanceRowFilterMeta(query);
+  const countLabel = `${items.length} reminder${items.length === 1 ? '' : 's'}`;
   y = drawSectionEyebrow(
     doc,
     y,
     'Reminders',
-    `${items.length} reminder${items.length === 1 ? '' : 's'} in period`
+    filterMeta.length > 0 ? `${countLabel} · ${filterMeta.join(' · ')}` : `${countLabel} in period`
   );
 
   if (items.length === 0) {
@@ -198,22 +225,26 @@ async function buildMaintenanceReportPdf(
 
   let y = drawReportHeader(
     doc,
-    buildPdfReportHeaderOptions(
-      REPORT_TYPE_LABEL[type],
-      payload.scopeLabel,
-      range,
-      buildMaintenanceHeaderMeta(payload.query)
-    )
+    buildPdfReportHeaderOptions(REPORT_TYPE_LABEL[type], payload.scopeLabel, range)
   );
 
+  const hasRowFilters = buildMaintenanceRowFilterMeta(payload.query).length > 0;
+  const overviewHasFilteredList = hasRowFilters && type === 'combined';
+
   if (type === 'overview' || type === 'combined') {
-    y = appendOverviewSection(doc, y, payload.summary);
+    y = appendOverviewSection(
+      doc,
+      y,
+      payload.summary,
+      overviewHasFilteredList,
+      Boolean(payload.query.from || payload.query.to)
+    );
   }
 
   if (type === 'reminders' || type === 'combined') {
     y = advanceSectionGap(y);
     y = ensurePageSpace(doc, y, type === 'combined' && payload.items.length === 0 ? 40 : 70);
-    appendRemindersSection(doc, y, payload.items);
+    appendRemindersSection(doc, y, payload.items, payload.query);
   }
 
   addPageFooter(doc, 'Maintenance', payload.scopeLabel);

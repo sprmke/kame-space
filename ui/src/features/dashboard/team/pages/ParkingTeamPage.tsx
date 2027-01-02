@@ -74,6 +74,11 @@ export function ParkingTeamPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterRole, setFilterRole] = useState('all');
   const [selectedTab, setSelectedTab] = useState<TeamTab>('members');
+  /** Never leave the panel pointing at a tab that is no longer rendered. */
+  const activeTab: TeamTab =
+    (selectedTab === 'invitations' && !canInvite) || (selectedTab === 'permissions' && !canViewTeam)
+      ? 'members'
+      : selectedTab;
 
   const [showInviteDialog, setShowInviteDialog] = useState(false);
   const [showContactDialog, setShowContactDialog] = useState(false);
@@ -311,7 +316,7 @@ export function ParkingTeamPage() {
 
             <div className="space-y-3 sm:space-y-4">
               <SlidingTabs
-                value={selectedTab}
+                value={activeTab}
                 onValueChange={(value) => setSelectedTab(value as TeamTab)}
               >
                 <SlidingTabsList
@@ -338,7 +343,7 @@ export function ParkingTeamPage() {
                 </SlidingTabsList>
               </SlidingTabs>
 
-              {selectedTab === 'members' ? (
+              {activeTab === 'members' ? (
                 <TeamMembersTab
                   scope={teamScope}
                   members={members}
@@ -359,7 +364,7 @@ export function ParkingTeamPage() {
                 />
               ) : null}
 
-              {selectedTab === 'invitations' ? (
+              {activeTab === 'invitations' ? (
                 <TeamInvitationsTab
                   scope={teamScope}
                   invitations={invitations}
@@ -373,7 +378,7 @@ export function ParkingTeamPage() {
                 />
               ) : null}
 
-              {selectedTab === 'permissions' ? (
+              {activeTab === 'permissions' ? (
                 <TeamPermissionsTab
                   scope={teamScope}
                   customRoles={customRoles}

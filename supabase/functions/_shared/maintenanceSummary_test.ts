@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { summarizeMaintenanceItems } from './maintenanceSummary.ts';
+import { maintenanceIncludeOverdue, summarizeMaintenanceItems } from './maintenanceSummary.ts';
 import type { MaintenanceItemRow } from './maintenanceServiceTypes.ts';
 
 function row(overrides: Partial<MaintenanceItemRow> = {}): MaintenanceItemRow {
@@ -62,3 +62,14 @@ Deno.test('summarizeMaintenanceItems keeps category order stable', () => {
     { category: 'Pool', count: 1 },
   ]);
 });
+
+Deno.test(
+  'assistant maintenance questions add the backlog only without dates or on request',
+  () => {
+    assertEquals(maintenanceIncludeOverdue({}, null, null), true);
+    assertEquals(maintenanceIncludeOverdue({}, '2026-12-01', '2026-12-31'), false);
+    assertEquals(maintenanceIncludeOverdue({}, null, '2026-12-31'), false);
+    assertEquals(maintenanceIncludeOverdue({ includeOverdue: true }, '2026-12-01', null), true);
+    assertEquals(maintenanceIncludeOverdue({ includeOverdue: false }, null, null), false);
+  }
+);

@@ -108,6 +108,7 @@ export function SlidingTabsList({
   pillClassName,
   remeasureDeps = EMPTY_REMEASURE_DEPS,
   size = 'primary',
+  onKeyDown,
   ...props
 }: SlidingTabsListProps) {
   const { value } = useSlidingTabsContext();
@@ -115,11 +116,43 @@ export function SlidingTabsList({
 
   const listCtx = React.useMemo(() => ({ setItemRef, size }), [setItemRef, size]);
 
+  /* One tab stop: the selected tab, or the first usable one when the selected tab is gone or
+   * disabled, so the strip is always reachable. Runs every render because the tabs can change. */
+  React.useLayoutEffect(() => {
+    const tabs = Array.from(
+      containerRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? []
+    );
+    const enabled = tabs.filter((tab) => !tab.disabled);
+    const stop = enabled.find((tab) => tab.getAttribute('aria-selected') === 'true') ?? enabled[0];
+    for (const tab of tabs) tab.tabIndex = tab === stop ? 0 : -1;
+  });
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    onKeyDown?.(event);
+    if (event.defaultPrevented) return;
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+    const tabs = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not([disabled])')
+    );
+    if (tabs.length === 0) return;
+    const currentIndex = tabs.indexOf(document.activeElement as HTMLButtonElement);
+    if (currentIndex < 0) return;
+    let nextIndex = currentIndex;
+    if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length;
+    if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    if (event.key === 'Home') nextIndex = 0;
+    if (event.key === 'End') nextIndex = tabs.length - 1;
+    event.preventDefault();
+    tabs[nextIndex].focus();
+    tabs[nextIndex].click();
+  };
+
   return (
     <SlidingTabsListContext.Provider value={listCtx}>
       <div
         ref={containerRef}
         role="tablist"
+        onKeyDown={handleKeyDown}
         className={cn(
           'bg-muted text-muted-foreground relative',
           slidingTabsListClass[size],

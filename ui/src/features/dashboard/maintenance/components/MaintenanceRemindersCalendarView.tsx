@@ -6,6 +6,7 @@ import type { StatusTone } from '@/features/dashboard/bookings/lib/bookingStatus
 import { recurrenceIntervalLabel } from '@/features/dashboard/finance/lib/recurrence';
 import { MaintenanceStatusBadge } from '@/features/dashboard/maintenance/components/MaintenanceRemindersCardGrid';
 import { maintenanceReminderStatus } from '@/features/dashboard/maintenance/lib/maintenanceReminders';
+import { manilaTodayIso } from '@/lib/date/manilaPeriod';
 import type { MaintenanceItem } from '@/features/dashboard/maintenance/lib/types';
 
 import { cn } from '@/lib/utils';
@@ -24,10 +25,14 @@ type Props = ItemActions & {
   isRefreshing?: boolean;
   initialMonth?: Date;
   onMonthChange?: (month: Date) => void;
+  /** Another completion is saving; keep the control visibly unavailable. */
+  markDonePending?: boolean;
+  /** Reactive Manila date so overdue badges roll over without a refetch. */
+  todayIso?: string;
 };
 
-function reminderTone(item: MaintenanceItem): StatusTone {
-  const status = maintenanceReminderStatus(item);
+function reminderTone(item: MaintenanceItem, todayIso: string): StatusTone {
+  const status = maintenanceReminderStatus(item, todayIso);
   if (status === 'completed') return 'green';
   if (status === 'overdue') return 'red';
   return item.telegram_reminder_enabled ? 'yellow' : 'neutral';
@@ -40,6 +45,8 @@ export function MaintenanceRemindersCalendarView({
   isRefreshing,
   initialMonth,
   onMonthChange,
+  markDonePending = false,
+  todayIso = manilaTodayIso(),
   onEdit,
   onDelete,
   onOpenSeries,
@@ -54,7 +61,11 @@ export function MaintenanceRemindersCalendarView({
       getItemKey={(item) => item.id}
       getItemDate={(item) => item.scheduled_on}
       renderPill={(item) => (
-        <CalendarDatePill tone={reminderTone(item)} label={item.label} title={item.label} />
+        <CalendarDatePill
+          tone={reminderTone(item, todayIso)}
+          label={item.label}
+          title={item.label}
+        />
       )}
       renderDayItem={(item) => (
         <MaintenanceReminderDayCard
@@ -63,6 +74,8 @@ export function MaintenanceRemindersCalendarView({
           onDelete={onDelete ? () => onDelete(item) : undefined}
           onOpenSeries={onOpenSeries ? () => onOpenSeries(item) : undefined}
           onMarkDone={onMarkDone ? () => onMarkDone(item) : undefined}
+          markDonePending={markDonePending}
+          todayIso={todayIso}
         />
       )}
       entityLabel="reminders"
@@ -81,14 +94,18 @@ function MaintenanceReminderDayCard({
   onDelete,
   onOpenSeries,
   onMarkDone,
+  markDonePending,
+  todayIso,
 }: {
   item: MaintenanceItem;
   onEdit?: () => void;
   onDelete?: () => void;
   onOpenSeries?: () => void;
   onMarkDone?: () => void;
+  markDonePending?: boolean;
+  todayIso: string;
 }) {
-  const status = maintenanceReminderStatus(item);
+  const status = maintenanceReminderStatus(item, todayIso);
   const isComplete = status === 'completed';
 
   return (
@@ -119,7 +136,11 @@ function MaintenanceReminderDayCard({
 
       <div className="mt-2 flex justify-end gap-0.5">
         {onMarkDone && !isComplete ? (
-          <DayIconButton label={`Mark ${item.label} done`} onClick={onMarkDone}>
+          <DayIconButton
+            label={`Mark ${item.label} done`}
+            onClick={onMarkDone}
+            disabled={markDonePending}
+          >
             <CheckCircle2 className="size-4" />
           </DayIconButton>
         ) : null}
@@ -142,11 +163,13 @@ function DayIconButton({
   label,
   onClick,
   destructive,
+  disabled = false,
   children,
 }: {
   label: string;
   onClick: () => void;
   destructive?: boolean;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -154,10 +177,12 @@ function DayIconButton({
       type="button"
       aria-label={label}
       onClick={onClick}
+      disabled={disabled}
       className={cn(
         'inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2.5',
         'text-muted-foreground hover:bg-muted/80 hover:text-foreground transition-colors',
-        destructive && 'hover:bg-destructive/10 hover:text-destructive'
+        destructive && 'hover:bg-destructive/10 hover:text-destructive',
+        disabled && 'pointer-events-none opacity-40'
       )}
     >
       {children}

@@ -65,9 +65,9 @@ export function getOrgMemberRoleColor(subject: RoleSubject, customRoles: CustomO
   const roleId = resolveOrgMemberTemplateRoleId(subject, customRoles);
   const template = customRoles.find((role) => role.id === roleId);
   if (template && isSeededOrgTemplateName(template.name)) {
-    return 'bg-sky-500';
+    return 'bg-sky-700';
   }
-  if (template) return 'bg-violet-500';
+  if (template) return 'bg-violet-700';
   return 'bg-gray-500';
 }
 

@@ -200,6 +200,7 @@ export function AdminMoreSheet({
           <div className="border-border/60 border-t py-1.5">
             <InstallAppEntry
               variant="menu-item"
+              hostFallback
               className="hover:bg-muted/60 text-foreground h-auto min-h-11 w-full justify-start gap-3 px-2 text-sm font-medium"
             />
           </div>

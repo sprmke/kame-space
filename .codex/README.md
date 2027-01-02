@@ -21,7 +21,7 @@ Codex does not automatically activate Cursor .mdc rules. Before work, read the a
 | `.cursor/rules/components.mdc`                | - 'ui/src/**/*.tsx                                    |
 | `.cursor/rules/documentation-maintenance.mdc` | Always                                                |
 | `.cursor/rules/edge-latency.mdc`              | Always                                                |
-| `.cursor/rules/forms.mdc`                     | - 'ui/src/**/_Form_.tsx                               |
+| `.cursor/rules/forms.mdc`                     | - `ui/src/**/*Form*.tsx`                              |
 | `.cursor/rules/git-commits.mdc`               | Always                                                |
 | `.cursor/rules/github-issues.mdc`             | Task-specific; read when relevant                     |
 | `.cursor/rules/human-copy.mdc`                | Always                                                |
@@ -33,7 +33,7 @@ Codex does not automatically activate Cursor .mdc rules. Before work, read the a
 | `.cursor/rules/mobile-responsive.mdc`         | - 'ui/src/**/*.tsx                                    |
 | `.cursor/rules/naming-conventions.mdc`        | - 'ui/src/**/*                                        |
 | `.cursor/rules/no-prod-deploy.mdc`            | Always                                                |
-| `.cursor/rules/notifications.mdc`             | - supabase/migrations/_notifications_.sql             |
+| `.cursor/rules/notifications.mdc`             | - `supabase/migrations/*notifications*.sql`           |
 | `.cursor/rules/observability.mdc`             | Always                                                |
 | `.cursor/rules/page-titles.mdc`               | Always                                                |
 | `.cursor/rules/parking-workflow.mdc`          | - 'supabase/functions/_shared/parkingStatusMachine.ts |

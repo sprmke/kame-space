@@ -14,7 +14,10 @@ import {
 type Options = {
   /** Initial preset when neither `from` nor `to` are present in the URL. */
   initialPreset?: DatePreset;
-  /** Initial range parsed from URL (`from`/`to` query params, YYYY-MM-DD). */
+  /**
+   * Initial range parsed from URL (`from`/`to` query params, YYYY-MM-DD).
+   * `undefined` = no explicit filter (use `initialPreset`); `null` = explicit All dates.
+   */
   initialRange?: DateRange | null;
 };
 
@@ -35,15 +38,17 @@ function safeIso(value: Date | undefined): string | null {
  *    Supabase edge function which expects `YYYY-MM-DD`.
  */
 export function useDateNavigation(options: Options = {}): DateNavigationState {
-  const { initialPreset = 'month', initialRange = null } = options;
+  const { initialPreset = 'month', initialRange } = options;
 
   const [datePreset, setDatePresetState] = useState<DatePreset>(() => {
-    if (!initialRange) return initialPreset;
+    if (initialRange === undefined) return initialPreset;
+    if (initialRange === null) return 'custom';
     return detectPresetFromRange(initialRange.from, initialRange.to);
   });
-  const [dateRange, setDateRangeState] = useState<DateRange>(
-    () => initialRange ?? getDateRangeFromPreset(initialPreset, new Date())
-  );
+  const [dateRange, setDateRangeState] = useState<DateRange>(() => {
+    if (initialRange === undefined) return getDateRangeFromPreset(initialPreset, new Date());
+    return initialRange ?? ({} as DateRange);
+  });
   const [, setReferenceDate] = useState<Date>(() => initialRange?.from ?? new Date());
 
   const setDatePreset = useCallback((preset: DatePreset) => {

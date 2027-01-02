@@ -44,6 +44,7 @@ import {
   createMaintenanceItem,
   listMaintenanceItems,
 } from './maintenanceService.ts';
+import { maintenanceIncludeOverdue } from './maintenanceSummary.ts';
 import {
   applyOrganizationProfilePatch,
   OrgProfilePatchError,
@@ -1055,10 +1056,13 @@ async function toolGetMaintenanceSummary(
   args: Record<string, unknown>
 ): Promise<ToolResult> {
   const { propertyId } = await resolveTargetProperty(ctx, args, 'maintenance:view');
+  const from = str(args, 'from') ?? null;
+  const to = str(args, 'to') ?? null;
   const data = await computeMaintenanceSummary({
     propertyId,
-    from: str(args, 'from') ?? null,
-    to: str(args, 'to') ?? null,
+    from,
+    to,
+    includeOverdue: maintenanceIncludeOverdue(args, from, to),
   });
   return { ok: true, data };
 }
@@ -1068,11 +1072,14 @@ async function toolListMaintenanceItems(
   args: Record<string, unknown>
 ): Promise<ToolResult> {
   const { propertyId } = await resolveTargetProperty(ctx, args, 'maintenance:view');
+  const from = str(args, 'from') ?? null;
+  const to = str(args, 'to') ?? null;
   const items = await listMaintenanceItems({
     propertyId,
-    from: str(args, 'from') ?? null,
-    to: str(args, 'to') ?? null,
+    from,
+    to,
     q: str(args, 'q') ?? undefined,
+    includeOverdue: maintenanceIncludeOverdue(args, from, to),
   });
   return {
     ok: true,
@@ -4908,13 +4915,19 @@ export const TOOL_DECLARATIONS = [
   },
   {
     name: 'get_maintenance_summary',
-    description: 'Get maintenance KPI summary for a property.',
+    description:
+      'Get maintenance KPI summary for a property. Date-bounded requests are period-only by default.',
     parameters: {
       type: 'object',
       properties: {
         propertyId: { type: 'string' },
         from: { type: 'string' },
         to: { type: 'string' },
+        includeOverdue: {
+          type: 'boolean',
+          description:
+            'Include the unfinished backlog from before `from`. Defaults to true only when no dates are given.',
+        },
       },
     },
   },
@@ -4933,6 +4946,11 @@ export const TOOL_DECLARATIONS = [
         q: {
           type: 'string',
           description: "Search text matched against the item's label/category/notes.",
+        },
+        includeOverdue: {
+          type: 'boolean',
+          description:
+            'Include the unfinished backlog from before `from`. Defaults to true only when no dates are given.',
         },
       },
     },

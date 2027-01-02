@@ -99,6 +99,7 @@ export type MaintenanceTelegramReminderPayload = {
   telegram_reminder_interval?: FinanceReminderInterval;
   telegram_message_template?: string | null;
   marked_complete?: boolean;
+  expected_completed_at?: string | null;
 };
 
 export async function createMaintenanceItemApi(

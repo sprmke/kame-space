@@ -50,7 +50,8 @@ def main():
             print(json.dumps({'hookSpecificOutput': {'hookEventName': event.get('hook_event_name', 'PreToolUse'),
                   'permissionDecision': 'deny', 'permissionDecisionReason': reason}}))
             return 0
-        message = specific.get('additionalContext') or response.get('systemMessage') or response.get('agent_message')
+        message = (specific.get('additionalContext') or response.get('additional_context')
+                  or response.get('systemMessage') or response.get('agent_message'))
         if message:
             context.append(message)
     print(json.dumps({'systemMessage': '\n'.join(context)}) if context else '{}')

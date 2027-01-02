@@ -1,3 +1,4 @@
+import type * as React from 'react';
 import type { ReactNode } from 'react';
 
 import { Check } from 'lucide-react';
@@ -19,6 +20,8 @@ type MobileChoiceSheetProps = {
   children: ReactNode;
   footer?: ReactNode;
   className?: string;
+  /** Restore focus to a plain opener (the sheet is not opened by a SheetTrigger). */
+  onCloseAutoFocus?: React.ComponentPropsWithoutRef<typeof BottomSheetContent>['onCloseAutoFocus'];
 };
 
 /**
@@ -33,10 +36,11 @@ export function MobileChoiceSheet({
   children,
   footer,
   className,
+  onCloseAutoFocus,
 }: MobileChoiceSheetProps) {
   return (
     <BottomSheet open={open} onOpenChange={onOpenChange}>
-      <BottomSheetContent className={cn('gap-0', className)}>
+      <BottomSheetContent className={cn('gap-0', className)} onCloseAutoFocus={onCloseAutoFocus}>
         <BottomSheetHeader className="border-border/60 space-y-0 border-b px-4 pb-3 pt-1 text-left">
           <BottomSheetTitle className="text-base font-semibold">{title}</BottomSheetTitle>
           {description ? (

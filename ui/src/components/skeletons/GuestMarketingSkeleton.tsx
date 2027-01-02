@@ -1,4 +1,4 @@
-import { readListingFiltersOpen } from '@/features/guest/marketing/shared/lib/listingFiltersOpen';
+import { readListingFiltersOpen } from '@/lib/storage/listingFiltersOpen';
 
 import { bottomTabBarOffsetClassName } from '@/components/mobile/BottomTabBar';
 import { ContextualActionBar } from '@/components/mobile/ContextualActionBar';

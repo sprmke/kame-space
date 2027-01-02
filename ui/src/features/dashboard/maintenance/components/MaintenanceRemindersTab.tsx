@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   Bell,
@@ -48,6 +49,7 @@ import {
   useMaintenanceItemMutations,
   useMaintenanceItems,
 } from '@/features/dashboard/maintenance/hooks/useMaintenanceItems';
+import { MAINTENANCE_SUMMARY_KEY } from '@/features/dashboard/maintenance/hooks/useMaintenanceSummary';
 import {
   filterMaintenanceItems,
   maintenanceReminderStatus,
@@ -73,6 +75,7 @@ import { SegmentedStepProgress } from '@/components/wizard/SegmentedStepProgress
 import { WizardModalActions } from '@/components/wizard/WizardModalActions';
 import { useGuardedClose } from '@/hooks/useGuardedClose';
 import { useIsBelowLg } from '@/hooks/useMediaQuery';
+import { manilaTodayIso } from '@/lib/date/manilaPeriod';
 import { buildPageItems } from '@/lib/table/pagination';
 import { cn } from '@/lib/utils';
 import { formatIsoDate } from '@/utils/format/bookingDisplay';
@@ -134,8 +137,21 @@ export function MaintenanceRemindersTab({
   const [seriesAnchor, setSeriesAnchor] = useState<MaintenanceItem | null>(null);
   const [wizard, setWizard] = useState<MaintenanceItemFormWizardState>(INITIAL_WIZARD);
   const [formDirty, setFormDirty] = useState(false);
+  const [todayIso, setTodayIso] = useState(manilaTodayIso);
+  const queryClient = useQueryClient();
   const formRef = useRef<MaintenanceItemFormHandle>(null);
   const submitPending = create.isPending || update.isPending;
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const next = manilaTodayIso();
+      if (next === todayIso) return;
+      setTodayIso(next);
+      /* The server splits pending and overdue by today, so the totals and the PDF need a new read. */
+      void queryClient.invalidateQueries({ queryKey: MAINTENANCE_SUMMARY_KEY });
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [todayIso, queryClient]);
 
   const handleWizardStateChange = useCallback((state: MaintenanceItemFormWizardState) => {
     setWizard(state);
@@ -282,7 +298,10 @@ export function MaintenanceRemindersTab({
   const showCardView = query.view === 'card' || (isMobileLayout && query.view !== 'calendar');
 
   const allItems = items;
-  const filteredItems = useMemo(() => filterMaintenanceItems(allItems, query), [allItems, query]);
+  const filteredItems = useMemo(
+    () => filterMaintenanceItems(allItems, query, todayIso),
+    [allItems, query, todayIso]
+  );
   const sortedItems = useMemo(
     () => sortMaintenanceItems(filteredItems, query.sort),
     [filteredItems, query.sort]
@@ -367,6 +386,8 @@ export function MaintenanceRemindersTab({
           onDelete={canDelete ? setDeleting : undefined}
           onOpenSeries={openSeries}
           onMarkDone={canEdit ? (item) => void markDone(item) : undefined}
+          markDonePending={setDone.isPending}
+          todayIso={todayIso}
         />
       ) : null}
 
@@ -387,7 +408,7 @@ export function MaintenanceRemindersTab({
               </tr>
             ) : (
               displayItems.map((item, index) => {
-                const status = maintenanceReminderStatus(item);
+                const status = maintenanceReminderStatus(item, todayIso);
                 return (
                   <tr key={item.id} className={adminTableRowClass(index, { interactive: false })}>
                     <td className={cn('whitespace-nowrap', adminTableCell.status)}>
@@ -463,10 +484,12 @@ export function MaintenanceRemindersTab({
                             type="button"
                             className={cn(
                               adminTableIconButtonClass,
-                              'hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300'
+                              'hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-300',
+                              'disabled:pointer-events-none disabled:opacity-40'
                             )}
                             aria-label={`Mark ${item.label} done`}
                             title="Mark done"
+                            disabled={setDone.isPending}
                             onClick={() => void markDone(item)}
                           >
                             <CheckCircle2 className="size-4" />
@@ -519,6 +542,8 @@ export function MaintenanceRemindersTab({
             onDelete={canDelete ? setDeleting : undefined}
             onOpenSeries={openSeries}
             onMarkDone={canEdit ? (item) => void markDone(item) : undefined}
+            markDonePending={setDone.isPending}
+            todayIso={todayIso}
           />
         )
       ) : null}

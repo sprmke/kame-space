@@ -1,4 +1,5 @@
 import { mockEdgeFunctions } from '../../../shared/interceptEdge';
+import { fileURLToPath } from 'node:url';
 
 import { guestTripMock } from './guestTripMock';
 
@@ -134,7 +135,10 @@ export async function installGuestFormMocks(page: Page, options: GuestFormMockOp
     {
       name: 'identity-session-upload',
       method: 'POST',
-      body: { success: true, data: { path: 'guest/user/session/document_front.jpg', kind: 'document_front' } },
+      body: {
+        success: true,
+        data: { path: 'guest/user/session/document_front.jpg', kind: 'document_front' },
+      },
     },
     {
       name: 'identity-session-submit',
@@ -216,7 +220,7 @@ export async function attachMissingGuestValidIds(page: Page): Promise<void> {
         const section = page
           .locator('section')
           .filter({ has: page.getByRole('heading', { name: heading, exact: true }) });
-        await section.locator('input[type="file"]').setInputFiles(VALID_ID_FIXTURE.pathname);
+        await section.locator('input[type="file"]').setInputFiles(fileURLToPath(VALID_ID_FIXTURE));
         await expect(section.getByRole('img', { name: 'Valid ID preview' })).toBeVisible();
         return continueButton.isEnabled();
       },

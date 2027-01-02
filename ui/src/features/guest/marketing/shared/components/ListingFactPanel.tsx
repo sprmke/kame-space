@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 
 import { cn } from '@/lib/utils';
 
@@ -43,13 +43,14 @@ function FactRow({ fact }: { fact: ListingFact }) {
  * fact group so stats, stay times and dimensions read as the same kind of box.
  */
 export function ListingFactPanel({ facts, motionDelay = 0.3, className }: Props) {
+  const reduceMotion = useReducedMotion();
   if (facts.length === 0) return null;
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={reduceMotion ? false : { opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: motionDelay }}
+      transition={{ delay: reduceMotion ? 0 : motionDelay }}
       className={cn(
         'border-border bg-card @xs:grid-cols-2 @md:gap-x-6 @md:gap-y-5 @md:p-5 @2xl:grid-cols-3 grid grid-cols-1 gap-4 rounded-2xl border p-4',
         className

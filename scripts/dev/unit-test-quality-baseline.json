@@ -339,7 +339,6 @@
     "ui/src/lib/pdf/pdfFinanceTotals.ts",
     "ui/src/lib/pdf/pdfFonts.ts",
     "ui/src/lib/pdf/pdfFormatters.ts",
-    "ui/src/lib/pdf/pdfReportLayout.ts",
     "ui/src/lib/pdf/pdfScopeLabel.ts",
     "ui/src/lib/pdf/pdfStatusColors.ts",
     "ui/src/lib/pdf/pdfTheme.ts",

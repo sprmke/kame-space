@@ -35,6 +35,9 @@ test.describe('bookings workspace audit @demo', () => {
       await installBookingsWorkspaceMocks(page);
       await page.goto(bookingsPaths.list);
       await settle(page);
+      await expect(page.getByRole('status', { name: 'Loading summary' })).toBeHidden({
+        timeout: 30_000,
+      });
       await expect(page.getByText('Action Required').first()).toBeVisible({ timeout: 30_000 });
       await capture(page, SHOTS, '01-desktop-list-table');
 
@@ -123,6 +126,9 @@ test.describe('bookings workspace audit @demo', () => {
       await installBookingsWorkspaceMocks(page);
       await page.goto(bookingsPaths.list);
       await settle(page);
+      await expect(page.getByRole('status', { name: 'Loading summary' })).toBeHidden({
+        timeout: 30_000,
+      });
       await expect(page.getByText('Action Required').first()).toBeVisible({ timeout: 30_000 });
       await capture(page, SHOTS, '20-laptop-list');
 
@@ -143,6 +149,9 @@ test.describe('bookings workspace audit @demo', () => {
       await installBookingsWorkspaceMocks(page);
       await page.goto(bookingsPaths.list);
       await settle(page);
+      await expect(page.getByRole('status', { name: 'Loading summary' })).toBeHidden({
+        timeout: 30_000,
+      });
       await expect(page.getByText('Action Required').first()).toBeVisible({ timeout: 30_000 });
       await capture(page, SHOTS, '30-tablet-list');
 
@@ -168,6 +177,9 @@ test.describe('bookings workspace audit @demo', () => {
       await installBookingsWorkspaceMocks(page);
       await page.goto(bookingsPaths.list);
       await settle(page);
+      await expect(page.getByRole('status', { name: 'Loading summary' })).toBeHidden({
+        timeout: 30_000,
+      });
       await expect(page.getByText('Action Required').first()).toBeVisible({ timeout: 30_000 });
       await capture(page, SHOTS, '40-phone-list');
       await demoScroll(page, 380, 0.8);

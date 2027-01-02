@@ -26,7 +26,7 @@ import type {
   PropertyRoleId,
 } from '@/features/dashboard/team/types/propertyTeam';
 
-export const CUSTOM_ROLE_COLOR = 'bg-violet-500';
+export const CUSTOM_ROLE_COLOR = 'bg-violet-700';
 
 export type RoleMatrixColumn = {
   id: PropertyRoleId;

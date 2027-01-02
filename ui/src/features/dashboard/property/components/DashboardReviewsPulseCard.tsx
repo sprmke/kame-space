@@ -1,6 +1,8 @@
+import { useRef } from 'react';
+
 import { Link } from 'react-router-dom';
 
-import { ArrowRight, Star } from 'lucide-react';
+import { AlertCircle, ArrowRight, RefreshCw, Star } from 'lucide-react';
 
 import { propertySectionPath } from '@/features/dashboard/org/lib/tenantPaths';
 
@@ -37,6 +39,7 @@ export function DashboardReviewsPulseCard({
   enabled = true,
 }: Props) {
   const reviewsHref = propertySectionPath(orgSlug, propertySlug, 'reviews');
+  const cardRef = useRef<HTMLElement>(null);
   const query = usePropertyReviews('received', defaultReviewsQuery('received'), { enabled });
 
   const summary = query.data?.summary;
@@ -46,8 +49,11 @@ export function DashboardReviewsPulseCard({
 
   return (
     <section
+      ref={cardRef}
+      tabIndex={-1}
       className={cn(
         'surface-card flex min-h-0 min-w-0 flex-col overflow-hidden p-3 sm:p-4',
+        'focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-2',
         className
       )}
       aria-label="Reviews"
@@ -74,6 +80,25 @@ export function DashboardReviewsPulseCard({
           <Skeleton className="h-11 w-full rounded-xl" />
           <Skeleton className="h-11 w-full rounded-xl" />
         </div>
+      ) : query.isError && !query.data ? (
+        <div className="border-border/60 flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center">
+          <AlertCircle className="text-destructive size-6" aria-hidden />
+          <p role="alert" className="text-foreground text-sm font-semibold">
+            Could not load reviews
+          </p>
+          <button
+            type="button"
+            className="border-border bg-card text-foreground hover:bg-muted inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold"
+            onClick={() => {
+              /* This button unmounts while loading; keep keyboard focus on the card. */
+              cardRef.current?.focus();
+              void query.refetch();
+            }}
+          >
+            <RefreshCw className="size-4" aria-hidden />
+            Try again
+          </button>
+        </div>
       ) : (
         <>
           <div className="mb-3 flex flex-wrap gap-2">
@@ -91,7 +116,7 @@ export function DashboardReviewsPulseCard({
                   'text-amber-900 dark:text-amber-100'
                 )}
               >
-                {summary.dueCount} awaiting response
+                {summary.dueCount} to write
               </span>
             ) : null}
           </div>

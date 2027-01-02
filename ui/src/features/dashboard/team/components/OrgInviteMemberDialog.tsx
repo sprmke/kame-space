@@ -148,6 +148,7 @@ export function OrgInviteMemberDialog({
                 <FieldLabel htmlFor="org-invite-email" label="Email" required />
                 <Input
                   id="org-invite-email"
+                  required
                   type="email"
                   inputMode="email"
                   autoComplete="email"
@@ -170,6 +171,7 @@ export function OrgInviteMemberDialog({
                 <FieldLabel htmlFor="org-invite-contact-phone" label="Phone" required />
                 <Input
                   id="org-invite-contact-phone"
+                  required
                   type="tel"
                   inputMode="tel"
                   autoComplete="tel"
@@ -209,7 +211,12 @@ export function OrgInviteMemberDialog({
                     );
                   }}
                 >
-                  <SelectTrigger id="org-invite-role" aria-label="Role" className="h-10">
+                  <SelectTrigger
+                    id="org-invite-role"
+                    aria-label="Role"
+                    aria-required
+                    className="h-10"
+                  >
                     <SelectValue>
                       {getRoleLabelForScope('org', form.roleId, customRoles)}
                     </SelectValue>

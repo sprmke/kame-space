@@ -120,11 +120,16 @@ export function BookingDateRangeFilter({
     }
   };
 
-  const triggerLabel = isActive
-    ? formatDateRangeDisplay(dateRange.from, dateRange.to, datePreset, {
-        compact: compactChrome,
-      })
-    : 'Date';
+  /* Leaving All dates, the filter is active one render before the picker has its range. */
+  const hasRange = Boolean(dateRange.from && dateRange.to);
+  const triggerLabel =
+    isActive && hasRange
+      ? formatDateRangeDisplay(dateRange.from, dateRange.to, datePreset, {
+          compact: compactChrome,
+        })
+      : hasRange
+        ? 'Date'
+        : 'All dates';
   const showLabelSkeleton = labelPending && !isActive;
 
   const triggerActive = isActive || open || calendarOpen;
@@ -266,7 +271,7 @@ export function BookingDateRangeFilter({
       aria-busy={showLabelSkeleton || undefined}
       aria-label={showLabelSkeleton ? 'Loading dates' : undefined}
       title={
-        compactChrome && isActive
+        compactChrome && isActive && hasRange
           ? formatDateRangeDisplay(dateRange.from, dateRange.to, datePreset)
           : undefined
       }

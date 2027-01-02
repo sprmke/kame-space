@@ -57,10 +57,61 @@ test.describe('@ci dashboard module shells', () => {
     await expect(page.getByRole('region', { name: 'Key metrics' })).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByRole('region', { name: /Needs attention|Recent bookings/i })).toBeVisible(
-      { timeout: 20_000 }
-    );
+    await expect(
+      page.getByRole('region', { name: /Needs attention|Recent bookings/i })
+    ).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('region', { name: 'Rates' })).toBeVisible({ timeout: 20_000 });
+  });
+
+  test('Try again on a dashboard card keeps keyboard focus on the card', async ({ page }) => {
+    await installPropertyTeamRbacMocks(page, 'full_access');
+    let down = true;
+    await page.route('**/functions/v1/list-property-reviews**', (route) =>
+      down
+        ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"success":false}' })
+        : route.fallback()
+    );
+    await page.goto(teamRbacPaths.dashboard);
+    const card = page.getByRole('region', { name: 'Reviews', exact: true });
+    const retry = card.getByRole('button', { name: 'Try again' });
+    await expect(retry).toBeVisible({ timeout: 30_000 });
+    down = false;
+    await retry.press('Enter');
+    await expect(card.getByText('Maria Santos')).toBeVisible();
+    await expect(card).toBeFocused();
+  });
+
+  test('a failed marketing plan is announced', async ({ page }) => {
+    await installPropertyTeamRbacMocks(page, 'full_access');
+    await page.route('**/functions/v1/marketing-planner**', (route) =>
+      route.fulfill({ status: 500, contentType: 'application/json', body: '{"success":false}' })
+    );
+    await page.goto(teamRbacPaths.dashboard);
+    const card = page.getByRole('region', { name: 'Marketing', exact: true });
+    await expect(card.getByRole('alert')).toHaveText('Could not load the plan', {
+      timeout: 30_000,
+    });
+  });
+
+  test('a failed maintenance load is not shown as zero reminders', async ({ page }) => {
+    await installPropertyTeamRbacMocks(page, 'full_access');
+    let down = true;
+    await page.route(/\/functions\/v1\/maintenance-(summary|items)/, (route) =>
+      down
+        ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"success":false}' })
+        : route.fallback()
+    );
+    await page.goto(teamRbacPaths.dashboard);
+    const card = page.getByRole('region', { name: 'Maintenance reminders' });
+    await expect(card.getByRole('alert')).toHaveText('Could not load maintenance', {
+      timeout: 30_000,
+    });
+    await expect(card.getByText(/\d+ (pending|done)/)).toHaveCount(0);
+    await expect(card.getByText('No pending reminders')).toHaveCount(0);
+    down = false;
+    await card.getByRole('button', { name: 'Try again' }).press('Enter');
+    await expect(card.getByText(/\d+ pending/)).toBeVisible();
+    await expect(card).toBeFocused();
   });
 
   test('property maintenance page loads', async ({ page }) => {

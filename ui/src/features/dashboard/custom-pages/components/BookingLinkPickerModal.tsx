@@ -94,6 +94,13 @@ export function BookingLinkPickerModal({ open, onOpenChange, propertySlug, kind 
     <ResponsiveModal open={open} onOpenChange={onOpenChange}>
       <ResponsiveModalContent
         sheetLayout="split"
+        onOpenAutoFocus={(event) => {
+          /* Desktop mounts the body in the same commit; the passive effect above runs
+           * before it, so focus the list from Radix's callback instead. */
+          if (!bodyRef.current) return;
+          event.preventDefault();
+          bodyRef.current.focus();
+        }}
         className="flex max-h-[min(92dvh,44rem)] w-full max-w-[min(calc(100vw-1.5rem),36rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
       >
         <ResponsiveModalHeader className="border-separator shrink-0 border-b px-4 pb-3 pt-1 sm:px-5">

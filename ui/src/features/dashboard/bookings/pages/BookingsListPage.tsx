@@ -259,7 +259,7 @@ export function BookingsListPage({ scope = 'property' }: BookingsListPageProps) 
   const dateNav = useDateNavigation({
     initialPreset: 'month',
     initialRange:
-      initialFromDate && initialToDate ? { from: initialFromDate, to: initialToDate } : null,
+      initialFromDate && initialToDate ? { from: initialFromDate, to: initialToDate } : undefined,
   });
 
   // Seed this-month into the URL once when neither bound is set, so the first
@@ -271,10 +271,9 @@ export function BookingsListPage({ scope = 'property' }: BookingsListPageProps) 
     if (query.from || query.to) return;
     const from = format(dateNav.dateRange.from, 'yyyy-MM-dd');
     const to = format(dateNav.dateRange.to, 'yyyy-MM-dd');
-    setSearchParams(
-      (prev) => writeQueryToParams({ ...query, from, to, page: 1 }, prev),
-      { replace: true }
-    );
+    setSearchParams((prev) => writeQueryToParams({ ...query, from, to, page: 1 }, prev), {
+      replace: true,
+    });
   }, [dateNav.dateRange.from, dateNav.dateRange.to, query, setSearchParams]);
 
   const { data, isLoading, isFetching, dataUpdatedAt, error, refetch } = useBookings(listQuery, {

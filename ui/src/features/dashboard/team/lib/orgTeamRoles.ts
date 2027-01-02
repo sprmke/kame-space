@@ -15,8 +15,8 @@ import {
 } from '@/features/dashboard/team/lib/orgTeamTemplates';
 import type { CustomPropertyRole } from '@/features/dashboard/team/types/propertyTeam';
 
-export const ORG_CUSTOM_ROLE_COLOR = 'bg-violet-500';
-export const ORG_SEEDED_TEMPLATE_COLOR = 'bg-sky-500';
+export const ORG_CUSTOM_ROLE_COLOR = 'bg-violet-700';
+export const ORG_SEEDED_TEMPLATE_COLOR = 'bg-sky-700';
 
 export type CustomOrgRole = CustomPropertyRole;
 

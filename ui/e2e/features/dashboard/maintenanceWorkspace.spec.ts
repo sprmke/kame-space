@@ -1,7 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-import { installMaintenanceMocks } from './maintenance/shared/maintenanceHarness';
+import {
+  MAINTENANCE_FIXTURES,
+  installMaintenanceMocks,
+  maintenanceItem,
+  manilaIso,
+} from './maintenance/shared/maintenanceHarness';
 import {
   installPropertyTeamRbacMocks,
   teamRbacPaths,
@@ -19,9 +24,12 @@ import {
 
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
 
-async function openMaintenance(page: Page) {
+async function openMaintenance(
+  page: Page,
+  options?: Parameters<typeof installMaintenanceMocks>[1]
+) {
   await installPropertyTeamRbacMocks(page, 'full_access');
-  await installMaintenanceMocks(page);
+  await installMaintenanceMocks(page, options);
   await page.goto(teamRbacPaths.maintenance);
   await expect(page.getByRole('heading', { name: 'Maintenance', exact: true }).first()).toBeVisible(
     { timeout: 20_000 }
@@ -40,6 +48,71 @@ async function openDateRange(page: Page) {
 }
 
 test.describe('@ci maintenance workspace', () => {
+  // The cookie bar covers the calendar's last week, so today is not clickable late in the month.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('kh-cookie-consent', 'declined'));
+  });
+
+  test('Mark done warns when someone else already completed the reminder', async ({ page }) => {
+    await installPropertyTeamRbacMocks(page, 'full_access');
+    const { items } = await installMaintenanceMocks(page);
+    await page.goto(teamRbacPaths.maintenance);
+    const row = page.locator('tr', { hasText: 'Deep clean kitchen' });
+    await expect(row.getByText('Overdue')).toBeVisible({ timeout: 20_000 });
+
+    const saved = '2026-12-01T04:00:00.000Z';
+    items.find((item) => item.id === 'rem-3')!.completed_at = saved;
+    await row.getByRole('button', { name: /done/i }).first().click();
+
+    await expect(
+      page.getByText('This reminder changed since you loaded it. Refresh and try again.')
+    ).toBeVisible();
+    expect(items.find((item) => item.id === 'rem-3')!.completed_at).toBe(saved);
+    // The list is read again, so the stale Mark done does not stay on screen.
+    await expect(row.getByText('Done', { exact: true })).toBeVisible();
+  });
+
+  test('Back returns to All dates instead of keeping this month', async ({ page }) => {
+    await openMaintenance(page);
+    await page.goto(`${teamRbacPaths.maintenance}?preset=all`);
+    await expect(page.getByText('Deep clean kitchen')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'All dates', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Maintenance' }).first().click();
+    await expect(page.getByRole('button', { name: 'Previous period' })).toBeVisible();
+
+    await page.goBack();
+    await expect(page.getByRole('button', { name: 'Previous period' })).toHaveCount(0);
+    await expect(page).toHaveURL(/preset=all/);
+    await expect(page).not.toHaveURL(/from=/);
+  });
+
+  test('totals refresh when the day changes in Manila', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-15T23:58:00+08:00') });
+    let reads = 0;
+    page.on('request', (request) => {
+      if (request.url().includes('/maintenance-summary')) reads += 1;
+    });
+    await openMaintenance(page);
+    await expect(page.getByText('Deep clean kitchen')).toBeVisible({ timeout: 20_000 });
+    const before = reads;
+    await page.clock.fastForward('05:00');
+    await expect.poll(() => reads).toBeGreaterThan(before);
+  });
+
+  test('Mark done looks disabled while a completion is saving', async ({ page }) => {
+    await openMaintenance(page);
+    await page.route('**/functions/v1/maintenance-items**', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fallback();
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      return route.fallback();
+    });
+    const other = page.getByRole('button', { name: 'Mark Aircon filter service done' });
+    await expect(other).toHaveCSS('opacity', '1');
+    await page.getByRole('button', { name: 'Mark Deep clean kitchen done' }).click();
+    await expect(other).toBeDisabled();
+    await expect(other).not.toHaveCSS('opacity', '1', { timeout: 1500 });
+  });
+
   test('shows totals and per-row Done, Pending and Overdue state', async ({ page }) => {
     await openMaintenance(page);
 
@@ -91,7 +164,13 @@ test.describe('@ci maintenance workspace', () => {
   });
 
   test('shows Overdue even when Telegram reminders are off', async ({ page }) => {
-    await openMaintenance(page);
+    await openMaintenance(page, {
+      items: MAINTENANCE_FIXTURES.map((item) =>
+        item.id === 'rem-3'
+          ? { ...item, telegram_reminder_enabled: false, telegram_due_date: null }
+          : item
+      ),
+    });
 
     await expect(
       page.locator('tr', { hasText: 'Deep clean kitchen' }).getByText('Overdue')
@@ -257,7 +336,30 @@ test.describe('@ci maintenance workspace', () => {
         'maintenance.export:view',
       ],
     });
-    await installMaintenanceMocks(page);
+    await installMaintenanceMocks(page, {
+      items: [
+        maintenanceItem({
+          id: 'rem-1',
+          label: 'Aircon filter service',
+          scheduled_on: manilaIso(0),
+        }),
+        maintenanceItem({
+          id: 'rem-2',
+          label: 'Pool pump inspection',
+          scheduled_on: manilaIso(0),
+          completed_at: `${manilaIso(0)}T04:00:00.000Z`,
+        }),
+        maintenanceItem({
+          id: 'rem-3',
+          label: 'Deep clean kitchen',
+          scheduled_on: manilaIso(0),
+          recurrence_series_id: 'series-1',
+          recurrence_interval: 'monthly',
+          telegram_reminder_enabled: true,
+          telegram_due_date: manilaIso(0),
+        }),
+      ],
+    });
     await page.goto(teamRbacPaths.maintenance);
     await expect(
       page.getByRole('heading', { name: 'Maintenance', exact: true }).first()
@@ -273,12 +375,12 @@ test.describe('@ci maintenance workspace', () => {
     // Calendar is not a back door to the same actions.
     await page.getByRole('button', { name: /Choose reminders view/ }).click();
     await page.getByRole('option', { name: 'Calendar', exact: true }).click();
-    const dayWithItems = page.getByRole('button', { name: /reminder/ }).first();
-    if (await dayWithItems.count()) {
-      await dayWithItems.click();
-      await expect(page.getByRole('button', { name: /^Edit$/ })).toHaveCount(0);
-      await expect(page.getByRole('button', { name: /^Delete$/ })).toHaveCount(0);
-    }
+    const dayWithItems = page.getByRole('button', { name: /– 3 reminders$/ }).first();
+    await expect(dayWithItems).toBeVisible();
+    await dayWithItems.click();
+    await expect(page.getByRole('button', { name: /^Deep clean kitchen/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Edit$/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Delete$/ })).toHaveCount(0);
   });
 
   test('empty period points at All dates, and All dates persists across filters', async ({

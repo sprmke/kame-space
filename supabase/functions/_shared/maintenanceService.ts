@@ -15,6 +15,7 @@ import {
   type RecurrenceEditScope,
   type RecurrenceInterval,
 } from './financeRecurrence.ts';
+import { EdgeError } from './httpResponse.ts';
 import { rebuildMaterializedRecurrenceSeries } from './recurringSeriesScheduleRebuild.ts';
 import {
   type MaintenanceTelegramReminderInput,
@@ -84,6 +85,56 @@ function filterMaintenanceItems(items: MaintenanceItemRow[], q?: string): Mainte
   });
 }
 
+const MAINTENANCE_PAGE_SIZE = 500;
+
+/**
+ * Every matching row, newest or oldest first. PostgREST silently cuts an answer at `max_rows`, so
+ * read in pages. The cursor is the last (date, id) read: offset paging can skip a row when
+ * another editor completes an earlier item while we page.
+ */
+async function readAllMaintenanceRows(
+  supabase: ReturnType<typeof getSupabase>,
+  params: {
+    propertyId?: string;
+    /** The date that `from` and `to` bound and the pages follow. */
+    dateColumn?: 'scheduled_on' | 'telegram_due_date';
+    from?: string | null;
+    to?: string | null;
+    /** Only unfinished rows scheduled before this date. */
+    overdueBefore?: string;
+    ascending: boolean;
+  }
+): Promise<MaintenanceItemRow[]> {
+  const rows: MaintenanceItemRow[] = [];
+  const dateColumn = params.dateColumn ?? 'scheduled_on';
+  const next = params.ascending ? 'gt' : 'lt';
+  for (;;) {
+    let query = supabase
+      .from('maintenance_items')
+      .select('*')
+      .order(dateColumn, { ascending: params.ascending })
+      .order('id', { ascending: params.ascending })
+      .limit(MAINTENANCE_PAGE_SIZE);
+    if (params.propertyId) query = query.eq('property_id', params.propertyId);
+    if (params.from) query = query.gte(dateColumn, params.from);
+    if (params.to) query = query.lte(dateColumn, params.to);
+    if (params.overdueBefore) {
+      query = query.lt('scheduled_on', params.overdueBefore).is('completed_at', null);
+    }
+    const last = rows.at(-1);
+    if (last) {
+      query = query.or(
+        `${dateColumn}.${next}.${last[dateColumn]},and(${dateColumn}.eq.${last[dateColumn]},id.${next}.${last.id})`
+      );
+    }
+    const { data, error } = await query;
+    if (error) throw new Error(`maintenance_items query failed: ${error.message}`);
+    const page = (data ?? []) as Record<string, unknown>[];
+    rows.push(...page.map(mapMaintenanceItemRow));
+    if (page.length < MAINTENANCE_PAGE_SIZE) return rows;
+  }
+}
+
 export async function listMaintenanceItems(params: {
   propertyId?: string;
   from: string | null;
@@ -99,61 +150,34 @@ export async function listMaintenanceItems(params: {
   includeOverdue?: boolean;
 }): Promise<MaintenanceItemRow[]> {
   const supabase = getSupabase();
-  let query = supabase.from('maintenance_items').select('*').order('scheduled_on', {
+  const inPeriod = await readAllMaintenanceRows(supabase, {
+    propertyId: params.propertyId,
+    from: params.from,
+    to: params.to,
     ascending: false,
   });
-  if (params.propertyId) query = query.eq('property_id', params.propertyId);
-  if (params.from) query = query.gte('scheduled_on', params.from);
-  if (params.to) query = query.lte('scheduled_on', params.to);
-  const { data, error } = await query;
-  if (error) throw new Error(`maintenance_items query failed: ${error.message}`);
+  if (!params.from) return filterMaintenanceItems(inPeriod, params.q);
 
-  if (!params.from) {
-    const rows = (data ?? []).map((row) => mapMaintenanceItemRow(row as Record<string, unknown>));
-    return filterMaintenanceItems(rows, params.q);
-  }
-
-  const merged = new Map<string, MaintenanceItemRow>();
-  for (const row of data ?? []) {
-    const item = mapMaintenanceItemRow(row as Record<string, unknown>);
-    merged.set(item.id, item);
-  }
+  const merged = new Map(inPeriod.map((item) => [item.id, item]));
 
   if (params.includeDueInRange && params.to) {
-    let dueQuery = supabase
-      .from('maintenance_items')
-      .select('*')
-      .gte('telegram_due_date', params.from)
-      .lte('telegram_due_date', params.to)
-      .order('telegram_due_date', { ascending: true });
-    if (params.propertyId) dueQuery = dueQuery.eq('property_id', params.propertyId);
-    const { data: dueData, error: dueError } = await dueQuery;
-    if (dueError) {
-      throw new Error(`maintenance_items due query failed: ${dueError.message}`);
-    }
-    for (const raw of dueData ?? []) {
-      const item = mapMaintenanceItemRow(raw as Record<string, unknown>);
-      merged.set(item.id, item);
-    }
+    const due = await readAllMaintenanceRows(supabase, {
+      propertyId: params.propertyId,
+      dateColumn: 'telegram_due_date',
+      from: params.from,
+      to: params.to,
+      ascending: true,
+    });
+    for (const item of due) merged.set(item.id, item);
   }
 
   if (params.includeOverdue !== false) {
-    let overdueQuery = supabase
-      .from('maintenance_items')
-      .select('*')
-      .lt('scheduled_on', params.from)
-      .is('completed_at', null)
-      .order('scheduled_on', { ascending: true })
-      .limit(200);
-    if (params.propertyId) overdueQuery = overdueQuery.eq('property_id', params.propertyId);
-    const { data: overdueData, error: overdueError } = await overdueQuery;
-    if (overdueError) {
-      throw new Error(`maintenance_items overdue query failed: ${overdueError.message}`);
-    }
-    for (const raw of overdueData ?? []) {
-      const item = mapMaintenanceItemRow(raw as Record<string, unknown>);
-      merged.set(item.id, item);
-    }
+    const overdue = await readAllMaintenanceRows(supabase, {
+      propertyId: params.propertyId,
+      overdueBefore: params.from,
+      ascending: true,
+    });
+    for (const item of overdue) merged.set(item.id, item);
   }
 
   return filterMaintenanceItems([...merged.values()], params.q);
@@ -351,6 +375,8 @@ export async function updateMaintenanceItem(
     scheduled_on: string;
     notes: string | null;
     completed_at: string | null;
+    /** Completion version (completed_at before this write) for an atomic completion toggle. */
+    expected_completed_at?: string | null;
     recurrence_interval: RecurrenceInterval;
     recurrence_until: string;
     telegramReminder?: MaintenanceTelegramReminderInput;
@@ -364,7 +390,7 @@ export async function updateMaintenanceItem(
     .eq('id', id)
     .maybeSingle();
   if (fetchErr) throw new Error(`fetch maintenance_item failed: ${fetchErr.message}`);
-  if (!existing) throw new Error('maintenance_item_not_found');
+  if (!existing) throw new EdgeError(404, 'Entry not found', 'asset_row_not_found');
 
   const row = mapMaintenanceItemRow(existing as Record<string, unknown>);
   const seriesId = row.recurrence_series_id;
@@ -482,13 +508,25 @@ export async function updateMaintenanceItem(
   if (effectiveScope === 'this') {
     if (patch.scheduled_on) update.scheduled_on = patch.scheduled_on;
     if (patch.completed_at !== undefined) update.completed_at = patch.completed_at;
-    const { data, error } = await supabase
-      .from('maintenance_items')
-      .update(update)
-      .eq('id', id)
-      .select('*')
-      .single();
+    let updateQuery = supabase.from('maintenance_items').update(update).eq('id', id);
+    if (patch.expected_completed_at !== undefined) {
+      updateQuery =
+        patch.expected_completed_at === null
+          ? updateQuery.is('completed_at', null)
+          : updateQuery.eq('completed_at', patch.expected_completed_at);
+    }
+    const { data, error } = await updateQuery.select('*').maybeSingle();
     if (error) throw new Error(`update maintenance_item failed: ${error.message}`);
+    if (!data) {
+      const { data: still, error: stillError } = await supabase
+        .from('maintenance_items')
+        .select('id')
+        .eq('id', id)
+        .maybeSingle();
+      if (stillError) throw new Error(`fetch maintenance_item failed: ${stillError.message}`);
+      if (still) throw new Error('maintenance_item_changed');
+      throw new EdgeError(404, 'Entry not found', 'asset_row_not_found');
+    }
     return {
       row: mapMaintenanceItemRow(data as Record<string, unknown>),
       updated_count: 1,

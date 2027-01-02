@@ -34,7 +34,10 @@ function rise(delay: number, reduce: boolean, y = 14): MotionProps {
 function useBeat(ms: number, reduce: boolean) {
   const [on, setOn] = useState(reduce);
   useEffect(() => {
-    if (reduce) return undefined;
+    if (reduce) {
+      setOn(true);
+      return undefined;
+    }
     const t = window.setTimeout(() => setOn(true), ms);
     return () => window.clearTimeout(t);
   }, [ms, reduce]);
@@ -191,9 +194,7 @@ export function ConfirmScene({ reduce }: { reduce: boolean }) {
     <div className="flex h-full flex-col">
       <motion.div
         initial={reduce ? false : { y: -28, opacity: 0, scale: 0.98 }}
-        animate={
-          confirmed ? { y: 0, opacity: 1, scale: 1 } : { y: -8, opacity: 0.45, scale: 0.98 }
-        }
+        animate={confirmed ? { y: 0, opacity: 1, scale: 1 } : { y: -8, opacity: 0.45, scale: 0.98 }}
         transition={{ type: 'spring', stiffness: 260, damping: 22 }}
         className="bg-background ring-border/70 flex items-start gap-3 rounded-2xl p-3.5 shadow-[0_16px_36px_-18px_rgba(15,23,42,0.3)] ring-1 lg:p-4"
       >
@@ -237,7 +238,11 @@ export function ConfirmScene({ reduce }: { reduce: boolean }) {
               strokeLinejoin="round"
               initial={reduce ? false : { pathLength: 0 }}
               animate={{ pathLength: confirmed ? 1 : 0 }}
-              transition={{ delay: confirmed && !reduce ? 0.35 : 0, duration: 0.45, ease: STEP_EASE }}
+              transition={{
+                delay: confirmed && !reduce ? 0.35 : 0,
+                duration: 0.45,
+                ease: STEP_EASE,
+              }}
             />
           </svg>
         </motion.div>

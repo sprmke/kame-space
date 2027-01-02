@@ -66,7 +66,7 @@ export function GuestPushNotificationsCard() {
             <p
               className={
                 message === 'This browser cannot show alerts.'
-                  ? 'text-destructive text-sm'
+                  ? 'text-destructive-strong text-sm'
                   : 'text-muted-foreground text-sm'
               }
               role="status"

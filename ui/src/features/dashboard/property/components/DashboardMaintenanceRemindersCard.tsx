@@ -1,8 +1,16 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 
 import { Link } from 'react-router-dom';
 
-import { ArrowRight, CheckCircle2, Clock3, Wrench } from 'lucide-react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Clock3,
+  RefreshCw,
+  Wrench,
+} from 'lucide-react';
 
 import { useMaintenanceItems } from '@/features/dashboard/maintenance/hooks/useMaintenanceItems';
 import { useMaintenanceSummary } from '@/features/dashboard/maintenance/hooks/useMaintenanceSummary';
@@ -43,6 +51,7 @@ function buildQuery(from: string, to: string): MaintenanceQuery {
 
 export function DashboardMaintenanceRemindersCard({ from, to, rangeLabel, className }: Props) {
   const { orgSlug, propertySlug } = useOrgContext();
+  const cardRef = useRef<HTMLElement>(null);
   const query = useMemo(() => buildQuery(from, to), [from, to]);
   // Secondary card: two reads that are not needed for the first frame. Held until the
   // dashboard has painted, so they stop competing with the page's own data.
@@ -63,15 +72,20 @@ export function DashboardMaintenanceRemindersCard({ from, to, rangeLabel, classN
 
   const isLoading =
     (summaryQuery.isPending && !summary) || (itemsQuery.isPending && !itemsQuery.data);
+  const failed = (summaryQuery.isError && !summary) || (itemsQuery.isError && !itemsQuery.data);
   const isRefreshing = (summaryQuery.isFetching || itemsQuery.isFetching) && !isLoading;
   const maintenanceHref = `${propertySectionPath(orgSlug, propertySlug, 'maintenance')}?from=${from}&to=${to}`;
   const pending = summary?.pending ?? 0;
+  const overdue = summary?.overdue ?? 0;
   const completed = summary?.completed ?? 0;
 
   return (
     <section
+      ref={cardRef}
+      tabIndex={-1}
       className={cn(
         'surface-card flex min-h-0 min-w-0 flex-col overflow-hidden p-3 sm:p-4',
+        'focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-2',
         className
       )}
       aria-label="Maintenance reminders"
@@ -92,7 +106,7 @@ export function DashboardMaintenanceRemindersCard({ from, to, rangeLabel, classN
         }
       />
 
-      {!isLoading ? (
+      {!isLoading && !failed ? (
         <div className="mb-3 flex flex-wrap gap-2">
           <span
             className={cn(
@@ -105,6 +119,17 @@ export function DashboardMaintenanceRemindersCard({ from, to, rangeLabel, classN
             <Clock3 className="size-3 shrink-0" aria-hidden />
             {pending} pending
           </span>
+          {overdue > 0 ? (
+            <span
+              className={cn(
+                ATTENTION_SEVERITY_STYLES.critical.chip,
+                'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-semibold normal-case text-rose-900 dark:text-rose-100'
+              )}
+            >
+              <AlertTriangle className="size-3 shrink-0" aria-hidden />
+              {overdue} overdue
+            </span>
+          ) : null}
           <span className="border-border/60 bg-muted/40 text-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold">
             <CheckCircle2 className="text-muted-foreground size-3 shrink-0" aria-hidden />
             {completed} done
@@ -136,6 +161,26 @@ export function DashboardMaintenanceRemindersCard({ from, to, rangeLabel, classN
                 style={{ opacity: 1 - i * 0.12 }}
               />
             ))}
+          </div>
+        ) : failed ? (
+          <div className="border-border/60 flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center">
+            <AlertCircle className="text-destructive size-6" aria-hidden />
+            <p role="alert" className="text-foreground text-sm font-semibold">
+              Could not load maintenance
+            </p>
+            <button
+              type="button"
+              className="border-border bg-card text-foreground hover:bg-muted inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold"
+              onClick={() => {
+                /* This button unmounts while loading; keep keyboard focus on the card. */
+                cardRef.current?.focus();
+                void summaryQuery.refetch();
+                void itemsQuery.refetch();
+              }}
+            >
+              <RefreshCw className="size-4" aria-hidden />
+              Try again
+            </button>
           </div>
         ) : pendingItems.length === 0 ? (
           <div className="border-border/60 flex min-h-0 flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-10 text-center">

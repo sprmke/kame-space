@@ -178,9 +178,23 @@ export async function installMaintenanceMocks(
       const index = items.findIndex((item) => item.id === body.id);
       if (index < 0)
         return json(route, { success: true, data: maintenanceItem(), updated_count: 1 });
+      if (
+        body.expected_completed_at !== undefined &&
+        items[index].completed_at !== body.expected_completed_at
+      ) {
+        return route.fulfill({
+          status: 409,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            success: false,
+            error: 'This reminder changed since you loaded it. Refresh and try again.',
+          }),
+        });
+      }
       const patch = { ...body };
       delete patch.id;
       delete patch.scope;
+      delete patch.expected_completed_at;
       items[index] = {
         ...items[index],
         ...patch,

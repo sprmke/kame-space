@@ -46,7 +46,7 @@ export function OrgAnalyticsPage() {
   const dateNav = useDateNavigation({
     initialPreset:
       initialFrom && initialTo ? detectPresetFromRange(initialFrom, initialTo) : 'month',
-    initialRange: initialFrom && initialTo ? { from: initialFrom, to: initialTo } : null,
+    initialRange: initialFrom && initialTo ? { from: initialFrom, to: initialTo } : undefined,
   });
 
   useEffect(() => {
@@ -158,7 +158,10 @@ export function OrgAnalyticsPage() {
       {isLoading && !data ? (
         <OrgAnalyticsSkeleton view={skeletonView} />
       ) : isError && !data ? (
-        <FloatingPanel padding="lg" className="flex flex-col items-center gap-3 py-8 sm:py-12 text-center">
+        <FloatingPanel
+          padding="lg"
+          className="flex flex-col items-center gap-3 py-8 text-center sm:py-12"
+        >
           <p className="text-foreground text-sm font-semibold">Could not load analytics</p>
           <p className="text-caption max-w-sm">Please try again.</p>
           <button

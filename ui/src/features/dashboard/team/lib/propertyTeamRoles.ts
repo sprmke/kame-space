@@ -12,8 +12,8 @@ import type {
   PropertyRoleId,
 } from '@/features/dashboard/team/types/propertyTeam';
 
-export const CUSTOM_ROLE_COLOR = 'bg-violet-500';
-export const SEEDED_TEMPLATE_COLOR = 'bg-sky-500';
+export const CUSTOM_ROLE_COLOR = 'bg-violet-700';
+export const SEEDED_TEMPLATE_COLOR = 'bg-sky-700';
 
 export function isTemplateRoleId(
   roleId: PropertyRoleId,

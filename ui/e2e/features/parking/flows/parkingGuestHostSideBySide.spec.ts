@@ -51,15 +51,14 @@ test.describe('@demo parking guest and host side by side', () => {
       }
 
       await hostPage.goto(parkingFlowPaths.hostBookings);
-      const bookingRow = hostPage
-        .getByRole('row')
-        .filter({ hasText: 'Jamie Park' })
+      const bookingCard = hostPage
+        .getByRole('button', { name: /Open booking for Jamie Park/i })
         .first();
-      await expect(bookingRow).toBeVisible();
-      await expect(bookingRow).toContainText(parkingHostStatusLabels.findingHost);
+      await expect(bookingCard).toBeVisible();
+      await expect(bookingCard).toContainText(parkingHostStatusLabels.findingHost);
       await captureParkingScreen(hostPage, 'host-bookings-list', { role: 'host' });
       await demoPause(hostPage);
-      await bookingRow.click();
+      await bookingCard.click();
       await captureParkingScreen(hostPage, 'host-booking-detail-pending', { role: 'host' });
       await demoPause(hostPage);
 
@@ -140,7 +139,10 @@ test.describe('@demo parking guest and host side by side', () => {
       ).toBeVisible();
 
       await hostPage.goto(parkingFlowPaths.hostBookings);
-      await hostPage.getByRole('link', { name: 'Jamie Park', exact: true }).click();
+      await hostPage
+        .getByRole('button', { name: /Open booking for Jamie Park/i })
+        .first()
+        .click();
       await hostPage.getByRole('button', { name: parkingFlowLabels.decline }).click();
       await expect(hostPage.getByText('Request declined')).toBeVisible();
       await captureParkingScreen(hostPage, 'host-declined', { role: 'host' });
@@ -175,7 +177,10 @@ test.describe('@demo parking guest and host side by side', () => {
 
       await submitGuestParkingRequest(guestPage, { skipScreens: true });
       await hostPage.goto(parkingFlowPaths.hostBookings);
-      await hostPage.getByRole('link', { name: 'Jamie Park', exact: true }).click();
+      await hostPage
+        .getByRole('button', { name: /Open booking for Jamie Park/i })
+        .first()
+        .click();
       await hostAcceptPendingBooking(hostPage);
 
       await guestPage.reload();
