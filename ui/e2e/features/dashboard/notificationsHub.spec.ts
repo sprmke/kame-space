@@ -236,6 +236,38 @@ test.describe('@ci notifications hub', () => {
     await expect(rows).toHaveCount(40, { timeout: 15_000 });
   });
 
+  test('a page that only repeats a shown chat still loads the next one', async ({ page }) => {
+    const chat = (id: string) => ({
+      ...feedRows(1, 1)[0],
+      id,
+      type: 'inbox_new_message',
+      title: 'Ana Reyes',
+      booking_id: null,
+      conversation_id: 'conv-1',
+    });
+    const pages: Record<string, { rows: unknown[]; nextCursor: string | null }> = {
+      first: { rows: [chat('chat-new')], nextCursor: 'repeat' },
+      repeat: { rows: [chat('chat-old')], nextCursor: 'last' },
+      last: { rows: feedRows(9, 1), nextCursor: null },
+    };
+    await page.route('**/functions/v1/notifications-list**', (route) => {
+      const cursor = new URL(route.request().url()).searchParams.get('cursor') ?? 'first';
+      const { rows, nextCursor } = pages[cursor];
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          data: { notifications: rows, nextCursor, unreadCount: 0 },
+        }),
+      });
+    });
+
+    await page.goto(HUB);
+
+    await expect(page.getByText('New booking · Unit 9')).toBeVisible({ timeout: 20_000 });
+  });
+
   test('@flaky the Manage sheet holds delivery settings and the Telegram controls', async ({
     page,
   }) => {

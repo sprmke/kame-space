@@ -63,7 +63,11 @@ export function NotificationsHubSummaryCards({
 
   const inbox = summary?.inbox ?? 0;
   const { moduleCount, enabledCount, connectedCount } = telegram;
-  const activityValue = (value: number) => (activityError ? 'n/a' : String(value));
+  const activityValue = (value: number) => {
+    if (activityPending) return '…';
+    return activityError ? 'n/a' : String(value);
+  };
+  const telegramValue = (value: number) => (telegramPending ? '…' : ratioValue(value, moduleCount));
 
   return (
     <StatCardGrid className="lg:grid-cols-2 xl:grid-cols-4">
@@ -88,7 +92,7 @@ export function NotificationsHubSummaryCards({
       />
       <StatCard
         title="Telegram on"
-        value={ratioValue(enabledCount, moduleCount)}
+        value={telegramValue(enabledCount)}
         icon={Send}
         onClick={onFocusTelegram}
         titleAdornment={
@@ -101,7 +105,7 @@ export function NotificationsHubSummaryCards({
       />
       <StatCard
         title="Connected"
-        value={ratioValue(connectedCount, moduleCount)}
+        value={telegramValue(connectedCount)}
         icon={Link2}
         onClick={onFocusTelegram}
         titleAdornment={

@@ -115,6 +115,14 @@ export function resolveNotificationPath(
     }
   }
 
+  const section = notification.type ? PROPERTY_SECTION_BY_TYPE[notification.type] : undefined;
+
+  // Review emitters send a booking id, but the host reads and answers on Reviews.
+  if (section === 'reviews' && notification.property_id) {
+    const slug = propertySlugById.get(notification.property_id);
+    if (slug) return propertySectionPath(orgSlug, slug, section);
+  }
+
   if (notification.booking_id && notification.property_id) {
     const slug = propertySlugById.get(notification.property_id);
     if (slug) return bookingDetailPath(orgSlug, slug, notification.booking_id);
@@ -138,7 +146,6 @@ export function resolveNotificationPath(
     if (slug) return propertyChannelSyncPath(orgSlug, slug);
   }
 
-  const section = notification.type ? PROPERTY_SECTION_BY_TYPE[notification.type] : undefined;
   if (section && notification.property_id) {
     const slug = propertySlugById.get(notification.property_id);
     if (slug) return propertySectionPath(orgSlug, slug, section);

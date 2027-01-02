@@ -133,6 +133,24 @@ describe('resolveNotificationPath', () => {
     ).toBe('/org/acme/property/solea/reviews');
   });
 
+  it.each(['review_received', 'review_due', 'review_response_received'])(
+    'opens %s on the reviews page even though the emitter sends a booking id',
+    (type) => {
+      expect(
+        resolveNotificationPath(
+          {
+            type,
+            booking_id: 'booking-1',
+            conversation_id: null,
+            property_id: 'prop-1',
+            parking_id: null,
+          },
+          scope
+        )
+      ).toBe('/org/acme/property/solea/reviews');
+    }
+  );
+
   it('routes maintenance rows to maintenance and guest requests to their inbox thread', () => {
     expect(
       resolveNotificationPath(

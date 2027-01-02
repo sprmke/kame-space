@@ -69,6 +69,7 @@ export function InAppNotificationsPanel({
   const enrichedNotifications = useEnrichedNotifications(rawNotifications);
   const notifications = collapseInboxNotifications(enrichedNotifications);
   const hasMoreOnServer = Boolean(data?.pages[0]?.nextCursor);
+  const pageCount = data?.pages.length ?? 0;
 
   loadingMoreRef.current = isFetchingNextPage;
 
@@ -97,7 +98,8 @@ export function InAppNotificationsPanel({
     );
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [variant, hasNextPage, handleLoadMore, notifications.length, scrollRoot]);
+    // `pageCount`: a page that only repeats shown chats adds no rows, so re-arm on it too.
+  }, [variant, hasNextPage, handleLoadMore, notifications.length, pageCount, scrollRoot]);
 
   const handleRowClick = (notification: NotificationRecord, path: string) => {
     captureAppEvent('notification_opened', { channel: 'in_app', kind: notification.type });
