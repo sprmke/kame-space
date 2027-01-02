@@ -652,12 +652,11 @@ function sanitizeDynamicForm(
     type: 'dynamic_form',
     formId: asDisplay(block.formId) || crypto.randomUUID(),
     fields,
-    status: block.status === 'submitted' ? 'submitted' : 'pending',
+    status: 'pending',
     ...(title ? { title } : {}),
     ...(description ? { description } : {}),
     ...(submitLabel ? { submitLabel } : {}),
     ...(toolName ? { toolName } : {}),
-    ...(block.values && typeof block.values === 'object' ? { values: block.values } : {}),
   };
 }
 

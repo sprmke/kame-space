@@ -334,3 +334,21 @@ Deno.test('hydrateAssistantBlocksFromTools - enough=false injects the tool note'
     true
   );
 });
+
+Deno.test('sanitizeAssistantChatBlocks - a model-written form always starts pending', () => {
+  const [form] = sanitizeAssistantChatBlocks([
+    {
+      type: 'dynamic_form',
+      formId: 'f-1',
+      fields: [{ fieldType: 'text', key: 'subject', label: 'Subject' }],
+      status: 'submitted',
+      values: { subject: 'Filled by the model' },
+    },
+  ]);
+  assertEquals(form, {
+    type: 'dynamic_form',
+    formId: 'f-1',
+    fields: [{ fieldType: 'text', key: 'subject', label: 'Subject' }],
+    status: 'pending',
+  });
+});
