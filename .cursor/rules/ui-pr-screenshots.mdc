@@ -50,7 +50,9 @@ screenshot that was not captured.
 
 1. Write PNGs under the local evidence root (`bun run evidence:path`).
 2. Run `bun run evidence:migrate`.
-3. Upload the small review set to the **`agent-evidence`** GitHub release.
+3. Upload the small review set to an **`agent-evidence`** / **`agent-evidence-N`** GitHub
+   release that has room (GitHub caps each at 1000 assets). Use `st-agent evidence upload`,
+   or the steps in skill **`ui-pr-screenshots`**.
 4. Put paired **Before** / **After** images in the PR body (release URLs). Also list
    local paths for a reviewer on this machine.
 
