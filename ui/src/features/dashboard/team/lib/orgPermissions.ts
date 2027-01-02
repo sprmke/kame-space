@@ -51,6 +51,7 @@ export function hasOrgPermission(
 export const ORG_NAV_VIEW_PERMISSION: Record<string, string> = {
   Dashboard: 'org.dashboard:view',
   Bookings: 'org.bookings:view',
+  Decisions: 'org.dashboard:view',
   Reviews: 'org.reviews:view',
   Properties: 'org.properties:view',
   Parkings: 'org.parkings:view',
@@ -66,6 +67,7 @@ export const ORG_NAV_VIEW_PERMISSION: Record<string, string> = {
 export const ORG_SECTION_VIEW_PERMISSION = {
   dashboard: 'org.dashboard:view',
   bookings: 'org.bookings:view',
+  decisions: 'org.dashboard:view',
   reviews: 'org.reviews:view',
   properties: 'org.properties:view',
   parkings: 'org.parkings:view',
@@ -86,6 +88,8 @@ export function orgSectionPath(orgSlug: string, section: OrgSection): string {
       return `/org/${orgSlug}/dashboard`;
     case 'bookings':
       return `/org/${orgSlug}/bookings`;
+    case 'decisions':
+      return `/org/${orgSlug}/decisions`;
     case 'reviews':
       return `/org/${orgSlug}/reviews`;
     case 'properties':

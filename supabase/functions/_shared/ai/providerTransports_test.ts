@@ -16,6 +16,8 @@ import { IDENTITY_EXTRACTION_JSON_SCHEMA } from './prompts/identityExtraction.ts
 
 const realFetch = globalThis.fetch;
 const ENV_KEYS = [
+  'SUPABASE_URL',
+  'SUPABASE_SERVICE_ROLE_KEY',
   'GEMINI_API_KEYS',
   'GEMINI_API_KEY',
   'GROQ_API_KEY',

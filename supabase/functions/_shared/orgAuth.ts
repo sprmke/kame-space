@@ -858,6 +858,32 @@ async function resolveOrgRow(
 }
 
 /**
+ * The user's org-level permission leaves, without throwing: the full catalog for the owner and
+ * platform admins, an active org member's own leaves, and none for property-only members.
+ */
+export async function orgPermissionsForUser(
+  user: AuthenticatedUser,
+  org: Pick<OrgRow, 'id' | 'owner_id'>
+): Promise<OrgPermissionId[]> {
+  if (org.owner_id === user.id || isPlatformAdmin(user.email) || isSuperAdminEmail(user.email)) {
+    return allOrgPermissions();
+  }
+  const { data, error } = await createServiceClient()
+    .from('organization_members')
+    .select('status, role_id, permissions')
+    .eq('organization_id', org.id)
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (error) throw new Error(`org member lookup failed: ${error.message}`);
+  if (!data || !isOrgHubMemberRoleId(data.role_id as string)) return [];
+  return effectiveOrgMemberPermissions({
+    permissions: data.permissions,
+    status: String(data.status),
+    role_id: String(data.role_id),
+  });
+}
+
+/**
  * JWT + org access for owner, platform admin, org ADMIN, or property-only member.
  * Optional requiredPermission enforces org RBAC (org:dashboard:view, etc.).
  */

@@ -103,6 +103,9 @@ export const DASHBOARD_ASSISTANT_PARITY: Record<string, ParityEntry> = {
   'dashboard-assistant-conversations': internal,
   'dashboard-assistant-feedback': internal,
   'dashboard-assistant-settings': internal,
+  'agent-suggestions': internal,
+  'agent-settings': internal,
+  'agent-memories': internal,
   'get-booking-ai-assistant-audit': internal,
   'setup-guide-state': internal,
 

@@ -30,6 +30,8 @@ export const POSTHOG_EVENTS = [
   'calendar_sync_echo_detected',
   'calendar_sync_export_never_read',
   'review_draft_ai_used',
+  'agent_suggestion_created',
+  'agent_suggestion_decided',
   'sd_form_submitted',
   'sd_voucher_claimed',
   'guest_review_submitted',

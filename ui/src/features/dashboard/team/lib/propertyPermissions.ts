@@ -25,6 +25,7 @@ export type PropertySection =
   | 'pricing'
   | 'analytics'
   | 'maintenance'
+  | 'decisions'
   | 'marketing'
   | 'notifications'
   | 'templates'
@@ -175,6 +176,7 @@ export const PROPERTY_NAV_VIEW_PERMISSION: Record<string, TeamPermissionId> = {
   [ADMIN_MODULE_LABEL.pricing]: 'pricing:view',
   Analytics: 'analytics:view',
   Maintenance: 'maintenance:view',
+  Decisions: 'maintenance:view',
   Marketing: 'marketing:view',
   Notifications: 'notifications:view',
   Templates: 'templates:view',
@@ -196,6 +198,7 @@ export const PROPERTY_SECTION_VIEW_PERMISSION = {
   pricing: 'pricing:view',
   analytics: 'analytics:view',
   maintenance: 'maintenance:view',
+  decisions: 'maintenance:view',
   marketing: 'marketing:view',
   notifications: 'notifications:view',
   templates: 'templates:view',

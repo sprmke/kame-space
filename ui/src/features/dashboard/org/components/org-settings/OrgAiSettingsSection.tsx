@@ -3,6 +3,8 @@ import * as React from 'react';
 import { Bot, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { AgentMemoriesGroup } from '@/features/dashboard/agents/components/AgentMemoriesGroup';
+import { OrgAgentSettingsGroup } from '@/features/dashboard/agents/components/OrgAgentSettingsGroup';
 import {
   useAiDashboardAssistantSettings,
   useUpdateAiDashboardAssistantSettings,
@@ -294,6 +296,10 @@ export function OrgAiSettingsSection() {
             </AiSettingsFeatureGroup>
 
             <OrgVoiceReceptionistGroup properties={properties} readOnly={platformReadOnly} />
+
+            <OrgAgentSettingsGroup properties={properties} readOnly={assistantReadOnly} />
+
+            <AgentMemoriesGroup properties={properties} />
           </>
         ) : null}
       </div>

@@ -16,6 +16,7 @@ import {
 } from './inboxAiGuestContext.ts';
 import { isAutoReplyEntitled } from './inboxAutoReplyPolicy.ts';
 import { createMaintenanceItem } from './maintenanceService.ts';
+import { fileGuestMaintenanceReport } from './agents/guestReportDecision.ts';
 import { createGuestRequest } from './guestRequestsService.ts';
 import { createNotification } from './notificationService.ts';
 import { createServiceClient } from './orgAuth.ts';
@@ -971,6 +972,28 @@ export async function executeGuestReceptionistTool(input: {
         `You've reached the limit of ${MAINTENANCE_REPORT_DAILY_LIMIT} reports a day. Message the host directly for anything else urgent.`
       );
     }
+    const { data: propertyRow } = await createServiceClient()
+      .from('properties')
+      .select('organization_id, name')
+      .eq('id', propertyId)
+      .maybeSingle();
+    const organizationId = propertyRow?.organization_id
+      ? String(propertyRow.organization_id)
+      : null;
+    if (organizationId) {
+      const outcome = await fileGuestMaintenanceReport({
+        organizationId,
+        propertyId,
+        conversationId,
+        guestUserId,
+        description,
+      });
+      if (outcome === 'filed' || outcome === 'auto_done') {
+        return emptyResult(
+          "Thanks for letting me know. I've passed this to your host so they can schedule the fix."
+        );
+      }
+    }
     const { row: item } = await createMaintenanceItem(
       {
         propertyId,
@@ -981,14 +1004,6 @@ export async function executeGuestReceptionistTool(input: {
       },
       'guest_ai'
     );
-    const { data: propertyRow } = await createServiceClient()
-      .from('properties')
-      .select('organization_id, name')
-      .eq('id', propertyId)
-      .maybeSingle();
-    const organizationId = propertyRow?.organization_id
-      ? String(propertyRow.organization_id)
-      : null;
     if (organizationId) {
       // Both writes are best-effort (never block the guest's confirmation on them) — matches the
       // non-fatal posture documented on activityLog.ts / notificationService.ts.

@@ -82,6 +82,8 @@ export async function syncMetaConversationToDb(opts: {
   conv: MetaConversationItem;
   pageId: string;
   conversationType?: ConversationType;
+  /** Marks the rows as history, so AI agents do not act on them. */
+  source: 'import' | 'reconcile';
   /** Scroll sync: upsert thread + latest message only. */
   metadataOnly?: boolean;
 }): Promise<string | null> {
@@ -143,6 +145,7 @@ export async function syncMetaConversationToDb(opts: {
         delivery_status: null,
         sent_by_user_id: null,
         is_ai_generated: false,
+        source: opts.source,
       });
       if (stored) storedSomethingNew = true;
     } catch (e) {

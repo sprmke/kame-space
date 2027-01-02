@@ -21,6 +21,8 @@ const AI_FEATURE_LABELS: Record<string, string> = {
   marketing_plan_brief: 'Marketing plan briefs',
   host_analytics: 'Host analytics',
   review_draft: 'Review draft',
+  agent_triage: 'Agent: guest message triage',
+  agent_revise: 'Agent: revise a decision',
   identity_extraction: 'Identity document read',
   marketing_trends_classify: 'Marketing trends classify',
   marketing_video_captions: 'Video auto captions',

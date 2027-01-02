@@ -1,0 +1,101 @@
+import { useCallback, useMemo } from 'react';
+
+import { useSearchParams } from 'react-router-dom';
+
+import { DecisionsPanel } from '@/features/dashboard/agents/components/DecisionsPanel';
+import { useDecisionCounts } from '@/features/dashboard/agents/hooks/useDecisions';
+import type { DecisionFilter } from '@/features/dashboard/agents/lib/agentDecisionsApi';
+import {
+  DECISIONS_TITLE,
+  decisionConversationId,
+} from '@/features/dashboard/agents/lib/decisionLabels';
+import {
+  agentSettingsHref,
+  parseDecisionFilter,
+  writeDecisionFilter,
+} from '@/features/dashboard/agents/lib/decisionsPageState';
+import { useProperties } from '@/features/dashboard/org/hooks/useOrganizations';
+import { useOrgSlugParam } from '@/features/dashboard/org/lib/adminApiScope';
+import { propertyInboxPath } from '@/features/dashboard/org/lib/tenantPaths';
+import { useOrgPermissions } from '@/features/dashboard/team/hooks/useOrgPermissions';
+
+import { AdminMobilePage } from '@/components/mobile/MobileBrandHero';
+import { AdminSingleSelectFilter } from '@/components/navigation/AdminSingleSelectFilter';
+
+const ALL = 'all';
+
+export function OrgDecisionsPage() {
+  const orgSlug = useOrgSlugParam() ?? '';
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filter = parseDecisionFilter(searchParams.get('tab'));
+  const propertyFilter = searchParams.get('property');
+  const scope = orgSlug ? { orgSlug } : null;
+  const counts = useDecisionCounts(scope);
+  const { data: propertiesData } = useProperties(orgSlug || undefined);
+  const { data: orgAccess } = useOrgPermissions();
+
+  const properties = useMemo(() => propertiesData?.properties ?? [], [propertiesData]);
+  const byId = useMemo(() => new Map(properties.map((p) => [p.id, p])), [properties]);
+
+  const setFilter = useCallback(
+    (next: DecisionFilter) =>
+      setSearchParams((params) => writeDecisionFilter(params, next), { replace: true }),
+    [setSearchParams]
+  );
+
+  const setProperty = (value: string) =>
+    setSearchParams(
+      (params) => {
+        const next = new URLSearchParams(params);
+        if (value === ALL) next.delete('property');
+        else next.set('property', value);
+        return next;
+      },
+      { replace: true }
+    );
+
+  const propertyPicker =
+    properties.length > 1 ? (
+      <AdminSingleSelectFilter
+        ariaLabel="Property"
+        value={propertyFilter ?? ALL}
+        onChange={setProperty}
+        options={[
+          { value: ALL, label: 'All properties' },
+          ...properties.map((p) => ({ value: p.id, label: p.name })),
+        ]}
+        isActive={(value) => value !== ALL}
+        triggerWidthClassName="w-full sm:w-56"
+        panelAlign="right"
+      />
+    ) : null;
+
+  return (
+    <AdminMobilePage
+      title={DECISIONS_TITLE}
+      titleId="org-decisions-heading"
+      desktopActions={propertyPicker}
+      desktopActionsClassName="w-full sm:w-auto"
+    >
+      {propertyPicker ? <div className="lg:hidden">{propertyPicker}</div> : null}
+      <DecisionsPanel
+        scope={scope}
+        filter={filter}
+        onFilterChange={setFilter}
+        propertyFilter={propertyFilter}
+        agentsEnabled={counts.data?.enabled ?? true}
+        settingsHref={orgAccess?.canEditAiAssistant ? agentSettingsHref(orgSlug) : null}
+        propertyName={(decision) =>
+          decision.propertyId ? (byId.get(decision.propertyId)?.name ?? null) : null
+        }
+        threadHref={(decision) => {
+          const property = decision.propertyId ? byId.get(decision.propertyId) : null;
+          const conversationId = decisionConversationId(decision);
+          return property && conversationId
+            ? `${propertyInboxPath(orgSlug, property.slug)}?conversationId=${conversationId}`
+            : null;
+        }}
+      />
+    </AdminMobilePage>
+  );
+}

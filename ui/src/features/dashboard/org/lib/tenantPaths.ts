@@ -74,6 +74,10 @@ export function orgInboxPath(orgSlug: string) {
   return `/org/${orgSlug}/inbox`;
 }
 
+export function propertyDecisionsPath(orgSlug: string, propertySlug: string) {
+  return `${propertyDashboardPath(orgSlug, propertySlug)}/decisions`;
+}
+
 export function propertyInboxPath(orgSlug: string, propertySlug: string) {
   return propertySectionPath(orgSlug, propertySlug, 'inbox');
 }

@@ -24,7 +24,11 @@ import {
   reminderFieldsForUpdate,
 } from './telegramMaintenance.ts';
 import { summarizeMaintenanceItems, type MaintenanceSummaryResult } from './maintenanceSummary.ts';
-import type { MaintenanceItemRow } from './maintenanceServiceTypes.ts';
+import {
+  isMaintenancePriority,
+  type MaintenanceItemRow,
+  type MaintenancePriority,
+} from './maintenanceServiceTypes.ts';
 
 export type { MaintenanceItemRow, MaintenanceSummaryResult };
 
@@ -48,6 +52,8 @@ function mapMaintenanceItemRow(row: Record<string, unknown>): MaintenanceItemRow
       ? String(row.telegram_message_template)
       : null,
     completed_at: row.completed_at ? String(row.completed_at) : null,
+    priority: isMaintenancePriority(row.priority) ? row.priority : null,
+    source_suggestion_id: row.source_suggestion_id ? String(row.source_suggestion_id) : null,
     created_by: row.created_by ? String(row.created_by) : null,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
@@ -280,6 +286,9 @@ export async function createMaintenanceItem(
     recurrence_interval?: RecurrenceInterval | null;
     recurrence_until?: string | null;
     telegramReminder?: MaintenanceTelegramReminderInput;
+    priority?: MaintenancePriority | null;
+    /** The agent suggestion that prepared this item (AI-drafted, host-approved or auto). */
+    source_suggestion_id?: string | null;
   },
   createdBy: string
 ): Promise<{ row: MaintenanceItemRow; created_count: number }> {
@@ -290,6 +299,8 @@ export async function createMaintenanceItem(
     label: input.label.slice(0, 200),
     category: input.category?.slice(0, 80) ?? null,
     notes: input.notes?.slice(0, 2000) ?? null,
+    priority: input.priority ?? null,
+    source_suggestion_id: input.source_suggestion_id ?? null,
     created_by: createdBy,
     created_at: now,
     updated_at: now,

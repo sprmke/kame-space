@@ -518,7 +518,8 @@ export const ACTIVITY_ACTION_CATALOG = {
     category: 'parking',
     severity: 'warning',
     targetType: 'parking_booking',
-    summary: (c) => `${c.actorName} rejected the payment receipt for ${label(c, 'a parking booking')}`,
+    summary: (c) =>
+      `${c.actorName} rejected the payment receipt for ${label(c, 'a parking booking')}`,
   },
   'parking.claim_conflict': {
     category: 'parking',
@@ -1064,7 +1065,9 @@ export const ACTIVITY_ACTION_CATALOG = {
     targetType: 'subscription',
     summary: (c) =>
       `${label(c, 'A property')} was added to the plan${
-        num(c.metadata, 'true_up_php') ? ` (₱${num(c.metadata, 'true_up_php')} added to the next payment)` : ''
+        num(c.metadata, 'true_up_php')
+          ? ` (₱${num(c.metadata, 'true_up_php')} added to the next payment)`
+          : ''
       }`,
   },
   'billing.property_uncovered': {
@@ -1092,15 +1095,17 @@ export const ACTIVITY_ACTION_CATALOG = {
     category: 'plans_billing',
     severity: 'warning',
     targetType: 'subscription',
-    summary: (c) => `${c.actorName} recorded a refund${
-      num(c.metadata, 'amount') ? ` of ₱${num(c.metadata, 'amount')}` : ''
-    }`,
+    summary: (c) =>
+      `${c.actorName} recorded a refund${
+        num(c.metadata, 'amount') ? ` of ₱${num(c.metadata, 'amount')}` : ''
+      }`,
   },
   'billing.price_change_scheduled': {
     category: 'plans_billing',
     severity: 'notice',
     targetType: 'subscription',
-    summary: (c) => `A new plan price takes effect on ${str(c.metadata, 'effective_on') ?? 'a set date'}`,
+    summary: (c) =>
+      `A new plan price takes effect on ${str(c.metadata, 'effective_on') ?? 'a set date'}`,
   },
 
   // ── Verification & trust ────────────────────────────────────────────────
@@ -1171,9 +1176,7 @@ export const ACTIVITY_ACTION_CATALOG = {
     severity: 'notice',
     targetType: 'identity_verification',
     summary: (c) =>
-      `${c.actorName} reviewed an identity check (${
-        str(c.metadata, 'decision') ?? 'decided'
-      })`,
+      `${c.actorName} reviewed an identity check (${str(c.metadata, 'decision') ?? 'decided'})`,
   },
   'identity.verification_deleted': {
     category: 'verification',
@@ -1378,8 +1381,7 @@ export const ACTIVITY_ACTION_CATALOG = {
       `${c.actorName} generated a ${str(c.metadata, 'mode') ?? 'rules'} marketing plan for ${label(
         c,
         'a listing'
-      )}` +
-      (num(c.metadata, 'count') ? ` (${num(c.metadata, 'count')} items)` : ''),
+      )}` + (num(c.metadata, 'count') ? ` (${num(c.metadata, 'count')} items)` : ''),
   },
   'marketing.prepare_week_started': {
     category: 'marketing',
@@ -1399,8 +1401,7 @@ export const ACTIVITY_ACTION_CATALOG = {
       `A ${str(c.metadata, 'type') ?? 'marketing'} opportunity was added for ${label(
         c,
         'a listing'
-      )}` +
-      (num(c.metadata, 'count') ? ` (${num(c.metadata, 'count')} nights)` : ''),
+      )}` + (num(c.metadata, 'count') ? ` (${num(c.metadata, 'count')} nights)` : ''),
   },
   'marketing.plan_item_scheduled': {
     category: 'marketing',
@@ -1436,16 +1437,15 @@ export const ACTIVITY_ACTION_CATALOG = {
     category: 'marketing',
     severity: 'info',
     targetType: 'settings',
-    summary: (c) => `${c.actorName} changed marketing planner settings for ${label(c, 'a listing')}`,
+    summary: (c) =>
+      `${c.actorName} changed marketing planner settings for ${label(c, 'a listing')}`,
   },
   'marketing.calendar_event_saved': {
     category: 'marketing',
     severity: 'info',
     targetType: 'marketing_calendar_event',
     summary: (c) =>
-      `${c.actorName} saved the marketing calendar event ${
-        str(c.metadata, 'name') ?? 'an event'
-      }`,
+      `${c.actorName} saved the marketing calendar event ${str(c.metadata, 'name') ?? 'an event'}`,
   },
   'inbox.chat_template_sent': {
     category: 'inbox',
@@ -1504,6 +1504,55 @@ export const ACTIVITY_ACTION_CATALOG = {
         c,
         'a listing'
       )}`,
+  },
+  'agent.suggestion_approved': {
+    category: 'system',
+    severity: 'notice',
+    targetType: 'agent_suggestion',
+    summary: (c) =>
+      `${c.actorName} approved ${label(c, 'an AI-prepared action')}` +
+      (c.metadata?.edited === true ? ' with changes' : ''),
+  },
+  'agent.suggestion_declined': {
+    category: 'system',
+    severity: 'info',
+    targetType: 'agent_suggestion',
+    summary: (c) =>
+      `${c.actorName} declined ${label(c, 'an AI-prepared action')}` +
+      (str(c.metadata, 'reason') ? ` (${str(c.metadata, 'reason')?.replace(/_/g, ' ')})` : ''),
+  },
+  'agent.suggestion_revised': {
+    category: 'system',
+    severity: 'info',
+    targetType: 'agent_suggestion',
+    summary: (c) => `${c.actorName} asked the AI to revise ${label(c, 'an AI-prepared action')}`,
+  },
+  'agent.action_auto_executed': {
+    category: 'system',
+    severity: 'notice',
+    targetType: 'agent_suggestion',
+    summary: (c) => `The AI agent completed ${label(c, 'an action')} on its own`,
+  },
+  'agent.suggestion_undone': {
+    category: 'system',
+    severity: 'notice',
+    targetType: 'agent_suggestion',
+    summary: (c) => `${c.actorName} undid ${label(c, 'an AI action')}`,
+  },
+  'agent.memory_changed': {
+    category: 'settings',
+    severity: 'info',
+    targetType: 'agent_memory',
+    summary: (c) =>
+      `${c.actorName} ${str(c.metadata, 'change') ?? 'changed'} ${label(c, 'an AI note')}`,
+  },
+  'agent.settings_changed': {
+    category: 'settings',
+    severity: 'notice',
+    targetType: 'settings',
+    summary: (c) =>
+      `${c.actorName} changed AI agent settings` +
+      (str(c.metadata, 'state') ? ` (${str(c.metadata, 'state')})` : ''),
   },
   'ai.assistant_action_executed': {
     category: 'system',

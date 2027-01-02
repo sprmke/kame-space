@@ -36,6 +36,8 @@ export const AI_CHAIN_OVERRIDE_FEATURES = [
   'marketing_trends_classify',
   'marketing_video_captions',
   'identity_extraction',
+  'agent_triage',
+  'agent_revise',
 ];
 
 export const UI_SECTIONS = [
@@ -200,6 +202,7 @@ export const EDGE_SECTIONS = [
       'MARKETING_GENERATION_CRON_SECRET',
       'MARKETING_TRENDS_CRON_SECRET',
       'QUERY_CACHE_SWEEP_CRON_SECRET',
+      'AGENT_WORKER_CRON_SECRET',
       'VOICE_RECEPTIONIST_REAPER_SECRET',
       'VOICE_RECEPTIONIST_CANARY_SECRET',
       'REVIEW_LIFECYCLE_CRON_SECRET',

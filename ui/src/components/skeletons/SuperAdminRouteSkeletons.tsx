@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { AdminPageHeader } from '@/features/dashboard/bookings/components/AdminPageHeader';
+import { AgentHealthCardSkeleton } from '@/features/dashboard/super-admin/components/super-admin-ai/AgentHealthCard';
 
 import {
   AdminPageHeaderSkeleton,
@@ -255,6 +256,7 @@ export function SuperAdminAiRouteSkeleton() {
             ))}
           </div>
           <SuperAdminOverviewBodySkeleton metricCount={4} />
+          <AgentHealthCardSkeleton />
         </div>
       }
     />

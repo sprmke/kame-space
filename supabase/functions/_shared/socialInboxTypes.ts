@@ -95,6 +95,8 @@ export type SocialMessageRow = {
   /** `template` when the reply carries a rendered property template snapshot. */
   message_kind?: 'text' | 'template';
   template_snapshot?: unknown | null;
+  /** How the row was written; `import` and `reconcile` are history. */
+  source?: 'webhook' | 'reconcile' | 'import' | 'kame_send' | 'web_chat' | null;
 };
 
 export type SocialReplyTemplateRow = {

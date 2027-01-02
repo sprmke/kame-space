@@ -141,6 +141,8 @@ The **Edit reminder** modal (`MaintenanceRemindersTab`) uses a stepper (`Mainten
 
 The guest AI receptionist (web/Meta auto-reply, host Suggest) can file a reminder on the guest's behalf with the `report_maintenance_issue` tool when a signed-in guest reports something broken during their own active stay. Requires the `aiChatAutoReply` plan feature and is rate-limited to 3 reports a day per guest. Filed rows use `category: 'Guest reported'`, `created_by: 'guest_ai'`, and the guest's own description in `notes` — same table and UI as a host-added reminder, no schema or UI change. The host gets a `maintenance_guest_reported` notification and an `inbox.ai_handoff`-style activity-log row. Source: `_shared/guestReceptionistTools.ts`.
 
+**When AI agents are on** for the org (Settings > AI features > AI agents), the same tool files a **decision** instead of writing the reminder directly: the item waits in [Decisions](decisions.md) with a priority and date, and a guest message about a problem (in any channel) can also produce one. Approving creates the reminder with `priority` and a link back to the decision. With agents off, nothing changes.
+
 ---
 
 ## Testing

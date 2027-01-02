@@ -46,6 +46,7 @@ import {
   BookingsKanbanSkeleton,
   BookingsStageSummarySkeleton,
 } from '@/components/skeletons/BookingsExtrasSkeleton';
+import { DecisionsPageBodySkeleton } from '@/components/skeletons/DecisionsSkeletons';
 import {
   FinancePageBodySkeleton,
   MaintenancePageBodySkeleton,
@@ -329,6 +330,14 @@ export function OrgReviewsRouteSkeleton() {
   );
 }
 
+export function OrgDecisionsRouteSkeleton() {
+  return (
+    <AdminMobilePage title="Decisions" titleId="org-decisions-heading">
+      <DecisionsPageBodySkeleton />
+    </AdminMobilePage>
+  );
+}
+
 export function OrgAnalyticsRouteSkeleton() {
   const view = useOrgListingSkeletonView('listings');
   return (
@@ -524,6 +533,14 @@ export function PropertyMaintenanceRouteSkeleton() {
       desktopActionsClassName="w-full sm:w-auto"
     >
       <MaintenancePageBodySkeleton view={ledgerView} />
+    </AdminMobilePage>
+  );
+}
+
+export function PropertyDecisionsRouteSkeleton() {
+  return (
+    <AdminMobilePage title="Decisions" titleId="decisions-heading">
+      <DecisionsPageBodySkeleton />
     </AdminMobilePage>
   );
 }

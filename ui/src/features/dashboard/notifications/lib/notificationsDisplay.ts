@@ -82,6 +82,8 @@ const NOTIFICATION_ICONS: Record<NotificationType, LucideIcon> = {
   booking_help_requested: LifeBuoy,
   booking_receipt_uploaded: Receipt,
   billing_notice: CreditCard,
+  agent_decision_needed: Sparkles,
+  agent_action_done: Sparkles,
 };
 
 /** Category glyph shared by the bell list, Activity page, and realtime toast. */

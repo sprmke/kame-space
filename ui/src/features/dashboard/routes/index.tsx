@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 
 import { activityParkingRoute, activityPropertyRoute } from '@/features/dashboard/activity/routes';
+import { decisionsPropertyRoute } from '@/features/dashboard/agents/routes';
 import { analyticsPropertyRoute } from '@/features/dashboard/analytics/routes';
 import {
   hostAnnouncementsParkingRoute,
@@ -15,7 +16,6 @@ import {
   helpSupportPropertyRoute,
 } from '@/features/dashboard/help-support/routes';
 import { propertyInboxRoute } from '@/features/dashboard/inbox/routes';
-import { propertyReviewsRoute } from '@/features/reviews/routes';
 import { maintenancePropertyRoute } from '@/features/dashboard/maintenance/routes';
 import { marketingPropertyRoute } from '@/features/dashboard/marketing/routes';
 import {
@@ -37,6 +37,8 @@ import {
   teamAuthRoutes,
 } from '@/features/dashboard/team/routes';
 
+import { propertyReviewsRoute } from '@/features/reviews/routes';
+
 /** Dashboard / admin routes: org, property shell, bookings, finance, etc. */
 export const dashboardRoutes: ReactNode[] = [
   superAdminRoutes,
@@ -53,6 +55,7 @@ export const dashboardRoutes: ReactNode[] = [
         {pricingPropertyRoute(propertyRoute)}
         {analyticsPropertyRoute(propertyRoute)}
         {maintenancePropertyRoute(propertyRoute)}
+        {decisionsPropertyRoute(propertyRoute)}
         {marketingPropertyRoute(propertyRoute)}
         {propertyTeamRoute(propertyRoute)}
         {propertyInboxRoute(propertyRoute)}

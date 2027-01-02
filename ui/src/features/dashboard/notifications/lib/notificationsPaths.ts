@@ -9,6 +9,7 @@ import {
   parkingBookingDetailPath,
   parkingInboxPath,
   parkingNotificationsPath,
+  propertyDecisionsPath,
   propertyInboxPath,
   propertyNotificationsPath,
   propertySectionPath,
@@ -80,6 +81,14 @@ export function resolveNotificationPath(
    * to a stay; booking must not win or Activity opens the booking detail instead
    * of Messages.
    */
+  if (notification.type?.startsWith('agent_') && notification.property_id) {
+    const slug = propertySlugById.get(notification.property_id);
+    if (slug) {
+      const path = propertyDecisionsPath(orgSlug, slug);
+      return notification.type === 'agent_action_done' ? `${path}?tab=done` : path;
+    }
+  }
+
   if (notification.conversation_id && notification.property_id) {
     const slug = propertySlugById.get(notification.property_id);
     if (slug) {

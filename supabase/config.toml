@@ -1061,6 +1061,18 @@ verify_jwt = false
 [functions.meta-inbox-worker]
 verify_jwt = false
 
+[functions.agent-worker-cron]
+verify_jwt = false
+
+[functions.agent-suggestions]
+verify_jwt = false
+
+[functions.agent-settings]
+verify_jwt = false
+
+[functions.agent-memories]
+verify_jwt = false
+
 [functions.meta-inbox-sync]
 verify_jwt = false
 

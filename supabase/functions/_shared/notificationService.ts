@@ -45,6 +45,8 @@ export const NOTIFICATION_TYPES = [
   'marketing_publish_held',
   'marketing_publish_failed',
   'billing_notice',
+  'agent_decision_needed',
+  'agent_action_done',
 ] as const;
 
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

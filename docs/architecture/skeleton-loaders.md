@@ -124,6 +124,11 @@ real text from the first paint. `AppSettingsNavLayoutSkeleton` accepts `navLabel
 `SuperAdminAdminListBodySkeleton` accepts `metricTitles`; pricing/marketing skeletons render
 month labels, day numbers, tab names and editor rail labels immediately.
 
+Org AI settings → What the AI knows (`AgentMemoriesGroup`) loads as a group heading bar and two
+note rows the size of a loaded note (a text line and the type badge), inside the real group title.
+The AI agents card above it (`OrgAgentSettingsGroup`) loads with the real Enable toggle label and
+each action's real label, and skeletons only the switch and the pickers.
+
 ## Route → skeleton map (dashboard + super admin)
 
 Every lazy dashboard route renders a route skeleton while its chunk loads and a body skeleton on
@@ -133,6 +138,7 @@ first data load. Both use the same page chrome, so nothing jumps when the chunk 
 | ----------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `/org/:orgSlug/dashboard`                 | `OrgDashboardRouteSkeleton`                | `OrgDashboardSkeleton`                                                                                      |
 | `/org/:orgSlug/bookings`                  | `OrgBookingsRouteSkeleton`                 | `BookingsStageSummarySkeleton` + list view                                                                  |
+| `/org/:orgSlug/decisions`                 | `OrgDecisionsRouteSkeleton`                | `DecisionsPageBodySkeleton` (real tab labels + decision cards)                                              |
 | `/org/:orgSlug/reviews`                   | `OrgReviewsRouteSkeleton` (tab/view-aware) | `ReviewsPageSkeleton` → `ReviewsTableSkeleton` / `ReviewsCardGridSkeleton` / `ReviewsEmptySkeleton`         |
 | `/org/:orgSlug/settings`                  | `OrgSettingsRouteSkeleton`                 | `AppSettingsNavLayoutSkeleton`                                                                              |
 | `/org/:orgSlug/properties` · `parkings`   | `OrgProperties/ParkingsRouteSkeleton`      | `OrgListingPageSkeleton`                                                                                    |
@@ -147,6 +153,7 @@ first data load. Both use the same page chrome, so nothing jumps when the chunk 
 | property `settings`                       | `PropertySettingsRouteSkeleton`            | `AppSettingsNavLayoutSkeleton`                                                                              |
 | property `finance`                        | `PropertyFinanceRouteSkeleton`             | `FinancePageBodySkeleton` (view-aware)                                                                      |
 | property `maintenance`                    | `PropertyMaintenanceRouteSkeleton`         | `MaintenancePageBodySkeleton` (view-aware)                                                                  |
+| property `decisions`                      | `PropertyDecisionsRouteSkeleton`           | `DecisionsPageBodySkeleton`; in-page refetch keeps the tabs and swaps only `DecisionsListSkeleton`          |
 | property `pricing`                        | `PropertyPricingRouteSkeleton`             | `PricingPageBodySkeleton` (4 stats, real month weeks, 5 fee rows)                                           |
 | property `analytics`                      | `PropertyAnalyticsRouteSkeleton`           | `PropertyAnalyticsSkeleton`                                                                                 |
 | property `marketing`                      | `PropertyMarketingRouteSkeleton`           | State-aware: library / template browser / AI home / AI conversation / themes / design·video·calendar editor |
@@ -169,7 +176,7 @@ first data load. Both use the same page chrome, so nothing jumps when the chunk 
 | `/admin/support/faqs` · `/admin/playbook` | `SuperAdminListRouteSkeleton grouped`      | grouped rows (with / without summary)                                                                       |
 | `/admin/audit`                            | `SuperAdminAuditRouteSkeleton`             | `SuperAdminAuditBodySkeleton`                                                                               |
 | `/admin/rate-limits`                      | `SuperAdminRateLimitsRouteSkeleton`        | `SuperAdminCardListBodySkeleton`                                                                            |
-| `/admin/health` · `/admin/ai`             | `SuperAdminHealth/AiRouteSkeleton`         | tab strip + settings / overview body                                                                        |
+| `/admin/health` · `/admin/ai`             | `SuperAdminHealth/AiRouteSkeleton`         | tab strip + settings / overview body; `/admin/ai` adds `AgentHealthCardSkeleton` (real metric labels)       |
 | `/admin/ops-reports`                      | `SuperAdminOpsReportsRouteSkeleton`        | real title + Generate now, five report rows                                                                 |
 | `/admin/ops-reports/:reportId`            | `SuperAdminOpsReportDetailRouteSkeleton`   | real title + back link, four severity labels, finding cards                                                 |
 | `/admin` settings pages                   | `SuperAdminSettingsRouteSkeleton`          | `SuperAdminSettingsBodySkeleton`                                                                            |

@@ -40,6 +40,8 @@ export const AI_FEATURES = [
   'marketing_trends_classify',
   'marketing_video_captions',
   'identity_extraction',
+  'agent_triage',
+  'agent_revise',
 ] as const;
 
 export type AiFeature = (typeof AI_FEATURES)[number];
@@ -416,6 +418,28 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     timeoutMs: 45000,
     pii: true,
     chain: creditsFirst(['openai'], { groq: false }),
+  },
+  agent_triage: {
+    model: 'gemini-3.1-flash-lite',
+    tier: 'flash_lite',
+    inputUsdPer1M: 0.25,
+    outputUsdPer1M: 1.5,
+    defaultMaxOutputTokens: 1024,
+    thinkingBudget: 0,
+    timeoutMs: 25000,
+    pii: true,
+    chain: GEMINI_THEN_GROQ,
+  },
+  agent_revise: {
+    model: 'gemini-3.1-flash-lite',
+    tier: 'flash_lite',
+    inputUsdPer1M: 0.25,
+    outputUsdPer1M: 1.5,
+    defaultMaxOutputTokens: 768,
+    thinkingBudget: 0,
+    timeoutMs: 20000,
+    pii: true,
+    chain: GEMINI_THEN_GROQ,
   },
   review_draft: {
     model: 'gemini-3.1-flash-lite',

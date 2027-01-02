@@ -42,7 +42,7 @@ export function permissionForNotificationType(type: string): string | null {
   if (type.startsWith('analytics_')) return 'analytics:view';
   if (type.startsWith('finance_') || type.includes('refund') || type.includes('payment'))
     return 'finance:view';
-  if (type.startsWith('maintenance_')) return 'maintenance:view';
+  if (type.startsWith('maintenance_') || type.startsWith('agent_')) return 'maintenance:view';
   return null;
 }
 
@@ -200,6 +200,8 @@ export async function resolveNotificationClickPath(
     const slug = p?.slug as string | undefined;
     if (slug) {
       const base = `/org/${orgSlug}/property/${slug}`;
+      if (n.type === 'agent_action_done') return `${base}/decisions?tab=done`;
+      if (n.type.startsWith('agent_')) return `${base}/decisions`;
       // Conversation before booking: inbox rows may also set booking_id when linked.
       if (n.conversation_id) {
         return `${base}/messages?${inboxDeepLinkQuery(n.conversation_id, n.metadata)}`;
