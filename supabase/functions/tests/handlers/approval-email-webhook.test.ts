@@ -57,7 +57,7 @@ async function deliverySignedWith(signingKey: string): Promise<Record<string, st
 }
 
 Deno.test(
-  'approval-email-webhook rejected signature raises an ops alert and no Sentry event',
+  'approval-email-webhook rejected signature raises an ops alert, with Sentry as the fallback',
   async () => {
     await import('../../approval-email-webhook/index.ts');
     const { resetSentryDsnCacheForTests } = await import('../../_shared/sentry.ts');
@@ -69,6 +69,7 @@ Deno.test(
     const telegram: string[] = [];
     const email: string[] = [];
     const sentry: string[] = [];
+    let alertWriteFails = false;
     respond = async (request) => {
       const url = new URL(request.url);
       const body = await request.text();
@@ -77,6 +78,7 @@ Deno.test(
       if (url.hostname === 'api.resend.com') email.push(body);
       if (url.pathname.endsWith('/rpc/bump_rate_limit')) return Response.json(1);
       if (url.pathname.endsWith('/ops_alerts') && request.method === 'POST') {
+        if (alertWriteFails) return Response.json({ message: 'unavailable' }, { status: 500 });
         const row = JSON.parse(body);
         alertKeys.push(row.alert_key);
         return Response.json({ ...row, id: 'alert-1', occurrences: 1, notify_count: 0 });
@@ -105,7 +107,6 @@ Deno.test(
       const probes = [{}, withoutId, withoutTimestamp, { ...signed, 'svix-signature': 'deadbeef' }];
       for (const probe of probes) assertEquals((await post(probe)).status, 403);
       assertEquals(alertKeys, [], 'a request that is not a Resend delivery must not page anyone');
-      // The whole line is fixed text, so nothing the sender wrote can end up in the logs.
       assertEquals(
         warnings,
         probes.map(() => [
@@ -115,7 +116,6 @@ Deno.test(
 
       warnings.length = 0;
       assertEquals((await post(signed)).status, 403);
-      // The only trace when no alert channel is set up.
       assertEquals(warnings, [
         ['[approval-email-webhook] Rejected a complete delivery: signature or timestamp not valid'],
       ]);
@@ -123,12 +123,31 @@ Deno.test(
       assertEquals(telegram.length, 1);
       assertStringIncludes(telegram[0], 'Resend inbound signature rejected');
       assertStringIncludes(telegram[0], 'look for 403 responses');
-      // The alert sender cuts long text, so the last words prove the whole message arrives.
       assertStringIncludes(telegram[0], 'check for an expired timestamp before resending.');
-      // The email backup is what still arrives when Telegram is down or not set up.
       assertEquals(email.length, 1);
       assertStringIncludes(email[0], 'ops@example.test');
       assertEquals(sentry, []);
+
+      alertWriteFails = true;
+      assertEquals((await post(signed)).status, 403);
+      assertEquals(sentry.length, 1, 'an alert that cannot be recorded must still reach Sentry');
+      assertStringIncludes(sentry[0], 'resend inbound signature rejected');
+
+      for (const key of [
+        'OPS_ALERTS_FORCE_SEND',
+        'TELEGRAM_OPS_BOT_TOKEN',
+        'TELEGRAM_OPS_CHAT_ID',
+        'OPS_ALERT_EMAILS',
+      ]) {
+        Deno.env.delete(key);
+      }
+      resetSentryDsnCacheForTests();
+      assertEquals((await post(signed)).status, 403);
+      assertEquals(sentry.length, 2, 'with ops alerts off, Sentry must still get the rejection');
+      assertStringIncludes(sentry[1], 'resend inbound signature rejected');
+      for (const probe of probes) assertEquals((await post(probe)).status, 403);
+      assertEquals(sentry.length, 2, 'a probe must not reach Sentry');
+      assertEquals([telegram.length, email.length], [1, 1]);
     } finally {
       respond = null;
       console.warn = originalWarn;

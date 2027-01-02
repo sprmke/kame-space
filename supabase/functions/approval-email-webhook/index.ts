@@ -36,7 +36,9 @@ import { resolveOrganizationIdForProperty } from '../_shared/propertyScope.ts';
 import { verifyResendWebhookSignature } from '../_shared/resendWebhookVerify.ts';
 import { identityFromRequest, rateLimitGate } from '../_shared/rateLimit.ts';
 import { servePublic } from '../_shared/serveEdge.ts';
-import { raiseOpsAlertAfterResponse } from '../_shared/ops/opsAlert.ts';
+import { runAfterResponse } from '../_shared/backgroundTask.ts';
+import { raiseOpsAlert } from '../_shared/ops/opsAlert.ts';
+import { captureSentryMessage } from '../_shared/sentry.ts';
 import { formatPublicUrl } from '../_shared/utils.ts';
 import { WorkflowOrchestrator } from '../_shared/workflowOrchestrator.ts';
 import { buildActorContext } from '../_shared/activityLog.ts';
@@ -512,14 +514,25 @@ servePublic('approval-email-webhook', async (req) => {
       console.warn(
         '[approval-email-webhook] Rejected a complete delivery: signature or timestamp not valid'
       );
-      await raiseOpsAlertAfterResponse({
-        key: 'webhook:resend_inbound_signature',
-        tier: 'p1',
-        source: 'edge',
-        title: 'Resend inbound signature rejected',
-        summary:
-          'Guest document approvals may have stopped. In Resend, look for 403 responses on the webhook. If there are none, it is probing traffic. If there are some, compare RESEND_INBOUND_WEBHOOK_SECRET with its signing secret. If they match, check for an expired timestamp before resending.',
-        context: { provider: 'resend', webhook: 'signature' },
+      await runAfterResponse('resend-signature-alert', async () => {
+        const { skipped } = await raiseOpsAlert({
+          key: 'webhook:resend_inbound_signature',
+          tier: 'p1',
+          source: 'edge',
+          title: 'Resend inbound signature rejected',
+          summary:
+            'Guest document approvals may have stopped. In Resend, look for 403 responses on the webhook. If there are none, it is probing traffic. If there are some, compare RESEND_INBOUND_WEBHOOK_SECRET with its signing secret. If they match, check for an expired timestamp before resending.',
+          context: { provider: 'resend', webhook: 'signature' },
+        });
+        // Alerts are off or the alert was not recorded, so Sentry keeps the warning.
+        if (skipped) {
+          await captureSentryMessage('resend inbound signature rejected', {
+            logPrefix: 'approval-email-webhook',
+            level: 'warning',
+            tags: { provider: 'resend', webhook: 'signature' },
+            fingerprint: ['webhook_signature', 'resend'],
+          });
+        }
       });
     } else {
       console.warn('[approval-email-webhook] Rejected a request with incomplete signature headers');
