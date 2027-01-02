@@ -20,4 +20,8 @@ describe('resolveInboxAutoSelectId', () => {
   it('re-selects the first id when the selection left the filtered list', () => {
     expect(resolveInboxAutoSelectId(['a', 'b'], 'gone')).toBe('a');
   });
+
+  it('keeps an explicit deep-link target that is outside the loaded page', () => {
+    expect(resolveInboxAutoSelectId(['a', 'b'], 'c', true)).toBeNull();
+  });
 });

@@ -24,13 +24,18 @@ export function useNotificationPreferences() {
     staleTime: 5 * 60_000,
   });
 
+  const hasData = query.data !== undefined;
+
   const save = useMutation({
-    mutationFn: ({ next }: { next: NotificationPreferences; successMessage?: string }) =>
-      saveNotificationPreferences(next),
-    onMutate: async ({ next }) => {
+    scope: { id: 'notification-preferences' },
+    mutationFn: ({ patch }: { patch: Partial<NotificationPreferences>; successMessage?: string }) =>
+      saveNotificationPreferences(patch),
+    onMutate: async ({ patch }) => {
       await qc.cancelQueries({ queryKey: NOTIFICATION_PREFERENCES_QUERY_KEY });
       const previous = qc.getQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_QUERY_KEY);
-      qc.setQueryData(NOTIFICATION_PREFERENCES_QUERY_KEY, next);
+      if (previous) {
+        qc.setQueryData(NOTIFICATION_PREFERENCES_QUERY_KEY, { ...previous, ...patch });
+      }
       return { previous };
     },
     onError: (err, _vars, ctx) => {
@@ -47,10 +52,13 @@ export function useNotificationPreferences() {
 
   const update = useCallback(
     (patch: Partial<NotificationPreferences>, successMessage?: string) => {
-      const current =
-        qc.getQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_QUERY_KEY) ??
-        DEFAULT_NOTIFICATION_PREFERENCES;
-      save.mutate({ next: { ...current, ...patch }, successMessage });
+      if (
+        qc.getQueryData<NotificationPreferences>(NOTIFICATION_PREFERENCES_QUERY_KEY) === undefined
+      ) {
+        toast.error('Preferences have not loaded yet. Try again.');
+        return;
+      }
+      save.mutate({ patch, successMessage });
     },
     [qc, save]
   );
@@ -59,6 +67,9 @@ export function useNotificationPreferences() {
     preferences: query.data ?? DEFAULT_NOTIFICATION_PREFERENCES,
     loading: query.isPending,
     saving: save.isPending,
+    canEdit: hasData,
+    error: query.isError && !hasData,
+    refetch: query.refetch,
     update,
   };
 }

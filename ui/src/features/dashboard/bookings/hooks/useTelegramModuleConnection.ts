@@ -52,8 +52,11 @@ export function useTelegramModuleConnection(options: {
   /** Stable token when server settings reload (e.g. query dataUpdatedAt). */
   settingsVersion: unknown;
   runVerify: (handlers: VerifyHandlers) => void;
+  /** False for view-only members: the server refuses the check, which is not a failed bot. */
+  autoVerify: boolean;
 }) {
-  const { scopeKey, credentialsStatus, botToken, chatId, settingsVersion, runVerify } = options;
+  const { scopeKey, credentialsStatus, botToken, chatId, settingsVersion, runVerify, autoVerify } =
+    options;
   const [connectionOk, setConnectionOk] = React.useState<boolean | null>(null);
   const [connectionLabels, setConnectionLabels] = React.useState<TelegramConnectionLabels>({});
   const [connectPending, setConnectPending] = React.useState(false);
@@ -145,7 +148,7 @@ export function useTelegramModuleConnection(options: {
   }, [botToken, chatId, credentialsStatus, savedOnServer]);
 
   React.useEffect(() => {
-    if (!savedOnServer || !credentialsComplete(botToken, chatId)) return;
+    if (!autoVerify || !savedOnServer || !credentialsComplete(botToken, chatId)) return;
 
     const serverToken = credentialsStatus?.botToken ?? '';
     const serverChat = credentialsStatus?.chatId ?? '';
@@ -164,6 +167,7 @@ export function useTelegramModuleConnection(options: {
 
     triggerVerify({ silent: true });
   }, [
+    autoVerify,
     botToken,
     chatId,
     credentialsStatus?.botToken,

@@ -2,7 +2,7 @@
 title: 'Help & Support UI/UX review — org, property and parking mounts'
 status: active
 tags: [ux, ui, help-support, tickets, faqs, guides, review, qa, e2e, property, parking, org]
-updated: 2026-12-15
+updated: 2027-01-02
 ---
 
 # Help & Support UI/UX review — org, property and parking mounts

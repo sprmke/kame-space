@@ -8,11 +8,13 @@ import {
   getLastTenantKind,
   parkingBookingDetailPath,
   parkingInboxPath,
+  orgPlansPath,
   parkingNotificationsPath,
   propertyInboxPath,
   propertyNotificationsPath,
   propertySectionPath,
 } from '@/features/dashboard/org/lib/tenantPaths';
+import type { PropertySection } from '@/features/dashboard/team/lib/propertyPermissions';
 
 type NotificationLike = {
   type?: string | null;
@@ -29,6 +31,17 @@ export const CHANNEL_SYNC_OPEN_PARAM = 'channelSync';
 export function propertyChannelSyncPath(orgSlug: string, propertySlug: string): string {
   return `${propertySectionPath(orgSlug, propertySlug, 'pricing')}?${CHANNEL_SYNC_OPEN_PARAM}=1`;
 }
+
+const PROPERTY_SECTION_BY_TYPE: Partial<Record<string, PropertySection>> = {
+  review_received: 'reviews',
+  review_due: 'reviews',
+  review_response_received: 'reviews',
+  smart_pricing_updated: 'pricing',
+  maintenance_guest_reported: 'maintenance',
+  analytics_review_updated: 'analytics',
+  property_settings_copied: 'settings',
+  booking_receipt_uploaded: 'finance',
+};
 
 export type NotificationPathScope = {
   orgSlug: string | null;
@@ -102,6 +115,14 @@ export function resolveNotificationPath(
     }
   }
 
+  const section = notification.type ? PROPERTY_SECTION_BY_TYPE[notification.type] : undefined;
+
+  // Review emitters send a booking id, but the host reads and answers on Reviews.
+  if (section === 'reviews' && notification.property_id) {
+    const slug = propertySlugById.get(notification.property_id);
+    if (slug) return propertySectionPath(orgSlug, slug, section);
+  }
+
   if (notification.booking_id && notification.property_id) {
     const slug = propertySlugById.get(notification.property_id);
     if (slug) return bookingDetailPath(orgSlug, slug, notification.booking_id);
@@ -112,6 +133,10 @@ export function resolveNotificationPath(
     if (slug) return parkingBookingDetailPath(orgSlug, slug, notification.booking_id);
   }
 
+  if (notification.type === 'billing_notice') {
+    return `${orgPlansPath(orgSlug)}?tab=billing`;
+  }
+
   // Calendar sync rows have property_id but no booking/conversation.
   if (
     notification.property_id &&
@@ -119,6 +144,11 @@ export function resolveNotificationPath(
   ) {
     const slug = propertySlugById.get(notification.property_id);
     if (slug) return propertyChannelSyncPath(orgSlug, slug);
+  }
+
+  if (section && notification.property_id) {
+    const slug = propertySlugById.get(notification.property_id);
+    if (slug) return propertySectionPath(orgSlug, slug, section);
   }
 
   return null;

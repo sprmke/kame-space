@@ -87,7 +87,12 @@ export function TelegramChatSettingsCard({ embedded: _embedded = true }: { embed
     }
   }, [draft, markDraftSaved, update]);
 
-  useUnsavedChangesGuard({ isDirty, onSave: persistSettings, enabled: !templatesOpen });
+  useUnsavedChangesGuard({
+    isDirty,
+    onSave: persistSettings,
+    onDiscard: discardDraft,
+    enabled: !templatesOpen,
+  });
 
   return (
     <TelegramSettingsModuleGate

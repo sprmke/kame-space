@@ -7,11 +7,16 @@ import {
   telegramVerifySucceeded,
 } from '@/features/dashboard/bookings/components/telegram-notifications/telegramCredentials';
 import { useTelegramNotificationsGlobalBot } from '@/features/dashboard/bookings/components/telegram-notifications/TelegramNotificationsGlobalBotContext';
+import { useTelegramNotificationsSettingsEditable } from '@/features/dashboard/bookings/components/telegram-notifications/TelegramNotificationsSettingsContext';
 import type { PropertyTelegramCredentialsStatus } from '@/features/dashboard/bookings/hooks/useAppSettings';
 import { useTelegramCredentialAutoSave } from '@/features/dashboard/bookings/hooks/useTelegramCredentialAutoSave';
 import { useTelegramCredentialFields } from '@/features/dashboard/bookings/hooks/useTelegramCredentialFields';
 import { useTelegramModuleConnection } from '@/features/dashboard/bookings/hooks/useTelegramModuleConnection';
 import type { TelegramEnvVerifyDto } from '@/features/dashboard/bookings/lib/telegramEnvVerify';
+import {
+  rebaseTelegramDraft,
+  telegramCronSyncFailed,
+} from '@/features/dashboard/bookings/lib/telegramSettingsDraft';
 import { assetScopeKey, useAdminAssetScope } from '@/features/dashboard/org/lib/adminAssetScope';
 import { handleAiMutationError, isAiQuotaError } from '@/features/dashboard/org/lib/aiQuotaToast';
 import { useUpgradeModal } from '@/features/dashboard/plans/components/UpgradeModalProvider';
@@ -48,6 +53,9 @@ function telegramDraftSnapshot(dto: TelegramSettingsDtoBase | null) {
   return JSON.stringify(rest);
 }
 
+/** Failed schedule syncs, kept past unmount so reopening Manage still retries them. */
+const pendingCronSyncs = new Set<string>();
+
 export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsDtoBase>(config: {
   useSettings: () => {
     data?: TDto;
@@ -72,18 +80,52 @@ export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsD
   const { open: openUpgradeModal } = useUpgradeModal();
   const [draft, setDraft] = React.useState<TDto | null>(null);
   const [baseline, setBaseline] = React.useState<TDto | null>(null);
+  const [, setCronSyncVersion] = React.useState(0);
+  const settingsEditable = useTelegramNotificationsSettingsEditable();
   const { botToken, setBotToken, chatId, setChatId } = useTelegramCredentialFields(
     data?.credentials,
     globalBot.token
   );
   const saveCredentials = useTelegramCredentialAutoSave(botToken, chatId, update);
 
+  const draftRef = React.useRef(draft);
+  draftRef.current = draft;
+  const baselineRef = React.useRef(baseline);
+  baselineRef.current = baseline;
+
+  const previousScopeRef = React.useRef(scopeKey);
   React.useEffect(() => {
-    if (data) {
+    if (!data) return;
+    const scopeChanged = previousScopeRef.current !== scopeKey;
+    if (scopeChanged) {
+      previousScopeRef.current = scopeKey;
       setDraft(data);
       setBaseline(data);
+      return;
     }
-  }, [data]);
+    const currentDraft = draftRef.current;
+    const currentBaseline = baselineRef.current;
+    if (!currentDraft || !currentBaseline) {
+      setDraft(data);
+      setBaseline(data);
+      return;
+    }
+    setDraft(rebaseTelegramDraft(currentDraft, currentBaseline, data));
+    setBaseline(data);
+  }, [data, scopeKey]);
+
+  const cronSyncKey = `${scopeKey}:${verify.action}`;
+  const cronSyncPending = pendingCronSyncs.has(cronSyncKey);
+  const recordCronSyncResult = React.useCallback(
+    (result: unknown) => {
+      const failed = telegramCronSyncFailed(result);
+      if (failed) pendingCronSyncs.add(cronSyncKey);
+      else pendingCronSyncs.delete(cronSyncKey);
+      setCronSyncVersion((version) => version + 1);
+      return failed;
+    },
+    [cronSyncKey]
+  );
 
   const isDirty = React.useMemo(
     () => telegramDraftSnapshot(draft) !== telegramDraftSnapshot(baseline),
@@ -141,6 +183,7 @@ export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsD
     chatId,
     settingsVersion: dataUpdatedAt ?? 0,
     runVerify,
+    autoVerify: settingsEditable,
   });
 
   const busy = isLoading || update.isPending || connectPending;
@@ -185,10 +228,13 @@ export function useTelegramNotificationModuleBase<TDto extends TelegramSettingsD
 
   return {
     draft,
+    baseline,
     setDraft,
     isDirty,
     discardDraft,
     markDraftSaved,
+    cronSyncPending,
+    recordCronSyncResult,
     botToken,
     setBotToken,
     chatId,

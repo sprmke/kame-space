@@ -201,6 +201,35 @@ Deno.test('parseNotificationPreferencesPayload rejects unknown groups and bad ti
   assertEquals(parseNotificationPreferencesPayload({ quietHoursTimezone: 'Mars/Base' }).ok, false);
 });
 
+Deno.test('parseNotificationPreferencesPatch accepts only provided fields', async () => {
+  const { parseNotificationPreferencesPatch } = await import('./notificationPreferences.ts');
+  assertEquals(parseNotificationPreferencesPatch({ quietHoursEnabled: true }), {
+    ok: true,
+    value: { quietHoursEnabled: true },
+  });
+  assertEquals(
+    parseNotificationPreferencesPatch({
+      mutedGroups: ['inbox', 'inbox', 'finance'],
+      quietHoursEnd: '06:15',
+    }),
+    { ok: true, value: { mutedGroups: ['inbox', 'finance'], quietHoursEnd: '06:15' } }
+  );
+});
+
+Deno.test('parseNotificationPreferencesPatch rejects empty and invalid patches', async () => {
+  const { parseNotificationPreferencesPatch } = await import('./notificationPreferences.ts');
+  assertEquals(parseNotificationPreferencesPatch({}).ok, false);
+  assertEquals(
+    parseNotificationPreferencesPatch([] as unknown as Record<string, unknown>).ok,
+    false
+  );
+  assertEquals(parseNotificationPreferencesPatch({ mutedGroups: ['nope'] }).ok, false);
+  assertEquals(parseNotificationPreferencesPatch({ mutedGroups: 'inbox' }).ok, false);
+  assertEquals(parseNotificationPreferencesPatch({ quietHoursEnabled: 'yes' }).ok, false);
+  assertEquals(parseNotificationPreferencesPatch({ quietHoursStart: '9:00' }).ok, false);
+  assertEquals(parseNotificationPreferencesPatch({ quietHoursTimezone: 'Mars/Base' }).ok, false);
+});
+
 Deno.test('urgent guest help bypasses muted groups and quiet hours', () => {
   const night = prefs({
     mutedGroups: ['bookings', 'system'],

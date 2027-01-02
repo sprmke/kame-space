@@ -29,6 +29,7 @@ export function useTelegramChatSettings() {
   const scope = useAdminAssetScope();
   const scopeKey = assetScopeKey(scope);
   return useQuery({
+    staleTime: 60_000,
     queryKey: ['telegram-chat-settings', scopeKey],
     queryFn: () =>
       fetchTelegramSettings<TelegramChatSettingsDto>(

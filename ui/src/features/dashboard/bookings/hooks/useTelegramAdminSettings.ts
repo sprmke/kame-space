@@ -72,6 +72,7 @@ export function useTelegramAdminSettings() {
   const scope = useAdminAssetScope();
   const scopeKey = assetScopeKey(scope);
   return useQuery({
+    staleTime: 60_000,
     queryKey: ['telegram-admin-settings', scopeKey],
     queryFn: () =>
       fetchTelegramSettings<TelegramAdminSettingsDto>(

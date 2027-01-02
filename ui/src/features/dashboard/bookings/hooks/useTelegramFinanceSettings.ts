@@ -32,6 +32,8 @@ export function useTelegramFinanceSettings() {
   const scope = useAdminAssetScope();
   const scopeKey = assetScopeKey(scope);
   return useQuery({
+    staleTime: 0,
+    refetchOnMount: 'always',
     queryKey: ['telegram-finance-settings', scopeKey],
     queryFn: () =>
       fetchTelegramSettings<TelegramFinanceSettingsDto>(

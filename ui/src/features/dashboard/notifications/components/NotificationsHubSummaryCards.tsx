@@ -8,13 +8,14 @@ import { InfoHint } from '@/components/help/InfoHint';
 import { StatCard, StatCardGrid, StatCardSkeleton } from '@/components/shared/StatCard';
 
 function ratioValue(numerator: number, denominator: number): string {
-  return `${numerator}/${denominator}`;
+  return `${numerator} of ${denominator}`;
 }
 
 type Props = {
   unreadCount: number;
   summary: NotificationsUnreadSummary | undefined;
   activityLoading?: boolean;
+  activityError?: boolean;
   telegram: TelegramHubStats;
   onFocusActivity?: () => void;
   onFocusTelegram?: () => void;
@@ -22,7 +23,7 @@ type Props = {
 
 const NOTIFICATIONS_METRICS = [
   { title: 'Unread', icon: Bell, hasHint: false },
-  { title: 'Messages', icon: MessageCircle, hasHint: false },
+  { title: 'Messages', icon: MessageCircle, hasHint: true },
   { title: 'Telegram on', icon: Send, hasHint: true },
   { title: 'Connected', icon: Link2, hasHint: true },
 ];
@@ -48,6 +49,7 @@ export function NotificationsHubSummaryCards({
   unreadCount,
   summary,
   activityLoading,
+  activityError = false,
   telegram,
   onFocusActivity,
   onFocusTelegram,
@@ -61,24 +63,36 @@ export function NotificationsHubSummaryCards({
 
   const inbox = summary?.inbox ?? 0;
   const { moduleCount, enabledCount, connectedCount } = telegram;
+  const activityValue = (value: number) => {
+    if (activityPending) return '…';
+    return activityError ? 'n/a' : String(value);
+  };
+  const telegramValue = (value: number) => (telegramPending ? '…' : ratioValue(value, moduleCount));
 
   return (
     <StatCardGrid className="lg:grid-cols-2 xl:grid-cols-4">
       <StatCard
         title="Unread"
-        value={String(unreadCount)}
+        value={activityValue(unreadCount)}
         icon={Bell}
         onClick={onFocusActivity}
       />
       <StatCard
         title="Messages"
-        value={String(inbox)}
+        value={activityValue(inbox)}
         icon={MessageCircle}
         onClick={onFocusActivity}
+        titleAdornment={
+          <InfoHint
+            label="Messages"
+            text={NOTIFICATIONS_HELP_COPY.messages.hint}
+            variant="metric"
+          />
+        }
       />
       <StatCard
         title="Telegram on"
-        value={ratioValue(enabledCount, moduleCount)}
+        value={telegramValue(enabledCount)}
         icon={Send}
         onClick={onFocusTelegram}
         titleAdornment={
@@ -91,7 +105,7 @@ export function NotificationsHubSummaryCards({
       />
       <StatCard
         title="Connected"
-        value={ratioValue(connectedCount, moduleCount)}
+        value={telegramValue(connectedCount)}
         icon={Link2}
         onClick={onFocusTelegram}
         titleAdornment={

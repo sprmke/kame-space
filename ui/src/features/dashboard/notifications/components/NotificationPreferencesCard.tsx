@@ -8,6 +8,7 @@ import { NOTIFICATIONS_HELP_COPY } from '@/features/dashboard/notifications/lib/
 
 import { InfoHint } from '@/components/help/InfoHint';
 import { NeedsConnectionHint } from '@/components/pwa/NeedsConnectionHint';
+import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useConnectivity } from '@/hooks/useConnectivity';
 
@@ -17,9 +18,10 @@ import { useConnectivity } from '@/hooks/useConnectivity';
  * (Manage sheet card) owns the border; this block stays flush inside it.
  */
 export function NotificationPreferencesCard() {
-  const { preferences, loading, saving, update } = useNotificationPreferences();
+  const { preferences, loading, saving, canEdit, error, refetch, update } =
+    useNotificationPreferences();
   const { connected, reason } = useConnectivity();
-  const disabled = !connected || saving;
+  const disabled = !connected || saving || !canEdit;
 
   const toggleGroup = (group: NotificationPreferenceGroup, enabled: boolean) => {
     const next = enabled
@@ -38,6 +40,26 @@ export function NotificationPreferencesCard() {
             <div key={row} className="bg-muted/70 h-7 animate-pulse rounded" />
           ))}
         </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div>
+        <p className="text-foreground text-[13px] font-semibold leading-tight sm:text-sm">
+          Push preferences
+        </p>
+        <p className="text-muted-foreground mt-1 text-sm">Could not load preferences.</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="mt-2 min-h-11 min-w-11"
+          onClick={() => void refetch()}
+        >
+          Retry
+        </Button>
       </div>
     );
   }

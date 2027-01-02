@@ -153,7 +153,12 @@ export function TelegramParkingSettingsCard() {
     }
   };
 
-  useUnsavedChangesGuard({ isDirty, onSave: persistSettings, enabled: !templatesOpen });
+  useUnsavedChangesGuard({
+    isDirty,
+    onSave: persistSettings,
+    onDiscard: discardDraft,
+    enabled: !templatesOpen,
+  });
 
   const onSendDraftPreview = (text: string) => {
     if (!text.trim()) {

@@ -55,6 +55,7 @@ export function useTelegramParkingSettings() {
   const scope = useAdminAssetScope();
   const scopeKey = assetScopeKey(scope);
   return useQuery({
+    staleTime: 60_000,
     queryKey: ['telegram-parking-settings', scopeKey],
     queryFn: () =>
       fetchTelegramSettings<TelegramParkingSettingsDto>(

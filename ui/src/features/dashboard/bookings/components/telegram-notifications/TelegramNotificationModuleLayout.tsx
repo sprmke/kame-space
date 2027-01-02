@@ -10,6 +10,7 @@ import type { PropertyTelegramCredentialsStatus } from '@/features/dashboard/boo
 import type { TelegramConnectionLabels } from '@/features/dashboard/bookings/lib/telegramConnectionLabels';
 
 import { FeatureAvailabilityButton } from '@/components/feature-availability/FeatureAvailabilityButton';
+import { useFeatureAvailability } from '@/lib/featureAvailability/useFeatureAvailability';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -58,6 +59,8 @@ export function TelegramNotificationModuleLayout({
   children,
 }: Props) {
   const settingsEditable = useTelegramNotificationsSettingsEditable();
+  const settingsFeature = useFeatureAvailability('notifications.telegram.settings');
+  const featureBlocked = !settingsFeature.available && !settingsFeature.isLoading;
   const fieldsLocked = disabled || !settingsEditable;
   const credentialsReady = telegramCredentialsReady(credentialsStatus, botToken, chatId);
   const canManage = enabled && connectionOk === true;
@@ -94,13 +97,14 @@ export function TelegramNotificationModuleLayout({
     </Button>
   );
 
-  const connectAction = settingsEditable ? (
-    connectButton
-  ) : (
-    <FeatureAvailabilityButton featureKey="notifications.telegram.settings">
-      {connectButton}
-    </FeatureAvailabilityButton>
-  );
+  const connectAction =
+    !settingsEditable && featureBlocked ? (
+      <FeatureAvailabilityButton featureKey="notifications.telegram.settings">
+        {connectButton}
+      </FeatureAvailabilityButton>
+    ) : (
+      connectButton
+    );
 
   return (
     <div className="space-y-4">

@@ -15,7 +15,7 @@ tags:
     production-readiness,
     caching,
   ]
-updated: 2026-12-28
+updated: 2027-01-02
 readiness: unverified
 launch_gate: A
 launch_blocker: true

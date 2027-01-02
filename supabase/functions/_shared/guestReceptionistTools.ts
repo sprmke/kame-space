@@ -1085,6 +1085,7 @@ export async function executeGuestReceptionistTool(input: {
       createNotification({
         organizationId: orgId,
         propertyId,
+        conversationId,
         type: 'guest_request_submitted',
         title: 'Guest submitted a booking inquiry',
         body: `${checkIn} to ${checkOut}, ${guestCount} guest${guestCount === 1 ? '' : 's'}${propertyRow?.name ? ` - ${propertyRow.name}` : ''}`,
@@ -1170,6 +1171,7 @@ export async function executeGuestReceptionistTool(input: {
       createNotification({
         organizationId: orgId,
         propertyId,
+        conversationId,
         type: 'guest_request_submitted',
         title:
           requestType === 'early_checkin'

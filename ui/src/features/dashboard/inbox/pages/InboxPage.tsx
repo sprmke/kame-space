@@ -118,6 +118,24 @@ export function InboxPage({
   });
   // `?search=` lets other screens (bookings list) open the inbox with the guest name typed in.
   const [searchInput, setSearchInput] = useState(() => searchParams.get('search') ?? '');
+  // A conversation opened by link stays selected even when it is not on the loaded page.
+  const deepLinkProtectedIdRef = useRef<string | null>(searchParams.get('conversationId'));
+  const selfWrittenConversationIdRef = useRef<string | null>(null);
+  const platformFilterRef = useRef(platformFilter);
+  platformFilterRef.current = platformFilter;
+  const syncingDeepLinkPlatformRef = useRef(false);
+  const firstFilterEffect = useRef(true);
+  useEffect(() => {
+    if (firstFilterEffect.current) {
+      firstFilterEffect.current = false;
+      return;
+    }
+    if (syncingDeepLinkPlatformRef.current) {
+      syncingDeepLinkPlatformRef.current = false;
+      return;
+    }
+    deepLinkProtectedIdRef.current = null;
+  }, [statusFilter, platformFilter, searchInput]);
   const debouncedSearchInput = useDebouncedValue(searchInput, 300);
   const search = debouncedSearchInput.trim();
   const inboxShellRef = useRef<HTMLDivElement | null>(null);
@@ -128,10 +146,22 @@ export function InboxPage({
   useAdminLayoutSuppressFab(isBelowLg && !!selectedId);
 
   useEffect(() => {
-    if (!conversationIdParam) return;
+    if (!conversationIdParam) {
+      selfWrittenConversationIdRef.current = null;
+      deepLinkProtectedIdRef.current = null;
+      return;
+    }
+    const selfWritten = selfWrittenConversationIdRef.current === conversationIdParam;
+    selfWrittenConversationIdRef.current = null;
+    if (!selfWritten) deepLinkProtectedIdRef.current = conversationIdParam;
     setSelectedId(conversationIdParam);
     setMobileShowConversation(true);
-    if (platformParam === 'web' || platformParam === 'facebook' || platformParam === 'instagram') {
+    if (
+      (platformParam === 'web' || platformParam === 'facebook' || platformParam === 'instagram') &&
+      platformParam !== platformFilterRef.current
+    ) {
+      syncingDeepLinkPlatformRef.current = true;
+      platformFilterRef.current = platformParam;
       setPlatformFilter(platformParam);
     }
   }, [conversationIdParam, platformParam]);
@@ -159,6 +189,8 @@ export function InboxPage({
     const next = new URLSearchParams(searchParams);
     next.set('conversationId', id);
     next.delete('messageId');
+    deepLinkProtectedIdRef.current = null;
+    selfWrittenConversationIdRef.current = id;
     setSearchParams(next, { replace: true });
   };
 
@@ -322,7 +354,11 @@ export function InboxPage({
   useEffect(() => {
     if (!splitPaneActive) return;
     if (threadsLoading && conversationIds.length === 0) return;
-    const nextId = resolveInboxAutoSelectId(conversationIds, selectedId);
+    const nextId = resolveInboxAutoSelectId(
+      conversationIds,
+      selectedId,
+      deepLinkProtectedIdRef.current !== null && deepLinkProtectedIdRef.current === selectedId
+    );
     if (!nextId || nextId === selectedId) return;
     selectConversation(nextId, { openMobile: false });
     // selectConversation closes over searchParams; ids + selection + layout are the real inputs.

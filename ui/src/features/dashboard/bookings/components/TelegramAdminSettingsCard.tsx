@@ -191,7 +191,7 @@ export function TelegramAdminSettingsCard({ embedded: _embedded = true }: { embe
       if (cronSync && cronSync.ok !== true) {
         toast.error(
           telegramScheduleSyncError(
-            'Hourly reminders could not be updated. Your other changes were saved.'
+            'Hourly reminders could not be updated. Your other changes were saved. Save again to retry.'
           )
         );
       }
@@ -202,7 +202,12 @@ export function TelegramAdminSettingsCard({ embedded: _embedded = true }: { embe
     }
   };
 
-  useUnsavedChangesGuard({ isDirty, onSave: persistSettings, enabled: !templatesOpen });
+  useUnsavedChangesGuard({
+    isDirty,
+    onSave: persistSettings,
+    onDiscard: discardDraft,
+    enabled: !templatesOpen,
+  });
 
   const onSendDraftPreview = (scenario: AdminDraftScenario, text: string) => {
     if (!text.trim()) {
