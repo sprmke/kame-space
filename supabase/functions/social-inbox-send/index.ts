@@ -41,6 +41,7 @@ import { withIdempotency } from '../_shared/idempotency.ts';
 import { jsonError, jsonSuccess, readJsonBody } from '../_shared/httpResponse.ts';
 import { featureUnavailableResponse } from '../_shared/featureAvailability.ts';
 import { serveAuthenticated } from '../_shared/serveEdge.ts';
+import { truncateUtf16Safe } from '../_shared/stringTruncate.ts';
 
 // `withIdempotency`: an `Idempotency-Key` (PWA offline-outbox replay) makes a
 // queued reply send at most once — the Meta send path is not otherwise replay-safe.
@@ -328,7 +329,7 @@ serveAuthenticated(
 
     await updateConversationAfterMessage(conv.id, {
       direction: 'outbound',
-      subject_preview: (template ? template.source.name : text).slice(0, 500),
+      subject_preview: truncateUtf16Safe(template ? template.source.name : text, 500),
       last_message_at: now,
       unread_delta: 0,
       aiHandoff: { clear_ai_handoff: true },

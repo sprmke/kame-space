@@ -4,13 +4,14 @@
 
 import { socialInboxDb } from './socialInboxDb.ts';
 import type { SocialMessageRow } from './socialInboxTypes.ts';
+import { truncateUtf16Safe } from './stringTruncate.ts';
 
 export const REPLY_PREVIEW_MAX = 200;
 
 export function buildReplyPreview(body: string | null | undefined): string {
   const trimmed = (body ?? '').trim().replace(/\s+/g, ' ');
   if (!trimmed) return '(attachment)';
-  return trimmed.length > REPLY_PREVIEW_MAX ? `${trimmed.slice(0, REPLY_PREVIEW_MAX)}…` : trimmed;
+  return trimmed.length > REPLY_PREVIEW_MAX ? `${truncateUtf16Safe(trimmed, REPLY_PREVIEW_MAX)}…` : trimmed;
 }
 
 export async function loadMessageInConversation(
@@ -202,7 +203,7 @@ export async function editMessageBody(
       await sb
         .from('social_conversations')
         .update({
-          subject_preview: trimmed.slice(0, 500),
+          subject_preview: truncateUtf16Safe(trimmed, 500),
           updated_at: now,
         })
         .eq('id', opts.conversationId);
@@ -266,7 +267,7 @@ async function refreshConversationSubjectPreview(conversationId: string): Promis
     .limit(1)
     .maybeSingle();
 
-  const preview = latest?.body_text?.trim().slice(0, 500) ?? '';
+  const preview = truncateUtf16Safe(latest?.body_text?.trim() ?? '', 500);
   await sb
     .from('social_conversations')
     .update({

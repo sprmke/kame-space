@@ -116,7 +116,9 @@ where status = 'dead' and id = '<row id>';
 ```
 
 The next worker tick picks it up. The write is idempotent, so a replay cannot duplicate a
-message.
+message. Rows that went dead with `Empty or invalid json` were caused by the old preview
+truncation splitting an emoji or styled character across the 500-unit boundary; they can be
+replayed after the `truncateUtf16Safe` fix is deployed.
 
 ### Forcing a reconcile now
 

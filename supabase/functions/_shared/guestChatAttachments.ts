@@ -3,6 +3,7 @@
  */
 
 import type { NormalizedInboxAttachment } from './inboxAttachments.ts';
+import { truncateUtf16Safe } from './stringTruncate.ts';
 
 const MAX_ATTACHMENTS = 4;
 const BUCKET_SEGMENT = '/guest-chat-attachments/';
@@ -12,7 +13,7 @@ export function buildMessagePreview(
   attachments: NormalizedInboxAttachment[]
 ): string {
   const trimmed = text?.trim();
-  if (trimmed) return trimmed.slice(0, 500);
+  if (trimmed) return truncateUtf16Safe(trimmed, 500);
   if (attachments.length > 0) return '(attachment)';
   return '';
 }
@@ -31,7 +32,7 @@ export function parseGuestWebChatAttachments(raw: unknown): NormalizedInboxAttac
     out.push({
       kind,
       url,
-      label: typeof row.label === 'string' ? row.label.slice(0, 200) : undefined,
+      label: typeof row.label === 'string' ? truncateUtf16Safe(row.label, 200) : undefined,
     });
     if (out.length >= MAX_ATTACHMENTS) break;
   }

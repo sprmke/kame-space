@@ -10,10 +10,11 @@ import { resolvePublicGuestAppOrigin } from './publicAppOrigin.ts';
 import { escapeHtml, loadEmailTemplate, replacePlaceholders } from './renderEmailHtml.ts';
 import { socialInboxDb } from './socialInboxDb.ts';
 import { sendResendEmail } from './sendResendEmail.ts';
+import { truncateUtf16Safe } from './stringTruncate.ts';
 
 function previewFromMessage(bodyText: string | null, attachments: unknown): string {
   const trimmed = bodyText?.trim();
-  if (trimmed) return trimmed.length > 280 ? `${trimmed.slice(0, 280)}…` : trimmed;
+  if (trimmed) return trimmed.length > 280 ? `${truncateUtf16Safe(trimmed, 280)}…` : trimmed;
   if (parseInboxAttachmentPreviews(attachments).length > 0) return '(attachment)';
   return 'New message';
 }
