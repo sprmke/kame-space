@@ -271,10 +271,28 @@ covers both:
 PREVIEW_URL=https://kamespace.com bun run verify:deployed-preview
 ```
 
-`.github/workflows/web-probe.yml` runs it after every push to `main` (eight attempts, one
-minute apart, so a probe never fails on the ~2 minute window right at promote where the new
-`index.html` is live but some of its chunks still 404 at the edge). Checks added for these
-failures:
+`.github/workflows/web-probe.yml` runs it after every push to `main`. It first waits until
+kamespace.com serves that exact commit (`scripts/deploy/wait-for-production-deploy.mjs`), so the
+probe never checks the previous build. Releases take 5 to 7 minutes to go live. While it waits,
+an older build, a 404 or a network error all mean "not yet". After 15 minutes the job fails.
+That timeout is also how a failed Vercel build shows up, and a build Vercel skipped because a
+newer push was queued; the Vercel dashboard says which one it was.
+
+Then it probes up to eight times, one minute apart, so a probe never fails on the ~2 minute
+window right at promote where the new `index.html` is live but some of its chunks still 404 at
+the edge. The `seo-audit` job waits the same way before its crawl. Manual and weekly runs skip
+the wait and check whatever is live.
+
+Each release has its own run, and a later push does not cancel it. The probe and the crawl count
+only when kamespace.com served this release's commit before and after them
+(`scripts/deploy/on-live-release.sh`). When the site moved to another commit during the checks,
+by a newer release or a rollback, the run ends as superseded with a notice and does not fail.
+
+The site is the only signal: every build carries its commit ID in the entry script, and
+`scripts/deploy/assert-release-in-entry.mjs` fails CI when it is no longer there. No GitHub
+deployment or Vercel token is read.
+
+Checks added for these failures:
 
 | Check           | Fails when                                                                       |
 | --------------- | -------------------------------------------------------------------------------- |
