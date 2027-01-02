@@ -1,7 +1,7 @@
 ---
 description: >-
-  Finished work must land on develop in the same session: open a PR, report it, merge when
-  green, delete the branch. No finished feature left on an unmerged branch.
+  Finished work must land on develop in the same session: open a PR, take it through
+  every gate, let the merge steward merge it, delete the branch. No finished feature left on an unmerged branch.
 alwaysApply: true
 ---
 
@@ -34,7 +34,7 @@ A branch is done only when **all** of these are true:
 4. CI green (`bun run ci:quality` locally at minimum).
    4a. If the PR changes UI/UX, the body has before and after screenshots
    (`ui-pr-screenshots.mdc`).
-5. Merged, **after the user approves the merge**.
+5. Merged by the merge steward, or reported as waiting for the owner's yes when the steward says so.
 6. The branch is deleted, local and remote.
 
 ## At the end of every task
@@ -42,7 +42,9 @@ A branch is done only when **all** of these are true:
 1. `git status` — uncommitted work is **not** done. Commit it or say why it is intentionally left.
 2. If you are on a feature branch, open the PR and report the URL. Do not silently switch back to
    `develop` and leave the branch behind.
-3. Do not merge on your own initiative. Ask, then merge when told.
+3. Do not stop to ask for a merge. Take the PR through every gate; the merge steward merges it once its proof
+   holds, and asks the owner itself when the change needs a yes. The steward decides which,
+   so do not guess it from the files. Never merge by hand.
 4. After the merge, delete the branch:
    `git branch -d <name>` and `git push origin --delete <name>`.
 
