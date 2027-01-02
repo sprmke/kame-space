@@ -785,6 +785,15 @@ Yes. Use the paperclip next to the message box for a photo or PDF, up to three f
 
 It reads your live dashboard data and the help guides for the page you are on. It should say when it cannot find an answer instead of guessing. If it is unsure, open the relevant page or file a ticket.
 
+### What if the AI assistant says it is busy?
+
+- category: AI Assistant
+- audience: host
+- source: docs/guides/routes/org/assistant.md
+- order: 40
+
+Wait a minute, then tap Retry, or send your message again if you do not see it or you attached a file. If you asked for a change, check the page first so you do not ask for it twice.
+
 ### Can I connect my own AI agent to Kame Space?
 
 - category: AI Assistant
