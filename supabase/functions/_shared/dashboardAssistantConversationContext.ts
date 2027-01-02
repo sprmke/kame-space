@@ -25,8 +25,11 @@ export type ConversationMessageRow = {
 };
 
 const MAX_PRIOR_MESSAGES = 16;
+const MAX_CHECKED_PLANS = 100;
 const MAX_SUMMARY_CHARS = 1800;
 const MAX_ASSISTANT_SNIPPET = 320;
+/** Shared by the steps of a plan, so a long first step leaves room for the others. */
+const MAX_PLAN_SNIPPET = 220;
 
 function asText(value: unknown): string {
   if (value == null) return '';
@@ -44,6 +47,15 @@ export function assistantBlocksToSnippet(blocks: unknown): string {
       parts.push(asText(rec.text));
     } else if (rec.type === 'action_confirmation' && asText(rec.summary)) {
       parts.push(asText(rec.summary));
+    } else if (rec.type === 'action_plan' && Array.isArray(rec.steps)) {
+      const offer = rec.status === 'cancelled' ? 'Cancelled by the host' : 'Offered for review';
+      const steps = (rec.steps as Array<{ summary?: unknown } | null>)
+        .map((step) => asText(step?.summary))
+        .filter(Boolean);
+      const room = Math.floor(MAX_PLAN_SNIPPET / Math.max(steps.length, 1));
+      if (steps.length) {
+        parts.push(`${offer}: ${steps.map((step) => step.slice(0, room)).join('; ')}.`);
+      }
     } else if (rec.type === 'stepper' && asText(rec.title)) {
       parts.push(asText(rec.title));
     } else if (rec.type === 'stat_list' && asText(rec.title)) {
@@ -98,6 +110,8 @@ export function assistantBlocksToSnippet(blocks: unknown): string {
   return `${joined.slice(0, MAX_ASSISTANT_SNIPPET - 1)}…`;
 }
 
+const CHECKED_BLOCKS = new Set(['text', 'callout', 'action_confirmation']);
+
 function messageSnippet(row: ConversationMessageRow): string {
   if (row.role === 'user') {
     const text = asText(row.content_text);
@@ -105,13 +119,12 @@ function messageSnippet(row: ConversationMessageRow): string {
     if (text && attachmentNote) return `${text}\n${attachmentNote}`;
     return text || attachmentNote;
   }
-  const fromText = asText(row.content_text);
-  if (fromText) {
-    return fromText.length <= MAX_ASSISTANT_SNIPPET
-      ? fromText
-      : `${fromText.slice(0, MAX_ASSISTANT_SNIPPET - 1)}…`;
-  }
-  return assistantBlocksToSnippet(row.blocks);
+  // Not `content_text`: on an older row it can hold a draft the safety check refused.
+  const blocks = Array.isArray(row.blocks) ? row.blocks : [];
+  const said = blocks.filter((block) => CHECKED_BLOCKS.has(block?.type));
+  const plans = blocks.filter((block) => block?.type === 'action_plan');
+  const checked = plans.length > 0 ? [...said.slice(-1), ...said.slice(0, -1), ...plans] : said;
+  return assistantBlocksToSnippet(checked) || assistantBlocksToSnippet(blocks);
 }
 
 function attachmentPathsNote(attachments: unknown): string {
@@ -248,6 +261,34 @@ export function collectKnownFacts(messages: readonly ConversationMessageRow[]): 
   return capEntityRefs(dedupeEntityRefs(all));
 }
 
+/** Leaves out plan cards this conversation has no plan for: a model could write one before the server
+ * stopped it, and the next turn would quote it as a real offer. When the plans cannot be read, no
+ * plan card is quoted and the rest of the chat still is. */
+async function withRealPlans(
+  // deno-lint-ignore no-explicit-any
+  sb: any,
+  conversationId: string,
+  messages: ConversationMessageRow[]
+): Promise<ConversationMessageRow[]> {
+  const isPlan = (block: { type?: unknown } | null) => block?.type === 'action_plan';
+  const blocksOf = (row: ConversationMessageRow) => (Array.isArray(row.blocks) ? row.blocks : []);
+  if (!messages.some((row) => blocksOf(row).some(isPlan))) return messages;
+  const { data, error } = await sb
+    .from('ai_dashboard_assistant_action_plans')
+    .select('id')
+    .eq('conversation_id', conversationId)
+    .order('created_at', { ascending: false })
+    .limit(MAX_CHECKED_PLANS);
+  if (error) {
+    console.warn('[conversation-context] could not check the plans of this chat:', error.message);
+  }
+  const real = new Set((data ?? []).map((plan: { id: string }) => plan.id));
+  return messages.map((row) => ({
+    ...row,
+    blocks: blocksOf(row).filter((block) => !isPlan(block) || real.has(block.planId)),
+  }));
+}
+
 /**
  * Load prior messages for this conversation (excludes the current user row when provided).
  */
@@ -271,10 +312,11 @@ export async function loadConversationContext(
   }
 
   const excludeId = options?.excludeMessageId ?? null;
-  const recent = ((data ?? []) as ConversationMessageRow[])
+  const rows = ((data ?? []) as ConversationMessageRow[])
     .filter((row) => !excludeId || row.id !== excludeId)
     .reverse()
     .slice(-MAX_PRIOR_MESSAGES);
+  const recent = await withRealPlans(sb, conversationId, rows);
 
   return {
     summary: buildConversationSummary(recent),

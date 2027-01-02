@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ASSISTANT_ROUTE_LABELS,
   assistantRouteSectionLabel,
+  isInAppHref,
   isOpenableAssistantHref,
 } from '@/features/dashboard/ai-assistant/lib/assistantRoutes';
 
@@ -55,5 +56,23 @@ describe('assistant route mirror', () => {
     expect(isOpenableAssistantHref('//evil.test')).toBe(false);
     expect(isOpenableAssistantHref('/admin/orgs')).toBe(false);
     expect(isOpenableAssistantHref('/org/a b')).toBe(false);
+  });
+});
+
+describe('isInAppHref', () => {
+  it('takes paths inside the app only', () => {
+    for (const href of ['/org/kame/property/loft', '/help?topic=gcash#fees', '/']) {
+      expect(isInAppHref(href)).toBe(true);
+    }
+    for (const href of [
+      'https://evil.example',
+      '//evil.example',
+      '/\\evil.example',
+      '/\t/evil.example',
+      'javascript:alert(1)',
+      '',
+    ]) {
+      expect(isInAppHref(href)).toBe(false);
+    }
   });
 });

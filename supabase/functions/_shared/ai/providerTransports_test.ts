@@ -571,6 +571,30 @@ Deno.test('transport - a 2xx body cut off by the attempt timeout is a timeout', 
   });
 });
 
+Deno.test('transport - only an attempt that ran for its whole timeout counts as hung', async () => {
+  const call = async (timeoutMs: number, deadlineMs: number, first?: Response) => {
+    const answers = first ? [first] : [];
+    globalThis.fetch = ((_url: string, init: RequestInit) => {
+      const answer = answers.shift();
+      if (answer) return Promise.resolve(answer);
+      return new Promise((_, reject) =>
+        init.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+      );
+    }) as typeof fetch;
+    const deadlineAt = Date.now() + deadlineMs;
+    const err = await assertRejects(
+      () => chatCompletion('groq', ['gq'], {}, { timeoutMs, deadlineAt }),
+      AiProviderError
+    );
+    return [err.code, err.hung];
+  };
+  await withEnv({}, async () => {
+    assertEquals(await call(40, 60), ['timeout', true]);
+    const busy = new Response('{}', { status: 503, headers: { 'retry-after': '0.05' } });
+    assertEquals(await call(100, 120, busy), ['timeout', false]);
+  });
+});
+
 Deno.test('transport - a 2xx body cut off by the caller is aborted', async () => {
   await withEnv({}, async () => {
     stubHangingBody();

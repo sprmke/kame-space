@@ -3,6 +3,7 @@
  * Mirror: ui/src/features/dashboard/ai-assistant/lib/assistantStream.ts
  */
 
+import { AiProviderError } from './ai/llmTransport.ts';
 import { corsHeaders } from './cors.ts';
 import type { ChatBlock } from './dashboardAssistantSafetyGuard.ts';
 import type { LatencyBreakdown } from './dashboardAssistantTurnTiming.ts';
@@ -147,6 +148,7 @@ export class AssistantTurnAbortedError extends Error {
 export function isAssistantTurnAbortedError(err: unknown): boolean {
   return (
     err instanceof AssistantTurnAbortedError ||
-    (err instanceof Error && err.name === 'AssistantTurnAbortedError')
+    (err instanceof Error && err.name === 'AssistantTurnAbortedError') ||
+    (err instanceof AiProviderError && err.code === 'aborted')
   );
 }

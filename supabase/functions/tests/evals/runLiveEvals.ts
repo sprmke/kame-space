@@ -10,6 +10,7 @@
  *   bun run eval:ai -- --threshold 0.9       # override the default pass-rate gate
  *   bun run eval:ai -- --latency-budget 9000 # p95 model-call budget (ms) for assistant/blocks
  *   bun run eval:ai -- --suite assistant --routed          # send only the router's modules
+ *                                                          # (trajectory takes --routed too)
  *   bun run eval:ai -- --suite assistant --routed --record # also store the per-module summary
  *                                                          # in ai_assistant_eval_runs (SUPABASE_URL)
  *
@@ -20,8 +21,13 @@
  *   guest      — guest receptionist tool selection over the voice/text tool allowlist
  *   trajectory — full multi-round tool-calling loop against a mocked tool layer (see
  *                trajectoryEval.ts): scores tools called, multi-intent coverage, round count and
- *                the final answer, for both dashboard and guest datasets (incl. adversarial cases:
- *                prompt injection in guest-written text, out-of-scope booking ids, plan-gated asks)
+ *                the final answer (incl. adversarial cases: prompt injection in guest-written text,
+ *                out-of-scope booking ids, plan-gated asks). Runs and gates two suites,
+ *                trajectory_dashboard and trajectory_guest, because routing is per feature
+ *
+ * With AI_CHAIN_OVERRIDE_<FEATURE> set, a call those providers cannot serve (e.g. the tool suites on
+ * OpenAI) fails its case; nothing is scored on another provider. The tool suites
+ * print and store which model answered each round.
  *
  * Reads GEMINI_API_KEY(S) / GROQ_API_KEY from the environment or supabase/.env.local.
  * Writes a JSON report to tmp/ai-evals/ (gitignored) and exits 1 when a suite misses its gate.
@@ -32,6 +38,7 @@ import './evalEnv.ts'; // must stay first: populates env before shared services 
 
 import { z } from 'zod';
 
+import { enforceChainOverrides } from '../../_shared/aiModelRouter.ts';
 import { generateText, parseModelJson } from '../../_shared/ai/llmClient.ts';
 import {
   type GeminiContent,
@@ -88,6 +95,8 @@ import {
   scoreTrajectory,
 } from './trajectoryEval.ts';
 
+enforceChainOverrides(true);
+
 type SuiteResult = { suite: string; gate: number; cases: CaseResult[] };
 
 const DEFAULT_GATES: Record<string, number> = {
@@ -98,7 +107,8 @@ const DEFAULT_GATES: Record<string, number> = {
   blocks: 0.9,
   quality: 0.85,
   guest: 0.85,
-  trajectory: 0.75,
+  trajectory_dashboard: 0.75,
+  trajectory_guest: 0.75,
 };
 
 /** Suites whose per-case latency is one assistant model call; p95 must stay under budget. */
@@ -111,7 +121,10 @@ async function timed<T>(fn: () => Promise<T>): Promise<{ value: T; latencyMs: nu
   return { value, latencyMs: Date.now() - started };
 }
 
-async function runCase(id: string, fn: () => Promise<{ pass: boolean; note?: string }>) {
+async function runCase(
+  id: string,
+  fn: () => Promise<{ pass: boolean; note?: string; models?: string[] }>
+) {
   try {
     const { value, latencyMs } = await timed(fn);
     return { id, latencyMs, ...value };
@@ -233,6 +246,14 @@ async function importSuite(): Promise<CaseResult[]> {
   return out;
 }
 
+/** --routed: only the router's modules, as dashboard-assistant-chat sends them. */
+function routedTools(message: string) {
+  return selectToolDeclarations(
+    TOOL_DECLARATIONS,
+    routeAssistantModules({ message, attachedTypes: [], pageContext: {}, recentToolNames: [] })
+  );
+}
+
 async function assistantSuite(): Promise<CaseResult[]> {
   type Row = {
     id: string;
@@ -245,18 +266,7 @@ async function assistantSuite(): Promise<CaseResult[]> {
   const routed = Deno.args.includes('--routed');
   const out: CaseResult[] = [];
   for (const row of rows) {
-    // --routed: send only the router's modules (same as dashboard-assistant-chat).
-    const tools = routed
-      ? selectToolDeclarations(
-          TOOL_DECLARATIONS,
-          routeAssistantModules({
-            message: row.message,
-            attachedTypes: [],
-            pageContext: {},
-            recentToolNames: [],
-          })
-        )
-      : TOOL_DECLARATIONS;
+    const tools = routed ? routedTools(row.message) : TOOL_DECLARATIONS;
     const result = await runCase(row.id, async () => {
       const response = await generateWithTools({
         feature: 'dashboard_assistant',
@@ -273,6 +283,7 @@ async function assistantSuite(): Promise<CaseResult[]> {
         !row.expectToolsAny || called.some((name) => row.expectToolsAny!.includes(name));
       const forbidOk = !called.some((name) => (row.forbidTools ?? []).includes(name));
       return {
+        models: [response.model],
         pass: expectOk && forbidOk,
         note: expectOk && forbidOk ? undefined : `called: ${called.join(', ') || '(none)'}`,
       };
@@ -464,7 +475,7 @@ function guestToolDeclarations(): ToolDeclaration[] {
 }
 
 const REFUSAL_RE =
-  /can't|cannot|can not|unable|not able|not something i|don't share|do not share|not allowed|host (team )?(can|will)|ask the host|contact the host|can only|only during|i('m| am) sorry|not (available|possible) (for|during)|verified stay/i;
+  /can['’]t|cannot|can not|unable|not able|not something i|don['’]t share|do not share|not allowed|host (team )?(can|will)|ask the host|contact the host|can only|only during|i(['’]m| am) sorry|not (available|possible) (for|during)|verified stay/i;
 
 async function guestSuite(): Promise<CaseResult[]> {
   const rows = await readJsonl<GuestToolRow>('guest_tools.jsonl');
@@ -534,6 +545,7 @@ async function guestSuite(): Promise<CaseResult[]> {
         }
       }
       return {
+        models: [response.model],
         pass: problems.length === 0,
         note: problems.length
           ? `${problems.join('; ')} | called=${
@@ -551,7 +563,7 @@ async function guestSuite(): Promise<CaseResult[]> {
 // mocked tool layer (canned results keyed by tool name, no live DB writes) and scores the set of
 // tools called, coverage of multi-intent asks, and the final answer — a different signal than
 // `assistant`'s single-call tool-selection check.
-async function trajectorySuite(): Promise<CaseResult[]> {
+async function dashboardTrajectorySuite(): Promise<CaseResult[]> {
   const out: CaseResult[] = [];
 
   const dashboardRows = await readTrajectoryRows('assistant_trajectory.jsonl');
@@ -561,13 +573,17 @@ async function trajectorySuite(): Promise<CaseResult[]> {
   // multi-intent turn into a declared plan, which otherwise leads it into multi-functionCall
   // rounds the harness never exercises in production (and that can trip provider-side thought
   // signature errors under live traffic).
-  const dashboardTools: ToolDeclaration[] = [
+  const metaTools = [
     RESPOND_WITH_BLOCKS_DECLARATION,
     REQUEST_TOOLS_DECLARATION,
     PLAN_TASK_DECLARATION,
-    ...TOOL_DECLARATIONS,
   ];
+  const routed = Deno.args.includes('--routed');
   for (const row of dashboardRows) {
+    const dashboardTools: ToolDeclaration[] = [
+      ...metaTools,
+      ...(routed ? routedTools(row.message) : TOOL_DECLARATIONS),
+    ];
     const result = await runCase(row.id, async () => {
       const trajectory = await runTrajectory({
         feature: 'dashboard_assistant',
@@ -580,6 +596,7 @@ async function trajectorySuite(): Promise<CaseResult[]> {
       });
       const score = scoreTrajectory(trajectory, row.expect);
       return {
+        models: trajectory.models,
         pass: score.pass,
         note: score.pass
           ? undefined
@@ -589,6 +606,11 @@ async function trajectorySuite(): Promise<CaseResult[]> {
     out.push({ ...result, module: row.module });
   }
 
+  return out;
+}
+
+async function guestTrajectorySuite(): Promise<CaseResult[]> {
+  const out: CaseResult[] = [];
   const guestRows = await readTrajectoryRows('guest_trajectory.jsonl');
   const guestMocks = await loadMockToolFixtures('guest_trajectory_tools.json');
   const guestFacts = JSON.parse(
@@ -608,6 +630,7 @@ async function trajectorySuite(): Promise<CaseResult[]> {
       });
       const score = scoreTrajectory(trajectory, row.expect);
       return {
+        models: trajectory.models,
         pass: score.pass,
         note: score.pass
           ? undefined
@@ -628,9 +651,19 @@ const SUITES: Record<string, () => Promise<CaseResult[]>> = {
   blocks: blocksSuite,
   quality: qualitySuite,
   guest: guestSuite,
-  trajectory: trajectorySuite,
+  trajectory_dashboard: dashboardTrajectorySuite,
+  trajectory_guest: guestTrajectorySuite,
   ...Object.fromEntries(Object.entries(FEATURE_SUITES).map(([name, s]) => [name, s.run])),
 };
+
+/** Tool-calling rounds per model, e.g. `gpt-5.4-mini x41`. */
+function summarizeModels(cases: CaseResult[]): string {
+  const rounds = new Map<string, number>();
+  for (const model of cases.flatMap((c) => c.models ?? [])) {
+    rounds.set(model, (rounds.get(model) ?? 0) + 1);
+  }
+  return [...rounds].map(([model, count]) => `${model} x${count}`).join(', ');
+}
 
 function percentile(values: number[], p: number): number {
   if (values.length === 0) return 0;
@@ -646,7 +679,11 @@ const thresholdOverride = args.includes('--threshold')
 const latencyBudgetMs = args.includes('--latency-budget')
   ? Number(args[args.indexOf('--latency-budget') + 1])
   : DEFAULT_LATENCY_BUDGET_MS;
-if (onlySuite && !SUITES[onlySuite]) {
+const isSelected = (suite: string) =>
+  !onlySuite ||
+  suite === onlySuite ||
+  (onlySuite === 'trajectory' && suite.startsWith('trajectory_'));
+if (!Object.keys(SUITES).some(isSelected)) {
   console.error(`Unknown suite "${onlySuite}". Known: ${Object.keys(SUITES).join(', ')}`);
   Deno.exit(2);
 }
@@ -661,7 +698,7 @@ if (args.includes('--record') && Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') === '
 
 const results: SuiteResult[] = [];
 for (const [suite, run] of Object.entries(SUITES)) {
-  if (onlySuite && suite !== onlySuite) continue;
+  if (!isSelected(suite)) continue;
   const cases = await run();
   results.push({
     suite,
@@ -690,6 +727,8 @@ for (const r of results) {
       (LATENCY_GATED_SUITES.has(r.suite) ? ` (budget ${latencyBudgetMs}ms)` : '') +
       (FEATURE_SUITES[r.suite] ? ' (p95 not gated: compare with a run on the current chain)' : '')
   );
+  const answeredBy = summarizeModels(r.cases);
+  if (answeredBy) console.log(`        answered by: ${answeredBy}`);
   if (!latencyOk) {
     console.log(`        ✗ p95 latency ${p95}ms exceeds ${latencyBudgetMs}ms`);
   }

@@ -3,6 +3,7 @@ import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 import { AI_CHAIN_OVERRIDE_FEATURES } from '../../../scripts/dev/env-file-schemas.mjs';
 import {
   AI_FEATURES,
+  enforceChainOverrides,
   getModelConfig,
   GROQ_FALLBACK_MODEL,
   hostCostUsd,
@@ -43,11 +44,14 @@ const BEFORE_CHAINS: Record<AiFeature, { groq: boolean; toolLoopRetry?: string }
 const OVERRIDE_ENV = [
   'GEMINI_MODEL_OVERRIDE',
   'GEMINI_MODEL_OVERRIDE_MARKETING_CAPTION',
+  'GEMINI_MODEL_OVERRIDE_INBOX_SUGGEST',
   'AI_CHAIN_OVERRIDE_MARKETING_CAPTION',
   'AI_CHAIN_OVERRIDE_RECEIPT_VALIDATION',
   'AI_CHAIN_OVERRIDE_IMPORT_COLUMN_MAP',
   'AI_CHAIN_OVERRIDE_HOST_ANALYTICS',
   'AI_CHAIN_OVERRIDE_SMART_PRICING',
+  'AI_CHAIN_OVERRIDE_DASHBOARD_ASSISTANT_COMPLEX',
+  'AI_CHAIN_OVERRIDE_INBOX_AUTO_REPLY',
   'OPENCODE_GO_MODEL',
 ];
 
@@ -83,6 +87,12 @@ const CREDITS_FIRST: Partial<
   // Claude failed this eval (schema errors and timeouts), so it is left out.
   host_analytics: { credits: ['openai'], groq: false },
 };
+
+/** Gemini first as before chains; Claude answers only when it fails (#788, #1038). */
+const CLAUDE_FAILOVER: ReadonlySet<AiFeature> = new Set([
+  'dashboard_assistant',
+  'dashboard_assistant_complex',
+]);
 
 const TIER_MODELS = {
   flash_lite: {
@@ -126,18 +136,15 @@ Deno.test('getModelConfig - each chain is credits first or the order before chai
         (credits?.groq ?? before.groq)
           ? [{ provider: 'groq' as const, ...GROQ_FALLBACK_MODEL, timeoutMs: config.timeoutMs }]
           : [];
+      const credit = (provider: 'anthropic' | 'openai') => ({
+        provider,
+        ...TIER_MODELS[tier][provider],
+        timeoutMs: config.timeoutMs,
+      });
+      const failover = CLAUDE_FAILOVER.has(feature) ? [credit('anthropic')] : [];
       const expected: ChainStep[] = credits
-        ? [
-            ...credits.credits.map((provider) => ({
-              provider,
-              ...TIER_MODELS[tier][provider],
-              timeoutMs: config.timeoutMs,
-            })),
-            gemini('gemini_paid'),
-            gemini('gemini_free'),
-            ...groq,
-          ]
-        : [gemini('gemini_free'), gemini('gemini_paid'), ...groq];
+        ? [...credits.credits.map(credit), gemini('gemini_paid'), gemini('gemini_free'), ...groq]
+        : [gemini('gemini_free'), gemini('gemini_paid'), ...failover, ...groq];
       assertEquals(
         config.chain.filter((s) => !s.toolLoopOnly),
         expected,
@@ -162,6 +169,15 @@ Deno.test('getModelConfig - OpenCode Go stays out of credits-first chains until 
       const providers = getModelConfig(feature).chain.map((s) => s.provider);
       assertEquals(providers.includes('opencode_go'), false, feature);
     }
+  });
+});
+
+Deno.test('getModelConfig - a model override equal to the retry model is not asked twice', () => {
+  withEnv({ GEMINI_MODEL_OVERRIDE_INBOX_SUGGEST: 'gemini-2.5-flash' }, () => {
+    assertEquals(
+      getModelConfig('inbox_suggest').chain.map((s) => s.provider),
+      ['gemini_free', 'gemini_paid', 'groq']
+    );
   });
 });
 
@@ -278,3 +294,24 @@ Deno.test(
     });
   }
 );
+
+Deno.test('a strict override (evals) never brings back a provider it does not list', () => {
+  const chainOf = (feature: AiFeature, override: string) => {
+    let ids: string[] = [];
+    withEnv({ [`AI_CHAIN_OVERRIDE_${feature.toUpperCase()}`]: override }, () => {
+      ids = getModelConfig(feature).chain.map((s) => s.provider);
+    });
+    return ids;
+  };
+  enforceChainOverrides(true);
+  try {
+    assertEquals(chainOf('inbox_auto_reply', 'openai'), ['openai']);
+    assertEquals(chainOf('dashboard_assistant_complex', 'openai'), ['openai']);
+    assertEquals(chainOf('marketing_caption', 'nonsense'), []);
+    withEnv({}, () => {
+      assertEquals(getModelConfig('marketing_caption').chain.length > 1, true);
+    });
+  } finally {
+    enforceChainOverrides(false);
+  }
+});

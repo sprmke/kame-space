@@ -1,5 +1,5 @@
 /** One test per row of the failover table in chainRunner.ts. No network: steps are fakes. */
-import { assertEquals, assertRejects } from 'https://deno.land/std@0.208.0/assert/mod.ts';
+import { assert, assertEquals, assertRejects } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
 import type { ChainStep } from '../aiModelRouter.ts';
 import { isStepDown, resetBreakersForTests, runChain } from './chainRunner.ts';
@@ -266,6 +266,87 @@ Deno.test(
 );
 
 Deno.test(
+  'runChain - the tool loop leaves half of the time to a retry model on the same keys',
+  async () => {
+    setup();
+    const lite = step('gemini_free', 'gemini-3.1-flash-lite');
+    const flash = step('gemini_free', 'gemini-2.5-flash');
+    const left: number[] = [];
+    await runChain(
+      [lite, flash],
+      (s, ctx) => {
+        left.push(ctx.deadlineAt - Date.now());
+        return s === flash ? Promise.resolve('ok') : Promise.reject(fail('timeout'));
+      },
+      { ...options, deadlineMs: 10_000, toolLoop: true }
+    );
+    assertEquals(
+      left.map((ms) => Math.round(ms / 1000)),
+      [5, 10]
+    );
+  }
+);
+
+Deno.test('runChain - a tool loop step keeps its whole timeout when both models fit', async () => {
+  for (const [deadlineMs, expected] of [
+    [110_000, 54],
+    [60_000, 45],
+    [50_000, 36],
+    [20_000, 9],
+  ]) {
+    setup();
+    let leftMs = 0;
+    await runChain(
+      [
+        { ...step('gemini_free'), timeoutMs: 45_000 },
+        { ...step('gemini_paid'), timeoutMs: 45_000 },
+        CLAUDE,
+      ],
+      (_, ctx) => {
+        leftMs ||= ctx.deadlineAt - Date.now();
+        return Promise.resolve('ok');
+      },
+      { ...options, deadlineMs, toolLoop: true }
+    );
+    assert(Math.abs(leftMs - expected * 1000) < 1500, `${leftMs} ms of ${deadlineMs}`);
+  }
+});
+
+Deno.test('runChain - the tool loop and text calls do not pause each other', async () => {
+  for (const toolLoop of [true, false]) {
+    setup();
+    const run = (loop: boolean) => {
+      const tried: string[] = [];
+      const attempt = (s: ChainStep) => {
+        tried.push(s.provider);
+        return s === CLAUDE ? Promise.reject(fail('rate_limited')) : Promise.resolve('ok');
+      };
+      return runChain([CLAUDE, OPENAI], attempt, { ...options, toolLoop: loop }).then(() => tried);
+    };
+    assertEquals(await run(toolLoop), ['anthropic', 'openai']);
+    assertEquals(await run(toolLoop), ['openai']);
+    assertEquals(await run(!toolLoop), ['anthropic', 'openai']);
+  }
+});
+
+Deno.test('runChain - a step cut at its half of the time does not count as an outage', async () => {
+  setup();
+  for (let i = 0; i < 3; i++) {
+    const { step: answered } = await runChain(
+      [{ ...CLAUDE, timeoutMs: 45_000 }, OPENAI],
+      async (s, ctx) => {
+        if (s.provider === 'openai') return 'ok';
+        await new Promise((r) => setTimeout(r, Math.max(0, ctx.deadlineAt - Date.now())));
+        throw fail('timeout');
+      },
+      { ...options, deadlineMs: 2_600, toolLoop: true }
+    );
+    assertEquals(answered, OPENAI);
+  }
+  assertEquals(isStepDown(CLAUDE, Date.now(), true), false);
+});
+
+Deno.test(
   'runChain - a timeout skips the same model on the other key pool and reaches Groq',
   async () => {
     setup();
@@ -365,6 +446,36 @@ Deno.test(
       );
       assertEquals(out.value, 'from groq');
       assertEquals(tried, ['gemini_free', 'groq']);
+    } finally {
+      Date.now = realNow;
+    }
+  }
+);
+
+Deno.test(
+  'runChain - a full timeout counts even when the deadline cut the last retry',
+  async () => {
+    const realNow = Date.now;
+    let now = 1_000_000;
+    Date.now = () => now;
+    const downAfter = async (hung: boolean) => {
+      setup();
+      const slow = step('gemini_free', 'gemini-2.5-flash');
+      for (let round = 0; round < 3; round++) {
+        await runChain(
+          [slow, CLAUDE],
+          (s, ctx) => {
+            if (s.provider === 'anthropic') return Promise.resolve('ok');
+            now = ctx.deadlineAt;
+            return Promise.reject(Object.assign(fail('timeout'), { hung }));
+          },
+          { ...options, deadlineMs: 12_000, toolLoop: true }
+        );
+      }
+      return isStepDown(slow, now, true);
+    };
+    try {
+      assertEquals([await downAfter(true), await downAfter(false)], [true, false]);
     } finally {
       Date.now = realNow;
     }

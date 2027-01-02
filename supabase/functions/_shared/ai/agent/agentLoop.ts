@@ -8,6 +8,7 @@
  */
 
 import type { GeminiContent, GeminiContentPart } from '../llmTools.ts';
+import { modelPartsFrom } from '../toolAdapters.ts';
 
 export type AgentToolCall = { name: string; arguments: Record<string, unknown> };
 
@@ -142,7 +143,7 @@ export async function runAgentLoop<R extends AgentModelRound>(
       parts:
         result.modelParts && result.modelParts.length > 0
           ? result.modelParts
-          : result.toolCalls.map((tc) => ({ functionCall: { name: tc.name, args: tc.arguments } })),
+          : modelPartsFrom(null, result.toolCalls),
     });
 
     const budgeted = result.toolCalls.slice(0, opts.maxCallsPerRound);

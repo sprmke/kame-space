@@ -107,6 +107,7 @@ import {
   CONTINUE_REST_ACTION,
   finalizeResponseBlocks,
   shapeCandidateBlocks,
+  textOfBlocks,
 } from '../_shared/dashboardAssistantResponseShape.ts';
 import {
   guardDashboardAssistantResponse,
@@ -161,7 +162,6 @@ import {
 import {
   generateStructuredViaTool,
   generateWithTools,
-  generateWithToolsStream,
   type GeminiContent,
 } from '../_shared/ai/llmTools.ts';
 import {
@@ -193,6 +193,7 @@ import {
 } from '../_shared/ai/contextBudget.ts';
 import { aiErrorResponse, aiFailureMessage } from '../_shared/ai/aiErrorResponse.ts';
 import { isAiGatewayError } from '../_shared/ai/llmClient.ts';
+import { modelPartsFrom } from '../_shared/ai/toolAdapters.ts';
 import { redactSensitiveFields } from '../_shared/ai/redact.ts';
 import { inlineUntrusted } from '../_shared/ai/untrusted.ts';
 import {
@@ -787,8 +788,6 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
 
       for (let round = 0; round < effectiveMaxRounds; round++) {
         assertTurnActive();
-        const streamLiveText = round > 0 && emit != null;
-        let streamedPreview = '';
         const modelReq = {
           feature: turnFeature,
           prompt: DASHBOARD_ASSISTANT_PROMPT,
@@ -798,6 +797,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           toolMode: 'auto' as const,
           history,
           maxOutputTokens: turnMaxOutputTokens,
+          deadlineMs: turnDeadline.remainingMs(),
           signal: turnAbort.signal,
           billing: {
             organizationId: orgCtx.org.id,
@@ -806,30 +806,13 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             actorType: 'staff' as const,
           },
         };
-        const roundResult = await timer.measure('model', () =>
-          streamLiveText
-            ? generateWithToolsStream({
-                ...modelReq,
-                onTextDelta: (delta) => {
-                  if (!streamedPreview) emit?.({ type: 'text_start' });
-                  streamedPreview += delta;
-                  emit?.({ type: 'text_chunk', delta });
-                },
-              })
-            : generateWithTools(modelReq)
-        );
+        const roundResult = await timer.measure('model', () => generateWithTools(modelReq));
         turnCreditsConsumed += roundResult.creditsConsumed;
         assertTurnActive();
 
         if (roundResult.toolCalls.length === 0) {
           finalText = roundResult.text ?? '';
           break;
-        }
-        if (streamedPreview) {
-          emit?.({
-            type: 'retract',
-            fallbackText: 'Working on the next step.',
-          });
         }
 
         // Turn-level, not per-round: a write is judged against every write and every
@@ -845,9 +828,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
           parts:
             roundResult.modelParts && roundResult.modelParts.length > 0
               ? roundResult.modelParts
-              : roundResult.toolCalls.map((tc) => ({
-                  functionCall: { name: tc.name, args: tc.arguments },
-                })),
+              : modelPartsFrom(null, roundResult.toolCalls),
         });
 
         const responseParts: GeminiContent['parts'] = [];
@@ -1464,6 +1445,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         const combinedText = safeBlocks
           .map((b) => ('text' in b ? b.text : 'summary' in b ? b.summary : ''))
           .join(' ');
+        activity.recordPhase('safety', 'Checked response safety');
         const quickScan = quickSafetyScan(combinedText);
         let safetyApproved = false;
         if (!quickScan.ok) {
@@ -1526,7 +1508,6 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
             if (citations) blocks.push(citations);
           }
         }
-        activity.recordPhase('safety', 'Checked response safety');
         taskPlan.markSynthDone();
 
         if (
@@ -1607,7 +1588,7 @@ serveAuthenticated('dashboard-assistant-chat', async (req, user) => {
         .insert({
           conversation_id: conversationId,
           role: 'assistant',
-          content_text: finalText || null,
+          content_text: textOfBlocks(responseBlocks) || null,
           blocks: responseBlocks,
           // Audit copy only (never fed back to the model) — contact / identity fields redacted.
           tool_calls:

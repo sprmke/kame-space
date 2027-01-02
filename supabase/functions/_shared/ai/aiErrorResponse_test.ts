@@ -5,7 +5,8 @@ import {
   HOST_FACING_GENERATION_FAILED,
   HOST_FACING_UNAVAILABLE,
 } from '../hostFacingError.ts';
-import { aiErrorResponse, aiFailureMessage } from './aiErrorResponse.ts';
+import { classifyToolFailure } from '../assistantToolFailureReason.ts';
+import { aiErrorResponse, aiFailureMessage, toolErrorText } from './aiErrorResponse.ts';
 import { AiOutputValidationError, AiProviderError } from './llmClient.ts';
 
 const req = new Request('https://app.example/functions/v1/generate-marketing-caption', {
@@ -75,4 +76,29 @@ Deno.test('aiFailureMessage - the kind of failure picks the message, never its t
   assertEquals(read('gemini', 'aborted', 'AI request cancelled'), 'Request cancelled');
   const unreadable = new AiOutputValidationError('tokens.x is required', ['tokens.x']);
   assertEquals(aiFailureMessage(unreadable, 'Fallback.'), 'Fallback.');
+});
+
+Deno.test('aiFailureMessage: a declined prompt asks for other words, not for a retry', () => {
+  const err = new AiProviderError('anthropic', 'refused', 'refused');
+  assertEquals(
+    aiFailureMessage(err, 'Fallback.'),
+    'That request was declined. Try asking another way.'
+  );
+});
+
+Deno.test("toolErrorText - a tool never hands the provider's own text to the model", () => {
+  const fallback = 'Failed to draft a caption';
+  const text = (err: unknown) => toolErrorText(err, fallback);
+  assertEquals(text(new AiProviderError('gemini', 'auth', 'project 42 denied', 403)), fallback);
+  assertEquals(text(new AiOutputValidationError('bad output', ['tokens.x'])), fallback);
+  assertEquals(text(new Error('propertyId is required')), 'propertyId is required');
+  assertEquals(text('odd'), fallback);
+});
+
+Deno.test('toolErrorText - a timed out or lost call is still one the model retries once', () => {
+  for (const code of ['timeout', 'network'] as const) {
+    const text = toolErrorText(new AiProviderError('gemini', code, 'project 42'), 'Failed');
+    assertEquals([code, classifyToolFailure(text)], [code, 'retryable']);
+    assertEquals(text.includes('project 42'), false);
+  }
 });

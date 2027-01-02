@@ -1,8 +1,10 @@
+import { updateActionPlanBlock } from './dashboardAssistantConfirmBlocks.ts';
 import {
   assistantBlocksToSnippet,
   buildConversationSummary,
   collectKnownFacts,
   conversationContextPromptSection,
+  loadConversationContext,
   openPlanStepsFromLastAssistantMessage,
   priorMessagesToGeminiHistory,
   type ConversationMessageRow,
@@ -44,7 +46,12 @@ Deno.test('priorMessagesToGeminiHistory starts with user and merges same roles',
     { id: 'a', role: 'assistant', content_text: 'orphan' },
     { id: 'b', role: 'user', content_text: 'first' },
     { id: 'c', role: 'user', content_text: 'second' },
-    { id: 'd', role: 'assistant', content_text: 'reply' },
+    {
+      id: 'd',
+      role: 'assistant',
+      content_text: 'reply',
+      blocks: [{ type: 'text', text: 'reply' }],
+    },
   ]);
   assertEqual(history[0]?.role, 'user', 'starts with user');
   assertEqual(
@@ -53,6 +60,158 @@ Deno.test('priorMessagesToGeminiHistory starts with user and merges same roles',
     'merged consecutive users'
   );
   assertEqual(history[1]?.role, 'model', 'model turn');
+});
+
+Deno.test('a stored draft the host never saw does not reach a later turn', () => {
+  const messages: ConversationMessageRow[] = [
+    { id: '1', role: 'user', content_text: 'Who is staying?' },
+    {
+      id: '2',
+      role: 'assistant',
+      content_text: 'A draft with a guest phone number',
+      blocks: [
+        { type: 'text', text: "I can't share that response." },
+        { type: 'quick_actions', actions: [{ label: 'An unchecked label' }] },
+      ],
+    },
+    { id: '3', role: 'user', content_text: 'Then add two reminders' },
+    {
+      id: '4',
+      role: 'assistant',
+      content_text: 'Another draft with a guest phone number',
+      blocks: [
+        {
+          type: 'action_plan',
+          status: 'proposed',
+          steps: [{ summary: 'Add a filter reminder', status: 'proposed' }],
+        },
+      ],
+    },
+    {
+      id: '5',
+      role: 'assistant',
+      content_text: 'A third draft with a guest phone number',
+      blocks: [{ type: 'activity', items: [] }],
+    },
+  ];
+  const sent = JSON.stringify([
+    buildConversationSummary(messages),
+    priorMessagesToGeminiHistory(messages),
+  ]);
+  assertEqual(sent.includes('phone number'), false, 'draft is not sent');
+  assertEqual(sent.includes("I can't share that response."), true, 'shown text is sent');
+  assertEqual(sent.includes('Add a filter reminder'), true, 'shown plan is sent');
+  assertEqual(sent.includes('unchecked label'), false, 'button label is not sent');
+});
+
+Deno.test('a stored draft without blocks is not sent, since the chat never showed it', () => {
+  const messages: ConversationMessageRow[] = [
+    { id: '1', role: 'user', content_text: 'Who is staying?' },
+    { id: '2', role: 'assistant', content_text: 'A draft with a guest phone number', blocks: [] },
+    { id: '3', role: 'user', content_text: 'And now?' },
+  ];
+  const sent = JSON.stringify([
+    buildConversationSummary(messages),
+    priorMessagesToGeminiHistory(messages),
+  ]);
+  assertEqual(sent.includes('phone number'), false, 'draft is not sent');
+  assertEqual(sent.includes('And now?'), true, 'host text is sent');
+});
+
+Deno.test('a plan is quoted as offered, never as done', () => {
+  const snippet = assistantBlocksToSnippet([
+    {
+      type: 'action_plan',
+      status: 'completed',
+      steps: [
+        { summary: `Add a filter reminder ${'x'.repeat(300)}`, status: 'executed' },
+        { summary: 'Send the guest a message', status: 'denied' },
+      ],
+    },
+    { type: 'text', text: 'Completed 1 of 2 steps, 1 skipped.' },
+  ]);
+  assertEqual(snippet.startsWith('Offered for review: Add a filter reminder'), true, 'first step');
+  assertEqual(snippet.includes('; Send the guest a message.'), true, 'second step');
+  assertEqual(/executed|denied/.test(snippet), false, 'no step status');
+  assertEqual(snippet.includes('Completed 1 of 2 steps, 1 skipped.'), true, 'outcome kept');
+});
+
+Deno.test('a plan the host cancelled is quoted as cancelled', () => {
+  const plan = {
+    type: 'action_plan',
+    planId: 'p1',
+    status: 'proposed',
+    steps: [{ stepId: 's1', summary: 'Send the guest a message', status: 'proposed' }],
+  };
+  const blocks = updateActionPlanBlock([plan], 'p1', {
+    status: 'cancelled',
+    steps: [{ stepId: 's1', status: 'denied' }],
+  });
+  assertEqual(
+    assistantBlocksToSnippet(blocks),
+    'Cancelled by the host: Send the guest a message.',
+    'cancelled plan'
+  );
+});
+
+Deno.test('a plan card without a plan behind it is not quoted', async () => {
+  const card = (planId: string, summary: string) => ({
+    type: 'action_plan',
+    planId,
+    status: 'proposed',
+    steps: [{ summary }],
+  });
+  const tables: Record<string, unknown[]> = {
+    ai_dashboard_assistant_messages: [
+      {
+        id: 'm2',
+        role: 'assistant',
+        blocks: [card('p1', 'Send the guest a message'), card('made-up', 'Delete the listing')],
+      },
+      { id: 'm1', role: 'user', content_text: 'Tell the guest' },
+    ],
+    ai_dashboard_assistant_action_plans: [{ id: 'p1' }],
+  };
+  const sb = (plansFail: boolean) => ({
+    from(table: string) {
+      const failed = plansFail && table === 'ai_dashboard_assistant_action_plans';
+      const answer = failed
+        ? { data: null, error: { message: 'timeout' } }
+        : { data: tables[table], error: null };
+      const query = Object.assign(Promise.resolve(answer), {
+        select: () => query,
+        eq: () => query,
+        order: () => query,
+        limit: () => query,
+      });
+      return query;
+    },
+  });
+  const { summary } = await loadConversationContext(sb(false), 'c1');
+  assertEqual(summary.includes('Offered for review: Send the guest a message.'), true, 'real plan');
+  assertEqual(summary.includes('Delete the listing'), false, 'made-up plan');
+  const unchecked = await loadConversationContext(sb(true), 'c1');
+  assertEqual(unchecked.summary, 'Host: Tell the guest', 'plans that cannot be checked');
+});
+
+Deno.test('the result of a plan is never cut off by the texts before it', () => {
+  const summary = buildConversationSummary([
+    {
+      id: '1',
+      role: 'assistant',
+      content_text: null,
+      blocks: [
+        {
+          type: 'action_plan',
+          status: 'completed',
+          steps: Array.from({ length: 10 }, (_, i) => ({ summary: `Step ${i} ${'x'.repeat(80)}` })),
+        },
+        { type: 'text', text: `Also still to do: ${'y'.repeat(400)}` },
+        { type: 'text', text: 'Completed 9 of 10 steps, 1 failed.' },
+      ],
+    },
+  ]);
+  assertEqual(summary.includes('Completed 9 of 10 steps, 1 failed.'), true, 'result');
 });
 
 Deno.test('assistantBlocksToSnippet prefers text then titles', () => {

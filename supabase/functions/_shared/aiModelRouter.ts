@@ -78,9 +78,8 @@ export type ChainStep = {
   outputUsdPer1M: number;
   timeoutMs: number;
   /**
-   * Only the assistant tool loop (llmTools.ts) uses this step: its same-provider retry model when
-   * every key on the primary Gemini model fails with a retryable error (5xx/429/timeout). Never
-   * used for a 400/empty-response (those fail identically on any model). generateText skips it.
+   * Only the tool loop (llmTools.ts) uses this step: a second Gemini model after the primary
+   * one fails (chainRunner.ts decides when to move on). generateText skips it.
    */
   toolLoopOnly?: boolean;
 };
@@ -135,6 +134,7 @@ const GEMINI_THEN_GROQ: ChainRecipe = (primary) => [
 function withToolLoopRetry(retry: ModelPrice, recipe: ChainRecipe): ChainRecipe {
   return (primary) => {
     const steps = recipe(primary);
+    if (retry.model === primary.model) return steps;
     const at = steps.findIndex((s) => !s.provider.startsWith('gemini_'));
     const retrySteps = geminiSteps(retry, primary.timeoutMs, { toolLoopOnly: true });
     return at < 0
@@ -163,6 +163,11 @@ function creditsFirst(credits: readonly ProviderId[], { groq = true } = {}): Cha
 const CREDITS_FIRST = creditsFirst(['anthropic', 'openai']);
 const OPENAI_FIRST = creditsFirst(['openai', 'anthropic']);
 const OPENAI_FIRST_NO_GROQ = creditsFirst(['openai', 'anthropic'], { groq: false });
+/** Claude answers only when Gemini fails; Claude first needs its own eval (#1038). */
+const ASSISTANT_CHAIN: ChainRecipe = (primary) => [
+  ...geminiSteps(primary, primary.timeoutMs),
+  ...tierStep('anthropic', primary),
+];
 
 /** Room for a retried primary attempt plus one fallback attempt. */
 const DEADLINE_ATTEMPTS = 3;
@@ -379,7 +384,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 0,
     timeoutMs: 45000,
     pii: true,
-    chain: GEMINI_ONLY,
+    chain: ASSISTANT_CHAIN,
   },
   // Picked once at turn start by modelPolicy.ts for a complex multi-intent / write turn — same
   // Flash model, with real reasoning headroom (thinking budget + higher output cap) instead of an
@@ -393,7 +398,7 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
     thinkingBudget: 2048,
     timeoutMs: 45000,
     pii: true,
-    chain: GEMINI_ONLY,
+    chain: ASSISTANT_CHAIN,
   },
   smart_pricing: {
     model: 'gemini-2.5-flash',
@@ -507,8 +512,11 @@ const FEATURE_MODELS: Record<AiFeature, FeatureSpec> = {
  * `AI_CHAIN_OVERRIDE_<FEATURE>=anthropic,gemini_free` replaces the feature's chain with those
  * providers in that order (local testing of one provider, or an emergency switch). A provider the
  * chain does not list uses its tier model from PROVIDER_TIER_MODELS; unknown ids are ignored.
+ * The tool loop follows it in evals only (`toolLoopConfig` in llmTools.ts).
+ * With no usable step it is ignored, except in an eval (`isStrictChainOverride`): then the chain is
+ * empty and the call fails, so a run never scores a provider it did not ask for.
  */
-export function getModelConfig(feature: AiFeature): AiModelConfig {
+export function getModelConfig(feature: AiFeature, { chainOverride = true } = {}): AiModelConfig {
   const { chain: recipe, ...base } = FEATURE_MODELS[feature];
   const featureKey = `GEMINI_MODEL_OVERRIDE_${feature.toUpperCase()}`;
   const override = env(featureKey) || env('GEMINI_MODEL_OVERRIDE');
@@ -516,11 +524,14 @@ export function getModelConfig(feature: AiFeature): AiModelConfig {
   const allowed = (steps: ChainStep[]) =>
     steps.filter((step) => !base.pii || allowsPii(step.provider));
   const chain = allowed(recipe({ ...base, model }));
-  const overridden = allowed(applyChainOverride(feature, { ...base, model }, chain));
+  const strict = isStrictChainOverride(feature);
+  const overridden = chainOverride
+    ? allowed(applyChainOverride(feature, { ...base, model }, chain))
+    : chain;
   return {
     ...base,
     model,
-    chain: overridden.some((step) => !step.toolLoopOnly) ? overridden : chain,
+    chain: strict || overridden.some((step) => !step.toolLoopOnly) ? overridden : chain,
     deadlineMs: base.timeoutMs * DEADLINE_ATTEMPTS,
   };
 }
@@ -534,6 +545,19 @@ export function isAiVerifyChainConfigured(): boolean {
 
 function env(name: string): string | undefined {
   return (typeof Deno !== 'undefined' ? Deno.env.get(name) : undefined)?.trim() || undefined;
+}
+
+let evalOverrides = false;
+
+/** Live evals and tests only: a chain override is strict and also reaches the tool loop. A call, not
+ * an env var, so no setting on a deployed project can turn it on. */
+export function enforceChainOverrides(on: boolean): void {
+  evalOverrides = on;
+}
+
+/** True in a live eval when this feature has an override. */
+export function isStrictChainOverride(feature: AiFeature): boolean {
+  return evalOverrides && Boolean(env(`AI_CHAIN_OVERRIDE_${feature.toUpperCase()}`));
 }
 
 function applyChainOverride(
@@ -551,6 +575,7 @@ function applyChainOverride(
       const own = chain.filter((s) => s.provider === id && !s.toolLoopOnly);
       return own.length > 0 ? own : tierStep(id, primary);
     });
+  if (isStrictChainOverride(feature)) return steps;
   return steps.length > 0 ? [...steps, ...chain.filter((s) => s.toolLoopOnly)] : chain;
 }
 

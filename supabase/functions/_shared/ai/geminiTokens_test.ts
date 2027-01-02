@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
-import { geminiTokenFloor } from './geminiTokens.ts';
+import { geminiTokenFloor, geminiToolTokenFloor } from './geminiTokens.ts';
 
 Deno.test('geminiTokenFloor - images and PDFs count once each, text by length', () => {
   const file = (mimeType: string) => ({ inlineData: { mimeType, data: 'x'.repeat(400_000) } });
@@ -38,4 +38,31 @@ Deno.test('geminiTokenFloor - stays under what Gemini counted for the live eval 
     );
     assert(floor.inputTokens <= input && floor.outputTokens <= output);
   }
+});
+
+Deno.test('geminiToolTokenFloor - counts history, tools and calls, not JSON punctuation', () => {
+  const floor = geminiToolTokenFloor(
+    {
+      system: 's'.repeat(100),
+      history: [
+        {
+          role: 'user',
+          parts: [
+            { text: 't'.repeat(50) },
+            { inlineData: { mimeType: 'image/png', data: 'x'.repeat(9000) } },
+          ],
+        },
+        { role: 'model', parts: [{ functionCall: { name: 'n'.repeat(6), args: { id: 'B1' } } }] },
+        {
+          role: 'user',
+          parts: [
+            { functionResponse: { name: 'n'.repeat(4), response: { list: [12, null, 34] } } },
+          ],
+        },
+      ],
+      tools: [{ name: 'a'.repeat(4), description: 'b'.repeat(20), parameters: {} }],
+    },
+    { text: null, toolCalls: [{ name: 'c'.repeat(5), arguments: { k: true } }] }
+  );
+  assertEquals(floor, { inputTokens: 48 + 256, outputTokens: 4 });
 });

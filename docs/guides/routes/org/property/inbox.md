@@ -77,6 +77,8 @@ This is where you read and reply to guest messages for this property: website ch
   A: Yes. Use the paperclip on **website chat** threads (JPEG, PNG, WebP, PDF). Meta Facebook/Instagram replies from this UI remain text-only.
 - Q: Why did a guest message stay pending even though Send automatically is on?
   A: Auto-reply only sends answers it can back up with your property details. If the draft mentions a price, amount, account number or another guest that it cannot confirm, or the AI could not produce an answer, nothing is sent and the thread stays pending for you. It also waits about 90 seconds between replies and sends at most 10 AI replies per conversation per hour.
+- Q: Suggest did not give me a reply. What can I do?
+  A: The AI was busy or could not write one. Nothing was sent to the guest. Tap **Suggest** again in a minute, or type the reply yourself.
 - Q: Why do the channel tabs disappear when I open a message on my phone?
   A: The thread takes the full screen on a phone. The tabs and the floating quick access button come back when you tap the back arrow to the conversation list.
 - Q: What happens when I delete a quick reply?

@@ -52,6 +52,12 @@ export function assistantRouteSectionLabel(routeKey: string): string | null {
     : null;
 }
 
+/** A path inside the app, as `isSafeInternalHref` checks it on the server. Saved chats can hold
+ * older links that were never checked. */
+export function isInAppHref(href: string): boolean {
+  return /^\/(?!\/)[^\s\\]*$/.test(href);
+}
+
 /** Only in-app dashboard paths may be opened from a chat block. */
 export function isOpenableAssistantHref(href: string): boolean {
   return /^\/org\/[^/?#\s]+(?:[/?#][^\s\\]*)?$/.test(href) && !href.startsWith('//');

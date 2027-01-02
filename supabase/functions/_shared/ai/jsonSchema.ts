@@ -27,8 +27,8 @@ const ANTHROPIC_UNSUPPORTED = new Set([
 
 const GEMINI_ONLY = new Set(['nullable', 'propertyOrdering', 'example', 'title']);
 
-function convertNode(node: unknown, dialect: JsonSchemaDialect): unknown {
-  if (Array.isArray(node)) return node.map((n) => convertNode(n, dialect));
+function convertNode(node: unknown, dialect: JsonSchemaDialect, closeObjects = true): unknown {
+  if (Array.isArray(node)) return node.map((n) => convertNode(n, dialect, closeObjects));
   if (!node || typeof node !== 'object') return node;
   const src = node as Schema;
   const out: Schema = {};
@@ -40,10 +40,13 @@ function convertNode(node: unknown, dialect: JsonSchemaDialect): unknown {
       out.type = value.toLowerCase();
     } else if (key === 'properties' && value && typeof value === 'object') {
       out.properties = Object.fromEntries(
-        Object.entries(value as Schema).map(([name, child]) => [name, convertNode(child, dialect)])
+        Object.entries(value as Schema).map(([name, child]) => [
+          name,
+          convertNode(child, dialect, closeObjects),
+        ])
       );
     } else if (key === 'items' || key === 'anyOf') {
-      out[key] = convertNode(value, dialect);
+      out[key] = convertNode(value, dialect, closeObjects);
     } else {
       out[key] = value;
     }
@@ -61,7 +64,10 @@ function convertNode(node: unknown, dialect: JsonSchemaDialect): unknown {
     }
     out.type = [out.type, 'null'];
   }
-  if (out.type === 'object' || (Array.isArray(out.type) && out.type.includes('object'))) {
+  if (
+    closeObjects &&
+    (out.type === 'object' || (Array.isArray(out.type) && out.type.includes('object')))
+  ) {
     out.properties ??= {};
     out.additionalProperties = false;
   }
@@ -73,6 +79,16 @@ export function geminiSchemaToJsonSchema(
   dialect: JsonSchemaDialect
 ): Record<string, unknown> {
   return convertNode(schema, dialect) as Record<string, unknown>;
+}
+
+/**
+ * Tool parameters for Claude and OpenAI function calling. Objects stay open: a Gemini OBJECT
+ * with no `properties` means any object there, and the tool registry validates the arguments.
+ */
+export function toolParametersToJsonSchema(
+  schema: Record<string, unknown>
+): Record<string, unknown> {
+  return convertNode(schema, 'openai', false) as Record<string, unknown>;
 }
 
 /**

@@ -53,7 +53,7 @@ Deno.test(`${FN} answers 499 when a JSON request is cancelled`, async () => {
       })
     );
     const body = await response.json();
-    assertEquals([modelCalls, response.status, body.error], [1, 499, 'Request cancelled']);
+    assertEquals([modelCalls, response.status, body.error], [1, 499, 'Turn cancelled']);
   } finally {
     globalThis.fetch = contractFetch;
     if (key) Deno.env.set('GEMINI_API_KEY', key);

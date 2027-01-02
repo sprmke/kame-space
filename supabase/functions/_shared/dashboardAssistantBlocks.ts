@@ -593,7 +593,7 @@ function sanitizeDynamicFormField(field: DynamicFormField): DynamicFormField | n
   const key = asDisplay(field.key);
   const label = asDisplay(field.label);
   const fieldType = DYNAMIC_FORM_FIELD_TYPES.has(field.fieldType) ? field.fieldType : null;
-  if (!key || !label || !fieldType) return null;
+  if (!key || key in {} || !label || !fieldType) return null;
 
   const next: DynamicFormField = { fieldType, key, label };
   const placeholder = asDisplay(field.placeholder);
@@ -780,7 +780,9 @@ export function sanitizeAssistantChatBlocks(
       continue;
     }
     if (block.type === 'callout') {
-      if (block.text?.trim()) out.push(block);
+      if (!block.text?.trim()) continue;
+      const { href, ...callout } = block;
+      out.push(href && isSafeInternalHref(asDisplay(href)) ? block : callout);
       continue;
     }
     out.push(block);

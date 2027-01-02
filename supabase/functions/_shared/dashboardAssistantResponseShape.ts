@@ -20,7 +20,12 @@ import {
   finalizeAssistantBlocksForHost,
   summarizeGatheredToolResults,
 } from './dashboardAssistantHostDisplay.ts';
-import { assertBlocksGrounded, type ChatBlock } from './dashboardAssistantSafetyGuard.ts';
+import {
+  assertBlocksGrounded,
+  KNOWN_BLOCK_TYPES,
+  type ChatBlock,
+} from './dashboardAssistantSafetyGuard.ts';
+import { isHydratedBlock } from './dashboardAssistantVisuals.ts';
 
 export const UNFORMATTED_ANSWER_FALLBACK =
   "I couldn't finish that answer. Try asking again, or narrow it to one question.";
@@ -29,6 +34,11 @@ export const CONTINUE_REST_ACTION = {
   label: 'Continue with the rest',
   prompt: 'Continue with the rest of that answer.',
 } as const;
+
+/** The text a host reads in these blocks, for `content_text`. */
+export function textOfBlocks(blocks: ChatBlock[]): string {
+  return blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n\n');
+}
 
 export type ShapeCandidateInput = {
   /** Raw model blocks (may be empty; a text fallback is synthesized then). */
@@ -52,21 +62,138 @@ export type ShapeCandidateResult = {
   rejectedCount: number;
 };
 
+/** Only the server builds these: they say what was done or is waiting for the host, or they carry
+ * numbers from a tool result that the model has no fields for. */
+const SERVER_BLOCKS: ReadonlySet<unknown> = new Set([
+  'action_confirmation',
+  'action_plan',
+  'activity_timeline',
+  'task_plan',
+  'stepper',
+  'chart',
+  'calendar',
+]);
+
+/** Blocks whose fields the sanitizer passes on as they are: a wrong one would break the chat. */
+const PASSED_ON: ReadonlySet<unknown> = new Set([
+  'booking_card',
+  'stat_list',
+  'link_list',
+  'file_list',
+  'timeline',
+  'entity_card',
+  'carousel',
+  'kpi',
+  'comparison',
+  'checklist',
+  'callout',
+]);
+const LISTS: ReadonlySet<string> = new Set(['items', 'rows', 'facts', 'actions', 'links', 'files']);
+const GROUPS: ReadonlySet<string> = new Set(['badge', 'delta']);
+const TEXTS: ReadonlySet<string> = new Set([
+  'title',
+  'label',
+  'value',
+  'text',
+  'status',
+  'href',
+  'url',
+  'prompt',
+  'checkIn',
+  'checkOut',
+]);
+
+/** What each row of a card must say. The model's schema has other row fields, so a card it fills in by
+ * that schema can come out as an empty table. */
+const ROW_TEXTS: ReadonlyMap<unknown, readonly string[]> = new Map([
+  ['comparison', ['label', 'before', 'after']],
+  ['carousel', ['title']],
+  ['timeline', ['label']],
+  ['checklist', ['label']],
+]);
+
+function hasRowTexts(block: unknown): boolean {
+  const { type, rows, items } = block as Record<string, Array<Record<string, unknown>> | undefined>;
+  const needed = ROW_TEXTS.get(type) ?? [];
+  return (rows ?? items ?? []).every((row) =>
+    needed.every((name) => String(row[name] ?? '').trim())
+  );
+}
+
+/** Fields only the server sets: `hydrated` spares a card the grounding check, and the browser loads a
+ * picture at once. */
+const SERVER_FIELDS: ReadonlySet<string> = new Set(['hydrated', 'imageUrl']);
+
+/** A table's rows are keyed by column name, so its cells stay as they are. */
+function withoutServerFields(block: unknown): { type?: unknown } {
+  const { type } = (block ?? {}) as { type?: unknown };
+  if (type === 'data_table') {
+    const { hydrated: _hydrated, ...table } = block as { hydrated?: unknown };
+    return table;
+  }
+  return JSON.parse(
+    JSON.stringify(block, (name, value) => (SERVER_FIELDS.has(name) ? undefined : value))
+  );
+}
+
+const isTextList = (value: unknown): boolean =>
+  Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+
+/** A card or a row in one: every field is a plain value, except the lists and groups cards have. */
+function isDrawable(entry: unknown): boolean {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  return Object.entries(entry).every(([name, value]) => {
+    if (value === null || value === undefined) return true;
+    if (LISTS.has(name)) return Array.isArray(value) && value.every(isDrawable);
+    if (GROUPS.has(name)) return isDrawable(value);
+    if (TEXTS.has(name)) return typeof value === 'string';
+    if (name === 'columns') return isTextList(value);
+    if (Array.isArray(value)) return value.every((v) => typeof v !== 'object');
+    return typeof value !== 'object';
+  });
+}
+
+/** A model can write an unknown block, or one with missing or wrong fields. That block goes, not the
+ * whole answer. */
+function isReadableBlock(block: unknown): boolean {
+  const { type, title } = (block ?? {}) as { type?: unknown; title?: unknown };
+  if (type !== 'visual' && !KNOWN_BLOCK_TYPES.has(type as ChatBlock['type'])) return false;
+  if (typeof (title ?? '') !== 'string') return false;
+  const { phoneColumns = [] } = (block ?? {}) as { phoneColumns?: unknown };
+  if (!isTextList(phoneColumns)) return false;
+  if (PASSED_ON.has(type) && !(isDrawable(block) && hasRowTexts(block))) return false;
+  try {
+    sanitizeAssistantChatBlocks([block as ChatBlock]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Stage 1: sanitize → hydrate from tools → drop ungrounded blocks → sanitize → never empty. */
 export function shapeCandidateBlocks(input: ShapeCandidateInput): ShapeCandidateResult {
   const draft = (input.draftText ?? '').trim();
+  const written = input.modelBlocks
+    .map(withoutServerFields)
+    .filter((block) => isReadableBlock(block) && !SERVER_BLOCKS.has(block.type))
+    .map((block) => (block.type === 'dynamic_form' ? { ...block, status: 'pending' } : block));
   const seed: unknown[] =
-    input.modelBlocks.length > 0 ? input.modelBlocks : draft ? [{ type: 'text', text: draft }] : [];
+    written.length > 0 ? written : draft ? [{ type: 'text', text: draft }] : [];
 
-  const candidate = hydrateAssistantBlocksFromTools(
+  const hydrated = hydrateAssistantBlocksFromTools(
     sanitizeAssistantChatBlocks(seed as ChatBlock[]),
     input.toolResults,
     input.userMessage,
     { attachedContext: input.attachedContext ?? [], rawModelBlocks: seed }
-  ).filter(
+  );
+  const isUsedHint = (block: { type: string; kind?: unknown }) =>
+    block.type === 'visual' &&
+    hydrated.some((card) => card.type === block.kind && isHydratedBlock(card));
+  const candidate = hydrated.filter(
     (block) =>
-      block.type !== 'text' ||
-      !/i couldn't generate a response\.?/i.test((block as { text?: string }).text ?? '')
+      !isUsedHint(block) &&
+      (block.type !== 'text' ||
+        !/i couldn't generate a response\.?/i.test((block as { text?: string }).text ?? ''))
   );
 
   const grounded = assertBlocksGrounded(candidate, input.groundingText);
@@ -99,9 +226,7 @@ export function shapeCandidateBlocks(input: ShapeCandidateInput): ShapeCandidate
           : block.type === 'quick_actions'
       );
     if (deadEndOnly && answer) {
-      const kept = safe.filter(
-        (block) => block.type !== 'text' && block.type !== 'quick_actions'
-      );
+      const kept = safe.filter((block) => block.type !== 'text' && block.type !== 'quick_actions');
       safe.length = 0;
       safe.push({ type: 'text', text: humanizeStatusCodesInText(answer) }, ...kept);
     }

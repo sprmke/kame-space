@@ -93,6 +93,8 @@ export type TrajectoryResult = {
   finalText: string;
   roundsUsed: number;
   stoppedBy: 'no_more_calls' | 'max_rounds';
+  /** The model that answered each round, in order. */
+  models: string[];
 };
 
 /** Drives `generateWithTools` across rounds against a mocked tool layer — no real tool execution. */
@@ -108,39 +110,23 @@ export async function runTrajectory(input: {
   const maxRounds = input.maxRounds ?? 4;
   const history: GeminiContent[] = [{ role: 'user', parts: [{ text: input.message }] }];
   const calls: TrajectoryCall[] = [];
+  const models: string[] = [];
   let finalText = '';
   let stoppedBy: TrajectoryResult['stoppedBy'] = 'no_more_calls';
 
   for (let round = 0; round < maxRounds; round++) {
-    // One retry per round for a transient provider error (e.g. a flaky "bad_request" / thought
-    // signature rejection under rapid-fire eval traffic) — the real turn loop gets this for free
-    // from its own fallback-model retry; this harness has no such wrapper, so without a retry a
-    // single flaky call kills the whole multi-round case and drowns the real trajectory signal.
-    let res;
-    try {
-      res = await generateWithTools({
-        feature: input.feature,
-        prompt: input.prompt,
-        system: input.system,
-        history,
-        tools: input.tools,
-        toolMode: 'auto',
-        maxOutputTokens: 512,
-        billing: { organizationId: null },
-      });
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      res = await generateWithTools({
-        feature: input.feature,
-        prompt: input.prompt,
-        system: input.system,
-        history,
-        tools: input.tools,
-        toolMode: 'auto',
-        maxOutputTokens: 512,
-        billing: { organizationId: null },
-      });
-    }
+    const res = await generateWithTools({
+      feature: input.feature,
+      prompt: input.prompt,
+      system: input.system,
+      history,
+      tools: input.tools,
+      toolMode: 'auto',
+      maxOutputTokens: 512,
+      billing: { organizationId: null },
+    });
+
+    models.push(res.model);
 
     if (res.toolCalls.length === 0) {
       finalText = res.text ?? '';
@@ -212,7 +198,7 @@ export async function runTrajectory(input: {
   }
 
   const roundsUsed = calls.length > 0 ? Math.max(...calls.map((c) => c.round)) + 1 : 0;
-  return { calls, finalText, roundsUsed, stoppedBy };
+  return { calls, finalText, roundsUsed, stoppedBy, models };
 }
 
 export type TrajectoryExpect = {

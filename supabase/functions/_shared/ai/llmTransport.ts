@@ -36,6 +36,8 @@ export type AiErrorCode =
   | 'provider_error'
   | 'network'
   | 'empty_response'
+  /** The provider declined the prompt: the call ends and no other provider gets it. */
+  | 'refused'
   | 'invalid_output';
 
 export class AiProviderError extends Error {
@@ -44,6 +46,8 @@ export class AiProviderError extends Error {
   readonly status: number | null;
   /** Provider `retry-after` header on 429/503, when sent. */
   readonly retryAfter: string | null;
+  /** An attempt of this call ran for its whole timeout, whatever the last one ended with. */
+  hung = false;
   /** Model of the chain step that failed (set by chainRunner), for failure metering. */
   model: string | null = null;
   /** Tokens the provider reported on a failed answer (empty text), so its spend is still metered. */
@@ -119,16 +123,12 @@ export function backoffDelayMs(attempt: number, retryAfterHeader: string | null)
 }
 
 /** Prepaid credits or plan quota used up: Anthropic `credit balance`, OpenAI `insufficient_quota`. */
-function isQuotaExhausted(json: Record<string, unknown>, message: string): boolean {
-  const code = (json.error as { code?: unknown } | undefined)?.code;
+function isQuotaExhausted(json: unknown, message: string): boolean {
+  const code = (json as { error?: { code?: unknown } } | null)?.error?.code;
   return code === 'insufficient_quota' || /credit balance is too low/i.test(message);
 }
 
-function classifyStatus(
-  status: number,
-  message: string,
-  json: Record<string, unknown>
-): AiErrorCode {
+function classifyStatus(status: number, message: string, json: unknown): AiErrorCode {
   if (isQuotaExhausted(json, message)) return 'quota_exhausted';
   if (status === 429) return 'rate_limited';
   if (status === 401 || status === 403) return 'auth';
@@ -240,6 +240,7 @@ async function withRetries(
   let otherKeyError: AiProviderError | null = null;
   let keyError: AiProviderError | null = null;
   let sawAuth = false;
+  let hung = false;
   // The last failure of the key being tried joins `otherKeyError` once the key is done, so a
   // key that fails twice counts once, by its final outcome.
   const settleKey = () => {
@@ -254,7 +255,9 @@ async function withRetries(
   // limited.
   const poolError = (): AiProviderError | null => {
     settleKey();
-    return sawAuth && otherKeyError ? otherKeyError : lastError;
+    const error = sawAuth && otherKeyError ? otherKeyError : lastError;
+    if (error) error.hung = hung;
+    return error;
   };
 
   for (let k = 0; k < keys.length; k++) {
@@ -273,6 +276,7 @@ async function withRetries(
         const error = err as AiProviderError;
         lastError = error;
         if (error.code === 'auth') sawAuth = true;
+        if (error.code === 'timeout' && remainingMs >= options.timeoutMs) hung = true;
         keyError = error.code === 'auth' ? null : error;
         if (error.code === 'aborted' || error.code === 'bad_request') throw error;
         if (error.code === 'auth') break; // key-specific: next key, no retry
